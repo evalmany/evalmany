@@ -2,7 +2,7 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
-import { CONFIG_LEVELS, canonicalAt, NotJson } from './json.js';
+import { CONFIG_LEVELS, configText, NotJson } from './json.js';
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import type { StartRunOptions } from './run.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
@@ -189,7 +189,7 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
   const { reporters, trialTimeoutMs, labels, config, filter, partialChecks, tokenBudget } = options;
   const { runTimeoutMs, maxErrors } = options;
-  if (suiteName !== undefined) requireText('name', suiteName);
+  if (suiteName != null) requireText('name', suiteName);
   const run = {
     reporters,
     trialTimeoutMs,
@@ -236,7 +236,7 @@ function isAbortSignal(value: unknown): boolean {
 
 /** Throws unless the signal, when there is one, is an `AbortSignal`. */
 export function validateSignal(signal: unknown): void {
-  if (signal === undefined) return;
+  if (signal == null) return;
   // An `AbortController` is not one: it has no `aborted`, so nothing would ever stop the run.
   if (!isAbortSignal(signal)) {
     throw new TypeError(`signal must be an AbortSignal, got ${describeValue(signal)}`);
@@ -255,22 +255,22 @@ function validateOptions({
   partialChecks,
   tokenBudget,
 }: StartRunOptions): void {
-  if (reporters !== undefined) validateReporters(reporters);
+  if (reporters != null) validateReporters(reporters);
   validateTimeoutMs('trialTimeoutMs', trialTimeoutMs);
   validateTimeoutMs('runTimeoutMs', runTimeoutMs);
-  if (maxErrors !== undefined && !(Number.isInteger(maxErrors) && maxErrors >= 1)) {
+  if (maxErrors != null && !(Number.isInteger(maxErrors) && maxErrors >= 1)) {
     throw new RangeError(`maxErrors must be a positive integer, got ${describeValue(maxErrors)}`);
   }
-  if (labels !== undefined) validateLabels(labels);
-  if (config !== undefined) validateConfig(config);
-  if (filter !== undefined) requireFunction('filter', filter);
+  if (labels != null) validateLabels(labels);
+  if (config != null) validateConfig(config);
+  if (filter != null) requireFunction('filter', filter);
   validateSignal(signal);
-  if (partialChecks !== undefined && partialChecks !== 'skip' && partialChecks !== 'fail') {
+  if (partialChecks != null && partialChecks !== 'skip' && partialChecks !== 'fail') {
     throw new RangeError(
       `partialChecks must be 'skip' or 'fail', got ${describeValue(partialChecks)}`,
     );
   }
-  if (tokenBudget !== undefined && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
+  if (tokenBudget != null && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
     throw new RangeError(
       `tokenBudget must be a positive integer, got ${describeValue(tokenBudget)}`,
     );
@@ -278,7 +278,7 @@ function validateOptions({
 }
 
 function validateTimeoutMs(name: string, value: number | undefined): void {
-  if (value !== undefined && !(Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MS)) {
+  if (value != null && !(Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MS)) {
     throw new RangeError(
       `${name} must be an integer from 1 to ${MAX_TIMER_MS}, got ${describeValue(value)}`,
     );
@@ -315,7 +315,7 @@ function validateConfig(config: unknown): void {
     throw new TypeError(`config must be a JSON object, got ${describeValue(config)}`);
   }
   try {
-    canonicalAt(config, CONFIG_LEVELS);
+    configText(config, CONFIG_LEVELS);
   } catch (error) {
     if (error instanceof NotJson) throw new TypeError(`config must be JSON: ${error.reason}`);
     throw error;

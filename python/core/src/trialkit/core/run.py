@@ -47,7 +47,7 @@ from trialkit.core.results import (
 )
 from trialkit.core.trial import CaseProgram, DefinitionProgram, Skipped, run_trial
 from trialkit.core.usage import UsageCounter
-from trialkit.core.util import call_in_thread, js_number
+from trialkit.core.util import call_in_thread, describe_value, js_number
 from trialkit.core.validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
@@ -81,7 +81,13 @@ class Run(Generic[InputT, ExpectedT]):
     """
 
     def __init__(
-        self, checked: CheckedDefinition, options: RunOptions, *, run_id: str, bus: EventBus
+        self,
+        checked: CheckedDefinition,
+        options: RunOptions,
+        *,
+        run_id: str,
+        bus: EventBus,
+        retain_exceptions: bool = False,
     ) -> None:
         self._checked = checked
         self._definition = checked.definition
@@ -94,6 +100,7 @@ class Run(Generic[InputT, ExpectedT]):
         self._partial_checks = options.partial_checks
         self._budget = options.token_budget
         self._results: dict[str, CaseResult] = {}
+        self._retain_exceptions = retain_exceptions
         # The ids that `run_case` took, also of the cases that still run: `_results` has only the
         # ones that ended.
         self._started_ids: set[str] = set()
@@ -141,7 +148,7 @@ class Run(Generic[InputT, ExpectedT]):
         # The id is taken when the call starts, not when the case ends: a second call for the same
         # case can start while the first one still runs, and the results do not have the case yet.
         if case.id in self._started_ids:
-            raise RuntimeError(f'case "{case.id}" already started in run {self._id}')
+            raise RuntimeError(f"case {describe_value(case.id)} already started in run {self._id}")
         self._started_ids.add(case.id)
         try:
             skip_reason = self._skip_reason_for(case)
@@ -257,6 +264,7 @@ class Run(Generic[InputT, ExpectedT]):
                     bus=self._bus,
                     stop=self._guard,
                     origin=origin,
+                    retain_exception=self._retain_exceptions,
                 )
             finally:
                 self._active_trials -= 1
@@ -479,7 +487,9 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     return await begin_run(check_definition(definition), options)
 
 
-async def begin_run(checked: CheckedDefinition, options: RunOptions) -> Run[Any, Any]:
+async def begin_run(
+    checked: CheckedDefinition, options: RunOptions, *, retain_exceptions: bool = False
+) -> Run[Any, Any]:
     """Starts the run of a definition and options that passed their checks: emits `RunStarted`.
 
     `start_run` checks its input and calls this. `create_suite` checks its input when the test
@@ -505,7 +515,9 @@ async def begin_run(checked: CheckedDefinition, options: RunOptions) -> Run[Any,
         started["configHash"] = config_hash(config)
     run_id = str(uuid.uuid4())
     bus = EventBus(run_id, options.reporters)
-    run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus)
+    run: Run[Any, Any] = Run(
+        checked, options, run_id=run_id, bus=bus, retain_exceptions=retain_exceptions
+    )
     bus.emit(started)
     return run
 

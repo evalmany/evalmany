@@ -186,13 +186,13 @@ class TestJsonProblem:
             1,
         )
 
-    def test_gives_a_value_that_holds_itself_the_reason_of_a_value_that_is_too_deep(self) -> None:
+    def test_names_cycles_in_arrays_and_objects(self) -> None:
         array: list[Any] = []
         array.append(array)
         mapping: dict[str, Any] = {}
         mapping["self"] = mapping
-        assert json_problem(array) == TOO_DEEP
-        assert json_problem(mapping, ATTACHMENT_LEVELS) == TOO_DEEP
+        assert json_problem(array) == "a value contains a cycle"
+        assert json_problem(mapping, ATTACHMENT_LEVELS) == "a value contains a cycle"
 
     def test_does_not_use_the_stack_of_the_caller_for_each_level(self) -> None:
         limit = sys.getrecursionlimit()
@@ -364,8 +364,8 @@ class TestOrderOfTheMembers:
         expected = ["a", "\ud800", "\U00010000", "😀", "\ue000", "\uff01"]
         assert sorted(names, key=utf16_order) == expected
 
-    def test_keeps_the_order_of_insertion_in_the_text(self) -> None:
-        assert json_text({"b": 1, "a": 2, "10": 3, "2": 4}) == '{"b":1,"a":2,"10":3,"2":4}'
+    def test_lists_array_indices_before_other_keys_in_insertion_order(self) -> None:
+        assert json_text({"b": 1, "a": 2, "10": 3, "2": 4}) == '{"2":4,"10":3,"b":1,"a":2}'
         assert json_text(OrderedDict([("z", 1), ("a", [OrderedDict(y=1, b=2)])])) == (
             '{"z":1,"a":[{"y":1,"b":2}]}'
         )

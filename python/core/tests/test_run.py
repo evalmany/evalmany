@@ -46,6 +46,7 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
+from trialkit.core.adapter import create_suite
 from trialkit.core.hashing import config_hash, input_hash
 from trialkit.core.util import canonical_json, sha256_hex
 
@@ -380,7 +381,7 @@ class TestTimeouts:
 
         assert (result.cases[0].outcome, result.cases[0].reason) == (
             "error",
-            "TimeoutError: task blocked the event loop past the trial timeout",
+            "TimeoutError: trial timed out after 20 ms",
         )
 
     @asynctest
@@ -2692,9 +2693,19 @@ class TestTheFramesOfCoreInTheErrorOfATrial:
             single_case_eval(passes, scorers=[Unreachable()]),
         ):
             trial = (await run_eval(definition)).cases[0].trials[0]
+            assert trial.exception is None
+            assert trial.error is not None
+            assert trial.error.stack is not None
 
-            assert trial.exception is not None
-            assert_frames_of_core_are_hidden(trial.exception)
+            # Only an adapter retains exceptions to show their original frames.
+            suite = create_suite(definition)
+            with pytest.raises((AssertionError, InfrastructureError)):
+                await suite.tests[0].run()
+            assert suite._run is not None
+            retained = (await suite._run.finish()).cases[0].trials[0]
+            assert retained.exception is not None
+            assert_frames_of_core_are_hidden(retained.exception)
+            await suite.close()
 
 
 class TestABudgetThatStopsACaseWhoseVerdictIsDecided:

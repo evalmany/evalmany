@@ -1,3 +1,4 @@
+import { AssertionError } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
@@ -213,7 +214,6 @@ describe('runEval outcomes', () => {
 
   it.each([
     [42, 'reason 42; it must be a string'],
-    [null, 'reason null; it must be a string'],
     [{ text: 'x' }, 'reason {"text":"x"}; it must be a string'],
   ])(
     'treats the scorer reason %j as an error, because the event would not match the schema',
@@ -378,7 +378,7 @@ describe('runEval outcomes', () => {
     await expect(runEval(single(async () => 'x', { checks }))).rejects.toThrow(message);
   });
 
-  it.each([{ partialChecks: 'fial' }, { partialChecks: 1 }, { partialChecks: null }])(
+  it.each([{ partialChecks: 'fial' }, { partialChecks: 1 }])(
     'rejects options %j',
     async (options) => {
       await expect(
@@ -426,7 +426,6 @@ describe('runEval outcomes', () => {
     [{ model: 'm', commit: null }, 'labels.commit must be a string, got null'],
     ['abc', 'labels must be an object of strings, got "abc"'],
     [['a', 'b'], 'labels must be an object of strings, got ["a","b"]'],
-    [null, 'labels must be an object of strings, got null'],
   ])('rejects the labels %j', async (labels, message) => {
     const options = { labels } as unknown as RunOptions;
     await expect(runEval(scriptedEval({ a: ['pass'] }), options)).rejects.toThrow(message);
@@ -478,7 +477,7 @@ describe('ctx.attach', () => {
     ['a symbol', Symbol('s'), 'a symbol is not a JSON value'],
     ['a NaN', Number.NaN, 'NaN is not valid JSON'],
     ['a NaN in an object', { a: [Number.NaN] }, 'NaN is not valid JSON'],
-    ['an array that holds itself', selfHolder, 'nested deeper than 500 levels'],
+    ['an array that holds itself', selfHolder, 'a value contains a cycle'],
   ])('throws a TypeError for %s, where the task calls it', async (_, value, reason) => {
     const { thrown, result, events } = await attachWith('reply', value);
 
@@ -541,6 +540,105 @@ describe('ctx.attach', () => {
       null,
       { input: 'in', output: 'right' },
     ]);
+  });
+
+  it('records the run attachment as a snapshot of the input and the output of the call', async () => {
+    const reporter = memoryReporter();
+    const result = await runEval(
+      {
+        name: 'snapshot',
+        dataset: { cases: [{ id: 'a', input: { messages: ['hi'] } }] },
+        task: (input: { messages: string[] }) => ({ reply: input.messages.slice() }),
+        // A scorer runs after the call and changes both values that the call recorded.
+        scorers: [
+          {
+            name: 'mutates',
+            version: '1',
+            score: ({ evalCase, output }) => {
+              evalCase.input.messages.push('later');
+              output.reply.push('later');
+              return { value: 1, pass: true };
+            },
+          },
+        ],
+      },
+      { reporters: [reporter] },
+    );
+
+    const recorded = { input: { messages: ['hi'] }, output: { reply: ['hi'] } };
+    expect(result.cases[0]?.trials[0]?.attachments).toEqual([{ name: 'run', value: recorded }]);
+    const event = reporter.events.find((item) => item.type === 'Attachment');
+    expect(event).toMatchObject({ name: 'run', value: recorded });
+  });
+
+  it('ends the trial in error when the task makes its input something that JSON cannot hold', async () => {
+    const result = await runEval({
+      name: 'cyclic input',
+      dataset: { cases: [{ id: 'a', input: {} as { self?: unknown } }] },
+      task: (input) => {
+        input.self = input;
+        return 'right';
+      },
+      scorers: [equals],
+    });
+
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.reason).toBe(
+      'TypeError: run: the input must be JSON: a value contains a cycle',
+    );
+  });
+
+  it.each([
+    ['an Error', () => new Error('the task broke')],
+    ['an AssertionError', () => new AssertionError({ message: 'the task broke' })],
+  ])('keeps %s of a task that also made its input a cycle, as a fail', async (_, make) => {
+    const result = await runEval({
+      name: 'cyclic input then throw',
+      dataset: { cases: [{ id: 'a', input: {} as { self?: unknown } }] },
+      task: (input) => {
+        input.self = input;
+        throw make();
+      },
+      scorers: [equals],
+    });
+
+    expect(result.cases[0]?.outcome).toBe('fail');
+    expect(result.cases[0]?.trials[0]?.error?.message).toBe('the task broke');
+    // The call still records its input, as the reason that JSON cannot hold it.
+    expect(result.cases[0]?.trials[0]?.attachments).toEqual([
+      { name: 'run', value: { input: 'not JSON: a value contains a cycle' } },
+    ]);
+  });
+
+  it.each([
+    [
+      'a task that threw records the fixed reason, not the message of the user',
+      true,
+      'fail',
+      { name: 'run', value: { input: 'not JSON: the value could not be read' } },
+    ],
+    ['a task that returned is misuse with the fixed reason', false, 'error', undefined],
+  ])('names an input whose toJSON throws: %s', async (_, throws, outcome, attachment) => {
+    const result = await runEval({
+      name: 'unreadable input',
+      dataset: { cases: [{ id: 'a', input: {} as { toJSON?: () => never } }] },
+      task: (input) => {
+        input.toJSON = () => {
+          throw new Error('secret message');
+        };
+        if (throws) throw new Error('the task broke');
+        return 'right';
+      },
+      scorers: [equals],
+    });
+
+    expect(result.cases[0]?.outcome).toBe(outcome);
+    expect(result.cases[0]?.trials[0]?.attachments ?? []).toEqual(attachment ? [attachment] : []);
+    if (!throws) {
+      expect(result.cases[0]?.reason).toBe(
+        'TypeError: run: the input must be JSON: the value could not be read',
+      );
+    }
   });
 
   it('refuses a name that is not a string, and a value only after the name', async () => {

@@ -227,7 +227,7 @@ class _SuiteBase:
 
     def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None:
         self.name = name
-        self._start = functools.partial(begin_run, checked, options)
+        self._start = functools.partial(begin_run, checked, options, retain_exceptions=True)
         self._dataset = checked.definition.dataset.cases
         self._needs = required_passes(checked.policy)
         self._token_budget = options.token_budget
@@ -854,8 +854,7 @@ def _trial_message(trial: TrialResult) -> str:
 
 
 def _first_line(text: str) -> str:
-    lines = text.splitlines()
-    return lines[0] if lines else ""
+    return text.split("\n", 1)[0]
 
 
 def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:

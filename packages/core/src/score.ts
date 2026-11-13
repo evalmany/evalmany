@@ -39,10 +39,10 @@ export function parseScore(
   if (typeof pass !== 'boolean') {
     return { problem: `pass ${describeValue(pass)}; it must be a boolean` };
   }
-  if (reason !== undefined && typeof reason !== 'string') {
+  if (reason != null && typeof reason !== 'string') {
     return { problem: `reason ${describeValue(reason)}; it must be a string` };
   }
-  const notJson = data === undefined ? undefined : eventProblem(data, levels);
+  const notJson = data == null ? undefined : eventProblem(data, levels);
   if (notJson !== undefined) {
     return { problem: `data ${describeValue(data)}; it must be JSON: ${notJson}` };
   }
@@ -50,8 +50,8 @@ export function parseScore(
     score: {
       value,
       pass,
-      ...(reason !== undefined && { reason }),
-      ...(data !== undefined && { data }),
+      ...(reason != null && { reason }),
+      ...(data != null && { data }),
     },
   };
 }

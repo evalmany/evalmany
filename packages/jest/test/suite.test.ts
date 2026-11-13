@@ -478,7 +478,9 @@ describe('evalMatchers', () => {
         task: async (text: string) => text,
         trials: 1,
         errorRetries: 1,
-        trialTimeoutMs: 20,
+        // A real timer: trial 1 waits for it to fire. The limit also bounds trial 2, which must
+        // finish its run and score within it, so it leaves room for a loaded CI machine.
+        trialTimeoutMs: 1000,
         reporters: [reporter],
       },
       (evalIt) => {

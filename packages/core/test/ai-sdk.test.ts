@@ -296,6 +296,31 @@ describe('spansOf', () => {
     },
   );
 
+  it.each([
+    [null, 'spansOf: result must be an object, got null'],
+    [{ steps: null }, 'spansOf: steps must be an array, got null'],
+    [{ steps: [null] }, 'spansOf: step must be an object, got null'],
+    [
+      { steps: [{ response: { messages: 1 } }] },
+      'spansOf: response.messages must be an array, got 1',
+    ],
+    [{ steps: [{ model: { modelId: 1 } }] }, 'spansOf: model.modelId must be a string, got 1'],
+    [
+      { steps: [{ usage: { inputTokens: Number.POSITIVE_INFINITY } }] },
+      'spansOf: usage.inputTokens must be a finite number, got Infinity',
+    ],
+    [
+      { steps: [{ toolCalls: [{ toolName: 7, toolCallId: 'id' }] }] },
+      'spansOf: toolName must be a string, got 7',
+    ],
+    [
+      { steps: [{ toolCalls: [{ toolName: 't', toolCallId: null }] }] },
+      'spansOf: toolCallId must be a string, got null',
+    ],
+  ])('rejects malformed AI SDK result %j for its specific reason', async (value, reason) => {
+    await expect(misuseOf(spansOf(value as never))).resolves.toBe(reason);
+  });
+
   it('keeps absent models and ignores results without a matching call', async () => {
     const spans = await spansOf({
       steps: [

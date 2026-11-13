@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,43 @@ const fixtures = readSpec<{ files: Record<string, Fixture> }>(
   'fixtures/read-cases/expected.json',
 ).files;
 
+const readerErrors = readSpec<{
+  extensions: { path: string; message: string }[];
+  unreadable: { suffix: string; entry: 'missing' | 'directory'; message: string }[];
+}>('fixtures/read-cases/errors.json');
 describe('readCases shared file corpus', () => {
+  it('rejects an empty path before opening a file', async () => {
+    await expect(readCases('')).rejects.toThrow('readCases: path must be a non-empty string');
+  });
+
+  it.each(readerErrors.extensions)(
+    'shares the extension error for $path',
+    async ({ path, message }) => {
+      await expect(readCases(path)).rejects.toThrow(message.replace('{fn}', 'readCases'));
+      await expect(readCases(path)).rejects.toBeInstanceOf(TypeError);
+    },
+  );
+
+  it.each(readerErrors.unreadable)(
+    'keeps the cause of an unreadable $entry $suffix',
+    async (row) => {
+      const directory = await mkdtemp(join(tmpdir(), 'trialkit-read-cases-'));
+      const file = join(directory, `entry${row.suffix}`);
+      try {
+        if (row.entry === 'directory') await mkdir(file);
+        const error = await readCases(file).then(
+          () => undefined,
+          (caught: unknown) => caught,
+        );
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message).toBe(row.message.replace('{file}', file));
+        expect((error as Error).cause).toBeDefined();
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it('covers every file in the corpus', async () => {
     const names = (await readdir(folder)).filter((name) => /\.(jsonl|csv)$/.test(name));
     expect(names.sort()).toEqual(Object.keys(fixtures).sort());

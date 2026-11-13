@@ -56,7 +56,7 @@ def test_empty_file_missing_input_and_unknown_extension(tmp_path: Path) -> None:
     with pytest.raises(TypeError) as caught:
         read_cases(missing)
     assert str(caught.value) == f"{missing}:1: dataset.cases[0].input is required"
-    with pytest.raises(ValueError, match=r"file\.txt"):
+    with pytest.raises(TypeError, match=r"file\.txt"):
         read_cases(tmp_path / "file.txt")
 
 

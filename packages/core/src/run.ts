@@ -95,8 +95,9 @@ export interface Run<I, E> {
   /**
    * Runs one case. The signal in `options` aborts this case only: its running trial ends in `error`,
    * and no new trial of the case starts. The signal of the run applies as well. Throws when the
-   * run is finished, or when a call for this case id started before, also when that case still
-   * runs. Throws the error of `filter` too; the run then ends with `stoppedBy: 'error'`.
+   * run is finished, when the case id is not in the dataset, or when a call for this case id
+   * started before, also when that case still runs. Throws the error of `filter` too; the run then
+   * ends with `stoppedBy: 'error'`.
    */
   runCase(evalCase: EvalCase<I, E>, options?: { signal?: AbortSignal }): Promise<CaseResult>;
   /** Runs the set checks, emits `RunCompleted` and closes the reporters. Safe to call twice. */
@@ -164,7 +165,7 @@ export async function openRun<I, E>(
   const { policy, datasetId } = spec;
   const runId = crypto.randomUUID();
   const hash = await datasetHash({ cases: spec.cases });
-  const config = options.config === undefined ? undefined : await recordedConfig(options.config);
+  const config = options.config == null ? undefined : await recordedConfig(options.config);
   const bus = new EventBus(runId, options.reporters ?? []);
   const guard = new AbortController();
   const runSignal = options.signal ? AbortSignal.any([options.signal, guard.signal]) : guard.signal;
@@ -173,13 +174,14 @@ export async function openRun<I, E>(
   const results = new Map<string, CaseResult>();
   // The ids that `runCase` took, also of the cases that still run: `results` has only the ones that ended.
   const startedIds = new Set<string>();
+  const datasetIds = new Set(spec.cases.map((item) => item.id));
   // The clock of the start of the run: fake timers that a test installs later replace `performance`.
   const clock = performance;
   const started = clock.now();
   const totalUsage = new UsageCounter();
   const taskUsage = new UsageCounter();
   const scorerUsage = new UsageCounter();
-  const budget = options.tokenBudget;
+  const budget = options.tokenBudget ?? undefined;
   const budgetReached = () => budget !== undefined && totalUsage.totalTokens >= budget;
   const budgetReason = () => `token budget of ${budget} reached`;
   // The first reason that kept a case or a trial from starting. A run that used its budget up
@@ -208,7 +210,7 @@ export async function openRun<I, E>(
   // A ref'd timer also bounds a run in a plain Node.js process with no other handles.
   const clearRunTimer = globalThis.clearTimeout;
   const runTimer =
-    options.runTimeoutMs === undefined
+    options.runTimeoutMs == null
       ? undefined
       : setTimeout(() => halt('runTimeout'), options.runTimeoutMs);
 
@@ -218,7 +220,7 @@ export async function openRun<I, E>(
     dataset: { id: datasetId, hash, size: spec.cases.length },
     library: { name: '@trialkit/core', version: VERSION },
     policy,
-    labels: options.labels ?? {},
+    labels: { ...options.labels },
     ...config,
   });
 
@@ -243,51 +245,66 @@ export async function openRun<I, E>(
     return budgetReason();
   }
 
-  /** `sha256:` and the hash of the input of a case that started, when the form knows its input. */
-  async function inputHashOf(
-    evalCase: EvalCase<I, E>,
-    caseStarted: boolean,
-  ): Promise<string | undefined> {
-    const text = caseStarted ? form.inputText(evalCase) : undefined;
+  /** `sha256:` and the hash of the input text of a case, or `undefined` when there is none. */
+  async function hashOfText(text: string | undefined): Promise<string | undefined> {
     return text === undefined ? undefined : `sha256:${await sha256Hex(text)}`;
+  }
+
+  /** Reserves a dataset case for this run before any asynchronous work starts. */
+  function claimCase(evalCase: EvalCase<I, E>): void {
+    if (finished !== undefined) throw new Error(`run ${runId} is finished; start a new run`);
+    if (!datasetIds.has(evalCase.id)) {
+      throw new Error(`case ${describeValue(evalCase.id)} is not in the dataset of run ${runId}`);
+    }
+    if (startedIds.has(evalCase.id)) {
+      throw new Error(`case ${describeValue(evalCase.id)} already started in run ${runId}`);
+    }
+    startedIds.add(evalCase.id);
+  }
+
+  /** Stores a completed case and emits its summary once. */
+  function recordCase(evalCase: EvalCase<I, E>, result: CaseResult): void {
+    results.set(evalCase.id, result);
+    const { caseId, outcome, reason, passes, failures, errors, inputHash } = result;
+    bus.emit({
+      type: 'CaseCompleted',
+      caseId,
+      outcome,
+      ...(reason !== undefined && { reason }),
+      passes,
+      failures,
+      errors,
+      ...(inputHash !== undefined && { inputHash }),
+    });
   }
 
   async function runCase(
     evalCase: EvalCase<I, E>,
     { signal: caseSignal }: { signal?: AbortSignal } = {},
   ): Promise<CaseResult> {
-    if (finished !== undefined) throw new Error(`run ${runId} is finished; start a new run`);
-    // The id is taken when the call starts, not when the case ends: a second call for the same case
-    // can start while the first one still runs, and the results do not have the case yet.
-    if (startedIds.has(evalCase.id)) {
-      throw new Error(`case ${describeValue(evalCase.id)} already started in run ${runId}`);
-    }
-    startedIds.add(evalCase.id);
+    // Reserve the id before any trial starts, including while an earlier call is still running.
+    claimCase(evalCase);
     try {
       const skipReason = skipReasonFor(evalCase, caseSignal);
-      const ran =
-        skipReason === undefined
-          ? await runTrials(evalCase, caseSignal)
-          : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
-      const inputHash = await inputHashOf(evalCase, skipReason === undefined);
+      const runs = skipReason === undefined;
+      // The text is read before any trial starts and can throw: then no trial starts. The hash of
+      // the text runs beside the trials, and `Promise.all` handles its rejection in every case.
+      const textOf = () => (runs ? form.inputText(evalCase) : undefined);
+      const [before, ran] = await Promise.all([
+        hashOfText(textOf()),
+        runs
+          ? runTrials(evalCase, caseSignal)
+          : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason },
+      ]);
+      // The test form learns its input during the trial, so the hash is read again after the trials.
+      const inputHash = before ?? (await hashOfText(textOf()));
       const result: CaseResult = { ...ran, ...(inputHash !== undefined && { inputHash }) };
       const skippedLogs = (ran as CaseResult & { [SKIPPED_LOGS]?: SkippedLogs })[SKIPPED_LOGS];
       if (skippedLogs !== undefined)
         Object.defineProperty(result, SKIPPED_LOGS, hidden(skippedLogs));
       // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
       if (finished !== undefined) return result;
-      results.set(evalCase.id, result);
-      const { caseId, outcome, reason, passes, failures, errors } = result;
-      bus.emit({
-        type: 'CaseCompleted',
-        caseId,
-        outcome,
-        ...(reason !== undefined && { reason }),
-        passes,
-        failures,
-        errors,
-        ...(inputHash !== undefined && { inputHash }),
-      });
+      recordCase(evalCase, result);
       return result;
     } catch (error) {
       // A callback (`filter`) threw, so the case has no result: the run did not run everything.
@@ -313,7 +330,7 @@ export async function openRun<I, E>(
     caseSignal: AbortSignal | undefined,
   ): Promise<CaseResult> {
     const signal = caseSignal ? AbortSignal.any([runSignal, caseSignal]) : runSignal;
-    bus.emit({ type: 'CaseStarted', caseId: evalCase.id, tags: evalCase.tags ?? [] });
+    bus.emit({ type: 'CaseStarted', caseId: evalCase.id, tags: [...(evalCase.tags ?? [])] });
     const result = emptyResult(evalCase);
     // After finish() no trial starts: nobody records it, and its model calls would still cost money.
     while (
@@ -432,7 +449,7 @@ export async function openRun<I, E>(
     result.passes += Number(trial.outcome === 'pass');
     result.failures += Number(trial.outcome === 'fail');
     result.errors += Number(trial.outcome === 'error');
-    if (options.maxErrors !== undefined && trial.outcome === 'error') {
+    if (options.maxErrors != null && trial.outcome === 'error') {
       errorTrials++;
       if (errorTrials >= options.maxErrors) halt('maxErrors');
     }
@@ -458,7 +475,8 @@ export async function openRun<I, E>(
         ...(stoppedBy !== undefined && { stoppedBy }),
       });
       bus.emit({ type: 'RunCompleted', summary });
-      const reporterErrors = await bus.close();
+      // A short trial limit says nothing about how long a file or network reporter needs to flush.
+      const reporterErrors = await bus.close(Math.max(timeoutMs, DEFAULT_TRIAL_TIMEOUT_MS));
       return {
         runId,
         evalName: spec.name,
@@ -530,7 +548,7 @@ export async function runEval<I, O, E>(
 function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseResult {
   return {
     caseId: evalCase.id,
-    tags: evalCase.tags ?? [],
+    tags: [...(evalCase.tags ?? [])],
     outcome: 'error',
     trials: [],
     passes: 0,

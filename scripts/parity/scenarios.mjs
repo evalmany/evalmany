@@ -26,6 +26,13 @@ const equals = {
   },
 };
 
+function block(milliseconds) {
+  const until = performance.now() + milliseconds;
+  while (performance.now() < until) {
+    // Starve the trial timer to test the deadline check on settlement.
+  }
+}
+
 /** The eval of a scenario: its task follows the script of each case, one step for each trial. */
 function definitionOf(name, scenario, record) {
   const scripts = new Map(scenario.dataset.cases.map((c) => [c.id, c.script]));
@@ -46,11 +53,16 @@ function definitionOf(name, scenario, record) {
         step,
         reason = 'scripted skip',
         usage,
+        at = 'task',
+        blockMs = 0,
       } = typeof scripted === 'string' ? { step: scripted } : scripted;
       if (usage) ctx.addUsage(usage);
       switch (step) {
         case 'hang':
           return new Promise(() => {});
+        case 'block':
+          if (at === 'task') block(blockMs);
+          return 'right';
         case 'skip':
           return ctx.skip(reason);
         case 'error':
@@ -69,6 +81,9 @@ function definitionOf(name, scenario, record) {
         score(args) {
           const step = scripts.get(args.ctx.caseId)?.[args.ctx.trial - 1];
           if (typeof step === 'object' && step.scorerUsage) args.ctx.addUsage(step.scorerUsage);
+          if (typeof step === 'object' && step.step === 'block' && step.at === 'scorer') {
+            block(step.blockMs);
+          }
           return equals.score(args);
         },
       },
@@ -336,5 +351,18 @@ export function scenarioProperties(oracle) {
   return [
     same(scenarios, 'scenario: the same outcomes, counts, checks, summary and events', 500, 31),
     same(budgeted, 'scenario with a token budget: the same', 300, 57),
+    same(
+      fc.constant(
+        JSON.parse(
+          readFileSync(
+            new URL('../../spec/fixtures/scenarios/trial-deadline.json', import.meta.url),
+            'utf8',
+          ),
+        ),
+      ),
+      'scenario with a trial deadline: the same late task and scorer errors',
+      1,
+      83,
+    ),
   ];
 }

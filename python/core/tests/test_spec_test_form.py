@@ -8,6 +8,7 @@ is a script of steps in the fixture, so that both languages run the same bodies.
 from __future__ import annotations
 
 import asyncio
+import copy
 import functools
 from collections.abc import Callable
 from typing import Any
@@ -220,26 +221,52 @@ def run_attachments(trials: Any) -> list[Any]:
     ]
 
 
+def run_attachment_task(row: dict[str, Any]) -> Any:
+    """The task of a row: it can change its input, then it raises or returns."""
+
+    def task(value: Any, ctx: TrialContext) -> Any:
+        if row.get("corrupts"):
+            value["self"] = value
+        if row.get("throws"):
+            raise ScriptedError("the task threw")
+        if row.get("infrastructure"):
+            raise InfrastructureError("the task threw")
+        return revive(row["output"])
+
+    return task
+
+
+def trial_outcomes(events: list[dict[str, Any]]) -> list[str]:
+    return [event["outcome"] for event in events if event["type"] == "TrialCompleted"]
+
+
+def raised_by(row: dict[str, Any]) -> type[BaseException] | None:
+    """What the test of a row raises in the test form: the task threw, and the case ended."""
+    if row.get("throws"):
+        # An error that says nothing about infrastructure fails the case.
+        return AssertionError
+    if row.get("infrastructure"):
+        return InfrastructureError
+    return None
+
+
 @pytest.mark.parametrize("row", RUN_ATTACHMENT["cases"], ids=lambda row: row["why"])
 @asynctest
 async def test_each_call_of_the_task_in_the_definition_form_records_the_attachment_run(
     row: dict[str, Any],
 ) -> None:
-    def task(value: Any, ctx: TrialContext) -> Any:
-        if row.get("throws"):
-            raise ScriptedError("the task threw")
-        return revive(row["output"])
-
     definition = EvalDefinition(
         name="attachment",
-        dataset=Dataset(cases=[EvalCase(id="c", input=revive(row["input"]))]),
-        task=task,
+        dataset=Dataset(cases=[EvalCase(id="c", input=revive(copy.deepcopy(row["input"])))]),
+        task=run_attachment_task(row),
         scorers=[ok],
     )
+    reporter = MemoryReporter()
 
-    result = await run_eval(definition, reporters=[MemoryReporter()])
+    result = await run_eval(definition, reporters=[reporter])
 
     assert run_attachments(result.cases[0].trials) == [row["value"]]
+    assert trial_outcomes(reporter.events) == [row.get("outcome", "pass")]
 
 
 @pytest.mark.parametrize("row", RUN_ATTACHMENT["cases"], ids=lambda row: row["why"])
@@ -247,30 +274,30 @@ async def test_each_call_of_the_task_in_the_definition_form_records_the_attachme
 async def test_each_run_call_in_the_test_form_records_the_attachment_run(
     row: dict[str, Any],
 ) -> None:
-    def task(value: Any, ctx: TrialContext) -> Any:
-        if row.get("throws"):
-            raise ScriptedError("the task threw")
-        return revive(row["output"])
-
     reporter = MemoryReporter()
     suite = create_eval_suite(
-        eval_settings("attachment", task=task), [("c", CaseMarks())], reporters=[reporter]
+        eval_settings("attachment", task=run_attachment_task(row)),
+        [("c", CaseMarks())],
+        reporters=[reporter],
     )
+    input_value = revive(copy.deepcopy(row["input"]))
 
     async def body(test: EvalTestContext) -> None:
-        await test.run(revive(row["input"]))
+        await test.run(input_value)
 
-    try:
+    error_type = raised_by(row)
+    if error_type is None:
         await suite.cases[0].run(body)
-    except AssertionError:
-        # The task threw an error that says nothing about infrastructure: the case fails.
-        assert row.get("throws")
+    else:
+        with pytest.raises(error_type):
+            await suite.cases[0].run(body)
     await suite.close()
 
     values = [
         e["value"] for e in reporter.events if e["type"] == "Attachment" and e["name"] == "run"
     ]
     assert values == [row["value"]]
+    assert trial_outcomes(reporter.events) == [row.get("outcome", "pass")]
 
 
 # --- trial-outcomes.json -----------------------------------------------------------------------

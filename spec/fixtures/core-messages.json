@@ -1,0 +1,41 @@
+{
+  "description": "Core diagnostics show user names and values with describeValue/describe_value. Each call is metric(name,value), rate(name).atLeast(value), rate(name,{over:value}), or wilson(passes,n). The error is a range error (ValueError in Python). Tags use the shared value revival rules.",
+  "cases": [
+    {
+      "call": "metric",
+      "name": "a\"b",
+      "value": { "$number": "NaN" },
+      "error": "metric \"a\\\"b\": NaN is not a finite number"
+    },
+    {
+      "call": "rateThreshold",
+      "name": "a\"b",
+      "value": "1",
+      "error": "rate \"a\\\"b\": threshold must be from 0 to 1, got \"1\""
+    },
+    {
+      "call": "rateOver",
+      "name": "a\"b",
+      "value": "wrong",
+      "error": "rate \"a\\\"b\": over must be 'cases' or 'trials', got \"wrong\""
+    },
+    {
+      "call": "wilson",
+      "passes": "1",
+      "n": 3,
+      "error": "wilson: need integers 0 <= passes <= n, got passes=\"1\", n=3"
+    },
+    {
+      "call": "wilson",
+      "passes": { "$number": "NaN" },
+      "n": 3,
+      "error": "wilson: need integers 0 <= passes <= n, got passes=NaN, n=3"
+    },
+    {
+      "call": "wilson",
+      "passes": true,
+      "n": 3,
+      "error": "wilson: need integers 0 <= passes <= n, got passes=true, n=3"
+    }
+  ]
+}

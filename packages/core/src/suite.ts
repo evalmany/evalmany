@@ -120,9 +120,10 @@ export interface Suite {
   /** Supplies the selected test names before the first test runs. Unselected cases never start. */
   select(names: readonly string[]): void;
   /**
-   * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests and
-   * has no timeout: a reporter may upload when it closes. It rejects, so that the runner fails the
-   * suite, with one line for each problem (`problems`): a reporter threw, the run stopped early
+   * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests.
+   * Reporter completion is bounded by the trial timeout. It rejects,
+   * so that the runner fails the suite, with one line for each problem (`problems`): a reporter
+   * threw or timed out, the run stopped early
    * (`summary.stoppedBy`), cases ran but none ran to a verdict (for example when every case
    * skipped), a failed or errored check whose runner test did not run, a set check made partial
    * by cases that skipped while running, or a token budget that counted no token.

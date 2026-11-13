@@ -61,7 +61,7 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
  * as what `toJSON` gives).
  */
 export function canonicalText(value: unknown): string {
-  return write(value, 0, true);
+  return write(value, 0, true, new Set());
 }
 
 /**
@@ -69,7 +69,17 @@ export function canonicalText(value: unknown): string {
  * counts them. The text is the same as the text of `canonicalText`. Throws `NotJson`.
  */
 export function canonicalAt(value: unknown, inside: number): string {
-  return write(value, inside, true);
+  return write(value, inside, true, new Set());
+}
+
+/** Canonical config text, refusing members that JSON.stringify would silently omit. */
+export function configText(value: unknown, inside: number): string {
+  return write(value, inside, true, new Set(), true);
+}
+
+/** A validated event value as JSON, so its caller can keep a snapshot without serializing twice. */
+export function eventText(value: unknown, inside: number): string {
+  return write(value, inside, false, new Set());
 }
 
 /**
@@ -79,7 +89,7 @@ export function canonicalAt(value: unknown, inside: number): string {
  */
 export function eventProblem(value: unknown, inside: number): string | undefined {
   try {
-    write(value, inside, false);
+    eventText(value, inside);
   } catch (error) {
     if (error instanceof NotJson) return error.reason;
     throw error;
@@ -121,35 +131,63 @@ function endOfString(text: string, start: number): number {
 }
 
 /** `strict` refuses a lone surrogate, as the canonical JSON of RFC 8785 does. */
-function write(value: unknown, depth: number, strict: boolean): string {
+function write(
+  value: unknown,
+  depth: number,
+  strict: boolean,
+  active: Set<object>,
+  rejectOmitted = false,
+): string {
   if (value === null || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'string') return jsonString(value, strict);
   if (typeof value === 'number') return jsonNumber(value);
-  if (Array.isArray(value)) return writeArray(value, depth, strict);
   if (typeof value === 'object') {
-    if ('toJSON' in value && typeof value.toJSON === 'function') {
-      return write(value.toJSON(), depth, strict);
+    if (active.has(value)) throw new NotJson('a value contains a cycle');
+    active.add(value);
+    try {
+      if (Array.isArray(value)) return writeArray(value, depth, strict, active, rejectOmitted);
+      if ('toJSON' in value && typeof value.toJSON === 'function') {
+        return write(value.toJSON(), depth, strict, active, rejectOmitted);
+      }
+      if (isPlainObject(value)) return writeObject(value, depth, strict, active, rejectOmitted);
+    } finally {
+      active.delete(value);
     }
-    if (isPlainObject(value)) return writeObject(value, depth, strict);
   }
   throw new NotJson(`${kindOf(value)} is not a JSON value`);
 }
 
-function writeArray(items: unknown[], depth: number, strict: boolean): string {
+function writeArray(
+  items: unknown[],
+  depth: number,
+  strict: boolean,
+  active: Set<object>,
+  rejectOmitted: boolean,
+): string {
   const inner = enter(depth);
   // Array.from visits holes too, which `map` would skip.
-  const members = Array.from(items, (item) =>
-    isOmitted(item) ? 'null' : write(item, inner, strict),
-  );
+  const members = Array.from(items, (item) => {
+    if (isOmitted(item) && !rejectOmitted) return 'null';
+    return write(item, inner, strict, active, rejectOmitted);
+  });
   return `[${members.join(',')}]`;
 }
 
-function writeObject(object: Record<string, unknown>, depth: number, strict: boolean): string {
+function writeObject(
+  object: Record<string, unknown>,
+  depth: number,
+  strict: boolean,
+  active: Set<object>,
+  rejectOmitted: boolean,
+): string {
   const inner = enter(depth);
   const members = Object.keys(object)
-    .filter((key) => !isOmitted(object[key]))
     .sort()
-    .map((key) => `${jsonString(key, strict)}:${write(object[key], inner, strict)}`);
+    .flatMap((key) => {
+      const value = object[key];
+      if (isOmitted(value) && !rejectOmitted) return [];
+      return [`${jsonString(key, strict)}:${write(value, inner, strict, active, rejectOmitted)}`];
+    });
   return `{${members.join(',')}}`;
 }
 

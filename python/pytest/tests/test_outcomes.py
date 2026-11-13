@@ -266,7 +266,8 @@ def test_a_filter_that_raises_fails_the_test_with_its_error_and_the_run_still_en
 def test_the_note_of_an_xpass_case_is_a_pytest_warning(pytester: pytest.Pytester) -> None:
     source = 'test_fixed = eval_suite(define(case("fixed-bug", xfail="bug 8")))'
 
-    warned = run_module(pytester, source)
+    # The cache is not needed here and can fail to create on Windows, adding an unrelated warning.
+    warned = run_module(pytester, source, "-p", "no:cacheprovider")
     warned.assert_outcomes(passed=1, warnings=1)
     warned.stdout.fnmatch_lines(
         ["*PytestWarning: marked xfail (bug 8) but passed; remove the mark"]
@@ -274,7 +275,9 @@ def test_the_note_of_an_xpass_case_is_a_pytest_warning(pytester: pytest.Pytester
 
     # It is a real warning, so the settings of the user apply: `-W error` fails the test, and the
     # failure shows the message and no frame of the plugin.
-    failed = run_module(pytester, source, "-W", "error::pytest.PytestWarning")
+    failed = run_module(
+        pytester, source, "-p", "no:cacheprovider", "-W", "error::pytest.PytestWarning"
+    )
     failed.assert_outcomes(failed=1)
     failed.stdout.fnmatch_lines(
         ["E*PytestWarning: marked xfail (bug 8) but passed; remove the mark"]

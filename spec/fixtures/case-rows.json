@@ -2,6 +2,48 @@
   "description": "Calls of casesFromRows in @trialkit/core and cases_from_rows in trialkit.core. Each call has why, rows, options (source, and lines when the call gives them) and either cases, the EvalCase values that the call returns, or error, the whole message of the TypeError that it throws. {fn} in an error stands for the name of the function: casesFromRows or cases_from_rows. A value is JSON, with the tags of spec/README.md (Values in fixtures). The checks run in this order: source, rows is a list, rows is not empty, lines, then each row in order. The first problem wins. A call has one problem, except a call that pins this order. A field with the value null is not given, so cases has no such field. N in row N is the place of the row in rows, from 1.",
   "calls": [
     {
+      "why": "id is checked before an unknown field",
+      "rows": [{ "id": "", "extra": 1, "input": 1 }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].id must be a non-empty string, got \"\""
+    },
+    {
+      "why": "tags are checked before a missing input",
+      "rows": [{ "id": "a", "tags": "x" }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].tags must be an array of strings, got \"x\""
+    },
+    {
+      "why": "skip is checked before scalar metadata",
+      "rows": [{ "id": "a", "input": 1, "metadata": 5, "skip": "" }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].skip must be a non-empty string, got \"\""
+    },
+    {
+      "why": "scalar metadata has the same refusal as nested metadata",
+      "rows": [{ "id": "a", "input": 1, "metadata": 5 }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].metadata must be an object of strings, numbers or booleans, got 5"
+    },
+    {
+      "why": "an integral float is a valid line",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [1.0] },
+      "cases": [{ "id": "a", "input": 1 }]
+    },
+    {
+      "why": "an integral float line prints as an integer",
+      "rows": [{ "id": "a" }],
+      "options": { "source": "cases.yaml", "lines": [1.0] },
+      "error": "cases.yaml:1: dataset.cases[0].input is required"
+    },
+    {
+      "why": "a line cannot exceed the safe-integer limit",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [1152921504606846976] },
+      "error": "{fn}: lines must be one positive integer per row, got [1152921504606847000]"
+    },
+    {
       "why": "valid rows from a database: null columns are not given, and an input of null is a value",
       "rows": [
         {

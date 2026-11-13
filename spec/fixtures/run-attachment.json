@@ -1,5 +1,5 @@
 {
-  "description": "The attachment named run that each call of the task records, in both forms: value is { input, output } when the task returned, and { input } when it threw. The output is as it is when an event can hold it as JSON, else its describeValue text (describe-value.json). A lone surrogate is fine, because the writer of an event writes it as an escape. A task that calls ctx.skip records no run attachment. Each case has why, input, output (the value that the task returns; the tags of spec/README.md, such as $number, are allowed), throws (true when the task throws an error named ScriptedError instead of returning) and value (the value of the attachment). A test runs a case with this input in the definition form, and a test-form case whose body awaits run(input) and lets an error leave; each trial records exactly one attachment named run, with this value.",
+  "description": "The attachment named run that each call of the task records, in both forms: value is { input, output } when the task returned, and { input } when it threw. The input is a copy of the JSON value that the task received. When the task threw and made its input something that JSON cannot hold (corrupts), the input is the text `not JSON: ` and the reason that both languages give for the value (a value contains a cycle); the error that the task threw stays the result of the trial. When reading the value raises an error of the user (a toJSON that throws), the reason is the fixed text the value could not be read, and tests of each language pin it. When the task returned, such an input is a mistake in the use of trialkit (the trial ends in error), so no row has it. The output is as it is when an event can hold it as JSON, else its describeValue text (describe-value.json). A lone surrogate is fine, because the writer of an event writes it as an escape. A task that calls ctx.skip records no run attachment. Each case has why, input, output (the value that the task returns; the tags of spec/README.md, such as $number, are allowed), throws (true when the task throws an error named ScriptedError instead of returning), infrastructure (true when the task throws an infrastructure error instead), corrupts (true when the task first makes its input, an object, hold itself), outcome (the outcome of the trial; every row that throws has one, and a row without one passes) and value (the value of the attachment). A test runs a case with a copy of this input in the definition form, and a test-form case whose body awaits run(input) and lets an error leave; each trial records exactly one attachment named run, with this value.",
   "cases": [
     {
       "why": "a string output",
@@ -62,7 +62,24 @@
       "why": "a task that throws records the input only",
       "input": { "text": "hi" },
       "throws": true,
+      "outcome": "fail",
       "value": { "input": { "text": "hi" } }
+    },
+    {
+      "why": "a task that threw after it made its input a cycle records the reason, and its error stays the result",
+      "input": { "text": "hi" },
+      "corrupts": true,
+      "throws": true,
+      "outcome": "fail",
+      "value": { "input": "not JSON: a value contains a cycle" }
+    },
+    {
+      "why": "an infrastructure error after the input became a cycle stays an error",
+      "input": { "text": "hi" },
+      "corrupts": true,
+      "infrastructure": true,
+      "outcome": "error",
+      "value": { "input": "not JSON: a value contains a cycle" }
     }
   ]
 }

@@ -8,8 +8,14 @@ from collections.abc import Sequence
 from typing import Any, NoReturn
 
 from trialkit.core.errors import misuse
-from trialkit.core.jsontext import TOO_DEEP, json_problem, json_text, nests_too_deep
-from trialkit.core.util import describe_value
+from trialkit.core.jsontext import (
+    TOO_DEEP,
+    exceeds_doubles,
+    json_problem,
+    json_text,
+    nests_too_deep,
+)
+from trialkit.core.util import describe_value, js_number
 
 LOG_ATTACHMENT = "trialkit.log.v1"
 _MAX_ENTRY_BYTES = 8192
@@ -104,7 +110,7 @@ def is_log_entry(value: Any) -> bool:
     if (
         isinstance(sequence, bool)
         or not isinstance(sequence, int | float)
-        or not math.isfinite(sequence)
+        or (exceeds_doubles(sequence) if isinstance(sequence, int) else not math.isfinite(sequence))
         or not 1 <= sequence <= _MAX_LOGS
         or int(sequence) != sequence
     ):
@@ -112,7 +118,7 @@ def is_log_entry(value: Any) -> bool:
     if (
         isinstance(offset, bool)
         or not isinstance(offset, int | float)
-        or not math.isfinite(offset)
+        or (exceeds_doubles(offset) if isinstance(offset, int) else not math.isfinite(offset))
         or offset < 0
     ):
         return False
@@ -132,12 +138,16 @@ def format_logs(attachments: Sequence[Any]) -> list[str]:
     remaining = 4096
     for entry in entries[:20]:
         detail = "" if "data" not in entry else " " + json_text(entry["data"])
-        text = f"#{entry['sequence']} +{entry['offsetMs']} ms {entry['message']}{detail}"
+        text = (
+            f"#{js_number(entry['sequence'])} +{js_number(entry['offsetMs'])} ms "
+            f"{entry['message']}{detail}"
+        )
         clipped = text if len(text) <= 300 else text[:300] + "…"
-        if len(clipped) + 1 > remaining:
+        size = len(clipped.encode("utf-16-le", "surrogatepass")) // 2 + 1
+        if size > remaining:
             break
         lines.append(clipped)
-        remaining -= len(clipped) + 1
+        remaining -= size
     if len(entries) > len(lines):
         lines.append(f"{len(entries) - len(lines)} log(s) omitted; see source JSONL")
     return lines

@@ -1,0 +1,83 @@
+{
+  "description": "A task, scorer or test body that blocks the event loop and settles after its trial deadline ends in timeout/error, even when the timer could not run. The same timeout message applies to a hung task. An already-reported run abort wins. block steps busy-wait for blockMs at task (default) or scorer. This scenario tests a real timer, not an elapsed-time assertion. boundary rows use a controlled monotonic clock and testForm tests a blocking body with the same rule.",
+  "dataset": {
+    "id": "trial-deadline",
+    "cases": [
+      {
+        "id": "task",
+        "input": "task",
+        "expected": "right",
+        "script": [{ "step": "block", "blockMs": 100 }]
+      },
+      {
+        "id": "scorer",
+        "input": "scorer",
+        "expected": "right",
+        "script": [{ "step": "block", "at": "scorer", "blockMs": 100 }]
+      },
+      {
+        "id": "on-time",
+        "input": "on-time",
+        "expected": "right",
+        "script": [{ "step": "block", "blockMs": 0 }]
+      }
+    ]
+  },
+  "options": { "trialTimeoutMs": 50 },
+  "boundary": [
+    { "elapsedMs": 49, "outcome": "pass" },
+    { "elapsedMs": 50, "outcome": "pass" },
+    { "elapsedMs": 51, "outcome": "error" }
+  ],
+  "testForm": {
+    "blockMs": 100,
+    "outcome": "error",
+    "reason": "TimeoutError: trial timed out after 50 ms"
+  },
+  "expected": {
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:ad4b28725ff7b0bb40a162f0b259db40c8b61abfbefa85b6e78c18a5a9c0f82e",
+    "cases": [
+      {
+        "caseId": "task",
+        "outcome": "error",
+        "reason": "TimeoutError: trial timed out after 50 ms",
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "trials": 1
+      },
+      {
+        "caseId": "scorer",
+        "outcome": "error",
+        "reason": "TimeoutError: trial timed out after 50 ms",
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "trials": 1
+      },
+      {
+        "caseId": "on-time",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 1, "fail": 0, "error": 2, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

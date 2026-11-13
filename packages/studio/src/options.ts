@@ -13,25 +13,30 @@ export function resolveRunOptions(value: unknown, test = false): StudioRunOption
   if (unknown !== undefined) {
     throw new TypeError(`runOptions: unknown field ${describeValue(unknown)}`);
   }
-  if (test && Object.hasOwn(value, 'concurrency')) {
+  const { labels, concurrency: requestedConcurrency } = value;
+  if (test && requestedConcurrency != null) {
     throw new TypeError('runOptions.concurrency is not available with test');
   }
-  const { labels } = value;
-  if (labels !== undefined) {
-    if (!isPlainObject(labels)) {
-      throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
-    }
-    for (const [key, label] of Object.entries(labels)) {
-      if (typeof label !== 'string') {
-        throw new TypeError(`labels.${key} must be a string, got ${describeValue(label)}`);
-      }
-    }
-  }
-  const options = value as StudioRunOptions;
+  validateLabels(labels);
+  const { tokenBudget, concurrency, ...options } = value as StudioRunOptions;
   return {
     ...options,
-    maxErrors: options.maxErrors === undefined ? 10 : options.maxErrors,
-    runTimeoutMs: options.runTimeoutMs === undefined ? 600_000 : options.runTimeoutMs,
+    maxErrors: options.maxErrors ?? 10,
+    runTimeoutMs: options.runTimeoutMs ?? 600_000,
     labels: { ...options.labels, studio: 'true' },
+    ...(tokenBudget != null && { tokenBudget }),
+    ...(concurrency != null && { concurrency }),
   };
+}
+
+function validateLabels(labels: unknown): void {
+  if (labels == null) return;
+  if (!isPlainObject(labels)) {
+    throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
+  }
+  for (const [key, label] of Object.entries(labels)) {
+    if (typeof label !== 'string') {
+      throw new TypeError(`labels.${key} must be a string, got ${describeValue(label)}`);
+    }
+  }
 }

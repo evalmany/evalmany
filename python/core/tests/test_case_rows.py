@@ -27,7 +27,9 @@ def test_cases_from_rows_gives_the_result_of_the_fixture(call: dict[str, Any]) -
     if "error" in call:
         with pytest.raises(TypeError) as caught:
             cases_from_rows(rows, **options)
-        assert str(caught.value) == call["error"].replace("{fn}", "cases_from_rows")
+        expected = call["error"].replace("{fn}", "cases_from_rows")
+        expected = expected.replace("an array of strings", "a list or tuple of strings")
+        assert str(caught.value) == expected
     else:
         assert cases_from_rows(rows, **options) == [EvalCase(**case) for case in call["cases"]]
 

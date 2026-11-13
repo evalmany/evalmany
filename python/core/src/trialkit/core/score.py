@@ -7,7 +7,12 @@ from collections.abc import Callable
 from typing import Literal
 
 from trialkit.core.definitions import ScoreValue
-from trialkit.core.jsontext import CHECK_DATA_LEVELS, SCORER_DATA_LEVELS, json_problem
+from trialkit.core.jsontext import (
+    CHECK_DATA_LEVELS,
+    SCORER_DATA_LEVELS,
+    exceeds_doubles,
+    json_problem,
+)
 from trialkit.core.util import describe_value
 
 # The value of a scorer is from 0 to 1, as the event schema says. The value of a set check is any
@@ -33,7 +38,12 @@ def parse_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue |
         return f"{describe_value(result)}; it must be a ScoreValue"
     text, allows, levels = _RULES[rule]
     value = result.value
-    if isinstance(value, bool) or not isinstance(value, int | float) or not allows(value):
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or (isinstance(value, int) and exceeds_doubles(value))
+        or not allows(value)
+    ):
         return f"value {describe_value(value)}; it must be {text}"
     if not isinstance(result.passed, bool):
         return f"passed {describe_value(result.passed)}; it must be a boolean"

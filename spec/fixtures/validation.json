@@ -265,7 +265,6 @@
         1.5,
         true,
         false,
-        null,
         [],
         [1],
         {
@@ -1460,7 +1459,7 @@
       "title": "the name of a suite",
       "calls": ["createSuite"],
       "put": "options.name",
-      "values": ["", 5, null, true, [], {}],
+      "values": ["", 5, true, [], {}],
       "error": {
         "kind": "type",
         "message": "name must be a non-empty string, got {value}"
@@ -1662,6 +1661,34 @@
         "earlyStop": null,
         "errorRetries": null
       },
+      "accepted": true
+    },
+    {
+      "title": "null run options take their defaults",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "reporters": null,
+        "trialTimeoutMs": null,
+        "runTimeoutMs": null,
+        "maxErrors": null,
+        "labels": null,
+        "config": null,
+        "filter": null,
+        "partialChecks": null,
+        "tokenBudget": null
+      },
+      "accepted": true
+    },
+    {
+      "title": "null concurrency takes its default",
+      "calls": ["runEval", "createSuite"],
+      "options": { "concurrency": null },
+      "accepted": true
+    },
+    {
+      "title": "null suite name takes the eval name",
+      "calls": ["createSuite"],
+      "options": { "name": null },
       "accepted": true
     },
     {

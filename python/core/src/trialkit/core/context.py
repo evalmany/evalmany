@@ -9,7 +9,13 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 from trialkit.core.errors import SkipSignal, misuse
-from trialkit.core.jsontext import ATTACHMENT_LEVELS, RUN_VALUE_LEVELS, json_problem
+from trialkit.core.jsontext import (
+    ATTACHMENT_LEVELS,
+    RUN_VALUE_LEVELS,
+    copy_json,
+    exceeds_doubles,
+    json_problem,
+)
 from trialkit.core.logs import LOG_ATTACHMENT, create_log
 from trialkit.core.results import Attachment, TokenUsage, UsageBy
 from trialkit.core.spans import Span, validate_span
@@ -23,6 +29,8 @@ RUN_ATTACHMENT = "run"
 
 # The output of a task call that raised: the `run` attachment has no `output` then.
 _NO_OUTPUT: Any = object()
+# Why the input of a task call is not JSON when reading it raised an error of the user.
+_UNREADABLE = "the value could not be read"
 
 
 class TrialContext:
@@ -43,7 +51,6 @@ class TrialContext:
         "_attach",
         "_attachments",
         "_case_id",
-        "_deadline",
         "_end_callbacks",
         "_ended",
         "_lock",
@@ -69,7 +76,6 @@ class TrialContext:
         origin: float | None = None,
     ) -> None:
         self._case_id = case_id
-        self._deadline: float | None = None
         self._trial = trial
         self._attach = attach
         self._origin = time.perf_counter() if origin is None else origin
@@ -162,7 +168,8 @@ class TrialContext:
         raises a `TypeError` where you call `attach`, so that the line of your code is in the
         traceback. Convert the value first, for example with `dataclasses.asdict` or
         `model_dump()`. Core does not convert it for you: a value that changes without a word would
-        hide a bug. Do not change the value after the call.
+        hide a bug. The call copies the value, so a change to it afterwards does not change what is
+        recorded.
 
         The name `run` is reserved: core records an attachment with that name for each call of the
         task, and `attach` raises a `TypeError` for it.
@@ -188,7 +195,7 @@ class TrialContext:
                     f"ctx.attach: the value of {describe_value(name)} must be JSON: {problem}"
                 )
             )
-        self._record(name, value)
+        self._record(name, copy_json(value))
 
     def _record(self, name: str, value: Any) -> None:
         """Records an attachment that passed its checks, and sends its event."""
@@ -203,13 +210,31 @@ class TrialContext:
     def _record_run(self, input: Any, output: Any = _NO_OUTPUT) -> None:
         """Records the `run` attachment: the input of a task call, and its output if it returned.
 
-        The output is recorded as it is when it is JSON, else as its `describe_value` text. The
-        caller has checked that the input is JSON. Nothing is recorded after the trial ended.
+        Both are copies, as `attach` makes them. The task can change its input. When the task
+        returned and made it something that is not JSON, that raises a `TypeError`. When the task
+        raised, its error stays the result, so the input is recorded as `not JSON: <reason>`. A
+        value that raises while core reads it has the reason `the value could not be read`. The
+        output is recorded as it is when it is JSON, else as its `describe_value` text. Nothing is
+        recorded after the trial ended.
         """
-        value: dict[str, Any] = {"input": input}
-        if output is not _NO_OUTPUT:
+        if self._ended:
+            return
+        returned = output is not _NO_OUTPUT
+        copied: Any = None
+        try:
+            problem = json_problem(input, RUN_VALUE_LEVELS)
+            if problem is None:
+                copied = copy_json(input)
+        except Exception:  # a value of the user that raises says nothing else
+            problem = _UNREADABLE
+        if problem is not None:
+            if returned:
+                raise misuse(TypeError(f"run: the input must be JSON: {problem}"))
+            copied = f"not JSON: {problem}"
+        value: dict[str, Any] = {"input": copied}
+        if returned:
             is_json = json_problem(output, RUN_VALUE_LEVELS) is None
-            value["output"] = output if is_json else describe_value(output)
+            value["output"] = copy_json(output) if is_json else describe_value(output)
         self._record(RUN_ATTACHMENT, value)
 
     def _at_end(self, callback: Callable[[], None]) -> None:
@@ -225,8 +250,8 @@ class TrialContext:
 
     def add_usage(
         self,
-        input_tokens: int | float | None = 0,
-        output_tokens: int | float | None = 0,
+        input_tokens: int | float | None = None,
+        output_tokens: int | float | None = None,
         *,
         cached_input_tokens: int | float | None = None,
         reasoning_tokens: int | float | None = None,
@@ -237,8 +262,8 @@ class TrialContext:
 
     def _add_usage(
         self,
-        input_tokens: int | float | None = 0,
-        output_tokens: int | float | None = 0,
+        input_tokens: int | float | None = None,
+        output_tokens: int | float | None = None,
         cached_input_tokens: int | float | None = None,
         reasoning_tokens: int | float | None = None,
         cost: int | float | None = None,
@@ -246,6 +271,11 @@ class TrialContext:
         _scorer: bool = False,
     ) -> None:
         if self._ended:
+            return
+        if all(
+            value is None
+            for value in (input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, cost)
+        ):
             return
         input_count = 0 if input_tokens is None else input_tokens
         output_count = 0 if output_tokens is None else output_tokens
@@ -294,13 +324,19 @@ class TrialContext:
         """Records a number on the trial, for example a latency. The last value of a name wins."""
         if self._ended:
             return
+        if not isinstance(name, str):
+            raise misuse(
+                TypeError(f"ctx.metric: name must be a string, got {describe_value(name)}")
+            )
         if (
             isinstance(value, bool)
             or not isinstance(value, int | float)
-            or not math.isfinite(value)
+            or (exceeds_doubles(value) if isinstance(value, int) else not math.isfinite(value))
         ):
             raise misuse(
-                ValueError(f'metric "{name}": {describe_value(value)} is not a finite number')
+                ValueError(
+                    f"metric {describe_value(name)}: {describe_value(value)} is not a finite number"
+                )
             )
         with self._lock:
             if not self._ended:
@@ -309,11 +345,6 @@ class TrialContext:
     def skip(self, reason: str) -> NoReturn:
         """Ends the case with the outcome `skip`, for example when its setup failed."""
         raise SkipSignal(reason)
-
-    def _past_deadline(self, now: float) -> bool:
-        """Whether the trial returned after its timer had to run."""
-        deadline = self._deadline
-        return deadline is not None and now > deadline
 
     def _end(self) -> None:
         """Called by the runner when the trial ends: later calls of the task do nothing."""
@@ -349,12 +380,13 @@ def _is_count(value: object) -> bool:
     return (
         isinstance(value, int | float)
         and not isinstance(value, bool)
-        and math.isfinite(value)
+        and (not exceeds_doubles(value) if isinstance(value, int) else math.isfinite(value))
         and value >= 0
     )
 
 
 def _round_half_up(value: int | float) -> int:
     """`Math.round` of ECMAScript for a count that is not negative: 2.5 gives 3, not 2."""
-    floor = math.floor(value)
-    return floor + (1 if value - floor >= 0.5 else 0)
+    double = float(value)
+    floor = math.floor(double)
+    return floor + (1 if double - floor >= 0.5 else 0)

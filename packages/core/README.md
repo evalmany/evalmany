@@ -36,7 +36,7 @@ const capitals = defineEval({
 });
 
 const result = await runEval(capitals);
-if (!result.summary.ok) process.exitCode = 1;
+if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1;
 ```
 
 - `TrialPolicy` defaults to one trial and an `all` verdict; change it for variable model output.
@@ -78,14 +78,15 @@ if (!result.summary.ok) process.exitCode = 1;
 | `caseId`, `trial`     | Case id and one-based trial number.                                                               |
 | `signal`              | Aborts on run cancellation, trial timeout, or trial end. Pass it to work that can wait.           |
 | `traceId`             | Optional string recorded with the trial; assign `undefined` to clear it.                          |
-| `attach(name, value)` | Records JSON data and emits an `Attachment` event. `undefined` becomes `null`.                    |
+| `attach(name, value)` | Snapshots JSON data and emits an `Attachment` event. `undefined` becomes `null`.                  |
 | `log(message, data?)` | Snapshot optional JSON data and emit a bounded trial log. `null` and `undefined` omit data.       |
 | `span(span)`, `spans` | Add a validated finished span and read immutable recorded spans. See [Agent spans](#agent-spans). |
 | `addUsage(usage)`     | Adds finite, non-negative token usage and USD cost. Counts are rounded.                           |
-| `metric(name, value)` | Records a finite number; the last value for a name wins.                                          |
-| `skip(reason)`        | Ends the open case as `skip`; usage already added still counts.                                   |
+| `metric(name, value)` | Records a finite number under a string name; the last value for a name wins.                      |
+| `skip(reason)`        | Ends the open case as `skip` with a string reason; usage already added still counts.              |
 
 Calls or assignments after a trial ends do nothing. `TokenUsage` has optional `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens`, and `cost`; `UsageInput` also accepts AI SDK `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens`; `UsageBy` separates optional `task` and `scorers` totals.
+Usage fields set to `null` are absent. `addUsage` rejects a non-object and a nonempty object with no recognized usage fields as misuse; an empty object records nothing. A nested detail must be an object (a class instance counts): core reads only `cacheReadTokens` and `reasoningTokens` and ignores its other keys, and a non-object detail is misuse.
 `ctx.log('Retrieved documents', { count: 3 })` records `trialkit.log.v1` attachments with a one-based sequence and monotonic trial-relative offset. Each compact payload is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB total. Log data is serialized once; nested `undefined`, functions, symbols, sparse arrays and non-finite numbers are misuse rather than silently omitted or changed. Invalid or excess input is misuse. Log data can contain secrets; redact it before recording.
 
 
@@ -102,15 +103,15 @@ Calls or assignments after a trial ends do nothing. `TokenUsage` has optional `i
 
 ### Running and options
 
-| Export                           | Contract                                                                                                                                                            |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runEval(definition, options?)`  | Runs every case with `RunOptions`, finishes checks and reporters, and returns `Promise<RunResult>`. Cases can run concurrently; trials of one case stay sequential. |
-| `startRun(definition, options?)` | Validates, hashes the dataset, emits `RunStarted`, and returns `Promise<Run<I, E>>`.                                                                                |
-| `Run<I, E>`                      | `id`; `runCase(evalCase, { signal? })`; and idempotent `finish()`. A case id can run once. `finish()` runs checks and closes reporters.                             |
-| `StartRunOptions`                | The options below except `concurrency`.                                                                                                                             |
-| `RunOptions`                     | `StartRunOptions` plus `concurrency`; only `runEval` uses it.                                                                                                       |
+| Export                           | Contract                                                                                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runEval(definition, options?)`  | Runs every case with `RunOptions`, finishes checks and reporters, and returns `Promise<RunResult>`. Cases can run concurrently; trials of one case stay sequential.     |
+| `startRun(definition, options?)` | Validates, hashes the dataset, emits `RunStarted`, and returns `Promise<Run<I, E>>`.                                                                                    |
+| `Run<I, E>`                      | `id`; `runCase(evalCase, { signal? })`; and idempotent `finish()`. A dataset case id can run once; other ids are rejected. `finish()` runs checks and closes reporters. |
+| `StartRunOptions`                | The options below except `concurrency`.                                                                                                                                 |
+| `RunOptions`                     | `StartRunOptions` plus `concurrency`; only `runEval` uses it.                                                                                                           |
 
-`undefined` means “not supplied.” All options are checked before work starts.
+`undefined` and `null` option fields mean “not supplied.” All options are checked before work starts.
 
 | `StartRunOptions` / `RunOptions` field | Default   | Meaning                                                                                                                    |
 | -------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -130,7 +131,7 @@ Calls or assignments after a trial ends do nothing. `TokenUsage` has optional `i
 
 #### The config of a run
 
-`config` records the settings tested; it does not apply or retain settings outside the event stream. It must be a plain JSON object. `RunStarted` contains a snapshot as `config` and `configHash` (`sha256:` plus canonical JSON); keep secrets out of it. The CLI can group and compare this field.
+`config` records the settings tested; it does not apply or retain settings outside the event stream. It must be a plain JSON object; members such as `undefined` that JSON would discard are refused. `RunStarted` contains a snapshot as `config` and `configHash` (`sha256:` plus canonical JSON); keep secrets out of it. The CLI can group and compare this field.
 
 ### Outcomes
 
@@ -182,19 +183,21 @@ The classifier recognizes timeouts, aborts, connection errors, exhausted SDK ret
 
 Every `TrialkitEvent` has `schemaVersion`, `runId`, and ISO-8601 `time`. Events for one run begin with `RunStarted`, preserve each reporter’s order, and end with `RunCompleted`; concurrent cases can interleave.
 
-| Export            | Event or contract                                                                                                                                          |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RunStarted`      | Eval, dataset id/hash/size, library version, resolved policy, labels, optional config and config hash.                                                     |
-| `CaseStarted`     | Case id and tags.                                                                                                                                          |
-| `TrialStarted`    | Case id and trial number.                                                                                                                                  |
-| `TrialCompleted`  | `TrialResult` without attachments, plus case id.                                                                                                           |
-| `AttachmentAdded` | Event type `'Attachment'`, with case id, trial, name, and value.                                                                                           |
-| `CaseCompleted`   | Case outcome, optional reason/input hash, and counts.                                                                                                      |
-| `CheckCompleted`  | A `CheckResult`.                                                                                                                                           |
-| `RunCompleted`    | The `RunSummary`.                                                                                                                                          |
-| `Reporter`        | `onEvent(event)` and optional `close()`. `close()` runs once per run after its last event. A reporter error is recorded once and never changes an outcome. |
-| `SCHEMA_VERSION`  | `1`; bump only for a breaking event-shape change. Readers must ignore unknown fields.                                                                      |
-| `VERSION`         | Version recorded in `RunStarted.library`.                                                                                                                  |
+| Export            | Event or contract                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RunStarted`      | Eval, dataset id/hash/size, library version, resolved policy, labels, optional config and config hash.                                                                                      |
+| `CaseStarted`     | Case id and tags.                                                                                                                                                                           |
+| `TrialStarted`    | Case id and trial number.                                                                                                                                                                   |
+| `TrialCompleted`  | `TrialResult` without attachments, plus case id.                                                                                                                                            |
+| `AttachmentAdded` | Event type `'Attachment'`, with case id, trial, name, and value.                                                                                                                            |
+| `CaseCompleted`   | Case outcome, optional reason/input hash, and counts.                                                                                                                                       |
+| `CheckCompleted`  | A `CheckResult`.                                                                                                                                                                            |
+| `RunCompleted`    | The `RunSummary`.                                                                                                                                                                           |
+| `Reporter`        | `onEvent(event)` and optional `close()`. `close()` runs once per run after its last event unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
+| `SCHEMA_VERSION`  | `1`; bump only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                       |
+| `VERSION`         | Version recorded in `RunStarted.library`.                                                                                                                                                   |
+
+Each reporter has at most `trialTimeoutMs`, and never less than its 120 s default, to finish its queued events and `close()` after the run finishes. `runTimeoutMs` bounds case execution, not reporter closing. A timeout appears in `reporterErrors`; it does not change case outcomes or `summary.ok`. Inspect both `summary.ok` and `reporterErrors` when deciding whether a run succeeded.
 
 | Export or option                                                   | Default                                    | Contract                                                                                                |
 | ------------------------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
@@ -337,6 +340,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `isPlainObject(value)`                            | True for object literals, null-prototype objects, and matching cross-realm objects; false for arrays, classes, and built-ins. |
 | `validateSpans(value)`                            | Validate a span list and return immutable snapshots, or throw a misuse error.                                                 |
 | `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)` | The v1 log attachment name, payload type and payload validator.                                                               |
+| `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum number and combined UTF-8 bytes of trial log payloads.                                                                |
 | `formatLogs(attachments)`                         | Format valid log attachments as bounded diagnostic lines.                                                                     |
 | `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum per-trial log entries and their combined JSON payload bytes: 1,000 and 262,144 UTF-8 bytes.                           |
 
@@ -382,6 +386,8 @@ For `createTrialHooks`, `getState()` returns the runner's `expectedAssertionsNum
 | `filter`             | All cases | Case predicate.                                                                                        |
 
 `EvalOptions<I, O>` powers `createTestSuite`: it is `SuiteOptions` without `concurrency`, plus required `task`, optional `checks` (default none), and the `TrialPolicy` fields with their defaults above. `CaseMarks` has optional `tags`, `metadata`, `skip`, and `xfail`, all defaulting to absent. `EvalTestBody<I, O>` receives `EvalTestContext<I, O>`, which is a `TrialContext` plus `run(input)` and `score(scorer, output, expected?)`. Both promises must be awaited.
+
+In TypeScript, `run(input)` starts the task at the call. In Python, `run(input)` returns a coroutine and starts the task when awaited. Both require awaiting the result.
 
 | Export                  | Contract                                                                                                       |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |

@@ -535,42 +535,46 @@ async function runBody<I, O>(
   };
   const bodyWork = (): Promise<unknown> => Promise.resolve(body(testCtx));
 
-  let thrown: { error: unknown } | undefined;
   try {
-    const withinTrial = hooks?.withinTrial;
-    if (withinTrial === undefined) await bodyWork();
-    else await withinTrial(matcher, bodyWork);
-  } catch (error) {
-    thrown = { error };
-  }
-  // The trial ended first, for example at its time limit: nobody reads what this returns, and the
-  // state of the runner belongs to the next trial now.
-  if (frame.ended) return { outcome: 'pass', scores: [] };
-  const refusal = hooks?.afterTrial?.();
-  // No frame: the runner feature was used somewhere in the body, so the test error gets the frames
-  // of the call that declared the suite.
-  if (refusal !== undefined) return { stop: misuse(new TypeError(REFUSALS[refusal]), '') };
-  // Before the problem of a call: whether that problem came before the body ended depends on
-  // timing for a call that the body did not await.
-  const unawaited = calls.find((call) => !(call.awaited && call.settled));
-  if (unawaited !== undefined) {
-    throw misuse(new TypeError(`${unawaited.name}() was not awaited`), unawaited.frames);
-  }
-  if (problem !== undefined) throw problem.error;
-  if (thrown === undefined) {
+    let thrown: { error: unknown } | undefined;
+    try {
+      const withinTrial = hooks?.withinTrial;
+      if (withinTrial === undefined) await bodyWork();
+      else await withinTrial(matcher, bodyWork);
+    } catch (error) {
+      thrown = { error };
+    }
+    // The trial ended first, for example at its time limit: nobody reads what this returns, and the
+    // state of the runner belongs to the next trial now.
+    if (frame.ended) return { outcome: 'pass', scores: [] };
+    const refusal = hooks?.afterTrial?.();
+    // No frame: the runner feature was used somewhere in the body, so the test error gets the frames
+    // of the call that declared the suite.
+    if (refusal !== undefined) return { stop: misuse(new TypeError(REFUSALS[refusal]), '') };
+    // Before the problem of a call: whether that problem came before the body ended depends on
+    // timing for a call that the body did not await.
+    const unawaited = calls.find((call) => !(call.awaited && call.settled));
+    if (unawaited !== undefined) {
+      throw misuse(new TypeError(`${unawaited.name}() was not awaited`), unawaited.frames);
+    }
+    if (problem !== undefined) throw problem.error;
+    if (thrown === undefined) {
+      return {
+        outcome: 'pass',
+        scores: [...scores, { name: ASSERT, version: '1', value: 1, pass: true }],
+      };
+    }
+    const { error: bodyError } = thrown;
+    if (!isFailure(bodyError)) throw bodyError;
+    state.failures.set(ctx.trial, bodyError);
+    const reason = failureReason(bodyError);
     return {
-      outcome: 'pass',
-      scores: [...scores, { name: ASSERT, version: '1', value: 1, pass: true }],
+      outcome: 'fail',
+      scores: [...scores, { name: ASSERT, version: '1', value: 0, pass: false, reason }],
     };
+  } finally {
+    frame.finishWork();
   }
-  const { error: bodyError } = thrown;
-  if (!isFailure(bodyError)) throw bodyError;
-  state.failures.set(ctx.trial, bodyError);
-  const reason = failureReason(bodyError);
-  return {
-    outcome: 'fail',
-    scores: [...scores, { name: ASSERT, version: '1', value: 0, pass: false, reason }],
-  };
 }
 
 /** A `run` or `score` call of a trial: where the body made it, and whether it awaited the call. */

@@ -89,7 +89,7 @@ A bad argument exits with code 2. A server that cannot start exits with code 1.
 
 ## Run options
 
-`runOptions(config)` returns options for one run. The studio adds its defaults, and the label `studio: 'true'` replaces any label of that name.
+`runOptions(config)` returns options for one run. The studio adds its defaults, and the label `studio: 'true'` replaces any label of that name. As in core, a field set to `null` or `undefined` is not supplied.
 
 | Field          | Default              | Meaning                                                                                                                                                                                |
 | -------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -140,7 +140,7 @@ describeEval(
 );
 ```
 
-- `test.runner` is `vitest`, `jest` or `node-test`. `test.file` is relative to the folder of the studio file. `test.args` is optional, and the runner gets it as it is. `test` and `eval` exclude each other, and `runOptions` may not return `concurrency` with `test`.
+- `test.runner` is `vitest`, `jest` or `node-test`. `test.file` is relative to the folder of the studio file. `test.args` is optional, and the runner gets it as it is. `test` and `eval` exclude each other, and `runOptions` may not set a non-null `concurrency` with `test`.
 - The studio starts the runner in the folder where you started the studio, from your installed runner. The runner gets your environment and `TRIALKIT_STUDIO_DRAFT`, the path of the file that holds the config, the cases and the options of the run. This is the one variable that a trialkit package sets, and only for the process that it starts. No package reads a variable; your test file does.
 - `studioDraft(path)` reads that file synchronously, so Jest in CommonJS can call it where it declares the tests. It returns `undefined` for `undefined`, and it throws for a file that it cannot read. Otherwise it returns `{ config, cases, options }`. `cases` are rows as `casesFromRows` returns them, or `undefined` when the studio file has no `cases` and the test file declares its own. `options` holds only `describeEval` options: `trials`, `labels`, `maxErrors`, `runTimeoutMs`, `tokenBudget` (when set), `filter` (when the page selected cases) and `reporters` (one `jsonlFile` at an absolute path). Spread `options` after the defaults of the file. The labels replace the labels of the file, because the spread is shallow; they are `studio: 'true'` and the labels of `runOptions`. The `@trialkit/studio/draft` entry has an ESM build and a CommonJS build.
 - The runner runs the whole file, and the studio selects cases by id, not by name: runners join test names in different ways. The other cases end in `skip` without a call of the task, and a set check over them is partial.

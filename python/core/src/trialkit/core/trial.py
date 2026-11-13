@@ -74,6 +74,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     bus: EventBus,
     stop: asyncio.Future[tuple[str, str]] | None = None,
     origin: float | None = None,
+    retain_exception: bool = False,
 ) -> TrialResult | Skipped:
     """Runs the program of a case once, within the time limit of the trial.
 
@@ -98,8 +99,19 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
 
     started = time.perf_counter() if origin is None else origin
     ctx = TrialContext(case_id, trial, attach, origin=started)
-    ctx._deadline = started + timeout_ms / 1000
-    task: asyncio.Task[Executed] = asyncio.create_task(program.execute(ctx))
+    deadline = started + timeout_ms / 1000
+    settled_at: float | None = None
+
+    async def execute() -> Executed:
+        __tracebackhide__ = True
+        nonlocal settled_at
+        try:
+            return await program.execute(ctx)
+        finally:
+            # A sibling can delay the runner's next turn after this program already settled.
+            settled_at = time.perf_counter()
+
+    task: asyncio.Task[Executed] = asyncio.create_task(execute())
     task.add_done_callback(_retrieve)
     try:
         waiting: set[asyncio.Future[Any]] = {task}
@@ -108,6 +120,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         done, _ = await asyncio.wait(
             waiting, timeout=timeout_ms / 1000, return_when=asyncio.FIRST_COMPLETED
         )
+        past_deadline = settled_at is not None and settled_at > deadline
     finally:
         # A task that ignores cancellation can still call `ctx` later: those calls do
         # nothing. Work that outlives the trial gets one cancellation turn, then core cancels
@@ -123,7 +136,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     if stop is not None and stop in done:
         name, message = stop.result()
         error = ErrorInfo(name=name, message=message)
-    elif not done:
+    elif not done or past_deadline:
         error = ErrorInfo(name="TimeoutError", message=f"trial timed out after {timeout_ms} ms")
     elif task.cancelled():
         error = ErrorInfo(name="CancelledError", message="the task or a scorer was cancelled")
@@ -157,7 +170,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         trace_id=ctx.trace_id,
         attachments=tuple(ctx._attachments),
         spans=ctx.spans,
-        exception=exception,
+        exception=exception if retain_exception else None,
     )
 
 
@@ -170,6 +183,8 @@ class DefinitionProgram:
     def __init__(self, checked: CheckedDefinition, case: EvalCase[Any, Any]) -> None:
         self._checked = checked
         self._case = case
+        # The task can change its input, so the hash is taken before the first trial.
+        self._input_hash = input_hash(case.input)
 
     async def execute(self, ctx: TrialContext) -> Executed:
         __tracebackhide__ = True
@@ -180,7 +195,7 @@ class DefinitionProgram:
         return Executed(await _score_all(definition.scorers, case, output, ctx))
 
     def input_hash(self) -> str | None:
-        return input_hash(self._case.input)
+        return self._input_hash
 
 
 async def call_task(
@@ -198,18 +213,10 @@ async def call_task(
     except (SkipSignal, asyncio.CancelledError, GeneratorExit):
         raise
     except BaseException:
-        _raise_if_task_blocked_loop(ctx)
         ctx._record_run(input)
         raise
-    _raise_if_task_blocked_loop(ctx)
     ctx._record_run(input, output)
     return output
-
-
-def _raise_if_task_blocked_loop(ctx: TrialContext) -> None:
-    """Turns a task return after its deadline into the timeout that it missed."""
-    if ctx._past_deadline(time.perf_counter()):
-        raise TimeoutError("task blocked the event loop past the trial timeout")
 
 
 async def call_function(function: Callable[..., Any], *arguments: Any) -> Any:

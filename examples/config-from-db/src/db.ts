@@ -50,9 +50,27 @@ function writeTables(tables: Tables): void {
   const temporary = `${path}.${process.pid}.tmp`;
   try {
     writeFileSync(temporary, `${JSON.stringify(tables, null, 2)}\n`);
-    renameSync(temporary, path);
+    replace(temporary, path);
   } finally {
     rmSync(temporary, { force: true });
+  }
+}
+
+/**
+ * Renames `from` over `to`. On Windows a rename fails with EPERM or EBUSY for a moment while another
+ * process (a reader, an antivirus scan) has the file open, so it tries again a few times.
+ */
+function replace(from: string, to: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      const { code } = error as { code?: unknown };
+      if (attempt === 10 || (code !== 'EPERM' && code !== 'EBUSY')) throw error;
+      // A short synchronous wait: the writers of this module are synchronous.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * attempt);
+    }
   }
 }
 

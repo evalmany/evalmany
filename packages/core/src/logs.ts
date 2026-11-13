@@ -4,7 +4,9 @@ import { misuse } from './marks.js';
 
 export const LOG_ATTACHMENT = 'trialkit.log.v1';
 const MAX_ENTRY_BYTES = 8192;
+/** Maximum total bytes of log payloads in one trial. */
 export const MAX_LOG_BYTES = 262_144;
+/** Maximum log entries in one trial. */
 export const MAX_LOGS = 1000;
 
 export interface LogEntry {

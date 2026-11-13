@@ -35,4 +35,23 @@ describe('resolveRunOptions', () => {
       labels: { studio: 'true' },
     });
   });
+
+  it.each([null, undefined])('treats %s option fields as absent in both forms', (missing) => {
+    const options = {
+      labels: missing,
+      maxErrors: missing,
+      runTimeoutMs: missing,
+      tokenBudget: missing,
+      concurrency: missing,
+    };
+    const expected = { maxErrors: 10, runTimeoutMs: 600_000, labels: { studio: 'true' } };
+    expect(resolveRunOptions(options)).toEqual(expected);
+    expect(resolveRunOptions(options, true)).toEqual(expected);
+  });
+
+  it('still rejects a set concurrency for a test-file run', () => {
+    expect(() => resolveRunOptions({ concurrency: 2 }, true)).toThrow(
+      'runOptions.concurrency is not available with test',
+    );
+  });
 });

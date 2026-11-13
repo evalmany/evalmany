@@ -1,0 +1,131 @@
+{
+  "description": "Shared bounded diagnostics. groups expands log attachments in order: count defaults to 1, sequence starts at 1 per trial, offsetMs defaults to 0. message accepts the $repeatString tag. Expected lines expand {template, count, start?}, replacing {n} with consecutive integers starting at 1. format rows test formatLogs/format_logs; cases rows test case diagnostics with the trial prefix. Clip a line at 300 Unicode code points plus an ellipsis. Count UTF-16 code units and one newline per whole line toward 4096, before adding omission text.",
+  "format": [
+    {
+      "why": "the last whole line may exactly use the 4096-unit budget",
+      "groups": [
+        { "count": 13, "message": { "$repeatString": { "text": "x", "count": 400 } } },
+        { "message": { "$repeatString": { "text": "x", "count": 159 } } },
+        { "message": "x" }
+      ],
+      "lines": [
+        {
+          "template": "#{n} +0 ms ",
+          "count": 9,
+          "repeat": { "text": "x", "count": 291 },
+          "suffix": "…"
+        },
+        {
+          "template": "#{n} +0 ms ",
+          "count": 4,
+          "start": 10,
+          "repeat": { "text": "x", "count": 290 },
+          "suffix": "…"
+        },
+        { "prefix": "#14 +0 ms ", "repeat": { "text": "x", "count": 159 } },
+        "1 log(s) omitted; see source JSONL"
+      ]
+    },
+    {
+      "why": "twenty entries fit",
+      "groups": [{ "count": 20, "message": "x" }],
+      "lines": [{ "template": "#{n} +0 ms x", "count": 20 }]
+    },
+    {
+      "why": "twenty-first entry is omitted",
+      "groups": [{ "count": 21, "message": "x" }],
+      "lines": [{ "template": "#{n} +0 ms x", "count": 20 }, "1 log(s) omitted; see source JSONL"]
+    },
+    {
+      "why": "ECMAScript number text and integer-key order",
+      "groups": [
+        {
+          "sequence": 1.0,
+          "offsetMs": 0.00001,
+          "message": "tiny",
+          "data": { "2": "second", "1": "first" }
+        }
+      ],
+      "lines": ["#1 +0.00001 ms tiny {\"1\":\"first\",\"2\":\"second\"}"]
+    },
+    {
+      "why": "three hundred code points are not clipped",
+      "groups": [{ "message": { "$repeatString": { "text": "x", "count": 291 } } }],
+      "lines": [{ "prefix": "#1 +0 ms ", "repeat": { "text": "x", "count": 291 } }]
+    },
+    {
+      "why": "three hundred and one code points are clipped",
+      "groups": [{ "message": { "$repeatString": { "text": "x", "count": 292 } } }],
+      "lines": [{ "prefix": "#1 +0 ms ", "repeat": { "text": "x", "count": 291 }, "suffix": "…" }]
+    },
+    {
+      "why": "astral code points clip by code points, not UTF-16 units",
+      "groups": [{ "message": { "$repeatString": { "text": "😀", "count": 292 } } }],
+      "lines": [{ "prefix": "#1 +0 ms ", "repeat": { "text": "😀", "count": 291 }, "suffix": "…" }]
+    },
+    {
+      "why": "ASCII lines overflow only as whole lines",
+      "groups": [{ "count": 20, "message": { "$repeatString": { "text": "x", "count": 400 } } }],
+      "lines": [
+        {
+          "template": "#{n} +0 ms ",
+          "count": 9,
+          "repeat": { "text": "x", "count": 291 },
+          "suffix": "…"
+        },
+        {
+          "template": "#{n} +0 ms ",
+          "count": 4,
+          "start": 10,
+          "repeat": { "text": "x", "count": 290 },
+          "suffix": "…"
+        },
+        "7 log(s) omitted; see source JSONL"
+      ]
+    },
+    {
+      "why": "astral characters consume two budget units",
+      "groups": [{ "count": 20, "message": { "$repeatString": { "text": "😀", "count": 400 } } }],
+      "lines": [
+        {
+          "template": "#{n} +0 ms ",
+          "count": 6,
+          "repeat": { "text": "😀", "count": 291 },
+          "suffix": "…"
+        },
+        "14 log(s) omitted; see source JSONL"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "why": "trial prefixes count toward the whole-line case budget",
+      "trials": [
+        {
+          "trial": 1,
+          "groups": [{ "count": 10, "message": { "$repeatString": { "text": "x", "count": 400 } } }]
+        },
+        {
+          "trial": 2,
+          "groups": [{ "count": 10, "message": { "$repeatString": { "text": "x", "count": 400 } } }]
+        }
+      ],
+      "lines": [
+        {
+          "template": "trial 1: #{n} +0 ms ",
+          "count": 9,
+          "repeat": { "text": "x", "count": 291 },
+          "suffix": "…"
+        },
+        { "prefix": "trial 1: #10 +0 ms ", "repeat": { "text": "x", "count": 290 }, "suffix": "…" },
+        {
+          "template": "trial 2: #{n} +0 ms ",
+          "count": 3,
+          "repeat": { "text": "x", "count": 291 },
+          "suffix": "…"
+        },
+        "More logs omitted; see source JSONL"
+      ]
+    }
+  ]
+}

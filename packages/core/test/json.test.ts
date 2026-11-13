@@ -155,13 +155,13 @@ describe('eventProblem', () => {
     }
   });
 
-  it('gives a value that holds itself the reason of a value that is too deep', () => {
+  it('names a cycle instead of reporting a depth error', () => {
     const array: unknown[] = [];
     array.push(array);
     const object: { self?: unknown } = {};
     object.self = object;
-    expect(eventProblem(array, 0)).toBe(TOO_DEEP);
-    expect(eventProblem(object, ATTACHMENT_LEVELS)).toBe(TOO_DEEP);
+    expect(eventProblem(array, 0)).toBe('a value contains a cycle');
+    expect(eventProblem(object, ATTACHMENT_LEVELS)).toBe('a value contains a cycle');
   });
 
   it('does not run out of stack for a value that is far too deep', () => {

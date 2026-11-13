@@ -14,8 +14,9 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from decimal import Decimal
+from typing import Any
 
 # The most levels of arrays and objects that one JSON text may have, where core reads it or writes
 # it: a line of a JSON Lines file, the canonical JSON of a dataset, and an event. A scalar has no
@@ -125,17 +126,51 @@ def _open_array(
 
 
 def _open_object(members: dict[object, object], out: list[str], todo: list[object]) -> None:
+    problem = _key_problem(members)
+    if problem is not None:
+        raise TypeError(problem)
     out.append("{")
     todo.append(_END_OBJECT)
-    items = list(members.items())
+    items = javascript_items(members)
     for index in range(len(items) - 1, -1, -1):
         key, member = items[index]
-        if not isinstance(key, str):
-            raise TypeError(f"an object key must be a string, not a {type(key).__name__}")
         todo.append(member)
         todo.append(_Raw(json.dumps(key, ensure_ascii=False) + ":"))
         if index > 0:
             todo.append(_COMMA)
+
+
+def copy_json(value: Any) -> Any:
+    """A copy of a value that `json_problem` accepted: new dicts, lists and tuples all the way down.
+
+    Strings, numbers, booleans and `None` are immutable, so the copy shares them. A dict, a list or
+    a tuple has the same type in the copy (a subclass becomes the plain type), and a dict keeps its
+    key order. The function does not call itself, so a value at the 500-level limit is safe at any
+    stack depth. It does not check the value: a cycle never ends, so check first.
+    """
+    # Each open container: its type, its keys (for a dict), the iterator of its members that the
+    # copy has not met yet and the copies of the members it has met. The first holder gives the
+    # value as its only member.
+    holders: list[tuple[type, list[Any], Iterator[Any], list[Any]]] = [
+        (list, [], iter((value,)), [])
+    ]
+    while True:
+        kind, keys, members, copies = holders[-1]
+        for member in members:
+            if isinstance(member, dict):
+                names = list(member)
+                holders.append((dict, names, iter([member[name] for name in names]), []))
+                break
+            if isinstance(member, list | tuple):
+                holders.append((tuple if isinstance(member, tuple) else list, [], iter(member), []))
+                break
+            copies.append(member)
+        else:
+            holders.pop()
+            built = dict(zip(keys, copies, strict=True)) if kind is dict else kind(copies)
+            if not holders:
+                return built[0]
+            holders[-1][3].append(built)
 
 
 def json_problem(value: object, inside: int = 0) -> str | None:
@@ -147,15 +182,14 @@ def json_problem(value: object, inside: int = 0) -> str | None:
     `a set is not a JSON value`. The first three are the same in TypeScript, which reads such an int
     as `Infinity`.
 
-    It walks the value with a list of iterators, not with calls, so that a value of 500 levels is
-    no problem for the interpreter, and a value that holds itself ends at the limit of the depth,
-    not in a `RecursionError`. It finds the first problem in the order that TypeScript walks a
-    value: the items of an array in order, and the members of an object by the UTF-16 code units of
-    their keys.
+    It walks the value with a list of iterators, not with calls. An active-path set distinguishes a
+    cycle from a repeated reference. It finds the first problem in the order that TypeScript walks
+    a value: the items of an array in order, and object members by the UTF-16 code units of keys.
     """
-    holders: list[Iterator[object]] = [iter((value,))]
+    holders: list[tuple[Iterator[object], int | None]] = [(iter((value,)), None)]
+    active: set[int] = set()
     while holders:
-        for item in holders[-1]:
+        for item in holders[-1][0]:
             if item is None or isinstance(item, str):
                 continue
             if isinstance(item, int | float):  # a `bool` is an `int`
@@ -163,24 +197,35 @@ def json_problem(value: object, inside: int = 0) -> str | None:
                 if problem is not None:
                     return problem
                 continue
-            children: Iterable[object]
-            if isinstance(item, list | tuple):
-                children = item
-            elif isinstance(item, dict):
-                problem = _key_problem(item)
-                if problem is not None:
-                    return problem
-                children = [item[key] for key in sorted(item, key=utf16_order)]
-            else:
-                return f"a {type(item).__name__} is not a JSON value"
+            children = _json_children(item)
+            if isinstance(children, str):
+                return children
+            identity = id(item)
+            if identity in active:
+                return "a value contains a cycle"
             # The first holder is not an array or an object: it only gives the value.
             if inside + len(holders) > MAX_DEPTH:
                 return TOO_DEEP
-            holders.append(iter(children))
+            active.add(identity)
+            holders.append((iter(children), identity))
             break
         else:
-            holders.pop()
+            _, closed_id = holders.pop()
+            if closed_id is not None:
+                active.remove(closed_id)
     return None
+
+
+def _json_children(value: object) -> Iterable[object] | str:
+    """The children of a JSON container, or the reason it is not a container."""
+    if isinstance(value, list | tuple):
+        return value
+    if isinstance(value, dict):
+        problem = _key_problem(value)
+        if problem is not None:
+            return problem
+        return [value[key] for key in sorted(value, key=utf16_order)]
+    return f"a {type(value).__name__} is not a JSON value"
 
 
 def _number_problem(number: int | float) -> str | None:
@@ -195,6 +240,25 @@ def _key_problem(members: dict[object, object]) -> str | None:
         if not isinstance(key, str):
             return f"an object key must be a string, not a {type(key).__name__}"
     return None
+
+
+def javascript_items(mapping: Mapping[Any, Any]) -> list[tuple[str, Any]]:
+    """List array-index keys first, then other keys in insertion order, as ECMAScript does."""
+    members = [(str(key), value) for key, value in mapping.items()]
+    indices: list[tuple[str, Any]] = []
+    others: list[tuple[str, Any]] = []
+    for key, value in members:
+        if (
+            key.isascii()
+            and key.isdigit()
+            and len(key) <= 10
+            and (key == "0" or key[0] != "0")
+            and int(key) < 2**32 - 1
+        ):
+            indices.append((key, value))
+        else:
+            others.append((key, value))
+    return sorted(indices, key=lambda member: int(member[0])) + others
 
 
 def nests_too_deep(text: str) -> bool:

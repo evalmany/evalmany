@@ -4,6 +4,20 @@ import { describeValue } from './util.js';
 
 type TotalUsage = TokenUsage & { inputTokens: number; outputTokens: number };
 
+const USAGE_FIELDS = [
+  'inputTokens',
+  'outputTokens',
+  'cachedInputTokens',
+  'reasoningTokens',
+  'inputTokenDetails',
+  'outputTokenDetails',
+  'cost',
+  'totalTokens',
+  'raw',
+];
+
+const DETAIL_FIELDS = ['inputTokenDetails', 'outputTokenDetails'] as const;
+
 /** Adds independently reported model calls without treating an unknown cost as zero. */
 export class UsageCounter {
   readonly #total: TotalUsage = { inputTokens: 0, outputTokens: 0 };
@@ -12,26 +26,25 @@ export class UsageCounter {
   #missingReasoning = false;
   recorded = false;
 
-  add(value: UsageInput | undefined): void {
-    if (value === undefined) {
+  add(value: UsageInput | undefined, optional = true): void {
+    if (value === undefined && optional) {
       this.#missingCost = true;
       this.#missingCached = true;
       this.#missingReasoning = true;
       return;
     }
-    const { inputTokens = 0, outputTokens = 0, cost } = value;
+    requireUsageObject(value);
+    const inputTokens = value.inputTokens ?? 0;
+    const outputTokens = value.outputTokens ?? 0;
+    const cost = value.cost ?? undefined;
     const cachedInputTokens =
-      value.cachedInputTokens !== undefined
-        ? value.cachedInputTokens
-        : value.inputTokenDetails?.cacheReadTokens;
+      value.cachedInputTokens ?? value.inputTokenDetails?.cacheReadTokens ?? undefined;
     const reasoningTokens =
-      value.reasoningTokens !== undefined
-        ? value.reasoningTokens
-        : value.outputTokenDetails?.reasoningTokens;
+      value.reasoningTokens ?? value.outputTokenDetails?.reasoningTokens ?? undefined;
     checkUsage(inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost);
     if (
-      value.inputTokens === undefined &&
-      value.outputTokens === undefined &&
+      value.inputTokens == null &&
+      value.outputTokens == null &&
       cachedInputTokens === undefined &&
       reasoningTokens === undefined &&
       cost === undefined
@@ -40,6 +53,15 @@ export class UsageCounter {
     this.recorded = true;
     this.#total.inputTokens += Math.round(inputTokens);
     this.#total.outputTokens += Math.round(outputTokens);
+    this.#addDetails(cachedInputTokens, reasoningTokens, cost);
+  }
+
+  /** Accumulates optional values without treating missing details as zero. */
+  #addDetails(
+    cachedInputTokens: number | undefined,
+    reasoningTokens: number | undefined,
+    cost: number | undefined,
+  ): void {
     if (cachedInputTokens === undefined) this.#missingCached = true;
     else
       this.#total.cachedInputTokens =
@@ -74,6 +96,31 @@ export class UsageCounter {
       usage.reasoningTokens !== undefined ||
       usage.cost !== undefined
     );
+  }
+}
+
+/** The test for the usage and for its details: a class instance of an SDK counts. */
+function isUsageObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requireUsageObject(value: unknown): asserts value is UsageInput {
+  if (!isUsageObject(value)) {
+    throw misuse(new TypeError(`addUsage: usage must be an object, got ${describeValue(value)}`));
+  }
+  const keys = Object.keys(value);
+  if (keys.length > 0 && !USAGE_FIELDS.some((field) => field in value)) {
+    throw misuse(
+      new TypeError(`addUsage: usage has no recognized fields, got ${describeValue(value)}`),
+    );
+  }
+  for (const name of DETAIL_FIELDS) {
+    const detail: unknown = (value as Record<string, unknown>)[name];
+    if (detail != null && !isUsageObject(detail)) {
+      throw misuse(
+        new TypeError(`addUsage: ${name} must be an object, got ${describeValue(detail)}`),
+      );
+    }
   }
 }
 

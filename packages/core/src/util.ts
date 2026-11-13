@@ -22,9 +22,10 @@ export { validateSpans } from './spans.js';
  * RFC 8785 (JCS). Every implementation must give the same bytes, so dataset hashes compare.
  * Accepts JSON values only: plain objects, arrays, strings, finite numbers, booleans, null, and
  * objects with `toJSON` (such as `Date`). Anything else throws a `TypeError`: a lone surrogate, a
- * number that is not finite, a value that is not JSON, and a value that has more than 500 levels of
- * arrays and objects. The Python implementation gives the same reasons: `NaN is not valid JSON`,
- * `a string has a lone surrogate`, `nested deeper than 500 levels`.
+ * number that is not finite, a cycle, a value that is not JSON, and a value that has more than 500
+ * levels of arrays and objects. The Python implementation gives the same reasons:
+ * `NaN is not valid JSON`, `a string has a lone surrogate`, `a value contains a cycle`,
+ * `nested deeper than 500 levels`.
  */
 export function canonicalJson(value: unknown): string {
   try {

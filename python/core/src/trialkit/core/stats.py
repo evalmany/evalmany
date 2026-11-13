@@ -2,8 +2,9 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from trialkit.core.jsontext import exceeds_doubles
 from trialkit.core.results import CaseResult
-from trialkit.core.util import whole_number
+from trialkit.core.util import describe_value, whole_number
 
 _Z_95 = 1.959963984540054
 
@@ -42,9 +43,12 @@ def wilson(passes: int, n: int) -> Interval:
 
     The counts are whole numbers: an `int`, or a `float` such as `3.0`.
     """
-    successes, total = whole_number(passes), whole_number(n)
+    successes, total = _double_count(passes), _double_count(n)
     if successes is None or total is None or not 0 <= successes <= total:
-        raise ValueError(f"wilson: need integers 0 <= passes <= n, got passes={passes!r}, n={n!r}")
+        raise ValueError(
+            "wilson: need integers 0 <= passes <= n, "
+            f"got passes={describe_value(passes)}, n={describe_value(n)}"
+        )
     if total == 0:
         return Interval(0.0, 1.0)
 
@@ -58,6 +62,13 @@ def wilson(passes: int, n: int) -> Interval:
         low=0.0 if successes == 0 else center - half,
         high=1.0 if successes == total else center + half,
     )
+
+
+def _double_count(value: object) -> float | None:
+    count = whole_number(value)
+    if count is None or exceeds_doubles(count):
+        return None
+    return float(count)
 
 
 def _hypot(x: float, y: float) -> float:

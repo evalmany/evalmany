@@ -334,7 +334,7 @@ describe('studio child protocol', () => {
         options: { runTimeoutMs: 25 },
       }),
     ).completion;
-    expect(output.code).toBe(0);
+    expect(output.code, JSON.stringify(output)).toBe(0);
     expect(output.lines.at(-2)).toMatchObject({
       type: 'event',
       event: { type: 'RunCompleted', summary: { stoppedBy: 'runTimeout', ok: false } },
@@ -344,6 +344,7 @@ describe('studio child protocol', () => {
   it('applies the finite default error limit and honors an explicit override', async () => {
     for (const [options, expected] of [
       [undefined, 10],
+      [{ maxErrors: null }, 10],
       [{ maxErrors: 2 }, 2],
     ] as const) {
       await writeFile(store, JSON.stringify(initial));
@@ -559,11 +560,23 @@ describe('studio child protocol', () => {
     });
   });
 
+  it('treats null run option fields as absent', async () => {
+    const options = {
+      labels: null,
+      maxErrors: null,
+      runTimeoutMs: null,
+      tokenBudget: null,
+      concurrency: null,
+    };
+    const output = await start(runRequest({ prompt: 'x', options })).completion;
+    expect(output.code).toBe(0);
+    const events = output.lines.flatMap((line) => (line.type === 'event' ? [line.event] : []));
+    expect(events[0]).toMatchObject({ type: 'RunStarted', labels: { studio: 'true' } });
+    expect(events.at(-1)).toMatchObject({ type: 'RunCompleted', summary: { ok: true } });
+  });
   it.each([
-    [{ labels: null }, /labels must be an object/],
     [{ labels: { studio: 3 } }, /labels.studio must be a string/],
     [{ signal: 'invalid' }, /runOptions: unknown field "signal"/],
-    [{ maxErrors: null }, /maxErrors/],
     [{ concurrency: 0 }, /concurrency/],
     [{ tokenBudget: 0 }, /tokenBudget/],
   ])('refuses invalid run options %j', async (options, message) => {

@@ -3,9 +3,98 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSuite, createTestSuite } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
 import { consoleReporter, defineEval, runEval, type TrialContext } from '../src/index.js';
-import { createLog, isLogEntry, LOG_ATTACHMENT } from '../src/logs.js';
+import { createLog, formatLogs, isLogEntry, LOG_ATTACHMENT } from '../src/logs.js';
+import { caseReport } from '../src/report.js';
+import type { Attachment, TrialResult } from '../src/types.js';
 import { validateSpans } from '../src/util.js';
-import { memoryReporter, readSpec } from './helpers.js';
+import { memoryReporter, readSpec, revive } from './helpers.js';
+
+interface LogGroup {
+  count?: number;
+  sequence?: number;
+  offsetMs?: number;
+  message: unknown;
+  data?: unknown;
+}
+
+interface ExpectedLine {
+  template?: string;
+  prefix?: string;
+  count?: number;
+  start?: number;
+  repeat?: { text: string; count: number };
+  suffix?: string;
+}
+
+const bounds = readSpec<{
+  format: { why: string; groups: LogGroup[]; lines: (string | ExpectedLine)[] }[];
+  cases: {
+    why: string;
+    trials: { trial: number; groups: LogGroup[] }[];
+    lines: (string | ExpectedLine)[];
+  }[];
+}>('fixtures/log-bounds.json');
+
+function logAttachments(groups: LogGroup[]): Attachment[] {
+  const entries: Attachment[] = [];
+  for (const group of groups) {
+    for (let index = 0; index < (group.count ?? 1); index++) {
+      entries.push({
+        name: LOG_ATTACHMENT,
+        value: {
+          sequence: group.sequence ?? entries.length + 1,
+          offsetMs: group.offsetMs ?? 0,
+          message: revive(group.message),
+          ...(group.data !== undefined && { data: group.data }),
+        },
+      });
+    }
+  }
+  return entries;
+}
+
+function expectedLines(lines: (string | ExpectedLine)[]): string[] {
+  return lines.flatMap((line) => {
+    if (typeof line === 'string') return [line];
+    return Array.from({ length: line.count ?? 1 }, (_, index) => {
+      const prefix = (line.template ?? line.prefix ?? '').replace(
+        '{n}',
+        String((line.start ?? 1) + index),
+      );
+      const repeated = line.repeat === undefined ? '' : line.repeat.text.repeat(line.repeat.count);
+      return `${prefix}${repeated}${line.suffix ?? ''}`;
+    });
+  });
+}
+
+describe('shared log bounds', () => {
+  it.each(bounds.format)('$why', ({ groups, lines }) => {
+    expect(formatLogs(logAttachments(groups))).toEqual(expectedLines(lines));
+  });
+
+  it.each(bounds.cases)('$why', ({ trials, lines }) => {
+    const results: TrialResult[] = trials.map(({ trial, groups }) => ({
+      trial,
+      outcome: 'fail',
+      scores: [],
+      durationMs: 0,
+      attachments: logAttachments(groups),
+    }));
+    const report = caseReport(
+      {
+        caseId: 'bounded',
+        tags: [],
+        outcome: 'fail',
+        trials: results,
+        passes: 0,
+        failures: results.length,
+        errors: 0,
+      },
+      { needs: 1, declared: '' },
+    );
+    expect(report.case?.logs).toEqual(expectedLines(lines));
+  });
+});
 
 describe('trial logs', () => {
   it('recognizes the shared payloads and rejects malformed ones', () => {

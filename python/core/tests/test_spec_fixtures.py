@@ -160,8 +160,6 @@ def test_validation_fixture_gives_the_same_errors_as_typescript() -> None:
     for group in fixture["groups"]:
         has_put = "put" in group
         for value in group["values"] if has_put else [None]:
-            if value is None and group.get("put", "").startswith("options."):
-                continue  # TypeScript refuses `null` for an option. Python takes `None` as unset.
             for call in group.get("calls", ["startRun", "createSuite"]):
                 root = copy.deepcopy(
                     {

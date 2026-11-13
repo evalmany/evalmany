@@ -11,8 +11,9 @@ from typing import Any, TextIO
 
 from trialkit.core.definitions import Dataset, EvalCase
 from trialkit.core.hashing import dataset_hash
+from trialkit.core.jsontext import exceeds_doubles
 from trialkit.core.read import _content_lines, _parse_json_line, _Unreadable
-from trialkit.core.util import describe_value, is_plain_object
+from trialkit.core.util import describe_value, is_plain_object, whole_number
 from trialkit.core.validate import check_case_marks, require_text
 
 _CASE_FIELDS = frozenset({"id", "input", "expected", "tags", "metadata", "skip", "xfail"})
@@ -30,7 +31,7 @@ def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
         raise TypeError(f"read_cases: path must be a non-empty string, got {describe_value(file)}")
     suffix = Path(file).suffix
     if suffix not in {".jsonl", ".csv"}:
-        raise ValueError(f"read_cases: expected a .jsonl or .csv file, got {describe_value(file)}")
+        raise TypeError(f"read_cases: expected a .jsonl or .csv file, got {describe_value(file)}")
     cases: list[EvalCase[Any, Any]] = []
     ids: set[str] = set()
     last = 0
@@ -43,7 +44,7 @@ def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
                     raise _problem(file, number, reason)
                 _add_case(file, number, value, cases, ids)
         except _Unreadable as error:
-            raise OSError(f"{file}: cannot read the file ({error})") from error
+            raise OSError(f"{file}: cannot read the file") from error
     else:
         last = _read_csv_cases(file, cases, ids)
     if not cases:
@@ -52,7 +53,7 @@ def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
 
 
 def cases_from_rows(
-    rows: object, *, source: str, lines: Sequence[int] | None = None
+    rows: object, *, source: str, lines: Sequence[int | float] | None = None
 ) -> list[EvalCase[Any, Any]]:
     """Validate case rows from any source (a database, an API, a parser) like `read_cases`.
 
@@ -72,7 +73,9 @@ def cases_from_rows(
         not isinstance(lines, Sequence)
         or isinstance(lines, str | bytes | bytearray)
         or len(lines) != len(rows)
-        or any(isinstance(line, bool) or not isinstance(line, int) or line < 1 for line in lines)
+        or any(
+            (number := whole_number(line)) is None or not 1 <= number <= 2**53 - 1 for line in lines
+        )
     ):
         raise TypeError(
             "cases_from_rows: lines must be one positive integer per row, "
@@ -81,7 +84,7 @@ def cases_from_rows(
     cases: list[EvalCase[Any, Any]] = []
     ids: set[str] = set()
     for index, row in enumerate(rows):
-        _add_case(source, lines[index] if lines is not None else None, row, cases, ids)
+        _add_case(source, int(lines[index]) if lines is not None else None, row, cases, ids)
     return cases
 
 
@@ -122,7 +125,7 @@ def _read_csv_cases(file: str, cases: list[EvalCase[Any, Any]], ids: set[str]) -
                         row["metadata"] = metadata
                     _add_case(file, number, row, cases, ids)
     except OSError as error:
-        raise OSError(f"{file}: cannot read the file ({error})") from error
+        raise OSError(f"{file}: cannot read the file") from error
     if header is None:
         raise _problem(file, 1, "the file has no header")
     return last
@@ -218,23 +221,30 @@ def _add_case(
                 f"dataset.cases[{index}] must be an EvalCase, got {describe_value(value)}"
             )
         fields = value
-        unknown = next((field for field in fields if field not in _CASE_FIELDS), None)
-        if unknown is not None:
-            raise TypeError(f'dataset.cases[{index}] has unknown field "{unknown}"')
         if "id" not in fields:
             raise TypeError(f"dataset.cases[{index}].id must be a non-empty string, got undefined")
         require_text(f"dataset.cases[{index}].id", fields["id"])
+        check_case_marks(
+            fields.get("tags"),
+            None,
+            fields.get("skip"),
+            fields.get("xfail"),
+            f"dataset.cases[{index}]",
+        )
+        unknown = next((field for field in fields if field not in _CASE_FIELDS), None)
+        if unknown is not None:
+            raise TypeError(f'dataset.cases[{index}] has unknown field "{unknown}"')
         if "input" not in fields:
             raise TypeError(f"dataset.cases[{index}].input is required")
-        tags = fields.get("tags")
         metadata = fields.get("metadata")
-        check_case_marks(
-            tags, metadata, fields.get("skip"), fields.get("xfail"), f"dataset.cases[{index}]"
-        )
-        if metadata is not None and any(
-            not isinstance(item, str | int | float | bool)
-            or (isinstance(item, float) and not math.isfinite(item))
-            for item in metadata.values()
+        if metadata is not None and (
+            not is_plain_object(metadata)
+            or any(
+                not isinstance(item, str | int | float | bool)
+                or (isinstance(item, int) and exceeds_doubles(item))
+                or (isinstance(item, float) and not math.isfinite(item))
+                for item in metadata.values()
+            )
         ):
             raise TypeError(
                 f"dataset.cases[{index}].metadata must be an object of strings, numbers "

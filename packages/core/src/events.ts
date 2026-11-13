@@ -97,7 +97,7 @@ export type EventInput = DistributiveOmit<TrialkitEvent, keyof EventBase>;
 
 export interface Reporter {
   onEvent(event: TrialkitEvent): void | Promise<void>;
-  /** Called once per run, after the run's last event. A reporter that several runs share gets one call per run. */
+  /** Called once per run after its last event, unless the event queue times out first. */
   close?(): void | Promise<void>;
 }
 
@@ -108,15 +108,18 @@ interface Queue {
 }
 
 /**
- * Sends events to reporters. Each reporter gets events in order, but the run does not wait for a
- * slow reporter. A reporter that throws is recorded once and gets no more events (it is still
- * closed, and a second error from its `close()` is not recorded); its error never changes an outcome.
+ * Sends events to reporters in order without blocking the run. A reporter that throws gets no
+ * more events but is still closed. A queue that times out cannot be closed in order, so it is not
+ * closed later. At most one error per reporter is recorded; errors never change an outcome.
  */
 export class EventBus {
   readonly #runId: string;
   readonly #queues: Queue[];
   readonly #errors: ErrorInfo[] = [];
   readonly clock = globalThis.performance;
+  // Bound: Deno refuses a timer function called with another `this` ("Illegal invocation").
+  readonly #startTimer = globalThis.setTimeout.bind(globalThis);
+  readonly #clearTimer = globalThis.clearTimeout.bind(globalThis);
   #closed = false;
 
   constructor(runId: string, reporters: readonly Reporter[]) {
@@ -147,15 +150,27 @@ export class EventBus {
     }
   }
 
-  /** Waits for every reporter, closes them, and returns the errors they threw: one at most per reporter. */
-  async close(): Promise<ErrorInfo[]> {
+  /** Waits at most timeoutMs for each reporter's queued events and close, and records errors. */
+  async close(timeoutMs: number): Promise<ErrorInfo[]> {
     this.#closed = true;
     await Promise.all(
-      this.#queues.map((queue) =>
-        queue.done
-          .then(() => queue.reporter.close?.())
-          .catch((error: unknown) => this.#fail(queue, error)),
-      ),
+      this.#queues.map(async (queue) => {
+        let expired = false;
+        const closed = queue.done
+          .then(() => (expired ? undefined : queue.reporter.close?.()))
+          .catch((error: unknown) => this.#fail(queue, error));
+        const { promise: deadline, resolve } = Promise.withResolvers<void>();
+        const timer = this.#startTimer(() => {
+          expired = true;
+          this.#fail(queue, new Error(`reporter did not settle within ${timeoutMs} ms`));
+          resolve();
+        }, timeoutMs);
+        try {
+          await Promise.race([closed, deadline]);
+        } finally {
+          this.#clearTimer(timer);
+        }
+      }),
     );
     return [...this.#errors];
   }

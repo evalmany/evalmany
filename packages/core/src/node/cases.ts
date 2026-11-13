@@ -2,8 +2,8 @@ import { createReadStream } from 'node:fs';
 import { extname } from 'node:path';
 import { addCase, problem } from '../cases.js';
 import type { EvalCase, Metadata } from '../types.js';
-import { describeValue, errorMessage } from '../util.js';
-import { contentLines, isSystemError, parseJsonLine } from './read.js';
+import { describeValue } from '../util.js';
+import { contentLines, isSystemError, parseJsonLine, Unreadable } from './read.js';
 
 /** Reads one JSON Lines or CSV file into cases, in file order. The extension chooses the format. */
 export async function readCases(path: string): Promise<EvalCase<unknown, unknown>[]> {
@@ -16,10 +16,20 @@ export async function readCases(path: string): Promise<EvalCase<unknown, unknown
   }
   const cases: EvalCase<unknown, unknown>[] = [];
   const ids = new Set<string>();
-  const last =
-    format === '.jsonl'
-      ? await readJsonCases(path, cases, ids)
-      : await readCsvCases(path, cases, ids);
+  let last: number;
+  try {
+    last =
+      format === '.jsonl'
+        ? await readJsonCases(path, cases, ids)
+        : await readCsvCases(path, cases, ids);
+  } catch (error) {
+    if (error instanceof Unreadable || isSystemError(error)) {
+      throw new Error(`${path}: cannot read the file`, {
+        cause: error instanceof Unreadable ? error.cause : error,
+      });
+    }
+    throw error;
+  }
   if (cases.length === 0) throw problem(path, last || 1, 'the file has no cases');
   return cases;
 }
@@ -128,11 +138,6 @@ async function* csvRows(path: string): AsyncGenerator<{ number: number; fields: 
     }
     const last = finishCsv(state, path);
     if (last !== undefined) yield last;
-  } catch (error) {
-    if (isSystemError(error)) {
-      throw problem(path, state.line, `cannot read the file (${errorMessage(error)})`);
-    }
-    throw error;
   } finally {
     input.destroy();
   }

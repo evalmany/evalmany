@@ -40,8 +40,12 @@ def build(shape: dict[str, Any]) -> BaseException:
     """The Python error that a shape of the fixture stands for."""
     name = shape.get("constructorName", shape.get("name", "Error"))
     message = shape.get("message", "")
-    if "errno" in shape:
-        error: BaseException = OSError(getattr(errno, shape["errno"]), message)
+    if "exceptions" in shape:
+        error: BaseException = BaseExceptionGroup(
+            message, [build(child) for child in shape["exceptions"]]
+        )
+    elif "errno" in shape:
+        error = OSError(getattr(errno, shape["errno"]), message)
     else:
         found = getattr(builtins, name, None)
         kind = (

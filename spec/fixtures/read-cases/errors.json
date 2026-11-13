@@ -1,0 +1,21 @@
+{
+  "description": "Non-corpus readCases/read_cases errors. {fn} is the language's function name, and {file} is the unreadable path made by the test. Keep the operating-system exception as the cause, not in the message.",
+  "extensions": [
+    {
+      "path": "cases.txt",
+      "kind": "type",
+      "message": "{fn}: expected a .jsonl or .csv file, got \"cases.txt\""
+    },
+    {
+      "path": "cases.JSONL",
+      "kind": "type",
+      "message": "{fn}: expected a .jsonl or .csv file, got \"cases.JSONL\""
+    }
+  ],
+  "unreadable": [
+    { "suffix": ".jsonl", "entry": "missing", "message": "{file}: cannot read the file" },
+    { "suffix": ".csv", "entry": "missing", "message": "{file}: cannot read the file" },
+    { "suffix": ".jsonl", "entry": "directory", "message": "{file}: cannot read the file" },
+    { "suffix": ".csv", "entry": "directory", "message": "{file}: cannot read the file" }
+  ]
+}

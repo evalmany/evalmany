@@ -1,6 +1,35 @@
 {
   "description": "Each file yields these cases or fails at this physical line with this reason. {file} stands for its path.",
   "files": {
+    "no-header.csv": {
+      "error": { "line": 1, "reason": "the file has no header" }
+    },
+    "missing-header.csv": {
+      "error": { "line": 1, "reason": "CSV header must include id and input" }
+    },
+    "duplicate-header.csv": {
+      "error": { "line": 1, "reason": "CSV header has duplicate columns" }
+    },
+    "header-only.csv": {
+      "error": { "line": 1, "reason": "the file has no cases" }
+    },
+    "field-count.csv": {
+      "error": { "line": 2, "reason": "CSV row has 1 fields, expected 2" }
+    },
+    "misplaced-quote.csv": {
+      "error": { "line": 2, "reason": "unexpected quote in unquoted field" }
+    },
+    "after-quote.csv": {
+      "error": { "line": 2, "reason": "unexpected character after closing quote" }
+    },
+    "last-row.csv": {
+      "hash": "sha256:7f9d42d5085d6228fc9088d145ab098f44cf94e371794826ba00b45c543793ec",
+      "cases": [{ "id": "last", "input": "with \"quotes\"", "expected": "right" }]
+    },
+    "last-empty-cell.csv": {
+      "hash": "sha256:adb85d2e07c8962a93d454b19aa6189bf57f3036d9132540bdfaec6f88224433",
+      "cases": [{ "id": "empty", "input": "" }]
+    },
     "valid.jsonl": {
       "hash": "sha256:92517896c0fdd20ffe1a04a459c1f6ec614abee4701e8ce96a6861c508d94eaa",
       "cases": [

@@ -224,7 +224,6 @@ describe('the result of a set check', () => {
     [{ value: 1, pass: 'yes' }, 'pass "yes"; it must be a boolean'],
     [{ value: 7, pass: 'yes', reason: 5 }, 'pass "yes"; it must be a boolean'],
     [{ value: 1, pass: true, reason: 5 }, 'reason 5; it must be a string'],
-    [{ value: 1, pass: false, reason: null }, 'reason null; it must be a string'],
     [undefined, 'undefined; it must be an object with value and pass'],
     [3, '3; it must be an object with value and pass'],
   ])('ends in error for %j, and the reason names the check', async (result, problem) => {
@@ -235,6 +234,11 @@ describe('the result of a set check', () => {
     ]);
     expect(reporterErrors).toEqual([]);
     expect(summary.ok).toBe(false);
+  });
+
+  it('treats null optional score fields as absent', async () => {
+    const { checks } = await run(returning({ value: 1, pass: false, reason: null, data: null }));
+    expect(checks).toEqual([{ name: 'custom', outcome: 'fail', value: 1 }]);
   });
 
   it('accepts a value outside 0 to 1, because the schema asks only for a number', async () => {

@@ -68,7 +68,7 @@ class RateBuilder:
         is_number = isinstance(threshold, int | float) and not isinstance(threshold, bool)
         if not (is_number and 0 <= threshold <= 1):
             raise ValueError(
-                f'rate "{self.name}": threshold must be from 0 to 1, '
+                f"rate {describe_value(self.name)}: threshold must be from 0 to 1, "
                 f"got {describe_value(threshold)}"
             )
         return RateCheck(name=self.name, where=self.where, over=self.over, threshold=threshold)
@@ -93,7 +93,8 @@ def rate(
         over = "cases"
     if over not in ("cases", "trials"):
         raise ValueError(
-            f"rate \"{name}\": over must be 'cases' or 'trials', got {describe_value(over)}"
+            f"rate {describe_value(name)}: over must be 'cases' or 'trials', "
+            f"got {describe_value(over)}"
         )
     return RateBuilder(name=name, where=where, over=over)
 

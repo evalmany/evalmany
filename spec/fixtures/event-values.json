@@ -1,5 +1,39 @@
 {
   "description": "What a value in an event may be: the value of ctx.attach, and the data of a score. attach: a call of ctx.attach(name, value) in a task, and the TypeError that it throws, as the whole message in error, or no error when the call is fine. The call that throws ends the trial in error: the reason of the case is TypeError, a colon, a space and the message. name is reply when the row has none. The call of the task records an attachment named run too (run-attachment.json): the attach rows are about the other attachments. data: the data of the score that a scorer returns (the scorer is named rich) and the data of the score that a set check returns (the check is named rich). A row with a problem is not valid: the trial or the check ends in error, with the message scorer \"rich\" returned, or check \"rich\" returned, and then the problem. A row without a problem is fine. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested). The rows about the depth of the data are in the tests of each implementation, because the text of a value that is nested deep is not the same in both languages. A value with several problems gives the first one in the order of the text: the items of an array in order, the members of an object in the order of the sorted keys. An integer that is not a double (400 digits, or 2^1024 - 2^970) reads as Infinity in TypeScript and is an int in Python: both refuse it with the reason of Infinity or -Infinity.",
+  "metric": [
+    {
+      "why": "a numeric metric name is misuse",
+      "name": 5,
+      "error": "ctx.metric: name must be a string, got 5"
+    },
+    {
+      "why": "a null metric name is misuse",
+      "name": null,
+      "error": "ctx.metric: name must be a string, got null"
+    },
+    {
+      "why": "an object metric name is misuse",
+      "name": {},
+      "error": "ctx.metric: name must be a string, got {}"
+    }
+  ],
+  "skip": [
+    {
+      "why": "a numeric skip reason is misuse",
+      "reason": 5,
+      "error": "ctx.skip: reason must be a string, got 5"
+    },
+    {
+      "why": "a null skip reason is misuse",
+      "reason": null,
+      "error": "ctx.skip: reason must be a string, got null"
+    },
+    {
+      "why": "an object skip reason is misuse",
+      "reason": {},
+      "error": "ctx.skip: reason must be a string, got {}"
+    }
+  ],
   "attach": [
     {
       "why": "a string",

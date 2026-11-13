@@ -25,6 +25,7 @@ import faulthandler
 import json
 import math
 import sys
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -216,10 +217,14 @@ def definition_of(
         )
 
     @scorer(name="equals", version="1")
-    def scored(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+    async def scored(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         step = scripts[ctx.case_id][ctx.trial - 1]
         if isinstance(step, dict) and step.get("scorerUsage"):
             add_usage(ctx, step["scorerUsage"])
+        if isinstance(step, dict) and step.get("at") == "scorer":
+            until = time.perf_counter() + step["blockMs"] / 1000
+            while time.perf_counter() < until:
+                pass
         passed = output == case.expected
         return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
@@ -242,6 +247,12 @@ def definition_of(
             await asyncio.Event().wait()
         if step["step"] == "throw":
             raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
+        if step["step"] == "block":
+            if step.get("at", "task") == "task":
+                until = time.perf_counter() + step["blockMs"] / 1000
+                while time.perf_counter() < until:
+                    pass
+            return "right"
         return "right" if step["step"] == "pass" else "wrong"
 
     policy = scenario.get("policy") or {}
@@ -288,6 +299,7 @@ async def run_scenario(name: str, scenario: dict[str, Any]) -> dict[str, Any]:
     result = await run_eval(
         definition_of(name, scenario, overruns, calls),
         reporters=[reporter],
+        trial_timeout_ms=options.get("trialTimeoutMs"),
         token_budget=options.get("tokenBudget"),
         run_timeout_ms=options.get("runTimeoutMs"),
         max_errors=options.get("maxErrors"),

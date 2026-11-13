@@ -67,6 +67,9 @@ class _FrozenDict(dict[str, Any]):
 
     __slots__ = ()
 
+    def __reduce__(self) -> tuple[object, tuple[object]]:
+        return dict, (dict(self),)
+
     def _put(self, key: str, value: Json) -> None:
         dict.__setitem__(self, key, value)
 
@@ -99,6 +102,9 @@ class _FrozenList(list[Any]):
     """A list that only the snapshot builder can fill."""
 
     __slots__ = ()
+
+    def __reduce__(self) -> tuple[object, tuple[object]]:
+        return list, (list(self),)
 
     def _append(self, value: Json) -> None:
         list.append(self, value)

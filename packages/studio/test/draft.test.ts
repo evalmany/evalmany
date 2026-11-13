@@ -74,6 +74,11 @@ describe('studioDraft', () => {
     expect(draft?.options).not.toHaveProperty('filter');
   });
 
+  it('omits a null optional token budget', () => {
+    writeFileSync(path, JSON.stringify({ ...snapshot(), tokenBudget: null }));
+    expect(studioDraft(path)?.options).not.toHaveProperty('tokenBudget');
+  });
+
   it('names an unreadable or invalid path without a fallback', () => {
     expect(() => studioDraft(path)).toThrow(path);
     writeFileSync(path, '{');

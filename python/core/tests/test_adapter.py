@@ -825,7 +825,7 @@ class TestStartingAndClosing:
     ) -> None:
         # `create_suite` checks the eval, so no wrong eval gets here. Starting can still fail, for
         # example when a reporter cannot be reached.
-        async def cannot_start(*_: Any) -> Any:
+        async def cannot_start(*_: Any, **__: Any) -> Any:
             raise OSError("no disk")
 
         monkeypatch.setattr(adapter_module, "begin_run", cannot_start)

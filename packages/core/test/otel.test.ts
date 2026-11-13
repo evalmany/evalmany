@@ -27,6 +27,30 @@ interface Fixture {
 const fixture = readSpec<Fixture>('fixtures/otel-spans.json');
 const TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736';
 const NANOSECONDS_PER_SECOND = 1_000_000_000n;
+const invalidReasons: Record<string, string> = {
+  'unfinished span': 'spansOf: readableSpans[0].ended must be true, got false',
+  'invalid span id':
+    'spansOf: readableSpans[0].spanContext().spanId must be a non-zero 16-digit lowercase hex string, got "not-a-span-id"',
+  'end before start': 'spansOf: readableSpans[0].endTime must not precede startTime',
+  'invalid status': 'spansOf: readableSpans[0].status.code must be 0, 1 or 2, got 9',
+  'multiple traces':
+    'spansOf: spanContext().traceId must be one trace id, got "70d8a13a4a9e12d6f86e2b2e0e5a2c1d"',
+  'duplicate span ids':
+    'spansOf: spanContext().spanId must be a unique span id, got "00000000000000b6"',
+  'parent cycle': 'spansOf: parent spans contain a cycle',
+};
+
+function readable(): ReadableSpan {
+  return {
+    name: 'operation',
+    spanContext: () => ({ traceId: TRACE_ID, spanId: '0000000000000001' }),
+    startTime: [1, 0],
+    endTime: [1, 1],
+    status: { code: 1 },
+    attributes: {},
+    ended: true,
+  };
+}
 
 /** A local processor's finished SDK-shaped span, including fields the converter must ignore. */
 class CapturedSpan implements ReadableSpan {
@@ -119,9 +143,88 @@ describe('OpenTelemetry spansOf', () => {
     expect(error.message).toContain('Infinity');
   });
 
-  it.each(fixture.invalid)('rejects $title', ({ spans }) => {
+  it.each(fixture.invalid)('rejects $title for its specific reason', ({ title, spans }) => {
     const error = caught(() => spansOf(captured(spans)));
     expect(isMisuse(error)).toBe(true);
+    expect(error.message).toBe(invalidReasons[title]);
+  });
+
+  it.each([
+    ['span collection', () => spansOf(null as never), 'readableSpans must be an array'],
+    ['options', () => spansOf([], null as never), 'options must be an object'],
+    ['negative origin', () => spansOf([], { origin: -1 }), 'origin must be a finite number >= 0'],
+    [
+      'unsafe origin',
+      () => spansOf([], { origin: Number.MAX_SAFE_INTEGER + 1 }),
+      'origin must be a finite number with safe millisecond precision',
+    ],
+    ['span', () => spansOf([null as never]), 'readableSpans[0] must be a ReadableSpan'],
+    [
+      'spanContext function',
+      () => spansOf([{ ...readable(), spanContext: 3 } as never]),
+      'readableSpans[0].spanContext must be a function',
+    ],
+    [
+      'spanContext result',
+      () => spansOf([{ ...readable(), spanContext: () => null } as never]),
+      'readableSpans[0].spanContext() must be a span context',
+    ],
+    [
+      'trace id',
+      () =>
+        spansOf([
+          { ...readable(), spanContext: () => ({ traceId: 'bad', spanId: '0000000000000001' }) },
+        ]),
+      'spanContext().traceId must be a non-zero 32-digit lowercase hex string',
+    ],
+    [
+      'parent trace',
+      () =>
+        spansOf([
+          {
+            ...readable(),
+            parentSpanContext: {
+              traceId: '70d8a13a4a9e12d6f86e2b2e0e5a2c1d',
+              spanId: '0000000000000002',
+            },
+          },
+        ]),
+      'parentSpanContext.traceId must be the span trace id',
+    ],
+    [
+      'time pair',
+      () => spansOf([{ ...readable(), startTime: [1] } as never]),
+      'startTime must be an HrTime pair',
+    ],
+    [
+      'seconds',
+      () => spansOf([{ ...readable(), startTime: [-1, 0] }]),
+      'startTime[0] must be a safe integer >= 0',
+    ],
+    [
+      'nanoseconds',
+      () => spansOf([{ ...readable(), startTime: [1, 1_000_000_000] }]),
+      'startTime[1] must be an integer from 0 through 999999999',
+    ],
+    [
+      'attributes',
+      () => spansOf([{ ...readable(), attributes: null } as never]),
+      'attributes must be an object',
+    ],
+    [
+      'attribute key',
+      () => spansOf([{ ...readable(), attributes: { [Symbol('bad')]: 1 } }]),
+      'attributes key must be a string',
+    ],
+    [
+      'status',
+      () => spansOf([{ ...readable(), status: null } as never]),
+      'status must be an object',
+    ],
+  ] as const)('rejects invalid %s with the relevant reason', (_, call, reason) => {
+    const error = caught(call);
+    expect(isMisuse(error)).toBe(true);
+    expect(error.message).toContain(reason);
   });
 
   it('rejects an origin after the first source start and accepts no spans', () => {

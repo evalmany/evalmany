@@ -109,10 +109,10 @@ def is_infrastructure_error(value: object) -> bool:
     errors, built-in network types and errno values, and HTTP statuses from 400 to 599 on the value
     or its response. An integral float such as 503.0 counts as 503.
 
-    It also reads the errors behind the value: its cause or unsuppressed context, `lastError` and
-    each entry of `errors`. It walks at most three links and 64 values, breadth-first. It matches
-    names without importing an SDK, and never raises. A mistake in the use of
-    trialkit (`is_misuse`) is not an infrastructure error.
+    It also reads the errors behind the value: its cause or unsuppressed context, `lastError`,
+    each entry of `errors`, and `BaseExceptionGroup.exceptions`. It walks at most three links and
+    64 values, breadth-first. It matches names without importing an SDK, and never raises. A
+    mistake in the use of trialkit (`is_misuse`) is not an infrastructure error.
     """
     try:
         return _is_infrastructure(value)
@@ -173,8 +173,13 @@ def _is_infrastructure(error: object) -> bool:
         for child in (_behind(link), _read_attribute(link, "lastError")):
             if child is not None and len(pending) < _MAX_ERROR_VALUES:
                 pending.append((child, depth + 1))
-        errors = _read_attribute(link, "errors")
-        if isinstance(errors, list):
+        groups = (
+            _read_attribute(link, "errors"),
+            _read_attribute(link, "exceptions") if isinstance(link, BaseExceptionGroup) else None,
+        )
+        for errors in groups:
+            if not isinstance(errors, list | tuple):
+                continue
             try:
                 count = min(len(errors), _MAX_ERROR_VALUES - len(pending))
             except Exception:
@@ -252,6 +257,10 @@ class SkipSignal(BaseException):
     """
 
     def __init__(self, reason: str) -> None:
+        if not isinstance(reason, str):
+            raise misuse(
+                TypeError(f"ctx.skip: reason must be a string, got {describe_value(reason)}")
+            )
         super().__init__(reason)
         self.reason = reason
 

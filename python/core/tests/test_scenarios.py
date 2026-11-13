@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -21,9 +22,11 @@ from trialkit.core import (
     EvalDefinition,
     InfrastructureError,
     RunResult,
+    ScoreValue,
     TrialContext,
     rate,
     run_eval,
+    scorer,
     tag,
 )
 
@@ -101,6 +104,12 @@ async def run_scenario(
             raise ScriptedError(f"scripted error in {ctx.case_id} trial {ctx.trial}")
         if step["step"] == "throw":
             raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
+        if step["step"] == "block":
+            if step.get("at", "task") == "task":
+                until = time.perf_counter() + step["blockMs"] / 1000
+                while time.perf_counter() < until:
+                    pass
+            return "right"
         return "right" if step["step"] == "pass" else "wrong"
 
     async def task(_: str, ctx: TrialContext) -> str:
@@ -117,11 +126,21 @@ async def run_scenario(
         finally:
             running -= 1
 
+    @scorer(name="equals", version="1")
+    async def scored(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        step = scripts[ctx.case_id][ctx.trial - 1]
+        if isinstance(step, dict) and step.get("at") == "scorer":
+            until = time.perf_counter() + step["blockMs"] / 1000
+            while time.perf_counter() < until:
+                pass
+        result = equals.score(case, output, ctx)
+        return result if isinstance(result, ScoreValue) else await result
+
     definition = EvalDefinition(
         name=name,
         dataset=Dataset(id=scenario["dataset"].get("id"), cases=cases),
         task=task,
-        scorers=[equals],
+        scorers=[scored],
         **_policy(scenario.get("policy")),
         checks=[
             rate(
@@ -139,6 +158,7 @@ async def run_scenario(
     result = await run_eval(
         definition,
         reporters=[reporter],
+        trial_timeout_ms=options.get("trialTimeoutMs"),
         run_timeout_ms=options.get("runTimeoutMs"),
         max_errors=options.get("maxErrors"),
         token_budget=options.get("tokenBudget"),

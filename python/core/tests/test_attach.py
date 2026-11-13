@@ -441,7 +441,7 @@ class TestAttachRefusesWhatTheWriterWouldChange:
         )
 
     @asynctest
-    async def test_names_a_value_that_holds_itself_by_the_limit_of_the_depth(self) -> None:
+    async def test_names_a_value_that_holds_itself_as_a_cycle(self) -> None:
         async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("reply", a_cycle())
             return RIGHT
@@ -449,8 +449,7 @@ class TestAttachRefusesWhatTheWriterWouldChange:
         result = await run_eval(single_case_eval(task))
 
         assert result.cases[0].reason == (
-            'TypeError: ctx.attach: the value of "reply" must be JSON: '
-            "nested deeper than 500 levels"
+            'TypeError: ctx.attach: the value of "reply" must be JSON: a value contains a cycle'
         )
 
 

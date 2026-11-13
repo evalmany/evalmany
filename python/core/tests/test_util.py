@@ -195,7 +195,7 @@ class TestCanonicalJson:
             canonical_json(nested(_CANONICAL["limit"]["levels"] + 1, of))
         assert str(raised.value) == f"canonical_json: {_CANONICAL['limit']['reason']}"
 
-    def test_gives_a_value_that_holds_itself_the_same_reason(self) -> None:
+    def test_names_a_cycle_instead_of_reporting_depth(self) -> None:
         array: list[Any] = []
         array.append(array)
         mapping: dict[str, Any] = {}
@@ -203,7 +203,7 @@ class TestCanonicalJson:
         for cycle in (array, mapping):
             with pytest.raises(TypeError) as raised:
                 canonical_json(cycle)
-            assert str(raised.value) == f"canonical_json: {_CANONICAL['limit']['reason']}"
+            assert str(raised.value) == "canonical_json: a value contains a cycle"
 
     def test_does_not_use_the_stack_of_the_caller_for_each_level(self) -> None:
         # A function that calls itself needs one frame for each level, or two with a generator.

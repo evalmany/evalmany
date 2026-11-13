@@ -521,7 +521,21 @@ class TestTheAssessments:
         assert feedback["value"] is None
         assert feedback["error"]["error_code"] == "ConnectionError"
         assert feedback["error"]["error_message"] == "upstream unavailable"
-        assert "upstream unavailable" in feedback["error"]["stack_trace"]
+        trial = next(
+            event
+            for event in events
+            if event["type"] == "TrialCompleted" and event["caseId"] == "peru"
+        )
+        stack = trial["error"]["stack"]
+        sent_stack = feedback["error"]["stack_trace"]
+        assert sent_stack
+        assert stack.startswith(sent_stack)
+        assert len(sent_stack.encode("utf-16-le", "surrogatepass")) <= 2000
+        if len(sent_stack) < len(stack):
+            assert (
+                len((sent_stack + stack[len(sent_stack)]).encode("utf-16-le", "surrogatepass"))
+                > 2000
+            )
         assert metadata_of(errors[0]) == {
             "mlflow.assessment.sourceRunId": "run-1",
             "trialkit.run_id": run_id,

@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CANDIDATE, PRODUCTION, queryTickets, readConfig, writeCandidate } from './src/db.ts';
 
 // A full disk or a crash stops a write half-way. While `failing.write` is set, the mock writes the
-// first bytes of the text, and then it throws.
-const failing = vi.hoisted(() => ({ write: false }));
+// first bytes of the text, and then it throws. `failing.renames` makes that many renames fail as
+// Windows does while another process has the file open.
+const failing = vi.hoisted(() => ({ write: false, renames: 0, code: 'EPERM' }));
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof Fs>();
   return {
@@ -19,6 +20,13 @@ vi.mock('node:fs', async (importOriginal) => {
       const [path, data] = args;
       actual.writeFileSync(path, String(data).slice(0, 20));
       throw new Error('disk full');
+    },
+    renameSync: (...args: Parameters<typeof actual.renameSync>) => {
+      if (failing.renames === 0) return actual.renameSync(...args);
+      failing.renames -= 1;
+      throw Object.assign(new Error(`${failing.code}: operation not permitted, rename`), {
+        code: failing.code,
+      });
     },
   };
 });
@@ -77,6 +85,8 @@ describe('a write to the database file', () => {
 
   afterEach(() => {
     failing.write = false;
+    failing.renames = 0;
+    failing.code = 'EPERM';
     vi.unstubAllEnvs();
     rmSync(folder, { recursive: true, force: true });
   });
@@ -100,6 +110,31 @@ describe('a write to the database file', () => {
     writeCandidate({ ...candidate, effort: 'high' }, { expect: candidate });
 
     expect(readConfig(CANDIDATE).effort).toBe('high');
+    expect(readdirSync(folder)).toEqual(['db.json']);
+  });
+
+  it.each(['EPERM', 'EBUSY'])('tries the rename again while the file is held (%s)', (code) => {
+    const candidate = readConfig(CANDIDATE);
+    failing.code = code;
+    failing.renames = 2;
+
+    writeCandidate({ ...candidate, effort: 'high' }, { expect: candidate });
+
+    expect(failing.renames).toBe(0);
+    expect(readConfig(CANDIDATE).effort).toBe('high');
+    expect(readdirSync(folder)).toEqual(['db.json']);
+  });
+
+  it('gives up after ten held renames and keeps the database as it was', () => {
+    const before = readFileSync(copy, 'utf8');
+    const candidate = readConfig(CANDIDATE);
+    failing.renames = 10;
+
+    expect(() => writeCandidate({ ...candidate, effort: 'high' }, { expect: candidate })).toThrow(
+      'EPERM',
+    );
+
+    expect(readFileSync(copy, 'utf8')).toBe(before);
     expect(readdirSync(folder)).toEqual(['db.json']);
   });
 });

@@ -88,9 +88,8 @@ class TrialResult:
     attachments: tuple[Attachment, ...] = ()
     # Finished agent spans that the task recorded, in record order.
     spans: tuple[Span, ...] = ()
-    # The exception that ended the trial in `error`, or the assertion error that ended a trial of
-    # the test form in `fail`: a runner adapter shows its traceback. No event records it, and a
-    # result that was not made by a run (a timeout, a cancellation) has none.
+    # Only adapter runs retain an exception to show its traceback. `run_eval` and `start_run`
+    # keep ErrorInfo instead, so results do not retain user frames. No event records exceptions.
     exception: BaseException | None = field(default=None, repr=False, compare=False)
     usage_by: UsageBy | None = None
 

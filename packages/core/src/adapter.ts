@@ -109,7 +109,7 @@ export function createSuite<I, O, E>(
   rejectUnknownOptions('evalSuite', options);
   const { name: suiteName, concurrency, ...runOptions } = options as SuiteOptions;
   const limit = resolveConcurrency(concurrency);
-  if (suiteName !== undefined) requireText('name', suiteName);
+  if (suiteName != null) requireText('name', suiteName);
   const { datasetId, policy } = validate(definition, runOptions);
   canonicalCases(definition.dataset);
   const { cases } = definition.dataset;

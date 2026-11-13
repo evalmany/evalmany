@@ -30,6 +30,7 @@ from trialkit.core.jsontext import (
     MAX_DEPTH,
     TOO_DEEP,
     escape_lone_surrogates,
+    javascript_items,
     non_finite_text,
     number_text,
     utf16_order,
@@ -100,8 +101,8 @@ def canonical_json(value: Any) -> str:
     other mappings with string keys, lists and tuples, strings, finite numbers, booleans and None.
     Anything else raises a `TypeError` whose message is `canonical_json: <reason>`. The reasons that
     TypeScript gives too are `NaN is not valid JSON` (also `Infinity` and `-Infinity`, for an int
-    that no double holds too), `a string has a lone surrogate` and `nested deeper than 500 levels`:
-    a value may have 500 levels of arrays and objects, and a value that holds itself has more. The
+    that no double holds too), `a string has a lone surrogate`, `a value contains a cycle` and
+    `nested deeper than 500 levels`. A repeated reference without a cycle is valid. The
     function reports the first problem in the order of the text: the items of an array in order,
     and the members of an object by the UTF-16 code units of their keys, a key before its value.
     It does not call itself, so the depth of the caller's stack does not matter.
@@ -112,12 +113,15 @@ def canonical_json(value: Any) -> str:
     # the list in reverse order.
     todo: list[Any] = [value]
     depth = 0
+    path: list[int] = []
+    active: set[int] = set()
     while todo:
         item = todo.pop()
         if isinstance(item, _Text):
             out.append(item)
             if isinstance(item, _Close):
                 depth -= 1
+                active.remove(path.pop())
         elif isinstance(item, _Key):
             out.append(_string(item) + ":")
         elif item is None or isinstance(item, bool):
@@ -130,12 +134,23 @@ def canonical_json(value: Any) -> str:
             except ValueError as error:
                 raise TypeError(f"canonical_json: {error}") from None
         elif isinstance(item, Mapping):
+            _enter_container(item, active, path)
             depth = _open_object(item, depth, out, todo)
         elif isinstance(item, list | tuple):
+            _enter_container(item, active, path)
             depth = _open_array(item, depth, out, todo)
         else:
             raise TypeError(f"canonical_json: a {type(item).__name__} is not a JSON value")
     return "".join(out)
+
+
+def _enter_container(value: object, active: set[int], path: list[int]) -> None:
+    """Enter one container on the active path, refusing cycles but not shared aliases."""
+    identity = id(value)
+    if identity in active:
+        raise TypeError("canonical_json: a value contains a cycle")
+    path.append(identity)
+    active.add(identity)
 
 
 def _open_object(item: Mapping[Any, Any], depth: int, out: list[str], todo: list[Any]) -> int:
@@ -403,33 +418,10 @@ def _encode(value: object, depth: int) -> str:
         members = (
             f"{escape_lone_surrogates(json.dumps(key, ensure_ascii=False))}:"
             f"{_encode(item, depth + 1)}"
-            for key, item in _in_javascript_order(value)
+            for key, item in javascript_items(value)
         )
         return "{" + ",".join(members) + "}"
     return repr(value)
-
-
-def _in_javascript_order(mapping: Mapping[Any, Any]) -> list[tuple[str, Any]]:
-    """The members of the mapping as JavaScript lists them: the keys that are array indices first,
-    in ascending order, then the other keys in the order of insertion. A key is its `str`."""
-    members = [(str(key), item) for key, item in mapping.items()]
-    indices = sorted((member for member in members if _is_index(member[0])), key=_index_of)
-    return indices + [member for member in members if not _is_index(member[0])]
-
-
-def _is_index(key: str) -> bool:
-    """True for an array index of JavaScript: an integer from 0 to 2**32 - 2, in canonical text."""
-    return (
-        key.isascii()
-        and key.isdigit()
-        and len(key) <= 10
-        and (key == "0" or key[0] != "0")
-        and int(key) < 2**32 - 1
-    )
-
-
-def _index_of(member: tuple[str, Any]) -> int:
-    return int(member[0])
 
 
 def _string(text: str) -> str:

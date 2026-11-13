@@ -146,6 +146,7 @@ describe('withDefaultReporters', () => {
   it.each<[string, SuiteOptions]>([
     ['no reporters', {}],
     ['reporters: undefined', { reporters: undefined } as unknown as SuiteOptions],
+    ['reporters: null', { reporters: null } as unknown as SuiteOptions],
   ])(
     'gives options with %s one jsonlFile that writes eval-results/<eval name>.<run id>.jsonl in the working directory',
     async (_, options) => {

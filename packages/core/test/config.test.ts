@@ -188,14 +188,12 @@ describe('the config of a run', () => {
     expect(started.configHash).toBe(hashOf(before));
   });
 
-  it('is recorded as JSON: a member that is undefined is left out, and a Date is its text', async () => {
+  it('records a Date as its JSON text', async () => {
     const reporter = rawReporter();
-
     await runEval(definition(), {
-      config: { kept: 1, left: undefined, when: new Date(0) },
+      config: { kept: 1, when: new Date(0) },
       reporters: [reporter],
     });
-
     const started = onlyStartedIn(reporter.events);
     expect(started.config).toEqual({ kept: 1, when: '1970-01-01T00:00:00.000Z' });
     expect(started.configHash).toBe(hashOf({ kept: 1, when: '1970-01-01T00:00:00.000Z' }));
@@ -240,7 +238,6 @@ describe('a config that is refused', () => {
   it.each([
     ['a string', 'gpt-5', 'config must be a JSON object, got "gpt-5"'],
     ['a list', ['gpt-5'], 'config must be a JSON object, got ["gpt-5"]'],
-    ['null', null, 'config must be a JSON object, got null'],
     ['a Date', new Date(0), 'config must be a JSON object, got "1970-01-01T00:00:00.000Z"'],
     ['a Map', new Map([['model', 'm']]), 'config must be a JSON object, got {}'],
     ['an instance of a class', new Settings(), 'config must be a JSON object, got {"model":"m"}'],
@@ -254,7 +251,7 @@ describe('a config that is refused', () => {
     ],
     ['a NaN', { n: Number.NaN }, 'config must be JSON: NaN is not valid JSON'],
     ['a lone surrogate', { s: '\ud83d' }, 'config must be JSON: a string has a lone surrogate'],
-    ['an object that holds itself', cycle, 'config must be JSON: nested deeper than 500 levels'],
+    ['an object that holds itself', cycle, 'config must be JSON: a value contains a cycle'],
     [
       'more levels than the event can hold',
       nested(500, 'objects'),

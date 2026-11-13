@@ -20,12 +20,14 @@ import { assertValidEvent, equals, memoryReporter } from './helpers.js';
 // The scenarios in spec/fixtures/scenarios pin the behavior of the runner. The Python tests run the
 // same files, so the two implementations stay equal. See spec/README.md for the file format.
 
-type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip' | 'hang';
+type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip' | 'hang' | 'block';
 interface StepObject {
   step: StepKind;
   /** For `skip`: the reason that the task gives to `ctx.skip`. */
   reason?: string;
   usage?: TokenUsage;
+  blockMs?: number;
+  at?: 'task' | 'scorer';
 }
 type Step = StepKind | StepObject;
 
@@ -85,6 +87,7 @@ interface Scenario {
    */
   options?: {
     tokenBudget?: number;
+    trialTimeoutMs?: number;
     runTimeoutMs?: number;
     maxErrors?: number;
     partialChecks?: 'skip' | 'fail';
@@ -162,11 +165,16 @@ async function runScenario(name: string, scenario: Scenario) {
           step,
           reason = 'scripted skip',
           usage,
+          blockMs = 0,
+          at = 'task',
         } = typeof scripted === 'string' ? ({ step: scripted } as StepObject) : scripted;
         if (usage) ctx.addUsage(usage);
         switch (step) {
           case 'hang':
             return await new Promise<string>(() => {});
+          case 'block':
+            if (at === 'task') block(blockMs);
+            return 'right';
           case 'skip':
             return ctx.skip(reason);
           case 'error':
@@ -182,7 +190,18 @@ async function runScenario(name: string, scenario: Scenario) {
         running--;
       }
     },
-    scorers: [equals],
+    scorers: [
+      {
+        ...equals,
+        score: (args) => {
+          const step = scripts.get(args.ctx.caseId)?.[args.ctx.trial - 1];
+          if (typeof step === 'object' && step.step === 'block' && step.at === 'scorer') {
+            block(step.blockMs ?? 0);
+          }
+          return equals.score(args);
+        },
+      },
+    ],
     checks: (scenario.checks ?? []).map(({ name: checkName, where, over, atLeast }) =>
       rate({
         name: checkName,
@@ -244,6 +263,11 @@ async function runScenario(name: string, scenario: Scenario) {
     reporterErrors: result.reporterErrors,
     resultDatasetId: result.datasetId,
   };
+}
+
+/** This scenario tests a real trial timer blocked by synchronous work. */
+function block(ms: number): void {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 describe('shared scenarios', () => {

@@ -61,7 +61,7 @@ export function studioDraft<C = Record<string, unknown>, I = unknown, E = unknow
     const errors = positive('maxErrors', maxErrors);
     const timeout = positive('runTimeoutMs', runTimeoutMs);
     if (timeout > 2 ** 31 - 1) throw new TypeError('runTimeoutMs exceeds the timer limit');
-    const budget = tokenBudget === undefined ? undefined : positive('tokenBudget', tokenBudget);
+    const budget = tokenBudget == null ? undefined : positive('tokenBudget', tokenBudget);
     if (typeof file !== 'string' || !isAbsolute(file)) {
       throw new TypeError('file must be an absolute path');
     }

@@ -398,10 +398,16 @@ describe('the context of a trial', () => {
     expect((seen as Error).message).toBe(`metric "latency": ${shown} is not a finite number`);
   });
 
-  it.each(VALUES)('names a metric when its name is %s', async (_, value, shown) => {
+  it.each(refused(['a string']))('rejects a metric name that is %s', async (_, value, shown) => {
     const seen = await seenByTask((ctx) => ctx.metric(value as string, Number.NaN));
+    expect(seen).toBeInstanceOf(TypeError);
+    expect((seen as Error).message).toBe(`ctx.metric: name must be a string, got ${shown}`);
+  });
+
+  it('names a string metric when its value is not finite', async () => {
+    const seen = await seenByTask((ctx) => ctx.metric('say "hi"', Number.NaN));
     expect(seen).toBeInstanceOf(RangeError);
-    expect((seen as Error).message).toBe(`metric ${shown}: NaN is not a finite number`);
+    expect((seen as Error).message).toBe('metric "say \\"hi\\"": NaN is not a finite number');
   });
 
   it.each(refused(['a string']))('names the trace id when it is %s', async (_, value, shown) => {

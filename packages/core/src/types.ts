@@ -65,7 +65,7 @@ export interface TrialContext {
    */
   traceId?: string;
   /**
-   * Records a named value on the trial, for example the raw response. The value must be JSON: an
+   * Snapshots a named value on the trial, for example the raw response. The value must be JSON: an
    * object made by `{}`, an array, a string, a finite number, a boolean, `null` or `undefined`
    * (recorded as `null`), or an object with `toJSON`, such as a `Date`. A `Map`, a class instance, a
    * `bigint`, a `NaN` and a value with more than 500 levels of arrays and objects make the call throw
@@ -78,11 +78,11 @@ export interface TrialContext {
   span(span: Span): void;
   /** Recorded spans in record order. Neither the view nor its snapshots can mutate the store. */
   readonly spans: readonly Span[];
-  /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
+  /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. Null fields are absent. */
   addUsage(usage: UsageInput): void;
-  /** Records a number on the trial, for example a latency. The last value for a name wins. */
+  /** Records a number under a string name. The last value for a name wins. */
   metric(name: string, value: number): void;
-  /** Ends the case with the outcome `skip`, for example when its setup failed. */
+  /** Ends the case with the outcome `skip`, with a string reason. */
   skip(reason: string): never;
 }
 
@@ -129,7 +129,7 @@ export type Verdict = 'all' | 'majority' | { atLeast: number };
 /**
  * The trial policy: how many trials a case runs and how they decide its verdict. A definition and
  * the options of `describeEval` take these fields at their top level, and `RunStarted` records
- * them with their defaults. Each field that is missing or `undefined` takes its default.
+ * them with their defaults. Each field that is missing, `undefined` or `null` takes its default.
  */
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
@@ -278,6 +278,6 @@ export interface RunResult {
   cases: CaseResult[];
   checks: CheckResult[];
   summary: RunSummary;
-  /** Errors that reporters threw. They never change an outcome. */
+  /** Errors and timeouts from reporters. They never change an outcome. */
   reporterErrors: ErrorInfo[];
 }

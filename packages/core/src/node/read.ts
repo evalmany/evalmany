@@ -93,7 +93,7 @@ interface Collected {
 }
 
 /** The file system refused the file. */
-class Unreadable extends Error {}
+export class Unreadable extends Error {}
 
 /**
  * Reads the runs from JSON Lines files, such as the files that `jsonlFile` writes: each path that
@@ -298,7 +298,7 @@ export async function* contentLines(
     }
   } catch (error) {
     // Only the read can throw here: the code of the consumer runs outside of this generator.
-    throw isSystemError(error) ? new Unreadable(errorMessage(error)) : error;
+    throw isSystemError(error) ? new Unreadable(errorMessage(error), { cause: error }) : error;
   } finally {
     // Also when the reader stops early.
     input.destroy();

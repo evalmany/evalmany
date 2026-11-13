@@ -218,7 +218,6 @@ describe('createSuite: declaration', () => {
   it.each([
     ['an empty string', '', '""'],
     ['a number', 5, '5'],
-    ['null', null, 'null'],
   ])('rejects a suite name that is %s, and names the option and the value', (_, name, shown) => {
     expect(
       thrownBy(() => createSuite(outcomes, { name } as unknown as SuiteOptions)),
@@ -226,6 +225,10 @@ describe('createSuite: declaration', () => {
       name: 'TypeError',
       message: `name must be a non-empty string, got ${shown}`,
     });
+  });
+
+  it('uses the eval name when the suite name is null', () => {
+    expect(createSuite(outcomes, { name: null } as unknown as SuiteOptions).name).toBe('report');
   });
 
   it('checks the name of the eval too, also when the name option replaces it', () => {

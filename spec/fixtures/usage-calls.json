@@ -1,0 +1,73 @@
+{
+  "description": "Task and scorer usage calls in order. null means not given for every field; an empty call records nothing. usage and usageBy are the TrialCompleted fields, null when absent. Run summary usage is zero when no call recorded usage.",
+  "cases": [
+    {
+      "why": "integer counts round to an ECMAScript double before aggregation",
+      "task": [{ "inputTokens": 9007199254740993, "outputTokens": 0 }],
+      "scorers": [],
+      "usage": { "inputTokens": 9007199254740992, "outputTokens": 0 },
+      "usageBy": null
+    },
+    {
+      "why": "no fields record nothing",
+      "task": [{}],
+      "scorers": [{}],
+      "usage": null,
+      "usageBy": null
+    },
+    {
+      "why": "null fields record nothing",
+      "task": [
+        {
+          "inputTokens": null,
+          "outputTokens": null,
+          "cachedInputTokens": null,
+          "reasoningTokens": null,
+          "cost": null
+        }
+      ],
+      "scorers": [],
+      "usage": null,
+      "usageBy": null
+    },
+    {
+      "why": "an empty call does not erase known cost",
+      "task": [{ "inputTokens": 2, "outputTokens": 1, "cost": 0.5 }, {}],
+      "scorers": [{}],
+      "usage": { "inputTokens": 2, "outputTokens": 1, "cost": 0.5 },
+      "usageBy": null
+    },
+    {
+      "why": "explicit zero records scorer attribution, not total usage",
+      "task": [],
+      "scorers": [{ "inputTokens": 0, "outputTokens": 0 }],
+      "usage": null,
+      "usageBy": { "scorers": { "inputTokens": 0, "outputTokens": 0 } }
+    },
+    {
+      "why": "null counts are absent and another field records usage",
+      "task": [
+        {
+          "inputTokens": null,
+          "outputTokens": 1,
+          "cachedInputTokens": null,
+          "reasoningTokens": null,
+          "cost": null
+        }
+      ],
+      "scorers": [],
+      "usage": { "inputTokens": 0, "outputTokens": 1 },
+      "usageBy": null
+    },
+    {
+      "why": "scorer null cost remains unknown",
+      "task": [{ "inputTokens": 2, "cost": 0.5 }],
+      "scorers": [{ "outputTokens": 1, "cost": null }],
+      "usage": { "inputTokens": 2, "outputTokens": 1 },
+      "usageBy": {
+        "task": { "inputTokens": 2, "outputTokens": 0, "cost": 0.5 },
+        "scorers": { "inputTokens": 0, "outputTokens": 1 }
+      }
+    }
+  ]
+}

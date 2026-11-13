@@ -175,7 +175,7 @@ describe('dataset hash', () => {
     expect((thrown as TypeError).message).toBe(`canonicalJson: ${reason}`);
   });
 
-  it('gives a value that holds itself the same reason, and does not run out of stack', () => {
+  it('names a cycle and does not run out of stack', () => {
     const array: unknown[] = [];
     array.push(array);
     const object: { self?: unknown } = {};
@@ -183,7 +183,7 @@ describe('dataset hash', () => {
     for (const cycle of [array, object]) {
       const thrown = thrownBy(() => canonicalJson(cycle));
       expect(thrown).toBeInstanceOf(TypeError);
-      expect((thrown as TypeError).message).toBe(`canonicalJson: ${canonicalFile.limit.reason}`);
+      expect((thrown as TypeError).message).toBe('canonicalJson: a value contains a cycle');
     }
   });
 

@@ -280,14 +280,14 @@ def test_config_hash_takes_a_value_that_the_event_can_hold_and_refuses_one_more_
     assert str(raised.value) == f"config must be JSON: {TOO_DEEP}"
 
 
-def test_config_hash_gives_a_cycle_the_reason_of_a_value_that_is_too_deep() -> None:
+def test_config_hash_names_a_cycle_instead_of_reporting_depth() -> None:
     config: dict[str, Any] = {}
     config["self"] = config
 
     with pytest.raises(TypeError) as raised:
         config_hash(config)
 
-    assert str(raised.value) == f"config must be JSON: {TOO_DEEP}"
+    assert str(raised.value) == "config must be JSON: a value contains a cycle"
 
 
 def test_config_hash_does_not_use_the_stack_of_the_caller_for_each_level() -> None:

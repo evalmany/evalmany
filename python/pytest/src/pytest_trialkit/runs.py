@@ -253,10 +253,17 @@ class SuiteRun:
     def logs_of(self, name: str) -> str:
         """Bounded diagnostics for the trials of a case."""
         lines: list[str] = []
+        remaining = 4096
         for trial, entries in self._outcomes.logs.get(name, {}).items():
-            lines.extend(f"trial {trial}: {line}" for line in format_logs(entries))
-        text = "\n".join(lines)
-        return text if len(text) <= 4096 else text[:4000] + "\nMore logs omitted; see source JSONL"
+            for text in format_logs(entries):
+                line = f"trial {trial}: {text}"
+                size = len(line.encode("utf-16-le", "surrogatepass")) // 2 + 1
+                if size > remaining:
+                    lines.append("More logs omitted; see source JSONL")
+                    return "\n".join(lines)
+                lines.append(line)
+                remaining -= size
+        return "\n".join(lines)
 
     def close(self) -> list[str]:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.

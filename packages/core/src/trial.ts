@@ -1,6 +1,6 @@
 import { failureReason, isFailure, isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
-import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
+import { ATTACHMENT_LEVELS, eventText, NotJson, RUN_LEVELS } from './json.js';
 import { createLog, LOG_ATTACHMENT } from './logs.js';
 import { misuse } from './marks.js';
 import { parseScore } from './score.js';
@@ -18,10 +18,13 @@ import type {
   TrialResult,
 } from './types.js';
 import { UsageCounter } from './usage.js';
-import { describeValue } from './util.js';
+import { describeValue, errorMessage } from './util.js';
 
 /** The attachment that records each call of the task: `{ input, output }`. `ctx.attach` refuses the name. */
 export const RUN_ATTACHMENT = 'run';
+
+/** Why the input of a task call is not JSON when reading it threw an error of the user. */
+const UNREADABLE = 'the value could not be read';
 
 export interface TrialInput<I, E> {
   evalCase: EvalCase<I, E>;
@@ -86,6 +89,8 @@ export interface TrialFrame {
   readonly scorerCtx: TrialContext;
   /** True after the trial ended, for example at its time limit. Work after that changes nothing. */
   readonly ended: boolean;
+  /** Marks the completion of the trial work before its promise reactions run. */
+  finishWork(): void;
   /**
    * Calls the task with the input and the trial context. When the call settles while the trial
    * runs, it records the attachment `run`: `{ input, output }` when the task returned (the output
@@ -93,6 +98,55 @@ export interface TrialFrame {
    * called `ctx.skip` records nothing, and so does a call that was still running when the trial ended.
    */
   call<I, O>(task: Task<I, O>, input: I): Promise<O>;
+}
+
+/** Bounds the trial and preserves work that settled before a later abort or timer callback. */
+function startDeadline(
+  signal: AbortSignal,
+  timeoutMs: number,
+  { clock, started }: TrialInput<unknown, unknown>['origin'],
+) {
+  const controller = new AbortController();
+  let workSettled = false;
+  let timedOut = false;
+  const onAbort = () => {
+    if (!workSettled) controller.abort(signal.reason);
+  };
+  if (signal.aborted) onAbort();
+  else signal.addEventListener('abort', onAbort, { once: true });
+
+  // A plain timer keeps the process alive; capture its matching clear function before work starts.
+  const { setTimeout: startTimer, clearTimeout: clearTimer } = globalThis;
+  const timeout = () => {
+    if (workSettled || controller.signal.aborted) return;
+    timedOut = true;
+    controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
+  };
+  const expire = () => {
+    if (clock.now() - started > timeoutMs) timeout();
+  };
+  const onSettled = () => {
+    if (workSettled) return;
+    expire();
+    workSettled = !controller.signal.aborted;
+  };
+  const timer = startTimer(timeout, timeoutMs);
+  return {
+    controller,
+    expire,
+    onSettled,
+    get workSettled() {
+      return workSettled;
+    },
+    get timedOut() {
+      return timedOut;
+    },
+    close() {
+      clearTimer(timer);
+      signal.removeEventListener('abort', onAbort);
+      controller.abort(new Error('the trial ended'));
+    },
+  };
 }
 
 /**
@@ -106,20 +160,9 @@ export async function runTrial<I, E>(
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
 ): Promise<TrialEnd> {
   const { evalCase, trial, signal, timeoutMs, bus, origin } = input;
-  const controller = new AbortController();
-  const onAbort = () => controller.abort(signal.reason);
-  if (signal.aborted) onAbort();
-  else signal.addEventListener('abort', onAbort, { once: true });
-  // A plain timer, not AbortSignal.timeout: that one does not keep the process alive, so a run
-  // outside a test runner would exit before a hung trial times out. The pair of functions of the
-  // start of the trial: a body that installs fake timers during the trial gets a fake
-  // `clearTimeout`, which cannot clear this timer.
-  const { setTimeout: startTimer, clearTimeout: clearTimer } = globalThis;
-  let timedOut = false;
-  const timer = startTimer(() => {
-    timedOut = true;
-    controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
-  }, timeoutMs);
+  const { clock, started } = origin;
+  const deadline = startDeadline(signal, timeoutMs, origin);
+  const { controller, expire, onSettled } = deadline;
 
   // A task that ignores the signal can still call ctx after the trial ended; those calls do nothing.
   let ended = false;
@@ -183,11 +226,16 @@ export async function runTrial<I, E>(
     },
     addUsage(value) {
       if (ended) return;
-      taskUsage.add(value);
-      usage.add(value);
+      taskUsage.add(value, false);
+      usage.add(value, false);
     },
     metric(name, value) {
       if (ended) return;
+      if (typeof name !== 'string') {
+        throw misuse(
+          new TypeError(`ctx.metric: name must be a string, got ${describeValue(name)}`),
+        );
+      }
       if (!Number.isFinite(value)) {
         throw misuse(
           new RangeError(
@@ -198,6 +246,11 @@ export async function runTrial<I, E>(
       metrics[name] = value;
     },
     skip(reason) {
+      if (typeof reason !== 'string') {
+        throw misuse(
+          new TypeError(`ctx.skip: reason must be a string, got ${describeValue(reason)}`),
+        );
+      }
       throw skipSignal(reason);
     },
   };
@@ -220,8 +273,8 @@ export async function runTrial<I, E>(
   Object.defineProperty(scorerCtx, 'addUsage', {
     value: (value: TokenUsage) => {
       if (ended) return;
-      scorerUsage.add(value);
-      usage.add(value);
+      scorerUsage.add(value, false);
+      usage.add(value, false);
     },
   });
 
@@ -231,6 +284,7 @@ export async function runTrial<I, E>(
   const frame: TrialFrame = {
     ctx,
     scorerCtx,
+    finishWork: onSettled,
     get ended() {
       return over();
     },
@@ -245,11 +299,19 @@ export async function runTrial<I, E>(
       // the attachment comes after the task's own attachments and before `TrialCompleted`.
       return call.then(
         (output) => {
-          if (!over()) attach(RUN_ATTACHMENT, { input: taskInput, output: runOutput(output) });
+          if (!over()) {
+            attach(RUN_ATTACHMENT, {
+              input: runInput(taskInput, false),
+              output: runOutput(output),
+            });
+          }
+          expire();
           return output;
         },
         (error: unknown) => {
-          if (!(over() || isSkipSignal(error))) attach(RUN_ATTACHMENT, { input: taskInput });
+          if (!(over() || isSkipSignal(error)))
+            attach(RUN_ATTACHMENT, { input: runInput(taskInput, true) });
+          expire();
           throw error;
         },
       );
@@ -258,15 +320,32 @@ export async function runTrial<I, E>(
 
   // The clock of the start of the trial, as the timer: fake timers that the body installs replace
   // `performance`, and their time would make the duration negative.
-  const { clock, started } = origin;
+  // The same clock also checks synchronous work that blocked the timer.
   const result: TrialResult = { trial, outcome: 'error', scores: [], durationMs: 0, attachments };
   let stopped = false;
+  function finishResult(): TrialEnd {
+    result.durationMs = Math.max(0, clock.now() - started);
+    if (usage.visible) result.usage = usage.snapshot();
+    const by = usageBy();
+    if (by !== undefined) result.usageBy = by;
+    if (spans.length > 0) result.spans = Object.freeze([...spans]);
+    if (Object.keys(metrics).length > 0) result.metrics = metrics;
+    if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
+    return stopped ? { stopped: result } : result;
+  }
   try {
-    const verdict = await untilAborted(work(frame), controller.signal);
+    let pending: Promise<TrialVerdict>;
+    try {
+      pending = work(frame);
+    } catch (error) {
+      onSettled();
+      throw error;
+    }
+    const verdict = await untilAborted(pending, controller.signal, onSettled);
     stopped = 'stop' in verdict;
     applyVerdict(result, verdict);
   } catch (error) {
-    if (isSkipSignal(error)) {
+    if (isSkipSignal(error) && deadline.workSettled) {
       const by = usageBy();
       return {
         skip: error.message,
@@ -275,26 +354,18 @@ export async function runTrial<I, E>(
         ...(by !== undefined && { usageBy: by }),
       };
     }
-    result.error = timedOut
+    const reason =
+      !deadline.workSettled && controller.signal.aborted ? controller.signal.reason : error;
+    result.error = deadline.timedOut
       ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
-      : toErrorInfo(error);
+      : toErrorInfo(reason);
   } finally {
     ended = true;
-    clearTimer(timer);
-    signal.removeEventListener('abort', onAbort);
-    // Work that outlives the trial stops with it, for example the model call of a scorer whose
-    // sibling threw. Nobody would count its usage: the trial has ended.
-    controller.abort(new Error('the trial ended'));
+    // Work that outlives the trial stops with it, including a scorer's pending model call.
+    deadline.close();
   }
 
-  result.durationMs = Math.max(0, clock.now() - started);
-  if (usage.visible) result.usage = usage.snapshot();
-  const by = usageBy();
-  if (by !== undefined) result.usageBy = by;
-  if (spans.length > 0) result.spans = spanView;
-  if (Object.keys(metrics).length > 0) result.metrics = metrics;
-  if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
-  return stopped ? { stopped: result } : result;
+  return finishResult();
 }
 
 /** Records the verdict of the work in the result of the trial. */
@@ -328,13 +399,14 @@ function checkedAttachment(name: unknown, value: unknown): unknown {
   // Check the value where the task calls `attach`, so that its line is in the stack. A
   // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
   // would end before `RunCompleted`.
-  const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
-  if (problem !== undefined) {
+  try {
+    return JSON.parse(eventText(recorded, ATTACHMENT_LEVELS)) as unknown;
+  } catch (error) {
+    const reason = error instanceof NotJson ? error.reason : errorMessage(error);
     throw misuse(
-      new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`),
+      new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${reason}`),
     );
   }
-  return recorded;
 }
 
 /**
@@ -347,37 +419,54 @@ export async function scoreTask<I, O, E>(
   evalCase: EvalCase<I, E>,
   frame: TrialFrame,
 ): Promise<TrialVerdict> {
-  let output: O;
   try {
-    output = await frame.call(definition.task, evalCase.input);
-  } catch (error) {
-    if (!isFailure(error)) throw error;
-    return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
+    let output: O;
+    try {
+      output = await frame.call(definition.task, evalCase.input);
+    } catch (error) {
+      if (!isFailure(error)) throw error;
+      return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
+    }
+    const args = { evalCase, output, ctx: frame.scorerCtx, spans: frame.ctx.spans };
+    const scores = await Promise.all(
+      definition.scorers.map(async (scorer) => {
+        let result: unknown;
+        try {
+          result = await scorer.score(args);
+        } catch (error) {
+          if (!isFailure(error)) throw error;
+          return thrownScore(scorer, error);
+        }
+        return checkedScore(scorer, result);
+      }),
+    );
+    return { outcome: scores.every((score) => score.pass) ? 'pass' : 'fail', scores };
+  } finally {
+    frame.finishWork();
   }
-  const args = { evalCase, output, ctx: frame.scorerCtx, spans: frame.ctx.spans };
-  const scores = await Promise.all(
-    definition.scorers.map(async (scorer) => {
-      let result: unknown;
-      try {
-        result = await scorer.score(args);
-      } catch (error) {
-        if (!isFailure(error)) throw error;
-        return thrownScore(scorer, error);
-      }
-      return checkedScore(scorer, result);
-    }),
-  );
-  return { outcome: scores.every((score) => score.pass) ? 'pass' : 'fail', scores };
 }
 
 /** Rejects with the abort reason as soon as the signal aborts, even if the work ignores it. */
-export function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal): Promise<T> {
+export function untilAborted<T>(
+  work: T | PromiseLike<T>,
+  signal: AbortSignal,
+  onSettled?: () => void,
+): Promise<T> {
   const { promise, resolve, reject } = Promise.withResolvers<T>();
   const onAbort = () => reject(signal.reason);
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
   void Promise.resolve(work)
-    .then(resolve, reject)
+    .then(
+      (value) => {
+        onSettled?.();
+        resolve(value);
+      },
+      (error: unknown) => {
+        onSettled?.();
+        reject(error);
+      },
+    )
     .finally(() => signal.removeEventListener('abort', onAbort));
   return promise;
 }
@@ -470,10 +559,34 @@ function clockFakesTimeout(source: unknown, implementation: unknown): boolean {
 }
 
 /**
- * The output in the attachment `run`: as it is when an event can hold it, else its text. A task that
- * returns nothing records `null`, as `ctx.attach` records `undefined`.
+ * The input in the attachment `run`, a snapshot as `ctx.attach` makes one. A case without an input
+ * (`undefined`) records none. The task can change its input. When the task returned and made it
+ * something that JSON cannot hold, that is a mistake in the use of trialkit (`misuse`). When the
+ * task threw, its error stays the result, so the input is recorded as `not JSON: <reason>`. A value
+ * that throws while core reads it (a `toJSON` that throws) has the reason `the value could not be
+ * read`.
+ */
+function runInput(input: unknown, taskThrew: boolean): unknown {
+  if (input === undefined) return undefined;
+  try {
+    return JSON.parse(eventText(input, RUN_LEVELS));
+  } catch (error) {
+    const reason = error instanceof NotJson ? error.reason : UNREADABLE;
+    if (taskThrew) return `not JSON: ${reason}`;
+    throw misuse(new TypeError(`run: the input must be JSON: ${reason}`));
+  }
+}
+
+/**
+ * The output in the attachment `run`, a snapshot: as it is when an event can hold it, else its text.
+ * A task that returns nothing records `null`, as `ctx.attach` records `undefined`.
  */
 function runOutput(output: unknown): unknown {
   if (output === undefined) return null;
-  return eventProblem(output, RUN_LEVELS) === undefined ? output : describeValue(output);
+  try {
+    return JSON.parse(eventText(output, RUN_LEVELS));
+  } catch (error) {
+    if (error instanceof NotJson) return describeValue(output);
+    throw error;
+  }
 }

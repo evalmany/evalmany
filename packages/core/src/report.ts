@@ -248,7 +248,7 @@ export function problems(
   }
   const { inputTokens, outputTokens } = summary.usage;
   const tried = Object.values(summary.cases).reduce((sum, count) => sum + count, 0);
-  if (tokenBudget !== undefined && inputTokens + outputTokens === 0 && tried > summary.cases.skip) {
+  if (tokenBudget != null && inputTokens + outputTokens === 0 && tried > summary.cases.skip) {
     lines.push(NO_USAGE);
   }
   return lines;

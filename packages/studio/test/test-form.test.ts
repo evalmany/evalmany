@@ -249,6 +249,22 @@ describe('test-file Studio runs', () => {
     expect(events(output)).toEqual([]);
   });
 
+  it('takes null run options as absent through the test runner draft', async () => {
+    const output = await start(
+      'concurrency',
+      workspace('node-test'),
+      request({ prompt: 'draft', nullOptions: true }),
+    ).completion;
+    expect(result(output).runId).toBeTruthy();
+    const recorded = events(output);
+    expect(recorded.find((event) => event.type === 'RunStarted')).toMatchObject({
+      labels: { studio: 'true' },
+      policy: { trials: 2 },
+    });
+    expect(recorded.filter((event) => event.type === 'TrialCompleted')).toHaveLength(4);
+    expect(recorded.at(-1)).toMatchObject({ type: 'RunCompleted', summary: { ok: true } });
+  });
+
   it.each([
     ['line-limit', 'test runner event line exceeds 2 MiB'],
     ['event-limit', 'test runner events exceed 16 MiB'],

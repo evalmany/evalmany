@@ -536,29 +536,46 @@ describe('error-classes.json', () => {
 
 describe('run-attachment.json', () => {
   const { cases } = readSpec<{
-    cases: { why: string; input: unknown; output?: unknown; throws?: true; value: unknown }[];
+    cases: {
+      why: string;
+      input: unknown;
+      output?: unknown;
+      throws?: true;
+      infrastructure?: true;
+      corrupts?: true;
+      outcome?: string;
+      value: unknown;
+    }[];
   }>('fixtures/run-attachment.json');
 
   const runAttachments = (events: TrialkitEvent[]) =>
     events.flatMap((event) =>
       event.type === 'Attachment' && event.name === 'run' ? [event.value] : [],
     );
+  const outcomes = (events: TrialkitEvent[]) =>
+    events.flatMap((event) => (event.type === 'TrialCompleted' ? [event.outcome] : []));
 
   it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
-    const task = () => {
+    const task = (input: unknown) => {
+      if (row.corrupts) Reflect.set(Object(input), 'self', input);
       if (row.throws) throw scripted('task failed');
+      if (row.infrastructure) throw infrastructureError('task failed');
       return revive(row.output);
     };
+    // The task can change its input, so each run gets a copy of the row.
     const reporter = memoryReporter();
     await runEval(
-      { ...oneCaseOf(row.input), task, scorers: [passingScorer] },
+      { ...oneCaseOf(structuredClone(row.input)), task, scorers: [passingScorer] },
       { reporters: [reporter] },
     );
     expect(runAttachments(reporter.events)).toEqual([row.value]);
+    expect(outcomes(reporter.events)).toEqual([row.outcome ?? 'pass']);
+    const bodyInput = structuredClone(row.input);
     const { events } = await runTestForm(task, {}, (evalIt) =>
-      evalIt('a', async ({ run }) => void (await run(row.input))),
+      evalIt('a', async ({ run }) => void (await run(bodyInput))),
     );
     expect(runAttachments(events)).toEqual([row.value]);
+    expect(outcomes(events)).toEqual([row.outcome ?? 'pass']);
   });
 });
 
