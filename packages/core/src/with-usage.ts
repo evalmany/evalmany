@@ -1,5 +1,5 @@
+import { describeValue } from './text.js';
 import type { Task, UsageInput } from './types.js';
-import { describeValue } from './util.js';
 
 /** Adds usage selected from a plain task's output without changing that output. */
 export function withUsage<I, O>(

@@ -1,6 +1,6 @@
 import { CHECK_DATA_LEVELS, eventProblem, SCORER_DATA_LEVELS } from './json.js';
+import { describeValue } from './text.js';
 import type { ScoreValue } from './types.js';
-import { describeValue } from './util.js';
 
 // `levels` is how many levels of its event hold the `data` of a score, for the limit of the depth
 // (see `json.ts`): a scorer's score is in the `scores` of a `TrialCompleted` event, and the score of

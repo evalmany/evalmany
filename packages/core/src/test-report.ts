@@ -1,10 +1,12 @@
 // What a runner adapter does with the results of a run: the report of each test, and the lines that
-// fail the suite when it closes. `createSuite` and `createTestSuite` use them. They are in their own
-// module so that a shared fixture can test them without a run. They use only ECMAScript.
+// fail the suite when it closes. `createSuite` and `createTestSuite` use them; the engine does not.
+// They are in their own module so that a shared fixture can test them without a run. They use only
+// ECMAScript.
+import { hidden, read } from './brands.js';
 import { skippedWhileRunning } from './checks.js';
 import { failureReason, isMisuse, quietInfrastructureError } from './errors.js';
-import { formatLogs, SKIPPED_LOGS, type SkippedLogs } from './logs.js';
-import { hidden, read } from './marks.js';
+import { formatLogs, type SkippedLogs } from './logs.js';
+import { failureDetail } from './trial.js';
 import type {
   CaseOutcome,
   CaseResult,
@@ -54,7 +56,7 @@ const FRAME = /^\s+at /;
 const LISTED = 5;
 
 /** The line of `problems` about a token budget that counted nothing. */
-export const NO_USAGE = 'tokenBudget set but the task reported no usage: call ctx.addUsage';
+const NO_USAGE = 'tokenBudget set but the task reported no usage: call ctx.addUsage';
 
 /**
  * The trial counts of a case: `<passes>/<passes + failures> trials passed`, then `, 1 error` or
@@ -75,15 +77,20 @@ export function trialCounts(
  * What the test of a case does with its result. A case that failed or ended in `error` makes the
  * test fail: `error` always fails the test, so an infrastructure problem never looks like a pass or
  * a skip. `failure` is the error of the test form for a failed case: the assertion error of its last
- * failing trial (see `testFormFailure`).
+ * failing trial (see `testFormFailure`). `skippedLogs` are the logs of a trial that skipped after
+ * the verdict: the logs of a failed or errored case show them after those of its trials.
  */
 export function caseReport(
   result: CaseResult,
   context: ReportContext,
-  failure?: Error,
+  {
+    failure,
+    skippedLogs,
+  }: { failure?: Error | undefined; skippedLogs?: SkippedLogs | undefined } = {},
 ): TestReport {
   const reason = result.reason ?? result.outcome;
-  const logs = result.outcome === 'fail' || result.outcome === 'error' ? caseLogs(result) : [];
+  const failed = result.outcome === 'fail' || result.outcome === 'error';
+  const logs = failed ? caseLogs(result, skippedLogs) : [];
   const shown = {
     case: {
       outcome: result.outcome,
@@ -107,10 +114,9 @@ export function caseReport(
   }
 }
 
-function caseLogs(result: CaseResult): string[] {
+function caseLogs(result: CaseResult, skipped: SkippedLogs | undefined): string[] {
   const lines: string[] = [];
   let remaining = 4096;
-  const skipped = (result as CaseResult & { [SKIPPED_LOGS]?: SkippedLogs })[SKIPPED_LOGS];
   const trials = skipped === undefined ? result.trials : [...result.trials, skipped];
   for (const trial of trials) {
     for (const line of formatLogs(trial.attachments)) {
@@ -154,17 +160,6 @@ function otherTrialText(trial: TrialResult): string | undefined {
     return trial.scores.find((score) => score.name === 'assert')?.reason ?? '';
   }
   return undefined;
-}
-
-/**
- * Why a trial failed, for the reason of its case: `<scorer name>: <reason>` of its first score that
- * does not pass (`value <n>` when the score has no reason), or `<name>: <message>` of the error that
- * its task threw (`isFailure`). `undefined` for a trial with neither.
- */
-export function failureDetail({ scores, error }: TrialResult): string | undefined {
-  const failed = scores.find((score) => !score.pass);
-  if (failed !== undefined) return `${failed.name}: ${failed.reason ?? `value ${failed.value}`}`;
-  return error === undefined ? undefined : `${error.name}: ${error.message}`;
 }
 
 /**

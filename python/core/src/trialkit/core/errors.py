@@ -15,8 +15,8 @@ import socket
 import traceback
 from typing import ClassVar, Literal, TypeVar
 
+from trialkit.core.jsontext import describe_value, whole_number
 from trialkit.core.results import ErrorInfo
-from trialkit.core.util import describe_value, whole_number
 
 # The brand is a plain attribute, not a class check: it survives a second copy of this package, and
 # an error that another package defines can carry it as well.

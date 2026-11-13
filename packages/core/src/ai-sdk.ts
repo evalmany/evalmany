@@ -1,7 +1,4 @@
-import { isMisuse } from './errors.js';
-import { misuse } from './marks.js';
-import { type Span, type SpanAttributes, validateSpans } from './spans.js';
-import { describeValue } from './util.js';
+import { type Span, type SpanAttributes, spanError, validateSpans } from './spans.js';
 
 type Json = SpanAttributes[string];
 
@@ -53,7 +50,7 @@ export async function spansOf(result: Result): Promise<Span[]> {
   try {
     steps = await own(result, 'steps');
   } catch (error) {
-    throw misuse(new TypeError(`spansOf: steps rejected, got ${describeValue(error)}`));
+    throw spanError('spansOf', 'steps rejected', error);
   }
   if (!Array.isArray(steps)) throw bad('steps', 'an array', steps);
   const prefix = crypto.randomUUID();
@@ -76,7 +73,7 @@ export async function spansOf(result: Result): Promise<Span[]> {
     });
     appendToolSpans(spans, step, spanId, prefix);
   }
-  return finish(spans);
+  return [...validateSpans(spans, 'spansOf')];
 }
 
 function chatAttributes(
@@ -273,23 +270,6 @@ function messagePart(value: unknown): Json {
   return value as Json;
 }
 
-function finish(spans: Span[]): Span[] {
-  try {
-    return [...validateSpans(spans)];
-  } catch (error) {
-    const message = misuseMessage(error);
-    if (message === undefined) throw error;
-    throw misuse(new TypeError(message.replace(/^ctx\.span: /, 'spansOf: ')));
-  }
-}
-
-function misuseMessage(error: unknown): string | undefined {
-  if (!isMisuse(error) || typeof error !== 'object' || error === null) return undefined;
-  if (!Object.hasOwn(error, 'message')) return undefined;
-  const message = Reflect.get(error, 'message') as unknown;
-  return typeof message === 'string' ? message : undefined;
-}
-
 function asRecord(value: unknown, label: string): object {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw bad(label, 'an object', value);
@@ -340,7 +320,5 @@ function own(record: object, key: string): unknown {
 }
 
 function bad(field: string, expected: string, value: unknown): TypeError {
-  return misuse(
-    new TypeError(`spansOf: ${field} must be ${expected}, got ${describeValue(value)}`),
-  );
+  return spanError('spansOf', `${field} must be ${expected}`, value);
 }

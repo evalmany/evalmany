@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import inspect
 import json
 import math
 import re
@@ -496,3 +497,15 @@ def loop_problems() -> list[dict[str, Any]]:
         lambda _loop, context: problems.append(context)
     )
     return problems
+
+
+def keyword_defaults(function: Callable[..., Any]) -> dict[str, Any]:
+    """The keyword-only parameters of the function, each with its default.
+
+    A parameter without a default has `inspect.Parameter.empty`.
+    """
+    return {
+        name: parameter.default
+        for name, parameter in inspect.signature(function).parameters.items()
+        if parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    }

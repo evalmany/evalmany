@@ -1,7 +1,22 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createSuite, createTestSuite, type SuiteOptions } from '../src/adapter.js';
-import { type RunOptions, runEval, type StartRunOptions, startRun } from '../src/index.js';
-import { scriptedEval } from './helpers.js';
+import { createSuite, createTestSuite, type Suite, type SuiteOptions } from '../src/adapter.js';
+import {
+  type CaseCompleted,
+  type CheckCompleted,
+  infrastructureError,
+  type Reporter,
+  type RunOptions,
+  rate,
+  runEval,
+  type SetCheck,
+  type StartRunOptions,
+  startRun,
+  type TrialContext,
+  type TrialkitEvent,
+} from '../src/index.js';
+import { RUN_OPTIONS } from '../src/validate.js';
+import { memoryReporter, scriptedEval } from './helpers.js';
 
 // A key that a call does not take was ignored: `trial: 3` (a typo) ran one trial, and
 // `evalSuite(definition, { trials: 3 })` ran one trial. Each call refuses such a key when it is
@@ -162,5 +177,173 @@ describe('a key that the call does not take', () => {
     await expect(startRun(definition, { ...runOptions, signal })).resolves.toBeDefined();
     const result = await runEval(definition, { ...runOptions, signal, concurrency: 2 });
     expect(result.summary.ok).toBe(true);
+  });
+});
+
+type RunOption = (typeof RUN_OPTIONS)[number];
+
+/** What the suite of one eval with the cases `a` and `b` recorded. */
+interface Played {
+  events: TrialkitEvent[];
+  cases: Map<string, CaseCompleted>;
+  checks: CheckCompleted[];
+  /** The message of the error of `close()`, or `undefined` when it resolved. */
+  closed: string | undefined;
+}
+
+/** A run option, and what it changes in a suite. */
+interface Row {
+  options: Partial<Pick<StartRunOptions, RunOption>>;
+  /** The task: it gets the case id as its input. Default: it returns `right`. */
+  task?: (input: string, ctx: TrialContext) => unknown;
+  checks?: SetCheck[];
+  /** The tests of the cases that the runner runs. Default: both. */
+  run?: readonly string[];
+  check(played: Played): void;
+}
+
+// The rows that time out wait for a real timer of 20 ms: the limit is what the row tests.
+const hang = () => new Promise<never>(() => {});
+
+/** One row for each option of a run, so that an option that a suite drops fails its row. */
+const rows: Record<RunOption, Row> = {
+  reporters: { options: {}, check: ({ events }) => expect(events[0]?.type).toBe('RunStarted') },
+  trialTimeoutMs: {
+    options: { trialTimeoutMs: 20 },
+    task: hang,
+    run: ['a'],
+    check: ({ cases }) =>
+      expect(cases.get('a')?.reason).toBe('TimeoutError: trial timed out after 20 ms'),
+  },
+  runTimeoutMs: {
+    options: { runTimeoutMs: 20 },
+    task: hang,
+    run: ['a'],
+    check: ({ closed }) => expect(closed).toContain('run stopped early by runTimeout'),
+  },
+  maxErrors: {
+    options: { maxErrors: 1 },
+    task: () => {
+      throw infrastructureError('the service is down');
+    },
+    check: ({ cases }) => expect(cases.get('b')?.reason).toBe('error limit of 1 reached'),
+  },
+  labels: {
+    options: { labels: { model: 'm' } },
+    check: ({ events }) => expect(events[0]).toMatchObject({ labels: { model: 'm' } }),
+  },
+  config: {
+    options: { config: { effort: 'low' } },
+    check: ({ events }) => expect(events[0]).toMatchObject({ config: { effort: 'low' } }),
+  },
+  filter: {
+    options: { filter: (evalCase) => evalCase.id === 'a' },
+    check: ({ cases }) => expect(cases.get('b')?.reason).toBe('filtered out'),
+  },
+  partialChecks: {
+    options: { partialChecks: 'fail' },
+    checks: [rate({ name: 'pass rate' }).atLeast(0.5)],
+    run: ['a'],
+    check: ({ checks }) => expect(checks[0]?.outcome).toBe('fail'),
+  },
+  tokenBudget: {
+    options: { tokenBudget: 1 },
+    task: (input, ctx) => {
+      ctx.addUsage({ inputTokens: 5, outputTokens: 0 });
+      return input;
+    },
+    check: ({ cases }) => expect(cases.get('b')?.reason).toBe('token budget of 1 reached'),
+  },
+};
+
+/** A reporter that keeps the events of the run. */
+type Memory = Reporter & { events: TrialkitEvent[] };
+
+const forms = {
+  definition: (name: string, row: Row, reporter: Memory): Suite =>
+    createSuite(
+      {
+        name,
+        dataset: { cases: ['a', 'b'].map((id) => ({ id, input: id })) },
+        task: row.task ?? (() => 'right'),
+        scorers: [{ name: 'done', version: '1', score: () => ({ value: 1, pass: true }) }],
+        ...(row.checks && { checks: row.checks }),
+      },
+      { reporters: [reporter], ...row.options },
+    ),
+  test: (name: string, row: Row, reporter: Memory): Suite =>
+    createTestSuite(
+      name,
+      {
+        task: row.task ?? (() => 'right'),
+        reporters: [reporter],
+        ...row.options,
+        ...(row.checks && { checks: row.checks }),
+      },
+      (evalIt) => {
+        for (const id of ['a', 'b']) {
+          evalIt(id, async ({ run }) => {
+            await run(id);
+          });
+        }
+      },
+    ),
+};
+
+async function play(suite: Suite, reporter: Memory, row: Row) {
+  const run = row.run ?? ['a', 'b'];
+  for (const test of suite.tests) {
+    if (test.name === 'set checks' || run.includes(test.name)) await test.run();
+  }
+  let closed: string | undefined;
+  await suite.close().catch((error: Error) => {
+    closed = error.message;
+  });
+  const { events } = reporter;
+  return {
+    events,
+    cases: new Map(
+      events.flatMap((event) => (event.type === 'CaseCompleted' ? [[event.caseId, event]] : [])),
+    ),
+    checks: events.filter((event) => event.type === 'CheckCompleted'),
+    closed,
+  } satisfies Played;
+}
+
+describe('each option of a run reaches the run of each suite', () => {
+  it('has a row for each option', () => {
+    expect(Object.keys(rows).sort()).toEqual([...RUN_OPTIONS].sort());
+  });
+
+  for (const [form, declare] of Object.entries(forms)) {
+    it.each(Object.entries(rows))(`${form}: %s`, async (option, row) => {
+      const reporter = memoryReporter();
+      row.check(await play(declare(`${form} ${option}`, row, reporter), reporter, row));
+    });
+  }
+});
+
+describe('the option tables of the README', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').split('\n');
+
+  /** The names in the first column of the table whose header starts with `header`. */
+  function tableNames(header: string): string[] {
+    const start = readme.findIndex((line) => line.startsWith(`| ${header}`));
+    expect(start).toBeGreaterThan(-1);
+    const names: string[] = [];
+    for (const line of readme.slice(start + 2)) {
+      if (!line.startsWith('|')) break;
+      names.push(line.split('|')[1]?.trim().replace(/^`|`$/g, '') ?? '');
+    }
+    return names.sort();
+  }
+
+  it('lists each option of a run, and only those', () => {
+    expect(tableNames('`StartRunOptions` / `RunOptions` field')).toEqual(
+      [...RUN_OPTIONS, 'signal', 'concurrency'].sort(),
+    );
+    expect(tableNames('`SuiteOptions` field')).toEqual(
+      [...RUN_OPTIONS, 'name', 'concurrency'].sort(),
+    );
   });
 });

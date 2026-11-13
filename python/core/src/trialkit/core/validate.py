@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import inspect
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Literal, TypeGuard, cast
 
 from trialkit.core.checks import RateBuilder
@@ -35,6 +36,26 @@ DEFAULT_TRIAL_TIMEOUT_MS = 120_000
 # What `getattr` gives for an attribute that is not there, as `undefined` is in JavaScript. A
 # message shows it as `undefined`, so that it is the same text in both languages.
 _MISSING: Any = object()
+
+# The options of a run, with the default that each entry point shows in its signature. `None`
+# stands for "not given": `resolve_options` turns it into the value that the option has then
+# (`labels` becomes `{}`), as `undefined` does in TypeScript. Python needs a keyword for each option
+# in each entry point (`start_run`, `run_eval`, `create_suite`, `eval_settings`, and `describe_eval`
+# and `eval_suite` of `trialkit.pytest`), so tests compare each signature with this table
+# (`test_run_options.py`). A new option goes here first.
+RUN_OPTIONS: Mapping[str, object] = MappingProxyType(
+    {
+        "reporters": (),
+        "trial_timeout_ms": DEFAULT_TRIAL_TIMEOUT_MS,
+        "run_timeout_ms": None,
+        "max_errors": None,
+        "labels": None,
+        "config": None,
+        "filter": None,
+        "partial_checks": "skip",
+        "token_budget": None,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +153,7 @@ def check_definition(definition: object) -> CheckedDefinition:
     if not isinstance(definition, EvalDefinition):
         raise TypeError(f"definition must be an EvalDefinition, got {describe_value(definition)}")
     require_text("name", definition.name)
-    takes_context = _takes_context(definition.task)
+    task_takes_context = takes_context(definition.task)
     _check_scorers(definition.name, definition.scorers)
     _check_checks(definition.checks)
     dataset_id = _check_dataset(definition.name, definition.dataset)
@@ -140,7 +161,7 @@ def check_definition(definition: object) -> CheckedDefinition:
         definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
     return CheckedDefinition(
-        definition, policy, dataset_hash(definition.dataset), dataset_id, takes_context
+        definition, policy, dataset_hash(definition.dataset), dataset_id, task_takes_context
     )
 
 
@@ -153,9 +174,9 @@ def check_eval(name: object, task: object, checks: object) -> bool:
     """
     __tracebackhide__ = True
     require_text("name", name)
-    takes_context = _takes_context(task)
+    task_takes_context = takes_context(task)
     _check_checks(checks)
-    return takes_context
+    return task_takes_context
 
 
 def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:
@@ -311,7 +332,7 @@ def _token_budget(value: object) -> int | None:
     return budget
 
 
-def _takes_context(task: object) -> bool:
+def takes_context(task: object) -> bool:
     """True when the task takes `(input, ctx)`, and False when it takes only `(input)`.
 
     A function that can take two arguments gets two. A function that can take only one gets one.

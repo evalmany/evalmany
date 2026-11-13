@@ -8,9 +8,8 @@ import math
 from collections.abc import Iterable, Mapping
 from typing import Any, Literal, NamedTuple, NoReturn, Protocol, cast
 
-from trialkit.core.errors import is_misuse, misuse
-from trialkit.core.spans import Span, validate_spans
-from trialkit.core.util import describe_value
+from trialkit.core.errors import misuse
+from trialkit.core.spans import Span, span_error, validate_spans
 
 _NANOSECONDS_PER_MILLISECOND = 1_000_000
 _JSON_ENCODED_ATTRIBUTES = frozenset(
@@ -115,7 +114,7 @@ def spans_of(
     if origin is not None:
         _reject_origins_after_starts(spans, origin)
     ordered = _parent_first(spans, by_id)
-    return _finish([_core_span(span, by_id, origin) for span in ordered])
+    return validate_spans([_core_span(span, by_id, origin) for span in ordered], "spans_of")
 
 
 def _origin(origin_ns: int | None) -> int | None:
@@ -359,14 +358,5 @@ def _relative_milliseconds(time_ns: int, origin_ns: int) -> float:
     return milliseconds
 
 
-def _finish(spans: list[dict[str, object]]) -> tuple[Span, ...]:
-    try:
-        return validate_spans(spans)
-    except TypeError as error:
-        if not is_misuse(error) or not str(error).startswith("ctx.span: "):
-            raise
-        raise misuse(TypeError(str(error).replace("ctx.span: ", "spans_of: ", 1))) from None
-
-
 def _bad(field: str, expected: str, value: object) -> NoReturn:
-    raise misuse(TypeError(f"spans_of: {field} must be {expected}, got {describe_value(value)}"))
+    raise span_error("spans_of", f"{field} must be {expected}", value)

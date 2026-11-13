@@ -2,29 +2,43 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
-import { CONFIG_LEVELS, configText, NotJson } from './json.js';
+import { CONFIG_LEVELS, configText, isPlainObject, NotJson } from './json.js';
+import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
-import type { StartRunOptions } from './run.js';
+import { describeValue } from './text.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
-import { describeValue, isPlainObject } from './util.js';
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The calls whose options `rejectUnknownOptions` checks. `evalSuite` is `createSuite`. */
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 
+/**
+ * The check of each option of a run, in the order in which they run: the first option that is not
+ * valid gives the error. A value that is `undefined` or `null` is not given. TypeScript refuses a
+ * field of `StartRunOptions` without a check here, and a check without a field.
+ */
+const RUN_CHECKS: { readonly [Name in keyof StartRunOptions]-?: (value: unknown) => void } = {
+  reporters: validateReporters,
+  trialTimeoutMs: (value) => validateTimeoutMs('trialTimeoutMs', value),
+  runTimeoutMs: (value) => validateTimeoutMs('runTimeoutMs', value),
+  maxErrors: (value) => validatePositiveInteger('maxErrors', value),
+  labels: validateLabels,
+  config: validateConfig,
+  filter: (value) => {
+    if (value != null) requireFunction('filter', value);
+  },
+  signal: validateSignal,
+  partialChecks: validatePartialChecks,
+  tokenBudget: (value) => validatePositiveInteger('tokenBudget', value),
+};
+
+/** The options of a run that a suite takes: every option except `signal`, in the order of the checks. */
+export const RUN_OPTIONS = Object.keys(RUN_CHECKS).filter(
+  (name) => name !== 'signal',
+) as readonly (keyof Omit<StartRunOptions, 'signal'>)[];
+
 const POLICY_FIELDS: readonly string[] = ['trials', 'verdict', 'earlyStop', 'errorRetries'];
-const RUN_OPTIONS: readonly string[] = [
-  'reporters',
-  'trialTimeoutMs',
-  'runTimeoutMs',
-  'maxErrors',
-  'labels',
-  'config',
-  'filter',
-  'partialChecks',
-  'tokenBudget',
-];
 /** The options that each call takes. */
 const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
   describeEval: ['task', ...POLICY_FIELDS, 'checks', 'name', ...RUN_OPTIONS],
@@ -63,7 +77,7 @@ export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
 ): Validated {
-  validateOptions(options);
+  validateRunOptions(options);
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
   }
@@ -92,7 +106,10 @@ export function validate<I, O, E>(
  * names the call and the key, and says where the option belongs, or which option of the call the
  * key is close to. It throws for options that are not an object, too.
  */
-export function rejectUnknownOptions(call: OptionsOf, options: unknown): void {
+export function rejectUnknownOptions<T>(
+  call: OptionsOf,
+  options: T,
+): asserts options is T & Record<string, unknown> {
   if (!isObject(options)) {
     throw new TypeError(`options must be an object, got ${describeValue(options)}`);
   }
@@ -182,26 +199,14 @@ export interface ValidatedTestOptions {
  * fields are top-level options, as in a definition.
  */
 export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
-  if (!isObject(options)) {
-    throw new TypeError(`options must be an object, got ${describeValue(options)}`);
-  }
   rejectUnknownOptions('describeEval', options);
   const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
-  const { reporters, trialTimeoutMs, labels, config, filter, partialChecks, tokenBudget } = options;
-  const { runTimeoutMs, maxErrors } = options;
   if (suiteName != null) requireText('name', suiteName);
-  const run = {
-    reporters,
-    trialTimeoutMs,
-    runTimeoutMs,
-    maxErrors,
-    labels,
-    config,
-    filter,
-    partialChecks,
-    tokenBudget,
-  } as Omit<StartRunOptions, 'signal'>;
-  validateOptions(run);
+  const run = Object.fromEntries(RUN_OPTIONS.map((option) => [option, options[option]])) as Omit<
+    StartRunOptions,
+    'signal'
+  >;
+  validateRunOptions(run);
   requireText('name', name);
   requireFunction('task', task);
   validateChecks(checks);
@@ -243,49 +248,52 @@ export function validateSignal(signal: unknown): void {
   }
 }
 
-function validateOptions({
-  reporters,
-  trialTimeoutMs,
-  runTimeoutMs,
-  maxErrors,
-  labels,
-  config,
-  filter,
-  signal,
-  partialChecks,
-  tokenBudget,
-}: StartRunOptions): void {
-  if (reporters != null) validateReporters(reporters);
-  validateTimeoutMs('trialTimeoutMs', trialTimeoutMs);
-  validateTimeoutMs('runTimeoutMs', runTimeoutMs);
-  if (maxErrors != null && !(Number.isInteger(maxErrors) && maxErrors >= 1)) {
-    throw new RangeError(`maxErrors must be a positive integer, got ${describeValue(maxErrors)}`);
-  }
-  if (labels != null) validateLabels(labels);
-  if (config != null) validateConfig(config);
-  if (filter != null) requireFunction('filter', filter);
-  validateSignal(signal);
-  if (partialChecks != null && partialChecks !== 'skip' && partialChecks !== 'fail') {
+/** The case limit of `runEval` and definition suites, 1 when it is not given. */
+export function resolveConcurrency(value: number | undefined): number {
+  const concurrency = value ?? 1;
+  if (
+    !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
+    concurrency < 1
+  ) {
     throw new RangeError(
-      `partialChecks must be 'skip' or 'fail', got ${describeValue(partialChecks)}`,
+      `concurrency must be an integer >= 1 or Infinity, got ${describeValue(concurrency)}`,
     );
   }
-  if (tokenBudget != null && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
-    throw new RangeError(
-      `tokenBudget must be a positive integer, got ${describeValue(tokenBudget)}`,
-    );
+  return concurrency;
+}
+
+function validateRunOptions(options: StartRunOptions): void {
+  for (const [name, check] of Object.entries(RUN_CHECKS)) {
+    check(options[name as keyof StartRunOptions]);
   }
 }
 
-function validateTimeoutMs(name: string, value: number | undefined): void {
-  if (value != null && !(Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MS)) {
+function validateTimeoutMs(name: string, value: unknown): void {
+  if (value != null && !(isInteger(value) && value >= 1 && value <= MAX_TIMER_MS)) {
     throw new RangeError(
       `${name} must be an integer from 1 to ${MAX_TIMER_MS}, got ${describeValue(value)}`,
     );
   }
 }
 
+function validatePositiveInteger(name: string, value: unknown): void {
+  if (value != null && !(isInteger(value) && value >= 1)) {
+    throw new RangeError(`${name} must be a positive integer, got ${describeValue(value)}`);
+  }
+}
+
+function isInteger(value: unknown): value is number {
+  return Number.isInteger(value);
+}
+
+function validatePartialChecks(value: unknown): void {
+  if (value != null && value !== 'skip' && value !== 'fail') {
+    throw new RangeError(`partialChecks must be 'skip' or 'fail', got ${describeValue(value)}`);
+  }
+}
+
 function validateReporters(reporters: unknown): void {
+  if (reporters == null) return;
   if (!Array.isArray(reporters)) {
     throw new TypeError(`reporters must be an array of reporters, got ${describeValue(reporters)}`);
   }
@@ -295,6 +303,7 @@ function validateReporters(reporters: unknown): void {
 }
 
 function validateLabels(labels: unknown): void {
+  if (labels == null) return;
   if (!isPlainObject(labels)) {
     throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
   }
@@ -311,6 +320,7 @@ function validateLabels(labels: unknown): void {
  * `RunStarted` event holds it, so its levels count from that event.
  */
 function validateConfig(config: unknown): void {
+  if (config == null) return;
   if (!isPlainObject(config)) {
     throw new TypeError(`config must be a JSON object, got ${describeValue(config)}`);
   }

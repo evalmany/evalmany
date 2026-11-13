@@ -110,6 +110,16 @@ def test_valid_json_exponent_that_becomes_infinity_reaches_core_validation() -> 
     assert "Infinity" in str(raised.value)
 
 
+def test_a_rule_of_the_span_validator_names_spans_of_and_not_ctx_span() -> None:
+    with pytest.raises(TypeError) as raised:
+        spans_of(_readable([_source(1, {"gen_ai.tool.call.arguments": "1e999"})]))
+
+    assert is_misuse(raised.value)
+    assert str(raised.value) == (
+        'spans_of: attributes["gen_ai.tool.call.arguments"] must be a JSON value, got Infinity'
+    )
+
+
 @pytest.mark.parametrize("row", _INVALID, ids=[row["title"] for row in _INVALID])
 def test_invalid_shared_sdk_inputs_are_misuse(row: dict[str, Any]) -> None:
     with pytest.raises(TypeError) as raised:

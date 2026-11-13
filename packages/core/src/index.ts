@@ -21,16 +21,10 @@ export {
   type ModelReply,
   type ModelRequest,
 } from './model.js';
+export type { RunOptions, StartRunOptions } from './options.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
 export { jsonl, type LineSink } from './reporters/jsonl.js';
-export {
-  defineEval,
-  type Run,
-  type RunOptions,
-  runEval,
-  type StartRunOptions,
-  startRun,
-} from './run.js';
+export { defineEval, type Run, runEval, startRun } from './run.js';
 export {
   type ModelCall,
   modelCalls,

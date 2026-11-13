@@ -77,3 +77,23 @@ def test_cases_from_rows_does_not_change_an_earlier_row_when_a_later_row_is_refu
         cases_from_rows(rows, source="tickets table")
     assert str(caught.value) == "tickets table: row 2: dataset.cases[1].input is required"
     assert rows == before
+
+
+@pytest.mark.parametrize(
+    ("lines", "place"),
+    [(None, "tickets table: row 3"), ([10, 20, 30], "tickets table:30")],
+    ids=["row number", "line number"],
+)
+def test_cases_from_rows_names_the_index_of_a_row_whose_value_is_not_json(
+    lines: list[int] | None, place: str
+) -> None:
+    rows: list[dict[str, Any]] = [
+        {"id": "a", "input": "x"},
+        {"id": "b", "input": "y"},
+        {"id": "c", "input": float("inf")},
+    ]
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows(rows, source="tickets table", lines=lines)
+    assert str(caught.value) == (
+        f"{place}: dataset.cases[2].input must be a JSON value: Infinity is not valid JSON"
+    )

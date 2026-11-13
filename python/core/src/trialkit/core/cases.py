@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from trialkit.core.definitions import Dataset, EvalCase
-from trialkit.core.hashing import dataset_hash
+from trialkit.core.hashing import canonical_cases
+from trialkit.core.jsonl import Unreadable, content_lines, parse_json_line
 from trialkit.core.jsontext import exceeds_doubles
-from trialkit.core.read import _content_lines, _parse_json_line, _Unreadable
 from trialkit.core.util import describe_value, is_plain_object, whole_number
 from trialkit.core.validate import check_case_marks, require_text
 
@@ -37,13 +37,13 @@ def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
     last = 0
     if suffix == ".jsonl":
         try:
-            for number, text in _content_lines(file):
+            for number, text in content_lines(file):
                 last = number
-                value, reason = _parse_json_line(text)
+                value, reason = parse_json_line(text)
                 if reason is not None:
                     raise _problem(file, number, reason)
                 _add_case(file, number, value, cases, ids)
-        except _Unreadable as error:
+        except Unreadable as error:
             raise OSError(f"{file}: cannot read the file") from error
     else:
         last = _read_csv_cases(file, cases, ids)
@@ -255,12 +255,8 @@ def _add_case(
         case = EvalCase(
             **{key: item for key, item in fields.items() if item is not None or key == "input"}
         )
-        try:
-            dataset_hash(Dataset(cases=[case]))
-        except TypeError as error:
-            raise TypeError(
-                str(error).replace("dataset.cases[0]", f"dataset.cases[{index}]")
-            ) from error
+        # The dataset hash checks the same value and nesting limits, and names the row by `index`.
+        canonical_cases(Dataset(cases=[case]), index)
         ids.add(case.id)
         cases.append(case)
     except TypeError as error:

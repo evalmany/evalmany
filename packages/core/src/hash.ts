@@ -1,7 +1,14 @@
 import type { RunStarted } from './events.js';
-import { canonicalText, NotJson } from './json.js';
+import { canonicalJson, canonicalText, isPlainObject, NotJson } from './json.js';
+import { errorMessage } from './text.js';
 import type { Dataset } from './types.js';
-import { canonicalJson, errorMessage, isPlainObject, sha256Hex } from './util.js';
+
+/** The SHA-256 of the UTF-8 bytes of the text: 64 lowercase hex digits, with no prefix. */
+export async function sha256Hex(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /**
  * What the hash covers for each case: `id`, `input`, `expected`, `tags`, `metadata`, `skip` and
@@ -26,12 +33,14 @@ export function hashedCases(dataset: Dataset<unknown, unknown>) {
  * The canonical JSON of `hashedCases`. Throws a `TypeError` that names the first value that is not
  * JSON, for example `dataset.cases[2].input must be a JSON value: a string has a lone surrogate`.
  * That is the first hashed field of the first case that has such a value, in the order above.
+ * `firstIndex` is the index of the first case in the dataset that the message names: a reader that
+ * checks one row at a time gives the index of the row.
  */
-export function canonicalCases(dataset: Dataset<unknown, unknown>): string {
+export function canonicalCases(dataset: Dataset<unknown, unknown>, firstIndex = 0): string {
   try {
     return canonicalJson(hashedCases(dataset));
   } catch (error) {
-    throw notJson(dataset) ?? error;
+    throw notJson(dataset, firstIndex) ?? error;
   }
 }
 
@@ -54,8 +63,9 @@ export async function recordedConfig(
 }
 
 /** The error for the first field that is not JSON, or `undefined` when each field is. */
-function notJson(dataset: Dataset<unknown, unknown>): TypeError | undefined {
-  for (const [index, hashed] of hashedCases(dataset).entries()) {
+function notJson(dataset: Dataset<unknown, unknown>, firstIndex: number): TypeError | undefined {
+  for (const [offset, hashed] of hashedCases(dataset).entries()) {
+    const index = firstIndex + offset;
     for (const [field, value] of Object.entries(hashed)) {
       try {
         // The field is a member of its case, and the case is an item of the list, as in the text

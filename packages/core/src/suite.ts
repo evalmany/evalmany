@@ -1,12 +1,16 @@
 // The part of `createSuite` and `createTestSuite` that does not depend on the form of the eval: the
 // tests, the one run of each test, the order of the cases and the set checks, and close().
-import { misuse } from './marks.js';
-import { checksReport, problems, type TestReport } from './report.js';
-import type { Run, StartRunOptions } from './run.js';
+import { misuse } from './brands.js';
+import type { StartRunOptions } from './options.js';
+import type { OpenRun } from './run.js';
+import { checksReport, problems, type TestReport } from './test-report.js';
+import { describeValue } from './text.js';
 import type { EvalCase, Score } from './types.js';
-import { describeValue } from './util.js';
 
-// Each test file owns its declarations until all its suites close. No process-wide registry.
+// The suites that each test file declared and did not close yet, by file. It is the one state that
+// core keeps in a module: a runner declares the suites of a file in calls that share no object, and
+// a second suite with the eval name and the labels of an open one must fail where it is declared.
+// The entry of a file ends when all its suites close.
 const declarations = new Map<string, { identities: Set<string>; open: number }>();
 
 function registerSuite(
@@ -147,10 +151,10 @@ export interface SuiteParts<I, E> {
   /** The `tokenBudget` option of the run, for the line of `close()` about a budget that counted nothing. */
   tokenBudget?: number | undefined;
   /** Starts the run. The first test that runs calls it, once. */
-  start(signal: AbortSignal): Promise<Run<I, E>>;
+  start(signal: AbortSignal): Promise<OpenRun<I, E>>;
   /** Runs one case in the run and tells what its test does. */
   runCase(
-    run: Run<I, E>,
+    run: OpenRun<I, E>,
     evalCase: EvalCase<I, E>,
     signal: AbortSignal | undefined,
     hooks: TrialHooks | undefined,
@@ -158,104 +162,151 @@ export interface SuiteParts<I, E> {
 }
 
 export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
-  const { name } = parts;
   const release = registerSuite(parts.evalName, parts.labels, parts.declared);
-  const failure = new AbortController();
-  const limit = parts.concurrency ?? 1;
-  let queue = parts.cases;
-  const pending = new Map<string, Promise<TestReport>>();
-  let active = 0;
-  let next = 0;
-  // The first test that runs starts the run. Thus a name filter that drops every test starts no
-  // run, and no reporter writes a file.
-  let run: Promise<Run<I, E>> | undefined;
-  const started = (): Promise<Run<I, E>> => {
-    run ??= parts.start(failure.signal);
-    return run;
-  };
-  // The run ends with the `set checks` test, so every case must run before it.
-  let checksStarted = false;
-
-  function lookAhead(current: Run<I, E>): void {
-    while (active < limit && next < queue.length && !failure.signal.aborted) {
-      const evalCase = queue[next++] as EvalCase<I, E>;
-      active++;
-      const result = parts
-        .runCase(current, evalCase, undefined, undefined)
-        .catch((error: unknown) => {
-          failure.abort(error);
-          throw error;
-        })
-        .finally(() => {
-          active--;
-        });
-      pending.set(evalCase.id, result);
-      // The runner may not await this case until a later test. Observe failures now.
-      void result.catch(() => {});
-    }
-  }
-
+  const run = suiteRun(parts);
   const tests: SuiteTest[] = parts.cases.map((evalCase) => {
     const mode = parts.modes?.get(evalCase.id);
     return {
       name: evalCase.id,
       ...(mode !== undefined && { mode }),
-      run: once(async (signal, hooks) => {
-        const current = await started();
-        if (checksStarted) throw new Error(outOfOrder(name, evalCase.id));
-        if (limit === 1) return parts.runCase(current, evalCase, signal, hooks);
-        const aborted = () => failure.abort(signal?.reason);
-        if (signal?.aborted) aborted();
-        else signal?.addEventListener('abort', aborted, { once: true });
-        try {
-          lookAhead(current);
-          const result = pending.get(evalCase.id);
-          if (result === undefined) return parts.runCase(current, evalCase, failure.signal, hooks);
-          return await result;
-        } finally {
-          signal?.removeEventListener('abort', aborted);
-        }
-      }),
+      run: once((signal, hooks) => run.runCase(evalCase, signal, hooks)),
     };
   });
-  if (parts.hasChecks) {
-    tests.push({
-      name: CHECKS_TEST,
-      run: once(async () => {
-        checksStarted = true;
-        await Promise.allSettled(pending.values());
-        return checksReport((await (await started()).finish()).checks, parts.declared);
-      }),
-    });
-  }
-
+  if (parts.hasChecks) tests.push({ name: CHECKS_TEST, run: once(() => run.runChecks()) });
   return {
-    name,
+    name: parts.name,
     tests,
-    select(names) {
-      if (run !== undefined || limit === 1) return;
-      const byId = new Map(parts.cases.map((evalCase) => [evalCase.id, evalCase]));
-      queue = names.flatMap((caseId) => byId.get(caseId) ?? []);
-    },
+    select: (names) => run.select(names),
     async close() {
       try {
-        // When the run did not start, the tests reported the error.
-        const current = await run?.catch(() => undefined);
-        failure.abort(new Error('the suite ended'));
-        await Promise.allSettled(pending.values());
-        const lines =
-          current === undefined
-            ? []
-            : problems(await current.finish(), {
-                cases: parts.cases,
-                tokenBudget: parts.tokenBudget,
-                checksStarted,
-              });
+        const lines = await run.end();
         if (lines.length > 0) throw new Error(lines.join('\n'));
       } finally {
         release?.();
       }
     },
+  };
+}
+
+/** The one run of a suite, which its tests share. */
+interface SuiteRun<I, E> {
+  /** Runs the test of a case. */
+  runCase(
+    evalCase: EvalCase<I, E>,
+    signal: AbortSignal | undefined,
+    hooks: TrialHooks | undefined,
+  ): Promise<TestReport>;
+  /** Runs the test of the set checks, which ends the run. */
+  runChecks(): Promise<TestReport>;
+  select(names: readonly string[]): void;
+  /** Ends the run, and gives what fails the suite, one line each (`problems`). */
+  end(): Promise<string[]>;
+}
+
+/**
+ * The first test that runs starts the run. Thus a name filter that drops every test starts no
+ * run, and no reporter writes a file. With a `concurrency` above 1, the test of a case also starts
+ * the cases after it (look-ahead), in the order of the selected tests.
+ */
+function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
+  const failure = new AbortController();
+  const limit = parts.concurrency ?? 1;
+  let run: Promise<OpenRun<I, E>> | undefined;
+  const started = (): Promise<OpenRun<I, E>> => {
+    run ??= parts.start(failure.signal);
+    return run;
+  };
+  const ahead = lookAhead(parts, limit, failure);
+  // The run ends with the `set checks` test, so every case must run before it.
+  let checksStarted = false;
+  return {
+    async runCase(evalCase, signal, hooks) {
+      const current = await started();
+      if (checksStarted) throw new Error(outOfOrder(parts.name, evalCase.id));
+      if (limit === 1) return parts.runCase(current, evalCase, signal, hooks);
+      // The signal of the runner's test aborts the cases in flight: they have no test of their own yet.
+      const aborted = () => failure.abort(signal?.reason);
+      if (signal?.aborted) aborted();
+      else signal?.addEventListener('abort', aborted, { once: true });
+      try {
+        const result = ahead.start(current, evalCase.id);
+        if (result === undefined) return parts.runCase(current, evalCase, failure.signal, hooks);
+        return await result;
+      } finally {
+        signal?.removeEventListener('abort', aborted);
+      }
+    },
+    async runChecks() {
+      checksStarted = true;
+      await ahead.settled();
+      return checksReport((await (await started()).finish()).checks, parts.declared);
+    },
+    select(names) {
+      if (run === undefined && limit !== 1) ahead.select(names);
+    },
+    async end() {
+      // When the run did not start, the tests reported the error.
+      const current = await run?.catch(() => undefined);
+      failure.abort(new Error('the suite ended'));
+      await ahead.settled();
+      if (current === undefined) return [];
+      return problems(await current.finish(), {
+        cases: parts.cases,
+        tokenBudget: parts.tokenBudget,
+        checksStarted,
+      });
+    },
+  };
+}
+
+/** The cases that a definition suite with a `concurrency` above 1 runs ahead of their tests. */
+interface LookAhead<I, E> {
+  /**
+   * Starts the next cases, up to the limit, and gives the report of the case when it started. A
+   * case that did not start (a sibling threw first) has none.
+   */
+  start(current: OpenRun<I, E>, caseId: string): Promise<TestReport> | undefined;
+  /** Runs only these cases, in this order. */
+  select(names: readonly string[]): void;
+  /** Waits for every case that started. */
+  settled(): Promise<unknown>;
+}
+
+/** A case that throws aborts `failure`, and so the cases that run beside it. */
+function lookAhead<I, E>(
+  parts: SuiteParts<I, E>,
+  limit: number,
+  failure: AbortController,
+): LookAhead<I, E> {
+  let queue = parts.cases;
+  const pending = new Map<string, Promise<TestReport>>();
+  let active = 0;
+  let next = 0;
+  return {
+    start(current, caseId) {
+      while (active < limit && next < queue.length && !failure.signal.aborted) {
+        const evalCase = queue[next++] as EvalCase<I, E>;
+        active++;
+        const result = parts
+          .runCase(current, evalCase, undefined, undefined)
+          .catch((error: unknown) => {
+            failure.abort(error);
+            throw error;
+          })
+          .finally(() => {
+            active--;
+          });
+        pending.set(evalCase.id, result);
+        // The runner may not await this case until a later test. Observe failures now.
+        void result.catch(() => {});
+      }
+      return pending.get(caseId);
+    },
+    select(names) {
+      const byId = new Map(parts.cases.map((evalCase) => [evalCase.id, evalCase]));
+      queue = names.flatMap((caseId) => byId.get(caseId) ?? []);
+    },
+    settled: () => Promise.allSettled(pending.values()),
   };
 }
 

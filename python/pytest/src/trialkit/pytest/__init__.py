@@ -99,8 +99,9 @@ def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for e
     - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
       `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
       replace that file, and `[]` records nothing.
-    - `trial_timeout_ms`, `labels`, `config`, `filter`, `partial_checks` and `token_budget`: the
-      options of `eval_suite` and `start_run`, with the same meaning and defaults.
+    - `trial_timeout_ms`, `run_timeout_ms`, `max_errors`, `labels`, `config`, `filter`,
+      `partial_checks` and `token_budget`: the options of `start_run`, with the same meaning and
+      defaults.
 
     It checks its options when you call it, so that a wrong option fails the test module when
     pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
@@ -209,19 +210,10 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
     - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
       `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
       replace that file, and `[]` records nothing.
-    - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
-      from 1 to 2147483647. Default: 120000 (2 minutes).
-    - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
-      Default: none.
-    - `config`: the settings that the run tests, for example the model, the effort, the system
-      prompt and the response schema: a dict of JSON values. The run records a copy and its
-      `sha256:` hash in `RunStarted`, so that `trialkit report` and `trialkit compare` group and
-      compare runs by config. Default: none.
-    - `filter`: a case that does not match gets the outcome `skip`. Default: all cases run.
-    - `partial_checks`: the outcome of a set check when some of its cases did not run: `"skip"`
-      (default) or `"fail"`.
-    - `token_budget`: stops the run when its trials have used this many tokens. A positive integer.
-      Default: no budget.
+    - `concurrency`: the number of cases that run at the same time, as in `run_eval`. Default: 1.
+    - `trial_timeout_ms`, `run_timeout_ms`, `max_errors`, `labels`, `config`, `filter`,
+      `partial_checks` and `token_budget`: the options of `start_run`, with the same meaning and
+      defaults.
 
     Raises what `create_suite` of `trialkit.core.adapter` raises, so that a wrong eval or option
     fails the test module when pytest collects it, with the line of your code in the traceback, and

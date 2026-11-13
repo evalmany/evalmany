@@ -20,7 +20,7 @@ interface CallLimit {
 }
 
 /** One call of a tool by an agent: its name, JSON arguments and optional JSON result. */
-export interface ToolCall {
+export interface ToolCallSpec {
   name: string;
   /** Default: no arguments, the same as `{}`. */
   args?: object | undefined;
@@ -40,7 +40,7 @@ export type ToolCallOrder = 'exact' | 'inOrder' | 'any';
  * has every argument of the expected call, with a matching value, and may have more; this holds
  * at every depth of an object. `ignore`: do not compare arguments.
  */
-export type ToolCallArgs = 'equal' | 'subset' | 'ignore';
+export type ToolCallMatch = 'equal' | 'subset' | 'ignore';
 
 export interface ToolCallsOptions<O, E> {
   /** Name of the scorer. Default: `tool-calls`. */
@@ -48,11 +48,11 @@ export interface ToolCallsOptions<O, E> {
   /** Default: `exact`. */
   order?: ToolCallOrder;
   /** Default: `equal`. */
-  args?: ToolCallArgs;
+  args?: ToolCallMatch;
   /** Compare JSON results like args, independent of args. Default: `ignore`. */
-  results?: ToolCallArgs;
+  results?: ToolCallMatch;
   /** Picks calls from the output when no spans were recorded. Default: the output itself. */
-  output?: (output: O) => readonly ToolCall[] | undefined;
+  output?: (output: O) => readonly ToolCallSpec[] | undefined;
   /**
    * The expected calls: an array, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. With the order `inOrder` or `any` the array must not be
@@ -60,7 +60,7 @@ export interface ToolCallsOptions<O, E> {
    * `undefined`, and calls that are not valid end the trial in `error`: they are mistakes in the
    * dataset, not wrong answers.
    */
-  expected?: readonly ToolCall[] | ((expected: E) => readonly ToolCall[] | undefined);
+  expected?: readonly ToolCallSpec[] | ((expected: E) => readonly ToolCallSpec[] | undefined);
 }
 
 /** A checked call: JSON values, or defaults for fields that are ignored or absent. */
@@ -72,8 +72,8 @@ interface Call {
 }
 
 interface CallModes {
-  args: ToolCallArgs;
-  results: ToolCallArgs;
+  args: ToolCallMatch;
+  results: ToolCallMatch;
 }
 
 interface Matcher {
@@ -223,17 +223,12 @@ function showCall(call: Call, { args, results }: CallModes): string {
 
 /** Preserve absent fields: missing args default to {}, while a missing result cannot match null. */
 function projectedCalls(spans: readonly Span[]): unknown[] {
-  return recordedToolCalls(spans).map((call) => {
-    const attributes = spans[call.index]?.attributes ?? {};
-    return {
-      name: call.name,
-      args: Object.hasOwn(attributes, 'gen_ai.tool.call.arguments') ? call.arguments : undefined,
-      ...(Object.hasOwn(attributes, 'gen_ai.tool.call.result') && {
-        result: attributes['gen_ai.tool.call.result'],
-      }),
-      [SPAN_ERROR]: call.error === true,
-    };
-  });
+  return recordedToolCalls(spans).map((call) => ({
+    name: call.name,
+    args: call.hasArguments ? call.arguments : undefined,
+    ...(call.hasResult && { result: call.result }),
+    [SPAN_ERROR]: call.error === true,
+  }));
 }
 
 function toCalls(

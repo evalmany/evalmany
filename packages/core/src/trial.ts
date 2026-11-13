@@ -1,10 +1,11 @@
+import { misuse } from './brands.js';
 import { failureReason, isFailure, isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
 import { ATTACHMENT_LEVELS, eventText, NotJson, RUN_LEVELS } from './json.js';
 import { createLog, LOG_ATTACHMENT } from './logs.js';
-import { misuse } from './marks.js';
 import { parseScore } from './score.js';
 import { type Span, validateSpan } from './spans.js';
+import { describeValue, errorMessage } from './text.js';
 import type {
   Attachment,
   ErrorInfo,
@@ -17,8 +18,7 @@ import type {
   TrialContext,
   TrialResult,
 } from './types.js';
-import { UsageCounter } from './usage.js';
-import { describeValue, errorMessage } from './util.js';
+import { UsageTotals } from './usage.js';
 
 /** The attachment that records each call of the task: `{ input, output }`. `ctx.attach` refuses the name. */
 export const RUN_ATTACHMENT = 'run';
@@ -100,12 +100,28 @@ export interface TrialFrame {
   call<I, O>(task: Task<I, O>, input: I): Promise<O>;
 }
 
+/** The time limit of a trial and its abort: it keeps the end of work that settled before them. */
+interface Deadline {
+  /** Aborts the work of the trial: at the time limit, when the outer signal aborts, or at `close()`. */
+  readonly controller: AbortController;
+  /** True when the work settled before an abort. */
+  readonly workSettled: boolean;
+  /** True when the time limit aborted the work. */
+  readonly timedOut: boolean;
+  /** Aborts the work when the time limit has passed, also when synchronous work kept the timer from firing. */
+  expire(): void;
+  /** Marks the end of the work, before its promise reactions run. */
+  onSettled(): void;
+  /** Stops the timer and aborts what still runs. */
+  close(): void;
+}
+
 /** Bounds the trial and preserves work that settled before a later abort or timer callback. */
 function startDeadline(
   signal: AbortSignal,
   timeoutMs: number,
   { clock, started }: TrialInput<unknown, unknown>['origin'],
-) {
+): Deadline {
   const controller = new AbortController();
   let workSettled = false;
   let timedOut = false;
@@ -149,22 +165,27 @@ function startDeadline(
   };
 }
 
-/**
- * Runs one trial: makes the trial context, bounds the work with the time limit and the signal, and
- * records the result. `work` decides the outcome: `scoreTask` for the definition form, the test body
- * for the test form. A value that `work` throws ends the trial in `error` (`work` turns a failure of
- * quality into a `fail` verdict itself, see `isFailure`), and a skip signal ends it in `TrialSkipped`.
- */
-export async function runTrial<I, E>(
-  input: TrialInput<I, E>,
-  work: (frame: TrialFrame) => Promise<TrialVerdict>,
-): Promise<TrialEnd> {
-  const { evalCase, trial, signal, timeoutMs, bus, origin } = input;
-  const { clock, started } = origin;
-  const deadline = startDeadline(signal, timeoutMs, origin);
-  const { controller, expire, onSettled } = deadline;
+/** What one trial records through its context: attachments, logs, spans, usage, metrics and the trace id. */
+interface TrialRecorder {
+  readonly ctx: TrialContext;
+  /** The context of the scorers: `ctx`, except that the usage it reports is the usage of the scorers. */
+  readonly scorerCtx: TrialContext;
+  readonly attachments: Attachment[];
+  /** True after `end()`. A task that ignores the signal can still call `ctx`; those calls do nothing. */
+  readonly ended: boolean;
+  /** Records an attachment that core made and emits its event. */
+  attach(name: string, value: unknown): void;
+  end(): void;
+  /** Writes what the trial recorded into its result. */
+  fill(result: TrialResult): void;
+  /** The end of a trial that called `ctx.skip` with this reason. */
+  skipped(reason: string): TrialSkipped;
+}
 
-  // A task that ignores the signal can still call ctx after the trial ended; those calls do nothing.
+function startRecorder<I, E>(
+  { evalCase, trial, bus, origin }: TrialInput<I, E>,
+  signal: AbortSignal,
+): TrialRecorder {
   let ended = false;
   const attachments: Attachment[] = [];
   const spans: Span[] = [];
@@ -179,17 +200,9 @@ export async function runTrial<I, E>(
     setPrototypeOf: refuseMutation,
     preventExtensions: refuseMutation,
   });
-  const usage = new UsageCounter();
-  const taskUsage = new UsageCounter();
-  const scorerUsage = new UsageCounter();
-  const usageBy = () =>
-    scorerUsage.recorded
-      ? {
-          ...(taskUsage.recorded && { task: taskUsage.snapshot() }),
-          scorers: scorerUsage.snapshot(),
-        }
-      : undefined;
+  const usage = new UsageTotals();
   const metrics: Record<string, number> = Object.create(null);
+  let traceId: string | undefined;
   const attach = (name: string, value: unknown) => {
     attachments.push({ name, value });
     bus.emit({ type: 'Attachment', caseId: evalCase.id, trial, name, value });
@@ -197,20 +210,15 @@ export async function runTrial<I, E>(
   const ctx: TrialContext = {
     caseId: evalCase.id,
     trial,
-    signal: controller.signal,
+    signal,
     attach(name, value) {
       if (ended) return;
       attach(name, checkedAttachment(name, value));
     },
     log(message, data) {
       if (ended) return;
-      const checked = createLog(
-        message,
-        data,
-        logCount + 1,
-        Math.max(0, origin.clock.now() - origin.started),
-        logBytes,
-      );
+      const offsetMs = Math.max(0, origin.clock.now() - origin.started);
+      const checked = createLog(message, data, logCount + 1, offsetMs, logBytes);
       logCount++;
       logBytes = checked.bytes;
       attach(LOG_ATTACHMENT, checked.entry);
@@ -226,24 +234,11 @@ export async function runTrial<I, E>(
     },
     addUsage(value) {
       if (ended) return;
-      taskUsage.add(value, false);
-      usage.add(value, false);
+      usage.addTask(value);
     },
     metric(name, value) {
       if (ended) return;
-      if (typeof name !== 'string') {
-        throw misuse(
-          new TypeError(`ctx.metric: name must be a string, got ${describeValue(name)}`),
-        );
-      }
-      if (!Number.isFinite(value)) {
-        throw misuse(
-          new RangeError(
-            `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
-          ),
-        );
-      }
-      metrics[name] = value;
+      metrics[checkedMetric(name, value)] = value;
     },
     skip(reason) {
       if (typeof reason !== 'string') {
@@ -257,7 +252,6 @@ export async function runTrial<I, E>(
   // `traceId` looks like a plain property to the task. A value that is not a string would make
   // the TrialCompleted event invalid, so the setter refuses it, as `addUsage` and `metric` refuse
   // their input. After the trial ended, a late assignment does nothing.
-  let traceId: string | undefined;
   Object.defineProperty(ctx, 'traceId', {
     enumerable: true,
     get: () => traceId,
@@ -273,18 +267,65 @@ export async function runTrial<I, E>(
   Object.defineProperty(scorerCtx, 'addUsage', {
     value: (value: TokenUsage) => {
       if (ended) return;
-      scorerUsage.add(value, false);
-      usage.add(value, false);
+      usage.addScorer(value);
     },
   });
-
-  // The work of the trial sees the trial as over as soon as its signal aborts (a timeout, the run
-  // signal), not only when `runTrial` ends it: code that runs between the two must not start a task.
-  const over = () => ended || controller.signal.aborted;
-  const frame: TrialFrame = {
+  return {
     ctx,
     scorerCtx,
-    finishWork: onSettled,
+    attachments,
+    get ended() {
+      return ended;
+    },
+    attach,
+    end() {
+      ended = true;
+    },
+    fill(result) {
+      if (usage.all.visible) result.usage = usage.all.snapshot();
+      const by = usage.by();
+      if (by !== undefined) result.usageBy = by;
+      if (spans.length > 0) result.spans = Object.freeze([...spans]);
+      if (Object.keys(metrics).length > 0) result.metrics = metrics;
+      if (traceId !== undefined) result.traceId = traceId;
+    },
+    skipped(reason) {
+      const by = usage.by();
+      return {
+        skip: reason,
+        attachments,
+        usage: usage.all.snapshot(),
+        ...(by !== undefined && { usageBy: by }),
+      };
+    },
+  };
+}
+
+/** The name of a metric, after the checks of `ctx.metric`. */
+function checkedMetric(name: unknown, value: unknown): string {
+  if (typeof name !== 'string') {
+    throw misuse(new TypeError(`ctx.metric: name must be a string, got ${describeValue(name)}`));
+  }
+  if (!Number.isFinite(value)) {
+    throw misuse(
+      new RangeError(
+        `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
+      ),
+    );
+  }
+  return name;
+}
+
+/** What the work of the trial gets: the contexts, the end of the trial, and the task call. */
+function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
+  const { ctx } = recorder;
+  // The work of the trial sees the trial as over as soon as its signal aborts (a timeout, the run
+  // signal), not only when `runTrial` ends it: code that runs between the two must not start a task.
+  const over = () => recorder.ended || deadline.controller.signal.aborted;
+  return {
+    ctx,
+    scorerCtx: recorder.scorerCtx,
+    finishWork: deadline.onSettled,
     get ended() {
       return over();
     },
@@ -300,43 +341,54 @@ export async function runTrial<I, E>(
       return call.then(
         (output) => {
           if (!over()) {
-            attach(RUN_ATTACHMENT, {
+            recorder.attach(RUN_ATTACHMENT, {
               input: runInput(taskInput, false),
               output: runOutput(output),
             });
           }
-          expire();
+          deadline.expire();
           return output;
         },
         (error: unknown) => {
           if (!(over() || isSkipSignal(error)))
-            attach(RUN_ATTACHMENT, { input: runInput(taskInput, true) });
-          expire();
+            recorder.attach(RUN_ATTACHMENT, { input: runInput(taskInput, true) });
+          deadline.expire();
           throw error;
         },
       );
     },
   };
+}
 
+/**
+ * Runs one trial: makes the trial context, bounds the work with the time limit and the signal, and
+ * records the result. `work` decides the outcome: `scoreTask` for the definition form, the test body
+ * for the test form. A value that `work` throws ends the trial in `error` (`work` turns a failure of
+ * quality into a `fail` verdict itself, see `isFailure`), and a skip signal ends it in `TrialSkipped`.
+ */
+export async function runTrial<I, E>(
+  input: TrialInput<I, E>,
+  work: (frame: TrialFrame) => Promise<TrialVerdict>,
+): Promise<TrialEnd> {
+  const { trial, timeoutMs, origin } = input;
+  const deadline = startDeadline(input.signal, timeoutMs, origin);
+  const { controller, onSettled } = deadline;
+  const recorder = startRecorder(input, controller.signal);
   // The clock of the start of the trial, as the timer: fake timers that the body installs replace
   // `performance`, and their time would make the duration negative.
   // The same clock also checks synchronous work that blocked the timer.
-  const result: TrialResult = { trial, outcome: 'error', scores: [], durationMs: 0, attachments };
+  const result: TrialResult = {
+    trial,
+    outcome: 'error',
+    scores: [],
+    durationMs: 0,
+    attachments: recorder.attachments,
+  };
   let stopped = false;
-  function finishResult(): TrialEnd {
-    result.durationMs = Math.max(0, clock.now() - started);
-    if (usage.visible) result.usage = usage.snapshot();
-    const by = usageBy();
-    if (by !== undefined) result.usageBy = by;
-    if (spans.length > 0) result.spans = Object.freeze([...spans]);
-    if (Object.keys(metrics).length > 0) result.metrics = metrics;
-    if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
-    return stopped ? { stopped: result } : result;
-  }
   try {
     let pending: Promise<TrialVerdict>;
     try {
-      pending = work(frame);
+      pending = work(trialFrame(recorder, deadline));
     } catch (error) {
       onSettled();
       throw error;
@@ -345,27 +397,20 @@ export async function runTrial<I, E>(
     stopped = 'stop' in verdict;
     applyVerdict(result, verdict);
   } catch (error) {
-    if (isSkipSignal(error) && deadline.workSettled) {
-      const by = usageBy();
-      return {
-        skip: error.message,
-        attachments,
-        usage: usage.snapshot(),
-        ...(by !== undefined && { usageBy: by }),
-      };
-    }
+    if (isSkipSignal(error) && deadline.workSettled) return recorder.skipped(error.message);
     const reason =
       !deadline.workSettled && controller.signal.aborted ? controller.signal.reason : error;
     result.error = deadline.timedOut
       ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
       : toErrorInfo(reason);
   } finally {
-    ended = true;
+    recorder.end();
     // Work that outlives the trial stops with it, including a scorer's pending model call.
     deadline.close();
   }
-
-  return finishResult();
+  result.durationMs = Math.max(0, origin.clock.now() - origin.started);
+  recorder.fill(result);
+  return stopped ? { stopped: result } : result;
 }
 
 /** Records the verdict of the work in the result of the trial. */
@@ -496,6 +541,17 @@ export function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): S
     pass: false,
     reason: failureReason(error),
   };
+}
+
+/**
+ * Why a trial failed, for the reason of its case: `<scorer name>: <reason>` of its first score that
+ * does not pass (`value <n>` when the score has no reason), or `<name>: <message>` of the error that
+ * its task threw (`isFailure`). `undefined` for a trial with neither.
+ */
+export function failureDetail({ scores, error }: TrialResult): string | undefined {
+  const failed = scores.find((score) => !score.pass);
+  if (failed !== undefined) return `${failed.name}: ${failed.reason ?? `value ${failed.value}`}`;
+  return error === undefined ? undefined : `${error.name}: ${error.message}`;
 }
 
 // A Jest spy does not expose the clock of its wrapped function. Other methods installed by the same

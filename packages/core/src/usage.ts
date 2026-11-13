@@ -1,6 +1,6 @@
-import { misuse } from './marks.js';
-import type { TokenUsage, UsageInput } from './types.js';
-import { describeValue } from './util.js';
+import { misuse } from './brands.js';
+import { describeValue } from './text.js';
+import type { TokenUsage, TrialResult, UsageInput } from './types.js';
 
 type TotalUsage = TokenUsage & { inputTokens: number; outputTokens: number };
 
@@ -96,6 +96,41 @@ export class UsageCounter {
       usage.reasoningTokens !== undefined ||
       usage.cost !== undefined
     );
+  }
+}
+
+/** The usage of a trial or a run: all of it, and apart the usage of the task and of the scorers. */
+export class UsageTotals {
+  readonly all = new UsageCounter();
+  readonly task = new UsageCounter();
+  readonly scorers = new UsageCounter();
+
+  /** Adds what the task reported (`ctx.addUsage`). */
+  addTask(value: UsageInput): void {
+    this.task.add(value, false);
+    this.all.add(value, false);
+  }
+
+  /** Adds what a scorer reported (`ctx.addUsage` of the scorer context). */
+  addScorer(value: UsageInput): void {
+    this.scorers.add(value, false);
+    this.all.add(value, false);
+  }
+
+  /** Adds the usage of a trial to the usage of its run. */
+  addTrial(usage: TokenUsage | undefined, by: TrialResult['usageBy']): void {
+    this.all.add(usage);
+    this.task.add(by === undefined ? usage : by.task);
+    if (by?.scorers !== undefined) this.scorers.add(by.scorers);
+  }
+
+  /** The parts as `usageBy` records them: absent until a scorer reported usage. */
+  by(): TrialResult['usageBy'] {
+    if (!this.scorers.recorded) return undefined;
+    return {
+      ...(this.task.recorded && { task: this.task.snapshot() }),
+      scorers: this.scorers.snapshot(),
+    };
   }
 }
 

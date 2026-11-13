@@ -1,6 +1,6 @@
-import { describeValue } from './describe.js';
+import { misuse } from './brands.js';
 import { eventProblem, isPlainObject } from './json.js';
-import { misuse } from './marks.js';
+import { describeValue } from './text.js';
 
 export const LOG_ATTACHMENT = 'trialkit.log.v1';
 const MAX_ENTRY_BYTES = 8192;
@@ -16,8 +16,7 @@ export interface LogEntry {
   data?: unknown;
 }
 
-/** Internal diagnostics from a trial that skipped without a TrialCompleted event. */
-export const SKIPPED_LOGS = Symbol('skipped trial logs');
+/** The logs of a trial that skipped, which no `TrialCompleted` event holds, for the test report. */
 export interface SkippedLogs {
   trial: number;
   attachments: readonly { name: string; value: unknown }[];

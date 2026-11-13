@@ -14,9 +14,9 @@ export {
   setMatch,
 } from './set-match.js';
 export {
-  type ToolCall,
-  type ToolCallArgs,
+  type ToolCallMatch,
   type ToolCallOrder,
+  type ToolCallSpec,
   type ToolCallsOptions,
   toolCalls,
 } from './tool-calls.js';

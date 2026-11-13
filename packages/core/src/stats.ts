@@ -1,5 +1,5 @@
+import { describeValue } from './text.js';
 import type { CaseResult } from './types.js';
-import { describeValue } from './util.js';
 
 export interface Interval {
   low: number;

@@ -41,6 +41,7 @@ from trialkit.core import (
 )
 from trialkit.core.adapter import create_suite, eval_settings
 from trialkit.core.policy import TrialPolicy
+from trialkit.core.validate import RUN_OPTIONS
 
 RIGHT = "right"
 
@@ -326,18 +327,8 @@ def checked_eval() -> Any:
     return definition_
 
 
-RUN_OPTIONS = (
-    "reporters",
-    "concurrency",
-    "trial_timeout_ms",
-    "run_timeout_ms",
-    "max_errors",
-    "labels",
-    "config",
-    "filter",
-    "partial_checks",
-    "token_budget",
-)
+# `run_eval` also takes `concurrency`; `test_run_options.py` checks every entry point's keywords.
+RUN_EVAL_OPTIONS = (*RUN_OPTIONS, "concurrency")
 
 
 def keyword_options(function: Any) -> set[str]:
@@ -351,14 +342,7 @@ def keyword_options(function: Any) -> set[str]:
 class TestNoneIsTheDefault:
     """`undefined` is the default of an option in TypeScript, and `None` is its twin here."""
 
-    def test_the_list_names_every_option_so_that_a_new_option_needs_an_entry(self) -> None:
-        every = set(RUN_OPTIONS)
-
-        assert keyword_options(run_eval) == every
-        assert keyword_options(start_run) == every - {"concurrency"}
-        assert keyword_options(create_suite) == every | {"name"}
-
-    @pytest.mark.parametrize("option", RUN_OPTIONS)
+    @pytest.mark.parametrize("option", RUN_EVAL_OPTIONS)
     @asynctest
     async def test_run_eval_takes_it_as_an_option_that_is_not_given(self, option: str) -> None:
         plain = await run_eval(checked_eval())
@@ -373,7 +357,7 @@ class TestNoneIsTheDefault:
         assert result.summary.stopped_by is None
         assert result.reporter_errors == ()
 
-    @pytest.mark.parametrize("option", sorted(set(RUN_OPTIONS) - {"concurrency"}))
+    @pytest.mark.parametrize("option", sorted(RUN_OPTIONS))
     @asynctest
     async def test_start_run_takes_it_as_an_option_that_is_not_given(self, option: str) -> None:
         definition_ = checked_eval()
@@ -384,7 +368,7 @@ class TestNoneIsTheDefault:
 
         assert (await run.finish()).summary.cases["pass"] == 1
 
-    @pytest.mark.parametrize("option", [*sorted(set(RUN_OPTIONS) - {"concurrency"}), "name"])
+    @pytest.mark.parametrize("option", [*sorted(RUN_OPTIONS), "name"])
     @asynctest
     async def test_create_suite_takes_it_as_an_option_that_is_not_given(self, option: str) -> None:
         suite = create_suite(checked_eval(), **{option: None})

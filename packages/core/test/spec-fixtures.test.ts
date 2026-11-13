@@ -23,7 +23,7 @@ import {
   type TrialkitEvent,
   type TrialResult,
 } from '../src/index.js';
-import { caseReport, checksReport, problems, trialCounts } from '../src/report.js';
+import { caseReport, checksReport, problems, trialCounts } from '../src/test-report.js';
 import { canonicalJson, describeValue, isPlainObject } from '../src/util.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';
 

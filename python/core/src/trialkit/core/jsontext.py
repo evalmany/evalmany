@@ -1,4 +1,4 @@
-"""The JSON text of an event: the settings of the JSON Lines writer, and the checks that guard it.
+"""The JSON text of values: the settings of the JSON Lines writer, and the checks that guard it.
 
 `jsonl_file` writes each event with `json_text`. `ctx.attach`, the `data` of a score and the
 `config` of a run call `json_problem`, so a value that the writer cannot write fails where the
@@ -7,6 +7,9 @@ without `RunCompleted`. `read_runs` calls `nests_too_deep` before it parses a li
 imports nothing from core, so every other module can import it. TypeScript has the same rules
 (`json.ts`) and the same texts. A number has the value and the text that ECMAScript gives it
 (`number_text`), so TypeScript reads a line that Python wrote as the same numbers.
+
+`describe_value` (the text of any value in a message), `js_number` and `whole_number` are here too,
+and `trialkit.core.util` exports them: `errors` and `spans` need them, and `util` imports `spans`.
 """
 
 from __future__ import annotations
@@ -44,6 +47,11 @@ _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 # A double holds each int of this size or less. A larger int needs the check of `exceeds_doubles`.
 _EXACT_INTS = 2**53
+
+# A message shows at most this many characters of a value. A value nested deeper than this many
+# levels, or with a cycle, shows as its `repr`.
+_MAX_DESCRIBED = 200
+_MAX_DESCRIBED_DEPTH = 32
 
 
 class _Raw(str):
@@ -376,3 +384,75 @@ def escape_lone_surrogates(text: str) -> str:
 
 def _escape(match: re.Match[str]) -> str:
     return f"\\u{ord(match.group()):04x}"
+
+
+def js_number(value: int | float) -> str:
+    """The text of a number as ECMAScript prints it: `3` for `3.0`, `NaN`, `Infinity`.
+
+    An int that no double holds is `Infinity` (or `-Infinity`), as JavaScript reads it.
+    """
+    try:
+        return number_text(value)
+    except ValueError:
+        return non_finite_text(value)
+
+
+def whole_number(value: object) -> int | None:
+    """The value as an `int` when it is a whole number, else `None`.
+
+    A whole number is an `int`, or a finite `float` that has no fraction, such as `60000.0`, which
+    is what `60.0 * 1000` gives. JavaScript has one kind of number, so `Number.isInteger(60000.0)`
+    is true there; this function gives Python code the same rule for an integer option. A `bool` is
+    not a number here, and neither are `NaN`, `Infinity`, `1.5` and a string.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
+
+
+def describe_value(value: object) -> str:
+    """The JSON text of any value, clipped to 200 characters, for an error message or a reason.
+
+    A number has the text that ECMAScript gives it (`3`, not `3.0`; `NaN`; `Infinity`), so that a
+    message is the same in TypeScript and in Python. A value that has no JSON text (a class
+    instance, for example) gives its `repr`. A lone surrogate shows as the escape `\\ud83d`, as
+    `JSON.stringify` writes it. The function never raises, whatever the value is: a cycle, an
+    object whose `repr` raises.
+    """
+    text = _text_of(value)
+    return text if len(text) <= _MAX_DESCRIBED else text[:_MAX_DESCRIBED] + "…"
+
+
+def _text_of(value: object) -> str:
+    try:
+        return _encode(value, 0)
+    except Exception:
+        try:
+            return repr(value)
+        except Exception:
+            return "[unprintable value]"
+
+
+def _encode(value: object, depth: int) -> str:
+    if depth > _MAX_DESCRIBED_DEPTH:
+        raise ValueError("a value that is nested too deep, or that has a cycle")
+    if value is None or isinstance(value, bool):
+        return json.dumps(value)
+    if isinstance(value, int | float):
+        return js_number(value)
+    if isinstance(value, str):
+        return escape_lone_surrogates(json.dumps(value, ensure_ascii=False))
+    if isinstance(value, list | tuple):
+        return "[" + ",".join(_encode(item, depth + 1) for item in value) + "]"
+    if isinstance(value, Mapping):
+        members = (
+            f"{escape_lone_surrogates(json.dumps(key, ensure_ascii=False))}:"
+            f"{_encode(item, depth + 1)}"
+            for key, item in javascript_items(value)
+        )
+        return "{" + ",".join(members) + "}"
+    return repr(value)

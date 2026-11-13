@@ -54,7 +54,7 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
       const calls = policyCalls(name, spans);
       const reason =
         allowlistViolation(calls, permitted, blocked) ??
-        violation(calls, spans, blocked, maxCalls, allowRepeated);
+        violation(calls, blocked, maxCalls, allowRepeated);
       const pass = reason === undefined;
       return { value: Number(pass), pass, reason: reason ?? `allowed ${calls.length} tool calls` };
     },
@@ -110,7 +110,6 @@ function policyCalls(name: string, spans: readonly Span[]): ToolCall[] {
 
 function violation(
   calls: readonly ToolCall[],
-  spans: readonly Span[],
   forbidden: ReadonlySet<string>,
   maxCalls: number | undefined,
   allowRepeated: boolean,
@@ -123,10 +122,7 @@ function violation(
     const name = call.name as string;
     if (forbidden.has(name)) return `call ${index + 1}: forbidden tool ${describeValue(name)}`;
     if (seen === undefined) continue;
-    const attributes = spans[call.index]?.attributes ?? {};
-    const identity = canonicalJson(
-      Object.hasOwn(attributes, 'gen_ai.tool.call.arguments') ? [name, call.arguments] : [name],
-    );
+    const identity = canonicalJson(call.hasArguments ? [name, call.arguments] : [name]);
     if (seen.has(identity)) {
       return `call ${index + 1}: repeated tool ${describeValue(name)} with identical arguments`;
     }

@@ -232,12 +232,12 @@ Each reporter has at most `trialTimeoutMs`, and never less than its 120 s defaul
 
 `Span` records a finished agent operation without an OpenTelemetry dependency or global tracer.
 
-| Export                            | Contract                                                                                                                                                                                                                                           |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Span`                            | Required non-empty `name`, unique 1–64-character `spanId`, JSON `attributes`, and `status: 'ok' \| 'error'`; optional `parentSpanId`, `start`, and `end`. Parent spans must be recorded first; times are non-negative trial-relative milliseconds. |
-| `SpanAttributes`                  | Readonly JSON key/value mapping, including GenAI semantic-convention keys.                                                                                                                                                                         |
-| `toolCalls(spans)` / `ToolCall`   | Projects `execute_tool` spans in record order with name, arguments, result, span id, index, and optional error flag.                                                                                                                               |
-| `modelCalls(spans)` / `ModelCall` | Projects `chat` and `generate_content` spans in record order with name, model, span id, and index.                                                                                                                                                 |
+| Export                            | Contract                                                                                                                                                                                                                                            |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Span`                            | Required non-empty `name`, unique 1–64-character `spanId`, JSON `attributes`, and `status: 'ok' \| 'error'`; optional `parentSpanId`, `start`, and `end`. Parent spans must be recorded first; times are non-negative trial-relative milliseconds.  |
+| `SpanAttributes`                  | Readonly JSON key/value mapping, including GenAI semantic-convention keys.                                                                                                                                                                          |
+| `toolCalls(spans)` / `ToolCall`   | Projects `execute_tool` spans in record order with name, arguments, result, span id, index, and optional error flag. An absent attribute and a JSON `null` both read `null`; `hasArguments` and `hasResult` say whether the span has the attribute. |
+| `modelCalls(spans)` / `ModelCall` | Projects `chat` and `generate_content` spans in record order with name, model, span id, and index.                                                                                                                                                  |
 
 `ctx.span` snapshots valid input. A trial accepts at most 1000 spans and 1,048,576 UTF-8 bytes; a parent must precede its child. Captured tool arguments, results, and messages can be sensitive.
 
@@ -340,7 +340,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `errorMessage(value)`                             | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |
 | `misuseError(message, { cause? })`                | `TypeError` for invalid dataset/options discovered by a scorer; core records it as an `error`.                                |
 | `isPlainObject(value)`                            | True for object literals, null-prototype objects, and matching cross-realm objects; false for arrays, classes, and built-ins. |
-| `validateSpans(value)`                            | Validate a span list and return immutable snapshots, or throw a misuse error.                                                 |
+| `validateSpans(value, label?)`                    | Validate a span list and return immutable snapshots, or throw a misuse error that starts with `label` (default `ctx.span`).   |
 | `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)` | The v1 log attachment name, payload type and payload validator.                                                               |
 | `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum number and combined UTF-8 bytes of trial log payloads.                                                                |
 | `formatLogs(attachments)`                         | Format valid log attachments as bounded diagnostic lines.                                                                     |

@@ -1,8 +1,6 @@
-import { isMisuse } from './errors.js';
+import { misuse } from './brands.js';
 import { isPlainObject } from './json.js';
-import { misuse } from './marks.js';
-import { type Span, validateSpans } from './spans.js';
-import { describeValue } from './util.js';
+import { type Span, spanError, validateSpans } from './spans.js';
 
 const NANOSECONDS_PER_SECOND = 1_000_000_000n;
 const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
@@ -68,7 +66,12 @@ export function spansOf(
   linkParents(spans, byId);
   if (originNs !== undefined) rejectOriginsAfterStarts(spans, originNs);
   const ordered = parentFirst(spans);
-  return finish(ordered.map((span) => coreSpan(span, byId, originNs)));
+  return [
+    ...validateSpans(
+      ordered.map((span) => coreSpan(span, byId, originNs)),
+      'spansOf',
+    ),
+  ];
 }
 
 function originOf(options: SpansOfOptions): bigint | undefined {
@@ -304,22 +307,6 @@ function relativeMilliseconds(timeNs: bigint, originNs: bigint): number {
   return milliseconds;
 }
 
-function finish(spans: Record<string, unknown>[]): Span[] {
-  try {
-    return [...validateSpans(spans)];
-  } catch (error) {
-    const message = misuseMessage(error);
-    if (message === undefined) throw error;
-    throw misuse(new TypeError(message.replace(/^ctx\.span: /, 'spansOf: ')));
-  }
-}
-
-function misuseMessage(error: unknown): string | undefined {
-  if (!isMisuse(error) || typeof error !== 'object' || error === null) return undefined;
-  const { message } = error as { readonly message?: unknown };
-  return typeof message === 'string' ? message : undefined;
-}
-
 function bad(field: string, expected: string, value: unknown): never {
-  throw misuse(new TypeError(`spansOf: ${field} must be ${expected}, got ${describeValue(value)}`));
+  throw spanError('spansOf', `${field} must be ${expected}`, value);
 }

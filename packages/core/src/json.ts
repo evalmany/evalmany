@@ -1,6 +1,6 @@
-// How core writes and reads JSON. This module is internal: `@trialkit/core/util` exports the parts
-// that other packages need (`canonicalJson`, `isPlainObject`). It imports nothing, so every other
-// module of core can import it. The Python package has the same rules (`jsontext.py`, `util.py`).
+// How core writes and reads JSON. `@trialkit/core/util` exports the parts that other packages need
+// (`canonicalJson`, `isPlainObject`, `jsonLevels`). It imports nothing, so every other module of
+// core can import it. The Python package has the same rules (`jsontext.py`, `util.py`).
 
 /**
  * The most levels of arrays and objects that one JSON text may have, where core reads it or writes
@@ -62,6 +62,50 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
  */
 export function canonicalText(value: unknown): string {
   return write(value, 0, true, new Set());
+}
+
+/**
+ * JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in
+ * RFC 8785 (JCS). Every implementation must give the same bytes, so dataset hashes compare.
+ * Accepts JSON values only: plain objects, arrays, strings, finite numbers, booleans, null, and
+ * objects with `toJSON` (such as `Date`). Anything else throws a `TypeError`: a lone surrogate, a
+ * number that is not finite, a cycle, a value that is not JSON, and a value that has more than 500
+ * levels of arrays and objects. The Python implementation gives the same reasons:
+ * `NaN is not valid JSON`, `a string has a lone surrogate`, `a value contains a cycle`,
+ * `nested deeper than 500 levels`.
+ */
+export function canonicalJson(value: unknown): string {
+  try {
+    return canonicalText(value);
+  } catch (error) {
+    if (error instanceof NotJson) throw new TypeError(`canonicalJson: ${error.reason}`);
+    throw error;
+  }
+}
+
+/**
+ * The levels of arrays and objects in a JSON value: none for a scalar, one for `[]` and two for
+ * `[[]]`. It counts with a list of its own, so a value that is deeper than the stack cannot break
+ * it. The Python implementation is `json_levels`.
+ */
+export function jsonLevels(value: unknown): number {
+  let deepest = 0;
+  const pending: [unknown, number][] = [[value, 1]];
+  for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
+    const [current, level] = item;
+    const members = membersOf(current);
+    if (members !== undefined) {
+      deepest = Math.max(deepest, level);
+      for (const member of members) pending.push([member, level + 1]);
+    }
+  }
+  return deepest;
+}
+
+/** The items of an array or the values of a plain object, and nothing for any other value. */
+function membersOf(value: unknown): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  return isPlainObject(value) ? Object.values(value) : undefined;
 }
 
 /**

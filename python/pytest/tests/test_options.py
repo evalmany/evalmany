@@ -1,18 +1,50 @@
 """The options of `describe_eval` that reach the run, one behavior test for each.
 
-`describe_eval` takes the options of `eval_suite` and `start_run`, with the same meaning and
-defaults. A call that forgets to pass one on leaves the run with the default, and the module still
-passes: the budget is not a limit, `partial_checks="fail"` is not a failure. Each test sets one
-option on a marked module and checks what a user sees: the outcome of a test, the exit status of
-pytest, or a field of the record. The other options are in `test_form.py` (the policy, `checks` and
-`trial_timeout_ms`), `test_recording.py` (`reporters`) and `test_config.py` (`config`).
+`describe_eval` takes the options of `start_run` (`RUN_OPTIONS` in `trialkit.core.validate` lists
+them), with the same meaning and defaults. A call that forgets to pass one on leaves the run with
+the default, and the module still passes: the budget is not a limit, `partial_checks="fail"` is not
+a failure. The first tests compare the signatures of `describe_eval` and `eval_suite` with the
+list. The others set one option on a marked module and check what a user sees: the outcome of a
+test, the exit status of pytest, or a field of the record. The other options are in `test_form.py`
+(the policy, `checks` and `trial_timeout_ms`), `test_recording.py` (`reporters`) and
+`test_config.py` (`config`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
+from python.core.tests.support import keyword_defaults
 from python.pytest.tests.support import read_run, read_runs, run_module, verbose
+from trialkit.core.validate import RUN_OPTIONS
+from trialkit.pytest import describe_eval, eval_suite
+
+# The keywords of each function that are not options of a run.
+OTHER_KEYWORDS: dict[Callable[..., Any], set[str]] = {
+    describe_eval: {"task", "trials", "verdict", "early_stop", "error_retries", "checks"},
+    eval_suite: {"name", "concurrency"},
+}
+MISSING = object()
+
+
+@pytest.mark.parametrize(
+    "function", OTHER_KEYWORDS, ids=[function.__name__ for function in OTHER_KEYWORDS]
+)
+def test_takes_each_option_of_a_run_with_the_default_of_the_list_and_nothing_else(
+    function: Callable[..., Any],
+) -> None:
+    keywords = keyword_defaults(function)
+
+    # A run in a test module records its events in a file unless the caller gives reporters:
+    # `None` is the one default that the list does not have.
+    assert {name: keywords.get(name, MISSING) for name in RUN_OPTIONS} == {
+        **RUN_OPTIONS,
+        "reporters": None,
+    }
+    assert set(keywords) == set(RUN_OPTIONS) | OTHER_KEYWORDS[function]
 
 
 def test_error_retries_runs_another_trial_after_a_trial_that_ended_in_error(

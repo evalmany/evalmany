@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRAND, hidden, misuse, QUIET_BRAND, read } from '../src/marks.js';
+import { BRAND, hidden, misuse, QUIET_BRAND, read } from '../src/brands.js';
 
 describe('hidden', () => {
   it('describes a property that is not enumerable, as the own properties of a native error are', () => {

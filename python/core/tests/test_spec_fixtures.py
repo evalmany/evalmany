@@ -41,14 +41,8 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
-from trialkit.core.adapter import (
-    TestReport,
-    _case_report,
-    _checks_report,
-    _problems,
-    create_suite,
-    trial_counts,
-)
+from trialkit.core.adapter import create_suite
+from trialkit.core.report import TestReport, case_report, checks_report, problems, trial_counts
 from trialkit.core.util import describe_value
 
 # --- validation.json ---------------------------------------------------------------------------
@@ -269,7 +263,7 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
 
     for row in fixture["cases"]:
         result = case_result_of(row["result"])
-        got = answer_of(functools.partial(_case_report, result, row["needs"]))
+        got = answer_of(functools.partial(case_report, result, row["needs"]))
         want = {key: row[key] for key in ("report", "error") if key in row}
         if got != want:
             differences.append(f"case: {row['title']}\n    Python: {got}\n    fixture: {want}")
@@ -289,7 +283,7 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
             )
             for check in row["checks"]
         )
-        got = answer_of(functools.partial(_checks_report, checks))
+        got = answer_of(functools.partial(checks_report, checks))
         want = {key: row[key] for key in ("report", "error") if key in row}
         if got != want:
             differences.append(f"checks: {row['title']}\n    Python: {got}\n    fixture: {want}")
@@ -346,7 +340,7 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
             EvalCase(id=case["id"], input=None, skip=case.get("skip"))
             for case in row.get("dataset", [])
         ]
-        lines = _problems(
+        lines = problems(
             finished,
             dataset,
             row.get("tokenBudget"),

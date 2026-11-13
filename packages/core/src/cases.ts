@@ -1,6 +1,7 @@
 import { canonicalCases } from './hash.js';
+import { isPlainObject } from './json.js';
+import { describeValue, errorMessage } from './text.js';
 import type { EvalCase, Metadata } from './types.js';
-import { describeValue, errorMessage, isPlainObject } from './util.js';
 import { validateCase } from './validate.js';
 
 const CASE_FIELDS: Record<string, true> = {
@@ -93,13 +94,7 @@ export function addCase(
       throw new TypeError(`dataset "${source}" has two cases with id "${id}"`);
     }
     // The dataset hash checks the same value and nesting limits, including non-finite doubles.
-    try {
-      canonicalCases({ cases: [record as unknown as EvalCase<unknown, unknown>] });
-    } catch (error) {
-      throw new TypeError(
-        errorMessage(error).replace('dataset.cases[0]', `dataset.cases[${index}]`),
-      );
-    }
+    canonicalCases({ cases: [record as unknown as EvalCase<unknown, unknown>] }, index);
     // The case is a copy: the row that the caller gave keeps its `null` fields.
     const evalCase = { ...record };
     for (const key of OPTIONAL_CASE_FIELDS) {

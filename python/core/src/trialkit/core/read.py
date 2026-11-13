@@ -8,10 +8,7 @@ files of `jsonl_file` uses this one.
 
 from __future__ import annotations
 
-import json
-import math
 import os
-import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, cast
@@ -27,7 +24,8 @@ from trialkit.core.events import (
     TrialCompleted,
     TrialStarted,
 )
-from trialkit.core.jsontext import TOO_DEEP, nests_too_deep, utf16_order
+from trialkit.core.jsonl import INVALID_JSON, Unreadable, content_lines, parse_json_line
+from trialkit.core.jsontext import utf16_order
 from trialkit.core.util import check_paths, describe_value, is_plain_object
 
 # An event that `read_runs` returns in `ReadRun.events`: every event except `Attachment`, which can
@@ -42,9 +40,7 @@ ReadEvent = (
     | RunCompleted
 )
 
-INVALID_JSON = "invalid JSON"
 CUT_OFF = f"{INVALID_JSON} (the line is cut off, or the file is not JSON Lines)"
-LINE_TOO_DEEP = f"{INVALID_JSON}: {TOO_DEEP}"
 
 # The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
 # which the reader checks first (the `required` lists of `spec/schemas/events.schema.json`). It
@@ -62,10 +58,6 @@ REQUIRED_FIELDS: Mapping[str, tuple[str, ...]] = {
 
 # What `value.get` gives for a field that is not there, as `undefined` is in JavaScript.
 _MISSING = object()
-
-# A line that may hold an integer of 16 digits or more. `JSON.parse` reads every integer as a
-# double, so such an integer is rounded to one, and one beyond the doubles is `Infinity`.
-_LONG_DIGITS = re.compile(r"\d{16}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,10 +100,6 @@ class _Collected:
     events: list[ReadEvent]
     attachments: list[AttachmentAdded] = field(default_factory=list)
     complete: bool = False
-
-
-class _Unreadable(Exception):
-    """The file system refused the file."""
 
 
 def read_runs(
@@ -242,12 +230,12 @@ def _read_file_runs(
     problems: list[ReadProblem] = []
     last = 0
     try:
-        for number, text in _content_lines(file):
+        for number, text in content_lines(file):
             last = number
             reason = _add_line(collected, text, names, run_ids)
             if reason is not None:
                 problems.append(ReadProblem(reason, number))
-    except _Unreadable as error:
+    except Unreadable as error:
         return [], [ReadProblem(f"cannot read the file ({error})")]
     if last == 0:
         return [], [ReadProblem("the file is empty")]
@@ -265,29 +253,11 @@ def _read_file_runs(
     return runs, problems
 
 
-def _content_lines(file: str) -> Iterator[tuple[int, str]]:
-    """The lines of the file that are not blank, with their numbers from 1.
-
-    The file is UTF-8. A byte order mark at its start is not part of the JSON, and a byte that is
-    not UTF-8 becomes U+FFFD. A line ends with `\\n`, `\\r\\n` or `\\r`.
-    """
-    try:
-        with open(file, encoding="utf-8-sig", errors="replace") as lines:
-            for number, line in enumerate(lines, 1):
-                text = line.rstrip("\n")
-                # A blank line holds only spaces and tabs, as in TypeScript. A line of a no-break
-                # space, or of a byte order mark, is not blank: it is not an event.
-                if text.strip(" \t") != "":
-                    yield number, text
-    except OSError as error:
-        raise _Unreadable(str(error)) from error
-
-
 def _add_line(
     runs: dict[str, _Collected], text: str, names: frozenset[str], run_ids: frozenset[str] | None
 ) -> str | None:
     """Adds the event on the line to its run. Returns why the line cannot be used, or `None`."""
-    value, problem = _parse_json_line(text)
+    value, problem = parse_json_line(text)
     if problem is not None:
         return problem
     if run_ids is not None and isinstance(value, dict):
@@ -318,22 +288,6 @@ def _keep_attachment(
         run.attachments.append(event)
 
 
-def _parse_json_line(text: str) -> tuple[object, str | None]:
-    """One JSON Lines value, or its invalid-JSON reason, shared by both file readers."""
-    # Before the parse, and without it: the answer must not depend on how deep `json` can go.
-    if nests_too_deep(text):
-        return None, LINE_TOO_DEEP
-    try:
-        value = json.loads(
-            text,
-            parse_constant=_no_constant,
-            parse_int=_read_int if _LONG_DIGITS.search(text) else None,
-        )
-    except (ValueError, RecursionError):
-        return None, INVALID_JSON
-    return value, None
-
-
 def _event_of(value: object) -> dict[str, Any] | str:
     """The parsed line as an event, or why it is not an event that this reader supports."""
     if not is_plain_object(value) or not isinstance(value.get("type"), str):
@@ -355,21 +309,6 @@ def _event_of(value: object) -> dict[str, Any] | str:
     if missing:
         return f"{value['type']} has no {', '.join(missing)}"
     return cast("dict[str, Any]", value)
-
-
-def _no_constant(name: str) -> NoReturn:
-    """JSON has no `NaN` or `Infinity`: Python reads them, JavaScript does not."""
-    raise ValueError(name)
-
-
-def _read_int(text: str) -> int | float:
-    """An integer literal as `JSON.parse` reads it: as the double that is nearest to it.
-
-    `int` would read every digit, and refuses more than 4300 of them (a `ValueError`, so the line
-    would be invalid here and not in TypeScript). One that no double holds is `Infinity`.
-    """
-    number = float(text)
-    return number if math.isinf(number) else int(number)
 
 
 def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:

@@ -15,7 +15,8 @@ import pytest
 
 from python.core.tests.support import SPEC, asynctest, nested, read_spec, scripted_eval
 from trialkit.core import FileRuns, ReadProblem, jsonl_file, rate, read_runs, run_eval
-from trialkit.core.read import CUT_OFF, LINE_TOO_DEEP, REQUIRED_FIELDS
+from trialkit.core.jsonl import LINE_TOO_DEEP
+from trialkit.core.read import CUT_OFF, REQUIRED_FIELDS
 
 SCHEMA = read_spec("schemas/events.schema.json")
 
@@ -357,7 +358,7 @@ class TestReadRuns:
             opened.append(Path(file).name.split(".")[0])
             return real_open(file, *args, **kwargs)
 
-        monkeypatch.setattr("trialkit.core.read.open", counting_open, raising=False)
+        monkeypatch.setattr("trialkit.core.jsonl.open", counting_open, raising=False)
         iterator = read_runs([tmp_path])
 
         first = next(iterator)
@@ -1033,7 +1034,7 @@ class TestProblems:
                 raise PermissionError(13, "Permission denied", str(file))
             return real_open(file, *args, **kwargs)
 
-        monkeypatch.setattr("trialkit.core.read.open", refusing_open, raising=False)
+        monkeypatch.setattr("trialkit.core.jsonl.open", refusing_open, raising=False)
 
         first, second = read(refused, fine)
 

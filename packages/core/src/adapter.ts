@@ -3,8 +3,7 @@
 // uses only ECMAScript and web APIs, so it runs in every runtime. The package exports this file as
 // `@trialkit/core/adapter`.
 import { canonicalCases } from './hash.js';
-import { requiredPasses, resolveConcurrency } from './policy.js';
-import { callerFrames, caseReport, type TestReport } from './report.js';
+import { requiredPasses } from './policy.js';
 import { startDefinitionRun } from './run.js';
 import {
   buildSuite,
@@ -14,8 +13,9 @@ import {
   type SuiteOptions,
   type TrialHooks,
 } from './suite.js';
+import { callerFrames, caseReport, type TestReport } from './test-report.js';
 import type { EvalDefinition } from './types.js';
-import { rejectUnknownOptions, requireText, validate } from './validate.js';
+import { rejectUnknownOptions, requireText, resolveConcurrency, validate } from './validate.js';
 
 export type {
   MatcherContext,
@@ -25,14 +25,8 @@ export type {
   SuiteTest,
   TrialHooks,
 } from './suite.js';
-export {
-  type CaseMarks,
-  createTestSuite,
-  type EvalIt,
-  type EvalOptions,
-  type EvalTestBody,
-  type EvalTestContext,
-} from './test-form.js';
+export type { EvalTestBody, EvalTestContext } from './test-body.js';
+export { type CaseMarks, createTestSuite, type EvalIt, type EvalOptions } from './test-form.js';
 export type { TestReport };
 
 /**
@@ -130,7 +124,9 @@ export function createSuite<I, O, E>(
     declared,
     tokenBudget: runOptions.tokenBudget,
     start: (signal) => startDefinitionRun(definition, { ...runOptions, signal }, true),
-    runCase: async (run, evalCase, signal) =>
-      caseReport(await run.runCase(evalCase, signal && { signal }), context),
+    runCase: async (run, evalCase, signal) => {
+      const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });
+      return caseReport(result, context, { skippedLogs });
+    },
   });
 }

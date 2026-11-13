@@ -10,7 +10,7 @@ import pytest
 
 from python.core.tests.support import assert_frames_of_core_are_hidden, nested, revive
 from trialkit.core import Dataset, EvalCase, dataset_hash
-from trialkit.core.hashing import config_hash, hashed_cases
+from trialkit.core.hashing import canonical_cases, config_hash, hashed_cases
 from trialkit.core.jsontext import CONFIG_LEVELS, MAX_DEPTH, TOO_DEEP
 from trialkit.core.util import canonical_json, sha256_hex
 
@@ -184,6 +184,38 @@ def test_names_a_lone_surrogate_in_an_input() -> None:
 
     assert str(raised.value) == (
         "dataset.cases[0].input must be a JSON value: a string has a lone surrogate"
+    )
+
+
+def test_canonical_cases_is_the_text_that_the_hash_covers() -> None:
+    dataset = _fixture_dataset()
+
+    assert dataset_hash(dataset) == "sha256:" + sha256_hex(canonical_cases(dataset))
+    assert canonical_cases(dataset) == canonical_json(hashed_cases(dataset))
+
+
+@pytest.mark.parametrize("first_index", [0, 4, 7])
+def test_canonical_cases_names_the_first_case_by_the_index_that_the_caller_gives(
+    first_index: int,
+) -> None:
+    dataset = Dataset(id="d", cases=[EvalCase(id="a", input=float("nan"))])
+
+    with pytest.raises(TypeError) as raised:
+        canonical_cases(dataset, first_index)
+
+    assert str(raised.value) == (
+        f"dataset.cases[{first_index}].input must be a JSON value: NaN is not valid JSON"
+    )
+
+
+def test_canonical_cases_counts_on_from_the_first_index() -> None:
+    cases = [EvalCase(id="a", input="fine"), EvalCase(id="b", input=Ticket("x"))]
+
+    with pytest.raises(TypeError) as raised:
+        canonical_cases(Dataset(id="d", cases=cases), 5)
+
+    assert str(raised.value) == (
+        "dataset.cases[6].input must be a JSON value: a Ticket is not a JSON value"
     )
 
 

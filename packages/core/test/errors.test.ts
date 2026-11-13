@@ -1,5 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { misuse } from '../src/brands.js';
 import {
   failureReason,
   infrastructureError,
@@ -10,7 +11,6 @@ import {
   toErrorInfo,
 } from '../src/errors.js';
 import { passRates, runEval } from '../src/index.js';
-import { misuse } from '../src/marks.js';
 
 const boom = (): never => {
   throw new Error('a getter or a trap ran');

@@ -23,11 +23,21 @@ def dataset_hash(dataset: Dataset[Any, Any]) -> str:
     JSON value: a Ticket is not a JSON value`.
     """
     __tracebackhide__ = True
+    return "sha256:" + sha256_hex(canonical_cases(dataset))
+
+
+def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0) -> str:
+    """The canonical JSON of `hashed_cases`, which `dataset_hash` hashes.
+
+    A value that is not JSON raises the `TypeError` of `dataset_hash`. `first_index` is the index of
+    the first case in the dataset that the message names: a reader that checks one row at a time
+    gives the index of the row.
+    """
+    __tracebackhide__ = True
     try:
-        text = canonical_json(hashed_cases(dataset))
+        return canonical_json(hashed_cases(dataset))
     except TypeError as error:
-        raise TypeError(_where(dataset, error)) from None
-    return "sha256:" + sha256_hex(text)
+        raise TypeError(_where(dataset, error, first_index)) from None
 
 
 def input_hash(value: Any) -> str:
@@ -86,10 +96,10 @@ def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[
     return content
 
 
-def _where(dataset: Dataset[Any, Any], error: TypeError) -> str:
+def _where(dataset: Dataset[Any, Any], error: TypeError, first_index: int) -> str:
     """The text of the error, with the case and the field whose value is not JSON."""
     with_input = not isinstance(dataset, InputlessDataset)
-    for index, case in enumerate(dataset.cases):
+    for index, case in enumerate(dataset.cases, first_index):
         content = _case_content(case, with_input=with_input)
         for field in _FIELDS:
             if field not in content:

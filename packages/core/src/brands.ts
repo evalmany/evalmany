@@ -1,5 +1,5 @@
-// The marks on errors: the brands and the helpers that set and read them. It imports nothing, so
-// `errors.ts` and `util.ts` can both import it without a cycle.
+// The brands on errors, and the helpers that set and read them. It imports nothing, so any module
+// can import it without a cycle.
 
 // Brands are plain enumerable properties, not symbols or classes: they survive a second copy of
 // this package (ESM and CommonJS builds), JSON, and the error serialization of test-runner workers.

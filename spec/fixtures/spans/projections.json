@@ -3,14 +3,18 @@
     {
       "name": "lookup_order",
       "arguments": { "id": "42" },
+      "hasArguments": true,
       "result": { "shipment": "ship-7" },
+      "hasResult": true,
       "spanId": "tool-1",
       "index": 2
     },
     {
       "name": "track_shipment",
       "arguments": { "id": "ship-7" },
+      "hasArguments": true,
       "result": null,
+      "hasResult": false,
       "spanId": "tool-2",
       "index": 3,
       "error": true

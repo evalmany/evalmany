@@ -6,8 +6,9 @@ import type {
   RunCompleted,
   RunStarted,
 } from '../events.js';
+import { isPlainObject } from '../json.js';
 import { formatLogs, isLogEntry, LOG_ATTACHMENT } from '../logs.js';
-import { describeValue, isPlainObject } from '../util.js';
+import { describeValue } from '../text.js';
 
 const MARK = { pass: '✓', fail: '✗', error: '!', skip: '-', xfail: '·', xpass: '?' } as const;
 

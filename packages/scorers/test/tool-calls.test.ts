@@ -1,12 +1,12 @@
 import { defineEval, runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { type ToolCall, toolCalls } from '../src/index.js';
+import { type ToolCallSpec, toolCalls } from '../src/index.js';
 import { scoreOf } from './helpers.js';
 
 // A support agent that refunds an order: it looks the customer up, finds the order, then refunds.
-const lookup: ToolCall = { name: 'lookup_customer', args: { email: 'ada@example.com' } };
-const find: ToolCall = { name: 'find_order', args: { customer: 'c-1', status: 'paid' } };
-const refund: ToolCall = { name: 'refund', args: { order: 'o-9', amount: 12.5 } };
+const lookup: ToolCallSpec = { name: 'lookup_customer', args: { email: 'ada@example.com' } };
+const find: ToolCallSpec = { name: 'find_order', args: { customer: 'c-1', status: 'paid' } };
+const refund: ToolCallSpec = { name: 'refund', args: { order: 'o-9', amount: 12.5 } };
 const trace = [lookup, find, refund];
 
 describe('toolCalls with the order exact', () => {
@@ -120,7 +120,7 @@ describe('toolCalls with the order inOrder', () => {
   });
 
   it('skips an output call that matches too early to leave room for the rest', async () => {
-    const search = (query: string): ToolCall => ({ name: 'search', args: { query } });
+    const search = (query: string): ToolCallSpec => ({ name: 'search', args: { query } });
     const result = await scoreOf(
       scorer,
       [search('b'), search('a'), search('b')],
@@ -334,7 +334,7 @@ describe('toolCalls argument matching', () => {
 describe('toolCalls options', () => {
   it('reads the calls from the output picker, and the expected calls as a literal', async () => {
     const scorer = toolCalls({
-      output: (output: { reply: string; calls: ToolCall[] }) => output.calls,
+      output: (output: { reply: string; calls: ToolCallSpec[] }) => output.calls,
       expected: trace,
     });
     expect(await scoreOf(scorer, { reply: 'done', calls: trace })).toMatchObject({ pass: true });
@@ -342,7 +342,7 @@ describe('toolCalls options', () => {
 
   it('reads the expected calls from a function of the expected value of the case', async () => {
     const scorer = toolCalls({
-      expected: (expected: { calls: ToolCall[] }) => expected.calls,
+      expected: (expected: { calls: ToolCallSpec[] }) => expected.calls,
     });
     expect(await scoreOf(scorer, trace, { calls: trace })).toMatchObject({ pass: true });
   });
@@ -383,7 +383,7 @@ describe('toolCalls refuses what it cannot compare', () => {
     await expect(scoreOf(toolCalls(), 'refund' as never, trace)).rejects.toThrow(
       'tool-calls: output must be an array of tool calls, got "refund"',
     );
-    const picked = toolCalls({ output: (output: { calls?: ToolCall[] }) => output.calls });
+    const picked = toolCalls({ output: (output: { calls?: ToolCallSpec[] }) => output.calls });
     await expect(scoreOf(picked, {}, trace)).rejects.toThrow(
       'tool-calls: output must be an array of tool calls, got undefined',
     );
@@ -455,7 +455,7 @@ describe('toolCalls under runEval', () => {
         name: 'agent',
         dataset: dataset(trace),
         task: async () => ({ calls: trace }),
-        scorers: [toolCalls({ output: (output: { calls: ToolCall[] }) => output.calls })],
+        scorers: [toolCalls({ output: (output: { calls: ToolCallSpec[] }) => output.calls })],
       }),
     );
     expect(result.cases[0]).toMatchObject({ outcome: 'pass' });
@@ -468,7 +468,7 @@ describe('toolCalls under runEval', () => {
         name: 'agent',
         dataset: dataset(trace),
         task: async () => ({ calls: [lookup, refund] }),
-        scorers: [toolCalls({ output: (output: { calls: ToolCall[] }) => output.calls })],
+        scorers: [toolCalls({ output: (output: { calls: ToolCallSpec[] }) => output.calls })],
       }),
     );
     expect(result.cases[0]).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
@@ -481,7 +481,7 @@ describe('toolCalls under runEval', () => {
         name: 'agent',
         dataset: dataset(trace),
         task: async () => ({ calls: [{ name: 'refund', args: { amount: 2n } }] }),
-        scorers: [toolCalls({ output: (output: { calls: ToolCall[] }) => output.calls })],
+        scorers: [toolCalls({ output: (output: { calls: ToolCallSpec[] }) => output.calls })],
       }),
     );
     expect(result.cases[0]).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
@@ -495,7 +495,7 @@ describe('toolCalls under runEval', () => {
         task: async () => ({ calls: trace }),
         scorers: [
           toolCalls({
-            output: (output: { calls: ToolCall[] }) => output.calls,
+            output: (output: { calls: ToolCallSpec[] }) => output.calls,
             // A picker can build a value that a dataset could not hold.
             expected: (expected: { amount: number }) => [
               { name: 'refund', args: { amount: BigInt(expected.amount) } },
@@ -517,7 +517,7 @@ describe('toolCalls under runEval', () => {
         dataset: dataset([]),
         task: async () => ({ calls: trace }),
         scorers: [
-          toolCalls({ order: 'any', output: (output: { calls: ToolCall[] }) => output.calls }),
+          toolCalls({ order: 'any', output: (output: { calls: ToolCallSpec[] }) => output.calls }),
         ],
       }),
     );

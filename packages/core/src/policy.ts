@@ -1,5 +1,6 @@
+import { isPlainObject } from './json.js';
+import { describeValue } from './text.js';
 import type { TrialPolicy, Verdict } from './types.js';
-import { describeValue, isPlainObject } from './util.js';
 
 export type ResolvedPolicy = Required<TrialPolicy>;
 
@@ -86,20 +87,6 @@ export function decide(
 
 function isCount(value: number, min: number): boolean {
   return Number.isInteger(value) && value >= min;
-}
-
-/** The shared case limit of `runEval` and definition suites. */
-export function resolveConcurrency(value: number | undefined): number {
-  const concurrency = value ?? 1;
-  if (
-    !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
-    concurrency < 1
-  ) {
-    throw new RangeError(
-      `concurrency must be an integer >= 1 or Infinity, got ${describeValue(concurrency)}`,
-    );
-  }
-  return concurrency;
 }
 
 /** The kinds of verdict. `resolvePolicy` checks the number of passes of `{ atLeast }` after this. */

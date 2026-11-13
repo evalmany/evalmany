@@ -141,7 +141,7 @@ Task and scorer usage are included in totals; `usage_by` separates them when a s
 
 Span snapshots and results that contain them support `copy.copy`, `copy.deepcopy` and pickle. Deep copies and unpickled snapshots use ordinary dicts and lists; changing a copy does not change the original snapshot.
 
-`tool_calls(spans)` projects `execute_tool` spans to `ToolCall` entries with `name`, `arguments`, `result`, `spanId`, `index` and optional `error=True`. `model_calls(spans)` projects `chat` and `generate_content` spans to `ModelCall` entries with `name`, `model`, `spanId` and `index`. Both preserve order. Spans do not add token usage.
+`tool_calls(spans)` projects `execute_tool` spans to `ToolCall` entries with `name`, `arguments`, `hasArguments`, `result`, `hasResult`, `spanId`, `index` and optional `error=True`. An absent attribute and a JSON `null` both read `None`; `hasArguments` and `hasResult` say whether the span has the attribute. `model_calls(spans)` projects `chat` and `generate_content` spans to `ModelCall` entries with `name`, `model`, `spanId` and `index`. Both preserve order. Spans do not add token usage.
 
 ### OpenTelemetry import
 
@@ -227,22 +227,22 @@ Each `ReadRun` has `run_id`, `events`, `attachments` and `complete`; `ReadEvent`
 
 Import these from `trialkit.core.util`, not from the package root. Their shared behavior matches the [TypeScript utilities](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities), except that `error_message(TimeoutError())` returns `"TimeoutError"` while TypeScript `errorMessage(new Error(""))` returns `""`.
 
-| Export                           | Meaning                                                                                                               |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `canonical_json(value)`          | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
-| `sha256_hex(text)`               | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
-| `trim_text(text)`                | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                       |
-| `json_levels(value)`             | The levels of lists and dicts in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.  |
-| `trim_text(text)`                | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                       |
-| `describe_value(value)`          | Total value description for messages, clipped to 200 characters.                                                      |
-| `error_message(error)`           | Total error message; uses the class name for an empty exception message.                                              |
-| `is_plain_object(value)`         | True for a mapping with string keys.                                                                                  |
-| `case_row(case)`                 | The row of an `EvalCase`, as `cases_from_rows` reads it: only the fields that have a value. No TypeScript twin.       |
-| `js_number(value)`               | ECMAScript number text.                                                                                               |
-| `whole_number(value)`            | Integral `int` or `float` as an int, otherwise `None`; excludes booleans.                                             |
-| `check_paths(who, paths)`        | Validate a list or tuple of non-empty string or path values.                                                          |
-| `validate_spans(value)`          | Validate a span list and return immutable snapshots, or raise a misuse error.                                         |
-| `await call_in_thread(function)` | Run a plain function in a daemon thread without blocking the event loop.                                              |
+| Export                                    | Meaning                                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `canonical_json(value)`                   | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
+| `sha256_hex(text)`                        | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
+| `trim_text(text)`                         | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                       |
+| `json_levels(value)`                      | The levels of lists and dicts in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.  |
+| `trim_text(text)`                         | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                       |
+| `describe_value(value)`                   | Total value description for messages, clipped to 200 characters.                                                      |
+| `error_message(error)`                    | Total error message; uses the class name for an empty exception message.                                              |
+| `is_plain_object(value)`                  | True for a mapping with string keys.                                                                                  |
+| `case_row(case)`                          | The row of an `EvalCase`, as `cases_from_rows` reads it: only the fields that have a value. No TypeScript twin.       |
+| `js_number(value)`                        | ECMAScript number text.                                                                                               |
+| `whole_number(value)`                     | Integral `int` or `float` as an int, otherwise `None`; excludes booleans.                                             |
+| `check_paths(who, paths)`                 | Validate a list or tuple of non-empty string or path values.                                                          |
+| `validate_spans(value, label="ctx.span")` | Validate a span list and return immutable snapshots, or raise a misuse error that starts with `label`.                |
+| `await call_in_thread(function)`          | Run a plain function in a daemon thread without blocking the event loop.                                              |
 
 ## Runner adapters
 

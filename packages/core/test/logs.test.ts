@@ -4,7 +4,7 @@ import { createSuite, createTestSuite } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
 import { consoleReporter, defineEval, runEval, type TrialContext } from '../src/index.js';
 import { createLog, formatLogs, isLogEntry, LOG_ATTACHMENT } from '../src/logs.js';
-import { caseReport } from '../src/report.js';
+import { caseReport } from '../src/test-report.js';
 import type { Attachment, TrialResult } from '../src/types.js';
 import { validateSpans } from '../src/util.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';

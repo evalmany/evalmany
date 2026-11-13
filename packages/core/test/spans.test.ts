@@ -95,15 +95,19 @@ function caught(work: () => unknown): Error {
   throw new Error('expected the span validator to throw');
 }
 
+/** The UTF-8 bytes of the JSON of a value, as the span validator counts them. */
+function jsonBytes(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
+
 describe('shared span fixtures', () => {
   it.each(valid.map((item, index) => [item.spanId, item, index] as const))(
     'accepts %s after its earlier spans',
     (_, item, index) => {
-      const checked = validateSpan(item, valid.slice(0, index));
+      const prior = valid.slice(0, index);
+      const checked = validateSpan(item, prior, jsonBytes(prior));
       expect(checked.span).toEqual(item);
-      expect(checked.bytes).toBe(
-        new TextEncoder().encode(JSON.stringify(valid.slice(0, index + 1))).byteLength,
-      );
+      expect(checked.bytes).toBe(jsonBytes(valid.slice(0, index + 1)));
     },
   );
 
@@ -158,7 +162,7 @@ describe('span validation boundaries', () => {
     const list = revive({ $spanList: { count: 1000 } }) as Span[];
     const checked = validateSpans(list);
     expect(checked).toHaveLength(1000);
-    expect(caught(() => validateSpan(span(), checked)).message).toBe(
+    expect(caught(() => validateSpan(span(), checked, jsonBytes(checked))).message).toBe(
       'ctx.span: spans length must be at most 1000, got 1001',
     );
   });
@@ -328,6 +332,29 @@ describe('span validation boundaries', () => {
   });
 });
 
+describe('toolCalls flags', () => {
+  it('tells an absent attribute from a null one', () => {
+    const tool = { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup' };
+    const list = [
+      span({ spanId: 'absent', attributes: tool }),
+      span({
+        spanId: 'null',
+        attributes: {
+          ...tool,
+          'gen_ai.tool.call.arguments': null,
+          'gen_ai.tool.call.result': null,
+        },
+      }),
+    ];
+    expect(toolCalls(list).map(({ hasArguments, hasResult }) => [hasArguments, hasResult])).toEqual(
+      [
+        [false, false],
+        [true, true],
+      ],
+    );
+  });
+});
+
 describe('span projections', () => {
   it('keeps malformed semantic attributes and missing values as null, without changing positions', () => {
     const list = [
@@ -357,8 +384,25 @@ describe('span projections', () => {
       }),
     ];
     expect(toolCalls(list)).toEqual([
-      { name: null, arguments: null, result: null, spanId: 'two', index: 1, error: true },
-      { name: '', arguments: false, result: 0, spanId: 'three', index: 2 },
+      {
+        name: null,
+        arguments: null,
+        hasArguments: false,
+        result: null,
+        hasResult: false,
+        spanId: 'two',
+        index: 1,
+        error: true,
+      },
+      {
+        name: '',
+        arguments: false,
+        hasArguments: true,
+        result: 0,
+        hasResult: true,
+        spanId: 'three',
+        index: 2,
+      },
     ]);
     expect(modelCalls(list)).toEqual([
       { name: 'generated', model: null, spanId: 'four', index: 3 },

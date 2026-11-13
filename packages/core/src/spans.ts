@@ -1,6 +1,6 @@
-import { describeValue } from './describe.js';
+import { misuse } from './brands.js';
 import { isPlainObject, MAX_JSON_DEPTH } from './json.js';
-import { misuse } from './marks.js';
+import { describeValue } from './text.js';
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
@@ -18,11 +18,17 @@ export interface Span {
   status: 'ok' | 'error';
 }
 
-/** A tool operation, with its position in the original span list. */
+/**
+ * A tool operation, with its position in the original span list. An absent attribute and a JSON
+ * `null` both give `null` in `arguments` and `result`, so `hasArguments` and `hasResult` say whether
+ * the span has the attribute.
+ */
 export interface ToolCall {
   name: string | null;
   arguments: Json;
+  hasArguments: boolean;
   result: Json;
+  hasResult: boolean;
   spanId: string;
   index: number;
   error?: true;
@@ -48,92 +54,124 @@ const FIELDS: Record<string, true> = {
   status: true,
 };
 
-/** Validates an append and returns its frozen structural snapshot and the new array byte count. */
+/**
+ * Validates an append and returns its frozen structural snapshot and the new array byte count.
+ * `priorBytes` is the byte count of `prior`, as the previous call returned it (2 for no span). A
+ * message starts with `label`, the call that the caller made: `ctx.span` by default.
+ */
 export function validateSpan(
   value: unknown,
   prior: readonly Span[],
-  priorBytes = jsonBytes(prior),
+  priorBytes: number,
+  label = 'ctx.span',
 ): { span: Span; bytes: number } {
   if (prior.length >= MAX_SPANS) {
-    invalid(`spans length must be at most ${MAX_SPANS}`, prior.length + 1);
+    invalid(label, `spans length must be at most ${MAX_SPANS}`, prior.length + 1);
   }
-  requireSpanObject(value);
+  requireSpanObject(value, label);
   const { name, spanId, parentSpanId: rawParent, start, end, attributes, status } = value;
-  if (typeof name !== 'string' || name === '') invalid('name must be a non-empty string', name);
-  validateId('spanId', spanId);
-  if (prior.some((earlier) => earlier.spanId === spanId)) {
-    invalid('spanId must be unique within the trial', spanId);
+  if (typeof name !== 'string' || name === '') {
+    invalid(label, 'name must be a non-empty string', name);
   }
-  const parentSpanId = checkedParent(rawParent, prior);
-  validateTime('start', start);
-  validateTime('end', end);
-  if (start != null && end != null && start > end) invalid('end must be >= start', end);
-  if (status !== 'ok' && status !== 'error') invalid('status must be "ok" or "error"', status);
-  if (!isPlainObject(attributes)) invalid('attributes must be an object', attributes);
+  validateId(label, 'spanId', spanId);
+  if (prior.some((earlier) => earlier.spanId === spanId)) {
+    invalid(label, 'spanId must be unique within the trial', spanId);
+  }
+  const parentSpanId = checkedParent(rawParent, prior, label);
+  validateTime(label, 'start', start);
+  validateTime(label, 'end', end);
+  if (start != null && end != null && start > end) invalid(label, 'end must be >= start', end);
+  if (status !== 'ok' && status !== 'error') {
+    invalid(label, 'status must be "ok" or "error"', status);
+  }
+  if (!isPlainObject(attributes)) invalid(label, 'attributes must be an object', attributes);
   const span: Span = {
     name,
     spanId,
     ...(parentSpanId != null && { parentSpanId }),
     ...(start != null && { start }),
     ...(end != null && { end }),
-    attributes: snapshotAttributes(attributes),
+    attributes: snapshotAttributes(attributes, label),
     status,
   };
   const bytes = priorBytes + jsonBytes(span) + Number(prior.length > 0);
-  if (bytes > MAX_SPAN_BYTES) invalid(`spans must not exceed ${MAX_SPAN_BYTES} UTF-8 bytes`, bytes);
+  if (bytes > MAX_SPAN_BYTES) {
+    invalid(label, `spans must not exceed ${MAX_SPAN_BYTES} UTF-8 bytes`, bytes);
+  }
   return { span: Object.freeze(span), bytes };
 }
 
-function requireSpanObject(value: unknown): asserts value is Record<string, unknown> {
-  if (!isPlainObject(value)) invalid('span must be an object', value);
+function requireSpanObject(
+  value: unknown,
+  label: string,
+): asserts value is Record<string, unknown> {
+  if (!isPlainObject(value)) invalid(label, 'span must be an object', value);
   const keys = Reflect.ownKeys(value);
   const strings = keys.filter((key): key is string => typeof key === 'string');
   strings.sort((left, right) => (left < right ? -1 : Number(left > right)));
   for (const key of strings) {
-    if (!Object.hasOwn(FIELDS, key)) invalid(`unexpected field ${describeValue(key)}`, value[key]);
+    if (!Object.hasOwn(FIELDS, key)) {
+      invalid(label, `unexpected field ${describeValue(key)}`, value[key]);
+    }
   }
   for (const key of keys) {
     if (typeof key !== 'string') {
-      invalid(`unexpected field ${describeValue(key)}`, Reflect.get(value, key));
+      invalid(label, `unexpected field ${describeValue(key)}`, Reflect.get(value, key));
     }
   }
 }
 
-function checkedParent(value: unknown, prior: readonly Span[]): string | undefined {
+function checkedParent(value: unknown, prior: readonly Span[], label: string): string | undefined {
   if (value == null) return undefined;
-  validateId('parentSpanId', value);
+  validateId(label, 'parentSpanId', value);
   if (!prior.some((span) => span.spanId === value)) {
-    invalid('parentSpanId must name an earlier span', value);
+    invalid(label, 'parentSpanId must name an earlier span', value);
   }
   return value;
 }
 
-/** The same append validator for a complete list, with incremental byte counting. */
-export function validateSpans(value: unknown): readonly Span[] {
-  if (!Array.isArray(value)) invalid('spans must be an array', value);
+/**
+ * The same append validator for a complete list, with incremental byte counting. A message starts
+ * with `label`, the call that the caller made: `ctx.span` by default, `spansOf` for a converter.
+ */
+export function validateSpans(value: unknown, label = 'ctx.span'): readonly Span[] {
+  if (!Array.isArray(value)) invalid(label, 'spans must be an array', value);
   const spans: Span[] = [];
   let bytes = 2;
   for (const item of value) {
-    const checked = validateSpan(item, spans, bytes);
+    const checked = validateSpan(item, spans, bytes, label);
     spans.push(checked.span);
     bytes = checked.bytes;
   }
   return Object.freeze(spans);
 }
 
-function invalid(rule: string, value: unknown): never {
-  throw misuse(new TypeError(`ctx.span: ${rule}, got ${describeValue(value)}`));
+/**
+ * The error for a span, or a span argument, that breaks a rule: `<label>: <rule>, got <value>`. A
+ * `TypeError` that marks a mistake in the use of trialkit (`misuse`). The converters use it for
+ * their own arguments too.
+ */
+export function spanError(label: string, rule: string, value: unknown): TypeError {
+  return misuse(new TypeError(`${label}: ${rule}, got ${describeValue(value)}`));
 }
 
-function validateId(field: string, value: unknown): asserts value is string {
+function invalid(label: string, rule: string, value: unknown): never {
+  throw spanError(label, rule, value);
+}
+
+function validateId(label: string, field: string, value: unknown): asserts value is string {
   if (typeof value !== 'string' || value === '' || Array.from(value).length > 64) {
-    invalid(`${field} must be a string of 1 to 64 characters`, value);
+    invalid(label, `${field} must be a string of 1 to 64 characters`, value);
   }
 }
 
-function validateTime(field: string, value: unknown): asserts value is number | null | undefined {
+function validateTime(
+  label: string,
+  field: string,
+  value: unknown,
+): asserts value is number | null | undefined {
   if (value != null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
-    invalid(`${field} must be a finite number >= 0`, value);
+    invalid(label, `${field} must be a finite number >= 0`, value);
   }
 }
 
@@ -155,7 +193,7 @@ interface Leave {
 }
 
 /** Copies JSON without toJSON or recursion. Four levels surround each attribute value. */
-function snapshotAttributes(attributes: Record<string, unknown>): SpanAttributes {
+function snapshotAttributes(attributes: Record<string, unknown>, label: string): SpanAttributes {
   const holder: Record<string, Json> = {};
   const active = new Set<object>();
   const stack: (Visit | Leave)[] = [
@@ -168,15 +206,20 @@ function snapshotAttributes(attributes: Record<string, unknown>): SpanAttributes
       Object.freeze(item.snapshot);
       continue;
     }
-    snapshotMember(item, active, stack);
+    snapshotMember(item, active, stack, label);
   }
   const { attributes: snapshot } = holder;
   return snapshot as SpanAttributes;
 }
 
-function snapshotMember(item: Visit, active: Set<object>, stack: (Visit | Leave)[]): void {
+function snapshotMember(
+  item: Visit,
+  active: Set<object>,
+  stack: (Visit | Leave)[],
+  label: string,
+): void {
   const { source, target, key, path, depth } = item;
-  if (!key.isWellFormed()) invalid('attributes key must not contain a lone surrogate', key);
+  if (!key.isWellFormed()) invalid(label, 'attributes key must not contain a lone surrogate', key);
   if (source === null || typeof source === 'string' || typeof source === 'boolean') {
     setMember(target, key, source);
     return;
@@ -186,12 +229,13 @@ function snapshotMember(item: Visit, active: Set<object>, stack: (Visit | Leave)
     return;
   }
   if (!(Array.isArray(source) || isPlainObject(source)) || active.has(source)) {
-    invalid(`${path} must be a JSON value`, source);
+    invalid(label, `${path} must be a JSON value`, source);
   }
-  if (depth >= MAX_JSON_DEPTH)
-    invalid(`attributes exceed ${MAX_JSON_DEPTH} JSON levels`, depth + 1);
+  if (depth >= MAX_JSON_DEPTH) {
+    invalid(label, `attributes exceed ${MAX_JSON_DEPTH} JSON levels`, depth + 1);
+  }
   const [symbol] = Object.getOwnPropertySymbols(source);
-  if (symbol !== undefined) invalid('attributes key must be a string', symbol);
+  if (symbol !== undefined) invalid(label, 'attributes key must be a string', symbol);
   const snapshot: Container = Array.isArray(source) ? [] : {};
   setMember(target, key, snapshot);
   active.add(source);
@@ -228,10 +272,16 @@ export function toolCalls(spans: readonly Span[]): ToolCall[] {
     const { attributes, spanId, status } = span;
     if (attributes['gen_ai.operation.name'] !== 'execute_tool') continue;
     const name = attributes['gen_ai.tool.name'];
+    const hasArguments = Object.hasOwn(attributes, 'gen_ai.tool.call.arguments');
+    const hasResult = Object.hasOwn(attributes, 'gen_ai.tool.call.result');
     calls.push({
       name: typeof name === 'string' ? name : null,
-      arguments: attributes['gen_ai.tool.call.arguments'] ?? null,
-      result: attributes['gen_ai.tool.call.result'] ?? null,
+      // A present value is read as it is, so that a reader still sees a value that is not JSON;
+      // the flags tell an absent field from a recorded null.
+      arguments: hasArguments ? (attributes['gen_ai.tool.call.arguments'] as Json) : null,
+      hasArguments,
+      result: hasResult ? (attributes['gen_ai.tool.call.result'] as Json) : null,
+      hasResult,
       spanId,
       index,
       ...(status === 'error' && { error: true as const }),

@@ -7,6 +7,10 @@ does not export them: import them from `trialkit.core.util`. This module is the 
 `call_in_thread`, `case_row`, `check_paths` and `whole_number` have no twin: JavaScript has no
 threads and one kind of number, a case there is a row already, and the TypeScript packages check
 their paths where they read them.
+
+`describe_value`, `js_number` and `whole_number` live in `jsontext`, and `validate_spans` lives in
+`spans`: this module exports them. They cannot live here, because `spans` and `errors` use them and
+this module imports `spans`.
 """
 
 from __future__ import annotations
@@ -17,27 +21,24 @@ import contextvars
 import hashlib
 import inspect
 import json
-import math
 import os
 import threading
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, TypeGuard, TypeVar
 
-if TYPE_CHECKING:
-    from trialkit.core.definitions import EvalCase
-
 from trialkit.core.jsontext import (
     MAX_DEPTH,
     TOO_DEEP,
-    escape_lone_surrogates,
-    javascript_items,
-    non_finite_text,
+    describe_value,
+    js_number,
     number_text,
     utf16_order,
+    whole_number,
 )
+from trialkit.core.spans import validate_spans
 
 if TYPE_CHECKING:
-    from trialkit.core.spans import Span
+    from trialkit.core.definitions import EvalCase
 
 __all__ = [
     "call_in_thread",
@@ -67,17 +68,7 @@ def trim_text(value: str) -> str:
     return value.strip(_TEXT_WHITESPACE)
 
 
-def validate_spans(value: object) -> tuple[Span, ...]:
-    """Validate and snapshot a span list with the trial's graph and size rules."""
-    from trialkit.core.spans import validate_spans as validate
-
-    return validate(value)
-
-
 _T = TypeVar("_T")
-
-_MAX_DESCRIBED = 200
-_MAX_DESCRIBED_DEPTH = 32
 
 
 class _Text(str):
@@ -238,19 +229,6 @@ def json_levels(value: Any) -> int:
     return deepest
 
 
-def describe_value(value: object) -> str:
-    """The JSON text of any value, clipped to 200 characters, for an error message or a reason.
-
-    A number has the text that ECMAScript gives it (`3`, not `3.0`; `NaN`; `Infinity`), so that a
-    message is the same in TypeScript and in Python. A value that has no JSON text (a class
-    instance, for example) gives its `repr`. A lone surrogate shows as the escape `\\ud83d`, as
-    `JSON.stringify` writes it. The function never raises, whatever the value is: a cycle, an
-    object whose `repr` raises.
-    """
-    text = _json_text(value)
-    return text if len(text) <= _MAX_DESCRIBED else text[:_MAX_DESCRIBED] + "…"
-
-
 def error_message(error: object) -> str:
     """The message of a raised error, for a message about it: `str(error)`.
 
@@ -296,34 +274,6 @@ def is_plain_object(value: object) -> TypeGuard[Mapping[str, Any]]:
     for a mapping that has a key that is not a string.
     """
     return isinstance(value, Mapping) and all(isinstance(key, str) for key in value)
-
-
-def js_number(value: int | float) -> str:
-    """The text of a number as ECMAScript prints it: `3` for `3.0`, `NaN`, `Infinity`.
-
-    An int that no double holds is `Infinity` (or `-Infinity`), as JavaScript reads it.
-    """
-    try:
-        return number_text(value)
-    except ValueError:
-        return non_finite_text(value)
-
-
-def whole_number(value: object) -> int | None:
-    """The value as an `int` when it is a whole number, else `None`.
-
-    A whole number is an `int`, or a finite `float` that has no fraction, such as `60000.0`, which
-    is what `60.0 * 1000` gives. JavaScript has one kind of number, so `Number.isInteger(60000.0)`
-    is true there; this function gives Python code the same rule for an integer option. A `bool` is
-    not a number here, and neither are `NaN`, `Infinity`, `1.5` and a string.
-    """
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
-        return int(value)
-    return None
 
 
 def check_paths(who: str, paths: object) -> None:
@@ -403,37 +353,6 @@ def _post(loop: asyncio.AbstractEventLoop, callback: Callable[[Any], None], argu
 def _is_path(value: object) -> bool:
     text = os.fspath(value) if isinstance(value, os.PathLike) else value
     return isinstance(text, str) and text != ""
-
-
-def _json_text(value: object) -> str:
-    try:
-        return _encode(value, 0)
-    except Exception:
-        try:
-            return repr(value)
-        except Exception:
-            return "[unprintable value]"
-
-
-def _encode(value: object, depth: int) -> str:
-    if depth > _MAX_DESCRIBED_DEPTH:
-        raise ValueError("a value that is nested too deep, or that has a cycle")
-    if value is None or isinstance(value, bool):
-        return json.dumps(value)
-    if isinstance(value, int | float):
-        return js_number(value)
-    if isinstance(value, str):
-        return escape_lone_surrogates(json.dumps(value, ensure_ascii=False))
-    if isinstance(value, list | tuple):
-        return "[" + ",".join(_encode(item, depth + 1) for item in value) + "]"
-    if isinstance(value, Mapping):
-        members = (
-            f"{escape_lone_surrogates(json.dumps(key, ensure_ascii=False))}:"
-            f"{_encode(item, depth + 1)}"
-            for key, item in javascript_items(value)
-        )
-        return "{" + ",".join(members) + "}"
-    return repr(value)
 
 
 def _string(text: str) -> str:

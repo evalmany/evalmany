@@ -1,4 +1,4 @@
-// Total value descriptions shared by core and its public utility module.
+// The text of values: total descriptions and messages, shared by core and `@trialkit/core/util`.
 const MAX_DESCRIBED = 200;
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
 const NUL = '\u0000';
@@ -9,6 +9,32 @@ export function describeValue(value: unknown): string {
   const text = jsonText(value);
   const chars = Array.from(text);
   return chars.length > MAX_DESCRIBED ? `${chars.slice(0, MAX_DESCRIBED).join('')}…` : text;
+}
+
+/**
+ * The message of a thrown value: its `message` when that is a string, else `describeValue(value)`.
+ * It reads the value, not its class, so it also works for an error from another realm (a `vm`
+ * context, Jest, Vitest `vmThreads`), where `instanceof Error` is `false`. Never throws.
+ */
+export function errorMessage(value: unknown): string {
+  try {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'message' in value &&
+      typeof value.message === 'string'
+    ) {
+      return value.message;
+    }
+  } catch {
+    // A getter or a Proxy trap that throws gives no message.
+  }
+  return describeValue(value);
+}
+
+/** Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F. */
+export function trimText(value: string): string {
+  return value.trim();
 }
 
 function jsonText(value: unknown): string {

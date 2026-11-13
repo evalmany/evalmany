@@ -1,12 +1,12 @@
 import { defineEval, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { type ToolCall, type ToolCallsOptions, toolCalls } from '../src/index.js';
+import { type ToolCallSpec, type ToolCallsOptions, toolCalls } from '../src/index.js';
 import { caseOf, ctx, readFixture, scoreOf } from './helpers.js';
 
 interface ResultCase {
   name: string;
   options: ToolCallsOptions<unknown, unknown>;
-  expected: ToolCall[];
+  expected: ToolCallSpec[];
   output?: unknown;
   spans?: Span[];
   pass?: boolean;
@@ -22,7 +22,7 @@ const fixture = readFixture<{
   invalidOptions: { results: unknown; error: string }[];
 }>('tool-results.json');
 
-const lookup: ToolCall = { name: 'lookup', result: 42 };
+const lookup: ToolCallSpec = { name: 'lookup', result: 42 };
 
 function span(status: 'ok' | 'error', result: Record<string, unknown> = {}): Span {
   return {
@@ -133,8 +133,8 @@ describe('toolCalls result options', () => {
   it('reads result fields from the output and expected pickers', async () => {
     const scorer = toolCalls({
       results: 'equal',
-      output: (output: { calls: ToolCall[] }) => output.calls,
-      expected: (expected: { calls: ToolCall[] }) => expected.calls,
+      output: (output: { calls: ToolCallSpec[] }) => output.calls,
+      expected: (expected: { calls: ToolCallSpec[] }) => expected.calls,
     });
     expect(await scoreOf(scorer, { calls: [lookup] }, { calls: [lookup] })).toMatchObject({
       pass: true,
@@ -316,7 +316,10 @@ describe('toolCalls results under runEval', () => {
           return { calls: [{ name: 'lookup', result: value }] };
         },
         scorers: [
-          toolCalls({ results: 'equal', output: (output: { calls: ToolCall[] }) => output.calls }),
+          toolCalls({
+            results: 'equal',
+            output: (output: { calls: ToolCallSpec[] }) => output.calls,
+          }),
         ],
       }),
     );

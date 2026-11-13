@@ -66,7 +66,6 @@ def _allowlist_violation(
 
 def _violation(
     calls: Sequence[ToolCall],
-    spans: Sequence[Span],
     forbidden: frozenset[str],
     max_calls: int | None,
     *,
@@ -81,11 +80,8 @@ def _violation(
             return f"call {index}: forbidden tool {describe_value(tool_name)}"
         if seen is None:
             continue
-        attributes = spans[call["index"]]["attributes"]
         identity = canonical_json(
-            [tool_name, call["arguments"]]
-            if "gen_ai.tool.call.arguments" in attributes
-            else [tool_name]
+            [tool_name, call["arguments"]] if call["hasArguments"] else [tool_name]
         )
         if identity in seen:
             return (
@@ -128,7 +124,7 @@ def tool_policy(
         calls = _policy_calls(name, spans)
         reason = _allowlist_violation(calls, permitted, blocked)
         if reason is None:
-            reason = _violation(calls, spans, blocked, maximum, allow_repeated=allow_repeated)
+            reason = _violation(calls, blocked, maximum, allow_repeated=allow_repeated)
         passed = reason is None
         return ScoreValue(int(passed), passed, reason or f"allowed {len(calls)} tool calls")
 

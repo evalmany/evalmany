@@ -255,6 +255,7 @@ For members and options, use the [TypeScript core reference](../packages/core/RE
 | [Comparability and case files](#comparability-and-case-files) | Compare inputs, not test source, and load cases through core.        |
 | [Errors](#errors)                                             | Classify infrastructure without relying on SDK identity.             |
 | [Streams and utilities](#streams-and-utilities)               | Convert streams and share small runtime-neutral helpers.             |
+| [API differences](#api-differences)                           | Name the functions that only one language has.                       |
 
 ### Forms
 
@@ -366,6 +367,21 @@ Core converts streams into tasks and keeps cross-package helpers in one runtime-
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fromStream(stream, collect)` | It records `firstChunkMs`, collects async chunks in order, and leaves total latency in the trial duration. On cancellation it calls the source's `return()` without waiting for it. A synchronous iterable is invalid.                                                                                                                                                                               |
 | `@trialkit/core/util`         | The root entry does not export these helpers. The subpath provides canonical JSON, SHA-256, total value and error descriptions, cross-realm plain-object detection, and `misuseError`, a `TypeError` that ends a trial as an error. Python provides matching utilities and `js_number`. See [streaming](../packages/core/README.md#streaming) and [utilities](../packages/core/README.md#utilities). |
+
+### API differences
+
+Both languages give the same function the same name, in `camelCase` or `snake_case`. These names exist in one language only.
+
+| Name                                                        | Language   | Note                                                                                                                                    |
+| ----------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `fromStream`                                                | TypeScript | Turns a JavaScript stream into a task. Python has no twin.                                                                              |
+| `jsonl(sink)`, `LineSink`                                   | TypeScript | Writes events to any line sink. Python has `jsonl_file` only; Node.js has `jsonlFile` in `@trialkit/core/node`.                         |
+| `fromFunction`, `ModelClient` in core                       | TypeScript | Python keeps them in `trialkit.judge` (section 9).                                                                                      |
+| `check` option of `readRuns`                                | TypeScript | `read_runs` has `attachments` and `run_ids` only (section 11).                                                                          |
+| `spansOf` in `@trialkit/core/ai-sdk`                        | TypeScript | Python has no AI SDK adapter.                                                                                                           |
+| `dataset_hash`                                              | Python     | Exported at the root. `datasetHash` is internal in TypeScript, and `RunResult.datasetHash` carries the value.                           |
+| `PassRates`                                                 | Python     | Names the result of `pass_rates`. `passRates` returns an inline type.                                                                   |
+| `call_in_thread`, `case_row`, `check_paths`, `whole_number` | Python     | In `trialkit.core.util`. JavaScript has no threads and one kind of number, a case there is a row already, and its packages check paths. |
 
 ## 7. Trials, outcomes and statistics
 

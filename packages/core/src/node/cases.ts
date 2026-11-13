@@ -1,8 +1,8 @@
 import { createReadStream } from 'node:fs';
 import { extname } from 'node:path';
 import { addCase, problem } from '../cases.js';
+import { describeValue } from '../text.js';
 import type { EvalCase, Metadata } from '../types.js';
-import { describeValue } from '../util.js';
 import { contentLines, isSystemError, parseJsonLine, Unreadable } from './read.js';
 
 /** Reads one JSON Lines or CSV file into cases, in file order. The extension chooses the format. */

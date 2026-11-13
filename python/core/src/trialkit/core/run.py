@@ -454,6 +454,11 @@ async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for ea
     - `reporters`: a list or tuple of reporters. They receive the events. Default: none.
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
+    - `run_timeout_ms`: a deadline for the whole run, in milliseconds: an integer from 1 to
+      2147483647. When it passes, the running trials end in `error` and no new trial starts; the set
+      checks and the closing of the reporters still run. Default: no deadline.
+    - `max_errors`: stops the work after this many trials that ended in `error`, retries included.
+      A positive integer. Default: no limit.
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
     - `config`: the settings that the run tests: a dict of JSON values, for example the model, the
       effort, the system prompt and the response schema. `RunStarted` records a copy as `config`,

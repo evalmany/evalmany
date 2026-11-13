@@ -117,16 +117,36 @@ describe('spansOf', () => {
       {
         name: 'lookup',
         arguments: { id: 42 },
+        hasArguments: true,
         result: { status: 'sent' },
+        hasResult: true,
         spanId: spans[1]?.spanId,
         index: 1,
       },
-      { name: 'ship', arguments: { id: 9 }, result: ['ready'], spanId: spans[2]?.spanId, index: 2 },
-      { name: 'missing', arguments: null, result: null, spanId: spans[3]?.spanId, index: 3 },
+      {
+        name: 'ship',
+        arguments: { id: 9 },
+        hasArguments: true,
+        result: ['ready'],
+        hasResult: true,
+        spanId: spans[2]?.spanId,
+        index: 2,
+      },
+      {
+        name: 'missing',
+        arguments: null,
+        hasArguments: false,
+        result: null,
+        hasResult: false,
+        spanId: spans[3]?.spanId,
+        index: 3,
+      },
       {
         name: 'broken',
         arguments: 'bad',
+        hasArguments: true,
         result: null,
+        hasResult: false,
         spanId: spans[5]?.spanId,
         index: 5,
         error: true,
@@ -134,7 +154,9 @@ describe('spansOf', () => {
       {
         name: 'invalid',
         arguments: null,
+        hasArguments: false,
         result: null,
+        hasResult: false,
         spanId: spans[6]?.spanId,
         index: 6,
         error: true,
@@ -142,7 +164,9 @@ describe('spansOf', () => {
       {
         name: 'content-invalid',
         arguments: null,
+        hasArguments: false,
         result: null,
+        hasResult: false,
         spanId: spans[7]?.spanId,
         index: 7,
         error: true,
@@ -202,7 +226,15 @@ describe('spansOf', () => {
       ],
     });
     expect(toolCalls(spans)).toEqual([
-      { name: 'tool', arguments: null, result: null, spanId: spans[1]?.spanId, index: 1 },
+      {
+        name: 'tool',
+        arguments: null,
+        hasArguments: false,
+        result: null,
+        hasResult: false,
+        spanId: spans[1]?.spanId,
+        index: 1,
+      },
     ]);
   });
 

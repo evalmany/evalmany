@@ -43,11 +43,12 @@ from trialkit.core import (
     start_run,
     wilson,
 )
-from trialkit.core.adapter import CaseMarks, _first_line, create_eval_suite, eval_settings
+from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings
 from trialkit.core.errors import error_class, is_misuse
 from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
 from trialkit.core.logs import format_logs, is_log_entry
+from trialkit.core.report import _first_line
 from trialkit.core.reporters import jsonl_file
 from trialkit.core.score import parse_score
 from trialkit.core.trial import Executed, run_trial

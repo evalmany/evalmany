@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core import EvalCase, Scorer, ScoreValue, ToolCall, TrialContext, scorer
 from trialkit.core import tool_calls as recorded_tool_calls
 from trialkit.core.util import canonical_json, describe_value
 
@@ -250,6 +250,17 @@ def _exact_mismatch(
     return None
 
 
+def _recorded_call(call: ToolCall) -> dict[Any, Any]:
+    """A recorded call as the scorer reads a call of the output. An absent argument or result stays
+    absent, so that a missing result never matches `None`."""
+    item: dict[Any, Any] = {"name": call["name"], _SPAN_ERROR: call.get("error") is True}
+    if call["hasArguments"]:
+        item["args"] = call["arguments"]
+    if call["hasResult"]:
+        item["result"] = call["result"]
+    return item
+
+
 def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option.
     *,
     name: str = "tool-calls",
@@ -288,18 +299,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
         want = wanted(case)
         spans = ctx.spans
         if spans:
-            projected = recorded_tool_calls(spans)
-            values = []
-            for call in projected:
-                item: dict[Any, Any] = {
-                    "name": call["name"],
-                    _SPAN_ERROR: call.get("error") is True,
-                }
-                if "gen_ai.tool.call.arguments" in spans[call["index"]]["attributes"]:
-                    item["args"] = call["arguments"]
-                if "gen_ai.tool.call.result" in spans[call["index"]]["attributes"]:
-                    item["result"] = call["result"]
-                values.append(item)
+            values = [_recorded_call(call) for call in recorded_tool_calls(spans)]
         else:
             values = pick(raw, output)
         actual = _calls(name, "output", values, modes, limit)

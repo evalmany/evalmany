@@ -7,8 +7,8 @@ import {
   SCHEMA_VERSION,
   type TrialkitEvent,
 } from '../events.js';
-import { nestsTooDeep, TOO_DEEP } from '../json.js';
-import { describeValue, errorMessage, isPlainObject } from '../util.js';
+import { isPlainObject, nestsTooDeep, TOO_DEEP } from '../json.js';
+import { describeValue, errorMessage } from '../text.js';
 
 /** An event in `ReadRun.events`: every event except `Attachment`, which can be large. */
 export type ReadEvent = Exclude<TrialkitEvent, AttachmentAdded>;
@@ -250,8 +250,6 @@ async function readFileRuns(
   return { runs, problems };
 }
 
-const LINE_END = /\r\n|\n|\r/g;
-
 /**
  * The lines of the text, without their ends. A line ends with `\n`, `\r\n` or `\r`, as the Python
  * reader has it. It does not end at U+2028 or U+2029, which `readline` would take for line ends:
@@ -259,14 +257,16 @@ const LINE_END = /\r\n|\n|\r/g;
  * still one JSON value.
  */
 async function* splitLines(chunks: AsyncIterable<string>): AsyncGenerator<string> {
-  // The text after the last line end that was found, and where to look for the next one.
+  // The text after the last line end that was found, and where to look for the next one. The
+  // pattern is this reader's own: its `lastIndex` holds a position across each `yield`.
+  const lineEnd = /\r\n|\n|\r/g;
   let rest = '';
   let scanned = 0;
   for await (const chunk of chunks) {
     rest += chunk;
     let start = 0;
-    LINE_END.lastIndex = scanned;
-    for (let end = LINE_END.exec(rest); end !== null; end = LINE_END.exec(rest)) {
+    lineEnd.lastIndex = scanned;
+    for (let end = lineEnd.exec(rest); end !== null; end = lineEnd.exec(rest)) {
       const next = end.index + end[0].length;
       // A `\r` at the end of the text may be the first half of `\r\n`: wait for the next chunk.
       if (end[0] === '\r' && next === rest.length) break;

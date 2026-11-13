@@ -161,9 +161,46 @@ def test_projections_keep_absent_or_malformed_semantic_attributes_as_null() -> N
     )
 
     assert tool_calls(spans) == [
-        {"name": None, "arguments": None, "result": None, "spanId": "tool", "index": 0}
+        {
+            "name": None,
+            "arguments": None,
+            "hasArguments": False,
+            "result": None,
+            "hasResult": False,
+            "spanId": "tool",
+            "index": 0,
+        }
     ]
     assert model_calls(spans) == [{"name": "chat", "model": None, "spanId": "model", "index": 1}]
+
+
+def test_tool_calls_tell_an_absent_attribute_from_a_null_one() -> None:
+    tool = {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup"}
+    spans = validate_spans(
+        [
+            _span("absent", attributes=tool),
+            _span(
+                "null",
+                attributes={
+                    **tool,
+                    "gen_ai.tool.call.arguments": None,
+                    "gen_ai.tool.call.result": None,
+                },
+            ),
+            _span("falsy-result", attributes={**tool, "gen_ai.tool.call.result": 0}),
+            _span("empty-arguments", attributes={**tool, "gen_ai.tool.call.arguments": {}}),
+        ]
+    )
+
+    assert [
+        (call["arguments"], call["hasArguments"], call["result"], call["hasResult"])
+        for call in tool_calls(spans)
+    ] == [
+        (None, False, None, False),
+        (None, True, None, True),
+        (None, False, 0, True),
+        ({}, True, None, False),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -189,6 +226,36 @@ def test_each_invalid_fixture_row_fails_the_first_bad_append(row: dict[str, Any]
         break
     else:
         pytest.fail("the invalid fixture did not fail")
+
+
+@pytest.mark.parametrize(
+    "row",
+    _INVALID,
+    ids=[f"{index}: {row['problem']}" for index, row in enumerate(_INVALID)],
+)
+def test_a_label_starts_the_message_of_each_invalid_fixture_row(row: dict[str, Any]) -> None:
+    spans = revive(copy.deepcopy(row["value"]))
+
+    with pytest.raises(TypeError) as raised:
+        validate_spans(spans, "spans_of")
+
+    assert is_misuse(raised.value)
+    assert str(raised.value) == "spans_of: " + row["problem"].removeprefix("ctx.span: ")
+
+
+def test_a_label_starts_the_message_for_a_value_that_is_not_a_list_too() -> None:
+    with pytest.raises(TypeError) as raised:
+        validate_spans("spans", "spans_of")
+
+    assert is_misuse(raised.value)
+    assert str(raised.value) == 'spans_of: spans must be an array, got "spans"'
+
+
+def test_without_a_label_the_message_starts_with_ctx_span() -> None:
+    with pytest.raises(TypeError) as raised:
+        validate_spans("spans")
+
+    assert str(raised.value) == 'ctx.span: spans must be an array, got "spans"'
 
 
 def test_schema_and_whole_list_validation_apply_to_recorded_spans() -> None:

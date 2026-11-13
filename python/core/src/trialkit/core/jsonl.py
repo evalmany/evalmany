@@ -1,0 +1,76 @@
+"""The lines of a JSON Lines file and their JSON values, for the two readers of such files.
+
+`read_runs` reads events and `read_cases` reads cases. Both skip the same blank lines, number the
+same lines, refuse a line that is too deep before they parse it, and read a number as TypeScript
+does, with the same reasons. TypeScript has these rules in `node/read.ts`.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Iterator
+from typing import NoReturn
+
+from trialkit.core.jsontext import TOO_DEEP, nests_too_deep
+
+INVALID_JSON = "invalid JSON"
+LINE_TOO_DEEP = f"{INVALID_JSON}: {TOO_DEEP}"
+
+# A line that may hold an integer of 16 digits or more. `JSON.parse` reads every integer as a
+# double, so such an integer is rounded to one, and one beyond the doubles is `Infinity`.
+_LONG_DIGITS = re.compile(r"\d{16}")
+
+
+class Unreadable(Exception):
+    """The file system refused the file."""
+
+
+def content_lines(file: str) -> Iterator[tuple[int, str]]:
+    """The lines of the file that are not blank, with their numbers from 1.
+
+    The file is UTF-8. A byte order mark at its start is not part of the JSON, and a byte that is
+    not UTF-8 becomes U+FFFD. A line ends with `\\n`, `\\r\\n` or `\\r`.
+    """
+    try:
+        with open(file, encoding="utf-8-sig", errors="replace") as lines:
+            for number, line in enumerate(lines, 1):
+                text = line.rstrip("\n")
+                # A blank line holds only spaces and tabs, as in TypeScript. A line of a no-break
+                # space, or of a byte order mark, is not blank: it is not an event.
+                if text.strip(" \t") != "":
+                    yield number, text
+    except OSError as error:
+        raise Unreadable(str(error)) from error
+
+
+def parse_json_line(text: str) -> tuple[object, str | None]:
+    """One JSON Lines value, or its invalid-JSON reason, shared by both file readers."""
+    # Before the parse, and without it: the answer must not depend on how deep `json` can go.
+    if nests_too_deep(text):
+        return None, LINE_TOO_DEEP
+    try:
+        value = json.loads(
+            text,
+            parse_constant=_no_constant,
+            parse_int=_read_int if _LONG_DIGITS.search(text) else None,
+        )
+    except (ValueError, RecursionError):
+        return None, INVALID_JSON
+    return value, None
+
+
+def _no_constant(name: str) -> NoReturn:
+    """JSON has no `NaN` or `Infinity`: Python reads them, JavaScript does not."""
+    raise ValueError(name)
+
+
+def _read_int(text: str) -> int | float:
+    """An integer literal as `JSON.parse` reads it: as the double that is nearest to it.
+
+    `int` would read every digit, and refuses more than 4300 of them (a `ValueError`, so the line
+    would be invalid here and not in TypeScript). One that no double holds is `Infinity`.
+    """
+    number = float(text)
+    return number if math.isinf(number) else int(number)
