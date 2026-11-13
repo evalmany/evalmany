@@ -3,19 +3,19 @@
     { "why": "load", "line": "{\"protocol\":1,\"action\":\"load\"}" },
     {
       "why": "run",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{\"prompt\":\"hello\"},\"cases\":[{\"id\":\"a\",\"input\":null}],\"trials\":2,\"dir\":\"eval-studio\"}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{\"prompt\":\"hello\"},\"cases\":[{\"id\":\"a\",\"input\":null}],\"trials\":2,\"dir\":\"/history\"}"
     },
     {
       "why": "run with an empty selection reaches the shared case validator",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"history\"}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\"}"
     },
     {
       "why": "discover test-file cases",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"history\",\"casesFromRun\":true}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\",\"casesFromRun\":true}"
     },
     {
       "why": "run with the complete draft dataset",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[{\"id\":\"a\",\"input\":1}],\"allCases\":[{\"id\":\"a\",\"input\":1},{\"id\":\"b\",\"input\":2}],\"trials\":1,\"dir\":\"history\"}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[{\"id\":\"a\",\"input\":1}],\"allCases\":[{\"id\":\"a\",\"input\":1},{\"id\":\"b\",\"input\":2}],\"trials\":1,\"dir\":\"/history\"}"
     },
     {
       "why": "save config",

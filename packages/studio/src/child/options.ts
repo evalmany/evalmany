@@ -1,8 +1,12 @@
 import { describeValue, isPlainObject } from '@trialkit/core/util';
-import type { StudioRunOptions } from './index.js';
+import type { StudioRunOptions } from '../index.js';
+import { DEFAULT_RUN_TIMEOUT_MS } from '../process.js';
 
 /** Validates the app's options and adds Studio's finite defaults and label. */
-export function resolveRunOptions(value: unknown, test = false): StudioRunOptions {
+export function resolveRunOptions(
+  value: unknown,
+  { test = false }: { test?: boolean } = {},
+): StudioRunOptions {
   if (!isPlainObject(value)) {
     throw new TypeError(`runOptions result must be an object, got ${describeValue(value)}`);
   }
@@ -22,7 +26,7 @@ export function resolveRunOptions(value: unknown, test = false): StudioRunOption
   return {
     ...options,
     maxErrors: options.maxErrors ?? 10,
-    runTimeoutMs: options.runTimeoutMs ?? 600_000,
+    runTimeoutMs: options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS,
     labels: { ...options.labels, studio: 'true' },
     ...(tokenBudget != null && { tokenBudget }),
     ...(concurrency != null && { concurrency }),

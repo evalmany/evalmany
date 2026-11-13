@@ -43,7 +43,7 @@ const CASEGEN_SUBPATHS = { '@trialkit/judge': ['./generate'], '@trialkit/cases':
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
   '@trialkit/studio': [
-    'dist/esm/child.js',
+    'dist/esm/child/child.js',
     'dist/esm/draft.js',
     'dist/esm/draft.d.ts',
     'dist/cjs/draft.js',
@@ -52,6 +52,7 @@ const PACKED_FILES = {
     'static/htmx.min.js',
     'static/htmx.LICENSE',
     'static/studio.css',
+    'static/studio.js',
   ],
   '@trialkit/judge': [
     'dist/esm/generate.js',

@@ -5,8 +5,8 @@ import {
   page,
   trajectoryPanel,
   workspaceUpdates,
-} from '../src/page.js';
-import { runNote, trials } from '../src/trials.js';
+} from '../src/page/page.js';
+import { runNote, trials } from '../src/page/trials.js';
 import {
   comparisonOf,
   completed,
@@ -320,7 +320,7 @@ describe('Trials', () => {
 
 describe('the polling answers', () => {
   const sentinel = (busy: string) =>
-    `<div id="poll" hx-get="/grid?busy=${busy}" hx-trigger="every 1s" hx-swap="outerHTML"></div>`;
+    `<div id="poll" hx-get="/grid?busy=${busy}&amp;version=0" hx-trigger="every 1s" hx-swap="outerHTML"></div>`;
   const parts = ['id="controls"', 'id="summary"', 'id="status"', 'id="compare"', 'id="save"'];
 
   it.each(['run', 'pair-saved', 'pair-draft'] as const)(
@@ -343,8 +343,10 @@ describe('the polling answers', () => {
 
   it('name the phase that the page shows in the next poll, so that the next answer can tell a change', () => {
     for (const busy of ['run', 'pair-saved', 'pair-draft', 'save', 'load'] as const) {
-      expect(gridUpdates(ran({ busy }), busy)).toContain(`hx-get="/grid?busy=${busy}"`);
-      expect(page('t', ran({ busy }))).toContain(`hx-get="/grid?busy=${busy}"`);
+      expect(gridUpdates(ran({ busy }), busy)).toContain(
+        `hx-get="/grid?busy=${busy}&amp;version=0"`,
+      );
+      expect(page('t', ran({ busy }))).toContain(`hx-get="/grid?busy=${busy}&amp;version=0"`);
     }
   });
 

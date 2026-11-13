@@ -24,7 +24,7 @@ export type StudioRequest =
       allCases?: JsonObject[];
       /** Replaces the definition's `trials`. */
       trials: number;
-      /** The folder for the run's JSON Lines file, for example `eval-studio`. */
+      /** The absolute folder for the run's JSON Lines file. */
       dir: string;
       /** Discover or select cases declared by a test file with no case source. */
       casesFromRun?: true;
@@ -44,8 +44,8 @@ export interface LoadValue {
   policy: { trials: number; verdict: unknown; earlyStop: boolean; errorRetries: number } | null;
   /** Cases come from the last test run rather than a case source. */
   casesFromRun?: boolean;
-  /** Scorer names, for the most-calls estimate. */
-  scorers: string[];
+  /** Scorer identities used to check whether a saved run is reusable. */
+  scorers: { name: string; version: string }[];
 }
 
 /** What `run` returns after `RunCompleted`. */
@@ -61,6 +61,7 @@ export type ResultValue = LoadValue | RunValue | { saved: true };
 
 /** One stdout line of the child. */
 export type ChildLine =
+  | { type: 'timeout'; ms: number }
   | { type: 'event'; event: TrialkitEvent }
   | { type: 'result'; ok: true; value: ResultValue }
   | { type: 'result'; ok: false; error: { name: string; message: string } };

@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { draftUpdates, gridUpdates, type PageState, page, workspaceUpdates } from '../src/page.js';
+import {
+  draftUpdates,
+  gridUpdates,
+  type PageState,
+  page,
+  workspaceUpdates,
+} from '../src/page/page.js';
 import { comparisonOf, discoveryState, finished, pageState, row, view } from './page-fixtures.js';
 
 /** What a person reads or hears on the page: its text, and the attributes that name a control. */

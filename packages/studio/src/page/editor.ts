@@ -2,9 +2,9 @@
 // trial count and the case rows. Every field is named for the server (`config.N`, `case.N.part`,
 // `selected`, `trials`) and posts when it changes.
 
-import { type CaseMark, changeSummary, type SavedChanges } from './changes.js';
+import type { JsonObject } from '../protocol.js';
+import { type CaseMark, changeSummary, type SavedChanges } from './changes-view.js';
 import { clip, excerpt, flag, type Html, html, oob } from './html.js';
-import type { JsonObject } from './protocol.js';
 import { discovering, type PageState, rowId } from './state.js';
 
 function json(value: unknown): string {
@@ -189,10 +189,16 @@ export function changeParts(state: PageState, changes: SavedChanges | undefined)
   return [changeLine(changes, true), ...notes, ...badges];
 }
 
+/** The revision travels with each positional form submission. */
+export function formVersion(state: PageState, outOfBand = false): Html {
+  return html`<input type="hidden" id="form-version" name="version" value="${state.version}"${oob(outOfBand)}>`;
+}
+
 /** The left column. A change in a field, or Enter in a field, posts the whole form to `/draft`. */
 export function editor(state: PageState, changes: SavedChanges | undefined): Html {
   return html`<section class="changes"><h2>Your changes</h2>${changeLine(changes, false)}${resetButton(state)}</section>
   <form id="editor" hx-post="/draft" hx-trigger="change, submit" hx-target="#workspace" hx-swap="none" hx-sync="this:queue last">
+    ${formVersion(state)}
     <section><h3>Config</h3><p class="muted">Config is recorded in each run. Do not put secrets here.</p>${configFields(state, changes)}</section>
     <section><h3>Cases</h3>
       <label class="trials">Trials per case<input type="number" name="trials" min="1" step="1" value="${field(state, 'trials', String(state.trials))}"></label>

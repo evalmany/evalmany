@@ -85,6 +85,11 @@ describe('studioDraft', () => {
     expect(() => studioDraft(path)).toThrow(path);
   });
 
+  it('accepts the longest run limit that a timer takes', () => {
+    writeFileSync(path, JSON.stringify({ ...snapshot(), runTimeoutMs: 2 ** 31 - 1 }));
+    expect(studioDraft(path)?.options.runTimeoutMs).toBe(2 ** 31 - 1);
+  });
+
   it.each([
     { config: [] },
     { cases: [] },
@@ -93,6 +98,9 @@ describe('studioDraft', () => {
     { trials: 0 },
     { labels: { studio: 'false' } },
     { maxErrors: 0 },
+    { runTimeoutMs: 0 },
+    { runTimeoutMs: 1.5 },
+    { runTimeoutMs: '600000' },
     { runTimeoutMs: 2 ** 31 },
     { tokenBudget: -1 },
     { file: 'relative.jsonl' },

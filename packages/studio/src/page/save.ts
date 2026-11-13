@@ -1,6 +1,6 @@
 // The Save area: what your changes alter in the stored values, and the Save button.
 
-import { caseRows, type DiffLine, jsonDiff } from './diff.js';
+import { caseRows, type DiffLine, jsonDiff } from '../value-diff.js';
 import { flag, type Html, html, oob, RESULTS_SWAP } from './html.js';
 import type { PageState } from './state.js';
 

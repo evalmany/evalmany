@@ -1,5 +1,12 @@
 import { studio } from '@trialkit/studio';
 
+// The run limit that a mode asks for. Other modes use the default of 10 minutes.
+const limits = new Map<unknown, number>([
+  ['slow-hang', 300],
+  ['block-runner', 300],
+  ['bad-limit', 0],
+]);
+
 export default studio({
   test: { runner: 'node-test', file: './node.test.mjs' },
   config: { load: () => ({ prompt: 'saved' }), save: () => {} },
@@ -10,5 +17,9 @@ export default studio({
     ],
     save: () => {},
   },
-  runOptions: () => ({ labels: { model: 'fixture' }, tokenBudget: 500 }),
+  runOptions: (config) => ({
+    labels: { model: 'fixture' },
+    tokenBudget: 500,
+    runTimeoutMs: limits.get('mode' in config ? config.mode : undefined) ?? 600_000,
+  }),
 });

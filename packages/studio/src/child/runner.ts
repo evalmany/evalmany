@@ -5,28 +5,39 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { CaseCompleted, EvalCase, TrialkitEvent } from '@trialkit/core';
-import { canonicalJson, isPlainObject, sha256Hex } from '@trialkit/core/util';
-import type { StudioRunOptions, StudioTestDefinition } from './index.js';
-import type { JsonObject, RunValue, StudioRequest } from './protocol.js';
+import { canonicalJson, isPlainObject } from '@trialkit/core/util';
+import { inputHash } from '../case-hash.js';
+import type { StudioRunOptions, StudioTestDefinition } from '../index.js';
+import {
+  isRunTimeoutMs,
+  killTree,
+  MAX_EVENT_BYTES,
+  MAX_EVENTS,
+  MAX_LINE_BYTES,
+  MAX_TIMER_MS,
+  RUNNER_CLEANUP_MS,
+} from '../process.js';
+import type { JsonObject, RunValue, StudioRequest } from '../protocol.js';
 
 type RunRequest = Extract<StudioRequest, { action: 'run' }>;
-const MAX_LINE = 2 * 1024 * 1024;
-const MAX_EVENTS = 10_000;
-const MAX_EVENT_BYTES = 16 * 1024 * 1024;
+
+interface TestRun {
+  test: StudioTestDefinition<JsonObject>['test'];
+  studioFile: string;
+  request: RunRequest;
+  cases: EvalCase<unknown, unknown>[];
+  allCases: EvalCase<unknown, unknown>[];
+  options: StudioRunOptions;
+  signal: AbortSignal;
+  emit: (event: TrialkitEvent) => Promise<void>;
+}
 
 /** Starts the installed runner and forwards the reporter's complete lines while it runs. */
-export async function runTestFile(
-  test: StudioTestDefinition<JsonObject>['test'],
-  studioFile: string,
-  request: RunRequest,
-  cases: EvalCase<unknown, unknown>[],
-  allCases: EvalCase<unknown, unknown>[],
-  options: StudioRunOptions,
-  signal: AbortSignal,
-  emit: (event: TrialkitEvent) => Promise<void>,
-): Promise<RunValue> {
+export async function runTestFile(run: TestRun): Promise<RunValue> {
+  const { request, cases, allCases, options } = run;
   const temp = await mkdtemp(join(tmpdir(), 'trialkit-studio-'));
   const draftFile = join(temp, 'draft.json');
+  // Test runners need an exclusive file before the eval name and run id are known.
   const file = resolve(request.dir, `${randomUUID()}.jsonl`);
   try {
     await mkdir(dirname(file), { recursive: true });
@@ -45,7 +56,7 @@ export async function runTestFile(
       }),
       { mode: 0o600 },
     );
-    const eventList = await executeRunner(test, studioFile, draftFile, file, signal, emit);
+    const eventList = await executeRunner(run, draftFile, file);
     let started = '';
     try {
       started = await readFile(`${draftFile}.runs`, 'utf8');
@@ -54,12 +65,7 @@ export async function runTestFile(
     }
     const runIds = started === '' ? [] : started.trimEnd().split('\n');
     if (runIds.length > 1) throw new Error('test runner recorded more than one run');
-    const { runId, discovered } = await validateRun(
-      eventList.events,
-      eventList.code,
-      request,
-      cases,
-    );
+    const { runId, discovered } = validateRun(eventList.events, eventList.code, request, cases);
     if (runIds.length !== 1 || runIds[0] !== runId) {
       throw new Error('test runner did not record a run through studioDraft');
     }
@@ -85,14 +91,16 @@ function runnerCommand(
 }
 
 async function executeRunner(
-  test: StudioTestDefinition<JsonObject>['test'],
-  studioFile: string,
+  { test, studioFile, request, cases, options, signal, emit }: TestRun,
   draftFile: string,
   file: string,
-  signal: AbortSignal,
-  emit: (event: TrialkitEvent) => Promise<void>,
 ): Promise<{ events: TrialkitEvent[]; code: number | null }> {
   if (signal.aborted) throw new Error('test run aborted');
+  const timeout = options.runTimeoutMs;
+  if (!isRunTimeoutMs(timeout)) {
+    throw new TypeError('runTimeoutMs must be a positive integer within the timer limit');
+  }
+  const selected = new Map(cases.map((item) => [item.id, inputHash(item.input)]));
   // This is the one environment construction in trialkit: inherit the server's environment and
   // add the draft path only for the runner we start. The test file reads the variable, not Studio.
   const runner = spawn(process.execPath, runnerCommand(test, studioFile), {
@@ -121,7 +129,7 @@ async function executeRunner(
   const stop = () => {
     if (process.platform === 'win32') {
       // Windows cannot signal a process group; taskkill must find the tree before its root exits.
-      killRunner(runner.pid);
+      killTree(runner.pid);
     } else {
       try {
         if (runner.pid !== undefined) process.kill(-runner.pid, 'SIGTERM');
@@ -129,19 +137,35 @@ async function executeRunner(
         // The group already ended.
       }
       // The supervisor's grace is one second. Kill this separate group before it can kill us.
-      timer ??= setTimeout(() => killRunner(runner.pid), 500);
+      timer ??= setTimeout(() => killTree(runner.pid), 500);
     }
   };
   signal.addEventListener('abort', stop, { once: true });
   if (signal.aborted) stop();
+  const seenCases = new Set<string>();
+  let timedOut = false;
+  let deadline: NodeJS.Timeout | undefined;
+  // Core starts the run limit at `RunStarted`, after the runner has booted, so the cleanup time
+  // counts from that event. Until then, the deadline of the server bounds the start of the runner.
+  const armDeadline = () => {
+    deadline = setTimeout(
+      () => {
+        timedOut = true;
+        stop();
+      },
+      Math.min(timeout + RUNNER_CLEANUP_MS, MAX_TIMER_MS),
+    );
+  };
+
   const events: TrialkitEvent[] = [];
+  const streamCheck = { events, request, options, selected, seenCases };
   let reader: FileHandle | undefined;
   let offset = 0;
   let pending = Buffer.alloc(0);
   let bytes = 0;
   try {
     const accept = async (line: Buffer) => {
-      if (line.length > MAX_LINE) throw new Error('test runner event line exceeds 2 MiB');
+      if (line.length > MAX_LINE_BYTES) throw new Error('test runner event line exceeds 2 MiB');
       bytes += line.length;
       if (events.length >= MAX_EVENTS) throw new Error('test runner exceeds 10,000 events');
       if (bytes > MAX_EVENT_BYTES) throw new Error('test runner events exceed 16 MiB');
@@ -153,8 +177,11 @@ async function executeRunner(
       ) {
         throw new Error('test runner wrote an invalid event');
       }
-      events.push(event as unknown as TrialkitEvent);
-      await emit(event as unknown as TrialkitEvent);
+      const typed = event as unknown as TrialkitEvent;
+      validateStreamEvent(typed, streamCheck);
+      events.push(typed);
+      if (typed.type === 'RunStarted') armDeadline();
+      await emit(typed);
     };
     const acceptBuffered = async () => {
       let newline = pending.indexOf(10);
@@ -163,7 +190,7 @@ async function executeRunner(
         pending = pending.subarray(newline + 1);
         newline = pending.indexOf(10);
       }
-      if (pending.length > MAX_LINE) throw new Error('test runner event line exceeds 2 MiB');
+      if (pending.length > MAX_LINE_BYTES) throw new Error('test runner event line exceeds 2 MiB');
     };
     const drain = async () => {
       reader ??= await openWhenPresent(file);
@@ -187,37 +214,75 @@ async function executeRunner(
       }
     }
     const result = await ended;
+    if (timedOut) throw new Error('test runner timed out');
     await drain();
     if (pending.length !== 0) throw new Error('test runner event file ended without a newline');
     if (signal.aborted) throw new Error('test run aborted');
     if (result.error) throw result.error;
     return { events, code: result.code };
   } catch (error) {
-    killRunner(runner.pid);
+    killTree(runner.pid);
     await ended;
     throw error;
   } finally {
     clearTimeout(timer);
-    if (signal.aborted) killRunner(runner.pid);
+    clearTimeout(deadline);
+    if (signal.aborted || timedOut) killTree(runner.pid);
     signal.removeEventListener('abort', stop);
     await reader?.close();
   }
 }
 
-function killRunner(pid: number | undefined): void {
-  if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    killer.on('error', () => {});
+interface StreamCheck {
+  events: TrialkitEvent[];
+  request: RunRequest;
+  options: StudioRunOptions;
+  selected: Map<string, string>;
+  seenCases: Set<string>;
+}
+
+function validateStreamEvent(event: TrialkitEvent, context: StreamCheck): void {
+  const { events, request, options, selected, seenCases } = context;
+  if (event.type === 'RunStarted') {
+    if (events.length !== 0) throw new Error('test runner recorded more than one run');
+    if (
+      event.config === undefined ||
+      canonicalJson(event.config) !== canonicalJson(request.config) ||
+      canonicalJson(event.labels) !== canonicalJson(options.labels ?? {}) ||
+      event.policy.trials !== request.trials
+    ) {
+      throw new Error('the test file did not use the config and options that the studio passed');
+    }
     return;
   }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // The process group already ended.
+  if (events.length === 0 || event.runId !== events[0]?.runId) {
+    throw new Error('test runner did not record exactly one completed run');
+  }
+  if (event.type === 'CaseCompleted') validateStreamCase(event, selected, seenCases);
+}
+
+/** The limits that the studio sets: a run that one of them stopped is a partial run. */
+const LIMIT_STOPS: ReadonlySet<string> = new Set(['tokenBudget', 'maxErrors', 'runTimeout']);
+
+/** A skipped case that never ran its task has no input hash: a limit stopped the run, or a skip. */
+function unstarted(event: CaseCompleted): boolean {
+  return event.outcome === 'skip' && event.inputHash === undefined;
+}
+
+function validateStreamCase(
+  event: CaseCompleted,
+  selected: ReadonlyMap<string, string>,
+  seen: Set<string>,
+): void {
+  if (seen.has(event.caseId)) throw new Error('test runner recorded a case more than once');
+  seen.add(event.caseId);
+  const expected = selected.get(event.caseId);
+  // A selected case that did not start is checked at the end of the run: only a stop explains it.
+  if (expected !== undefined && event.inputHash !== expected && !unstarted(event)) {
+    throw new Error('the test file did not run the cases that the studio passed');
+  }
+  if (selected.size > 0 && expected === undefined && event.outcome !== 'skip') {
+    throw new Error('the test file ran cases outside the selection');
   }
 }
 
@@ -230,12 +295,12 @@ async function openWhenPresent(file: string): Promise<FileHandle | undefined> {
   }
 }
 
-async function validateRun(
+export function validateRun(
   events: TrialkitEvent[],
   code: number | null,
   request: RunRequest,
   cases: EvalCase<unknown, unknown>[],
-): Promise<{ runId: string; discovered: JsonObject[] }> {
+): { runId: string; discovered: JsonObject[] } {
   const starts = events.filter((event) => event.type === 'RunStarted');
   const ends = events.filter((event) => event.type === 'RunCompleted');
   const start = starts[0];
@@ -252,33 +317,32 @@ async function validateRun(
   }
   const outcomes = events.filter((event) => event.type === 'CaseCompleted');
   if (outcomes.length === 0) throw new Error('test runner did not record any cases');
-  if (
-    start.config === undefined ||
-    canonicalJson(start.config) !== canonicalJson(request.config) ||
-    start.labels['studio'] !== 'true' ||
-    start.policy.trials !== request.trials
-  ) {
-    throw new Error('the test file did not use the config and options that the studio passed');
-  }
-  await validateSelection(cases, outcomes);
-  const explained = events.some(
-    (event) =>
-      ((event.type === 'CaseCompleted' || event.type === 'CheckCompleted') &&
-        (event.outcome === 'fail' || event.outcome === 'error' || event.outcome === 'xpass')) ||
-      (event.type === 'CheckCompleted' &&
-        event.outcome === 'skip' &&
-        event.reason?.startsWith('partial: ') === true),
-  );
+  // A stop that one of the limits of the studio made is no failure of the run. Any other stop is.
+  const last = events.at(-1);
+  const cause = last?.type === 'RunCompleted' ? last.summary.stoppedBy : undefined;
+  const stopped = cause !== undefined && LIMIT_STOPS.has(cause);
+  validateSelection(cases, outcomes, stopped);
+  const explained =
+    stopped ||
+    events.some(
+      (event) =>
+        ((event.type === 'CaseCompleted' || event.type === 'CheckCompleted') &&
+          (event.outcome === 'fail' || event.outcome === 'error' || event.outcome === 'xpass')) ||
+        (event.type === 'CheckCompleted' &&
+          event.outcome === 'skip' &&
+          event.reason?.startsWith('partial: ') === true),
+    );
   if (code !== 0 && !(code === 1 && explained)) {
     throw new Error(`test runner exited ${code} without a recorded failure`);
   }
   return { runId: start.runId, discovered: request.casesFromRun ? discoverCases(events) : [] };
 }
 
-async function validateSelection(
+function validateSelection(
   cases: EvalCase<unknown, unknown>[],
   outcomes: CaseCompleted[],
-): Promise<void> {
+  stopped: boolean,
+): void {
   const selected = new Map(cases.map((item) => [item.id, item]));
   const byId = new Map(outcomes.map((event) => [event.caseId, event]));
   if (byId.size !== outcomes.length) throw new Error('test runner recorded a case more than once');
@@ -287,8 +351,9 @@ async function validateSelection(
     if (completed === undefined) {
       throw new Error(`test runner did not record selected case ${JSON.stringify(id)}`);
     }
-    const hash = `sha256:${await sha256Hex(canonicalJson(item.input))}`;
-    if (completed.inputHash !== hash) {
+    // A stopped run did not start every selected case, so a case that did not start is no mismatch.
+    if (stopped && unstarted(completed)) continue;
+    if (completed.inputHash !== inputHash(item.input)) {
       throw new Error('the test file did not run the cases that the studio passed');
     }
   }

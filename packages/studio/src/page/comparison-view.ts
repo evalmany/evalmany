@@ -2,7 +2,7 @@
 // (docs/design.md, "Comparing with the saved config").
 
 import type { EvalComparison, GateRule, RateEstimate } from 'trialkit';
-import type { StudioComparison } from './compare.js';
+import type { StudioComparison } from '../comparison-result.js';
 import { clip, type Html, html, oob, splitMessage } from './html.js';
 import { discovering, type PageState, type SavedSide } from './state.js';
 

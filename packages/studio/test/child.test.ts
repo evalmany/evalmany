@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +7,9 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChildLine, JsonObject, RunValue, StudioRequest } from '../src/protocol.js';
+import { removeFolder } from './harness.js';
 
-const childPath = fileURLToPath(new URL('../src/child.ts', import.meta.url));
+const childPath = fileURLToPath(new URL('../src/child/child.ts', import.meta.url));
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const editable = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
 const readonlyFixture = fileURLToPath(new URL('./fixtures/readonly.studio.ts', import.meta.url));
@@ -28,7 +29,7 @@ beforeEach(async () => {
   await writeFile(store, JSON.stringify(initial));
 });
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeFolder(dir);
 });
 
 interface ChildOutput {
@@ -135,7 +136,7 @@ describe('studio child protocol', () => {
           cases: [{ id: 'a', input: 'one', tags: ['tag'] }],
           casesEditable: true,
           policy: { trials: 2, verdict: { atLeast: 2 }, earlyStop: false, errorRetries: 3 },
-          scorers: ['fake'],
+          scorers: [{ name: 'fake', version: '1' }],
         },
       },
     ]);
@@ -174,7 +175,7 @@ describe('studio child protocol', () => {
           cases: [{ id: 'own', input: 'saved', expected: 'yes', tags: ['fixed'] }],
           casesEditable: false,
           policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
-          scorers: ['checks'],
+          scorers: [{ name: 'checks', version: '1' }],
         },
       },
     ]);
@@ -334,6 +335,8 @@ describe('studio child protocol', () => {
         options: { runTimeoutMs: 25 },
       }),
     ).completion;
+    expect(output.lines[0]).toEqual({ type: 'timeout', ms: 25 });
+    expect(validateLine(output.lines[0])).toBe(true);
     expect(output.code, JSON.stringify(output)).toBe(0);
     expect(output.lines.at(-2)).toMatchObject({
       type: 'event',
@@ -387,9 +390,8 @@ describe('studio child protocol', () => {
     const request = { ...runRequest(config), cases, trials } as StudioRequest;
     const output = await start(request).completion;
     expect(output.code).toBe(1);
-    expect(output.lines).toHaveLength(1);
-    expect(output.lines[0]).toMatchObject({ type: 'result', ok: false });
-    const result = output.lines[0];
+    expect(output.lines.every((line) => line.type !== 'event')).toBe(true);
+    const result = output.lines.at(-1);
     if (!(result?.type === 'result' && !result.ok)) throw new Error('failure missing');
     expect(result.error.message).toMatch(message);
     expect((await stored()).calls).toBeUndefined();
@@ -529,7 +531,7 @@ describe('studio child protocol', () => {
         ok: false,
         error: {
           name: 'TypeError',
-          message: 'studio file must default-export a value returned by studio()',
+          message: expect.stringContaining('another copy of @trialkit/studio'),
         },
       },
     ]);
@@ -585,6 +587,17 @@ describe('studio child protocol', () => {
     const last = output.lines.at(-1);
     if (!(last?.type === 'result' && !last.ok)) throw new Error('failure missing');
     expect(last.error.message).toMatch(message);
+    expect((await stored()).calls).toBeUndefined();
+  });
+
+  it.each([0, 2 ** 31])('refuses a run limit of %i without announcing it', async (runTimeoutMs) => {
+    const output = await start(runRequest({ prompt: 'x', options: { runTimeoutMs } })).completion;
+    expect(output.code).toBe(1);
+    // The server refuses a timeout line with an invalid limit, which would hide the real error.
+    expect(output.lines.some((line) => line.type === 'timeout')).toBe(false);
+    const last = output.lines.at(-1);
+    if (!(last?.type === 'result' && !last.ok)) throw new Error('failure missing');
+    expect(last.error.message).toMatch(/runTimeoutMs/);
     expect((await stored()).calls).toBeUndefined();
   });
 });

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import { stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { describeValue, errorMessage } from '@trialkit/core/util';
-import { startStudio } from './server.js';
+import { startStudio } from './server/server.js';
 
 const USAGE = 'Usage: trialkit-studio <file> [--port <n>]';
 
@@ -38,7 +39,16 @@ async function main(args: string[]): Promise<number> {
     return 2;
   }
   try {
-    const studio = await startStudio(file, port);
+    if (!(await stat(file)).isFile()) throw new Error('not a file');
+  } catch (error) {
+    process.stderr.write(`Cannot read studio file ${file}: ${errorMessage(error)}\n`);
+    return 2;
+  }
+  try {
+    const studio = await startStudio(file, { port });
+    void studio.initialLoad.then((problem) => {
+      if (problem) process.stderr.write(`Studio load failed: ${problem}\n`);
+    });
     let closing = false;
     const shutdown = (exitCode: number) => {
       if (closing) return;

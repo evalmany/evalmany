@@ -1,8 +1,8 @@
 import { request } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type StudioServer, startStudio } from '../src/server.js';
+import { type StudioServer, startStudio } from '../src/server/server.js';
 
-vi.mock('../src/spawn.js', () => ({
+vi.mock('../src/server/spawn.js', () => ({
   spawnAction: () => ({
     lines: {
       async *[Symbol.asyncIterator]() {
@@ -59,6 +59,11 @@ async function requestWithHost(path: string, host: string): Promise<Response> {
   return result.promise;
 }
 describe('local request authorization', () => {
+  it('binds the actual socket to IPv4 loopback only', () => {
+    const socket = studio.server.address();
+    expect(socket).toMatchObject({ address: '127.0.0.1', family: 'IPv4' });
+  });
+
   it('requires the exact Host and accepts the query token on every page GET', async () => {
     const wrongHost = await requestWithHost(`/?token=${studio.token}`, 'example.test');
     expect(wrongHost.status).toBe(403);
@@ -91,6 +96,7 @@ describe('local request authorization', () => {
   it('serves only allowlisted fixed assets without a token and never treats query tokens as headers', async () => {
     for (const [path, type] of [
       ['/static/htmx.min.js', 'javascript'],
+      ['/static/studio.js', 'javascript'],
       ['/static/studio.css', 'text/css'],
     ]) {
       const response = await fetch(`${studio.address}${path}`);

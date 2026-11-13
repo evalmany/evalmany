@@ -4,9 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { casesFromRows, type EvalCase, runEval } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { isStudio } from './brand.js';
-import type { StudioDefinition, StudioTestDefinition } from './index.js';
-import { resolveRunOptions } from './options.js';
+import { isStudio } from '../brand.js';
+import type { StudioDefinition, StudioRunOptions, StudioTestDefinition } from '../index.js';
+import { isRunTimeoutMs } from '../process.js';
 import {
   type ChildLine,
   type JsonObject,
@@ -15,7 +15,8 @@ import {
   type ResultValue,
   type RunValue,
   type StudioRequest,
-} from './protocol.js';
+} from '../protocol.js';
+import { resolveRunOptions } from './options.js';
 import { runTestFile } from './runner.js';
 
 // Keep the protocol's own writer before redirecting app output, including import-time output.
@@ -29,6 +30,11 @@ function writeLine(line: ChildLine): Promise<void> {
     else resolveWrite();
   });
   return promise;
+}
+
+/** Announces a valid resolved budget; invalid options are still reported by the run validator. */
+async function announceTimeout({ runTimeoutMs }: StudioRunOptions): Promise<void> {
+  if (isRunTimeoutMs(runTimeoutMs)) await writeLine({ type: 'timeout', ms: runTimeoutMs });
 }
 
 /** Read only LF-delimited lines: U+2028 and U+2029 can occur inside JSON strings. */
@@ -126,7 +132,7 @@ async function load(definition: Definition): Promise<LoadValue> {
       earlyStop: evaluation.earlyStop ?? true,
       errorRetries: evaluation.errorRetries ?? 0,
     },
-    scorers: evaluation.scorers.map((scorer) => scorer.name),
+    scorers: evaluation.scorers.map(({ name, version }) => ({ name, version })),
   };
 }
 
@@ -149,6 +155,7 @@ async function run(
   const options = resolveRunOptions(
     definition.runOptions === undefined ? {} : definition.runOptions(config),
   );
+  await announceTimeout(options);
   const result = await runEval(
     { ...evaluation, dataset: { ...evaluation.dataset, cases }, trials: request.trials },
     {
@@ -170,7 +177,7 @@ async function run(
   return { runId: result.runId, file: join(request.dir, file) };
 }
 
-function runTest(
+async function runTest(
   definition: StudioTestDefinition<JsonObject>,
   request: Extract<StudioRequest, { action: 'run' }>,
   signal: AbortSignal,
@@ -197,18 +204,19 @@ function runTest(
   }
   const options = resolveRunOptions(
     definition.runOptions === undefined ? {} : definition.runOptions(config),
-    true,
+    { test: true },
   );
-  return runTestFile(
-    definition.test,
+  await announceTimeout(options);
+  return runTestFile({
+    test: definition.test,
     studioFile,
-    { ...request, config },
+    request: { ...request, config },
     cases,
     allCases,
     options,
     signal,
-    (event) => writeLine({ type: 'event', event }),
-  );
+    emit: (event) => writeLine({ type: 'event', event }),
+  });
 }
 
 async function save(
@@ -271,7 +279,9 @@ async function main(): Promise<void> {
     const imported: unknown = await import(pathToFileURL(resolve(studioFile)).href);
     const { default: value } = isPlainObject(imported) ? imported : {};
     if (!isStudio(value)) {
-      throw new TypeError('studio file must default-export a value returned by studio()');
+      throw new TypeError(
+        `studio file must default-export a value returned by studio(); another copy of @trialkit/studio can also cause this error (child: ${import.meta.url}, file: ${pathToFileURL(resolve(studioFile)).href})`,
+      );
     }
     const result = await execute(value as Definition, request, abort.signal, resolve(studioFile));
     await writeLine({ type: 'result', ok: true, value: result });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { clip, excerpt, flag, html, oob, splitMessage } from '../src/html.js';
+import { clip, excerpt, flag, html, oob, splitMessage } from '../src/page/html.js';
 import {
   draftUpdates,
   gridUpdates,
@@ -9,7 +9,7 @@ import {
   page,
   trajectoryPanel,
   workspaceUpdates,
-} from '../src/page.js';
+} from '../src/page/page.js';
 import {
   finished,
   hostile,

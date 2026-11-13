@@ -3,8 +3,8 @@
 
 import type { TrialCompleted, TrialkitEvent } from '@trialkit/core';
 import type { CaseFlip } from 'trialkit';
+import type { JsonObject } from '../protocol.js';
 import { clip, excerpt, type Html, html, oob } from './html.js';
-import type { JsonObject } from './protocol.js';
 import { type PageState, type RunView, rowId } from './state.js';
 import { type RunSide, trajectoryCell } from './trajectory.js';
 

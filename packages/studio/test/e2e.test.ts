@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { type StudioServer, startStudio } from '../src/server.js';
+import { type StudioServer, startStudio } from '../src/server/server.js';
+import { poll, removeFolder, studioHarness } from './harness.js';
 
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
@@ -35,55 +36,21 @@ afterEach(async () => {
   process.execArgv.splice(-2);
   if (originalStore === undefined) delete process.env[STORE_ENV];
   else process.env[STORE_ENV] = originalStore;
-  await rm(folder, { recursive: true, force: true });
+  await removeFolder(folder);
 });
 
 function auth(): Record<string, string> {
   return { 'X-Studio-Token': studio.token };
 }
 
-async function get(path: string): Promise<string> {
-  const response = await fetch(`${studio.address}${path}`, { headers: auth() });
-  expect(response.status).toBe(200);
-  return response.text();
-}
-
-async function post(path: string, body?: URLSearchParams): Promise<string> {
-  const response = await fetch(`${studio.address}${path}`, {
-    method: 'POST',
-    headers: { ...auth(), Origin: studio.address, 'Sec-Fetch-Site': 'same-origin' },
-    ...(body ? { body } : {}),
-  });
-  expect(response.status).toBe(200);
-  return response.text();
-}
+const { get, postText: post, until, finish: runFinished } = studioHarness(() => studio);
 
 async function saveDraft(body: URLSearchParams): Promise<string> {
-  let result = await post('/save', body);
-  while (result.includes('hx-trigger="every 1s"')) {
-    result = await get('/workspace');
-  }
-  return result;
-}
-
-async function until(path: string, text: string): Promise<string> {
-  while (true) {
-    const result = await get(path);
-    if (result.includes('class="error"')) throw new Error(result);
-    if (
-      result.includes(text) &&
-      (path !== '/workspace' || !result.includes('hx-trigger="every 1s"'))
-    ) {
-      return result;
-    }
-  }
-}
-
-async function runFinished(): Promise<string> {
-  while (true) {
-    const result = await get('/grid');
-    if (!result.includes('hx-trigger="every 1s"')) return result;
-  }
+  await post('/save', body);
+  return poll(
+    () => get('/workspace'),
+    (value) => !value.includes('hx-trigger="every 1s"'),
+  );
 }
 
 function draft(input: string): URLSearchParams {
@@ -199,18 +166,14 @@ it('runs only one child at a time and Stop aborts a hanging task', async () => {
   hanging.set(modeField, 'hang');
   hanging.set(promptField, 'candidate');
   await post('/run', hanging);
-  while (true) {
-    const grid = await get('/grid');
-    if (grid.includes('class="error"')) throw new Error(grid);
-    try {
-      const store = JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as {
-        calls?: number;
-      };
-      if (store.calls === 1) break;
-    } catch {
-      // The fixture may be in the middle of writing its store; the next read sees its complete JSON.
-    }
-  }
+  await poll(
+    async () => {
+      const grid = await get('/grid');
+      if (grid.includes('class="error"')) throw new Error(grid);
+      return JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as { calls?: number };
+    },
+    (value) => value.calls === 1,
+  );
   const concurrent = await fetch(`${studio.address}/run`, {
     method: 'POST',
     headers: { ...auth(), Origin: studio.address, 'Sec-Fetch-Site': 'same-origin' },
@@ -218,14 +181,9 @@ it('runs only one child at a time and Stop aborts a hanging task', async () => {
   });
   expect(concurrent.status).toBe(400);
   await post('/stop');
-  while (true) {
-    const grid = await get('/grid');
-    if (!grid.includes('hx-trigger="every 1s"')) {
-      expect(grid).toContain('Run stopped.');
-      expect(grid).toContain('Complete a run of your current changes before saving');
-      break;
-    }
-  }
+  const stopped = await runFinished();
+  expect(stopped).toContain('Run stopped.');
+  expect(stopped).toContain('Complete a run of your current changes before saving');
   const store = JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as {
     calls?: number;
   };
@@ -243,14 +201,12 @@ it('shows a load child failure and retries without stopping the server', async (
     }),
   );
   studio = await startStudio(fixture);
-  while (true) {
-    const body = await get('/workspace');
-    if (body.includes('class="error"')) {
-      expect(body).toContain('load failed');
-      expect(body).toContain('Child exit code: 1');
-      break;
-    }
-  }
+  const failed = await poll(
+    () => get('/workspace'),
+    (body) => body.includes('class="error"'),
+  );
+  expect(failed).toContain('load failed');
+  expect(failed).toContain('Child exit code: 1');
   await writeFile(
     store,
     JSON.stringify({ config: { prompt: 'recovered' }, cases: [{ id: 'a', input: 'one' }] }),

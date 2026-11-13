@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trialkit.dev/schemas/studio-protocol/1.json",
   "title": "trialkit studio protocol, one JSON line",
-  "description": "A request is the first stdin line. Later an abort line or EOF aborts the run. The child writes event lines followed by exactly one result line. A stdout line is protocol only when it is a JSON object with type event or result; other stdout is program output.",
+  "description": "A request is the first stdin line. Later an abort line or EOF aborts the run. A run may announce its resolved timeout before event lines. The child writes event lines followed by exactly one result line. A stdout line is protocol only when it is a JSON object with type timeout, event or result; other stdout is program output.",
   "oneOf": [
     { "$ref": "#/$defs/request" },
     { "$ref": "#/$defs/abort" },
+    { "$ref": "#/$defs/timeout" },
     { "$ref": "#/$defs/event" },
     { "$ref": "#/$defs/result" }
   ],
@@ -36,7 +37,11 @@
         "cases": { "$ref": "#/$defs/rows" },
         "allCases": { "$ref": "#/$defs/rows" },
         "trials": { "type": "integer", "minimum": 1 },
-        "dir": { "type": "string", "minLength": 1 },
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path to the run folder on the server's host."
+        },
         "casesFromRun": { "const": true }
       },
       "additionalProperties": false
@@ -69,6 +74,15 @@
       "type": "object",
       "required": ["action"],
       "properties": { "action": { "const": "abort" } },
+      "additionalProperties": false
+    },
+    "timeout": {
+      "type": "object",
+      "required": ["type", "ms"],
+      "properties": {
+        "type": { "const": "timeout" },
+        "ms": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
       "additionalProperties": false
     },
     "event": {
@@ -115,7 +129,15 @@
             }
           ]
         },
-        "scorers": { "type": "array", "items": { "type": "string" } }
+        "scorers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "version"],
+            "properties": { "name": { "type": "string" }, "version": { "type": "string" } },
+            "additionalProperties": false
+          }
+        }
       },
       "additionalProperties": false
     },
@@ -123,8 +145,12 @@
       "type": "object",
       "required": ["runId", "file"],
       "properties": {
-        "runId": { "type": "string" },
-        "file": { "type": "string" },
+        "runId": { "type": "string", "minLength": 1 },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path to the recorded run on the server's host."
+        },
         "cases": { "$ref": "#/$defs/rows" }
       },
       "additionalProperties": false

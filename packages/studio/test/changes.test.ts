@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeSummary, pageChanges, type SavedChanges } from '../src/changes.js';
-import type { PageState } from '../src/page.js';
+import { changeSummary, pageChanges, type SavedChanges } from '../src/page/changes-view.js';
+import type { PageState } from '../src/page/page.js';
 import { discoveryState, pageState, present, row } from './page-fixtures.js';
 
 /** The saved config is `{ prompt: 'saved', retries: 1 }` and the saved cases are `a` and `b`. */

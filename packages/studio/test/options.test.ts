@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveRunOptions } from '../src/options.js';
+import { resolveRunOptions } from '../src/child/options.js';
 
 describe('resolveRunOptions', () => {
   it('sets finite defaults when options are absent', () => {
@@ -46,11 +46,11 @@ describe('resolveRunOptions', () => {
     };
     const expected = { maxErrors: 10, runTimeoutMs: 600_000, labels: { studio: 'true' } };
     expect(resolveRunOptions(options)).toEqual(expected);
-    expect(resolveRunOptions(options, true)).toEqual(expected);
+    expect(resolveRunOptions(options, { test: true })).toEqual(expected);
   });
 
   it('still rejects a set concurrency for a test-file run', () => {
-    expect(() => resolveRunOptions({ concurrency: 2 }, true)).toThrow(
+    expect(() => resolveRunOptions({ concurrency: 2 }, { test: true })).toThrow(
       'runOptions.concurrency is not available with test',
     );
   });

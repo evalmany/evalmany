@@ -1,14 +1,16 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type * as Trialkit from 'trialkit';
 import { readHistory } from 'trialkit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type StudioServer, startStudio } from '../src/server.js';
+import { type StudioServer, startStudio } from '../src/server/server.js';
+import { poll, removeFolder, studioHarness } from './harness.js';
 
 const historyFailure = vi.hoisted(() => ({
   remaining: 0,
+  reads: 0,
   comparedChecks: undefined as number[] | undefined,
 }));
 vi.mock('trialkit', async (importOriginal) => {
@@ -23,6 +25,7 @@ vi.mock('trialkit', async (importOriginal) => {
       return actual.compareRuns(...args);
     },
     readHistory: async (...args: Parameters<typeof actual.readHistory>) => {
+      historyFailure.reads++;
       if (historyFailure.remaining > 0 && --historyFailure.remaining === 0) {
         throw new Error('history read failed');
       }
@@ -36,7 +39,7 @@ const fixture = fileURLToPath(new URL('./fixtures/pair.studio.ts', import.meta.u
 const STORE_ENV = 'TRIALKIT_STUDIO_TEST_STORE';
 interface Store {
   config: { prompt: string; mode: string };
-  cases: { id: string; input: string; tags?: string[] }[];
+  cases: { id: string; input: string; expected?: string; tags?: string[] }[];
   calls?: { prompt: string; input: unknown }[];
 }
 let folder: string;
@@ -64,57 +67,26 @@ beforeEach(async () => {
 
 afterEach(async () => {
   historyFailure.remaining = 0;
+  historyFailure.reads = 0;
   historyFailure.comparedChecks = undefined;
   await studio.close();
   process.chdir(originalCwd);
   process.execArgv.splice(-2);
   if (originalStore === undefined) delete process.env[STORE_ENV];
   else process.env[STORE_ENV] = originalStore;
-  await rm(folder, { recursive: true, force: true });
+  await removeFolder(folder);
 });
 
 async function writeStore(store: Store): Promise<void> {
   await writeFile(join(folder, 'store.json'), JSON.stringify(store));
 }
 async function readStore(): Promise<Store> {
-  while (true) {
-    try {
-      return JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as Store;
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-    }
-  }
+  return poll(
+    async () => JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as Store,
+    () => true,
+  );
 }
-async function get(path: string): Promise<string> {
-  const response = await fetch(`${studio.address}${path}`, {
-    headers: { 'X-Studio-Token': studio.token },
-  });
-  expect(response.status).toBe(200);
-  return response.text();
-}
-async function post(path: string, body?: URLSearchParams): Promise<Response> {
-  return fetch(`${studio.address}${path}`, {
-    method: 'POST',
-    headers: {
-      'X-Studio-Token': studio.token,
-      Origin: studio.address,
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    ...(body ? { body } : {}),
-  });
-}
-async function until(path: string, text: string): Promise<string> {
-  while (true) {
-    const result = await get(path);
-    if (result.includes(text) && !result.includes('hx-trigger="every 1s"')) return result;
-  }
-}
-async function finish(): Promise<string> {
-  while (true) {
-    const result = await get('/grid');
-    if (!result.includes('hx-trigger="every 1s"')) return result;
-  }
-}
+const { get, post, until, finish } = studioHarness(() => studio);
 function form(mode = 'normal', input = 'one'): URLSearchParams {
   const result = new URLSearchParams({
     'config.0': 'candidate',
@@ -144,6 +116,46 @@ function trajectoryLink(grid: string, side: 'saved' | 'draft'): string {
   return escaped.replaceAll('&amp;', '&');
 }
 
+it('keeps the run in the server history when the studio file changes directory', async () => {
+  await studio.close();
+  await mkdir(join(folder, 'child-cwd'));
+  studio = await startStudio(fileURLToPath(new URL('./fixtures/chdir.studio.ts', import.meta.url)));
+  await until('/workspace', 'name="config.1"');
+  expect((await post('/run', form())).status).toBe(200);
+  expect(await finish()).toContain('Run completed.');
+  expect((await readHistory([join(folder, 'eval-studio')])).runs).toHaveLength(1);
+});
+it('does not reread all history for a config edit', async () => {
+  const before = historyFailure.reads;
+  const body = form();
+  body.set('config.0', 'another candidate');
+  expect((await post('/draft', body)).status).toBe(200);
+  expect(historyFailure.reads).toBe(before);
+});
+
+it('reruns saved config after resetting an edited expected value', async () => {
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = 'expected';
+  const first = store.cases[0];
+  if (!first) throw new Error('Missing case');
+  first.expected = 'saved:one';
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'name="config.1"');
+  const edited = form('expected');
+  edited.set('case.0.expected', 'wrong');
+  await pair(edited);
+  expect((await readStore()).calls).toHaveLength(4);
+  expect((await post('/reset', edited)).status).toBe(200);
+  const reset = form('expected');
+  reset.set('case.0.expected', 'saved:one');
+  const result = await pair(reset);
+  expect(result).toContain('Saved config: ran now');
+  expect(result).toContain('a: pass → fail');
+  expect((await readStore()).calls).toHaveLength(8);
+});
+
 it('runs the same edited rows on saved then draft, compares those runs and saves the draft', async () => {
   expect(await get('/workspace')).toContain('About 2 calls (4 with the saved config)');
   const body = form('normal', 'edited');
@@ -167,34 +179,35 @@ it('runs the same edited rows on saved then draft, compares those runs and saves
   expect(saved?.runId).not.toBe(draft?.runId);
   expect(saved?.dataset.hash).toBe(draft?.dataset.hash);
   expect((await post('/save', body)).status).toBe(200);
-  while (true) {
-    const after = await readStore();
-    if (after.config.prompt === 'candidate' && after.cases[0]?.input === 'edited') break;
-  }
+  await poll(
+    readStore,
+    (after) => after.config.prompt === 'candidate' && after.cases[0]?.input === 'edited',
+  );
   const afterSave = await finish();
   expect(afterSave).toContain('No regression verdict');
   expect(afterSave).toContain('a: pass → fail');
 });
 
-it('keeps Stop and polling available when the reuse estimate fails after the pair starts', async () => {
+it('keeps Stop and polling available without rereading history during a pair', async () => {
   const store = await readStore();
   await studio.close();
   store.config.mode = 'hang-saved';
   await writeStore(store);
   studio = await startStudio(fixture);
   await until('/workspace', 'value="hang-saved"');
-  historyFailure.remaining = 2;
+  historyFailure.remaining = 1;
   const response = await post('/run-pair', form('hang-saved'));
   expect(response.status).toBe(200);
   const initial = await response.text();
-  expect(initial).toContain('history read failed');
+  expect(initial).not.toContain('history read failed');
+  expect(historyFailure.remaining).toBe(1);
   expect(initial).toContain('hx-trigger="every 1s"');
   expect(initial).toContain('hx-post="/stop" hx-swap="none" hx-sync="this:drop">Stop');
   expect((await post('/stop')).status).toBe(200);
   expect(await finish()).toContain('Run stopped.');
 });
 
-it('withholds verdict and set checks when a reused run includes removed cases', async () => {
+it('reruns the saved side and its set checks when the selected dataset shrinks', async () => {
   const store = await readStore();
   await studio.close();
   store.config.mode = 'checks';
@@ -214,13 +227,28 @@ it('withholds verdict and set checks when a reused run includes removed cases', 
   body.delete('selected');
   body.append('selected', '0');
   const result = await pair(body);
-  expect(result).toContain('Saved config: reused the run from');
+  expect(result).toContain('Saved config: ran now');
   expect(result).toContain('Compared 1 of 1 cases');
-  expect(result).toContain('No regression verdict');
-  expect(historyFailure.comparedChecks).toEqual([0, 0]);
+  expect(result).toContain('Regression.');
+  expect(historyFailure.comparedChecks).toEqual([1, 1]);
   expect(result).toContain('Case pass rate:');
   expect(result).toContain('a: pass → fail');
-  expect(result).not.toContain('set checks changed');
+  expect(result).toContain('set checks changed');
+});
+
+it('reruns the saved side when a scorer version changes after load', async () => {
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = 'versioned';
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'value="versioned"');
+  await pair(form('versioned'));
+  expect((await readStore()).calls).toHaveLength(4);
+  await writeFile(join(folder, 'scorer-v2'), 'changed');
+  const next = await pair(form('versioned'));
+  expect(next).toContain('Saved config: ran now');
+  expect((await readStore()).calls).toHaveLength(8);
 });
 
 it('reuses a clean saved run, including its trials and report, for a later matching selection', async () => {
@@ -262,26 +290,25 @@ it('reuses a clean saved run, including its trials and report, for a later match
   );
   subset.set('trials', '1');
   const estimate = await (await post('/draft', subset)).text();
-  expect(estimate).toContain('About 1 call');
-  expect(estimate).not.toContain('2 with the saved config');
+  expect(estimate).toContain('About 1 call (2 with the saved config)');
   const partial = await pair(subset);
-  expect(partial).toContain('Saved config: reused the run from');
+  expect(partial).toContain('Saved config: ran now');
   expect(partial).toContain('Compared 1 of 2 cases');
   expect(partial).toContain('saved:two');
   expect(partial).not.toContain('saved:one');
   expect(partial).not.toContain('candidate:one');
   expect((await readStore()).calls?.at(-1)).toEqual({ prompt: 'candidate', input: 'two' });
-  expect((await readStore()).calls).toHaveLength(7);
+  expect((await readStore()).calls).toHaveLength(8);
 });
 
-it('runs a fresh saved side for an edited selected case, and reuses for an unselected edit', async () => {
+it('runs a fresh saved side when the selection or a selected case changes', async () => {
   await pair(form());
   const editUnselected = form('normal', 'changed');
   editUnselected.delete('selected');
   editUnselected.append('selected', '1');
   const reused = await pair(editUnselected);
-  expect(reused).toContain('Saved config: reused the run from');
-  expect((await readStore()).calls).toHaveLength(5);
+  expect(reused).toContain('Saved config: ran now');
+  expect((await readStore()).calls).toHaveLength(6);
 
   const editSelected = form('normal', 'changed');
   const update = await post('/draft', editSelected);
@@ -406,9 +433,7 @@ it('stops a reused comparison during your changes without starting another saved
   expect(initial).toContain('Running your changes…');
   expect(initial).toContain('Saved config: reused the run from');
   expect(initial).not.toContain('Running the saved config (1 of 2)…');
-  while (((await readStore()).calls?.length ?? 0) < 3) {
-    /* wait for the hanging task */
-  }
+  await poll(readStore, (value) => (value.calls?.length ?? 0) >= 3);
   const phase = await get('/grid?busy=pair-saved');
   expect(phase).toContain('id="status" hx-swap-oob="innerHTML"');
   expect(phase).toContain('Running your changes…');
@@ -462,9 +487,7 @@ it('freezes both sides while the page changes and refuses to save the newer draf
   await until('/workspace', 'value="gate-saved"');
   const original = form('gate-saved');
   expect((await post('/run-pair', original)).status).toBe(200);
-  while (((await readStore()).calls?.length ?? 0) < 1) {
-    /* watcher is ready */
-  }
+  await poll(readStore, (value) => (value.calls?.length ?? 0) >= 1);
   const newer = form('gate-saved', 'edited while running');
   newer.set('config.0', 'newer draft');
   newer.set('trials', '2');
@@ -524,6 +547,19 @@ it('serves authenticated trajectory pages and separate one-use reports for both 
   }
 });
 
+it('bounds unopened one-use report links', async () => {
+  await pair(form());
+  const links: string[] = [];
+  for (let index = 0; index < 33; index++) {
+    const fragment = await get('/report-link?side=draft');
+    const link = /href="(\/report\/[a-f0-9]{64})"/.exec(fragment)?.[1];
+    if (!link) throw new Error('Missing report link');
+    links.push(link);
+  }
+  expect((await fetch(`${studio.address}${links[0]}`)).status).toBe(403);
+  expect((await fetch(`${studio.address}${links.at(-1)}`)).status).toBe(200);
+});
+
 it('refuses a trajectory link after a different run replaces the displayed case', async () => {
   const grid = await pair(form());
   const link = trajectoryLink(grid, 'draft');
@@ -575,6 +611,19 @@ it('pages trajectories for a 70,000-character case id with bounded URLs and resp
   expect(second).toContain('step 16');
 });
 
+it.each(['/run', '/run-pair'])(
+  'does not save a candidate with an infrastructure error after %s',
+  async (route) => {
+    const body = form('error-candidate');
+    expect((await post(route, body)).status).toBe(200);
+    const result = await finish();
+    expect(result).toContain('error case');
+    expect(result).toContain('Complete a run of your current changes before saving');
+    await post('/save', body);
+    expect((await readStore()).config.prompt).toBe('saved');
+  },
+);
+
 it.each([
   ['throw-saved', 'Saved run failed'],
   ['error-saved', 'Saved run has an error case'],
@@ -595,9 +644,7 @@ it.each([
   expect((await readStore()).calls?.at(-1)?.prompt).toBe('candidate');
   if (mode === 'throw-saved') {
     expect((await post('/save', form(mode))).status).toBe(200);
-    while ((await readStore()).config.prompt !== 'candidate') {
-      /* wait for save */
-    }
+    await poll(readStore, (value) => value.config.prompt === 'candidate');
     const afterSave = await finish();
     expect(afterSave).toContain('Saved run failed');
     expect(afterSave).not.toContain('Compared 2 of 2 cases');
@@ -623,14 +670,10 @@ it.each([
     expect(initial).toContain('Running the saved config (1 of 2)…');
     expect(initial).not.toContain('Saved config: reused the run from');
     if (side === 'draft') {
-      while (((await readStore()).calls?.length ?? 0) < 1) {
-        /* wait until the saved side is held */
-      }
+      await poll(readStore, (value) => (value.calls?.length ?? 0) >= 1);
       await writeFile(join(folder, 'release'), 'release');
     }
-    while (((await readStore()).calls?.length ?? 0) < count) {
-      /* wait for the hanging task */
-    }
+    await poll(readStore, (value) => (value.calls?.length ?? 0) >= count);
     if (side === 'draft') {
       const phase = await get('/grid?busy=pair-saved');
       expect(phase).toContain('Running your changes (2 of 2)…');

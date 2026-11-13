@@ -1,10 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
-import { spawnAction } from '../src/spawn.js';
+import type { StudioRequest } from '../src/protocol.js';
+import { superviseAction } from '../src/server/spawn.js';
+import { removeFolder } from './harness.js';
 
 const folders: string[] = [];
 const stdoutFixture = JSON.parse(
@@ -23,9 +25,7 @@ async function script(source: string): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })),
-  );
+  await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
 });
 
 /**
@@ -45,18 +45,20 @@ async function exited(pid: number): Promise<boolean> {
   return false;
 }
 
-it('reports a crash and caps stderr', async () => {
+it('keeps the start and end of capped child output', async () => {
   const childPath = await script(
-    `process.stdin.once('data', () => { process.stderr.write('crashed ' + 'x'.repeat(70000), () => process.exit(23)); });`,
+    `process.stdin.once('data', () => { process.stderr.write('startup\\n' + 'x'.repeat(100000) + '\\ncrash at the end', () => process.exit(23)); });`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const lines = [];
   for await (const line of child.lines) lines.push(line);
   expect(lines).toEqual([]);
   const result = await child.done;
   expect(result.code).toBe(23);
-  expect(result.stderr).toMatch(/^crashed /);
-  expect(Buffer.byteLength(result.stderr)).toBe(64 * 1024);
+  expect(result.stderr).toMatch(/^startup/);
+  expect(result.stderr).toContain('omitted');
+  expect(result.stderr).toContain('crash at the end');
+  expect(Buffer.byteLength(result.stderr)).toBeLessThanOrEqual(64 * 1024 + 100);
 });
 
 it('reads split UTF-8 JSON lines in order without splitting Unicode separators', async () => {
@@ -71,7 +73,7 @@ it('reads split UTF-8 JSON lines in order without splitting Unicode separators',
         process.stdout.write(bytes.subarray(cut), () => process.exit(0)));
     });
   `);
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const lines = [];
   for await (const line of child.lines) lines.push(line);
   expect(lines).toEqual([event, result]);
@@ -90,7 +92,7 @@ it('keeps non-protocol stdout as bounded program output, even after the result',
   const childPath = await script(
     `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(text)}, () => process.exit(0)));`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const lines = [];
   for await (const line of child.lines) lines.push(line);
   expect(lines).toEqual([event, result]);
@@ -109,7 +111,7 @@ it('caps retained non-protocol stdout together with stderr', async () => {
           () => process.exit(0)));
     });
   `);
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   for await (const _line of child.lines) {
     /* drain */
   }
@@ -123,7 +125,7 @@ it('fails when program output has no protocol result', async () => {
   const childPath = await script(
     `process.stdin.once('data', () => process.stdout.write('loader output\\n', () => process.exit(0)));`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const read = async () => {
     for await (const _line of child.lines) {
       /* drain */
@@ -138,11 +140,11 @@ it('loads with an inherited import that writes to stdout before the child redire
   const noisyLoader = await script(
     `import ${JSON.stringify(sourceLoader)}; process.stdout.write('import loader output\\n');`,
   );
-  const childPath = fileURLToPath(new URL('../src/child.ts', import.meta.url));
+  const childPath = fileURLToPath(new URL('../src/child/child.ts', import.meta.url));
   const fixture = fileURLToPath(new URL('./fixtures/readonly.studio.ts', import.meta.url));
   process.execArgv.push('--import', pathToFileURL(noisyLoader).href);
   try {
-    const child = spawnAction(fixture, { protocol: 1, action: 'load' }, { childPath });
+    const child = superviseAction(childPath, fixture, { protocol: 1, action: 'load' });
     const lines = [];
     for await (const line of child.lines) lines.push(line);
     expect(lines).toEqual([expect.objectContaining({ type: 'result', ok: true })]);
@@ -164,7 +166,7 @@ it('aborts a hanging process tree after the grace period', async () => {
     });
   `);
   // Real time is required here: this checks the OS process-tree kill after the grace timer fires.
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const iterator = child.lines[Symbol.asyncIterator]();
   const ready = await iterator.next();
   const payload: unknown = ready.value;
@@ -199,7 +201,7 @@ it('accepts a trial with a 1 MiB span list and its protocol envelope', async () 
         () => process.exit(0));
     });
   `);
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const lines = [];
   for await (const line of child.lines) lines.push(line);
   expect(lines).toHaveLength(2);
@@ -220,7 +222,7 @@ it('accepts a line exactly at the 2 MiB cap', async () => {
         () => process.exit(0));
     });
   `);
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const lines = [];
   for await (const line of child.lines) lines.push(line);
   expect(lines).toEqual([{ type: 'result', ok: true, value: { saved: true } }]);
@@ -239,7 +241,7 @@ it.each([
   const childPath = await script(
     `process.stdin.once('data', () => { const line = ${expression} + '\\n'; process.stdout.write(line, () => process.exit(0)); });`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const read = async () => {
     for await (const _line of child.lines) {
       /* drain */
@@ -253,7 +255,7 @@ it('reports too many events', async () => {
   const childPath = await script(
     `process.stdin.once('data', () => { const line = JSON.stringify({type:'event',event:{type:'ready'}}) + '\\n'; process.stdout.write(line.repeat(10001), () => process.exit(0)); });`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const read = async () => {
     for await (const _line of child.lines) {
       /* drain */
@@ -267,7 +269,7 @@ it('reports events whose total retained size exceeds 16 MiB', async () => {
   const childPath = await script(
     `process.stdin.once('data', () => { const line = JSON.stringify({type:'event',event:{type:'ready',value:'x'.repeat(950000)}}) + '\\n'; process.stdout.write(line.repeat(18), () => process.exit(0)); });`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const read = async () => {
     for await (const _line of child.lines) {
       /* drain */
@@ -284,7 +286,7 @@ it.each([
   const childPath = await script(
     `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(output)}, () => process.exit(0)));`,
   );
-  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
   const read = async () => {
     for await (const _line of child.lines) {
       /* drain */
@@ -293,3 +295,79 @@ it.each([
   await expect(read()).rejects.toThrow('invalid protocol line');
   await child.done;
 });
+
+it('accepts one timeout before the run events', async () => {
+  const output = [
+    { type: 'timeout', ms: 650_000 },
+    { type: 'event', event: { type: 'ready' } },
+    { type: 'result', ok: true, value: { runId: 'one', file: '/runs/one.jsonl' } },
+  ];
+  const childPath = await script(
+    `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(`${output.map((line) => JSON.stringify(line)).join('\n')}\n`)}, () => process.exit(0)));`,
+  );
+  const child = superviseAction(childPath, 'ignored', {
+    protocol: 1,
+    action: 'run',
+    config: {},
+    cases: [],
+    trials: 1,
+    dir: '/runs',
+  });
+  const lines = [];
+  for await (const line of child.lines) lines.push(line);
+  expect(lines).toEqual(output);
+  expect((await child.done).code).toBe(0);
+});
+
+it.each([
+  { action: 'load' as const, output: '{"type":"timeout","ms":100}\n' },
+  {
+    action: 'run' as const,
+    output: '{"type":"timeout","ms":100}\n{"type":"timeout","ms":200}\n',
+  },
+  {
+    action: 'run' as const,
+    output: '{"type":"event","event":{"type":"ready"}}\n{"type":"timeout","ms":100}\n',
+  },
+])('rejects a misplaced or duplicate timeout', async ({ action, output }) => {
+  const childPath = await script(
+    `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(output)}, () => process.exit(0)));`,
+  );
+  const request: StudioRequest =
+    action === 'load'
+      ? { protocol: 1, action }
+      : { protocol: 1, action, config: {}, cases: [], trials: 1, dir: '/runs' };
+  const child = superviseAction(childPath, 'ignored', request);
+  const read = async () => {
+    for await (const _line of child.lines) {
+      /* drain */
+    }
+  };
+  await expect(read()).rejects.toThrow('invalid protocol line');
+  await child.done;
+});
+
+// A load request refuses every timeout line, so a run request tests the value of the line.
+it.each(stdoutFixture.invalid.filter(({ line }) => line.includes('"type":"timeout"')))(
+  'rejects a timeout line that is $why, in a run',
+  async ({ line }) => {
+    const childPath = await script(
+      `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(`${line}\n`)}, () => process.exit(0)));`,
+    );
+    const child = superviseAction(childPath, 'ignored', {
+      protocol: 1,
+      action: 'run',
+      config: {},
+      cases: [],
+      trials: 1,
+      dir: '/runs',
+    });
+    const read = async () => {
+      for await (const _line of child.lines) {
+        /* drain */
+      }
+    };
+    await expect(read()).rejects.toThrow('invalid protocol line');
+    await child.done;
+  },
+);

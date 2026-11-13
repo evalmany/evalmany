@@ -1,11 +1,17 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import type { ChildLine, StudioRequest } from './protocol.js';
+import {
+  isRunTimeoutMs,
+  killTree,
+  MAX_EVENT_BYTES,
+  MAX_EVENTS,
+  MAX_LINE_BYTES,
+} from '../process.js';
+import type { ChildLine, StudioRequest } from '../protocol.js';
 
-const MAX_LINE_BYTES = 2 * 1024 * 1024;
-const MAX_EVENTS = 10_000;
-const MAX_EVENT_BYTES = 16 * 1024 * 1024;
 const MAX_STDERR_BYTES = 64 * 1024;
+const FIRST_OUTPUT_BYTES = 16 * 1024;
+const LAST_OUTPUT_BYTES = MAX_STDERR_BYTES - FIRST_OUTPUT_BYTES;
 const GRACE_MS = 1_000;
 const NEWLINE = Buffer.from('\n');
 
@@ -15,13 +21,21 @@ export interface ActionChild {
   done: Promise<{ code: number | null; stderr: string }>;
 }
 
-/** Starts one action. The options are for exercising supervision against test children. */
-export function spawnAction(
+/** Starts the Studio action child. */
+export function spawnAction(studioFile: string, request: StudioRequest): ActionChild {
+  return superviseAction(
+    fileURLToPath(new URL('../child/child.js', import.meta.url)),
+    studioFile,
+    request,
+  );
+}
+
+/** Supervises a protocol-speaking child process. */
+export function superviseAction(
+  childPath: string,
   studioFile: string,
   request: StudioRequest,
-  options: { childPath?: string; graceMs?: number } = {},
 ): ActionChild {
-  const childPath = options.childPath ?? fileURLToPath(new URL('./child.js', import.meta.url));
   const child = spawn(process.execPath, [...process.execArgv, childPath, studioFile], {
     detached: process.platform !== 'win32',
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -32,12 +46,17 @@ export function spawnAction(
   let ended = false;
   let failure: Error | undefined;
   let sawResult = false;
+  let sawTimeout = false;
   let eventCount = 0;
   let eventBytes = 0;
   let pending: Buffer | undefined;
   let pendingBytes = 0;
-  const stderr: Buffer[] = [];
-  let stderrBytes = 0;
+  const firstOutput = Buffer.allocUnsafe(FIRST_OUTPUT_BYTES);
+  const lastOutput = Buffer.allocUnsafe(LAST_OUTPUT_BYTES);
+  let firstBytes = 0;
+  let lastBytes = 0;
+  let lastCursor = 0;
+  let outputBytes = 0;
   let timer: NodeJS.Timeout | undefined;
   let aborted = false;
 
@@ -50,7 +69,7 @@ export function spawnAction(
     if (aborted || ended) return;
     aborted = true;
     if (child.stdin.writable) child.stdin.end('{"action":"abort"}\n');
-    timer = setTimeout(() => killTree(child.pid), options.graceMs ?? GRACE_MS);
+    timer = setTimeout(() => killTree(child.pid), GRACE_MS);
   }
 
   function fail(message: string): void {
@@ -60,31 +79,77 @@ export function spawnAction(
     notify();
   }
 
-  function appendOutput(bytes: Buffer, copy: boolean): void {
-    const remaining = MAX_STDERR_BYTES - stderrBytes;
-    if (remaining <= 0) return;
-    const part = bytes.subarray(0, remaining);
-    stderr.push(copy ? Buffer.from(part) : part);
-    stderrBytes += part.length;
+  function appendOutput(bytes: Buffer): void {
+    outputBytes += bytes.length;
+    const first = Math.min(bytes.length, FIRST_OUTPUT_BYTES - firstBytes);
+    bytes.copy(firstOutput, firstBytes, 0, first);
+    firstBytes += first;
+    const remaining = bytes.subarray(first);
+    if (remaining.length >= LAST_OUTPUT_BYTES) {
+      remaining.copy(lastOutput, 0, remaining.length - LAST_OUTPUT_BYTES);
+      lastBytes = LAST_OUTPUT_BYTES;
+      lastCursor = 0;
+      return;
+    }
+    const beforeWrap = Math.min(remaining.length, LAST_OUTPUT_BYTES - lastCursor);
+    remaining.copy(lastOutput, lastCursor, 0, beforeWrap);
+    remaining.copy(lastOutput, 0, beforeWrap);
+    lastCursor = (lastCursor + remaining.length) % LAST_OUTPUT_BYTES;
+    lastBytes = Math.min(LAST_OUTPUT_BYTES, lastBytes + remaining.length);
   }
 
-  function acceptProtocol(parsed: { type: 'event' | 'result' }, size: number): void {
+  function output(): string {
+    let keep = lastBytes;
+    let marker = Buffer.alloc(0);
+    if (outputBytes > MAX_STDERR_BYTES) {
+      let previous = -1;
+      while (keep !== previous) {
+        previous = keep;
+        marker = Buffer.from(`\n… ${outputBytes - firstBytes - keep} bytes omitted …\n`);
+        keep = LAST_OUTPUT_BYTES - marker.length;
+      }
+    }
+    const start = (lastCursor - keep + LAST_OUTPUT_BYTES) % LAST_OUTPUT_BYTES;
+    const tail =
+      start + keep <= LAST_OUTPUT_BYTES
+        ? [lastOutput.subarray(start, start + keep)]
+        : [lastOutput.subarray(start), lastOutput.subarray(0, (start + keep) % LAST_OUTPUT_BYTES)];
+    return Buffer.concat([firstOutput.subarray(0, firstBytes), marker, ...tail]).toString('utf8');
+  }
+
+  function countEvent(size: number): boolean {
+    eventCount++;
+    eventBytes += size;
+    if (eventCount > MAX_EVENTS) {
+      fail('Child event limit exceeded (10,000 events)');
+      return false;
+    }
+    if (eventBytes > MAX_EVENT_BYTES) {
+      fail('Child event limit exceeded (16 MiB)');
+      return false;
+    }
+    return true;
+  }
+
+  function acceptTimeout(): boolean {
+    if (request.action !== 'run' || sawTimeout || eventCount > 0) {
+      fail('Child wrote an invalid protocol line');
+      return false;
+    }
+    sawTimeout = true;
+    return true;
+  }
+
+  function acceptProtocol(parsed: { type: 'event' | 'result' | 'timeout' }, size: number): void {
     if (sawResult) {
       fail('Child wrote an invalid protocol line');
       return;
     }
     const type = lineType(parsed);
-    if (type === 'event') {
-      eventCount++;
-      eventBytes += size;
-      if (eventCount > MAX_EVENTS) {
-        fail('Child event limit exceeded (10,000 events)');
-        return;
-      }
-      if (eventBytes > MAX_EVENT_BYTES) {
-        fail('Child event limit exceeded (16 MiB)');
-        return;
-      }
+    if (type === 'timeout') {
+      if (!acceptTimeout()) return;
+    } else if (type === 'event') {
+      if (!countEvent(size)) return;
     } else if (type === 'result') {
       sawResult = true;
     } else {
@@ -103,8 +168,8 @@ export function spawnAction(
       // Plain stdout is program output, not a malformed protocol line.
     }
     if (!isProtocolObject(parsed)) {
-      appendOutput(bytes, true);
-      if (terminated) appendOutput(NEWLINE, false);
+      appendOutput(bytes);
+      if (terminated) appendOutput(NEWLINE);
       return;
     }
     if (!terminated) {
@@ -144,7 +209,7 @@ export function spawnAction(
       start = newline + 1;
     }
   });
-  child.stderr.on('data', (chunk: Buffer) => appendOutput(chunk, false));
+  child.stderr.on('data', (chunk: Buffer) => appendOutput(chunk));
   // A crashed process can close its input while the request or abort line is being written.
   child.stdin.on('error', () => {});
   child.on('error', (error) => fail(`Could not start child: ${error.message}`));
@@ -160,7 +225,7 @@ export function spawnAction(
     if (pendingBytes > 0 && !failure && pending) accept(pending.subarray(0, pendingBytes), false);
     if (!(sawResult || failure) && code === 0) fail('Child did not return a result');
     notify();
-    resolveDone({ code, stderr: Buffer.concat(stderr, stderrBytes).toString('utf8') });
+    resolveDone({ code, stderr: output() });
   });
 
   const lines: AsyncIterable<ChildLine> = {
@@ -182,18 +247,26 @@ export function spawnAction(
   return { lines, abort, done };
 }
 
-function isProtocolObject(value: unknown): value is { type: 'event' | 'result' } {
+function isProtocolObject(value: unknown): value is { type: 'event' | 'result' | 'timeout' } {
   return (
     typeof value === 'object' &&
     value !== null &&
     !Array.isArray(value) &&
     'type' in value &&
-    (value.type === 'event' || value.type === 'result')
+    (value.type === 'event' || value.type === 'result' || value.type === 'timeout')
   );
 }
 
-function lineType(value: object): 'event' | 'result' | undefined {
+function lineType(value: object): 'event' | 'result' | 'timeout' | undefined {
   if (!('type' in value)) return undefined;
+  if (
+    value.type === 'timeout' &&
+    'ms' in value &&
+    isRunTimeoutMs(value.ms) &&
+    Object.keys(value).length === 2
+  ) {
+    return 'timeout';
+  }
   if (
     value.type === 'event' &&
     'event' in value &&
@@ -224,21 +297,4 @@ function validResult(value: object): boolean {
     'message' in value.error &&
     typeof value.error.message === 'string'
   );
-}
-
-function killTree(pid: number | undefined): void {
-  if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    killer.on('error', () => {});
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // The child and its process group may already have exited.
-  }
 }

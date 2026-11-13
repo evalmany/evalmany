@@ -1,8 +1,8 @@
 // What the page renders: the server's state for one browser tab.
 
 import type { TrialkitEvent } from '@trialkit/core';
-import type { StudioComparison } from './compare.js';
-import type { JsonObject, LoadValue } from './protocol.js';
+import type { StudioComparison } from '../comparison-result.js';
+import type { JsonObject, LoadValue } from '../protocol.js';
 
 /** One run as the Trials area shows it. */
 export interface RunView {
@@ -39,6 +39,8 @@ export interface PageState {
   cases: JsonObject[];
   selected: number[];
   trials: number;
+  /** Revision of the positional editor fields. */
+  version: number;
   /** The events of the run that Trials shows, when `pair` is not set. */
   events: TrialkitEvent[];
   /** The rows of that run. */

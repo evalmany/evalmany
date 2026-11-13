@@ -204,6 +204,10 @@ describe('protocol request fixtures', () => {
   it('checks aborts, result alternatives and the referenced event schema', () => {
     expect(validLine({ action: 'abort' })).toBe(true);
     expect(validLine({ action: 'abort', extra: true })).toBe(false);
+    expect(validLine({ type: 'timeout', ms: 600_000 })).toBe(true);
+    expect(validLine({ type: 'timeout', ms: 0 })).toBe(false);
+    expect(validLine({ type: 'timeout', ms: 2 ** 31 })).toBe(false);
+    expect(validLine({ type: 'timeout', ms: 1, extra: true })).toBe(false);
     expect(validLine({ type: 'result', ok: true, value: { saved: true } })).toBe(true);
     expect(validLine({ type: 'result', ok: true, error: { name: 'Error', message: 'bad' } })).toBe(
       false,

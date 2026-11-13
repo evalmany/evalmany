@@ -8,6 +8,12 @@
     { "why": "object with another type", "line": "{\"type\":\"notice\",\"value\":\"output\"}" }
   ],
   "invalid": [
+    { "why": "timeout without a positive budget", "line": "{\"type\":\"timeout\",\"ms\":0}" },
+    { "why": "timeout above the timer limit", "line": "{\"type\":\"timeout\",\"ms\":2147483648}" },
+    {
+      "why": "timeout with an unknown field",
+      "line": "{\"type\":\"timeout\",\"ms\":10,\"extra\":true}"
+    },
     { "why": "event without payload", "line": "{\"type\":\"event\"}" },
     { "why": "result with null value", "line": "{\"type\":\"result\",\"ok\":true,\"value\":null}" },
     { "why": "result with null error", "line": "{\"type\":\"result\",\"ok\":false,\"error\":null}" }

@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import { poll, removeFolder } from './harness.js';
 
 it('loads a studio file through the built bin and child', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-built-'));
@@ -36,21 +37,21 @@ it('loads a studio file through the built bin and child', async () => {
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('trialkit studio');
     expect((await fetch(address)).status).toBe(200);
-    while (true) {
-      const response = await fetch(`${url.origin}/workspace`, {
-        headers: { 'X-Studio-Token': url.searchParams.get('token') ?? '' },
-      });
-      expect(response.status).toBe(200);
-      const body = await response.text();
-      if (body.includes('role="alert"')) throw new Error(body);
-      if (body.includes('built config')) {
-        expect(body).toContain('built-case');
-        break;
-      }
-    }
+    const body = await poll(
+      async () => {
+        const response = await fetch(`${url.origin}/workspace`, {
+          headers: { 'X-Studio-Token': url.searchParams.get('token') ?? '' },
+        });
+        expect(response.status).toBe(200);
+        return response.text();
+      },
+      (value) => value.includes('class="error"') || value.includes('built config'),
+    );
+    if (body.includes('class="error"')) throw new Error(body);
+    expect(body).toContain('built-case');
   } finally {
     child.kill();
     await closed;
-    await rm(folder, { recursive: true, force: true });
+    await removeFolder(folder);
   }
 });

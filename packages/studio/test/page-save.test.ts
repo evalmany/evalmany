@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { save } from '../src/save.js';
+import { save } from '../src/page/save.js';
 import { discoveryState, pageState, present, row } from './page-fixtures.js';
 
 const keys = Array.from({ length: 30 }, (_, index) => `key${String(index).padStart(2, '0')}`);
@@ -110,7 +110,7 @@ describe('Save', () => {
 
   it('asks the server to save the form, and swaps Results and the Reset button only', () => {
     expect(button(save(stateWith({ a: 1 }, { a: 2 })).text)).toContain(
-      'hx-post="/save" hx-include="#editor" hx-sync="#editor:queue last" hx-target="#results" hx-select="#results" hx-swap="outerHTML" hx-select-oob="#reset"',
+      'hx-post="/save" hx-include="#editor" hx-sync="#editor:queue last" hx-target="#results" hx-select="#results" hx-swap="outerHTML" hx-select-oob="#reset,#form-version"',
     );
   });
 

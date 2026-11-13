@@ -1,8 +1,9 @@
 import type { HistoryRun } from 'trialkit';
 import { describe, expect, it } from 'vitest';
-import { comparePair, type StudioComparison } from '../src/compare.js';
-import { compare } from '../src/comparison.js';
-import type { PageState } from '../src/page.js';
+import type { StudioComparison } from '../src/comparison-result.js';
+import { compare } from '../src/page/comparison-view.js';
+import type { PageState } from '../src/page/page.js';
+import { comparePair } from '../src/server/saved-run.js';
 import { withRecorder } from './compare-history.js';
 import { comparisonOf, discoveryState, hostile, pageState, started } from './page-fixtures.js';
 

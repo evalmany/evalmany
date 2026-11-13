@@ -1,19 +1,22 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChildLine, JsonObject, RunValue, StudioRequest } from '../src/protocol.js';
+import { alive, removeFolder } from './harness.js';
 
-const child = fileURLToPath(new URL('../src/child.ts', import.meta.url));
+const child = fileURLToPath(new URL('../src/child/child.ts', import.meta.url));
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const fixtures = fileURLToPath(new URL('./fixtures/test-form/', import.meta.url));
 const workspace = (name: string) =>
   fileURLToPath(new URL(`../../../fixtures/${name}/`, import.meta.url));
 const runners = [
+  { name: 'vitest', cwd: workspace('vitest-4.1.12') },
   { name: 'vitest', cwd: workspace('vitest-5') },
   { name: 'jest', cwd: workspace('jest-30') },
+  { name: 'jest', cwd: workspace('jest-29') },
   { name: 'node', cwd: workspace('node-test') },
 ] as const;
 let dir: string;
@@ -24,7 +27,7 @@ beforeEach(async () => {
   await writeFile(join(dir, 'package.json'), '{"private":true}\n');
 });
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await removeFolder(dir);
 });
 
 interface Output {
@@ -112,6 +115,8 @@ describe('test-file Studio runs', () => {
     'runs edited and new rows with $name in the app runner',
     async ({ name, cwd }) => {
       const output = await start(name, cwd, request()).completion;
+      // The server needs the limit before the runner starts to schedule its own deadline.
+      expect(output.lines[0]).toEqual({ type: 'timeout', ms: 600_000 });
       const run = result(output);
       expect(output.code).toBe(0);
       expect(run.file.startsWith(join(dir, 'eval-studio'))).toBe(true);
@@ -224,6 +229,124 @@ describe('test-file Studio runs', () => {
     },
   );
 
+  it('stops a test runner as soon as a completed case does not match the draft', async () => {
+    const changed = request({ prompt: 'draft', mode: 'ignore-hang' });
+    changed.cases = [
+      { id: 'a', input: 'edited', expected: 'edited' },
+      { id: 'b', input: 'two', expected: 'two' },
+    ];
+    const running = start('node', workspace('node-test'), changed);
+    // This timer guards a real hung process. It is not a speed assertion on a normal run.
+    const timeout = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 5_000);
+    try {
+      const output = await running.completion;
+      expect(output.lines.at(-1)).toMatchObject({
+        type: 'result',
+        ok: false,
+        error: { message: 'the test file did not run the cases that the studio passed' },
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+
+  it('keeps the partial run that its own limit made, although the runner starts slowly', async () => {
+    // This test is about real timers. The runner needs 1.5 s to start, more than the run limit of
+    // 300 ms and the cleanup time of 1 s together, as Vitest does. A cleanup deadline that counts
+    // from the start of the runner kills it before core ends the run, and the partial run is lost.
+    const hung = request({ prompt: 'draft', mode: 'slow-hang' });
+    const output = await start('node', workspace('node-test'), hung).completion;
+    const run = result(output);
+    expect(output.code).toBe(0);
+    expect(events(output).at(-1)).toMatchObject({
+      type: 'RunCompleted',
+      summary: { ok: false, stoppedBy: 'runTimeout' },
+    });
+    // The limit stopped the run before the second selected case started.
+    expect(events(output)).toContainEqual(
+      expect.objectContaining({ type: 'CaseCompleted', caseId: 'new.+ [x]', outcome: 'skip' }),
+    );
+    const fromFile = (await readFile(run.file, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as unknown);
+    expect(fromFile).toEqual(events(output));
+  });
+
+  it.each(runners)(
+    'keeps a run that its token budget stopped between cases, in $name',
+    async ({ name, cwd }) => {
+      const output = await start(name, cwd, request({ prompt: 'draft', mode: 'budget-stop' }))
+        .completion;
+      // A runner can exit 1 here, because the closing hook of the eval fails: no case failed.
+      result(output);
+      expect(output.code).toBe(0);
+      expect(events(output).at(-1)).toMatchObject({
+        type: 'RunCompleted',
+        summary: { ok: false, stoppedBy: 'tokenBudget' },
+      });
+      expect(events(output)).toContainEqual(
+        expect.objectContaining({ type: 'CaseCompleted', caseId: 'new.+ [x]', outcome: 'skip' }),
+      );
+    },
+  );
+
+  it('refuses selected cases that did not start when no limit stopped the run', async () => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'skip-selected' }),
+    ).completion;
+    expect(output.lines.at(-1)).toMatchObject({
+      type: 'result',
+      ok: false,
+      error: { message: 'the test file did not run the cases that the studio passed' },
+    });
+  });
+
+  it('refuses exit code 1 when a run completed with no failed case and no stop by a limit', async () => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'exit-1' }),
+    ).completion;
+    expect(output.lines.at(-1)).toMatchObject({
+      type: 'result',
+      ok: false,
+      error: { message: 'test runner exited 1 without a recorded failure' },
+    });
+  });
+
+  it('ends a runner that blocks its event loop after RunStarted at its own cleanup deadline', async () => {
+    // This test is about real timers. A blocked runner cannot run the limit of core (300 ms), so
+    // only the cleanup deadline of the child, 1 s after the limit from RunStarted, can end it. The
+    // guard stops a child that has no such deadline; it is not a speed assertion.
+    const pidFile = join(dir, 'runner-pid');
+    const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
+    process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
+    const running = start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'block-runner' }),
+    );
+    const guard = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 10_000);
+    try {
+      const output = await running.completion;
+      expect(output.lines.at(-1)).toMatchObject({
+        type: 'result',
+        ok: false,
+        error: { message: 'test runner timed out' },
+      });
+      const pid = Number(await readFile(pidFile, 'utf8'));
+      // Process termination and reaping are OS operations, so poll the actual process.
+      await expect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
+    } finally {
+      clearTimeout(guard);
+      if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
+      else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
+    }
+  });
+
   it('refuses a selected row that differs from the complete snapshot', async () => {
     const inconsistent = request();
     inconsistent.allCases = [
@@ -263,6 +386,25 @@ describe('test-file Studio runs', () => {
     });
     expect(recorded.filter((event) => event.type === 'TrialCompleted')).toHaveLength(4);
     expect(recorded.at(-1)).toMatchObject({ type: 'RunCompleted', summary: { ok: true } });
+  });
+
+  it('refuses an invalid run limit before it starts the runner', async () => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'bad-limit' }),
+    ).completion;
+    // The child does not announce an invalid limit, and it starts no runner.
+    expect(output.lines.some((line) => line.type === 'timeout')).toBe(false);
+    expect(output.lines.at(-1)).toMatchObject({
+      type: 'result',
+      ok: false,
+      error: {
+        name: 'TypeError',
+        message: 'runTimeoutMs must be a positive integer within the timer limit',
+      },
+    });
+    expect(events(output)).toEqual([]);
   });
 
   it.each([
@@ -316,7 +458,7 @@ describe('test-file Studio runs', () => {
       request({ prompt: 'draft', mode: 'hang' }),
     );
     const [, pid] = await Promise.all([running.live, running.ready]);
-    globalThis.process.kill(pid, 0);
+    expect(alive(pid)).toBe(true);
     try {
       running.process.stdin.write('{"action":"abort"}\n');
       const output = await running.completion;
@@ -327,19 +469,7 @@ describe('test-file Studio runs', () => {
         error: { message: 'test run aborted' },
       });
       // This is the actual process-tree grace period, not a timing bound on normal runner work.
-      await expect
-        .poll(
-          () => {
-            try {
-              globalThis.process.kill(pid, 0);
-              return true;
-            } catch {
-              return false;
-            }
-          },
-          { interval: 50, timeout: 5000 },
-        )
-        .toBe(false);
+      await expect.poll(() => alive(pid), { interval: 50, timeout: 5000 }).toBe(false);
     } finally {
       try {
         globalThis.process.kill(pid);

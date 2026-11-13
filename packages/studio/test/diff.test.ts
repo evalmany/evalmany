@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type DiffLine, jsonDiff, normalizeCases } from '../src/diff.js';
+import { type DiffLine, jsonDiff, normalizeCases } from '../src/value-diff.js';
 
 const show = (lines: readonly DiffLine[]) =>
   lines.map(({ kind, text }) => `${{ same: ' ', added: '+', removed: '-' }[kind]}${text}`);

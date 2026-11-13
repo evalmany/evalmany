@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { pageChanges } from '../src/changes.js';
-import { caseLabels, editor as renderEditor, caseList as renderList } from '../src/editor.js';
-import { draftUpdates, gridUpdates, type PageState, page, workspaceUpdates } from '../src/page.js';
+import { pageChanges } from '../src/page/changes-view.js';
+import { caseLabels, editor as renderEditor, caseList as renderList } from '../src/page/editor.js';
+import {
+  draftUpdates,
+  gridUpdates,
+  type PageState,
+  page,
+  workspaceUpdates,
+} from '../src/page/page.js';
 import { discoveryState, hostile, pageState, present, row } from './page-fixtures.js';
 
 /** The case rows and the editor of a page state, with what changed from the saved values. */

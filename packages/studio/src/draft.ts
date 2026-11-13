@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { casesFromRows, type EvalCase, type Reporter } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { isRunTimeoutMs } from './process.js';
 
 /** The config, row-driven cases and describeEval options from a Studio run. */
 export interface StudioDraft<C, I, E> {
@@ -59,8 +60,9 @@ export function studioDraft<C = Record<string, unknown>, I = unknown, E = unknow
     const draftLabels = checkedLabels(labels);
     const count = positive('trials', trials);
     const errors = positive('maxErrors', maxErrors);
-    const timeout = positive('runTimeoutMs', runTimeoutMs);
-    if (timeout > 2 ** 31 - 1) throw new TypeError('runTimeoutMs exceeds the timer limit');
+    if (!isRunTimeoutMs(runTimeoutMs)) {
+      throw new TypeError('runTimeoutMs must be a positive integer within the timer limit');
+    }
     const budget = tokenBudget == null ? undefined : positive('tokenBudget', tokenBudget);
     if (typeof file !== 'string' || !isAbsolute(file)) {
       throw new TypeError('file must be an absolute path');
@@ -82,7 +84,7 @@ export function studioDraft<C = Record<string, unknown>, I = unknown, E = unknow
         trials: count,
         labels: draftLabels,
         maxErrors: errors,
-        runTimeoutMs: timeout,
+        runTimeoutMs,
         ...(budget !== undefined && { tokenBudget: budget }),
         ...(selected !== undefined && { filter: ({ id }: { id: string }) => selected.has(id) }),
         reporters: [reporter],

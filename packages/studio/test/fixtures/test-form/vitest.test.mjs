@@ -14,7 +14,8 @@ describeEval(
   'test fixture',
   {
     task: (input, { addUsage }) => {
-      addUsage({ outputTokens: 1 });
+      // The budget of the run is 500 tokens: one trial reaches it in the mode that stops the run.
+      addUsage({ outputTokens: config.mode === 'budget-stop' ? 600 : 1 });
       return `${config.prompt}:${input}`;
     },
     trials: 1,

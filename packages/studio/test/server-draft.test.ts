@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type StudioServer, startStudio } from '../src/server.js';
+import { type StudioServer, startStudio } from '../src/server/server.js';
+import { studioHarness } from './harness.js';
 
-vi.mock('../src/spawn.js', () => ({
+vi.mock('../src/server/spawn.js', () => ({
   spawnAction: () => ({
     lines: {
       async *[Symbol.asyncIterator]() {
@@ -36,12 +37,7 @@ vi.mock('../src/spawn.js', () => ({
 let studio: StudioServer;
 beforeEach(async () => {
   studio = await startStudio('unused');
-  while (true) {
-    const response = await fetch(`${studio.address}/workspace`, {
-      headers: { 'X-Studio-Token': studio.token },
-    });
-    if ((await response.text()).includes('Loaded.')) break;
-  }
+  await until('/workspace', 'Loaded.');
 });
 afterEach(async () => {
   await studio.close();
@@ -65,19 +61,7 @@ function form(): URLSearchParams {
   });
 }
 
-async function post(path: string, body: URLSearchParams): Promise<string> {
-  const response = await fetch(`${studio.address}${path}`, {
-    method: 'POST',
-    headers: {
-      'X-Studio-Token': studio.token,
-      Origin: studio.address,
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    body,
-  });
-  expect(response.status).toBe(200);
-  return response.text();
-}
+const { postText: post, until } = studioHarness(() => studio);
 
 it('edits each config value type and refuses invalid drafts without discarding the input', async () => {
   const next = form();
@@ -190,4 +174,46 @@ it('adds and removes editable cases but keeps at least one valid row', async () 
   const refused = await post('/case/remove', last);
   expect(refused).toContain('At least one case is required');
   expect(refused).toContain('case-2');
+});
+
+it('rejects a stale tab before it can restore a removed row', async () => {
+  const request = async (path: string, body: URLSearchParams) =>
+    fetch(`${studio.address}${path}`, {
+      method: 'POST',
+      headers: {
+        'X-Studio-Token': studio.token,
+        Origin: studio.address,
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body,
+    });
+  const current = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  const first = /name="version" value="([^"]+)"/.exec(await current.text())?.[1];
+  if (!first) throw new Error('The form has no version');
+  const add = form();
+  add.set('version', first);
+  const added = await request('/case/add', add);
+  expect(added.status).toBe(200);
+  const second = /name="version" value="([^"]+)"/.exec(await added.text())?.[1];
+  if (!second) throw new Error('The updated form has no version');
+  const stale = form();
+  stale.set('version', second);
+  stale.set('case.1.id', 'case-2');
+  stale.set('case.1.input', 'null');
+  stale.set('case.1.expected', '');
+  stale.set('case.1.tags', '');
+  stale.append('selected', '1');
+  const remove = new URLSearchParams(stale);
+  remove.set('remove', '0');
+  expect((await request('/case/remove', remove)).status).toBe(200);
+  const rejected = await request('/draft', stale);
+  expect(rejected.status).toBe(409);
+  const workspace = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  const page = await workspace.text();
+  expect(page).toContain('case-2');
+  expect(page).not.toContain('name="case.1.id"');
 });

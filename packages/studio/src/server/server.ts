@@ -1,14 +1,15 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { join, resolve } from 'node:path';
-import { clearTimeout, setTimeout } from 'node:timers';
+import { createRequire } from 'node:module';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readRuns } from '@trialkit/core/node';
 import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
 import { type HistoryRun, readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
-import { comparePair, findReusableSavedRun, type StudioComparison } from './compare.js';
-import { normalizeCases } from './diff.js';
-import { html } from './html.js';
+import { selectedDatasetHash } from '../case-hash.js';
+import type { StudioComparison } from '../comparison-result.js';
+import { html } from '../page/html.js';
 import {
   canRun,
   draftUpdates,
@@ -17,7 +18,9 @@ import {
   page,
   trajectoryPanel,
   workspaceUpdates,
-} from './page.js';
+} from '../page/page.js';
+import { PANEL_BYTES } from '../page/trajectory.js';
+import { DEFAULT_RUN_TIMEOUT_MS, MAX_TIMER_MS, RUN_GRACE_MS } from '../process.js';
 import type {
   ChildLine,
   JsonObject,
@@ -25,14 +28,17 @@ import type {
   ResultValue,
   RunValue,
   StudioRequest,
-} from './protocol.js';
+} from '../protocol.js';
+import { loadValue, runValue, savedValue } from '../result.js';
+import { normalizeCases } from '../value-diff.js';
+import { comparePair, findReusableSavedRun, stoppedText } from './saved-run.js';
 import { type ActionChild, spawnAction } from './spawn.js';
 
-const BODY_LIMIT = 2 * 1024 * 1024;
+const BODY_LIMIT = 16 * 1024 * 1024;
 const ACTION_TIMEOUT_MS = 60_000;
 const STATIC_ROOT = new URL(
-  import.meta.url.endsWith('.ts') ? '../static/' : '../../static/',
-  import.meta.url,
+  './static/',
+  pathToFileURL(createRequire(import.meta.url).resolve('@trialkit/studio/package.json')),
 );
 const STATIC_FILES = new Map([
   [
@@ -40,12 +46,16 @@ const STATIC_FILES = new Map([
     { path: new URL('htmx.min.js', STATIC_ROOT), type: 'text/javascript; charset=utf-8' },
   ],
   [
+    '/static/studio.js',
+    { path: new URL('studio.js', STATIC_ROOT), type: 'text/javascript; charset=utf-8' },
+  ],
+  [
     '/static/studio.css',
     { path: new URL('studio.css', STATIC_ROOT), type: 'text/css; charset=utf-8' },
   ],
 ]);
 
-interface RunDraft {
+interface RunSnapshot {
   loaded: LoadValue;
   config: JsonObject;
   loadedCases: JsonObject[];
@@ -59,13 +69,20 @@ export interface StudioServer {
   server: Server;
   address: string;
   token: string;
+  initialLoad: Promise<string | undefined>;
   close(): Promise<void>;
 }
 
 /** Starts the local server; loading user code happens in a child after it listens. */
-export async function startStudio(file: string, port = 0): Promise<StudioServer> {
+export async function startStudio(
+  file: string,
+  {
+    port = 0,
+    actionTimeoutMs = ACTION_TIMEOUT_MS,
+  }: { port?: number; actionTimeoutMs?: number } = {},
+): Promise<StudioServer> {
   const studioFile = resolve(file);
-  const historyPath = join(process.cwd(), 'eval-studio');
+  const historyPath = resolve('eval-studio');
   const token = randomBytes(32).toString('hex');
   const tokenBytes = Buffer.from(token, 'hex');
   const reports = new Map<string, string>();
@@ -75,6 +92,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     cases: [],
     selected: [],
     trials: 1,
+    version: 0,
     events: [],
     runCases: [],
     singleRunRequested: false,
@@ -94,8 +112,11 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   let currentChild: ActionChild | undefined;
   let stopped = false;
   let expired = false;
+  let activeTimeoutMs = actionTimeoutMs;
   let closing = false;
   let address = '';
+  let cachedRuns: HistoryRun[] | undefined;
+  let discoveredVersion: { from: number; to: number } | undefined;
   const server = createServer((request, response) => {
     void handle(request, response).catch((error: unknown) => {
       reply(response, 400, 'text/plain; charset=utf-8', `Request failed: ${errorMessage(error)}`);
@@ -108,6 +129,12 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     return timingSafeEqual(tokenBytes, value) && valid;
   }
 
+  function action(request: Extract<StudioRequest, { action: 'load' }>): Promise<LoadValue>;
+  function action(
+    request: Extract<StudioRequest, { action: 'run' }>,
+    onLine?: (line: ChildLine) => void,
+  ): Promise<RunValue>;
+  function action(request: Extract<StudioRequest, { action: 'save' }>): Promise<{ saved: true }>;
   async function action(
     request: StudioRequest,
     onLine?: (line: ChildLine) => void,
@@ -115,22 +142,31 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     if (stopped) throw new Error(interruptionMessage());
     const child = spawnAction(studioFile, request);
     currentChild = child;
-    const deadline =
-      request.action === 'run'
-        ? undefined
-        : setTimeout(() => {
-            expired = true;
-            child.abort();
-          }, ACTION_TIMEOUT_MS);
+    activeTimeoutMs = request.action === 'run' ? DEFAULT_RUN_TIMEOUT_MS : actionTimeoutMs;
+    const expire = () => {
+      expired = true;
+      child.abort();
+    };
+    // Until a run announces its limit, this deadline bounds the import and the setup of the file.
+    let deadline = setTimeout(expire, activeTimeoutMs);
     try {
-      const { result, problem } = await childResult(child, onLine);
+      const { result, problem } = await childResult(child, (line) => {
+        if (line.type === 'timeout' && !stopped && !expired) {
+          // Core starts the same limit later, inside the child, and keeps the partial run when it
+          // fires. Wait for it, so that the abort stays a backstop and does not preempt it.
+          activeTimeoutMs = line.ms;
+          clearTimeout(deadline);
+          deadline = setTimeout(expire, Math.min(line.ms + RUN_GRACE_MS, MAX_TIMER_MS));
+        }
+        onLine?.(line);
+      });
       const { code, stderr } = await child.done;
-      if (stopped || expired) {
+      if ((stopped || expired) && !successfulSave(request.action, result, problem, code)) {
         throw new Error(
           `${interruptionMessage()}\nChild exit code: ${code ?? 'none'}${stderr ? `\n${stderr}` : ''}`,
         );
       }
-      return actionValue(result, problem, code, stderr);
+      return validatedActionValue(request.action, actionValue(result, problem, code, stderr));
     } finally {
       clearTimeout(deadline);
       if (currentChild === child) currentChild = undefined;
@@ -143,7 +179,11 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     if (state.busy === 'load') name = 'Load';
     return stopped
       ? `${name} stopped.`
-      : `${name} timed out after ${ACTION_TIMEOUT_MS / 1_000} seconds.`;
+      : `${name} timed out after ${activeTimeoutMs / 1_000} seconds.`;
+  }
+
+  function requireNoInterruption(): void {
+    if (stopped || expired) throw new Error(interruptionMessage());
   }
 
   async function load(): Promise<void> {
@@ -158,14 +198,17 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
         await reloadSavedPolicy();
         updateCanSave();
       } else {
-        const loaded = (await action({ protocol: 1, action: 'load' })) as LoadValue;
+        const loaded = await action({ protocol: 1, action: 'load' });
+        const cases =
+          loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
+        const trials = loaded.policy?.trials ?? 1;
+        ensureFormFits(loaded.config, cases, loaded.casesEditable, trials);
         state.policyFromRun = loaded.policy === null;
         state.loaded = structuredClone(loaded);
         state.config = structuredClone(loaded.config);
-        state.cases =
-          loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
-        state.selected = state.cases.map((_, index) => index);
-        state.trials = loaded.policy?.trials ?? 1;
+        state.cases = cases;
+        state.selected = cases.map((_, index) => index);
+        state.trials = trials;
         state.form = undefined;
       }
       await refreshReuse();
@@ -177,7 +220,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     }
   }
 
-  function draftKey(): string {
+  function changesKey(): string {
     return canonicalJson({
       config: state.config,
       cases: state.cases.length === 0 ? [] : normalizeCases(state.cases),
@@ -187,13 +230,15 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   }
 
   function updateCanSave(): void {
-    const key = state.form === undefined ? draftKey() : undefined;
+    const key = state.form === undefined ? changesKey() : undefined;
     state.canSave = state.policyCurrent && headKey !== undefined && headKey === key;
     state.runStale = shownKey !== undefined && shownKey !== key;
   }
 
   function applyForm(form: URLSearchParams): boolean {
     if (!state.loaded) return false;
+    state.version++;
+    discoveredVersion = undefined;
     try {
       const config = formConfig(state.config, form);
       const normalized = formCases(state.cases, form, state.loaded.casesEditable);
@@ -219,17 +264,19 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   }
 
   async function savedRuns(): Promise<HistoryRun[]> {
+    if (cachedRuns !== undefined) return cachedRuns;
     try {
-      return (await readHistory([historyPath])).runs;
+      cachedRuns = (await readHistory([historyPath])).runs;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      cachedRuns = [];
     }
+    return cachedRuns;
   }
 
   function reusableRun(
     runs: readonly HistoryRun[],
-    draft: Pick<RunDraft, 'loaded' | 'loadedCases' | 'selection' | 'trials'>,
+    draft: Pick<RunSnapshot, 'loaded' | 'loadedCases' | 'selection' | 'trials'>,
   ): HistoryRun | undefined {
     return findReusableSavedRun(runs, {
       evalName: draft.loaded.evalName,
@@ -237,6 +284,8 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       loadedCases: draft.loadedCases,
       selection: draft.selection,
       trials: draft.trials,
+      policy: draft.loaded.policy,
+      scorers: draft.loaded.scorers,
     });
   }
 
@@ -265,7 +314,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       undefined;
   }
 
-  function makeRunDraft(loaded: LoadValue): RunDraft {
+  function makeRunSnapshot(loaded: LoadValue): RunSnapshot {
     const config = structuredClone(state.config);
     const cases = structuredClone(state.cases);
     const selection = structuredClone(
@@ -280,17 +329,17 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       loadedCases: structuredClone(loaded.cases),
       selection,
       trials: state.trials,
-      key: draftKey(),
+      key: changesKey(),
     };
   }
 
-  function discoveringRun(draft: RunDraft): boolean {
+  function discoveringRun(draft: RunSnapshot): boolean {
     return draft.loaded.casesFromRun === true && draft.cases.length === 0;
   }
 
   function run(): void {
     if (!state.loaded || state.busy) return;
-    const draft = makeRunDraft(state.loaded);
+    const draft = makeRunSnapshot(state.loaded);
     if (draft.selection.length === 0 && !discoveringRun(draft)) {
       state.error = 'Select at least one case.';
       return;
@@ -312,7 +361,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     void executeRun(draft);
   }
 
-  function recordHead(draft: RunDraft, runId: string): void {
+  function recordHead(draft: RunSnapshot, runId: string): void {
     headKey = draft.key;
     state.headId = runId;
   }
@@ -324,28 +373,49 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     state.canSave = false;
   }
 
-  async function historyRun(runId: string): Promise<HistoryRun> {
-    const history = await readHistory([historyPath]);
-    const found = history.runs.find((item) => item.runId === runId);
-    if (!found) throw new Error('Run was not found in history');
+  async function historyFile(runFile: string): Promise<HistoryRun[]> {
+    const path = relative(historyPath, runFile);
+    if (
+      !isAbsolute(runFile) ||
+      path === '' ||
+      path === '..' ||
+      path.startsWith(`..${sep}`) ||
+      isAbsolute(path)
+    ) {
+      throw new Error('Child returned a run file outside the history folder');
+    }
+    const history = await readHistory([runFile]);
+    if (cachedRuns !== undefined) {
+      cachedRuns = [...cachedRuns.filter((item) => item.file !== runFile), ...history.runs];
+    }
+    return history.runs;
+  }
+
+  async function historyRun(result: Pick<RunValue, 'runId' | 'file'>): Promise<HistoryRun> {
+    const found = (await historyFile(result.file)).find((item) => item.runId === result.runId);
+    if (!found) throw new Error('Run was not found in its history file');
     return found;
   }
 
-  async function requireCompleted(runId: string): Promise<HistoryRun> {
-    const completed = await historyRun(runId);
-    if (!completed.completed || completed.stoppedBy !== undefined) {
-      throw new Error('Run did not complete without stopping early');
+  async function requireCompleted(result: RunValue): Promise<HistoryRun> {
+    const completed = await historyRun(result);
+    if (!completed.completed) throw new Error('Run did not complete');
+    if (completed.stoppedBy !== undefined) {
+      throw new Error(`Run ${stoppedText(completed.stoppedBy)}.`);
+    }
+    if (completed.outcomes.error > 0 || completed.errors > 0) {
+      throw new Error('Run had an error case or trial');
     }
     return completed;
   }
 
   async function runSide(
-    draft: RunDraft,
+    draft: RunSnapshot,
     config: JsonObject,
     events: PageState['events'],
   ): Promise<RunValue> {
     const discovered = discoveringRun(draft) ? new Set<string>() : undefined;
-    return (await action(
+    return action(
       {
         protocol: 1,
         action: 'run',
@@ -353,7 +423,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
         cases: draft.selection,
         allCases: draft.cases,
         trials: draft.trials,
-        dir: 'eval-studio',
+        dir: historyPath,
         ...(draft.loaded.casesFromRun && { casesFromRun: true }),
       },
       (line) => {
@@ -369,10 +439,22 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
           state.runCases.push({ id: event.caseId });
         }
       },
-    )) as RunValue;
+    );
   }
 
-  function learnRun(draft: RunDraft, result: RunValue, events: PageState['events']): void {
+  function storeDiscoveredRows(cases: JsonObject[], selected: number[]): void {
+    if (
+      canonicalJson(state.cases) !== canonicalJson(cases) ||
+      canonicalJson(state.selected) !== canonicalJson(selected)
+    ) {
+      const from = state.version++;
+      discoveredVersion = { from, to: state.version };
+    }
+    state.cases = structuredClone(cases);
+    state.selected = selected;
+  }
+
+  function learnRun(draft: RunSnapshot, result: RunValue, events: PageState['events']): void {
     const started = events.find((event) => event.type === 'RunStarted');
     if (started && (!draft.loaded.policy || state.policyFromRun)) {
       draft.loaded.policy = started.policy;
@@ -409,10 +491,10 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       shownKey = draft.key;
       state.runCases = draft.selection;
     }
-    state.cases = structuredClone(cases);
-    state.selected = cases.flatMap((row, index) =>
+    const nextSelected = cases.flatMap((row, index) =>
       discovery || selected.has(row['id']) ? [index] : [],
     );
+    storeDiscoveredRows(cases, nextSelected);
   }
 
   function appendError(error: unknown): void {
@@ -430,12 +512,12 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     }
   }
 
-  async function executeRun(draft: RunDraft): Promise<void> {
+  async function executeRun(draft: RunSnapshot): Promise<void> {
     let reuseChecked = false;
     try {
       const result = await runSide(draft, draft.config, state.events);
       if (stopped) throw new Error('Run stopped.');
-      await requireCompleted(result.runId);
+      await requireCompleted(result);
       learnRun(draft, result, state.events);
       recordHead(draft, result.runId);
       reuseChecked = true;
@@ -452,7 +534,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
 
   async function runPair(): Promise<void> {
     if (!state.loaded || state.busy) return;
-    const draft = makeRunDraft(state.loaded);
+    const draft = makeRunSnapshot(state.loaded);
     if (draft.selection.length === 0) {
       state.error = 'Select at least one case before comparing.';
       return;
@@ -502,14 +584,35 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     return undefined;
   }
 
+  async function currentReusable(draft: RunSnapshot): Promise<HistoryRun | undefined> {
+    const candidate = reusableRun(await savedRuns(), draft);
+    if (!candidate) return undefined;
+    const latest = await action({ protocol: 1, action: 'load' });
+    if (!latest.policy || canonicalJson(latest.config) !== canonicalJson(draft.loaded.config)) {
+      return undefined;
+    }
+    draft.loaded.evalName = latest.evalName;
+    draft.loaded.policy = latest.policy;
+    draft.loaded.scorers = latest.scorers;
+    const runFile = candidate.file;
+    try {
+      const current = (await historyFile(runFile)).find((item) => item.runId === candidate.runId);
+      return current ? reusableRun([current], draft) : undefined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      cachedRuns = cachedRuns?.filter((item) => item.file !== runFile);
+      return undefined;
+    }
+  }
+
   async function runSavedSide(
-    draft: RunDraft,
+    draft: RunSnapshot,
     savedConfig: JsonObject,
     pair: NonNullable<PageState['pair']>,
     decisionMade: () => void,
   ): Promise<HistoryRun | { refused: string }> {
     try {
-      const reusable = reusableRun(await savedRuns(), draft);
+      const reusable = await currentReusable(draft);
       if (stopped) throw new Error('Run stopped.');
       if (reusable) {
         const events = await savedEvents(reusable, draft.selection);
@@ -526,7 +629,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       decisionMade();
       const result = await runSide(draft, savedConfig, pair.saved.events);
       pair.saved.runId = result.runId;
-      const saved = await historyRun(result.runId);
+      const saved = await historyRun(result);
       pair.savedSide = { runId: saved.runId, time: saved.time, reused: false };
       return saved;
     } catch (error) {
@@ -538,7 +641,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   function pairComparison(
     saved: HistoryRun | { refused: string },
     draftRun: HistoryRun,
-    draft: RunDraft,
+    draft: RunSnapshot,
   ): StudioComparison | { refused: string } {
     if ('refused' in saved) return saved;
     const ids = new Set(draft.selection.map((row) => row['id']));
@@ -546,6 +649,8 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       saved.cases.length === ids.size && saved.cases.every(({ caseId }) => ids.has(caseId));
     const selectionEdited =
       !sameCaseSet ||
+      saved.dataset.hash !== selectedDatasetHash(draft.selection) ||
+      draftRun.dataset.hash !== selectedDatasetHash(draft.selection) ||
       draft.selection.length !== draft.cases.length ||
       canonicalJson(draft.cases) !== canonicalJson(normalizeCases(draft.loadedCases));
     const cases = saved.cases.filter(({ caseId }) => ids.has(caseId));
@@ -562,7 +667,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   }
 
   async function executePair(
-    draft: RunDraft,
+    draft: RunSnapshot,
     savedConfig: JsonObject,
     pair: NonNullable<PageState['pair']>,
     decisionMade: () => void,
@@ -570,13 +675,18 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     let reuseChecked = false;
     try {
       const saved = await runSavedSide(draft, savedConfig, pair, decisionMade);
-      if (stopped) throw new Error('Run stopped.');
+      requireNoInterruption();
       state.busy = 'pair-draft';
       const result = await runSide(draft, draft.config, pair.draft.events);
       pair.draft.runId = result.runId;
-      const draftRun = await historyRun(result.runId);
-      if (stopped) throw new Error('Run stopped.');
-      if (draftRun.completed && draftRun.stoppedBy === undefined) {
+      const draftRun = await historyRun(result);
+      requireNoInterruption();
+      if (
+        draftRun.completed &&
+        draftRun.stoppedBy === undefined &&
+        draftRun.outcomes.error === 0 &&
+        draftRun.errors === 0
+      ) {
         learnRun(draft, result, pair.draft.events);
         recordHead(draft, result.runId);
         updateCanSave();
@@ -632,7 +742,8 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
 
   async function reloadSavedPolicy(): Promise<void> {
     state.policyCurrent = false;
-    const loaded = (await action({ protocol: 1, action: 'load' })) as LoadValue;
+    cachedRuns = undefined;
+    const loaded = await action({ protocol: 1, action: 'load' });
     state.policyFromRun = loaded.policy === null;
     loaded.cases =
       loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
@@ -754,8 +865,8 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     );
   }
 
-  function sendWorkspace(response: ServerResponse): void {
-    reply(response, 200, 'text/html; charset=utf-8', workspaceUpdates(state));
+  function sendWorkspace(response: ServerResponse, version = state.version): void {
+    reply(response, 200, 'text/html; charset=utf-8', workspaceUpdates({ ...state, version }));
   }
 
   function sendWorkspaceGet(request: IncomingMessage, response: ServerResponse): void {
@@ -773,7 +884,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       reply(response, 400, 'text/plain; charset=utf-8', 'Unknown trial');
       return;
     }
-    if (Buffer.byteLength(fragment) > 64 * 1024) {
+    if (Buffer.byteLength(fragment) > PANEL_BYTES) {
       reply(response, 400, 'text/plain; charset=utf-8', 'Trajectory panel exceeds 64 KiB');
       return;
     }
@@ -786,6 +897,10 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     if (!runId || (side !== null && side !== 'saved' && side !== 'draft')) {
       reply(response, 400, 'text/plain; charset=utf-8', 'No completed run');
       return;
+    }
+    if (reports.size >= 32) {
+      const oldest = reports.keys().next().value;
+      if (oldest !== undefined) reports.delete(oldest);
     }
     const id = randomBytes(32).toString('hex');
     reports.set(id, runId);
@@ -811,7 +926,14 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
           response,
           200,
           'text/html; charset=utf-8',
-          gridUpdates(state, url.searchParams.get('busy')),
+          gridUpdates(
+            state,
+            url.searchParams.get('busy'),
+            url.searchParams.get('version'),
+            discoveredVersion !== undefined &&
+              state.version === discoveredVersion.to &&
+              url.searchParams.get('version') === String(discoveredVersion.from),
+          ),
         );
         return;
       case '/trajectory':
@@ -855,22 +977,32 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     updateCanSave();
   }
 
+  function currentForm(form: URLSearchParams, response: ServerResponse): boolean {
+    const versions = form.getAll('version');
+    if (versions.length === 1 && versions[0] === String(state.version)) return true;
+    reply(response, 409, 'text/plain; charset=utf-8', 'This tab is stale. Reload before editing.');
+    return false;
+  }
+
   async function saveRoute(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const form = await readForm(request);
     if (state.busy || !state.loaded) {
       reply(response, 400, 'text/plain; charset=utf-8', 'An action is already running');
       return;
     }
+    if (!currentForm(form, response)) return;
     if (applyForm(form) && state.canSave) void save();
     sendWorkspace(response);
   }
 
-  async function applyDraftAction(path: string, form: URLSearchParams): Promise<void> {
-    if (!applyForm(form)) return;
+  async function applyDraftAction(path: string, form: URLSearchParams): Promise<number> {
+    if (!applyForm(form)) return state.version;
+    const version = state.version;
     if (path === '/run') run();
     if (path === '/run-pair') await runPair();
     if (path === '/case/add') addCase();
     if (path === '/case/remove') removeCase(form);
+    return version;
   }
 
   async function draftRoute(
@@ -887,18 +1019,24 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       reply(response, 400, 'text/plain; charset=utf-8', 'Cases are read-only');
       return;
     }
+    if (!currentForm(form, response)) return;
     const wasRunnable = canRun(state);
-    await applyDraftAction(path, form);
+    const version = await applyDraftAction(path, form);
     try {
       await refreshReuse();
     } catch (error) {
       appendError(error);
     }
     if (path === '/draft') {
-      reply(response, 200, 'text/html; charset=utf-8', draftUpdates(state, wasRunnable));
+      reply(
+        response,
+        200,
+        'text/html; charset=utf-8',
+        draftUpdates({ ...state, version }, wasRunnable),
+      );
       return;
     }
-    sendWorkspace(response);
+    sendWorkspace(response, version);
   }
 
   async function resetRoute(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -907,6 +1045,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       reply(response, 400, 'text/plain; charset=utf-8', 'An action is already running');
       return;
     }
+    if (!currentForm(form, response)) return;
     const selected = new Set(
       formSelection(form, state.cases.length).map((index) =>
         state.loaded?.casesEditable
@@ -914,6 +1053,8 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
           : state.cases[index]?.['id'],
       ),
     );
+    state.version++;
+    discoveredVersion = undefined;
     state.config = structuredClone(state.loaded.config);
     state.cases = state.loaded.cases.length === 0 ? [] : normalizeCases(state.loaded.cases);
     state.selected = state.cases.flatMap((row, index) => (selected.has(row['id']) ? [index] : []));
@@ -992,11 +1133,12 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   const socket = server.address();
   if (!socket || typeof socket === 'string') throw new Error('Could not determine server address');
   address = `http://127.0.0.1:${socket.port}`;
-  void load();
+  const initialLoad = load().then(() => state.error);
   return {
     server,
     address,
     token,
+    initialLoad,
     async close() {
       closing = true;
       if (state.busy) stopped = true;
@@ -1118,6 +1260,20 @@ function actionValue(
   else if (code !== 0) reason = 'Child exited unsuccessfully';
   throw new Error(`${reason}\nChild exit code: ${code ?? 'none'}${stderr ? `\n${stderr}` : ''}`);
 }
+function successfulSave(
+  action: StudioRequest['action'],
+  result: Extract<ChildLine, { type: 'result' }> | undefined,
+  problem: unknown,
+  code: number | null,
+): boolean {
+  return action === 'save' && !problem && code === 0 && result?.ok === true;
+}
+
+function validatedActionValue(action: StudioRequest['action'], value: ResultValue): ResultValue {
+  if (action === 'load') return loadValue(value);
+  if (action === 'run') return runValue(value);
+  return savedValue(value);
+}
 
 function secureHeaders(response: ServerResponse): void {
   response.setHeader(
@@ -1139,6 +1295,45 @@ function reply(
   secureHeaders(response);
   response.writeHead(status, { 'Content-Type': type });
   response.end(body);
+}
+
+/** Refuse a loaded form that the browser cannot post within the request limit. */
+function ensureFormFits(
+  config: JsonObject,
+  cases: readonly JsonObject[],
+  editable: boolean,
+  trials: number,
+): void {
+  let bytes = 128; // Version and clicked-button fields.
+  const add = (name: string, value: string) => {
+    const normalized = value.replace(/\r\n|\r|\n/g, '\r\n');
+    bytes += new URLSearchParams([[name, normalized]]).toString().length + 1;
+    if (bytes > BODY_LIMIT) throw new Error('Loaded data produces a form larger than 16 MiB');
+  };
+  for (const [index, value] of Object.values(config).entries()) {
+    const text = configFormText(value);
+    if (text !== undefined) add(`config.${index}`, text);
+  }
+  add('trials', String(trials));
+  for (const [index, row] of cases.entries()) {
+    add('selected', String(index));
+    if (!editable) continue;
+    add(`case.${index}.id`, String(row['id'] ?? ''));
+    for (const part of ['input', 'expected', 'tags']) {
+      add(`case.${index}.${part}`, caseFormText(part, row[part]));
+    }
+  }
+}
+
+function configFormText(value: unknown): string | undefined {
+  if (typeof value === 'boolean') return value ? 'on' : undefined;
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return JSON.stringify(value, null, 2) ?? '';
+}
+
+function caseFormText(part: string, value: unknown): string {
+  if (typeof value === 'string' && part !== 'tags') return value;
+  return JSON.stringify(value, null, 2) ?? '';
 }
 
 async function readForm(request: IncomingMessage): Promise<URLSearchParams> {

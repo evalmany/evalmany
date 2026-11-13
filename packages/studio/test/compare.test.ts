@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparePair, findBase, findReusableSavedRun } from '../src/compare.js';
+import { comparePair, findBase, findReusableSavedRun } from '../src/server/saved-run.js';
 import { withRecorder } from './compare-history.js';
 
 const SAVED = { model: 'small', temperature: 0, nested: { a: 1, b: 2 } };
@@ -110,10 +110,65 @@ describe('findReusableSavedRun', () => {
     { id: 'b', input: 'b', expected: 'right' },
     { id: 'c', input: 'c', expected: 'right' },
   ];
-  const selection = loadedCases.slice(0, 2);
-  const reusable = { ...options, loadedCases, selection, trials: 1 };
+  const selection = loadedCases;
+  const reusable = {
+    ...options,
+    loadedCases,
+    selection,
+    trials: 1,
+    policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+    scorers: [{ name: 'exact', version: '1' }],
+  };
 
-  it('reuses the latest clean run that covers the selection, even if it ran extra cases', async () => {
+  it('never reuses a run whose recorded case fields or policy differ from the saved selection', async () => {
+    await withRecorder(async (record) => {
+      const base = { id: 'a', input: 'a', expected: 'right' };
+      const selected = [base];
+      const request = {
+        ...options,
+        loadedCases: selected,
+        selection: selected,
+        trials: 1,
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        scorers: [{ name: 'exact', version: '1' }],
+      };
+      const clean = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: { a: 'pass' },
+        config: SAVED,
+        rows: [base],
+      });
+      expect(findReusableSavedRun([clean], request)?.runId).toBe(clean.runId);
+      expect(
+        findReusableSavedRun([clean], {
+          ...request,
+          scorers: [{ name: 'exact', version: '2' }],
+        }),
+      ).toBeUndefined();
+      for (const row of [
+        { ...base, expected: 'wrong' },
+        { ...base, tags: ['changed'] },
+        { ...base, metadata: { source: 'changed' } },
+        { ...base, skip: 'changed' },
+        { ...base, xfail: 'changed' },
+      ]) {
+        const stale = await record({
+          time: '2026-11-02T10:00:00Z',
+          script: { a: 'pass' },
+          config: SAVED,
+          rows: [row],
+        });
+        expect(findReusableSavedRun([stale], request), JSON.stringify(row)).toBeUndefined();
+      }
+      const differentPolicy = {
+        ...clean,
+        policy: { ...clean.policy, earlyStop: !clean.policy.earlyStop },
+      };
+      expect(findReusableSavedRun([differentPolicy], request)).toBeUndefined();
+    });
+  });
+
+  it('reuses the latest clean run of the exact selection, but not a larger dataset', async () => {
     await withRecorder(async (record) => {
       const old = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
       const latest = await record({
@@ -123,6 +178,9 @@ describe('findReusableSavedRun', () => {
       });
       expect(findReusableSavedRun([latest, old], reusable)?.runId).toBe(latest.runId);
       expect(findReusableSavedRun([old], reusable)?.runId).toBe(old.runId);
+      expect(
+        findReusableSavedRun([old], { ...reusable, selection: selection.slice(0, 2) }),
+      ).toBeUndefined();
     });
   });
 
@@ -191,7 +249,11 @@ describe('findReusableSavedRun', () => {
 
   it('rejects any selected edit or new row, but ignores changes outside the selection', async () => {
     await withRecorder(async (record) => {
-      const run = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
+      const run = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: { a: 'pass' },
+        config: SAVED,
+      });
       for (const changed of [
         { id: 'a', input: 'new', expected: 'right' },
         { id: 'a', input: 'a', expected: 'changed' },
@@ -291,7 +353,7 @@ describe('comparePair', () => {
       const pairOptions = { total: 3, selectionEdited: false };
       for (const [run, reason] of [
         [incomplete, 'did not complete'],
-        [stopped, 'stopped early'],
+        [stopped, 'stopped by the token budget'],
         [errored, 'error case'],
       ] as const) {
         expect(comparePair(run, good, pairOptions)).toEqual({
@@ -303,6 +365,26 @@ describe('comparePair', () => {
       }
       expect(comparePair(good, other, pairOptions)).toEqual({
         refused: expect.stringContaining('different eval names'),
+      });
+    });
+  });
+
+  it.each([
+    ['tokenBudget', 'stopped by the token budget'],
+    ['runTimeout', 'stopped by the run time limit'],
+    ['maxErrors', 'stopped by the error limit'],
+    ['signal', 'stopped by an abort'],
+    ['error', 'stopped by a callback that threw'],
+    ['newCause', 'stopped early (newCause)'],
+    ['constructor', 'stopped early (constructor)'],
+  ])('says what stopped a run on either side: %s', async (stoppedBy, text) => {
+    await withRecorder(async (record) => {
+      const good = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
+      const stopped = { ...good, stoppedBy };
+      const pairOptions = { total: 3, selectionEdited: false };
+      expect(comparePair(stopped, good, pairOptions)).toEqual({ refused: `Saved run ${text}.` });
+      expect(comparePair(good, stopped, pairOptions)).toEqual({
+        refused: `Your changes run ${text}.`,
       });
     });
   });

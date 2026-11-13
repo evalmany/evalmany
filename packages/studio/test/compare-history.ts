@@ -22,6 +22,16 @@ export interface Recording {
   inputs?: Record<string, string>;
   /** Per case id, the tags of the case. */
   tags?: Record<string, readonly string[]>;
+  /** Replace the recorded cases, including fields other than input. */
+  rows?: {
+    id: string;
+    input: string;
+    expected?: string;
+    tags?: string[];
+    metadata?: Record<string, string>;
+    skip?: string;
+    xfail?: string;
+  }[];
   /** The requested number of trials per case. */
   trials?: number;
   /** Stops the run after its first trial (`stoppedBy: 'tokenBudget'`). Each trial uses 15 tokens. */
@@ -74,12 +84,14 @@ async function record(dir: string, recording: Recording): Promise<string> {
       name: evalName ?? 'triage',
       dataset: {
         id: 'tickets',
-        cases: Object.keys(script).map((id) => ({
-          id,
-          input: inputs?.[id] ?? id,
-          expected: 'right',
-          ...(tags?.[id] && { tags: tags[id] }),
-        })),
+        cases:
+          recording.rows ??
+          Object.keys(script).map((id) => ({
+            id,
+            input: inputs?.[id] ?? id,
+            expected: 'right',
+            ...(tags?.[id] && { tags: tags[id] }),
+          })),
       },
       scorers: [exact],
       trials: trials ?? 1,

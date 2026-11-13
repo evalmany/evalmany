@@ -1,9 +1,10 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { type StudioServer, startStudio } from '../src/server.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { type StudioServer, startStudio } from '../src/server/server.js';
+import { alive, removeFolder, studioHarness } from './harness.js';
 
 const fixture = fileURLToPath(new URL('./fixtures/test-form/discover.studio.ts', import.meta.url));
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
@@ -22,37 +23,9 @@ afterEach(async () => {
   await studio.close();
   process.chdir(originalCwd);
   process.execArgv.splice(-2);
-  await rm(folder, { recursive: true, force: true });
+  await removeFolder(folder);
 });
-async function get(path: string): Promise<string> {
-  const response = await fetch(`${studio.address}${path}`, {
-    headers: { 'X-Studio-Token': studio.token },
-  });
-  expect(response.status).toBe(200);
-  return response.text();
-}
-async function post(path: string, body?: URLSearchParams): Promise<string> {
-  const response = await fetch(`${studio.address}${path}`, {
-    method: 'POST',
-    headers: {
-      'X-Studio-Token': studio.token,
-      Origin: studio.address,
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    ...(body ? { body } : {}),
-  });
-  expect(response.status).toBe(200);
-  return response.text();
-}
-async function until(path: string, text: string): Promise<string> {
-  while (true) {
-    const body = await get(path);
-    if (body.includes('class="error"')) throw new Error(body);
-    if (body.includes(text) && (path !== '/workspace' || !body.includes('hx-trigger="every 1s"'))) {
-      return body;
-    }
-  }
-}
+const { get, postText: post, until } = studioHarness(() => studio);
 
 it('discovers read-only rows, keeps unselected inputs and reloads the last run policy', async () => {
   const loaded = await until('/workspace', 'name="config.0"');
@@ -84,17 +57,17 @@ it('discovers read-only rows, keeps unselected inputs and reloads the last run p
   expect(reloaded).toContain('About 1 call');
 });
 
-it('reuses a discovered test-file run for a selected case and restores the read-only selection', async () => {
+it('reruns the saved side when a discovered test-file run cannot prove the selected dataset', async () => {
   await until('/workspace', 'name="config.0"');
   await post('/run', new URLSearchParams({ 'config.0': 'saved', trials: '1' }));
   await until('/grid', 'Run completed.');
   const changed = new URLSearchParams({ 'config.0': 'candidate', trials: '1', selected: '0' });
   await post('/run-pair', changed);
   const result = await until('/grid', 'Comparison completed.');
-  expect(result).toContain('Saved config: reused the run from');
+  expect(result).toContain('Saved config: ran now');
   expect(result).toContain('saved:one');
   expect(result).toContain('candidate:one');
-  expect(await readdir(join(folder, 'eval-studio'))).toHaveLength(2);
+  expect(await readdir(join(folder, 'eval-studio'))).toHaveLength(3);
 
   changed.set('selected', '1');
   const reset = await post('/reset', changed);
@@ -150,4 +123,53 @@ it('runs edited rows from a test-file case source and skips the unselected rows'
       expect.objectContaining({ type: 'RunCompleted' }),
     ]),
   );
+});
+
+it('Stop ends the test runner and its descendant through the Studio server', async () => {
+  await studio.close();
+  const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
+  const pidFile = join(folder, 'runner-pids');
+  process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
+  const hangingFixture = fileURLToPath(
+    new URL('./fixtures/test-form/hang.studio.ts', import.meta.url),
+  );
+  let pids: number[] = [];
+  try {
+    studio = await startStudio(hangingFixture);
+    await until('/workspace', 'name="config.1"');
+    await post(
+      '/run',
+      new URLSearchParams({
+        'config.0': 'saved',
+        'config.1': 'hang',
+        selected: '0',
+        trials: '1',
+      }),
+    );
+    await vi.waitFor(
+      async () => {
+        pids = (await readFile(pidFile, 'utf8')).split('\n').map(Number);
+        expect(pids).toHaveLength(2);
+        expect(pids.every((pid) => Number.isInteger(pid) && pid > 0)).toBe(true);
+      },
+      { interval: 50, timeout: 10_000 },
+    );
+    expect(pids.every(alive)).toBe(true);
+    await post('/stop');
+    await until('/grid', 'Run stopped.');
+    // Process termination and reaping are OS operations, so poll the actual process tree.
+    await expect
+      .poll(() => pids.every((pid) => !alive(pid)), { interval: 50, timeout: 5_000 })
+      .toBe(true);
+  } finally {
+    for (const pid of pids) {
+      try {
+        process.kill(pid);
+      } catch {
+        /* already exited */
+      }
+    }
+    if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
+    else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
+  }
 });

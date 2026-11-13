@@ -1,4 +1,4 @@
-import { watch } from 'node:fs';
+import { existsSync, watch } from 'node:fs';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { defineEval, infrastructureError } from '@trialkit/core';
@@ -10,7 +10,7 @@ interface Config {
 }
 interface Store {
   config: Config;
-  cases: { id: string; input: string; tags?: string[] }[];
+  cases: { id: string; input: string; expected?: string; tags?: string[] }[];
   calls?: { prompt: string; input: unknown }[];
 }
 
@@ -90,11 +90,16 @@ export default studio({
       scorers: [
         {
           name: 'fixture',
-          version: '1',
-          score: () => ({
-            value: config.prompt === 'saved' ? 1 : 0,
-            pass: config.prompt === 'saved',
-          }),
+          version:
+            config.mode === 'versioned' &&
+            existsSync(join(dirname(process.env['TRIALKIT_STUDIO_TEST_STORE'] ?? ''), 'scorer-v2'))
+              ? '2'
+              : '1',
+          score: ({ output, evalCase }) => {
+            const pass =
+              config.mode === 'expected' ? output === evalCase.expected : config.prompt === 'saved';
+            return { value: pass ? 1 : 0, pass };
+          },
         },
       ],
     });

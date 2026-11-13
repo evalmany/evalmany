@@ -1,27 +1,12 @@
 // Comparing a studio run with a run of the saved config: which run is the base, and what the
 // comparison may claim (docs/design.md, "Comparing with the saved config").
 
-import { createHash } from 'node:crypto';
 import { canonicalJson } from '@trialkit/core/util';
-import { type Comparison, compareRuns, type HistoryRun } from 'trialkit';
-import { normalizeCases } from './diff.js';
-import type { JsonObject } from './protocol.js';
-
-export interface StudioComparison {
-  /** `compareRuns([base], [head], { by: [] })`. */
-  comparison: Comparison;
-  /** The cases that both runs ran with the same input and that passed or failed in both runs. */
-  compared: number;
-  /** All the cases of the eval (the M of "compared N of M cases"), not only the selection that the head ran. */
-  total: number;
-  /**
-   * True when every case of the eval was compared and none was edited: only then may the page show
-   * `comparison.regressed` as a verdict. A selection shows flips and rates only. A subset of the
-   * base run's cases can set `regressed` for a reason that is not a regression (gated cases of the
-   * base run that the head did not select), so the page must not read it when this is false.
-   */
-  verdict: boolean;
-}
+import { compareRuns, type HistoryRun } from 'trialkit';
+import { inputHash, selectedDatasetHash } from '../case-hash.js';
+import type { StudioComparison } from '../comparison-result.js';
+import type { JsonObject, LoadValue } from '../protocol.js';
+import { normalizeCases } from '../value-diff.js';
 
 interface FindBaseOptions {
   evalName: string;
@@ -59,35 +44,65 @@ interface ReusableSavedOptions extends FindBaseOptions {
   loadedCases: readonly JsonObject[];
   selection: readonly JsonObject[];
   trials: number;
+  policy: LoadValue['policy'];
+  scorers: LoadValue['scorers'];
 }
 
 /**
- * The latest clean saved-config run that covers the unchanged selected rows with the same input
- * hashes and trial count. A run may contain additional cases, but an absent hash is not proof that
- * its input matched.
+ * The latest clean saved-config run of exactly the unchanged selected rows, with the same complete
+ * dataset hash, policy and scorer versions. An input hash alone cannot prove a row is identical.
  */
 export function findReusableSavedRun(
   runs: readonly HistoryRun[],
-  { loadedCases, selection, trials, ...options }: ReusableSavedOptions,
+  { loadedCases, selection, trials, policy, scorers, ...options }: ReusableSavedOptions,
 ): HistoryRun | undefined {
-  if (selection.length === 0 || loadedCases.length === 0) return undefined;
+  if (selection.length === 0 || loadedCases.length === 0 || policy === null) return undefined;
   const loaded = new Map(normalizeCases(loadedCases).map((row) => [row['id'], canonicalJson(row)]));
-  const hashes = new Map<string, string>();
-  for (const row of normalizeCases(selection)) {
+  const selected = normalizeCases(selection);
+  for (const row of selected) {
     const id = row['id'];
     if (typeof id !== 'string' || loaded.get(id) !== canonicalJson(row)) return undefined;
-    const hash = createHash('sha256').update(canonicalJson(row['input'])).digest('hex');
-    hashes.set(id, `sha256:${hash}`);
   }
-  const matching = runs.filter((run) => {
-    if (run.policy.trials !== trials) return false;
-    const recorded = new Map(run.cases.map((item) => [item.caseId, item.inputHash]));
-    for (const [id, hash] of hashes) {
-      if (recorded.get(id) !== hash) return false;
-    }
-    return true;
-  });
+  const hashes = new Map(selected.map((row) => [row['id'], inputHash(row['input'])]));
+  const hash = selectedDatasetHash(selected);
+  const expectedPolicy = canonicalJson({ ...policy, trials });
+  const matching = runs.filter(
+    (run) =>
+      run.dataset.size === selected.length &&
+      run.cases.length === selected.length &&
+      run.cases.every(
+        (item) => item.inputHash !== undefined && hashes.get(item.caseId) === item.inputHash,
+      ) &&
+      run.dataset.hash === hash &&
+      canonicalJson(run.policy) === expectedPolicy &&
+      run.scorers.length === scorers.length &&
+      scorers.every(({ name, version }) =>
+        run.scorers.some(
+          (scorer) =>
+            scorer.name === name && scorer.versions.length === 1 && scorer.versions[0] === version,
+        ),
+      ),
+  );
   return findBase(matching, options);
+}
+
+/** How the page says that a run stopped early: one text for each cause that core records. */
+export function stoppedText(stoppedBy: string): string {
+  switch (stoppedBy) {
+    case 'tokenBudget':
+      return 'stopped by the token budget';
+    case 'runTimeout':
+      return 'stopped by the run time limit';
+    case 'maxErrors':
+      return 'stopped by the error limit';
+    case 'signal':
+      return 'stopped by an abort';
+    case 'error':
+      return 'stopped by a callback that threw';
+    default:
+      // A newer writer can add a cause: show its name.
+      return `stopped early (${stoppedBy})`;
+  }
 }
 
 /** Compares the two runs of one snapshot, without selecting a base from history. */
@@ -101,8 +116,11 @@ export function comparePair(
     ['Your changes', draft],
   ] as const) {
     if (!run.completed) return { refused: `${name} run did not complete.` };
-    if (run.stoppedBy !== undefined) return { refused: `${name} run stopped early.` };
-    if (run.outcomes.error > 0) return { refused: `${name} run has an error case.` };
+    if (run.stoppedBy !== undefined) {
+      return { refused: `${name} run ${stoppedText(run.stoppedBy)}.` };
+    }
+    if (run.outcomes.error > 0 || run.errors > 0)
+      return { refused: `${name} run has an error case or trial.` };
   }
   if (saved.evalName !== draft.evalName) {
     return { refused: 'Saved config and your changes have different eval names.' };
@@ -114,7 +132,11 @@ export function comparePair(
     comparison,
     compared,
     total,
-    verdict: total > 0 && compared === total && !selectionEdited,
+    verdict:
+      total > 0 &&
+      compared === total &&
+      !selectionEdited &&
+      saved.dataset.hash === draft.dataset.hash,
   };
 }
 

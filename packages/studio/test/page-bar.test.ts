@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { canRun, controls, status, summary } from '../src/bar.js';
-import { draftUpdates, gridUpdates, type PageState, page, workspaceUpdates } from '../src/page.js';
+import { canRun, controls, status, summary } from '../src/page/bar.js';
+import {
+  draftUpdates,
+  gridUpdates,
+  type PageState,
+  page,
+  workspaceUpdates,
+} from '../src/page/page.js';
 import { discoveryState, pageState, present, view } from './page-fixtures.js';
 
 function button(label: string, from: string): string {
@@ -83,7 +89,7 @@ describe('the action bar', () => {
         const tag = button(label, controls(pageState()).text);
         expect(tag).toContain('hx-include="#editor"');
         expect(tag).toContain('hx-target="#results" hx-select="#results"');
-        expect(tag).toContain('hx-select-oob="#reset"');
+        expect(tag).toContain('hx-select-oob="#reset,#form-version"');
         expect(tag).toContain('hx-sync="#editor:queue last"');
       }
     });
@@ -233,7 +239,7 @@ describe('the action bar', () => {
       expect(notLoaded).toContain('hx-post="/load" hx-target="#workspace"');
       const stale = status(pageState({ error: 'reload failed', policyCurrent: false })).text;
       expect(stale).toContain('hx-post="/load" hx-target="#results" hx-select="#results"');
-      expect(stale).toContain('hx-select-oob="#reset"');
+      expect(stale).toContain('hx-select-oob="#reset,#form-version"');
       expect(
         status(pageState({ error: 'x', busy: 'load', policyCurrent: false })).text,
       ).not.toContain('Retry load');

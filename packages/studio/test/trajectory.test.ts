@@ -8,7 +8,7 @@ import {
   stepsPanel,
   stepsUrl,
   trajectoryCell,
-} from '../src/trajectory.js';
+} from '../src/page/trajectory.js';
 import { hostile, modelSpan, present, span, toolSpan } from './page-fixtures.js';
 
 const target = { side: 'single', runId: 'run-1', caseIndex: 0, trial: 1 } as const;

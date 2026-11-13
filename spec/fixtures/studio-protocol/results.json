@@ -1,0 +1,87 @@
+{
+  "valid": [
+    {
+      "why": "load with a scorer identity",
+      "action": "load",
+      "value": {
+        "evalName": "triage",
+        "config": { "prompt": "saved" },
+        "cases": [{ "id": "a", "input": "one" }],
+        "casesEditable": true,
+        "policy": {
+          "trials": 2,
+          "verdict": { "atLeast": 1 },
+          "earlyStop": false,
+          "errorRetries": 0
+        },
+        "scorers": [{ "name": "exact", "version": "1" }]
+      }
+    },
+    {
+      "why": "load before test-file discovery",
+      "action": "load",
+      "value": {
+        "evalName": "",
+        "config": {},
+        "cases": [],
+        "casesEditable": false,
+        "casesFromRun": true,
+        "policy": null,
+        "scorers": []
+      }
+    },
+    { "why": "run", "action": "run", "value": { "runId": "one", "file": "/history/one.jsonl" } },
+    { "why": "save", "action": "save", "value": { "saved": true } }
+  ],
+  "invalid": [
+    {
+      "why": "load missing policy",
+      "action": "load",
+      "value": { "evalName": "x", "config": {}, "cases": [], "casesEditable": false, "scorers": [] }
+    },
+    {
+      "why": "load with a string scorer",
+      "action": "load",
+      "value": {
+        "evalName": "x",
+        "config": {},
+        "cases": [],
+        "casesEditable": false,
+        "policy": null,
+        "scorers": ["exact"]
+      }
+    },
+    {
+      "why": "load with invalid rows",
+      "action": "load",
+      "value": {
+        "evalName": "x",
+        "config": {},
+        "cases": [1],
+        "casesEditable": false,
+        "policy": null,
+        "scorers": []
+      }
+    },
+    {
+      "why": "load with an extra field",
+      "action": "load",
+      "value": {
+        "evalName": "x",
+        "config": {},
+        "cases": [],
+        "casesEditable": false,
+        "policy": null,
+        "scorers": [],
+        "extra": true
+      }
+    },
+    {
+      "why": "run with no run id",
+      "action": "run",
+      "value": { "runId": "", "file": "/history/one.jsonl" }
+    },
+    { "why": "run with no file", "action": "run", "value": { "runId": "one", "file": "" } },
+    { "why": "save with extra data", "action": "save", "value": { "saved": true, "extra": true } }
+  ]
+}

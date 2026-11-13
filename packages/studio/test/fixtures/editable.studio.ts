@@ -18,7 +18,9 @@ interface Store {
   casesLoaded?: EvalCase<unknown, unknown>[];
   calls?: number;
   loadStarted?: boolean;
+  loadPid?: number;
   saveStarted?: boolean;
+  taskPid?: number;
 }
 
 function storePath(): string {
@@ -55,6 +57,12 @@ export default studio({
           console.log('TASK_READY');
           await new Promise<void>(() => {});
         }
+        if (config.mode === 'block') {
+          store.taskPid = process.pid;
+          await writeStore(store);
+          // A blocked event loop runs no timer and reads no abort line: only a kill ends this child.
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        }
         if (config.mode === 'stdout') {
           process.stdout.write('direct stdout\n');
           console.log('console stdout');
@@ -74,6 +82,7 @@ export default studio({
       const { config } = store;
       if (config.mode === 'hang-load' && !store.loadStarted) {
         store.loadStarted = true;
+        store.loadPid = process.pid;
         await writeStore(store);
         setInterval(() => {}, 1_000);
         await new Promise<void>(() => {});

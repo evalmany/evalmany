@@ -1,9 +1,9 @@
 // Fixtures for the page tests: a page state, run events, spans and a comparison.
 
 import type { Span, TrialCompleted, TrialkitEvent } from '@trialkit/core';
-import type { StudioComparison } from '../src/compare.js';
+import type { StudioComparison } from '../src/comparison-result.js';
+import type { PageState, RunView } from '../src/page/state.js';
 import type { JsonObject } from '../src/protocol.js';
-import type { PageState, RunView } from '../src/state.js';
 
 /** Text that runs script or changes the page when a fragment does not escape it. */
 export const hostile = '<script>alert(1)</script>" hx-get="/steal" </textarea>';
@@ -34,6 +34,7 @@ export function pageState(overrides: Partial<PageState> = {}): PageState {
     cases: structuredClone(cases),
     selected: [0, 1],
     trials: 2,
+    version: 0,
     events: [],
     runCases: [],
     busy: undefined,

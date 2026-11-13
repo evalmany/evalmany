@@ -1,8 +1,8 @@
 // Your changes: how the config and the cases of the page differ from the saved ones.
 
 import { canonicalJson } from '@trialkit/core/util';
-import { caseRows } from './diff.js';
-import type { JsonObject } from './protocol.js';
+import type { JsonObject } from '../protocol.js';
+import { caseRows } from '../value-diff.js';
 import { type PageState, rowId } from './state.js';
 
 /** What the page says about a case row that differs from the saved cases. */

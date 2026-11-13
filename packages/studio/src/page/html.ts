@@ -48,7 +48,7 @@ export function oob(on: boolean, swap = 'outerHTML'): Html | undefined {
  * button, which is off while an action runs. Out-of-band parts of the answer still apply.
  */
 export const RESULTS_SWAP = new Html(
-  ' hx-target="#results" hx-select="#results" hx-swap="outerHTML" hx-select-oob="#reset"',
+  ' hx-target="#results" hx-select="#results" hx-swap="outerHTML" hx-select-oob="#reset,#form-version"',
 );
 
 const ELLIPSIS = '…';
