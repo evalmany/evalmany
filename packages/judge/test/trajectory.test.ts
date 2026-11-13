@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { defineEval, isInfrastructureError, runEval, type Span } from '@trialkit/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { type TrajectoryJudgeOptions, trajectoryJudge, trajectoryV1 } from '../src/index.js';
+import {
+  ragContextSufficiencyV1,
+  rubricV2,
+  type TrajectoryJudgeOptions,
+  trajectoryJudge,
+  trajectoryV1,
+} from '../src/index.js';
 import { aCase, fakeContext, fakeModel, promptHashOf, rejection, verdictText } from './helpers.js';
 
 const fixture = JSON.parse(
@@ -90,6 +96,21 @@ describe('trajectoryJudge', () => {
       expect(model.requests).toEqual([]);
     },
   );
+
+  it('checks its template when it is made, and defaults an explicit undefined one', () => {
+    const common = { model: fakeModel([]), rubric: 'Assess recorded evidence.' };
+    expect(() => trajectoryJudge({ ...common, template: ragContextSufficiencyV1 })).toThrow(
+      'needs "verdict"',
+    );
+    expect(() => trajectoryJudge({ ...common, template: rubricV2 })).toThrow(
+      'Use a verdict template without {{context}}',
+    );
+    const undefinedTemplate = {
+      ...common,
+      template: undefined,
+    } as unknown as TrajectoryJudgeOptions;
+    expect(trajectoryJudge(undefinedTemplate).version).toBe(`${trajectoryV1.id}@1`);
+  });
 
   it('keeps absent arguments distinct from explicit null in the transcript', async () => {
     const model = fakeModel([verdictText(true)]);

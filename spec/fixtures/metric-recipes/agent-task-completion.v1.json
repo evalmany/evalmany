@@ -1,13 +1,5 @@
 {
   "id": "agent-task-completion",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "Require recorded evidence for every success criterion; do not treat a success claim as a receipt.",
   "cases": [
     {

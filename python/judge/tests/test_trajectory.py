@@ -19,7 +19,15 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.judge import ModelReply, ModelRequest, from_function, trajectory_judge, trajectory_v1
+from trialkit.judge import (
+    ModelReply,
+    ModelRequest,
+    from_function,
+    rag_context_sufficiency_v1,
+    rubric_v2,
+    trajectory_judge,
+    trajectory_v1,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads(
@@ -94,6 +102,18 @@ def test_missing_evidence_never_calls_model() -> None:
             )
         )
     assert not requests
+
+
+def test_the_template_is_checked_when_the_judge_is_made() -> None:
+    model = from_function("fake:judge", lambda _request: ModelReply(text="{}", model="offline"))
+    with pytest.raises(TypeError, match='needs "verdict"'):
+        trajectory_judge(
+            model=model, rubric="Assess evidence.", template=rag_context_sufficiency_v1
+        )
+    with pytest.raises(TypeError, match="context option"):
+        trajectory_judge(model=model, rubric="Assess evidence.", template=rubric_v2)
+    default = trajectory_judge(model=model, rubric="Assess evidence.", template=None)
+    assert default.version == f"{trajectory_v1.id}@1"
 
 
 def test_missing_arguments_differ_from_null() -> None:

@@ -1,13 +1,5 @@
 {
   "id": "conversation-turn-context-ranking",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "Compare the order of the passages of this turn with the reference answer of this turn. The dialogue only shows what the current request asks. Do not assess a reply or whether the passages are complete.",
   "cases": [
     {

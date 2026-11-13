@@ -1,13 +1,5 @@
 {
   "id": "conversation-turn-faithfulness",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "Assess the reply against the passages of this turn only. The dialogue gives the question, not evidence. A clear abstention is allowed. When this turn has no passages, only a nonempty explicit abstention that makes no factual claim can pass.",
   "cases": [
     {

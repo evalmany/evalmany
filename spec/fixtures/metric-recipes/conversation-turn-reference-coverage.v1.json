@@ -1,13 +1,5 @@
 {
   "id": "conversation-turn-reference-coverage",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "Compare the passages of this turn with every factual assertion in the reference answer of this turn. Statements in the dialogue are not support. Do not assess a reply.",
   "cases": [
     {

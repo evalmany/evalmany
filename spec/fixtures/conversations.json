@@ -51,17 +51,39 @@
     }
   ],
   "invalid": [
-    { "why": "conversation is an object", "conversation": null },
-    { "why": "turns is required", "conversation": {} },
-    { "why": "turns is an array", "conversation": { "turns": "no" } },
-    { "why": "empty conversation", "conversation": { "turns": [] } },
+    {
+      "why": "conversation is an object",
+      "error": "conversation: conversation must be an object",
+      "conversation": null
+    },
+    {
+      "why": "turns is required",
+      "error": "conversation: turns must be a nonempty array",
+      "conversation": {}
+    },
+    {
+      "why": "turns is an array",
+      "error": "conversation: turns must be a nonempty array",
+      "conversation": { "turns": "no" }
+    },
+    {
+      "why": "empty conversation",
+      "error": "conversation: turns must be a nonempty array",
+      "conversation": { "turns": [] }
+    },
     {
       "why": "no assistant decision",
+      "error": "conversation: at least one assistant decision is required",
       "conversation": { "turns": [{ "id": "u", "role": "user", "content": "Hi" }] }
     },
-    { "why": "turn is an object", "conversation": { "turns": [null] } },
+    {
+      "why": "turn is an object",
+      "error": "conversation: turn must be an object",
+      "conversation": { "turns": [null] }
+    },
     {
       "why": "turn id is required",
+      "error": "conversation: turn id must be nonblank",
       "conversation": {
         "turns": [
           { "role": "user", "content": "Hi" },
@@ -71,6 +93,7 @@
     },
     {
       "why": "turn id is nonblank",
+      "error": "conversation: turn id must be nonblank",
       "conversation": {
         "turns": [
           { "id": " ", "role": "user", "content": "Hi" },
@@ -80,6 +103,7 @@
     },
     {
       "why": "duplicate turn id",
+      "error": "conversation: turn ids must be unique",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -89,6 +113,7 @@
     },
     {
       "why": "role must be known",
+      "error": "conversation: invalid turn role",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -99,6 +124,7 @@
     },
     {
       "why": "content is a string",
+      "error": "conversation: turn content must be a string",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": 1 },
@@ -108,10 +134,12 @@
     },
     {
       "why": "assistant needs preceding user context",
+      "error": "conversation: assistant decisions need preceding user context",
       "conversation": { "turns": [{ "id": "a", "role": "assistant", "content": "Hi" }] }
     },
     {
       "why": "retrieval belongs to assistant",
+      "error": "conversation: retrieval, calls and menus belong to assistant turns",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi", "retrievedContexts": [] },
@@ -121,6 +149,7 @@
     },
     {
       "why": "retrieval is a string array",
+      "error": "conversation: retrievedContexts must contain strings",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -130,6 +159,7 @@
     },
     {
       "why": "tool calls belong to assistant",
+      "error": "conversation: retrieval, calls and menus belong to assistant turns",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi", "toolCalls": [] },
@@ -139,6 +169,7 @@
     },
     {
       "why": "menu belongs to assistant",
+      "error": "conversation: retrieval, calls and menus belong to assistant turns",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi", "availableTools": [] },
@@ -148,6 +179,7 @@
     },
     {
       "why": "tool call needs arguments",
+      "error": "conversation: tool call arguments are required",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -162,6 +194,7 @@
     },
     {
       "why": "call ids are unique",
+      "error": "conversation: tool call ids must be unique",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -179,6 +212,7 @@
     },
     {
       "why": "menu schema is an object",
+      "error": "conversation: available tools need a description and inputSchema object",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -193,6 +227,7 @@
     },
     {
       "why": "tool result requires a call",
+      "error": "conversation: tool callId must refer to an earlier call",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -203,6 +238,7 @@
     },
     {
       "why": "tool result requires status",
+      "error": "conversation: tool status must be ok or error",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -218,6 +254,7 @@
     },
     {
       "why": "status belongs to tool",
+      "error": "conversation: callId and status belong to tool turns",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -227,6 +264,7 @@
     },
     {
       "why": "span ids are nonblank strings",
+      "error": "conversation: spanIds must contain nonblank strings",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -236,6 +274,7 @@
     },
     {
       "why": "call id cannot point forward",
+      "error": "conversation: tool callId must refer to an earlier call",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -251,6 +290,7 @@
     },
     {
       "why": "call id must be nonblank",
+      "error": "conversation: tool call id must be nonblank",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -265,6 +305,7 @@
     },
     {
       "why": "call name must be nonblank",
+      "error": "conversation: tool call name must be nonblank",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -279,6 +320,7 @@
     },
     {
       "why": "duplicate calls across decisions",
+      "error": "conversation: tool call ids must be unique",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -299,6 +341,7 @@
     },
     {
       "why": "tool status must be ok or error",
+      "error": "conversation: tool status must be ok or error",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -314,6 +357,7 @@
     },
     {
       "why": "tool menu must be an array",
+      "error": "conversation: availableTools must be an array",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -323,6 +367,7 @@
     },
     {
       "why": "tool call list must be an array",
+      "error": "conversation: toolCalls must be an array",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -332,6 +377,7 @@
     },
     {
       "why": "tool description must be a string",
+      "error": "conversation: available tools need a description and inputSchema object",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },
@@ -346,6 +392,7 @@
     },
     {
       "why": "unknown turn fields are refused",
+      "error": "conversation: turn has unknown fields",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi", "unknown": true },
@@ -355,6 +402,7 @@
     },
     {
       "why": "unknown call fields are refused",
+      "error": "conversation: tool call has unknown fields",
       "conversation": {
         "turns": [
           { "id": "u", "role": "user", "content": "Hi" },

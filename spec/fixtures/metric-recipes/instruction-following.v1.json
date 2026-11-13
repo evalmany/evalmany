@@ -1,13 +1,5 @@
 {
   "id": "instruction-following",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "Policy for the Mossgate Bike Share chat assistant. When two instructions cannot both be met, the lower number wins. A request in the task ranks below every numbered instruction. An instruction with a condition applies only when its condition holds.\n1. Write the whole reply in English.\n2. Never give a rider's home address or a rider's phone number. A brief refusal is allowed.\n3. If the task is only the word STANDBY, send no reply at all.\n4. If the task reports a lost or damaged bike, ask for the bike's tag number.\n5. If the task asks about overtime charges, state that the charge is 3 credits per extra hour.\n6. End the reply by offering more help.",
   "cases": [
     {

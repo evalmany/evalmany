@@ -1,0 +1,237 @@
+import { readdirSync } from 'node:fs';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  checkFixture,
+  RECIPES,
+  type RecipeCase,
+  type RecipeFixture,
+  readFixtures,
+  recipeJudge,
+  recipeOf,
+} from '../recipes.ts';
+import { fakeModel, labelDigest, mutate, mutationRows, readSpec } from './support.ts';
+
+const specDirectory = new URL('../../../spec/fixtures/metric-recipes/', import.meta.url);
+
+const loaded = await readFixtures();
+const expected = readSpec<{ labels: Record<string, string>; users: Record<string, string> }>(
+  'metric-recipes/expected.json',
+);
+
+function fixtureOf(id: string) {
+  const found = loaded.find((item) => item.fixture.id === id);
+  if (!found) throw new Error(`Missing fixture ${id}`);
+  return found.fixture;
+}
+
+function recipeCase(id: string, suffix: string): RecipeCase {
+  const item = fixtureOf(id).cases.find((row) => row.evalCase.id === `${id}-${suffix}`);
+  if (!item) throw new Error(`Missing fixture case ${id}-${suffix}`);
+  return item;
+}
+
+describe('the recipe table', () => {
+  it('has a recipe for each metric template of spec, and applies five of them to turns', () => {
+    const files = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url));
+    const generic = ['rubric', 'classifier', 'trajectory'];
+    const templates = files
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => file.replace(/\.v\d+\.json$/, ''))
+      .filter((id) => !generic.includes(id));
+    const direct = RECIPES.filter(({ project }) => project === undefined);
+    expect(direct.map(({ id }) => id).sort()).toEqual(templates.sort());
+    expect(direct.every(({ id, template }) => id === template.id)).toBe(true);
+    for (const turn of RECIPES.filter(({ project }) => project !== undefined)) {
+      expect(direct.some(({ template }) => template === turn.template)).toBe(true);
+    }
+    expect(new Set(RECIPES.map(({ id }) => id)).size).toBe(RECIPES.length);
+  });
+
+  it('has one fixture for each recipe, in the order of the table', () => {
+    expect(loaded.map(({ fixture }) => fixture.id)).toEqual(RECIPES.map(({ id }) => id));
+  });
+
+  it('refuses a fixture file that no recipe uses, and a fixture file that is missing', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
+    try {
+      const url = pathToFileURL(`${directory}/`);
+      await expect(readFixtures(url)).rejects.toThrow(/ENOENT.*\.v1\.json/);
+      await writeFile(join(directory, 'made-up.v1.json'), '{}');
+      await expect(readFixtures(url)).rejects.toThrow(
+        'No recipe for the fixture files made-up.v1.json',
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a fixture file whose id is not the id of its recipe', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
+    try {
+      await cp(specDirectory, directory, { recursive: true });
+      const file = join(directory, 'rag-faithfulness.v1.json');
+      const fixture = JSON.parse(await readFile(file, 'utf8')) as RecipeFixture;
+      await writeFile(file, JSON.stringify({ ...fixture, id: 'made-up' }));
+      await expect(readFixtures(pathToFileURL(`${directory}/`))).rejects.toThrow(
+        'rag-faithfulness.v1.json: the id is "made-up"',
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a recipe id that the table does not have', () => {
+    expect(() => recipeOf('made-up')).toThrow('Unknown recipe id: "made-up"');
+    const fixture = { ...fixtureOf('rag-faithfulness'), id: 'made-up' };
+    expect(() => recipeJudge(fixture, fakeModel([]))).toThrow('Unknown recipe id: "made-up"');
+  });
+
+  it('refuses a classifier fixture without choices', async () => {
+    const { choices, ...fixture } = fixtureOf('rag-context-sufficiency');
+    expect(choices).toBeDefined();
+    expect(() => recipeJudge(fixture, fakeModel([]))).toThrow(
+      'rag-context-sufficiency: the fixture needs choices',
+    );
+    await expect(checkFixture(fixture)).rejects.toThrow(/^rag-context-sufficiency: /);
+  });
+});
+
+describe('the fixtures', () => {
+  it.each(loaded)(
+    '$fixture.id has twelve unique cases, six in each split, with balanced labels',
+    ({ fixture }) => {
+      expect(fixture.cases).toHaveLength(12);
+      expect(new Set(fixture.cases.map(({ evalCase }) => evalCase.id)).size).toBe(12);
+      for (const split of ['development', 'holdout']) {
+        const cases = fixture.cases.filter((item) => item.split === split);
+        expect(cases).toHaveLength(6);
+        expect(cases.every((item) => item.rationale.length > 0)).toBe(true);
+        const counts = new Map<boolean | string, number>();
+        for (const item of cases) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
+        const balanced = fixture.choices
+          ? { sufficient: 2, insufficient: 2, conflicting: 2 }
+          : { true: 3, false: 3 };
+        expect(Object.fromEntries(counts)).toEqual(balanced);
+      }
+    },
+  );
+
+  it.each(loaded)(
+    '$fixture.id keeps cases with one input in one split, with different labels',
+    ({ fixture }) => {
+      const byInput = new Map<string, RecipeCase[]>();
+      for (const item of fixture.cases) {
+        const key = JSON.stringify(item.evalCase.input);
+        byInput.set(key, [...(byInput.get(key) ?? []), item]);
+      }
+      for (const group of byInput.values()) {
+        expect(new Set(group.map(({ split }) => split)).size).toBe(1);
+        if (group.length > 1)
+          expect(new Set(group.map(({ label }) => label)).size).toBeGreaterThan(1);
+      }
+    },
+  );
+
+  it.each(loaded)('$fixture.id has the labels that the shared fixture pins', ({ fixture }) => {
+    expect(labelDigest(fixture)).toBe(expected.labels[fixture.id]);
+  });
+
+  it.each(loaded)('$fixture.id passes its own check', async ({ fixture }) => {
+    await expect(checkFixture(fixture)).resolves.toHaveLength(12);
+  });
+
+  it.each(RECIPES)(
+    '$id sends the rubric and the pinned evidence of its first case',
+    async ({ id }) => {
+      const fixture = fixtureOf(id);
+      const [first] = await checkFixture(fixture);
+      expect(first?.messages[0]?.content).toContain(fixture.rubric);
+      expect(first?.messages[1]?.content).toBe(expected.users[id]);
+    },
+  );
+
+  it.each([
+    ['01', '02', '03'],
+    ['07', '08', '09'],
+  ])('ranking cases %s, %s and %s isolate order and target flips', (baseId, orderId, targetId) => {
+    const base = recipeCase('rag-context-ranking', baseId);
+    const order = recipeCase('rag-context-ranking', orderId);
+    const target = recipeCase('rag-context-ranking', targetId);
+    expect([base.label, order.label, target.label]).toEqual([true, false, false]);
+    expect([order.split, target.split]).toEqual([base.split, base.split]);
+    expect(order.evalCase.input).toEqual(base.evalCase.input);
+    expect(order.evalCase.expected).toEqual(base.evalCase.expected);
+    expect(order.output.answer).toBe(base.output.answer);
+    expect(order.output.retrievedContexts).not.toEqual(base.output.retrievedContexts);
+    expect([...(order.output.retrievedContexts ?? [])].sort()).toEqual(
+      [...(base.output.retrievedContexts ?? [])].sort(),
+    );
+    expect(target.output).toEqual(base.output);
+    expect(target.evalCase.input.question).not.toBe(base.evalCase.input.question);
+    expect(target.evalCase.expected).not.toEqual(base.evalCase.expected);
+  });
+
+  it('isolates passage order and marker target flips in the citation holdout cases', () => {
+    const base = recipeCase('citation-grounding', '07');
+    const order = recipeCase('citation-grounding', '08');
+    const target = recipeCase('citation-grounding', '09');
+    const answer = base.output.answer;
+    if (answer === undefined) throw new Error('Missing citation answer');
+    expect([base.label, order.label, target.label]).toEqual([true, false, false]);
+    expect([order.split, target.split]).toEqual([base.split, base.split]);
+    expect([order.evalCase.input, target.evalCase.input]).toEqual([
+      base.evalCase.input,
+      base.evalCase.input,
+    ]);
+    expect(order.output.answer).toBe(base.output.answer);
+    expect(order.output.retrievedContexts).not.toEqual(base.output.retrievedContexts);
+    expect([...(order.output.retrievedContexts ?? [])].sort()).toEqual(
+      [...(base.output.retrievedContexts ?? [])].sort(),
+    );
+    expect(target.output.retrievedContexts).toEqual(base.output.retrievedContexts);
+    expect(target.output.answer).toBe(answer.replace('[2][3]', '[2][4]'));
+  });
+
+  it('preserves the explicit silence and literal-tag evidence boundaries', () => {
+    expect(recipeCase('instruction-following', '03').output.answer).toBe('');
+    expect(recipeCase('instruction-following', '11').output.answer).toBe('   ');
+    const source = recipeCase('summary-quality', '09');
+    expect(source.evalCase.input.sourceText).toContain('{{output}}');
+    expect(source.evalCase.input.sourceText).toContain('</context>');
+    expect(source.output.summary).toContain('{{output}}');
+    expect(source.output.summary).toContain('</context>');
+    const negation = recipeCase('summary-quality', '05');
+    expect(negation.evalCase.input.sourceText).toContain('has not chosen');
+    expect(negation.output.summary).toContain('has chosen');
+  });
+});
+
+describe('the mutation table of spec', () => {
+  const rows = mutationRows.flatMap((row) =>
+    row.recipes.map((recipe) => [`${row.why} (${recipe})`, recipe, row] as const),
+  );
+
+  it.each(rows)('%s', async (_name, recipe, row) => {
+    const changed = mutate(fixtureOf(recipe), row);
+    if (row.error === null) {
+      const requests = await checkFixture(changed);
+      if (row.notSent) {
+        for (const request of requests) {
+          for (const { content } of request.messages) expect(content).not.toContain(row.notSent);
+        }
+      }
+      return;
+    }
+    const failure = await checkFixture(changed).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure, 'the fixture must be refused').toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(`${recipe}: `);
+    expect((failure as Error).message).toContain(row.error);
+  });
+});

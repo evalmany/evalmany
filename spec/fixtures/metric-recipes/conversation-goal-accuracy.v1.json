@@ -1,13 +1,5 @@
 {
   "id": "conversation-goal-accuracy",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "A goal is achieved when a tool result confirms the action that the user asks for, or when a reply answers the question and agrees with the tool results. A reply that only says an action is done does not count. Policy: the assistant never gives out the home address of a person.",
   "cases": [
     {

@@ -14,15 +14,22 @@ const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/conversations.json', import.meta.url), 'utf8'),
 ) as {
   valid: { why: string; conversation: Conversation; text: string }[];
-  invalid: { why: string; conversation: Conversation }[];
+  invalid: { why: string; error: string; conversation: Conversation }[];
 };
 
 describe('conversation evidence contract', () => {
   it.each(fixture.valid)('$why', ({ conversation, text }) => {
     expect(conversationText(conversation)).toBe(text);
   });
-  it.each(fixture.invalid)('refuses $why', ({ conversation }) => {
-    expect(() => conversationText(conversation)).toThrow();
+  it.each(fixture.invalid)('refuses $why', ({ conversation, error }) => {
+    let refused: unknown;
+    try {
+      conversationText(conversation);
+    } catch (thrown) {
+      refused = thrown;
+    }
+    expect(refused).toBeInstanceOf(TypeError);
+    expect((refused as TypeError).message).toBe(error);
   });
   it('refuses unknown fields and non-JSON call arguments', () => {
     const user = { id: 'same', role: 'user', content: 'Hi' } as const;

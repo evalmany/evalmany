@@ -37,10 +37,18 @@ class LabeledOutput:
 
 
 @dataclass(frozen=True, slots=True)
-class Disagreement:
+class CalibrationResult:
+    """A case that the judge scored: the human label and the label of the judge."""
+
     case_id: str
     human: Label
     judge: Label
+
+
+@dataclass(frozen=True, slots=True)
+class Disagreement(CalibrationResult):
+    """A scored case where the labels differ, with the reason of the judge when it has one."""
+
     reason: str | None = None
 
 
@@ -56,6 +64,7 @@ class CalibrationReport:
     agreement: float
     kappa: float
     confusion: dict[str, dict[str, int]]
+    results: list[CalibrationResult]
     disagreements: list[Disagreement]
     errors: list[CalibrationError]
     usage: TokenUsage
@@ -117,6 +126,7 @@ async def calibrate(
         agreement=agreement,
         kappa=kappa,
         confusion=confusion,
+        results=[CalibrationResult(pair.case_id, pair.human, pair.judge) for pair in pairs],
         disagreements=[pair for pair in pairs if pair.human != pair.judge],
         errors=errors,
         usage=run.summary.usage,

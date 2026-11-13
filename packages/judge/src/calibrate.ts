@@ -39,11 +39,15 @@ export interface CalibrateOptions {
   trialTimeoutMs?: number;
 }
 
-/** A case where the judge and the human gave different labels. */
-export interface Disagreement {
+/** A case that the judge scored: the human label and the label of the judge. */
+export interface CalibrationResult {
   caseId: string;
   human: boolean | string;
   judge: boolean | string;
+}
+
+/** A case where the judge and the human gave different labels. */
+export interface Disagreement extends CalibrationResult {
   /** The reason of the judge's score, when it has one. */
   reason?: string;
 }
@@ -70,6 +74,9 @@ export interface CalibrationReport {
   kappa: number;
   /** `confusion[human][judge]` is the number of cases. Booleans are `"true"` and `"false"`. */
   confusion: Record<string, Record<string, number>>;
+  /** Every case that the judge scored, in the order of `labeled`: `n` entries. */
+  results: CalibrationResult[];
+  /** The scored cases where the labels differ. */
   disagreements: Disagreement[];
   errors: CalibrationError[];
   /** The tokens that the judge calls used, including the calls that threw. */
@@ -135,6 +142,7 @@ export async function calibrate<I, O, E>(
   const pairs = compared.filter((result): result is Pair => 'judge' in result);
   return {
     ...agreementStats(pairs),
+    results: pairs.map(({ caseId, human, judge: label }) => ({ caseId, human, judge: label })),
     disagreements: pairs.filter((pair) => pair.human !== pair.judge),
     errors: compared.filter((result): result is CalibrationError => 'message' in result),
     usage: run.summary.usage,

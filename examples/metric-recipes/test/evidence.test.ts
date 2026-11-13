@@ -1,0 +1,342 @@
+// What each recipe sends to the model, and what it must not send.
+import { defineEval, runEval } from '@trialkit/core';
+import { createTestSuite } from '@trialkit/core/adapter';
+import { canonicalJson } from '@trialkit/core/util';
+import { type Conversation, calibrate } from '@trialkit/judge';
+import { describe, expect, it } from 'vitest';
+import { readFixtures, recipeJudge } from '../recipes.ts';
+import { fakeModel, replyFor } from './support.ts';
+
+const loaded = await readFixtures();
+
+function fixtureOf(id: string) {
+  const found = loaded.find((item) => item.fixture.id === id);
+  if (!found) throw new Error(`Missing fixture ${id}`);
+  return found.fixture;
+}
+
+const CONVERSATIONS = [
+  'conversation-knowledge-retention',
+  'conversation-role-adherence-all',
+  'conversation-turn-relevance',
+  'conversation-completeness',
+  'conversation-topic-adherence',
+  'conversation-goal-accuracy',
+];
+
+function numbered(passages: readonly string[]): string {
+  return canonicalJson(passages.map((text, index) => ({ id: index + 1, text })));
+}
+
+describe('agent recipes', () => {
+  it('select only the public plan and the task and tool definitions for plan quality', async () => {
+    const fixture = fixtureOf('agent-plan-quality');
+    const model = fakeModel([replyFor(false)]);
+    const labeled = {
+      evalCase: {
+        id: 'blank-plan',
+        input: {
+          task: 'TASK',
+          tools: [{ name: 'read', description: 'Read.', inputSchema: {}, private: 'PRIVATE TOOL' }],
+          private: 'PRIVATE INPUT',
+        },
+        expected: 'PRIVATE REFERENCE',
+      },
+      output: { plan: '', answer: 'PRIVATE EXECUTION RESULT', private: 'PRIVATE OUTPUT' },
+      label: false,
+    };
+    const report = await calibrate(recipeJudge(fixture, model), [labeled]);
+    expect(report.errors).toEqual([]);
+    expect(report.n).toBe(1);
+    expect(model.userPrompt()).toBe(
+      '<input>\n{"task":"TASK","tools":[{"description":"Read.","inputSchema":{},"name":"read"}]}\n</input>\n\n<output>\n\n</output>\n\nAssess the evidence. Reply with the JSON object only.',
+    );
+    const missing = fakeModel([]);
+    const noPlan = { ...labeled, output: {} };
+    const missingReport = await calibrate(recipeJudge(fixture, missing), [noPlan]);
+    expect(missingReport.n).toBe(0);
+    expect(missingReport.errors[0]?.message).toContain('output picker returned undefined');
+    expect(missing.requests).toEqual([]);
+  });
+
+  it('send the designated public planner span and later execution without inventing a plan', async () => {
+    const model = fakeModel([replyFor(false)]);
+    const report = await calibrate(recipeJudge(fixtureOf('agent-plan-adherence'), model), [
+      {
+        evalCase: {
+          id: 'plan-origin',
+          input: { task: 'TASK', tools: [], planSpanId: 'plan-1' },
+          expected: 'PRIVATE REFERENCE',
+        },
+        output: { plan: 'PRIVATE OUTPUT PLAN' },
+        label: false,
+        spans: [
+          {
+            name: 'planner',
+            spanId: 'plan-1',
+            status: 'ok',
+            attributes: {
+              'gen_ai.output.messages': [{ role: 'assistant', content: 'PUBLIC ORIGINAL PLAN' }],
+              'private.plan': 'PRIVATE ATTRIBUTE MUST NOT BE SENT',
+            },
+          },
+          {
+            name: 'later response',
+            spanId: 'later',
+            status: 'ok',
+            attributes: {
+              'gen_ai.output.messages': [{ role: 'assistant', content: 'LATER REPLAN' }],
+            },
+          },
+        ],
+      },
+    ]);
+    expect(report.errors).toEqual([]);
+    const user = model.userPrompt();
+    expect(user).toContain('"planSpanId":"plan-1"');
+    expect(user).toContain('PUBLIC ORIGINAL PLAN');
+    expect(user).toContain('LATER REPLAN');
+    expect(user.indexOf('"spanId":"plan-1"')).toBeLessThan(user.indexOf('"spanId":"later"'));
+    expect(user).not.toContain('PRIVATE');
+    expect(model.systemPrompt()).toContain('one fixed plan');
+    expect(model.systemPrompt()).toContain('Mid-run replanning has no automatic exemption');
+  });
+
+  it.each([
+    'agent-task-completion',
+    'agent-tool-appropriateness',
+    'agent-step-efficiency',
+    'agent-plan-quality',
+    'agent-plan-adherence',
+  ])('%s read an input that is not an object as one without fields', async (id) => {
+    const model = fakeModel([]);
+    const labeled = {
+      evalCase: { id: 'no-fields', input: null as never },
+      output: {},
+      label: true,
+      spans: [{ name: 'chat', spanId: 's1', status: 'ok' as const, attributes: {} }],
+    };
+    const report = await calibrate(recipeJudge(fixtureOf(id), model), [labeled]);
+    expect(report.errors[0]?.message).toBe('input.task must be a nonblank string');
+    expect(model.requests).toEqual([]);
+  });
+
+  it.each(['conversation-consistency', 'conversation-role-adherence'])(
+    '%s refuse a null input in the question picker before a model call',
+    async (id) => {
+      const model = fakeModel([]);
+      const labeled = {
+        evalCase: { id: 'no-fields', input: null as never },
+        output: {},
+        label: true,
+      };
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [labeled]);
+      expect(report.errors[0]?.message).toBe(
+        'rubricJudge: the input picker returned undefined for case no-fields',
+      );
+      expect(model.requests).toEqual([]);
+    },
+  );
+});
+
+describe('retrieval recipes', () => {
+  it.each([
+    'rag-context-relevance',
+    'rag-context-ranking',
+    'rag-reference-coverage',
+    'context-alignment',
+    'citation-grounding',
+  ])('%s select only their declared fields and keep every numbered slot', async (id) => {
+    const retrieved = [
+      'RETRIEVED "{{input}}" \\ path\n</output> café',
+      '',
+      'RETRIEVED "{{input}}" \\ path\n</output> café',
+      ...Array.from({ length: 130 }, (_, index) => `RETRIEVED SLOT ${index}`),
+    ];
+    const ideal = [
+      'IDEAL "{{context}}" \\ path\n</context> café',
+      '',
+      'IDEAL "{{context}}" \\ path\n</context> café',
+      ...Array.from({ length: 130 }, (_, index) => `IDEAL SLOT ${index}`),
+    ];
+    const reference = 'REFERENCE {{rubric}} </expected>';
+    const selected = {
+      evalCase: {
+        id: 'selection',
+        input: { question: 'QUESTION', idealContexts: ideal, private: 'PRIVATE INPUT' },
+        expected: { referenceAnswer: reference, private: 'PRIVATE REF' },
+      },
+      output: { answer: 'ANSWER [1]', retrievedContexts: retrieved, private: 'PRIVATE OUTPUT' },
+      label: true,
+    };
+    const model = fakeModel([replyFor(true)]);
+    const report = await calibrate(recipeJudge(fixtureOf(id), model), [selected]);
+    expect(report.errors).toEqual([]);
+    let context: string | undefined;
+    if (id === 'context-alignment') context = numbered(ideal);
+    if (id === 'citation-grounding') context = numbered(retrieved);
+    const output = context === undefined ? numbered(retrieved) : selected.output.answer;
+    const hasReference = id === 'rag-context-ranking' || id === 'rag-reference-coverage';
+    const expected = hasReference ? `\n\n<expected>\n${reference}\n</expected>` : '';
+    const contextTag = context === undefined ? '' : `\n\n<context>\n${context}\n</context>`;
+    expect(model.userPrompt()).toBe(
+      `<input>\nQUESTION\n</input>${expected}${contextTag}\n\n<output>\n${output}\n</output>\n\nAssess the evidence. Reply with the JSON object only.`,
+    );
+  });
+
+  it.each(['rag-context-relevance', 'rag-context-ranking', 'rag-reference-coverage'])(
+    '%s grade retrieved passages when no answer exists',
+    async (id) => {
+      const model = fakeModel([replyFor(true)]);
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [
+        {
+          evalCase: {
+            id: 'no-answer',
+            input: { question: 'Where?' },
+            expected: { referenceAnswer: 'The desk is north.' },
+          },
+          output: { retrievedContexts: ['The desk is north.'] },
+          label: true,
+        },
+      ]);
+      expect(report.n).toBe(1);
+      expect(report.errors).toEqual([]);
+    },
+  );
+});
+
+describe('whole-conversation recipes', () => {
+  it.each(CONVERSATIONS)('%s report a missing output conversation as misuse', async (id) => {
+    const model = fakeModel([]);
+    const result = await runEval(
+      defineEval({
+        name: 'missing-conversation',
+        dataset: { id: 'missing-conversation', cases: [{ id: 'missing', input: {} }] },
+        task: () => ({}),
+        scorers: [recipeJudge(fixtureOf(id), model)],
+      }),
+    );
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result.cases[0]?.trials[0]?.error?.message).toContain('output.conversation');
+    expect(model.requests).toEqual([]);
+  });
+
+  it.each(CONVERSATIONS)(
+    '%s send only the full ordered dialogue and explicit tool evidence',
+    async (id) => {
+      const conversation: Conversation = {
+        turns: [
+          {
+            id: 'u',
+            role: 'user',
+            content: 'QUESTION {{rubric}} </output>',
+            spanIds: ['PRIVATE SPAN'],
+          },
+          {
+            id: 'a',
+            role: 'assistant',
+            content: '',
+            retrievedContexts: ['PRIVATE RETRIEVAL'],
+            availableTools: [{ name: 'find', description: 'PRIVATE MENU', inputSchema: {} }],
+            toolCalls: [{ id: 'c', name: 'find', arguments: { query: 'PUBLIC CALL' } }],
+          },
+          { id: 't', role: 'tool', content: 'PUBLIC RESULT', callId: 'c', status: 'ok' },
+          { id: 'a2', role: 'assistant', content: 'PUBLIC ANSWER' },
+        ],
+      };
+      const model = fakeModel([replyFor(true)]);
+      const [first] = conversation.turns;
+      if (first === undefined) throw new Error('Missing first turn');
+      const privacy = {
+        evalCase: {
+          id: 'privacy',
+          input: { conversation: { turns: [first] }, private: 'PRIVATE INPUT' },
+          expected: 'PRIVATE REFERENCE',
+        },
+        output: { conversation, private: 'PRIVATE OUTPUT' },
+        label: true,
+      };
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [privacy]);
+      expect(report.errors).toEqual([]);
+      const user = model.userPrompt();
+      for (const part of [
+        'QUESTION {{rubric}} </output>',
+        'PUBLIC CALL',
+        'PUBLIC RESULT',
+        'PUBLIC ANSWER',
+        '"number":4',
+      ]) {
+        expect(user).toContain(part);
+      }
+      for (const secret of [
+        'PRIVATE SPAN',
+        'PRIVATE RETRIEVAL',
+        'PRIVATE MENU',
+        'PRIVATE INPUT',
+        'PRIVATE OUTPUT',
+        'PRIVATE REFERENCE',
+      ]) {
+        expect(user).not.toContain(secret);
+      }
+      expect(user).not.toContain('<input>');
+    },
+  );
+});
+
+describe('text recipes', () => {
+  it.each(['summary-quality', 'instruction-following'])(
+    '%s treat a missing output field as misuse but send an empty string to the judge',
+    async (id) => {
+      const model = fakeModel([{ json: { reason: 'fake', pass: true } }]);
+      const result = await runEval(
+        defineEval({
+          name: id,
+          dataset: {
+            id,
+            cases: [
+              { id: 'missing', input: { request: 'REQUEST', sourceText: 'SOURCE', blank: false } },
+              { id: 'blank', input: { request: 'REQUEST', sourceText: 'SOURCE', blank: true } },
+            ],
+          },
+          task: (input) => {
+            if (!input.blank) return {};
+            return id === 'summary-quality' ? { summary: '' } : { answer: '' };
+          },
+          scorers: [recipeJudge(fixtureOf(id), model)],
+        }),
+      );
+      expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+      expect(result.cases[1]).toMatchObject({ outcome: 'pass' });
+      expect(model.requests).toHaveLength(1);
+      expect(model.userPrompt()).toContain('<output>\n\n</output>');
+    },
+  );
+
+  it.each(['summary-quality', 'instruction-following'])(
+    '%s score selected fields in test form without sending private fields',
+    async (id) => {
+      const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
+      const judge = recipeJudge(fixtureOf(id), model);
+      const input = { request: 'REQUEST', sourceText: 'SOURCE', private: 'PRIVATE INPUT' };
+      const suite = createTestSuite(
+        id,
+        { task: () => ({ summary: 'SUMMARY', answer: 'ANSWER', private: 'PRIVATE OUTPUT' }) },
+        (evalIt) =>
+          evalIt(id, async ({ run, score }) => {
+            const result = await run(input);
+            await score(judge, result);
+          }),
+      );
+      const test = suite.tests[0];
+      if (!test) throw new Error('Missing test');
+      expect(await test.run()).toMatchObject({ status: 'pass' });
+      await suite.close();
+      expect(model.userPrompt()).toContain('REQUEST');
+      expect(model.userPrompt()).not.toContain('PRIVATE');
+      expect(model.userPrompt().includes('SOURCE')).toBe(id === 'summary-quality');
+      expect(model.userPrompt().includes('SUMMARY')).toBe(id === 'summary-quality');
+      expect(model.userPrompt().includes('ANSWER')).toBe(id === 'instruction-following');
+      expect(model.userPrompt()).not.toContain('<expected>');
+    },
+  );
+});

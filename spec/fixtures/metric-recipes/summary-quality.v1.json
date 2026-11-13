@@ -1,13 +1,5 @@
 {
   "id": "summary-quality",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "The reader will not open the source and must be able to act on the summary. A source point is material when the reader would decide or act differently without it: a decision, date, amount, requirement, condition, exception, risk or disagreement. Thanks, history and other background color are minor.",
   "cases": [
     {

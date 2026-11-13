@@ -1,29 +1,33 @@
 # Metric recipe calibration
 
-Run a smoke calibration of the optional metric templates against original fictional MIT labels. A person supplies the model; these commands can incur paid model calls and never run in CI.
+Run the optional metric templates against original fictional MIT labels, with a model that you supply. The commands can make paid model calls and never run in CI. The result is a smoke calibration, not a measure of accuracy.
 
-From the repository root, after `pnpm install`, `uv sync` and `pnpm build`, supply a local module that exports `model` and `settings`. TypeScript uses a core `ModelClient`; Python uses `trialkit.judge.ModelClient`. `settings` is a plain, flat JSON object that records the supplied model's non-secret provider settings. Its keys and string values must be well-formed Unicode strings, with no lone surrogates. Values can also be finite numbers, booleans or null. Nested objects, arrays, functions, `toJSON` hooks and `undefined` are refused. TypeScript also refuses symbol keys and non-enumerable own properties. Optional `temperature` is also passed to each judge. The command validates and copies settings immediately after module load, before report reservation or model calls. Invalid settings name the key and value in the error. Use `{}` when no setting is supplied. Never include API keys in settings.
+From the repository root, after `pnpm install`, `uv sync` and `pnpm build`, write a module that exports `model` and `settings`. `settings` is a flat JSON object of the non-secret provider settings; its optional `temperature` (`null` means none) also goes to each judge.
+
+```js
+// my-judge.mjs: a core ModelClient (TypeScript). Python: trialkit.judge.from_function.
+import { fromFunction } from '@trialkit/core';
+
+export const settings = { temperature: 0.2 };
+export const model = fromFunction('my-provider:my-model', async (request, signal) => {
+  // Send request.messages and request.jsonSchema to your provider; return { text, model, json?, usage? }.
+});
+```
 
 ```sh
 # Paid, explicit opt-in. The supplied modules are yours, not repository fixtures.
 node examples/metric-recipes/calibrate.ts ./my-judge.mjs development ./metrics-freeze.json ./metrics-development.json
 uv run --no-sync python examples/metric-recipes/calibrate.py ./my_judge.py development ./metrics-freeze-py.json ./metrics-development-py.json
 
-# Freeze the recipe and settings before you inspect holdout results.
+# Freeze the recipes and settings before you inspect holdout results.
 node examples/metric-recipes/calibrate.ts ./my-judge.mjs holdout ./metrics-freeze.json ./metrics-holdout.json
 uv run --no-sync python examples/metric-recipes/calibrate.py ./my_judge.py holdout ./metrics-freeze-py.json ./metrics-holdout-py.json
 ```
 
-- Development creates the freeze file before model calls. Holdout requires it and refuses changes to model/settings, complete template text, system-prompt hash or fixture revision/bytes. To revise a recipe during development, use a new development freeze and report path. Do not tune on holdout. After module loading and settings validation, the command reserves a new report file before model calls and writes through that handle. Existing entries, including dangling symlinks, are refused. It never unlinks the report path, so a replacement is left unchanged.
-- Each split has six cases per recipe: 168 calls across 28 recipe groups, or 336 cases across both splits. Successful reports retain agreement, kappa, confusion, disagreements, errors, usage, client/reply models, settings, template/prompt hashes and fixture revisions. Undefined agreement or kappa is JSON `null`. Full `n` and zero errors are required. Module loading and settings errors create no report. After reservation, a failed command writes `error` and `completed` through the reserved handle and exits non-zero. It keeps `split` and the prepared snapshot: model, settings, template/prompt hashes and fixture revisions. Failures before snapshot preparation have no snapshot fields. Error text uses a fixed `Error` name and core's total value formatter; it does not read a thrown value's `name`. `completed` retains finished recipe reports, including incomplete results. Inspect every disagreement. Fake-model tests prove wiring, not accuracy. This tiny corpus is not population-level validation; use application-held-out data before gating.
-- Select only the fields required by each recipe. Ranking and coverage use factual references, not labels. Whole-conversation recipes select turn IDs, roles, content, calls and tool results. Each turn-application fixture names one `targetTurnId`; retrieval uses that turn's snapshot and optional per-turn reference, while tool use replays only mapped decision and call/result spans with that decision's tool menu. Child case IDs retain parent and turn IDs. Before freezing or calling the supplied model, both commands preflight both splits, validate complete conversations and exact seed prefixes, and reject selected evidence envelopes or complete projected requests over 65,536 UTF-8 bytes. They use a local fake model to measure the actual request. This is a caller byte limit, not a judge option or a model context-window check. Never trim, deduplicate or renumber. Redact evidence before sending it to a model. Reports can contain sensitive judge reasons; review them before sharing.
+- **Freeze.** Development writes the freeze file before the first model call. Holdout refuses a changed model, settings, template, fixture bytes, or hash of the requests that the judges send (rubric, labels, selected evidence and temperature). Do not tune on holdout: revise a recipe with a new development freeze and report path.
+- **Report.** The command reserves a new report file after it loads the module and checks the settings, and before the first call. It refuses an existing entry, also a dangling symlink, and never unlinks it. A report holds, for each recipe, agreement, kappa (`null` when undefined), confusion, one result for each case, disagreements, errors and usage, with the models, settings and hashes of the freeze. A failed run writes `error` and `completed` through the reserved handle and exits non-zero. [The fixture contract](../../spec/README.md#metric-recipe-calibration) defines the report.
+- **Limits.** Each of the 28 recipes has six cases in a split, so a run makes 168 calls, and it needs full `n` and zero errors. Before any call, a local fake model sends every case of both splits through the real judge. No request may have more than 65,536 UTF-8 bytes, and nothing is trimmed.
 
-A missing `output.conversation` is a misuse error, not a quality failure, and does not call the model.
-
-Summary quality selects the request, source and summary. It requires grounding and material coverage of the whole source unless the request narrows the scope. The request and source must be nonblank, and the summary must be a string. Instruction following selects the request and answer; its trusted rubric lists atomic instructions with explicit precedence. A blank answer fails unless an applicable instruction explicitly requires silence. Missing output is misuse. Neither recipe sends a reference.
-
-Tool-use preflight validates span mappings for every assistant decision and its associated results, including non-target decisions. Each mapped tool span must match the call's operation, name and arguments; argument objects compare by canonical JSON. Only the selected decision's spans are sent for scoring.
-
-For each turn application, `coverage` records the expected and scored target counts and one entry per target: `parentCaseId`, `turnId`, child `caseId` and the individual `verdict`. A verdict is `null` when that target errors. The example reconstructs agreeing verdicts from the human label and the calibration report's disagreements; it never averages decisions within a conversation.
+`recipes.ts` and `recipes.py` hold the table of recipes: the template, the evidence that its judge selects, the projection of a turn recipe and the checks of a fixture. `calibrate.ts` and `calibrate.py` are the command. The tests are in `test/`: `pnpm --filter example-metric-recipes test`.
 
 Definitions and data contracts: [judge templates](../../spec/judge-templates/README.md#optional-metric-recipes), [fixture contract](../../spec/README.md#metric-recipe-calibration), [TypeScript API](../../packages/judge/README.md#optional-metric-recipes), [Python API](../../python/judge/README.md#optional-metric-recipes).

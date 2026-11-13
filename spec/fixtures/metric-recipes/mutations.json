@@ -1,0 +1,1402 @@
+{
+  "description": "Each row changes one case of a recipe fixture, and says whether checkFixture / check_fixture refuses the fixture. A row applies to each recipe in `recipes`, on the case that `split` (default `development`) and `index` (default 0) select: the nth case of that split, in file order. An edit has a `path` and one of `set`, `delete`, `append` or `duplicate`. A path is a list of object keys, array indexes (a negative index counts from the end) and `{ field: value }`, which finds the array element with that field; the value \"@target\" stands for the `targetTurnId` of the case. `delete` of a path that is not there changes nothing. `duplicate` appends a copy of the element that the path finds to its array. In a value, `{ repeat, times }` stands for the text `repeat` written `times` times. `error` is a part of the message of the refusal, or null when the fixture stays valid. `notSent` is a text that no request of the fixture may contain.",
+  "rows": [
+    {
+      "why": "an input that is null",
+      "recipes": [
+        "rag-faithfulness",
+        "rag-context-sufficiency",
+        "context-alignment",
+        "agent-task-completion",
+        "agent-plan-quality",
+        "conversation-consistency",
+        "conversation-goal-accuracy",
+        "conversation-turn-faithfulness",
+        "conversation-tool-use",
+        "summary-quality",
+        "instruction-following"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input"],
+          "set": null
+        }
+      ],
+      "error": "input must be an object"
+    },
+    {
+      "why": "an input that is an array",
+      "recipes": [
+        "rag-faithfulness",
+        "rag-context-sufficiency",
+        "context-alignment",
+        "agent-task-completion",
+        "agent-plan-quality",
+        "conversation-consistency",
+        "conversation-goal-accuracy",
+        "conversation-turn-faithfulness",
+        "conversation-tool-use",
+        "summary-quality",
+        "instruction-following"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input"],
+          "set": ["not", "an", "object"]
+        }
+      ],
+      "error": "input must be an object"
+    },
+    {
+      "why": "a task that is not a string",
+      "recipes": ["agent-step-efficiency"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "task"],
+          "set": 3
+        }
+      ],
+      "error": "input.task must be a nonblank string"
+    },
+    {
+      "why": "a missing task",
+      "recipes": [
+        "agent-task-completion",
+        "agent-tool-appropriateness",
+        "agent-step-efficiency",
+        "agent-plan-quality",
+        "agent-plan-adherence"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "task"],
+          "delete": true
+        }
+      ],
+      "error": "input.task must be a nonblank string"
+    },
+    {
+      "why": "a blank task",
+      "recipes": [
+        "agent-task-completion",
+        "agent-tool-appropriateness",
+        "agent-step-efficiency",
+        "agent-plan-quality",
+        "agent-plan-adherence"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "task"],
+          "set": " ﻿ "
+        }
+      ],
+      "error": "input.task must be a nonblank string"
+    },
+    {
+      "why": "tools that are not an array",
+      "recipes": [
+        "agent-tool-appropriateness",
+        "agent-step-efficiency",
+        "agent-plan-quality",
+        "agent-plan-adherence"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "tools"],
+          "set": "not an array"
+        }
+      ],
+      "error": "input.tools must be an array of { name, description, inputSchema }"
+    },
+    {
+      "why": "a tool without a schema object",
+      "recipes": [
+        "agent-tool-appropriateness",
+        "agent-step-efficiency",
+        "agent-plan-quality",
+        "agent-plan-adherence"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "tools"],
+          "set": [
+            {
+              "name": "x",
+              "description": "x",
+              "inputSchema": null
+            }
+          ]
+        }
+      ],
+      "error": "input.tools must be an array of { name, description, inputSchema }"
+    },
+    {
+      "why": "missing success criteria",
+      "recipes": ["agent-task-completion"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "successCriteria"],
+          "delete": true
+        }
+      ],
+      "error": "input.successCriteria must be a nonempty array of nonblank strings"
+    },
+    {
+      "why": "no success criterion",
+      "recipes": ["agent-task-completion"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "successCriteria"],
+          "set": []
+        }
+      ],
+      "error": "input.successCriteria must be a nonempty array of nonblank strings"
+    },
+    {
+      "why": "a blank success criterion",
+      "recipes": ["agent-task-completion"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "successCriteria"],
+          "set": ["Sent.", "  "]
+        }
+      ],
+      "error": "input.successCriteria must be a nonempty array of nonblank strings"
+    },
+    {
+      "why": "no recorded spans",
+      "recipes": [
+        "agent-task-completion",
+        "agent-tool-appropriateness",
+        "agent-step-efficiency",
+        "agent-plan-adherence"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": []
+        }
+      ],
+      "error": "recorded spans are required"
+    },
+    {
+      "why": "null spans",
+      "recipes": [
+        "agent-task-completion",
+        "agent-tool-appropriateness",
+        "agent-step-efficiency",
+        "agent-plan-adherence"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": null
+        }
+      ],
+      "error": "recorded spans are required"
+    },
+    {
+      "why": "spans that are not an array",
+      "recipes": ["agent-step-efficiency", "agent-plan-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": {}
+        }
+      ],
+      "error": "spans must be an array"
+    },
+    {
+      "why": "a span with a status that core refuses",
+      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans", 0, "status"],
+          "set": "invalid"
+        }
+      ],
+      "error": "status"
+    },
+    {
+      "why": "a span without attributes",
+      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans", 0, "attributes"],
+          "set": null
+        }
+      ],
+      "error": "attributes"
+    },
+    {
+      "why": "two spans with one id",
+      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans", 0],
+          "duplicate": true
+        }
+      ],
+      "error": "spanId must be unique"
+    },
+    {
+      "why": "a missing public plan",
+      "recipes": ["agent-plan-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "plan"],
+          "delete": true
+        }
+      ],
+      "error": "output picker"
+    },
+    {
+      "why": "a plan that is not a string",
+      "recipes": ["agent-plan-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "plan"],
+          "set": 42
+        }
+      ],
+      "error": "output picker"
+    },
+    {
+      "why": "a missing plan span id",
+      "recipes": ["agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "planSpanId"],
+          "delete": true
+        }
+      ],
+      "error": "input.planSpanId must be a nonblank string"
+    },
+    {
+      "why": "a blank plan span id",
+      "recipes": ["agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "planSpanId"],
+          "set": "  "
+        }
+      ],
+      "error": "input.planSpanId must be a nonblank string"
+    },
+    {
+      "why": "a plan span id that is blank for ECMAScript",
+      "recipes": ["agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "planSpanId"],
+          "set": "﻿"
+        }
+      ],
+      "error": "input.planSpanId must be a nonblank string"
+    },
+    {
+      "why": "a plan span id that no span has: a judgeable negative, not misuse",
+      "recipes": ["agent-plan-adherence"],
+      "split": "development",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "planSpanId"],
+          "set": "not-in-the-trajectory"
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "a designated span with no public plan: a judgeable negative, not misuse",
+      "recipes": ["agent-plan-adherence"],
+      "split": "development",
+      "edits": [
+        {
+          "path": ["spans", 0, "attributes", "gen_ai.output.messages"],
+          "set": []
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "null spans for a recipe that grades no spans",
+      "recipes": ["agent-plan-quality"],
+      "split": "development",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": null
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "null spans in the holdout split for a recipe that grades no spans",
+      "recipes": ["agent-plan-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": null
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "an annotation and unselected fields, which no request may carry",
+      "recipes": ["agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"],
+      "edits": [
+        {
+          "path": ["rationale"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        },
+        {
+          "path": ["evalCase", "input", "private"],
+          "set": "PRIVATE INPUT"
+        },
+        {
+          "path": ["evalCase", "input", "tools", 0, "private"],
+          "set": "PRIVATE TOOL"
+        },
+        {
+          "path": ["output", "private"],
+          "set": "PRIVATE OUTPUT"
+        }
+      ],
+      "error": null,
+      "notSent": "PRIVATE"
+    },
+    {
+      "why": "span attributes that the transcript leaves out, which no request may carry",
+      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans", 0, "attributes", "private"],
+          "set": "PRIVATE ATTRIBUTE"
+        }
+      ],
+      "error": null,
+      "notSent": "PRIVATE"
+    },
+    {
+      "why": "a missing request",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "delete": true
+        }
+      ],
+      "error": "input.request must be a nonblank string"
+    },
+    {
+      "why": "a request that is blank for ECMAScript",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "set": "﻿"
+        }
+      ],
+      "error": "input.request must be a nonblank string"
+    },
+    {
+      "why": "a missing source text",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "sourceText"],
+          "delete": true
+        }
+      ],
+      "error": "input.sourceText must be a nonblank string"
+    },
+    {
+      "why": "a blank source text",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "sourceText"],
+          "set": "  "
+        }
+      ],
+      "error": "input.sourceText must be a nonblank string"
+    },
+    {
+      "why": "a source text that is blank for ECMAScript",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "sourceText"],
+          "set": "﻿"
+        }
+      ],
+      "error": "input.sourceText must be a nonblank string"
+    },
+    {
+      "why": "a source text that is not a string",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "sourceText"],
+          "set": 7
+        }
+      ],
+      "error": "input.sourceText must be a nonblank string"
+    },
+    {
+      "why": "a missing summary",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "summary"],
+          "delete": true
+        }
+      ],
+      "error": "output picker"
+    },
+    {
+      "why": "a summary that is not a string",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "summary"],
+          "set": 42
+        }
+      ],
+      "error": "output picker"
+    },
+    {
+      "why": "a missing request of an instruction",
+      "recipes": ["instruction-following"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "delete": true
+        }
+      ],
+      "error": "input picker"
+    },
+    {
+      "why": "a missing answer",
+      "recipes": ["instruction-following"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "answer"],
+          "delete": true
+        }
+      ],
+      "error": "output picker"
+    },
+    {
+      "why": "a null answer",
+      "recipes": ["instruction-following"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "answer"],
+          "set": null
+        }
+      ],
+      "error": "output picker"
+    },
+    {
+      "why": "a request of 65,536 bytes",
+      "recipes": ["summary-quality", "instruction-following"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "a source text of 65,536 bytes",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "sourceText"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "a summary of 65,536 bytes",
+      "recipes": ["summary-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "summary"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "an answer of 65,536 bytes",
+      "recipes": ["instruction-following"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "answer"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "a plan of 65,536 bytes",
+      "recipes": ["agent-plan-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "plan"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "a missing history",
+      "recipes": ["conversation-consistency", "conversation-role-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "history"],
+          "delete": true
+        }
+      ],
+      "error": "input.history must be an array of { role, content } turns"
+    },
+    {
+      "why": "a history that is not an array",
+      "recipes": ["conversation-consistency", "conversation-role-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "history"],
+          "set": "T1 (user): hello"
+        }
+      ],
+      "error": "input.history must be an array of { role, content } turns"
+    },
+    {
+      "why": "a history turn without content",
+      "recipes": ["conversation-consistency", "conversation-role-adherence"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "history", 0, "content"],
+          "delete": true
+        }
+      ],
+      "error": "input.history must be an array of { role, content } turns"
+    },
+    {
+      "why": "a boolean label for a classifier",
+      "recipes": ["rag-context-sufficiency"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["label"],
+          "set": true
+        }
+      ],
+      "error": "needs a label from"
+    },
+    {
+      "why": "a label that the classifier does not have",
+      "recipes": ["rag-context-sufficiency"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["label"],
+          "set": "unclear"
+        }
+      ],
+      "error": "needs a label from"
+    },
+    {
+      "why": "a text label for a verdict recipe",
+      "recipes": ["rag-faithfulness", "agent-step-efficiency", "conversation-completeness"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["label"],
+          "set": "pass"
+        }
+      ],
+      "error": "needs a boolean label"
+    },
+    {
+      "why": "a missing question",
+      "recipes": ["rag-faithfulness", "rag-answer-relevance", "rag-context-sufficiency"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "question"],
+          "delete": true
+        }
+      ],
+      "error": "input picker"
+    },
+    {
+      "why": "a missing reference",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "development",
+      "index": 5,
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "delete": true
+        }
+      ],
+      "error": "expected reference"
+    },
+    {
+      "why": "a null reference",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "development",
+      "index": 5,
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "set": null
+        }
+      ],
+      "error": "expected reference"
+    },
+    {
+      "why": "a reference without the answer",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "development",
+      "index": 5,
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "set": {}
+        }
+      ],
+      "error": "expected picker"
+    },
+    {
+      "why": "an empty reference",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "development",
+      "index": 5,
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "set": {
+            "referenceAnswer": ""
+          }
+        }
+      ],
+      "error": "expected reference"
+    },
+    {
+      "why": "a reference that is blank for ECMAScript",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "development",
+      "index": 5,
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "set": {
+            "referenceAnswer": " ﻿\t"
+          }
+        }
+      ],
+      "error": "expected reference"
+    },
+    {
+      "why": "a reference that is not a string",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "development",
+      "index": 5,
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "set": {
+            "referenceAnswer": 42
+          }
+        }
+      ],
+      "error": "expected picker"
+    },
+    {
+      "why": "a bad reference in the holdout split is refused during development too",
+      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "expected", "referenceAnswer"],
+          "set": "  "
+        }
+      ],
+      "error": "expected reference"
+    },
+    {
+      "why": "retrieved passages of 65,536 bytes",
+      "recipes": [
+        "rag-context-relevance",
+        "rag-context-ranking",
+        "rag-reference-coverage",
+        "citation-grounding"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "retrievedContexts"],
+          "set": [
+            {
+              "repeat": "é",
+              "times": 32768
+            }
+          ]
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "ideal contexts of 65,536 bytes",
+      "recipes": ["context-alignment"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "idealContexts"],
+          "set": [
+            {
+              "repeat": "é",
+              "times": 32768
+            }
+          ]
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "an oversized list of retrieved passages that the recipe does not select",
+      "recipes": ["context-alignment"],
+      "edits": [
+        {
+          "path": ["output", "retrievedContexts"],
+          "set": [
+            {
+              "repeat": "é",
+              "times": 32768
+            }
+          ]
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "the second split with seven cases and the first with five",
+      "recipes": ["agent-plan-quality"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["split"],
+          "set": "development"
+        }
+      ],
+      "error": "expected six development cases"
+    },
+    {
+      "why": "a missing output conversation",
+      "recipes": [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+        "conversation-goal-accuracy"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "conversation"],
+          "delete": true
+        }
+      ],
+      "error": "output.conversation is required"
+    },
+    {
+      "why": "a changed seed turn",
+      "recipes": [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+        "conversation-goal-accuracy"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "conversation", "turns", 0, "content"],
+          "set": "changed seed"
+        }
+      ],
+      "error": "must preserve the seed conversation prefix"
+    },
+    {
+      "why": "an empty completed transcript",
+      "recipes": [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+        "conversation-goal-accuracy"
+      ],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "conversation", "turns"],
+          "set": []
+        }
+      ],
+      "error": "empty"
+    },
+    {
+      "why": "retrieved passages in a whole conversation, which no request carries, larger than a request may be",
+      "recipes": ["conversation-turn-relevance"],
+      "edits": [
+        {
+          "path": ["evalCase", "input", "conversation"],
+          "set": {
+            "turns": [
+              {
+                "id": "u",
+                "role": "user",
+                "content": "REQUEST"
+              }
+            ]
+          }
+        },
+        {
+          "path": ["output", "conversation"],
+          "set": {
+            "turns": [
+              {
+                "id": "u",
+                "role": "user",
+                "content": "REQUEST"
+              },
+              {
+                "id": "a",
+                "role": "assistant",
+                "content": "ANSWER",
+                "retrievedContexts": [
+                  {
+                    "repeat": "é",
+                    "times": 40000
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "a target turn without a retrieval snapshot",
+      "recipes": ["conversation-turn-faithfulness"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "@target"
+            },
+            "retrievedContexts"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "no matching conversation targets"
+    },
+    {
+      "why": "a retrieval snapshot of 65,536 bytes",
+      "recipes": ["conversation-turn-context-relevance"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "@target"
+            },
+            "retrievedContexts"
+          ],
+          "set": [
+            {
+              "repeat": "é",
+              "times": 32768
+            }
+          ]
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "no reference for any turn",
+      "recipes": ["conversation-turn-context-ranking"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "delete": true
+        }
+      ],
+      "error": "expected.turns referenceAnswer"
+    },
+    {
+      "why": "no reference for the target turn",
+      "recipes": ["conversation-turn-reference-coverage"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "expected"],
+          "set": {
+            "turns": {}
+          }
+        }
+      ],
+      "error": "expected.turns referenceAnswer"
+    },
+    {
+      "why": "a target turn without a tool menu",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "@target"
+            },
+            "availableTools"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "decision needs availableTools"
+    },
+    {
+      "why": "a target turn without span ids",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "@target"
+            },
+            "spanIds"
+          ],
+          "set": []
+        }
+      ],
+      "error": "decision needs mapped spans"
+    },
+    {
+      "why": "no recorded spans for a tool decision",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": []
+        }
+      ],
+      "error": "decision needs recorded spans"
+    },
+    {
+      "why": "a target turn that the conversation does not have",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "targetTurnId"],
+          "set": "missing"
+        }
+      ],
+      "error": "no matching conversation targets"
+    },
+    {
+      "why": "a missing target turn id",
+      "recipes": ["conversation-tool-use", "conversation-turn-faithfulness"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "targetTurnId"],
+          "delete": true
+        }
+      ],
+      "error": "input.targetTurnId must be a nonblank string"
+    },
+    {
+      "why": "a tool span with another operation than its call",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t2-call"
+            },
+            "attributes",
+            "gen_ai.operation.name"
+          ],
+          "set": "chat"
+        }
+      ],
+      "error": "conflicts with its call"
+    },
+    {
+      "why": "a tool span with another tool name than its call",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t2-call"
+            },
+            "attributes",
+            "gen_ai.tool.name"
+          ],
+          "set": "different"
+        }
+      ],
+      "error": "conflicts with its call"
+    },
+    {
+      "why": "a tool span with other arguments than its call",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t2-call"
+            },
+            "attributes",
+            "gen_ai.tool.call.arguments"
+          ],
+          "set": {
+            "invoiceId": "wrong"
+          }
+        }
+      ],
+      "error": "conflicts with its call"
+    },
+    {
+      "why": "a tool span without the arguments of its call",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t2-call"
+            },
+            "attributes",
+            "gen_ai.tool.call.arguments"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "conflicts with its call"
+    },
+    {
+      "why": "a second span for one call, with other arguments",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t2-call"
+            }
+          ],
+          "duplicate": true
+        },
+        {
+          "path": ["spans", -1, "spanId"],
+          "set": "conflicting-copy"
+        },
+        {
+          "path": ["spans", -1, "attributes", "gen_ai.tool.call.arguments"],
+          "set": {
+            "invoiceId": "wrong"
+          }
+        },
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "@target"
+            },
+            "spanIds"
+          ],
+          "append": "conflicting-copy"
+        }
+      ],
+      "error": "conflicts with its call"
+    },
+    {
+      "why": "a missing span of another decision",
+      "recipes": ["conversation-tool-use"],
+      "split": "development",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t1-call"
+            }
+          ],
+          "delete": true
+        }
+      ],
+      "error": "mapped span is missing"
+    },
+    {
+      "why": "a missing span of another decision in the holdout split",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t1-call"
+            }
+          ],
+          "delete": true
+        }
+      ],
+      "error": "mapped span is missing"
+    },
+    {
+      "why": "a tool result of another decision without span ids",
+      "recipes": ["conversation-tool-use"],
+      "split": "development",
+      "edits": [
+        {
+          "path": [
+            "evalCase",
+            "input",
+            "conversation",
+            "turns",
+            {
+              "id": "t1"
+            },
+            "spanIds"
+          ],
+          "delete": true
+        },
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "t1"
+            },
+            "spanIds"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "tool results need mapped spans"
+    },
+    {
+      "why": "a tool result of another decision without span ids in the holdout split",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "evalCase",
+            "input",
+            "conversation",
+            "turns",
+            {
+              "id": "t1"
+            },
+            "spanIds"
+          ],
+          "delete": true
+        },
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "t1"
+            },
+            "spanIds"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "tool results need mapped spans"
+    },
+    {
+      "why": "a future decision without span ids",
+      "recipes": ["conversation-tool-use"],
+      "split": "development",
+      "edits": [
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "a4"
+            },
+            "spanIds"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "decision needs mapped spans"
+    },
+    {
+      "why": "a future decision without span ids in the holdout split",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "output",
+            "conversation",
+            "turns",
+            {
+              "id": "a3"
+            },
+            "spanIds"
+          ],
+          "delete": true
+        }
+      ],
+      "error": "decision needs mapped spans"
+    },
+    {
+      "why": "a span of another decision whose call it does not match",
+      "recipes": ["conversation-tool-use"],
+      "split": "development",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t1-call"
+            },
+            "attributes",
+            "gen_ai.tool.name"
+          ],
+          "set": "different"
+        }
+      ],
+      "error": "conflicts with its call"
+    },
+    {
+      "why": "a span of another decision whose call it does not match in the holdout split",
+      "recipes": ["conversation-tool-use"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": [
+            "spans",
+            {
+              "spanId": "t1-call"
+            },
+            "attributes",
+            "gen_ai.tool.name"
+          ],
+          "set": "different"
+        }
+      ],
+      "error": "conflicts with its call"
+    }
+  ]
+}

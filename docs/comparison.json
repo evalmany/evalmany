@@ -1924,13 +1924,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentToolAppropriatenessV1` (`agent_tool_appropriateness_v1`) applied to one assistant decision at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for every assistant decision, also one that makes no call. Its `task` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. You replay only the spans that are mapped to that decision, its calls and its results, and call `trajectoryJudge` (`trajectory_judge`) on the child. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`agentToolAppropriatenessV1` (`agent_tool_appropriateness_v1`) applied to one assistant decision at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for every assistant decision, also one that makes no call. Its `task` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. You replay only the spans that are mapped to that decision, its calls and its results, and call `trajectoryJudge` (`trajectory_judge`) on the child. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json",
@@ -1938,7 +1938,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
           "retrieved": "2026-11-12",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1993,13 +1993,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragFaithfulnessV1` (`rag_faithfulness_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the answer is the reply of that turn, and the sources are the snapshot of that turn, numbered. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`ragFaithfulnessV1` (`rag_faithfulness_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the answer is the reply of that turn, and the sources are the snapshot of that turn, numbered. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json",
@@ -2007,7 +2007,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
           "retrieved": "2026-11-12",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2029,13 +2029,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragContextRankingV1` (`rag_context_ranking_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages in their original order, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`ragContextRankingV1` (`rag_context_ranking_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages in their original order, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json",
@@ -2043,7 +2043,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
           "retrieved": "2026-11-12",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2065,13 +2065,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragReferenceCoverageV1` (`rag_reference_coverage_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`ragReferenceCoverageV1` (`rag_reference_coverage_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json",
@@ -2079,7 +2079,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
           "retrieved": "2026-11-12",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2101,13 +2101,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragContextRelevanceV1` (`rag_context_relevance_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, so the judge reads the current request in context, and the output is the snapshot of that turn as numbered passages. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), DeepEval's strict mode needs a relevancy of 1 only over the statements that its LLM extracts. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`ragContextRelevanceV1` (`rag_context_relevance_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, so the judge reads the current request in context, and the output is the snapshot of that turn as numbered passages. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), DeepEval's strict mode needs a relevancy of 1 only over the statements that its LLM extracts. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json",
@@ -2115,7 +2115,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
           "retrieved": "2026-11-12",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },

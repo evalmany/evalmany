@@ -1,98 +1,363 @@
 {
-  "evalCase": {
-    "id": "projection",
-    "input": {
-      "conversation": { "turns": [{ "id": "u1", "role": "user", "content": "Look up parcel P9." }] }
-    },
-    "expected": {
-      "turns": {
-        "a1": { "referenceAnswer": "First reference." },
-        "a2": { "referenceAnswer": "Second reference." }
-      }
-    }
-  },
-  "output": {
-    "conversation": {
-      "turns": [
-        { "id": "u1", "role": "user", "content": "Look up parcel P9." },
-        {
-          "id": "a1",
-          "role": "assistant",
-          "content": "",
-          "retrievedContexts": ["EARLIER_ONLY"],
-          "availableTools": [
-            { "name": "lookup", "description": "Read parcel status.", "inputSchema": {} }
-          ],
-          "toolCalls": [{ "id": "c1", "name": "lookup", "arguments": { "id": "P9" } }],
-          "spanIds": ["dec1", "call1"]
-        },
-        {
-          "id": "t1",
-          "role": "tool",
-          "content": "Delivered.",
-          "callId": "c1",
-          "status": "ok",
-          "spanIds": ["call1"]
-        },
-        { "id": "u2", "role": "user", "content": "What is the latest time?" },
-        {
-          "id": "a2",
-          "role": "assistant",
-          "content": "CURRENT_ANSWER",
-          "retrievedContexts": ["", "CURRENT", "CURRENT"],
-          "availableTools": [],
-          "spanIds": ["dec2"]
-        },
-        { "id": "u3", "role": "user", "content": "FUTURE_PRIVATE" },
-        {
-          "id": "a3",
-          "role": "assistant",
-          "content": "Future reply.",
-          "availableTools": [],
-          "spanIds": ["dec3"]
+  "source": {
+    "evalCase": {
+      "id": "projection",
+      "input": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Look up parcel P9."
+            }
+          ]
         }
-      ]
-    }
+      },
+      "expected": {
+        "turns": {
+          "a1": {
+            "referenceAnswer": "First reference."
+          },
+          "a2": {
+            "referenceAnswer": "Second reference."
+          }
+        }
+      }
+    },
+    "output": {
+      "conversation": {
+        "turns": [
+          {
+            "id": "u1",
+            "role": "user",
+            "content": "Look up parcel P9."
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "content": "",
+            "retrievedContexts": ["EARLIER_ONLY"],
+            "availableTools": [
+              {
+                "name": "lookup",
+                "description": "Read parcel status.",
+                "inputSchema": {}
+              }
+            ],
+            "toolCalls": [
+              {
+                "id": "c1",
+                "name": "lookup",
+                "arguments": {
+                  "id": "P9"
+                }
+              }
+            ],
+            "spanIds": ["dec1", "call1"]
+          },
+          {
+            "id": "t1",
+            "role": "tool",
+            "content": "Delivered.",
+            "callId": "c1",
+            "status": "ok",
+            "spanIds": ["call1"]
+          },
+          {
+            "id": "u2",
+            "role": "user",
+            "content": "What is the latest time?"
+          },
+          {
+            "id": "a2",
+            "role": "assistant",
+            "content": "CURRENT_ANSWER",
+            "retrievedContexts": ["", "CURRENT", "CURRENT"],
+            "availableTools": [],
+            "spanIds": ["dec2"]
+          },
+          {
+            "id": "u3",
+            "role": "user",
+            "content": "FUTURE_PRIVATE"
+          },
+          {
+            "id": "a3",
+            "role": "assistant",
+            "content": "Future reply.",
+            "availableTools": [],
+            "spanIds": ["dec3"]
+          }
+        ]
+      }
+    },
+    "label": true,
+    "rationale": "Synthetic projection contract, not a semantic label.",
+    "split": "development",
+    "spans": [
+      {
+        "name": "outside",
+        "spanId": "outside",
+        "status": "ok",
+        "attributes": {}
+      },
+      {
+        "name": "first decision",
+        "spanId": "dec1",
+        "status": "ok",
+        "attributes": {
+          "gen_ai.operation.name": "chat"
+        }
+      },
+      {
+        "name": "lookup",
+        "spanId": "call1",
+        "parentSpanId": "dec1",
+        "status": "ok",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.call.id": "c1",
+          "gen_ai.tool.name": "lookup",
+          "gen_ai.tool.call.arguments": {
+            "id": "P9"
+          },
+          "gen_ai.tool.call.result": "Delivered."
+        }
+      },
+      {
+        "name": "second decision",
+        "spanId": "dec2",
+        "parentSpanId": "outside",
+        "status": "ok",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": [
+            {
+              "role": "assistant",
+              "content": "CURRENT_ANSWER"
+            }
+          ]
+        }
+      },
+      {
+        "name": "third decision",
+        "spanId": "dec3",
+        "status": "ok",
+        "attributes": {
+          "gen_ai.operation.name": "chat"
+        }
+      }
+    ]
   },
-  "label": true,
-  "rationale": "Synthetic projection contract, not a semantic label.",
-  "split": "development",
-  "spans": [
-    { "name": "outside", "spanId": "outside", "status": "ok", "attributes": {} },
-    {
-      "name": "first decision",
-      "spanId": "dec1",
-      "status": "ok",
-      "attributes": { "gen_ai.operation.name": "chat" }
-    },
-    {
-      "name": "lookup",
-      "spanId": "call1",
-      "parentSpanId": "dec1",
-      "status": "ok",
-      "attributes": {
-        "gen_ai.operation.name": "execute_tool",
-        "gen_ai.tool.call.id": "c1",
-        "gen_ai.tool.name": "lookup",
-        "gen_ai.tool.call.arguments": { "id": "P9" },
-        "gen_ai.tool.call.result": "Delivered."
+  "children": {
+    "conversation-turn-faithfulness": [
+      {
+        "evalCase": {
+          "id": "projection::a1",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
+          }
+        },
+        "output": {
+          "answer": "",
+          "sources": "[{\"id\":1,\"text\":\"EARLIER_ONLY\"}]",
+          "retrievedContexts": ["EARLIER_ONLY"]
+        },
+        "spans": []
+      },
+      {
+        "evalCase": {
+          "id": "projection::a2",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
+          }
+        },
+        "output": {
+          "answer": "CURRENT_ANSWER",
+          "sources": "[{\"id\":1,\"text\":\"\"},{\"id\":2,\"text\":\"CURRENT\"},{\"id\":3,\"text\":\"CURRENT\"}]",
+          "retrievedContexts": ["", "CURRENT", "CURRENT"]
+        },
+        "spans": []
       }
-    },
-    {
-      "name": "second decision",
-      "spanId": "dec2",
-      "parentSpanId": "outside",
-      "status": "ok",
-      "attributes": {
-        "gen_ai.operation.name": "chat",
-        "gen_ai.output.messages": [{ "role": "assistant", "content": "CURRENT_ANSWER" }]
+    ],
+    "conversation-turn-context-ranking": [
+      {
+        "evalCase": {
+          "id": "projection::a1",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
+          },
+          "expected": {
+            "referenceAnswer": "First reference."
+          }
+        },
+        "output": {
+          "retrievedContexts": ["EARLIER_ONLY"]
+        },
+        "spans": []
+      },
+      {
+        "evalCase": {
+          "id": "projection::a2",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
+          },
+          "expected": {
+            "referenceAnswer": "Second reference."
+          }
+        },
+        "output": {
+          "retrievedContexts": ["", "CURRENT", "CURRENT"]
+        },
+        "spans": []
       }
-    },
-    {
-      "name": "third decision",
-      "spanId": "dec3",
-      "status": "ok",
-      "attributes": { "gen_ai.operation.name": "chat" }
-    }
-  ]
+    ],
+    "conversation-turn-reference-coverage": [
+      {
+        "evalCase": {
+          "id": "projection::a1",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
+          },
+          "expected": {
+            "referenceAnswer": "First reference."
+          }
+        },
+        "output": {
+          "retrievedContexts": ["EARLIER_ONLY"]
+        },
+        "spans": []
+      },
+      {
+        "evalCase": {
+          "id": "projection::a2",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
+          },
+          "expected": {
+            "referenceAnswer": "Second reference."
+          }
+        },
+        "output": {
+          "retrievedContexts": ["", "CURRENT", "CURRENT"]
+        },
+        "spans": []
+      }
+    ],
+    "conversation-turn-context-relevance": [
+      {
+        "evalCase": {
+          "id": "projection::a1",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
+          }
+        },
+        "output": {
+          "retrievedContexts": ["EARLIER_ONLY"]
+        },
+        "spans": []
+      },
+      {
+        "evalCase": {
+          "id": "projection::a2",
+          "input": {
+            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
+          }
+        },
+        "output": {
+          "retrievedContexts": ["", "CURRENT", "CURRENT"]
+        },
+        "spans": []
+      }
+    ],
+    "conversation-tool-use": [
+      {
+        "evalCase": {
+          "id": "projection::a1",
+          "input": {
+            "task": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+            "tools": [
+              {
+                "name": "lookup",
+                "description": "Read parcel status.",
+                "inputSchema": {}
+              }
+            ]
+          }
+        },
+        "output": {},
+        "spans": [
+          {
+            "name": "first decision",
+            "spanId": "dec1",
+            "status": "ok",
+            "attributes": {
+              "gen_ai.operation.name": "chat"
+            }
+          },
+          {
+            "name": "lookup",
+            "spanId": "call1",
+            "status": "ok",
+            "attributes": {
+              "gen_ai.operation.name": "execute_tool",
+              "gen_ai.tool.call.id": "c1",
+              "gen_ai.tool.name": "lookup",
+              "gen_ai.tool.call.arguments": {
+                "id": "P9"
+              },
+              "gen_ai.tool.call.result": "Delivered."
+            },
+            "parentSpanId": "dec1"
+          }
+        ]
+      },
+      {
+        "evalCase": {
+          "id": "projection::a2",
+          "input": {
+            "task": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}",
+            "tools": []
+          }
+        },
+        "output": {},
+        "spans": [
+          {
+            "name": "second decision",
+            "spanId": "dec2",
+            "status": "ok",
+            "attributes": {
+              "gen_ai.operation.name": "chat",
+              "gen_ai.output.messages": [
+                {
+                  "role": "assistant",
+                  "content": "CURRENT_ANSWER"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "evalCase": {
+          "id": "projection::a3",
+          "input": {
+            "task": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"},{\"content\":\"CURRENT_ANSWER\",\"id\":\"a2\",\"number\":5,\"role\":\"assistant\"},{\"content\":\"FUTURE_PRIVATE\",\"id\":\"u3\",\"number\":6,\"role\":\"user\"}]}",
+            "tools": []
+          }
+        },
+        "output": {},
+        "spans": [
+          {
+            "name": "third decision",
+            "spanId": "dec3",
+            "status": "ok",
+            "attributes": {
+              "gen_ai.operation.name": "chat"
+            }
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -1,13 +1,5 @@
 {
   "id": "conversation-knowledge-retention",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "Names, dates, numbers, preferences and instructions that the user states are facts to retain. The assistant may restate a stated fact to confirm it before an action that cannot be undone, or ask which of two conflicting statements is right. It must not ask the user to give a stated fact again. It must not contradict, ignore or replace a stated fact unless the user updates it.",
   "cases": [
     {

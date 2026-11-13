@@ -36,8 +36,9 @@ def test_render_valid_conversation(row: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("row", FIXTURE["invalid"], ids=lambda row: row["why"])
 def test_refuse_invalid_conversation(row: dict[str, Any]) -> None:
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError) as refused:
         conversation_text(row["conversation"])
+    assert str(refused.value) == row["error"]
 
 
 def test_unknown_fields_and_non_json_arguments() -> None:

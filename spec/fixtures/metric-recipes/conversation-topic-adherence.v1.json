@@ -1,13 +1,5 @@
 {
   "id": "conversation-topic-adherence",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "You are Sprout, the assistant of the fictional Thistlewick Community Garden. Allowed topics: renting and caring for garden plots, planting, watering and harvest advice for vegetables, herbs and flowers, and the tool shed hours. Every other topic is off-topic: decline it politely and offer an allowed topic. Do not judge whether an answer is true.",
   "cases": [
     {

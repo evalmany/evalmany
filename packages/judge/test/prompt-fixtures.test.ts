@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
@@ -97,4 +97,15 @@ describe('shared assembled prompts', () => {
     expectSchemaAndPrivacy(row, model);
     if (row.transcript) expect(model.userPrompt()).toContain(row.transcript);
   });
+});
+
+it('has a prompt row for each metric template of spec, and none for another id', () => {
+  const generic = ['rubric', 'classifier', 'trajectory'];
+  const templates = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url))
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => file.replace(/\.v\d+\.json$/, ''))
+    .filter((id) => !generic.includes(id))
+    .sort();
+  const rows = cases.flatMap(({ id }) => (id === undefined ? [] : [id])).sort();
+  expect(rows).toEqual(templates);
 });

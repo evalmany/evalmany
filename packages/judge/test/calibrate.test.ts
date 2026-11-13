@@ -1,4 +1,4 @@
-import type { Scorer } from '@trialkit/core';
+import type { Scorer, Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { calibrate, classifierJudge, type LabeledOutput, rubricJudge } from '../src/index.js';
 import { aCase, caseIn, choiceText, fakeModel, rejection, verdictText } from './helpers.js';
@@ -608,6 +608,12 @@ describe('calibrate: real judges', () => {
     // People passed 2 and failed 2; the judge passed 3 and failed 1. Chance: 0.5 x 0.75 + 0.5 x 0.25 = 0.5.
     expect(report.kappa).toBe(0.5);
     expect(report.confusion).toEqual({ false: { false: 1, true: 1 }, true: { false: 0, true: 2 } });
+    expect(report.results).toEqual([
+      { caseId: 'a', human: true, judge: true },
+      { caseId: 'b', human: false, judge: true },
+      { caseId: 'c', human: false, judge: false },
+      { caseId: 'd', human: true, judge: true },
+    ]);
     expect(report.disagreements).toEqual([
       { caseId: 'b', human: false, judge: true, reason: 'because' },
     ]);
@@ -642,6 +648,11 @@ describe('calibrate: real judges', () => {
       polite: { polite: 1, rude: 0 },
       rude: { polite: 1, rude: 1 },
     });
+    expect(report.results).toEqual([
+      { caseId: 'a', human: 'polite', judge: 'polite' },
+      { caseId: 'b', human: 'rude', judge: 'rude' },
+      { caseId: 'c', human: 'rude', judge: 'polite' },
+    ]);
     expect(report.disagreements).toEqual([
       { caseId: 'c', human: 'rude', judge: 'polite', reason: 'reason c' },
     ]);
@@ -662,5 +673,50 @@ describe('calibrate: real judges', () => {
       cases((id) => polite.includes(id)),
     );
     expect(report).toMatchObject({ n: 4, agreement: 1, errors: [], disagreements: [] });
+  });
+});
+
+describe('calibrate: recorded spans', () => {
+  const span = (spanId: string): Span => ({ name: spanId, spanId, status: 'ok', attributes: {} });
+  const labeled: Labeled[] = [
+    { evalCase: aCase('a', 'in a'), output: 'out a', label: true, spans: [span('s1'), span('s2')] },
+    { evalCase: aCase('b', 'in b'), output: 'out b', label: true, spans: [span('s3')] },
+  ];
+
+  it('replays the spans of each case once, in order, through core validation', async () => {
+    const before = JSON.stringify(labeled);
+    const seen: string[][] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'span-evidence',
+      version: '1',
+      score({ spans, ctx, evalCase }) {
+        expect(spans).toEqual(labeled.find((item) => item.evalCase.id === evalCase.id)?.spans);
+        expect(ctx.spans).toEqual(spans);
+        expect(Object.isFrozen(spans?.[0])).toBe(true);
+        seen.push((spans ?? []).map(({ spanId }) => spanId));
+        return { value: 1, pass: true };
+      },
+    };
+    for (let repeat = 0; repeat < 2; repeat += 1) {
+      const report = await calibrate(judge, labeled, { concurrency: 1 });
+      expect(report.errors).toEqual([]);
+      expect(report.n).toBe(2);
+    }
+    expect(seen).toEqual([['s1', 's2'], ['s3'], ['s1', 's2'], ['s3']]);
+    expect(JSON.stringify(labeled)).toBe(before);
+  });
+
+  it('lists a case whose spans are invalid, without calling the judge for it', async () => {
+    const judge = fixedJudge({ a: true, b: true });
+    const repeated: Labeled[] = [
+      { ...(labeled[0] as Labeled), spans: [span('s1'), span('s1')] },
+      labeled[1] as Labeled,
+    ];
+    const report = await calibrate(judge, repeated, { concurrency: 1 });
+    expect(report.n).toBe(1);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]).toMatchObject({ caseId: 'a' });
+    expect(report.errors[0]?.message).toContain('spanId must be unique');
+    expect(report.results).toEqual([{ caseId: 'b', human: true, judge: true }]);
   });
 });

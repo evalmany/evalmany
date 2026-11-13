@@ -1,0 +1,167 @@
+// Helpers of the tests: the shared fixtures of `spec/`, a fake model and the shared mutation table.
+import { readFileSync } from 'node:fs';
+import { fromFunction, type ModelClient, type ModelReply, type ModelRequest } from '@trialkit/core';
+import { isPlainObject } from '@trialkit/core/util';
+import type { RecipeCase, RecipeFixture, Split } from '../recipes.ts';
+
+export function readSpec<T>(name: string): T {
+  const url = new URL(`../../../spec/fixtures/${name}`, import.meta.url);
+  return JSON.parse(readFileSync(url, 'utf8')) as T;
+}
+
+/** A reply as a test writes it: the text alone, or some parts of a `ModelReply`. */
+export type Reply = string | Partial<ModelReply>;
+
+export interface FakeModel extends ModelClient {
+  /** Every request, in call order. */
+  requests: ModelRequest[];
+  /** The system prompt of the first request. */
+  systemPrompt(): string;
+  /** The user prompt of the first request. */
+  userPrompt(): string;
+}
+
+/** A model that answers from a script: the n-th reply for the n-th call, or what a function returns. */
+export function fakeModel(
+  script: Reply[] | ((request: ModelRequest) => Reply | Promise<Reply>),
+  id = 'fake:judge',
+): FakeModel {
+  const requests: ModelRequest[] = [];
+  const client = fromFunction(id, async (request) => {
+    requests.push(request);
+    const reply = Array.isArray(script) ? script[requests.length - 1] : await script(request);
+    if (reply === undefined) throw new Error('the fake model has no reply for this call');
+    return typeof reply === 'string'
+      ? { text: reply, model: 'fake-model-1' }
+      : { text: '', model: 'fake-model-1', ...reply };
+  });
+  const message = (role: 'system' | 'user') => {
+    const found = requests[0]?.messages.find((candidate) => candidate.role === role);
+    if (!found) throw new Error(`the fake model got no ${role} message`);
+    return found.content;
+  };
+  return Object.assign(client, {
+    requests,
+    systemPrompt: () => message('system'),
+    userPrompt: () => message('user'),
+  });
+}
+
+/** The reply of a judge that the human label `label` agrees with: a pass flag or a class label. */
+export function replyFor(label: boolean | string): Partial<ModelReply> {
+  return {
+    json:
+      typeof label === 'boolean'
+        ? { reason: 'Recorded evidence.', pass: label }
+        : { reason: 'Recorded evidence.', label },
+    usage: { inputTokens: 3, outputTokens: 2, cost: 0.25 },
+  };
+}
+
+/** The labels of a fixture as `spec/fixtures/metric-recipes/expected.json` writes them. */
+export function labelDigest(fixture: RecipeFixture): string {
+  return fixture.cases.map(({ label }) => letterOf(label)).join('');
+}
+
+function letterOf(label: boolean | string): string {
+  if (typeof label === 'string') return label.slice(0, 1).toUpperCase();
+  return label ? 'T' : 'F';
+}
+
+// --- The mutation table ---------------------------------------------------------------------------
+
+type Step = string | number | Record<string, string>;
+
+interface Edit {
+  path: Step[];
+  set?: unknown;
+  delete?: true;
+  append?: unknown;
+  duplicate?: true;
+}
+
+export interface MutationRow {
+  why: string;
+  recipes: string[];
+  split?: Split;
+  index?: number;
+  edits: Edit[];
+  error: string | null;
+  notSent?: string;
+}
+
+export const mutationRows = readSpec<{ rows: MutationRow[] }>('metric-recipes/mutations.json').rows;
+
+/** A copy of the fixture with the edits of the row applied to the case that the row selects. */
+export function mutate(fixture: RecipeFixture, row: MutationRow): RecipeFixture {
+  const copy = structuredClone(fixture);
+  const item = copy.cases.filter((candidate) => candidate.split === (row.split ?? 'development'))[
+    row.index ?? 0
+  ];
+  if (item === undefined) throw new Error(`${row.why}: no such case`);
+  for (const edit of row.edits) applyEdit(item, edit);
+  return copy;
+}
+
+function matches(element: unknown, selector: Record<string, string>, item: RecipeCase): boolean {
+  if (!isPlainObject(element)) return false;
+  return Object.entries(selector).every(
+    ([field, value]) =>
+      element[field] === (value === '@target' ? item.evalCase.input.targetTurnId : value),
+  );
+}
+
+function step(node: unknown, key: Step, item: RecipeCase): unknown {
+  if (typeof key === 'string') return isPlainObject(node) ? node[key] : undefined;
+  if (!Array.isArray(node)) return undefined;
+  return typeof key === 'number'
+    ? node.at(key)
+    : node.find((element) => matches(element, key, item));
+}
+
+function indexIn(array: unknown[], key: Step, item: RecipeCase): number {
+  if (typeof key === 'number') return key < 0 ? array.length + key : key;
+  if (typeof key === 'string') throw new Error('an array needs an index or a selector');
+  return array.findIndex((element) => matches(element, key, item));
+}
+
+/** `{ repeat, times }` anywhere in a value becomes the repeated text. */
+function expand(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(expand);
+  if (!isPlainObject(value)) return value;
+  const { repeat, times } = value;
+  if (typeof repeat === 'string' && typeof times === 'number' && Object.keys(value).length === 2) {
+    return repeat.repeat(times);
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, member]) => [key, expand(member)]));
+}
+
+function applyEdit(item: RecipeCase, edit: Edit): void {
+  const last = edit.path.at(-1) as Step;
+  const parent = edit.path.slice(0, -1).reduce<unknown>((node, key) => step(node, key, item), item);
+  if (edit.delete) deleteAt(parent, last, item);
+  else if (Array.isArray(parent)) editElement(parent, last, edit, item);
+  else if (isPlainObject(parent) && typeof last === 'string') editMember(parent, last, edit);
+  else throw new Error(`no place for ${JSON.stringify(edit.path)}`);
+}
+
+function deleteAt(parent: unknown, key: Step, item: RecipeCase): void {
+  if (isPlainObject(parent) && typeof key === 'string') {
+    delete parent[key];
+  } else if (Array.isArray(parent)) {
+    const index = indexIn(parent, key, item);
+    if (index >= 0) parent.splice(index, 1);
+  }
+}
+
+function editElement(array: unknown[], key: Step, edit: Edit, item: RecipeCase): void {
+  const index = indexIn(array, key, item);
+  if (index < 0) throw new Error(`no element for ${JSON.stringify(key)}`);
+  if (edit.duplicate) array.push(structuredClone(array[index]));
+  else array[index] = expand(edit.set);
+}
+
+function editMember(object: Record<string, unknown>, key: string, edit: Edit): void {
+  if ('append' in edit) (object[key] as unknown[]).push(expand(edit.append));
+  else object[key] = expand(edit.set);
+}

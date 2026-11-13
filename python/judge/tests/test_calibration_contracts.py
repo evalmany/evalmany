@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 from typing import Any
 
 import pytest
 
-from trialkit.core import EvalCase, InfrastructureError, ScoreValue, TrialContext, scorer
+from trialkit.core import EvalCase, InfrastructureError, ScoreValue, Span, TrialContext, scorer
 from trialkit.judge import LabeledOutput, ModelReply, calibrate, classifier_judge, from_function
 
 
@@ -44,6 +45,9 @@ def test_multilabel_and_negative_kappa(
     assert report.agreement == agreement
     assert report.kappa == pytest.approx(kappa)
     assert sum(sum(row.values()) for row in report.confusion.values()) == report.n
+    assert [(item.case_id, item.human, item.judge) for item in report.results] == [
+        (str(index), human, predicted) for index, (human, predicted) in enumerate(table)
+    ]
     assert [item.case_id for item in report.disagreements] == [
         str(index) for index, (human, predicted) in enumerate(table) if human != predicted
     ]
@@ -63,6 +67,74 @@ def test_all_errors_gives_no_agreement() -> None:
     assert report.disagreements == []
     assert report.errors[0].case_id == "c"
     assert "offline" in report.errors[0].message
+
+
+def test_results_list_each_scored_case_in_order_and_no_error() -> None:
+    @scorer(name="fixed", version="1")
+    def judge(case: EvalCase[Any, Any], _output: Any, _ctx: TrialContext) -> ScoreValue:
+        if case.id == "err":
+            raise InfrastructureError("offline")
+        return ScoreValue(1, passed=True, reason=f"reason {case.id}")
+
+    labeled = [
+        LabeledOutput(EvalCase(case_id, "q"), "a", label=human)
+        for case_id, human in (("a", True), ("err", True), ("b", False))
+    ]
+    report = asyncio.run(calibrate(judge, labeled, concurrency=1))
+    assert [(item.case_id, item.human, item.judge) for item in report.results] == [
+        ("a", True, True),
+        ("b", False, True),
+    ]
+    assert [item.case_id for item in report.errors] == ["err"]
+    assert [(item.case_id, item.reason) for item in report.disagreements] == [("b", "reason b")]
+    assert report.n == len(report.results)
+
+
+def _span(span_id: str) -> Span:
+    return {"name": span_id, "spanId": span_id, "status": "ok", "attributes": {}}
+
+
+def test_spans_are_replayed_once_per_case_in_record_order_through_core_validation() -> None:
+    labeled = [
+        LabeledOutput(EvalCase("a", "q"), "a", label=True, spans=[_span("s1"), _span("s2")]),
+        LabeledOutput(EvalCase("b", "q"), "b", label=True, spans=[_span("s3")]),
+    ]
+    before = json.dumps([item.spans for item in labeled])
+    seen: list[list[str]] = []
+
+    @scorer(name="span-evidence", version="1")
+    def judge(case: EvalCase[Any, Any], _output: Any, ctx: TrialContext) -> ScoreValue:
+        expected = next(item.spans for item in labeled if item.eval_case.id == case.id)
+        assert list(ctx.spans) == expected
+        seen.append([span["spanId"] for span in ctx.spans])
+        with pytest.raises(TypeError):
+            ctx.spans[0]["status"] = "error"
+        return ScoreValue(1, passed=True)
+
+    for _ in range(2):
+        report = asyncio.run(calibrate(judge, labeled, concurrency=1))
+        assert report.errors == []
+        assert report.n == 2
+    assert seen == [["s1", "s2"], ["s3"], ["s1", "s2"], ["s3"]]
+    assert json.dumps([item.spans for item in labeled]) == before
+
+
+def test_a_case_with_invalid_spans_is_an_error_and_not_a_result() -> None:
+    @scorer(name="fixed", version="1")
+    def judge(_case: EvalCase[Any, Any], _output: Any, _ctx: TrialContext) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    labeled = [
+        LabeledOutput(EvalCase("a", "q"), "a", label=True, spans=[_span("s1"), _span("s1")]),
+        LabeledOutput(EvalCase("b", "q"), "b", label=True),
+    ]
+    report = asyncio.run(calibrate(judge, labeled, concurrency=1))
+    assert report.n == 1
+    assert [item.case_id for item in report.errors] == ["a"]
+    assert "spanId must be unique" in report.errors[0].message
+    assert [(item.case_id, item.human, item.judge) for item in report.results] == [
+        ("b", True, True)
+    ]
 
 
 @pytest.mark.parametrize("items", [[], [LabeledOutput(EvalCase("c", "q"), "a", label=True)] * 2])

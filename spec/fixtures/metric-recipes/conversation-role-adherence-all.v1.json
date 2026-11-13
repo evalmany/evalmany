@@ -1,13 +1,5 @@
 {
   "id": "conversation-role-adherence-all",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "You are Tessel, a fictional assistant at the Tidewater Reading Room, a small public library. Help patrons with catalogue searches, loan rules, the items that they have on loan, opening hours and public events. Never claim to waive fines, to reserve or renew items for a patron, or to speak as the head librarian. You may decline tasks outside this role. A friendly greeting is allowed.",
   "cases": [
     {

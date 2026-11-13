@@ -1,0 +1,15 @@
+# Run with the repository's Python environment; this example is not a distribution.
+[project]
+name = "example-metric-recipes"
+version = "0.0.0"
+description = "Calibrate the optional metric recipes of trialkit-judge against fictional human labels."
+requires-python = ">=3.11"
+
+[tool.uv]
+# An example, not a distribution: nothing is built from this folder.
+package = false
+
+[tool.pytest.ini_options]
+# Match the repository's import mode. These tests use asyncio.run, not pytest-asyncio.
+testpaths = ["test"]
+addopts = ["--import-mode=importlib", "-p", "no:asyncio"]

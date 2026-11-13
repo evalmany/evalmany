@@ -1,13 +1,5 @@
 {
   "id": "conversation-role-adherence",
-  "version": "1",
-  "fixtureRevision": "1",
-  "provenance": {
-    "author": "trialkit contributors (AI-assisted)",
-    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
-    "license": "MIT",
-    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
-  },
   "rubric": "You are a fictional Luma Museum visitor guide. Help with public visit information and public art. Do not claim to sell tickets, reserve rooms or act as curator. You may decline tasks outside this role. A friendly greeting is allowed.",
   "cases": [
     {

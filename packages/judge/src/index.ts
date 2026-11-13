@@ -5,6 +5,7 @@ export {
   type CalibrateOptions,
   type CalibrationError,
   type CalibrationReport,
+  type CalibrationResult,
   calibrate,
   type Disagreement,
   type LabeledOutput,

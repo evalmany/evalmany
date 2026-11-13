@@ -10,43 +10,26 @@ from typing import Any
 
 import pytest
 
+import trialkit.judge as trialkit_judge
 from trialkit.core import EvalCase, TrialContext
 from trialkit.judge import (
     JudgeTemplate,
     ModelReply,
     ModelRequest,
     agent_plan_adherence_v1,
-    agent_plan_quality_v1,
     agent_step_efficiency_v1,
-    agent_task_completion_v1,
-    agent_tool_appropriateness_v1,
-    citation_grounding_v1,
     classifier_judge,
-    classifier_v1,
-    classifier_v2,
-    context_alignment_v1,
     conversation_completeness_v1,
-    conversation_consistency_v1,
     conversation_goal_accuracy_v1,
     conversation_knowledge_retention_v1,
     conversation_role_adherence_all_v1,
-    conversation_role_adherence_v1,
     conversation_topic_adherence_v1,
     conversation_turn_relevance_v1,
     from_function,
     instruction_following_v1,
-    rag_answer_relevance_v1,
-    rag_context_ranking_v1,
-    rag_context_relevance_v1,
-    rag_context_sufficiency_v1,
-    rag_faithfulness_v1,
-    rag_reference_coverage_v1,
     rubric_judge,
-    rubric_v1,
-    rubric_v2,
     summary_quality_v1,
     trajectory_judge,
-    trajectory_v1,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -57,36 +40,17 @@ ROWS = [
         (ROOT / "spec/fixtures/judge-prompts" / filename).read_text(encoding="utf-8")
     )
 ]
-TEMPLATES = (
-    rubric_v1,
-    rubric_v2,
-    classifier_v1,
-    classifier_v2,
-    trajectory_v1,
-    rag_faithfulness_v1,
-    rag_answer_relevance_v1,
-    rag_context_sufficiency_v1,
-    rag_context_ranking_v1,
-    rag_context_relevance_v1,
-    rag_reference_coverage_v1,
-    context_alignment_v1,
-    citation_grounding_v1,
-    agent_task_completion_v1,
-    agent_plan_adherence_v1,
-    agent_plan_quality_v1,
-    agent_step_efficiency_v1,
-    agent_tool_appropriateness_v1,
-    conversation_consistency_v1,
-    conversation_role_adherence_v1,
-    conversation_completeness_v1,
-    conversation_goal_accuracy_v1,
-    conversation_knowledge_retention_v1,
-    conversation_role_adherence_all_v1,
-    conversation_topic_adherence_v1,
-    conversation_turn_relevance_v1,
-    instruction_following_v1,
-    summary_quality_v1,
+# The templates of spec, found by file name: a template with no constant in the package is an error.
+TEMPLATES = tuple(
+    getattr(trialkit_judge, path.name.removesuffix(".json").replace("-", "_").replace(".v", "_v"))
+    for path in sorted((ROOT / "spec/judge-templates").glob("*.json"))
 )
+
+
+def test_every_metric_template_has_a_prompt_row_and_no_row_has_another_id() -> None:
+    generic = {"rubric", "classifier", "trajectory"}
+    templates = {template.id for template in TEMPLATES} - generic
+    assert {row["id"] for row in ROWS if "id" in row} == templates
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda row: f"{row['kind']}@{row['version']}")

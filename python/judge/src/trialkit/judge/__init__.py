@@ -2,7 +2,14 @@
 
 from trialkit.core import Scorer
 
-from ._calibrate import CalibrationError, CalibrationReport, Disagreement, LabeledOutput, calibrate
+from ._calibrate import (
+    CalibrationError,
+    CalibrationReport,
+    CalibrationResult,
+    Disagreement,
+    LabeledOutput,
+    calibrate,
+)
 from ._conversation import Conversation, ConversationTurn, conversation_text
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest, from_function, openai_model
@@ -42,6 +49,7 @@ from ._templates import (
 __all__ = [
     "CalibrationError",
     "CalibrationReport",
+    "CalibrationResult",
     "Conversation",
     "ConversationTurn",
     "Disagreement",

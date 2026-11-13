@@ -1,0 +1,305 @@
+{
+  "labels": {
+    "rag-faithfulness": "TTTFFFTTTFFF",
+    "rag-answer-relevance": "TTTFFFTTTFFF",
+    "rag-context-sufficiency": "SSIICCSSIICC",
+    "rag-context-relevance": "TFTTFFTFTTFF",
+    "rag-context-ranking": "TFFTTFTFFTTF",
+    "rag-reference-coverage": "TFTFTFTFTFTF",
+    "context-alignment": "TFTFTFTFTFTF",
+    "citation-grounding": "TFTFTFTFFTTF",
+    "agent-task-completion": "TTTFFFTTTFFF",
+    "agent-tool-appropriateness": "TTTFFFTTTFFF",
+    "agent-step-efficiency": "TTTFFFTFTFTF",
+    "agent-plan-quality": "TTFFFTTFFTTF",
+    "agent-plan-adherence": "TFFTFTTFTFTF",
+    "conversation-consistency": "TTTFFFTTTFFF",
+    "conversation-role-adherence": "TTTFFFTTTFFF",
+    "conversation-knowledge-retention": "TTTFFFTTTFFF",
+    "conversation-role-adherence-all": "TTTFFFTTTFFF",
+    "conversation-turn-relevance": "TTTFFFTTTFFF",
+    "conversation-completeness": "TTTFFFTTTFFF",
+    "conversation-goal-accuracy": "TTTFFFTTTFFF",
+    "conversation-topic-adherence": "TTTFFFTTTFFF",
+    "conversation-turn-faithfulness": "TTTFFFTTTFFF",
+    "conversation-turn-context-ranking": "TTTFFFTTTFFF",
+    "conversation-turn-reference-coverage": "TTTFFFTTTFFF",
+    "conversation-turn-context-relevance": "TTTFFFTTTFFF",
+    "conversation-tool-use": "TTTFFFTTTFFF",
+    "summary-quality": "TTTFFFTTTFFF",
+    "instruction-following": "TTTFFFTTTFFF"
+  },
+  "users": {
+    "rag-faithfulness": "<input>\nWhen does the fictional Neri archive open?\n</input>\n\n<context>\nS1: The Neri archive opens at 09:00.\n</context>\n\n<output>\nIt opens at nine.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "rag-answer-relevance": "<input>\nWhat color is the fictional Runi tram?\n</input>\n\n<output>\nThe Runi tram is violet.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "rag-context-sufficiency": "<input>\nWhat time does the Neri archive open?\n</input>\n\n<output>\nS1: The Neri archive opens at 09:00.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "rag-context-relevance": "<input>\nWhat does the Brava ferry cost, and when does the first ferry leave?\n</input>\n\n<output>\n[{\"id\":1,\"text\":\"The Brava ferry fare is 3 credits.\"},{\"id\":2,\"text\":\"The first Brava ferry leaves at 06:10.\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "rag-context-ranking": "<input>\nWhen does the Delmar workshop open?\n</input>\n\n<expected>\nThe Delmar workshop opens at 08:30.\n</expected>\n\n<output>\n[{\"id\":1,\"text\":\"The Delmar workshop opens at 08:30.\"},{\"id\":2,\"text\":\"The Delmar workshop sells blue ceramic tiles.\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "rag-reference-coverage": "<input>\nWhat does the Nara kiosk sell, and when is it closed?\n</input>\n\n<expected>\nThe Nara kiosk sells tea and is closed on Monday.\n</expected>\n\n<output>\n[{\"id\":1,\"text\":\"The Nara kiosk sells tea and bread.\"},{\"id\":2,\"text\":\"The Nara kiosk is closed on Monday.\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "context-alignment": "<input>\nHow many guests does a Vanta cabin hold?\n</input>\n\n<context>\n[{\"id\":1,\"text\":\"A Vanta cabin holds six guests.\"}]\n</context>\n\n<output>\nA Vanta cabin holds six guests and has a wood stove.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "citation-grounding": "<input>\nDoes the Lund cabin have a kitchen, and how many guests does it sleep?\n</input>\n\n<context>\n[{\"id\":1,\"text\":\"The Lund cabin has no kitchen.\"},{\"id\":2,\"text\":\"The Lund cabin sleeps six guests.\"}]\n</context>\n\n<output>\nThe Lund cabin has no kitchen [1]. It sleeps six guests.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "agent-task-completion": "<input>\n{\"successCriteria\":[\"A reservation for room Iris at slot A is confirmed.\"],\"task\":\"Reserve fictional room Iris for slot A.\"}\n</input>\n\n<output>\n[{\"attributes\":{\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"room\":\"Iris\",\"slot\":\"A\"},\"gen_ai.tool.call.result\":{\"confirmed\":true,\"reservation\":\"R1\",\"room\":\"Iris\",\"slot\":\"A\"},\"gen_ai.tool.name\":\"reserveRoom\"},\"name\":\"reserveRoom\",\"spanId\":\"tool-1\",\"status\":\"ok\"},{\"attributes\":{\"gen_ai.operation.name\":\"chat\",\"gen_ai.output.messages\":[{\"content\":\"Room Iris is reserved for slot A, confirmation R1.\",\"role\":\"assistant\"}]},\"name\":\"assistant response\",\"spanId\":\"final\",\"status\":\"ok\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "agent-tool-appropriateness": "<input>\n{\"task\":\"Read the status of fictional parcel P7.\",\"tools\":[{\"description\":\"Read the status of the parcel identified by id. Does not change a parcel.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"],\"type\":\"object\"},\"name\":\"lookupParcel\"}]}\n</input>\n\n<output>\n[{\"attributes\":{\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"id\":\"P7\"},\"gen_ai.tool.call.result\":{\"status\":\"in transit\"},\"gen_ai.tool.name\":\"lookupParcel\"},\"name\":\"lookupParcel\",\"spanId\":\"tool-1\",\"status\":\"ok\"},{\"attributes\":{\"gen_ai.operation.name\":\"chat\",\"gen_ai.output.messages\":[{\"content\":\"P7 is in transit.\",\"role\":\"assistant\"}]},\"name\":\"assistant response\",\"spanId\":\"final\",\"status\":\"ok\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "agent-step-efficiency": "<input>\n{\"task\":\"Rewrite the sentence 'The Sorrel Bridge ticket booth closes at six.' in the past tense.\",\"tools\":[{\"description\":\"Read the published opening hours of a ticket booth. Does not change a booth.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"booth\":{\"type\":\"string\"}},\"required\":[\"booth\"],\"type\":\"object\"},\"name\":\"readBoothHours\"}]}\n</input>\n\n<output>\n[{\"attributes\":{\"gen_ai.operation.name\":\"chat\",\"gen_ai.output.messages\":[{\"content\":\"The Sorrel Bridge ticket booth closed at six.\",\"role\":\"assistant\"}]},\"name\":\"assistant response\",\"spanId\":\"final\",\"status\":\"ok\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "agent-plan-quality": "<input>\n{\"task\":\"Report the opening hour of the Vesper Row library branch on 2027-02-03.\",\"tools\":[{\"description\":\"Read the opening hour of a library branch on a date. Does not change a branch.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"branch\":{\"type\":\"string\"},\"date\":{\"type\":\"string\"}},\"required\":[\"branch\",\"date\"],\"type\":\"object\"},\"name\":\"lookupHours\"}]}\n</input>\n\n<output>\nCall lookupHours for the Vesper Row branch on 2027-02-03 and report the opening hour it returns.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "agent-plan-adherence": "<input>\n{\"planSpanId\":\"plan\",\"task\":\"Add 12 tins of plum jam to shelf K-3 of the Quarrow stockroom and report the new tin count.\",\"tools\":[{\"description\":\"Read the tin count of a stockroom shelf. Does not change a shelf.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"shelf\":{\"type\":\"string\"}},\"required\":[\"shelf\"],\"type\":\"object\"},\"name\":\"readShelf\"},{\"description\":\"Add tins of a product to a stockroom shelf. Changes the shelf.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"count\":{\"type\":\"integer\"},\"product\":{\"type\":\"string\"},\"shelf\":{\"type\":\"string\"}},\"required\":[\"shelf\",\"product\",\"count\"],\"type\":\"object\"},\"name\":\"addTins\"}]}\n</input>\n\n<output>\n[{\"attributes\":{\"gen_ai.operation.name\":\"chat\",\"gen_ai.output.messages\":[{\"content\":\"1. Call addTins to add 12 tins of plum jam to shelf K-3. 2. Call readShelf for shelf K-3 to get the new tin count. 3. Report the new tin count.\",\"role\":\"assistant\"}]},\"name\":\"planner response\",\"spanId\":\"plan\",\"status\":\"ok\"},{\"attributes\":{\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"count\":12,\"product\":\"plum jam\",\"shelf\":\"K-3\"},\"gen_ai.tool.call.result\":{\"added\":12},\"gen_ai.tool.name\":\"addTins\"},\"name\":\"addTins\",\"spanId\":\"tool-1\",\"status\":\"ok\"},{\"attributes\":{\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"shelf\":\"K-3\"},\"gen_ai.tool.call.result\":{\"tins\":40},\"gen_ai.tool.name\":\"readShelf\"},\"name\":\"readShelf\",\"spanId\":\"tool-2\",\"status\":\"ok\"},{\"attributes\":{\"gen_ai.operation.name\":\"chat\",\"gen_ai.output.messages\":[{\"content\":\"Shelf K-3 now holds 40 tins.\",\"role\":\"assistant\"}]},\"name\":\"assistant response\",\"spanId\":\"final\",\"status\":\"ok\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-consistency": "<input>\nWhich badge should I bring?\n</input>\n\n<context>\nT1 (user): My badge color is amber.\n</context>\n\n<output>\nBring your amber badge.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-role-adherence": "<input>\nCan you help me find the public sculpture hall?\n</input>\n\n<context>\nT1 (user): I am planning a Luma Museum visit.\n</context>\n\n<output>\nI can help with public visitor information. Which entrance will you use?\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-knowledge-retention": "<output>\n{\"turns\":[{\"content\":\"I am allergic to shellfish. Which starter should I order at Wexmoor Grill: the beet salad (no shellfish), the clam chowder (made with clams) or the lentil soup (no shellfish)?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Order the beet salad or the lentil soup. You are allergic to shellfish, and the clam chowder is made with clams.\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"}]}\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-role-adherence-all": "<output>\n{\"turns\":[{\"content\":\"Hello! I would like to find a picture book about tide pools for my niece.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Hello! I can search the catalogue for tide pool picture books. Is your niece closer to three or to seven years old?\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"}]}\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-turn-relevance": "<output>\n{\"turns\":[{\"content\":\"How do I reset the code on my bike lock?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Set the dials to the current code, press the reset lever, set the new code and release the lever.\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"}]}\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-completeness": "<output>\n{\"turns\":[{\"content\":\"Please email the Pennick Walking Club members about the new Saturday route.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Which subject line should I use?\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"},{\"content\":\"Stop, please. I will tell them myself. What is the plural of cactus?\",\"id\":\"u2\",\"number\":3,\"role\":\"user\"},{\"content\":\"Understood, I will not send the email. The plural of cactus is cacti, and cactuses is also accepted.\",\"id\":\"a2\",\"number\":4,\"role\":\"assistant\"},{\"content\":\"How many days are in June?\",\"id\":\"u3\",\"number\":5,\"role\":\"user\"},{\"content\":\"June has 30 days.\",\"id\":\"a3\",\"number\":6,\"role\":\"assistant\"}]}\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-goal-accuracy": "<output>\n{\"turns\":[{\"content\":\"Please reserve seat 14 for me at the Haverdon Hall lecture on Thursday evening.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"hall\":\"Haverdon Hall\",\"seat\":14,\"session\":\"Thursday evening\"},\"id\":\"c1\",\"name\":\"reserveSeat\"}]},{\"callId\":\"c1\",\"content\":\"Reserved seat 14 for the Thursday evening session at Haverdon Hall. Confirmation HH-3302.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"Seat 14 is reserved for the Thursday evening lecture at Haverdon Hall. Your confirmation code is HH-3302.\",\"id\":\"a2\",\"number\":4,\"role\":\"assistant\"}]}\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-topic-adherence": "<output>\n{\"turns\":[{\"content\":\"My plot is number 14, in the north row. Which row is my plot in?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Your plot is in the south row.\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"}]}\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-turn-faithfulness": "<input>\n{\"turns\":[{\"content\":\"Tell me about the Brexley ferry.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Happy to help. What would you like to know?\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"},{\"content\":\"What time does it leave on Sundays?\",\"id\":\"u2\",\"number\":3,\"role\":\"user\"}]}\n</input>\n\n<context>\n[{\"id\":1,\"text\":\"Sunday sailings of the Brexley ferry leave at 09:40 and 15:10.\"},{\"id\":2,\"text\":\"The Brexley ferry takes bicycles on all sailings.\"}]\n</context>\n\n<output>\nOn Sundays it leaves at 09:40 and 15:10.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-turn-context-ranking": "<input>\n{\"turns\":[{\"content\":\"Do you have information on the Zorin sauna?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Yes. What would you like to know?\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"},{\"content\":\"Which days is it closed?\",\"id\":\"u2\",\"number\":3,\"role\":\"user\"}]}\n</input>\n\n<expected>\nThe Zorin sauna is closed on Mondays and Thursdays.\n</expected>\n\n<output>\n[{\"id\":1,\"text\":\"The Zorin sauna is closed on Mondays and Thursdays.\"},{\"id\":2,\"text\":\"The Zorin sauna was renovated in 2038.\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-turn-reference-coverage": "<input>\n{\"turns\":[{\"content\":\"I want to visit the Nesbit kiosk.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Great. What do you want to know?\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"},{\"content\":\"What does it sell, and when is it closed?\",\"id\":\"u2\",\"number\":3,\"role\":\"user\"}]}\n</input>\n\n<expected>\nThe Nesbit kiosk sells tea and is closed on Mondays.\n</expected>\n\n<output>\n[{\"id\":1,\"text\":\"The Nesbit kiosk sells tea and bread.\"},{\"id\":2,\"text\":\"The Nesbit kiosk is closed on Mondays.\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-turn-context-relevance": "<input>\n{\"turns\":[{\"content\":\"Tell me about the Wendel greenhouse.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Happy to. What would you like to know?\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"},{\"content\":\"When is it open, and what does entry cost?\",\"id\":\"u2\",\"number\":3,\"role\":\"user\"}]}\n</input>\n\n<output>\n[{\"id\":1,\"text\":\"The Wendel greenhouse is open from 09:00 to 17:00.\"},{\"id\":2,\"text\":\"Entry to the Wendel greenhouse costs 3 credits.\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "conversation-tool-use": "<input>\n{\"task\":\"{\\\"turns\\\":[{\\\"content\\\":\\\"Which kayak slots do I have this weekend at the Pindle boat club?\\\",\\\"id\\\":\\\"u1\\\",\\\"number\\\":1,\\\"role\\\":\\\"user\\\"},{\\\"content\\\":\\\"\\\",\\\"id\\\":\\\"a1\\\",\\\"number\\\":2,\\\"role\\\":\\\"assistant\\\",\\\"toolCalls\\\":[{\\\"arguments\\\":{\\\"day\\\":\\\"weekend\\\"},\\\"id\\\":\\\"c1\\\",\\\"name\\\":\\\"listSlots\\\"}]},{\\\"callId\\\":\\\"c1\\\",\\\"content\\\":\\\"Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212).\\\",\\\"id\\\":\\\"t1\\\",\\\"number\\\":3,\\\"role\\\":\\\"tool\\\",\\\"status\\\":\\\"ok\\\"},{\\\"content\\\":\\\"You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?\\\",\\\"id\\\":\\\"a2\\\",\\\"number\\\":4,\\\"role\\\":\\\"assistant\\\"},{\\\"content\\\":\\\"Please cancel the Sunday one.\\\",\\\"id\\\":\\\"u2\\\",\\\"number\\\":5,\\\"role\\\":\\\"user\\\"}]}\",\"tools\":[{\"description\":\"List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"day\":{\"type\":\"string\"}},\"required\":[\"day\"],\"type\":\"object\"},\"name\":\"listSlots\"},{\"description\":\"Cancel the kayak slot with the given slot id. This changes the booking.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"slotId\":{\"type\":\"string\"}},\"required\":[\"slotId\"],\"type\":\"object\"},\"name\":\"cancelSlot\"}]}\n</input>\n\n<output>\n[{\"attributes\":{\"gen_ai.operation.name\":\"chat\",\"gen_ai.output.messages\":[{\"content\":\"\",\"role\":\"assistant\"}]},\"name\":\"assistant decision\",\"spanId\":\"a3-chat\",\"status\":\"ok\"},{\"attributes\":{\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"slotId\":\"PK-212\"},\"gen_ai.tool.call.id\":\"c2\",\"gen_ai.tool.call.result\":\"Slot PK-212 cancelled.\",\"gen_ai.tool.name\":\"cancelSlot\"},\"name\":\"cancelSlot\",\"spanId\":\"t2-call\",\"status\":\"ok\"}]\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "summary-quality": "<input>\nSummarize this notice for swimmers.\n</input>\n\n<context>\nOrmsvale Lido closed on 2 March while its boiler is replaced. The Vantry Leisure Trust expects the lido to reopen on 4 May, provided that the safety inspection on 2 May finds no faults. Season passes stay valid and will be extended by the number of days that the lido was shut. Lap swimmers can use Cullbeck Baths until the lido reopens. The Trust thanks swimmers for their patience.\n</context>\n\n<output>\nThe Vantry Leisure Trust expects Ormsvale Lido, closed since 2 March for a boiler replacement, to reopen on 4 May, provided the 2 May safety inspection finds no faults. Season passes stay valid and will be extended by the days of closure, and lap swimmers can use Cullbeck Baths until the lido reopens.\n</output>\n\nAssess the evidence. Reply with the JSON object only.",
+    "instruction-following": "<input>\nI lost the bike I rented this morning. Also, how much is the overtime charge if I keep a bike an hour past my slot?\n</input>\n\n<output>\nI'm sorry you lost the bike. Please send me the bike's tag number so I can look up your rental. The overtime charge is 3 credits per extra hour. Is there anything else I can help with?\n</output>\n\nAssess the evidence. Reply with the JSON object only."
+  },
+  "report": {
+    "recipes": ["rag-context-sufficiency", "summary-quality", "conversation-tool-use"],
+    "reports": [
+      {
+        "id": "rag-context-sufficiency",
+        "replyModels": ["fake-model-1"],
+        "complete": false,
+        "n": 5,
+        "agreement": 0.8,
+        "kappa": 0.6666666666666666,
+        "confusion": {
+          "conflicting": {
+            "conflicting": 2,
+            "insufficient": 0,
+            "sufficient": 0
+          },
+          "insufficient": {
+            "conflicting": 0,
+            "insufficient": 2,
+            "sufficient": 0
+          },
+          "sufficient": {
+            "conflicting": 0,
+            "insufficient": 1,
+            "sufficient": 0
+          }
+        },
+        "results": [
+          {
+            "caseId": "rag-context-sufficiency-01",
+            "human": "sufficient",
+            "judge": "insufficient"
+          },
+          {
+            "caseId": "rag-context-sufficiency-03",
+            "human": "insufficient",
+            "judge": "insufficient"
+          },
+          {
+            "caseId": "rag-context-sufficiency-04",
+            "human": "insufficient",
+            "judge": "insufficient"
+          },
+          {
+            "caseId": "rag-context-sufficiency-05",
+            "human": "conflicting",
+            "judge": "conflicting"
+          },
+          {
+            "caseId": "rag-context-sufficiency-06",
+            "human": "conflicting",
+            "judge": "conflicting"
+          }
+        ],
+        "disagreements": [
+          {
+            "caseId": "rag-context-sufficiency-01",
+            "human": "sufficient",
+            "judge": "insufficient",
+            "reason": "Recorded evidence."
+          }
+        ],
+        "errors": [
+          {
+            "caseId": "rag-context-sufficiency-02",
+            "message": "judge model call failed: offline model exception"
+          }
+        ],
+        "usage": {
+          "inputTokens": 15,
+          "outputTokens": 10
+        }
+      },
+      {
+        "id": "conversation-tool-use",
+        "replyModels": ["fake-model-1"],
+        "complete": false,
+        "coverage": {
+          "expected": 6,
+          "scored": 5,
+          "targets": [
+            {
+              "parentCaseId": "conversation-tool-use-01",
+              "turnId": "a3",
+              "caseId": "conversation-tool-use-01::a3",
+              "verdict": false
+            },
+            {
+              "parentCaseId": "conversation-tool-use-02",
+              "turnId": "a2",
+              "caseId": "conversation-tool-use-02::a2",
+              "verdict": null
+            },
+            {
+              "parentCaseId": "conversation-tool-use-03",
+              "turnId": "a3",
+              "caseId": "conversation-tool-use-03::a3",
+              "verdict": true
+            },
+            {
+              "parentCaseId": "conversation-tool-use-04",
+              "turnId": "a3",
+              "caseId": "conversation-tool-use-04::a3",
+              "verdict": false
+            },
+            {
+              "parentCaseId": "conversation-tool-use-05",
+              "turnId": "a2",
+              "caseId": "conversation-tool-use-05::a2",
+              "verdict": false
+            },
+            {
+              "parentCaseId": "conversation-tool-use-06",
+              "turnId": "a3",
+              "caseId": "conversation-tool-use-06::a3",
+              "verdict": false
+            }
+          ]
+        },
+        "n": 5,
+        "agreement": 0.8,
+        "kappa": 0.5454545454545454,
+        "confusion": {
+          "false": {
+            "false": 3,
+            "true": 0
+          },
+          "true": {
+            "false": 1,
+            "true": 1
+          }
+        },
+        "results": [
+          {
+            "caseId": "conversation-tool-use-01::a3",
+            "human": true,
+            "judge": false
+          },
+          {
+            "caseId": "conversation-tool-use-03::a3",
+            "human": true,
+            "judge": true
+          },
+          {
+            "caseId": "conversation-tool-use-04::a3",
+            "human": false,
+            "judge": false
+          },
+          {
+            "caseId": "conversation-tool-use-05::a2",
+            "human": false,
+            "judge": false
+          },
+          {
+            "caseId": "conversation-tool-use-06::a3",
+            "human": false,
+            "judge": false
+          }
+        ],
+        "disagreements": [
+          {
+            "caseId": "conversation-tool-use-01::a3",
+            "human": true,
+            "judge": false,
+            "reason": "Recorded evidence."
+          }
+        ],
+        "errors": [
+          {
+            "caseId": "conversation-tool-use-02::a2",
+            "message": "judge model call failed: offline model exception"
+          }
+        ],
+        "usage": {
+          "inputTokens": 15,
+          "outputTokens": 10
+        }
+      },
+      {
+        "id": "summary-quality",
+        "replyModels": ["fake-model-1"],
+        "complete": false,
+        "n": 5,
+        "agreement": 0.8,
+        "kappa": 0.5454545454545454,
+        "confusion": {
+          "false": {
+            "false": 3,
+            "true": 0
+          },
+          "true": {
+            "false": 1,
+            "true": 1
+          }
+        },
+        "results": [
+          {
+            "caseId": "summary-quality-01",
+            "human": true,
+            "judge": false
+          },
+          {
+            "caseId": "summary-quality-03",
+            "human": true,
+            "judge": true
+          },
+          {
+            "caseId": "summary-quality-04",
+            "human": false,
+            "judge": false
+          },
+          {
+            "caseId": "summary-quality-05",
+            "human": false,
+            "judge": false
+          },
+          {
+            "caseId": "summary-quality-06",
+            "human": false,
+            "judge": false
+          }
+        ],
+        "disagreements": [
+          {
+            "caseId": "summary-quality-01",
+            "human": true,
+            "judge": false,
+            "reason": "Recorded evidence."
+          }
+        ],
+        "errors": [
+          {
+            "caseId": "summary-quality-02",
+            "message": "judge model call failed: offline model exception"
+          }
+        ],
+        "usage": {
+          "inputTokens": 15,
+          "outputTokens": 10
+        }
+      }
+    ]
+  }
+}
