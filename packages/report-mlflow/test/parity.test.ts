@@ -9,7 +9,7 @@ import { fakeMlflow } from './fake-mlflow.js';
 // The files in spec/fixtures/mlflow pin what the reporter sends to MLflow. The Python tests read the
 // same files, so the two implementations send the same requests. This test runs the events of each
 // file through the reporter and compares the requests, so that a change of the reporter that is not
-// in the files fails here. See spec/README.md for the file format.
+// in the files fails here. See spec/mlflow.md for the file format.
 
 const DIR = new URL('../../../spec/fixtures/mlflow/', import.meta.url);
 const SCHEMA_URL = new URL('../../../spec/schemas/events.schema.json', import.meta.url);

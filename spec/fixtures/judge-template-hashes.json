@@ -1,5 +1,5 @@
 {
-  "description": "The templateHash of each built-in judge template: the SHA-256 of its canonical JSON, as the file in spec/judge-templates states it. Both languages must give these values (see spec/README.md).",
+  "description": "The templateHash of each built-in judge template: the SHA-256 of its canonical JSON, as the file in spec/judge-templates states it. Both languages must give these values (see spec/judge-templates/README.md).",
   "hashes": {
     "answer-relevance@2": "sha256:1c3843b4d106263cbea757a12aaa809de502c4fe97be82550a7f95f3c5731efc",
     "citation-grounding@2": "sha256:3e82cfd772c0f20d8f5c0db6dc92f5892fd821182c469b7c040271685fa657c5",

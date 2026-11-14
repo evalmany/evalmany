@@ -16,8 +16,6 @@ import {
   withBackLink,
 } from '../scripts/report-pages.mjs';
 
-const names = Object.keys(REPORTS);
-
 /** The smallest history: the one real report smoke renders it, not the whole corpus. */
 const smallest = 'config-from-db';
 
@@ -77,9 +75,9 @@ test('the report pages link back to a page that the site makes', () => {
   assert.match(withBackLink('<body>\n<main>\n'), new RegExp(`href="${BASE}/${HISTORY_PAGE}/"`));
 });
 
-test('the page "History and reports" shows each report, and so does the page of its example', () => {
+test('the page "History and reports" shows one report, and the page of each example shows its own', () => {
   const shown = framedReports(pages.get(`${HISTORY_PAGE}.md`));
-  assert.deepEqual(shown.sort(), names.map(reportUrl).sort());
+  assert.deepEqual(shown, [reportUrl('compare-models')]);
   for (const [name, { history }] of Object.entries(REPORTS)) {
     // The example that holds a history shows its report: `examples/<example>/<history folder>`.
     const example = history.split('/')[1];

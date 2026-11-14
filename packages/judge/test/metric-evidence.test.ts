@@ -82,7 +82,7 @@ function nestedObjects(levels: number): unknown {
 }
 
 /**
- * The tags of spec/README.md that this fixture uses: a number that JSON cannot write
+ * The tags of spec/values.md that this fixture uses: a number that JSON cannot write
  * (`{ "$number": "NaN" }`) and an object with many levels (`{ "$nested": { "levels": 499,
  * "of": "objects" } }`).
  */

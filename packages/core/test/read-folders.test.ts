@@ -9,7 +9,8 @@ import { readSpec } from './helpers.js';
 
 // spec/fixtures/read-folders.json lists folders and what `readRuns` finds in them. The Python
 // tests run the same file with `read_runs`, so the two readers take the same files, in the same
-// order, and keep the same copy of a run that two files hold. Its format is in spec/README.md.
+// order, and keep the same copy of a run that two files hold. Its format is in
+// spec/run-files.md.
 
 interface Problem {
   reason?: string;

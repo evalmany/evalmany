@@ -5,8 +5,7 @@
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
     "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
     "DeepEval ships a Python package (PyPI 4.3.3) and a TypeScript package (npm 0.9.25) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform, and DeepTeam is a separate red-teaming package.",
-    "DeepEval metric rows compare the property that a metric evaluates, not its number. Most numeric DeepEval metrics score from 0 to 1 and pass at a threshold that defaults to 0.5. Exceptions in this matrix: Exact Match, Pattern Match and Tool Permission default to a threshold of 1, the RAGAS adapters default to 0.3 in the source, Arena G-Eval returns a winner and no score, and classifiers return a label. A trialkit judge returns a pass or fail verdict or a label from a versioned template, and a scorer returns its own value, so scores from the two tools are not comparable. A pending recipe that is not merged counts as a gap.",
-    "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform on 2026-11-30 and points to promptfoo (https://developers.openai.com/api/docs/deprecations)."
+    "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform and points to promptfoo (https://developers.openai.com/api/docs/deprecations). The shutdown date is in the [migration notes](migrating.md#from-openai-evals)."
   ],
   "tools": [
     {
@@ -1027,7 +1026,12 @@
       }
     }
   ],
-  "features": {
+  "checklistNotes": {
+    "DeepEval": [
+      "DeepEval metric rows compare the property that a metric evaluates, not its number. Most numeric DeepEval metrics score from 0 to 1 and pass at a threshold that defaults to 0.5. Exceptions in this matrix: Exact Match, Pattern Match and Tool Permission default to a threshold of 1, the RAGAS adapters default to 0.3 in the source, Arena G-Eval returns a winner and no score, and classifiers return a label. A trialkit judge returns a pass or fail verdict or a label from a versioned template, and a scorer returns its own value, so scores from the two tools are not comparable. A pending recipe that is not merged counts as a gap."
+    ]
+  },
+  "checklists": {
     "DeepEval": {
       "customCriteria": {
         "feature": "Custom criteria judge (G-Eval criteria)",
@@ -1609,12 +1613,12 @@
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#tool-call-results",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#spans-and-trajectories",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#fixtures",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/tool-results.json",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/src/tool-calls.ts"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/design.md, and the cited fixture and code files; documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and spec/scorers.md, and the cited fixture and code files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1692,12 +1696,12 @@
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#recorded-tool-policy",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#spans-and-trajectories",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#trajectory-scoring",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/trajectory-policy.json",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/src/tool-policy.ts"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/design.md, and the cited fixture and code files; documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and spec/scorers.md, and the cited fixture and code files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1726,11 +1730,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/turn-relevance.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/turn-relevance.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1784,11 +1788,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/knowledge-retention.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/knowledge-retention.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1840,11 +1844,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/role-adherence.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/role-adherence.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1871,11 +1875,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/completeness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/completeness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1902,11 +1906,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/goal-accuracy.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/goal-accuracy.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1934,14 +1938,14 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-tool-use.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1968,11 +1972,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/topic-adherence.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/topic-adherence.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2001,14 +2005,14 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/faithfulness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-faithfulness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2037,14 +2041,14 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-ranking.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-ranking.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2073,14 +2077,14 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/reference-coverage.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-reference-coverage.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2109,14 +2113,14 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-relevance.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-relevance.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2137,10 +2141,10 @@
           "value": "No ready-made recipe. A `rubricJudge` with a bias policy that you write can grade an output as pass or fail",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2161,11 +2165,11 @@
           "value": "No ready-made recipe. A `rubricJudge` with a toxicity rubric can grade an output. `regex` and `includes` match fixed words and patterns, which is not the same property",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2186,10 +2190,10 @@
           "value": "No ready-made recipe. A `rubricJudge` with an advice policy that you write can grade an output as pass or fail",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2210,10 +2214,10 @@
           "value": "No ready-made recipe. A `rubricJudge` with a policy for your application domain can grade an output as pass or fail. It is related to topic adherence, not the same",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2234,11 +2238,11 @@
           "value": "No ready-made recipe. `regex` finds known patterns such as an email address, and a `rubricJudge` can grade an output against a privacy rubric. Neither is a compliance check",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2287,19 +2291,18 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`summaryQualityV2` (`summary_quality_v2`) is a metric for `metricJudge`. You give the `request`, the source text as the one item of `sources` and the summary as the `answer`. The required `rubric` states the purpose of the summary and what makes a source point material. One judge call returns one pass or fail verdict, and it needs both requirements: every claim must follow from the source, and the summary must keep every material point within its scope. The scope is the whole source, unless the request names a narrower one. A paraphrase, an attributed opinion and the omission of a minor detail can pass. An unsupported addition, a changed number or negation, a lost qualification and a material omission fail. The summary must keep an unresolved disagreement of the source. A refusal alone fails coverage, and a blank summary fails. You check that the request and the source are nonblank and that the summary is a string, as the calibration example does. The judge checks fidelity to the source, not outside truth, and it sets no length ratio. There are no component scores and no assessment questions: you pin coverage with the rubric, which defines what is material, and with the request, which can narrow the scope. DeepEval takes the lower of an alignment score and a question-based coverage score. Its strict mode sets the threshold to 1, but coverage still counts only the assessment questions, so a material point that none of them asks about can pass. This rule needs every material point within the scope. `faithfulnessV2` checks grounding alone and lets an abstention pass, so it is not a summary check. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`summaryQualityV2` (`summary_quality_v2`) is a metric for `metricJudge`. You give the `request`, the source text as the one item of `sources` and the summary as the `answer`. The optional `rubric` states the purpose of the summary and what makes a source point material. One judge call returns one pass or fail verdict, and it needs both requirements: every claim must follow from the source, and the summary must keep every material point within its scope. The scope is the whole source, unless the request names a narrower one. A paraphrase, an attributed opinion and the omission of a minor detail can pass. An unsupported addition, a changed number or negation, a lost qualification and a material omission fail. The summary must keep an unresolved disagreement of the source. A refusal alone fails coverage, and a blank summary fails. You check that the request and the source are nonblank and that the summary is a string, as the calibration example does. The judge checks fidelity to the source, not outside truth, and it sets no length ratio. There are no component scores and no assessment questions: you pin coverage with the rubric, which defines what is material, and with the request, which can narrow the scope. DeepEval takes the lower of an alignment score and a question-based coverage score. Its strict mode sets the threshold to 1, but coverage still counts only the assessment questions, so a material point that none of them asks about can pass. This rule needs every material point within the scope. `faithfulnessV2` checks grounding alone and lets an abstention pass, so it is not a summary check. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/summary-quality.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/summary-quality.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md"
           ],
-          "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md, spec/judge-templates/README.md and examples/metric-recipes/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md, spec/judge-templates/README.md and examples/metric-recipes/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2328,12 +2331,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/instruction-following.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/instruction-following.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md"
           ],
           "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md, spec/judge-templates/README.md and examples/metric-recipes/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/calibration.md, spec/judge-templates/README.md and examples/metric-recipes/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2462,13 +2464,13 @@
           "value": "No ready-made recipe. The judges keep only the supported GenAI span attributes, so raw MCP spans do not carry the evidence on their own. `toolAppropriatenessV2` takes the tools that you list, not MCP resources or prompts. The packages take no MCP SDK dependency",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v2.json"
           ],
-          "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, the version 1 metric templates and the version 2 metric templates), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2489,11 +2491,11 @@
           "value": "No ready-made recipe. No check reads MCP primitive calls from the turns of a conversation, and the packages take no MCP SDK dependency",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2514,13 +2516,13 @@
           "value": "No ready-made recipe. `taskCompletionV2` checks success criteria in the spans of one trial, not MCP results over a conversation",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/task-completion.v2.json"
           ],
-          "retrieved": "2026-11-13",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, the version 1 metric templates and the version 2 metric templates), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2600,10 +2602,10 @@
           "value": "No ready-made recipe. A `rubricJudge` can compare two texts that you supply. Getting audio and running speech-to-text stay outside the packages",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2727,11 +2729,11 @@
           "value": "`classifierJudge` takes your `choices` (each label has a score from 0 to 1), picks exactly one label and returns the reason of the model. A `pass` function decides which labels pass. A reply with a label that is not in `choices` ends the trial in `error`, so add an explicit `other` label if you need one. The pass rule applies to the whole judge, not to one case",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#judges"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and python/judge/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and python/judge/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2759,10 +2761,10 @@
           "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job, with one pass rule for every case",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2788,10 +2790,10 @@
           "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job. The rubric goes in the trusted system prompt, and the case text stays untrusted data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2819,14 +2821,18 @@
           "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job. For wording that the policy fixes, `includes` is the deterministic check",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates of version 2); documented behavior, not a live run",
           "verified": true
         }
-      },
+      }
+    }
+  },
+  "features": {
+    "DeepEval": {
       "repeats": {
         "feature": "Repeated trials of a case",
         "group": "Trials, errors and CI",
@@ -2869,9 +2875,14 @@
         "trialkit": {
           "value": "`verdict` is `all`, `majority` or `{ atLeast: n }` over up to `trials` counted trials, and `earlyStop` (default on) ends a case when the remaining trials cannot change the verdict. Core computes 95% Wilson intervals for pass rates and Newcombe intervals for rate changes; `trialkit report` and `trialkit compare` show them",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#trial-policies",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#statistics"],
-          "retrieved": "2026-11-09",
-          "method": "Read the Trial policies section of docs/guide.md and the Statistics section of docs/design.md; documented behavior, not a live run",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#statistics",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#statistics",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#history-and-reports",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/cli/src/render/comparison.ts"
+          ],
+          "retrieved": "2026-11-14",
+          "method": "Read the Trial policies and History and reports sections of docs/guide.md, the Statistics section of docs/design.md and packages/core/README.md, and the cited rendering code; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -3106,14 +3117,13 @@
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#report",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#agent-sessions",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#reports-and-history",
             "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#trialcontext",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#trial-logs",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md#trial-logs",
             "https://github.com/lzehrung/trialkit/blob/main/packages/cli/src/render/trace.ts",
             "https://github.com/lzehrung/trialkit/blob/main/packages/core/src/logs.ts"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/cli/README.md, docs/guide.md, docs/design.md, packages/core/README.md and spec/README.md, and the cited code files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/cli/README.md, docs/guide.md, packages/core/README.md and spec/trial-logs.md, and the cited code files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -3153,8 +3163,9 @@
         "trialkit": {
           "value": "Core records finished spans for each trial and does not join production tracing. `@trialkit/report-otel` sends eval spans through your tracer provider",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#spans-and-trajectories",
-          "retrieved": "2026-11-09",
-          "method": "Read the Spans and trajectories section of docs/design.md; documented design, not a live run",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/report-otel/README.md"],
+          "retrieved": "2026-11-14",
+          "method": "Read the Spans and trajectories section of docs/design.md and packages/report-otel/README.md; documented design, not a live run",
           "verified": true
         }
       },

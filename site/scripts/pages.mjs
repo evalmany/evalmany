@@ -13,8 +13,10 @@ import { blockEdits } from './report-pages.mjs';
  * Plans the pages of a source, without rewriting its links yet: the links need the plans of all
  * sources first (a link in the guide can point to a heading of the design).
  *
- * `spec` is `{ file, route, split?, label?, order? }`: the repository path of the source, the route
- * of its page (of its first page, when `split` cuts it), and how the sidebar shows the page.
+ * `spec` is `{ file, route, split?, label?, order?, where? }`: the repository path of the source,
+ * the route of its page (of its first page, when `split` cuts it), how the sidebar shows the page,
+ * and `where`, which names the source in a message when it is not `file` (the pages that are made
+ * from data have lines that are not those of their file).
  */
 export function planSource(spec, source) {
   const { file } = spec;
@@ -70,7 +72,7 @@ function anchorsOf(headings, pages) {
 export function renderPlan(plan, { resolve, problems }) {
   const { spec, source, tree, headings, pages } = plan;
   const shared = [
-    ...linkEdits({ file: spec.file, source, root: tree, resolve, problems }),
+    ...linkEdits({ file: spec.file, label: spec.where, source, root: tree, resolve, problems }),
     ...blockEdits(source, spec.file),
   ];
   const files = [];

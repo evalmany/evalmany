@@ -23,7 +23,7 @@ export function nested(levels: number, of: 'arrays' | 'objects'): unknown {
 
 /**
  * Expands the shared fixture tags. The span tags make a list of spans, a repeated string or an
- * empty class instance. See spec/README.md for every tag.
+ * empty class instance. See spec/values.md and spec/agent-spans.md for every tag.
  */
 export function revive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(revive);

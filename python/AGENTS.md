@@ -1,0 +1,20 @@
+# python/
+
+Pitfalls of the Python packages. The rules of [AGENTS.md](../AGENTS.md) apply too.
+
+## Known pitfalls
+
+- **Pitfall:** Number formatting that depends on ambient state (Python `Decimal.normalize()` follows the decimal context). **Do this:** Exact algorithms; test under a non-default context or locale.
+- **Pitfall:** A pytest plugin inside a namespace package (`trialkit/pytest/`): pytest strips `trialkit/` and tries to rewrite the real `pytest` module, so non-editable installs warn on every run. **Do this:** Ship the plugin as a top-level package (`pytest_trialkit`); test the wheel's module list.
+- **Pitfall:** A plain `def` task or scorer ran on the event loop: a blocking SDK call ignored `trial_timeout_ms`, `concurrency` and Ctrl+C. **Do this:** Run plain functions in a daemon worker thread; make `ctx` calls thread-safe; test a task that blocks on a `threading.Event` with a 200 ms limit.
+- **Pitfall:** A coroutine caught `CancelledError` and kept waiting, so `asyncio.run()` or `asyncio.Runner.close()` waited forever. **Do this:** Give cancellation one loop turn, then cancel again and close the coroutine; test a task that catches cancellation and waits on an unset `asyncio.Event`.
+- **Pitfall:** A blocking call ran directly in an `async def` task, so the event loop could not run the trial timer. **Do this:** Detect a task that returns after the deadline, report that it blocked the event loop, and use a plain `def` task for a call that can never return.
+- **Pitfall:** `asyncio.to_thread` work outlived a trial, and the default executor delayed `asyncio.run()` or `asyncio.Runner.close()`. **Do this:** Use `asyncio.to_thread` only for bounded work; use a plain `def` task for an unbounded synchronous call, because core's worker thread is a daemon.
+- **Pitfall:** Run state built when a module is imported (`eval_suite` made the suite at import): a second `pytest.main()` in one process passed on cached results. **Do this:** Build run state per session; test two sessions in one process and count task calls.
+- **Pitfall:** A reporter that stops at the first value it cannot serialize (a dataclass, a lone surrogate): no `RunCompleted` in the file while `ok` stays true. **Do this:** Validate `ctx.attach` where the task calls it; write text with a fallback that cannot fail.
+- **Pitfall:** Integer options checked with `isinstance(x, int)` rejected `60.0 * 1000` with a message that showed `60000`. **Do this:** Accept integral floats; show user values with `describe_value`.
+- **Pitfall:** A generated test that reports the library file as its location (`-rs`, JUnit, IDE). **Do this:** Give it the file and line of the declaration; assert `item.location`.
+- **Pitfall:** A doc claim about a standard library that nobody tested (`urllib` re-sends a POST redirect as a GET to the new host, with the `Authorization` header). **Do this:** Test the claim against a local server before you write it.
+- **Pitfall:** A runner plugin that kills the process (`pytest-timeout`) while the docs said there is no timeout to turn off. **Do this:** Turn the plugin off for eval tests where the adapter can (`pytest-trialkit` marks them `timeout(0)`); test with the plugin installed.
+- **Pitfall:** A default dataclass `repr` printed the MLflow token: `HttpRequest.headers` holds `authorization: Bearer …` and `Connection.token` holds the token, and a failed `assert`, the locals of `pytest -l` or a log shows them. **Do this:** `field(repr=False)` on each field that can hold a secret; a test that builds the object with a token and asserts that the token is not in its `repr`. Tests use a fake token: the `==` diff of pytest still prints a field that differs.
+- **Pitfall:** A YAML writer or reader tested only at the locked parser version: CI's lowest leg (ruamel.yaml 0.17.11) could not read the block scalar header with an indentation digit that it wrote, which the locked version reads. **Do this:** Write no indentation indicator: double-quote text with several lines that starts with a space or a line break. After a change to the writer or the reader, run `uv run --no-sync --with 'ruamel.yaml==0.17.11' pytest python/cases`.

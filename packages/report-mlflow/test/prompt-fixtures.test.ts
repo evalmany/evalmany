@@ -6,7 +6,7 @@ import { type FakeOptions, fakeMlflow } from './fake-mlflow.js';
 
 // The file spec/fixtures/mlflow-prompts.json pins what `loadPrompt` sends to MLflow and what it makes
 // of the reply. The Python tests read the same file, so the two implementations agree. See
-// spec/README.md for the file format.
+// spec/mlflow.md for the file format.
 
 const FILE = new URL('../../../spec/fixtures/mlflow-prompts.json', import.meta.url);
 

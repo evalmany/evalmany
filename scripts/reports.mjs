@@ -149,18 +149,28 @@ export function shiftHeadings(text, by) {
 }
 
 /**
+ * The report without its `Source JSONL for run <id>: <path>` lines. The CLI writes one for each run,
+ * so that a reader of a CI comment can find the file. In a doc they are a line of ids for each run,
+ * and the block already names the history.
+ */
+export function withoutSourceLines(markdown) {
+  return markdown.replace(/^Source JSONL for run \S+: .*(?:\r?\n){1,2}/gm, '');
+}
+
+/**
  * The content of the block of `name`, under a heading `depth` levels deep in `file`: a comment, the
- * command, and the output of the command with its headings moved below the heading of the block,
- * formatted as `file` is. `markdown` is that output; it comes from `runReport` by default.
+ * command, and the output of the command without its source lines (`withoutSourceLines`), with its
+ * headings moved below the heading of the block, formatted as `file` is. `markdown` is that output;
+ * it comes from `runReport` by default.
  */
 export function renderBlock(name, depth, file, markdown = runReport(name)) {
   const command = `trialkit ${reportArgs(name, 'markdown').join(' ')}`;
   const text = [
     `<!-- Written by pnpm docs:reports from ${REPORTS[name].history}. Do not edit it: change the history. -->`,
     '',
-    `The output of \`${command}\`:`,
+    `The output of \`${command}\`, without its \`Source JSONL\` lines:`,
     '',
-    shiftHeadings(markdown, depth - 1),
+    shiftHeadings(withoutSourceLines(markdown), depth - 1),
   ].join('\n');
   return formatMarkdown(text, file);
 }

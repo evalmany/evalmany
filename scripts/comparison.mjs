@@ -1,8 +1,11 @@
-// Generates README's comparison block and docs/comparison.md from docs/comparison.json.
+// Renders docs/comparison.json. `pnpm docs:comparison` writes the comparison block of README.md, and
+// `--check` verifies it. The comparison pages are not files: the site makes their Markdown with
+// `renderComparisonPages` each time it builds (site/scripts/generate.mjs), so no page is committed.
 // No network calls: retrieve and review evidence separately, then run pnpm docs:comparison.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SITE_URL, siteUrl } from '../site/scripts/repo.mjs';
 import { formatMarkdown } from './format-markdown.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -32,6 +35,14 @@ const anchor = (heading) =>
     .replace(/[^a-z0-9 _-]/g, '')
     .replaceAll(' ', '-');
 const matrixTitle = (name) => `Feature matrix against ${name}`;
+const checklistTitle = (name) => `${name} metric checklist`;
+
+// The routes of the pages on the site. The README links them by their public address, which
+// site/scripts/links.mjs turns into a link of the site and checks.
+const comparisonRoute = 'comparison';
+const checklistRoute = (name) => `comparison/${anchor(name)}-checklist`;
+const pageUrl = (route, hash) => `${SITE_URL}${siteUrl(route, hash)}`;
+
 // A feature fact cites one source. `also` adds more sources for the same claim.
 const sourceLinks = (fact) =>
   [fact.source, ...(fact.also ?? [])]
@@ -60,21 +71,42 @@ function groupRows(rows) {
   return sections;
 }
 
+/** The status comes second, so a reader sees the verdict before the long claims. */
 const matrixTable = (name, rows) =>
   table(
-    ['Feature', cell(name), 'trialkit', 'Status'],
+    ['Feature', 'Status', cell(name), 'trialkit'],
     rows.map((row) => [
       cell(row.feature),
+      statusCell(row),
       factCell(row.tool),
       factCell(row.trialkit),
-      statusCell(row),
     ]),
   );
 
-/** The gaps for the README: each feature, or the count in each group when every gap has a group. */
-function behindSentence(gaps) {
+/** One table for each run of rows with the same `group`, under a heading `depth` marks deep. */
+const groupTables = (name, rows, depth) =>
+  groupRows(rows).flatMap(({ group, rows: part }) => [
+    ...(group === undefined ? [] : [`${'#'.repeat(depth)} ${group}`, '']),
+    matrixTable(name, part),
+    '',
+  ]);
+
+const evidenceTable = (name, rows) =>
+  table(
+    ['Feature', 'Side', 'Source', 'Retrieved', 'Measurement'],
+    rows.flatMap((row) => [
+      evidenceRow(row.feature, name, row.tool),
+      evidenceRow(row.feature, 'trialkit', row.trialkit),
+    ]),
+  );
+
+const count = (rows, wanted) => rows.filter(({ status }) => status === wanted).length;
+
+/** The gaps: the count in each group when every gap has a group, or each feature. */
+function behindSentence(gaps, { detailed }) {
   if (gaps.length === 0) return [];
   const lead = `It is behind on ${gaps.length}, each with a plan`;
+  if (!detailed) return [`${lead}.`];
   if (gaps.some(({ group }) => group === undefined)) {
     return [`${lead}: ${gaps.map(({ feature }) => feature).join('; ')}.`];
   }
@@ -84,54 +116,148 @@ function behindSentence(gaps) {
   return [`${lead}. By group: ${counts.join('; ')}.`];
 }
 
-/** One README line for a matrix: the count of each status, the gaps and the link to its section. */
-function matrixLine(name, rows) {
-  const count = (wanted) => rows.filter(({ status }) => status === wanted).length;
+/** The count of each status of a matrix. `detailed` also says where the gaps are. */
+const statusSentences = (rows, { detailed = false } = {}) => [
+  `trialkit is ahead on ${count(rows, 'ahead')} and at parity on ${count(rows, 'parity')}.`,
+  ...behindSentence(
+    rows.filter(({ status }) => status === 'gap'),
+    { detailed },
+  ),
+  `It leaves ${count(rows, 'out of scope')} out of scope.`,
+];
+
+/** What a status says, and what unverified means. */
+const legend = (name) => [
+  `Status shows how trialkit compares with ${name}:`,
+  '',
+  `- **ahead**: trialkit does it in its open-source packages. The cited ${name} sources show nothing equal, or show it only with an account.`,
+  '- **parity**: both do it at a similar level.',
+  `- **gap**: ${name} does it and trialkit does not yet. The status links the plan, or says planned.`,
+  `- **out of scope**: ${name} does it. trialkit leaves it to other tools by design ([non-goals](design.md#3-goals-and-non-goals)).`,
+  '',
+  '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent. It also marks a trialkit claim about work that is not merged: only the pull request states it, so the claim stays unverified until the pull request merges.',
+  '',
+];
+
+/** The matrix of one tool in `features`, then the evidence of each row. */
+function matrixSection(name, entries) {
+  const rows = Object.values(entries);
   return [
-    `${matrixTitle(name)}, ${rows.length} features with sources.`,
-    `trialkit is ahead on ${count('ahead')} and at parity on ${count('parity')}.`,
-    ...behindSentence(rows.filter(({ status }) => status === 'gap')),
-    `It leaves ${count('out of scope')} out of scope.`,
-    `[Rows, sources and plans](docs/comparison.md#${anchor(matrixTitle(name))}).`,
-  ].join(' ');
+    `## ${matrixTitle(name)}`,
+    '',
+    `${rows.length} features with sources. ${statusSentences(rows, { detailed: true }).join(' ')}`,
+    '',
+    ...legend(name),
+    ...groupTables(name, rows, 3),
+    `### Evidence for the matrix against ${name}`,
+    '',
+    evidenceTable(name, rows),
+    '',
+  ];
 }
 
-/** The matrix of each tool in `features`, then the evidence of each row. */
-function featureSections(features) {
-  return Object.entries(features).flatMap(([name, entries]) => {
-    const rows = Object.values(entries);
-    return [
-      `## ${matrixTitle(name)}`,
-      '',
-      `Status shows how trialkit compares with ${name}:`,
-      '',
-      `- **ahead**: trialkit does it in its open-source packages. The cited ${name} sources show nothing equal, or show it only with an account.`,
-      '- **parity**: both do it at a similar level.',
-      `- **gap**: ${name} does it and trialkit does not yet. The status links the plan, or says planned.`,
-      `- **out of scope**: ${name} does it. trialkit leaves it to other tools by design ([non-goals](design.md#3-goals-and-non-goals)).`,
-      '',
-      '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent. It also marks a trialkit claim about work that is not merged: only the pull request states it, so the claim stays unverified until the pull request merges.',
-      '',
-      ...groupRows(rows).flatMap(({ group, rows: part }) => [
-        ...(group === undefined ? [] : [`### ${group}`, '']),
-        matrixTable(name, part),
-        '',
-      ]),
-      `### Evidence for the matrix against ${name}`,
-      '',
-      table(
-        ['Feature', 'Side', 'Source', 'Retrieved', 'Measurement'],
-        rows.flatMap((row) => [
-          evidenceRow(row.feature, name, row.tool),
-          evidenceRow(row.feature, 'trialkit', row.trialkit),
-        ]),
-      ),
-      '',
-    ];
-  });
+/** Every stored fact of a tool, including additional release notes, with its own evidence. */
+const toolSection = ({ name, facts }) => [
+  `## ${name}`,
+  '',
+  table(
+    ['Fact', 'Value', 'Source', 'Retrieved', 'Measurement'],
+    Object.entries(facts).map(([key, fact]) => [
+      cell(key),
+      show(fact),
+      `[source](${fact.source})`,
+      fact.retrieved,
+      cell(fact.method),
+    ]),
+  ),
+  '',
+];
+
+const updatingTheEvidence = [
+  '## Updating the evidence',
+  '',
+  'The generator and `pnpm check:docs` use local JSON only. They do not refresh facts or make network requests. A person must retrieve the package metadata and feature documentation, record each source URL, retrieval date and measurement method, and set `verified` to false for anything not established. Then run `pnpm docs:comparison`.',
+  '',
+  'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts trialkit first in bold.',
+  '',
+  'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
+  '',
+  'For install counts, create a new directory under the OS temporary directory and run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>`. npm prints one `add` line for each package before the JSON object; read `added` from the object. Record the added count, npm/Node versions, platform and flags in the fact. Do not run the measurement in this repository. Remove the temporary directory afterwards. This is a snapshot, not a lockfile or a claim about the smallest possible install.',
+  '',
+  'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
+  '',
+  'Each section of `features` compares trialkit with one tool from `tools` and is a matrix on this page. Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
+  '',
+];
+
+/** The Markdown of the comparison page: the notes, the matrix of each tool and the facts of each tool. */
+export function renderComparisonPage(data) {
+  const checklists = Object.keys(data.checklists).map(
+    (name) =>
+      `The ${name} metric rows are on the [${checklistTitle(name)}](${pageUrl(checklistRoute(name))}).`,
+  );
+  return [
+    '# Tool comparison',
+    '',
+    `Versions, dependency counts and features of trialkit and other eval tools, each with its source, retrieval date and measurement. Snapshot: ${data.snapshot}.`,
+    '',
+    [
+      'The data is in [comparison.json](comparison.json), and the site renders it when it builds.',
+      ...checklists,
+    ].join(' '),
+    '',
+    ...(data.notes.length === 0
+      ? []
+      : ['## Notes', '', ...data.notes.flatMap((note) => [note, ''])]),
+    ...Object.entries(data.features).flatMap(([name, entries]) => matrixSection(name, entries)),
+    ...data.tools.flatMap(toolSection),
+    ...updatingTheEvidence,
+  ].join('\n');
 }
 
-/** The compact README table and its source links. The full page keeps versions and measurement notes. */
+/** The Markdown of the checklist page of `name`: one row for each metric of that tool in `checklists`. */
+export function renderChecklistPage(data, name) {
+  const rows = Object.values(data.checklists[name]);
+  const title = checklistTitle(name);
+  return [
+    `# ${title}`,
+    '',
+    `One row for each ${name} metric, classifier and helper, with how trialkit compares. Snapshot: ${data.snapshot}.`,
+    '',
+    `${rows.length} metrics with sources. ${statusSentences(rows, { detailed: true }).join(' ')}`,
+    '',
+    `The [Tool comparison](${pageUrl(comparisonRoute)}) has the versions, the notes, the other ${name} rows and the method. The data is in [comparison.json](comparison.json).`,
+    '',
+    ...(data.checklistNotes[name] ?? []).flatMap((note) => [note, '']),
+    ...legend(name),
+    ...groupTables(name, rows, 2),
+    `## Evidence for the ${title}`,
+    '',
+    evidenceTable(name, rows),
+    '',
+  ].join('\n');
+}
+
+/**
+ * The pages that `data` makes on the site, each as `{ route, label, markdown }`: the route of the
+ * page, its name in the sidebar and its Markdown. `site/scripts/generate.mjs` writes them.
+ */
+export function renderComparisonPages(data) {
+  return [
+    { route: comparisonRoute, label: 'Tool comparison', markdown: renderComparisonPage(data) },
+    ...Object.keys(data.checklists).map((name) => ({
+      route: checklistRoute(name),
+      label: checklistTitle(name),
+      markdown: renderChecklistPage(data, name),
+    })),
+  ];
+}
+
+/** The README line for one matrix or checklist: what it is, how many rows, and the count of each status. */
+const readmeBullet = (title, url, rows, noun) =>
+  `- [${title}](${url}): ${rows.length} ${noun} with sources. ${statusSentences(rows).join(' ')}`;
+
+/** The compact README block: the footprint table and a link to each page. The pages keep the evidence. */
 export function renderComparison(data) {
   const tools = [
     ...data.tools.filter(({ name }) => name === 'trialkit'),
@@ -148,78 +274,35 @@ export function renderComparison(data) {
     ];
     return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
   });
-  const sources = tools.map(({ name, facts }) => {
-    const urls = [...new Set(Object.values(facts).map((fact) => fact.source))];
-    return `- **${cell(name)}:** ${urls.map((url, index) => `[source ${index + 1}](${url})`).join(', ')}.`;
-  });
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
   return formatMarkdown(
     [
-      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).`,
+      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',
       table(
         ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'npm deps / installed'],
         rows,
       ),
       '',
-      ...Object.entries(data.features).flatMap(([name, entries]) => [
-        matrixLine(name, Object.values(entries)),
-        '',
-      ]),
-      '<details>',
-      '<summary>Sources</summary>',
-      '',
-      ...sources,
-      '',
-      '</details>',
+      ...Object.entries(data.features).map(([name, entries]) =>
+        readmeBullet(
+          matrixTitle(name),
+          pageUrl(comparisonRoute, anchor(matrixTitle(name))),
+          Object.values(entries),
+          'features',
+        ),
+      ),
+      ...Object.entries(data.checklists).map(([name, entries]) =>
+        readmeBullet(
+          checklistTitle(name),
+          pageUrl(checklistRoute(name)),
+          Object.values(entries),
+          'metrics',
+        ),
+      ),
       '',
     ].join('\n'),
     'README.md',
-  );
-}
-
-/** Every stored fact, including additional release notes, with its own evidence. */
-export function renderComparisonPage(data) {
-  const sections = data.tools.flatMap(({ name, facts }) => [
-    `## ${name}`,
-    '',
-    table(
-      ['Fact', 'Value', 'Source', 'Retrieved', 'Measurement'],
-      Object.entries(facts).map(([key, fact]) => [
-        cell(key),
-        show(fact),
-        `[source](${fact.source})`,
-        fact.retrieved,
-        cell(fact.method),
-      ]),
-    ),
-    '',
-  ]);
-  return formatMarkdown(
-    [
-      '# Tool comparison',
-      '',
-      `Snapshot: ${data.snapshot}. Generated from [comparison.json](comparison.json) by \`pnpm docs:comparison\`. Do not edit this page or the README comparison block by hand.`,
-      '',
-      ...data.notes.flatMap((note) => [note, '']),
-      ...featureSections(data.features),
-      '## Updating the evidence',
-      '',
-      'The generator and `pnpm check:docs` use local JSON only. They do not refresh facts or make network requests. A person must retrieve the package metadata and feature documentation, record each source URL, retrieval date and measurement method, and set `verified` to false for anything not established. Then run `pnpm docs:comparison`.',
-      '',
-      'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts trialkit first in bold.',
-      '',
-      'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
-      '',
-      'For install counts, create a new directory under the OS temporary directory and run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>`. npm prints one `add` line for each package before the JSON object; read `added` from the object. Record the added count, npm/Node versions, platform and flags in the fact. Do not run the measurement in this repository. Remove the temporary directory afterwards. This is a snapshot, not a lockfile or a claim about the smallest possible install.',
-      '',
-      'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
-      '',
-      'Each section of `features` compares trialkit with one tool from `tools`. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, the README lists the gaps by group, not by name. To compare another tool, add a section with its name.',
-      '',
-      ...sections,
-    ].join('\n'),
-    'docs/comparison.md',
   );
 }
 
@@ -238,23 +321,14 @@ export function updateComparison(text, data) {
 }
 
 /** The read-only current-block check used by check-docs.mjs. */
-export function comparisonProblems({
-  data = loadData(),
-  readme = join(root, 'README.md'),
-  page = join(root, 'docs/comparison.md'),
-} = {}) {
-  const problems = [];
+export function comparisonProblems({ data = loadData(), readme = join(root, 'README.md') } = {}) {
   try {
     const source = read(readme);
-    if (updateComparison(source, data) !== source)
-      problems.push(`${readme}: comparison block is out of date: run pnpm docs:comparison`);
+    if (updateComparison(source, data) === source) return [];
+    return [`${readme}: comparison block is out of date: run pnpm docs:comparison`];
   } catch (error) {
-    problems.push(`${readme}: ${error.message}`);
+    return [`${readme}: ${error.message}`];
   }
-  if (!existsSync(page) || read(page) !== renderComparisonPage(data)) {
-    problems.push(`${page}: comparison page is out of date: run pnpm docs:comparison`);
-  }
-  return problems;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -265,16 +339,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exitCode = problems.length > 0 ? 1 : 0;
   } else if (process.argv.length > 2) {
     throw new Error(
-      'Use node scripts/comparison.mjs [--check]. Evidence refresh is manual; see docs/comparison.md.',
+      'Use node scripts/comparison.mjs [--check]. Evidence refresh is manual; see "Updating the evidence" on the comparison page, which the site renders from docs/comparison.json.',
     );
   } else {
     const readme = join(root, 'README.md');
-    const page = join(root, 'docs/comparison.md');
-    for (const [file, text] of [
-      [readme, updateComparison(read(readme), data)],
-      [page, renderComparisonPage(data)],
-    ]) {
-      if (!existsSync(file) || read(file) !== text) writeFileSync(file, text);
-    }
+    const source = read(readme);
+    const updated = updateComparison(source, data);
+    if (updated !== source) writeFileSync(readme, updated);
   }
 }

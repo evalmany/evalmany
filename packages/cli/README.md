@@ -73,6 +73,8 @@ trialkit compare main-results pr-results --by= --fail-on-regression
 
 Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed run on each side. It compares only shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. A config change is reported but is not itself a comparability warning.
 
+A case in both runs whose outcome differs is a `regression` (a gated case from pass to fail or error), `errored` (any other case from pass or fail to error; it fails the gate too), `flipped` (any other pass to fail), an `improvement` (fail or error to pass) or a `change`. A change in dataset hash, policy, scorer version, judge template, prompt hash, settings hash or model warns; a change in config or labels only informs. Long or multiline config text displays as a short hash.
+
 | Option                  | Default       | Meaning                                                                                                                   |
 | ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `--by <names>`          | `model`       | Comma-separated labels, `config`, or `config.<path>` that pair runs. `--by=` pairs the latest completed run of each eval. |

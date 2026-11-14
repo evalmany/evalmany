@@ -45,7 +45,7 @@ The cassette models are `openrouter:z-ai/glm-5.3-flash`, `openrouter:anthropic/c
 
 <!-- Written by pnpm docs:reports from examples/support-triage/history-sample. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`:
+The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`, without its `Source JSONL` lines:
 
 ### trialkit report
 
@@ -80,42 +80,6 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 | openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |     18390 |      25833 |
 
 No flips since the previous completed run of each series.
-
-Source JSONL for run 75a75702-874d-41a0-965f-ea935521e996: examples/support-triage/history-sample/support-triage.75a75702-874d-41a0-965f-ea935521e996.jsonl
-
-Source JSONL for run 9b0035e6-4312-42e2-8b11-4fc0cf4caa01: examples/support-triage/history-sample/support-triage.9b0035e6-4312-42e2-8b11-4fc0cf4caa01.jsonl
-
-Source JSONL for run d03d1344-15f2-4477-a509-22ee13950699: examples/support-triage/history-sample/support-triage.d03d1344-15f2-4477-a509-22ee13950699.jsonl
-
-Source JSONL for run 03378131-9f85-483d-9096-fb35368d1e08: examples/support-triage/history-sample/support-triage.03378131-9f85-483d-9096-fb35368d1e08.jsonl
-
-Source JSONL for run b108cdab-a644-4e7b-a8a6-a7428b36490d: examples/support-triage/history-sample/support-triage.b108cdab-a644-4e7b-a8a6-a7428b36490d.jsonl
-
-Source JSONL for run 581f294d-9557-4ab6-a412-250db41fab6d: examples/support-triage/history-sample/support-triage.581f294d-9557-4ab6-a412-250db41fab6d.jsonl
-
-Source JSONL for run e00d49cb-a385-4d81-b929-51c9ceb67f69: examples/support-triage/history-sample/support-triage.e00d49cb-a385-4d81-b929-51c9ceb67f69.jsonl
-
-Source JSONL for run 533881ac-803e-41c8-8075-e4569cc2258a: examples/support-triage/history-sample/support-triage.533881ac-803e-41c8-8075-e4569cc2258a.jsonl
-
-Source JSONL for run 6686e7b7-8372-4b3b-b42f-29db62cd13a9: examples/support-triage/history-sample/support-triage.6686e7b7-8372-4b3b-b42f-29db62cd13a9.jsonl
-
-Source JSONL for run 0cc6b085-9194-4d9f-893d-aae81e227695: examples/support-triage/history-sample/support-triage.0cc6b085-9194-4d9f-893d-aae81e227695.jsonl
-
-Source JSONL for run 17fa6703-f6c5-486c-8355-b41482a566d3: examples/support-triage/history-sample/support-triage.17fa6703-f6c5-486c-8355-b41482a566d3.jsonl
-
-Source JSONL for run 49b37ff7-f799-4c85-9e3d-f2aeccc2f4b3: examples/support-triage/history-sample/support-triage.49b37ff7-f799-4c85-9e3d-f2aeccc2f4b3.jsonl
-
-Source JSONL for run 19c1db5c-c3a9-4dd7-a0bc-54a027ee2ef9: examples/support-triage/history-sample/support-triage.19c1db5c-c3a9-4dd7-a0bc-54a027ee2ef9.jsonl
-
-Source JSONL for run 04afa8f6-4ef2-46fc-85bd-aef41ae5358c: examples/support-triage/history-sample/support-triage.04afa8f6-4ef2-46fc-85bd-aef41ae5358c.jsonl
-
-Source JSONL for run 95e215e0-380f-4982-9c55-4475c1229d2b: examples/support-triage/history-sample/support-triage.95e215e0-380f-4982-9c55-4475c1229d2b.jsonl
-
-Source JSONL for run 36fd9f0d-411c-4a0d-848d-7f5d4a5afd43: examples/support-triage/history-sample/support-triage.36fd9f0d-411c-4a0d-848d-7f5d4a5afd43.jsonl
-
-Source JSONL for run f1daf85e-fe94-45c1-bb51-bbbc600943ff: examples/support-triage/history-sample/support-triage.f1daf85e-fe94-45c1-bb51-bbbc600943ff.jsonl
-
-Source JSONL for run 029fb86b-4958-4fc2-b187-c6406017f867: examples/support-triage/history-sample/support-triage.029fb86b-4958-4fc2-b187-c6406017f867.jsonl
 
 <!-- report:end -->
 

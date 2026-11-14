@@ -1,5 +1,5 @@
 {
-  "description": "Evidence of the metric templates (spec/judge-templates/metrics) for metricJudge (TypeScript) and metric_judge (Python): the text that each valid field value becomes, the misuse error of each invalid value, whole rendered prompts with their hashes and settings, evidence-level misuse (also recorded spans that are missing) and the rubric rules. {fn} is metricJudge or metric_judge. See the Metric evidence section of spec/README.md.",
+  "description": "Evidence of the metric templates (spec/judge-templates/metrics) for metricJudge (TypeScript) and metric_judge (Python): the text that each valid field value becomes, the misuse error of each invalid value, whole rendered prompts with their hashes and settings, evidence-level misuse (also recorded spans that are missing) and the rubric rules. {fn} is metricJudge or metric_judge. See spec/metric-evidence.md.",
   "caseId": "case-1",
   "spans": [
     {

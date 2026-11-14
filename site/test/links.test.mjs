@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createResolver, linkEdits } from '../scripts/links.mjs';
 import { applyEdits, parse } from '../scripts/markdown.mjs';
-import { GITHUB_URL, siteUrl } from '../scripts/repo.mjs';
+import { BASE, GITHUB_URL, SITE_URL, siteUrl } from '../scripts/repo.mjs';
 
 const files = new Set([
   'README.md',
@@ -42,6 +42,20 @@ const resolve = createResolver({
   exists: (path) => files.has(path) || directories.has(path),
   isDirectory: (path) => directories.has(path),
 });
+
+// The pages of the site, with the ids of their headings: `comparison` has no repository file.
+const routes = new Map([
+  ['', null],
+  ['guide/errors-and-failures', new Set(['the-rule'])],
+  ['comparison', new Set(['notes'])],
+]);
+const resolveWithRoutes = createResolver({
+  pages,
+  routes,
+  exists: (path) => files.has(path) || directories.has(path),
+  isDirectory: (path) => directories.has(path),
+});
+const publicUrl = `${SITE_URL}${BASE}`;
 
 test('a link to a source with a page goes to that page', () => {
   assert.equal(resolve('docs/guide.md', 'design.md'), siteUrl('design'));
@@ -119,6 +133,41 @@ test('an address of this repository on GitHub becomes a link of the site when it
   assert.equal(resolve('docs/guide.md', 'mailto:a@example.com'), 'mailto:a@example.com');
 });
 
+test('a public address of the site becomes a link of the site when the page and the heading exist', () => {
+  const from = 'README.md';
+  assert.equal(resolveWithRoutes(from, `${publicUrl}/comparison/`), siteUrl('comparison'));
+  assert.equal(
+    resolveWithRoutes(from, `${publicUrl}/comparison/#notes`),
+    siteUrl('comparison', 'notes'),
+  );
+  assert.equal(
+    resolveWithRoutes(from, `${publicUrl}/guide/errors-and-failures/#the-rule`),
+    siteUrl('guide/errors-and-failures', 'the-rule'),
+  );
+  // The home page is a page of its own: its ids are not known, so any heading passes.
+  assert.equal(resolveWithRoutes(from, `${publicUrl}/`), siteUrl(''));
+  assert.equal(resolveWithRoutes(from, `${publicUrl}/#why`), siteUrl('', 'why'));
+  // An address of another origin stays as it is.
+  const other = 'https://example.com/trialkit/comparison/';
+  assert.equal(resolveWithRoutes(from, other), other);
+});
+
+test('a public address that names no page, or no heading of a page, throws', () => {
+  assert.throws(
+    () => resolveWithRoutes('README.md', `${publicUrl}/comparison/missing/`),
+    /\/comparison\/missing\/ is not a page of the site/,
+  );
+  assert.throws(
+    () => resolveWithRoutes('README.md', `${publicUrl}/comparison/#missing`),
+    /\/comparison\/#missing has no heading "#missing"/,
+  );
+  // A resolver that knows no routes knows no page.
+  assert.throws(
+    () => resolve('README.md', `${publicUrl}/comparison/`),
+    /is not a page of the site/,
+  );
+});
+
 test('a link that cannot work throws, and the message names the problem', () => {
   assert.throws(() => resolve('docs/guide.md', 'missing.md'), /missing\.md does not exist/);
   assert.throws(
@@ -182,4 +231,22 @@ test('linkEdits collects each problem with its file and line', () => {
     'docs/guide.md:3: missing.md does not exist (docs/missing.md)',
     'docs/guide.md:4: relative image picture.png is not supported',
   ]);
+});
+
+test('linkEdits names a page made from data by its label, and resolves its links from its file', () => {
+  const source = '# Title\n\nA [bad](missing.md) link and a [good](design.md).\n';
+  const problems = [];
+  const edits = linkEdits({
+    file: 'docs/comparison.json',
+    label: 'docs/comparison.json (the page comparison)',
+    source,
+    root: parse(source),
+    resolve,
+    problems,
+  });
+  assert.deepEqual(problems, [
+    'docs/comparison.json (the page comparison):3: missing.md does not exist (docs/missing.md)',
+  ]);
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].text, siteUrl('design'));
 });

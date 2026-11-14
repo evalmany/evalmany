@@ -252,7 +252,7 @@ export function installTest(root, tarballs, needsPeer) {
 }
 
 /** The compilers: devDependencies of the root package. */
-function findCompilers() {
+export function findCompilers() {
   return COMPILERS.map((name) => {
     let manifest;
     try {

@@ -1,8 +1,8 @@
 """Runs the shared fixtures of the test form, which the TypeScript tests run as well.
 
 `input-hash.json`, `trial-counts.json`, `run-attachment.json`, `trial-outcomes.json` and the
-`testForm` block of `dataset-hash.json`. `spec/README.md` describes the formats. The body of a test
-is a script of steps in the fixture, so that both languages run the same bodies.
+`testForm` block of `dataset-hash.json`. `spec/test-form.md` describes the formats. The body of
+a test is a script of steps in the fixture, so that both languages run the same bodies.
 """
 
 from __future__ import annotations

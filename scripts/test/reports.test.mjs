@@ -8,6 +8,7 @@ import {
   reportArgs,
   shiftHeadings,
   updateReports,
+  withoutSourceLines,
 } from '../reports.mjs';
 import { scratchFolders } from './helpers.mjs';
 
@@ -124,12 +125,18 @@ describe('renderBlock', () => {
       '| a | 2 |',
       '| longer name | 10 |',
       '',
+      'No flips.',
+      '',
+      'Source JSONL for run 1: a/b.1.jsonl',
+      '',
+      'Source JSONL for run 2: a/b.2.jsonl',
+      '',
     ].join('\n');
     expect(renderBlock('support-triage', 3, 'docs/x.md', output)).toBe(
       [
         '<!-- Written by pnpm docs:reports from examples/support-triage/history-sample. Do not edit it: change the history. -->',
         '',
-        'The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`:',
+        'The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`, without its `Source JSONL` lines:',
         '',
         '#### trialkit report',
         '',
@@ -142,8 +149,23 @@ describe('renderBlock', () => {
         '| a           |    2 |',
         '| longer name |   10 |',
         '',
+        'No flips.',
+        '',
       ].join('\n'),
     );
+  });
+});
+
+describe('withoutSourceLines', () => {
+  it('drops each line that names the file of a run, with the blank line after it', () => {
+    const text =
+      'No flips.\n\nSource JSONL for run a-1: dir/a.jsonl\n\nSource JSONL for run b-2: dir/b.jsonl\n\n##### next\n';
+    expect(withoutSourceLines(text)).toBe('No flips.\n\n##### next\n');
+  });
+
+  it('leaves a sentence that only mentions the source', () => {
+    const text = '132 report line(s) omitted; see source JSONL.\n';
+    expect(withoutSourceLines(text)).toBe(text);
   });
 });
 

@@ -52,6 +52,7 @@ export default defineConfig({
         },
         { slug: 'migrating', label: 'Migrating' },
         { slug: 'comparison', label: 'Tool comparison' },
+        { slug: 'comparison/deepeval-checklist', label: 'DeepEval metric checklist' },
         {
           label: 'Reference',
           collapsed: true,

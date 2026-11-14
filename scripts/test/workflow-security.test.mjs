@@ -10,11 +10,11 @@ import {
   writePermissionProblems,
 } from './workflows.mjs';
 
-// AGENTS.md ("Known pitfalls") and CONTRIBUTING.md ("Secrets and CI rights") name the rules: a full
-// SHA for each `uses:`, `contents: read` at the top, a job of its own for each right, no token in
-// `.git/config` unless the job pushes, and inputs through `env:`. The first part of this file
-// applies each rule to the workflows of the repository. The second gives each rule a workflow that
-// breaks it, so that a rule that stops matching is seen.
+// The "Known pitfalls" of scripts/AGENTS.md and "Secrets and CI rights" in CONTRIBUTING.md name the
+// rules: a full SHA for each `uses:`, `contents: read` at the top, a job of its own for each right,
+// no token in `.git/config` unless the job pushes, and inputs through `env:`. The first part of
+// this file applies each rule to the workflows of the repository. The second gives each rule a
+// workflow that breaks it, so that a rule that stops matching is seen.
 
 // The rights that a job has beyond reading the repository, one job for each right. A new right
 // changes this list and the section of CONTRIBUTING.md.

@@ -66,3 +66,5 @@ Failed or errored cases print bounded trial logs with `console.info` before the 
 The closing hook fails for reporter errors, early stops, cases running without any verdict, runtime-skipped partial checks, unreported failed/errored checks, or a token budget without reported tokens. If `set checks` is filtered out, the hook reports failed or errored checks without repeating already reported failures. Definition-case and check failures use the declaration stack.
 
 Definition-form look-ahead starts with the first case. Jest's test-name pattern, including a pattern from configuration or `-t`, and focused tests disable it. When Jest's selection state is unavailable, look-ahead is also disabled. Otherwise cases may run ahead; results stay in dataset order, events may interleave, a thrown callback aborts in-flight work, and ahead-started tasks cannot rely on their test's `beforeEach`. A token budget can overshoot by about one trial per concurrent case.
+
+Import the production code in a component eval, so that `--changedSince` and `--findRelatedTests` select the eval when that code changes.

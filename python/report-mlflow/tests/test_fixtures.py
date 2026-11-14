@@ -2,7 +2,7 @@
 
 Each file has the events of one run and the requests that the reporter sends for them. The Python
 reporter must send the same requests as the TypeScript reporter, also when it reads the events from
-a JSON Lines file. See `spec/README.md` for the format.
+a JSON Lines file. See `spec/mlflow.md` for the format.
 """
 
 from __future__ import annotations

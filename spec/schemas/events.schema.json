@@ -69,7 +69,7 @@
       }
     },
     "span": {
-      "description": "One finished span recorded on a trial. See spec/README.md for the list, JSON value, size, depth, id, parent and time rules that JSON Schema cannot express.",
+      "description": "One finished span recorded on a trial. See spec/agent-spans.md for the list, JSON value, size, depth, id, parent and time rules that JSON Schema cannot express.",
       "type": "object",
       "required": ["name", "spanId", "attributes", "status"],
       "properties": {

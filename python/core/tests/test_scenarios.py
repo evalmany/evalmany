@@ -1,7 +1,7 @@
 """Runs the scenarios in `spec/fixtures/scenarios`, which the TypeScript tests run as well.
 
 Each scenario has a dataset whose cases carry a `script` of trial steps, a policy, options, set
-checks and the expected result. See `spec/README.md` for the format.
+checks and the expected result. See `spec/scenarios.md` for the format.
 """
 
 from __future__ import annotations

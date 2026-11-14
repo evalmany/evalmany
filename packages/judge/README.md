@@ -8,7 +8,7 @@ Model-graded scorers for rubrics, fixed labels, and recorded agent trajectories.
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.214 || ^7.0.4`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. The package runs where `crypto.subtle` is available.
+`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.214 || ^7.0.4`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. Node.js 22.23.4+. The package runs where `crypto.subtle` is available.
 
 ## Example
 
@@ -252,7 +252,7 @@ Empty answers fail: an assistant turn that only calls tools is a decision, not a
 | `retrievalTurns(conversation, references?)` | One `RetrievalTurn` for each assistant turn that has a `retrievedContexts` snapshot, also an empty one: `turnId`, `request` (the dialogue before the turn), `answer` (its content) and `sources` (its own snapshot). With `references`, a `reference` too. | An invalid conversation, no turn with a snapshot, `references` that is not an object, and a retrieval turn whose reference is not a nonblank own key of `references`.                                                              |
 | `toolDecisions(conversation, spans)`        | One `ToolDecision` for each assistant turn, also one without a call: `turnId`, `request` (the dialogue before the turn), `tools` (its `availableTools`) and `spans` (the spans that the turn and the results of its calls map, in record order).           | An invalid conversation, spans that are not a nonempty valid list, a turn without its menu, mapping or spans, a span that two turns map, and a call whose span is no `execute_tool` span of the same tool with the same arguments. |
 
-`references` is the factual reference answer of each turn, by turn ID, not a human label. A turn without a snapshot is not a retrieval turn. No earlier snapshot is pooled and no later turn is shown: the evidence of a decision depends on its prefix alone. A span keeps its parent only when the parent is one of the decision's spans. Arguments of a call and its span compare as canonical JSON, so key order does not matter and `1` is not `true`; arguments that canonical JSON cannot write, such as a string with a lone surrogate, are no match. The [conversation projection contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-projection) has every message.
+`references` is the factual reference answer of each turn, by turn ID, not a human label. A turn without a snapshot is not a retrieval turn. No earlier snapshot is pooled and no later turn is shown: the evidence of a decision depends on its prefix alone. A span keeps its parent only when the parent is one of the decision's spans. Arguments of a call and its span compare as canonical JSON, so key order does not matter and `1` is not `true`; arguments that canonical JSON cannot write, such as a string with a lone surrogate, are no match. The [conversation projection contract](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-projection) has every message.
 
 ```ts
 import {
@@ -280,7 +280,7 @@ const report = await calibrate(metricJudge(toolAppropriatenessV2, { model }), la
 
 The ranking and coverage metrics read `reference`: pass `references` to `retrievalTurns`. A trial that grades a decision with `toolAppropriatenessV2` must record `decision.spans` with `ctx.span`, as the task of a trial does. The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) shows both.
 
-The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has opt-in paid commands for TypeScript and Python. Freeze before holdout; require full `n` and zero errors, and inspect every disagreement. Its tiny fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating. Redact sources, history and spans before sending them to a model.
+The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has opt-in paid commands for TypeScript and Python. Freeze before holdout; require full `n` and zero errors, and inspect every disagreement. Its tiny fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating. Select only the stated text fields of the evidence, not a whole application object, and redact sources, history and spans before sending them to a model. Reports can contain judge reasons: review them before sharing.
 
 ## Calibrate
 
@@ -347,3 +347,26 @@ The model is called once, with no retry and no cache. Options that are not valid
 `aiSdkModel({ model, id? })` adapts an AI SDK language model or non-empty model-id string (`AiSdkLanguageModel`). `id` defaults to `<provider>:<model>` or `gateway:<model>` for a string. It sends the same request settings through `generateText`, enables system messages for both supported majors, and requests structured output when core supplies a JSON schema. Both adapters leave retries to their SDK, do not stream, preserve reply usage, and pass provider errors to the judge wrapper.
 
 An OpenAI-compatible reply must name its model and have text content. Empty replies name a refusal or finish reason when present. IP-literal servers use the whole address and explicit port in the default id, for example `127.0.0.1:8000:m`.
+
+### Default ids
+
+`openaiModel` names the server in the default id from the host of the `baseURL` of the client: `openai` for `api.openai.com` (and for a client with no `baseURL`), `openrouter` for `openrouter.ai`, `databricks` for `*.databricks.com` and `*.azuredatabricks.net`, and otherwise the first label of the host, for example `localhost`. Set `id` to name the server yourself. `aiSdkModel` takes the provider from the part of the `provider` of the model before the first dot, so `anthropic('claude-haiku-5.5')` gets `anthropic:claude-haiku-5.5`. Set `id` to name another route, for example `bedrock:<model>`; the adapter reaches every provider that the AI SDK supports. Both adapters throw a `TypeError` when you create them with a `model` or an `id` that is empty or not a string. `openaiModel` also throws one when the `baseURL` of the client has no host and no `id` is set.
+
+### Databricks Unity Gateway
+
+A judge can call a governed model service, so judge calls get the gateway's permissions, rate limits, guardrails and usage tracking. The gateway speaks the OpenAI-compatible Chat Completions API, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway:
+
+```ts
+const client = new OpenAI({ apiKey: token, baseURL: `${host}/ai-gateway/mlflow/v1` });
+const judgeModel = openaiModel({
+  client,
+  model: 'system.ai.claude-sonnet-4-5',
+  maxOutputTokensParam: 'max_tokens',
+});
+```
+
+- The id is `databricks:<model service>`, for example `databricks:system.ai.claude-sonnet-4-5`. A judge score records it, so a change of the model service behind a judge shows in `compare`.
+- Your app gives the token to the `openai` client. The adapter reads no `DATABRICKS_TOKEN` and no Databricks config file.
+- Databricks documents `max_tokens` for this API, so the example sets `maxOutputTokensParam: 'max_tokens'`.
+- The usage records of the gateway (`system.ai_gateway.usage`) and the trial usage events are separate. A reporter can join them on the request time and the model service.
+- Python's `openai_model` takes the `base_url` and the token of the gateway in the same way.

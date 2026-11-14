@@ -1,5 +1,5 @@
 {
-  "description": "What startRun, createSuite and runEval refuse and accept, in both languages. A group is one place and the values that it refuses, or one call, with the kind of the error (range: RangeError in TypeScript and ValueError in Python; type: TypeError) and its message. spec/README.md says how to read a group.",
+  "description": "What startRun, createSuite and runEval refuse and accept, in both languages. A group is one place and the values that it refuses, or one call, with the kind of the error (range: RangeError in TypeScript and ValueError in Python; type: TypeError) and its message. spec/validation.md says how to read a group.",
   "base": {
     "name": "valid",
     "task": {

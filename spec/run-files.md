@@ -1,0 +1,35 @@
+# Run files
+
+The JSON Lines files that a reporter writes, and the readers that take them back: `readRuns` in TypeScript and `read_runs` in Python.
+
+## The corpus of odd files
+
+The `.jsonl` files in `fixtures/read-runs/` are what a folder of results can hold. `readRuns` in TypeScript and `read_runs` in Python read the folder, and for each file they must give the runs and the problems that `expected.json` lists under the name of the file. A `.gitattributes` file keeps the bytes of the files. The folder also has files for schema versions in many forms and for cut lines. A run has `runId`, `complete` and `events`: the types of its events in order, as words. A problem has `reason`, and `line` when it is about one line. These rules hold in both languages:
+
+- A line ends with `\n`, `\r\n` or `\r`. U+2028, U+2029 and U+0085 do not end a line: JSON allows them in a string.
+- A line is blank when it holds only spaces and tabs. Any other line that is not a JSON event of this schema version is a problem, also a line with only a no-break space or a byte order mark.
+- A byte order mark at the start of the file is not part of the first line. A byte that is not UTF-8 becomes U+FFFD.
+- An `Attachment` event is not in the `events` of a run, and it is not a problem. The option `attachments` of `readRuns` and `read_runs` lists names, and the reader returns the `Attachment` events with these names in the `attachments` of their run, in file order. It keeps one only when its run has started and has not completed, and it checks none of its fields. The runs and the problems of a file are the same with the option and without it. The block `attachments` of `expected.json` lists what a read with the names `["run"]` keeps in `kept-attachments.jsonl`: an attachment of another name, one before `RunStarted` and one after `RunCompleted` are left out.
+- The optional `runIds` / `run_ids` list selects runs by id. It defaults to all runs; an empty list selects none. Each id is a non-empty string; another option value raises `TypeError` when called. After parsing JSON, the reader silently omits a line whose non-empty string `runId` is not selected, including its attachments, before checking the event fields. It still reports invalid JSON and lines without a usable run id. Selected runs keep the normal event, attachment, duplicate and problem rules.
+- The JSON must be valid: `NaN` and `Infinity` are not.
+- A line nests arrays and objects at most 500 levels deep, and the event itself is the first level. A line with more levels is a problem, with the reason `invalid JSON: nested deeper than 500 levels`. It is a problem also for an `Attachment` line, and for a line that is not valid JSON but opens more than 500 levels. The parser does not decide this, and a bracket or a brace in a string is no level. See [Values that are not JSON](values.md#values-that-are-not-json).
+- A number is a double, as `JSON.parse` reads it. An integer literal that no double holds is `Infinity` (or `-Infinity`), also when it has more than 4300 digits, which the `int` conversion of Python refuses. `huge-integer.jsonl` has such integers in a field of an event (the event is kept) and in `schemaVersion` (`schemaVersion Infinity is not supported`). A literal such as `1e400` reads the same way.
+- The files of a folder are the `.jsonl` files at any depth: a file, and a symlink to a file. A symlink to a directory under a directory is not entered. A symlink that leads nowhere is a file that cannot be read (`cannot read the file (<message>)`, where the message is the text of the operating system, so no fixture pins it).
+- The files come in the order of their paths by UTF-16 code units. A language that sorts strings by code point must sort with a UTF-16 key: U+1F600 is `U+D83D U+DE00`, so it comes before U+FF01. The block `order` of `expected.json` lists the files of the corpus in this order, and `unicode-order-😀.jsonl` and `unicode-order-！.jsonl` are in the corpus for it.
+- A file that two paths reach (a path that is named twice, a symlink and its target, two links to one file) is read once, under the first of its paths in that order. The later paths with the same real path are left out, without a problem. This rule also decides which of two files that hold one run gives the run. A repository cannot hold a symlink on every platform, so `read-folders.json` describes the folders that a test makes (see [Folders that a reader reads](#folders-that-a-reader-reads)).
+
+## Folders that a reader reads
+
+`fixtures/read-folders.json` has `description` and `cases`. A test makes a new folder for each case, reads it with `readRuns` or `read_runs`, and compares what the reader yields with `expected`. A case has these fields:
+
+- `why`: what the case pins.
+- `files`: a path in the folder (with `/` as separator) for each key, and a run id for each value. The file holds the run of `read-runs/clean.jsonl`, with that run id in place of the one of the file.
+- `links`: optional. A symlink for each key, and the path in the folder that it points to for each value. The empty string is the folder itself. A test leaves out a case that has `links` where it cannot make a symlink (Windows asks for a privilege).
+- `paths`: the paths to read, as paths in the folder. The empty string is the folder itself.
+- `expected`: the files that the reader yields, in order. Each has `file` (a path in the folder), `runs` (the run ids) and `problems`. A problem is `{ "reason": ... }`, or `{ "reasonStartsWith": ... }` when the rest of the text comes from the operating system. `{file:NAME}` in a `reason` stands for the path of the file `NAME` in the folder, as the reader gives it.
+
+The cases pin the order of the paths by UTF-16 code units, the copy of a run that two files hold, a path that is named twice, the files that a folder gives (at any depth, `.jsonl` only), a symlink to a file (under a folder and as a path of its own), a symlink and its target in one folder, a symlink to a folder (not entered under a folder, followed when it is named), two paths that reach one folder, and a symlink that leads nowhere. The TypeScript test is `packages/core/test/read-folders.test.ts`.
+
+## Fixtures
+
+- `python-run.jsonl`: a run that the Python implementation wrote with `jsonl_file`, without stack traces. The TypeScript test `scenarios.test.ts` reads it with `readRuns` and checks each line against the schema. The Python test `test_read.py` reads it with `read_runs` and expects no problem. A Python test writes the run again and compares it, except for the run id, the times and the durations.

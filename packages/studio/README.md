@@ -2,7 +2,7 @@
 
 > Alpha, parked: it works and is tested, but its API and page may change, or the package may be removed. Do not build a workflow that depends on it yet.
 
-A local page to change an eval's config and cases, run a few trials, compare your changes with the saved config, and save a candidate. Your app keeps the config and the cases; the studio stores nothing.
+A local page to change an eval's config and cases, run a few trials, compare your changes with the saved config, and save a candidate. Use it when the config or the cases of an eval live outside the code and you want to try a change before you save it. Your app keeps the config and the cases; the studio stores nothing.
 
 ## Install
 
@@ -47,7 +47,7 @@ npx trialkit-studio evals/triage.studio.ts
 - Save writes through your `save` functions, after a completed run of your changes without an error case or trial. Save a candidate, not production: promotion stays with [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI or in a promotion script.
 - The server listens on `127.0.0.1` only. Use `ssh -L` to reach it on another machine.
 
-A complete app is [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md). The [guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#edit-and-run-in-the-studio) says when to use the studio, and the [design](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#15-studio-alpha-parked) says why it works this way.
+A complete app is [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md). The [design](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#15-studio-alpha-parked) says why it works this way.
 
 ## Command
 
@@ -84,7 +84,7 @@ A bad argument exits with code 2. A server that cannot start exits with code 1.
 | `cases.save(next, { loaded })`  | No             | Writes `next`, the checked cases of the page (`EvalCase<unknown, unknown>[]`). `loaded` is the checked cases that `cases.load` returned. Without it, the cases are read-only. Throw to refuse a stale write.                                                                                                                                                                                                                         |
 
 - The studio starts a child process for each action (load, run, save), and the child imports your file again. A code edit applies to the next action, and a crash or a hang in your code cannot stop the server. Top-level `await` works in the file.
-- The child writes its protocol on stdout, so `console.log` in your code goes to stderr. Loader output written before the redirect is retained with stderr unless it is a JSON object with `type: "timeout"`, `type: "event"` or `type: "result"`. When an action fails, the page shows the error, the exit code and the output. The [protocol](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#studio-protocol) is language-neutral.
+- The child writes its protocol on stdout, so `console.log` in your code goes to stderr. Loader output written before the redirect is retained with stderr unless it is a JSON object with `type: "timeout"`, `type: "event"` or `type: "result"`. When an action fails, the page shows the error, the exit code and the output. The [protocol](https://github.com/lzehrung/trialkit/blob/main/spec/studio-protocol.md#studio-protocol) is language-neutral.
 - The config is shown on the page and recorded in each run. Do not put a secret in it. `eval(config)` must check what it uses: a config field can name an endpoint or a tool.
 
 ## Run options
@@ -185,7 +185,7 @@ Run and compare runs your changes and compares them with the saved config. Run w
 
 ## Trajectories
 
-A trial's recorded spans (`ctx.span`, `spansOf`, `spansOfResult`) are its trajectory. The page shows them without a new event field.
+A trial's recorded spans (`ctx.span`, `spansOf`) are its trajectory. The page shows them without a new event field.
 
 - Each trial in the grid has a Trajectory disclosure: the number of model calls, the number of steps, and the first five steps in the order that the trial recorded them. A tool step shows its name, short arguments and its result or error. A model step shows the model, and another span shows its name. A duration shows only when the span has both times.
 - A trial without spans says No trajectory recorded. That is not the same as no tool calls.

@@ -1,11 +1,12 @@
 // Builds the pages of the site from the Markdown of the repository, so that the docs have one
 // source. `generate` writes the pages to the docs collection of Starlight (`src/content/docs`) and
 // the copy of the landing page to `src/generated/landing.json`. They are generated files that git
-// ignores: change the source, never the copy.
+// ignores: change the source, never the copy. The comparison pages have no Markdown file: they are
+// made from the data (`docs/comparison.json`) by `scripts/comparison.mjs` at the root.
 //
 //   docs/guide.md, docs/design.md  ->  guide/, design/  (one page for each `##` section)
 //   docs/migrating.md              ->  migrating
-//   docs/comparison.md             ->  comparison
+//   docs/comparison.json           ->  comparison, comparison/deepeval-checklist
 //   CONTRIBUTING.md                ->  contributing
 //   packages/*/README.md           ->  reference/typescript/<name>
 //   python/*/README.md             ->  reference/python/<name>
@@ -23,6 +24,7 @@ import {
 } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderComparisonPages } from '../../scripts/comparison.mjs';
 import { readLanding } from './landing.mjs';
 import { createResolver, linkEdits } from './links.mjs';
 import { applyEdits, parse, span, toText } from './markdown.mjs';
@@ -49,6 +51,7 @@ const generatedPaths = [
   'migrating.md',
   'contributing.md',
   'comparison.md',
+  'comparison',
 ];
 
 /** The grouped tables of `## Packages`, and the files that their links name. */
@@ -82,6 +85,23 @@ function packagesSection(readme) {
 }
 
 /**
+ * The pages that `docs/comparison.json` makes. They have no Markdown file: `markdown` is the text
+ * that `scripts/comparison.mjs` renders from the data, and `file` is the data file that the pages
+ * come from (their edit link and their relative links start there). A line number of a message is
+ * a line of that text, so `where` names the page, not the file.
+ */
+function comparisonSources(root) {
+  const data = JSON.parse(readFileSync(join(root, 'docs/comparison.json'), 'utf8'));
+  return renderComparisonPages(data).map(({ route, label, markdown }) => ({
+    file: 'docs/comparison.json',
+    where: `docs/comparison.json (the page ${route})`,
+    route,
+    label,
+    markdown,
+  }));
+}
+
+/**
  * The sources that become pages. `rank` follows the README package tables; the examples
  * come in the order of their names.
  */
@@ -90,7 +110,7 @@ function sourcesOf(root, rank = []) {
     { file: 'docs/guide.md', route: 'guide', split: true, label: 'Overview' },
     { file: 'docs/design.md', route: 'design', split: true, label: 'Overview' },
     { file: 'docs/migrating.md', route: 'migrating', label: 'Migrating' },
-    { file: 'docs/comparison.md', route: 'comparison', label: 'Tool comparison' },
+    ...comparisonSources(root),
     { file: 'CONTRIBUTING.md', route: 'contributing', label: 'Contributing' },
   ];
   for (const [dir, group, labelled] of [
@@ -114,7 +134,27 @@ function sourcesOf(root, rank = []) {
 
 /** The repository files that the site reads. A change to one of them changes the site. */
 export function sourceFiles(root = repoRoot) {
-  return ['README.md', ...sourcesOf(root).map((source) => source.file)];
+  return [...new Set(['README.md', ...sourcesOf(root).map((source) => source.file)])];
+}
+
+/**
+ * The route of every page of the site, each with the ids of its headings, for the links that name a
+ * page by its public address. The home page and the packages page (`reference`) have no known ids.
+ */
+function routesOf(plans) {
+  const routes = new Map([
+    ['', null],
+    ['reference', null],
+  ]);
+  for (const { pages } of plans) {
+    for (const { route } of pages) routes.set(route, new Set());
+  }
+  for (const { anchors } of plans) {
+    for (const { route, hash } of anchors.values()) {
+      if (hash) routes.get(route).add(hash);
+    }
+  }
+  return routes;
 }
 
 /** Reads every source and plans its pages. Nothing is written. */
@@ -122,14 +162,20 @@ function planSite(root) {
   const read = (file) => readFileSync(join(root, file), 'utf8');
   const readme = read('README.md');
   const table = packagesSection(readme);
-  const plans = sourcesOf(root, table.files).map((source) => planSource(source, read(source.file)));
+  const plans = sourcesOf(root, table.files).map((source) =>
+    planSource(source, source.markdown ?? read(source.file)),
+  );
   // The README is the home page. Its sections are not pages, so a link to one goes to GitHub.
   const pages = new Map([['README.md', { file: 'README.md', route: '', anchors: null }]]);
   for (const { spec, anchors } of plans) {
-    pages.set(spec.file, { file: spec.file, route: spec.route, anchors });
+    // A page that is made from data is not its data file: a link to the file goes to GitHub.
+    if (spec.markdown === undefined) {
+      pages.set(spec.file, { file: spec.file, route: spec.route, anchors });
+    }
   }
   const resolve = createResolver({
     pages,
+    routes: routesOf(plans),
     exists: (path) => existsSync(join(root, path)),
     isDirectory: (path) => existsSync(join(root, path)) && statSync(join(root, path)).isDirectory(),
   });

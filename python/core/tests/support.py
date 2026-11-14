@@ -85,7 +85,7 @@ def revive(value: Any) -> Any:
     stands for `NaN`, `Infinity` or `-Infinity`, one with `$function` stands for a function that
     does nothing, and one with `$nested` stands for a value with many levels (see `nested`). Span
     fixtures also use `$spanList`, `$repeatString` and `$instance`. Every other value stays as it
-    is. `spec/README.md` describes the tags.
+    is. `spec/values.md` and `spec/agent-spans.md` describe the tags.
     """
     if isinstance(value, dict):
         tagged = _revived_tag(value)

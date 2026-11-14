@@ -4,7 +4,7 @@
 // for a link whose target or heading does not exist, so a moved file shows up when the site builds.
 import { posix } from 'node:path';
 import { span, walk } from './markdown.mjs';
-import { BRANCH, GITHUB_URL, siteUrl } from './repo.mjs';
+import { BASE, BRANCH, GITHUB_URL, SITE_URL, siteUrl } from './repo.mjs';
 
 const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -12,6 +12,10 @@ const ESCAPE = /[.*+?^${}()|[\]\\]/g;
 const OWN_URL = new RegExp(
   `^${GITHUB_URL.replace(ESCAPE, '\\$&')}/(?:blob|tree)/${BRANCH}/([^#?]*)(?:#(.*))?$`,
 );
+
+// A link to a page of this site by its public address. A README writes it where GitHub shows no
+// file for the page (the pages that are made from data), and a reader on the site stays on the site.
+const SITE_PREFIX = `${SITE_URL}${BASE}/`;
 
 const decode = (text) => {
   try {
@@ -29,8 +33,12 @@ const decode = (text) => {
  * `{ file, route, anchors }`. `anchors` maps each heading id of the source to the page and the id
  * that the heading has on the site, or it is `null` when only the page (not its headings) is
  * known: the README is the home page, and its sections are not pages.
+ *
+ * `routes` maps the route of every page of the site, also a page that no repository file has, to
+ * the set of its heading ids, or to `null` when the ids are not known (the home page). A link by
+ * public address (`https://lzehrung.github.io/trialkit/comparison/`) is checked against it.
  */
-export function createResolver({ pages, exists, isDirectory }) {
+export function createResolver({ pages, exists, isDirectory, routes = new Map() }) {
   const pageOf = (path) =>
     pages.get(path) ?? (isDirectory(path) ? pages.get(posix.join(path, 'README.md')) : undefined);
 
@@ -55,6 +63,17 @@ export function createResolver({ pages, exists, isDirectory }) {
     return page ? viaPage(page, decode(own[2] ?? ''), own[2] ?? '') : url;
   }
 
+  /** A public address of the site: the same page on the site, if the page and its heading exist. */
+  function resolveSiteUrl(url) {
+    const [path, ...hashes] = url.slice(SITE_PREFIX.length).split('#');
+    const route = path.replace(/\/$/, '');
+    const hash = decode(hashes.join('#'));
+    const ids = routes.get(route);
+    if (ids === undefined) throw new Error(`${url} is not a page of the site`);
+    if (hash && ids !== null && !ids.has(hash)) throw new Error(`${url} has no heading "#${hash}"`);
+    return siteUrl(route, hash);
+  }
+
   /** The repository path that a relative link names, from the file that holds the link. */
   function repoPath(from, url, path) {
     const target = posix.normalize(posix.join(posix.dirname(from), decode(path)));
@@ -67,7 +86,8 @@ export function createResolver({ pages, exists, isDirectory }) {
   }
 
   return function resolve(from, url) {
-    if (ABSOLUTE.test(url)) return resolveOwnUrl(url);
+    if (ABSOLUTE.test(url))
+      return url.startsWith(SITE_PREFIX) ? resolveSiteUrl(url) : resolveOwnUrl(url);
     const [path, ...hashes] = url.split('#');
     const rawHash = hashes.join('#');
     const file = path === '' ? from : repoPath(from, url, path);
@@ -79,14 +99,16 @@ export function createResolver({ pages, exists, isDirectory }) {
 /**
  * The edits that give each link under `root` its address on the site. Each edit is
  * `{ start, end, text }` in the offsets of `source`. A link that cannot work is added to `problems`
- * (a list of strings), and the caller reports them all together.
+ * (a list of strings), and the caller reports them all together. `file` is the repository path of
+ * the source, where its relative links start. `label` names the source in a problem; it is `file`,
+ * unless the lines are not those of `file` (a page that is made from data).
  */
-export function linkEdits({ file, source, root, resolve, problems }) {
+export function linkEdits({ file, label = file, source, root, resolve, problems }) {
   const edits = [];
   for (const node of walk(root)) {
     if (node.type === 'image' && !ABSOLUTE.test(node.url)) {
       problems.push(
-        `${file}:${node.position.start.line}: relative image ${node.url} is not supported`,
+        `${label}:${node.position.start.line}: relative image ${node.url} is not supported`,
       );
     }
     if (node.type !== 'link' && node.type !== 'definition') continue;
@@ -97,7 +119,7 @@ export function linkEdits({ file, source, root, resolve, problems }) {
       const text = resolve(file, url);
       if (text !== url) edits.push({ ...address, text });
     } catch (error) {
-      problems.push(`${file}:${node.position.start.line}: ${error.message}`);
+      problems.push(`${label}:${node.position.start.line}: ${error.message}`);
     }
   }
   return edits;

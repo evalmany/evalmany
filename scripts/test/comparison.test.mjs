@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
+import { BASE, SITE_URL } from '../../site/scripts/repo.mjs';
 import {
   comparisonProblems,
   featureStatuses,
+  renderChecklistPage,
   renderComparison,
   renderComparisonPage,
+  renderComparisonPages,
   updateComparison,
 } from '../comparison.mjs';
 import { scratchFolders } from './helpers.mjs';
@@ -20,9 +23,19 @@ const end = '<!-- comparison:end -->';
 const repoRoot = new URL('../../', import.meta.url);
 const repoLink = /^https:\/\/github\.com\/lzehrung\/trialkit\/blob\/main\/([^#]+)(?:#(.+))?$/;
 const pullLink = /^https:\/\/github\.com\/lzehrung\/trialkit\/pull\/\d+$/;
-const features = Object.entries(data.features).flatMap(([tool, rows]) =>
-  Object.entries(rows).map(([key, row]) => ({ tool, key, row })),
+const publicUrl = `${SITE_URL}${BASE}`;
+
+// `features` holds the matrices of the comparison page, and `checklists` the rows of the checklist pages.
+const sections = ['features', 'checklists'];
+const allRows = sections.flatMap((section) =>
+  Object.entries(data[section]).flatMap(([tool, entries]) =>
+    Object.entries(entries).map(([key, row]) => ({ section, tool, key, row })),
+  ),
 );
+const renderedPages = {
+  features: renderComparisonPage(data),
+  checklists: renderChecklistPage(data, 'DeepEval'),
+};
 
 test('rewrites only the comparison block and is idempotent', () => {
   const source = `# Before\n\n${start}\nold table\n${end}\n\n## After\n`;
@@ -31,7 +44,7 @@ test('rewrites only the comparison block and is idempotent', () => {
   assert.ok(updated.endsWith(`${end}\n\n## After\n`));
   assert.ok(!updated.includes('old table'));
   assert.ok(updated.includes('promptfoo'));
-  assert.ok(updated.includes('<details>'));
+  assert.ok(updated.includes('/comparison/deepeval-checklist/'));
   assert.equal(updateComparison(updated, data), updated);
 });
 
@@ -69,23 +82,19 @@ test('puts the bold trialkit entry first without dropping other tools', () => {
   }
 });
 
-test('detects stale README blocks and full pages without rewriting either', () => {
+test('detects a stale README block without rewriting it', () => {
   const dir = scratch('trialkit-comparison-test-');
   const readme = join(dir, 'README.md');
-  const page = join(dir, 'comparison.md');
   const source = `${start}\nold\n${end}\n`;
   writeFileSync(readme, source);
-  writeFileSync(page, 'old page\n');
-  const problems = comparisonProblems({ data, readme, page });
-  assert.equal(problems.length, 2);
-  assert.ok(problems.some((problem) => problem.includes('README.md')));
-  assert.ok(problems.some((problem) => problem.includes('comparison.md')));
+  const problems = comparisonProblems({ data, readme });
+  assert.equal(problems.length, 1);
+  assert.ok(problems[0].includes('README.md'));
   assert.equal(readFileSync(readme, 'utf8'), source);
   writeFileSync(readme, updateComparison(source, data));
-  writeFileSync(page, renderComparisonPage(data));
-  assert.deepEqual(comparisonProblems({ data, readme, page }), []);
-  rmSync(page);
-  assert.equal(comparisonProblems({ data, readme, page }).length, 1);
+  assert.deepEqual(comparisonProblems({ data, readme }), []);
+  writeFileSync(readme, 'no markers\n');
+  assert.match(comparisonProblems({ data, readme })[0], /comparison markers/);
 });
 
 test('rejects absent, duplicate, reversed and incomplete markers', () => {
@@ -94,8 +103,47 @@ test('rejects absent, duplicate, reversed and incomplete markers', () => {
   }
 });
 
-test('every tool and fact has dated evidence, and the full page shows it', () => {
-  const page = renderComparisonPage(data);
+test('the README block follows the README rule: a lead, the table and at most three bullets', () => {
+  const block = renderComparison(data);
+  const lines = block.split('\n');
+  assert.ok(lines.filter((line) => line.startsWith('- ')).length <= 3);
+  assert.ok(!block.includes('<details>'));
+  assert.ok(lines.length <= 30, `${lines.length} lines`);
+});
+
+test('the pages are the comparison and one checklist for each tool in checklists', () => {
+  assert.deepEqual(
+    renderComparisonPages(data).map(({ route, label }) => [route, label]),
+    [
+      ['comparison', 'Tool comparison'],
+      ['comparison/deepeval-checklist', 'DeepEval metric checklist'],
+    ],
+  );
+  const [main, checklist] = renderComparisonPages(data);
+  assert.equal(main.markdown, renderedPages.features);
+  assert.equal(checklist.markdown, renderedPages.checklists);
+  assert.match(main.markdown, /^# Tool comparison\n/);
+  assert.match(checklist.markdown, /^# DeepEval metric checklist\n/);
+});
+
+test('data with no tool and no row still makes the comparison page', () => {
+  const empty = {
+    snapshot: '2026-01-01',
+    notes: [],
+    tools: [],
+    checklistNotes: {},
+    checklists: {},
+    features: {},
+  };
+  assert.deepEqual(
+    renderComparisonPages(empty).map(({ route }) => route),
+    ['comparison'],
+  );
+  assert.match(renderComparisonPage(empty), /^# Tool comparison\n/);
+});
+
+test('every tool and fact has dated evidence, and the comparison page shows it', () => {
+  const page = renderedPages.features;
   for (const tool of data.tools) {
     for (const key of [
       'version',
@@ -128,30 +176,35 @@ const anchorOf = (heading) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N} _-]/gu, '')
     .replaceAll(' ', '-');
-function headingAnchors(path) {
+function anchorsOfText(text) {
   const anchors = new Set();
   let fenced = false;
-  for (const line of readFileSync(new URL(path, repoRoot), 'utf8').split(/\r?\n/)) {
+  for (const line of text.split(/\r?\n/)) {
     if (line.startsWith('```')) fenced = !fenced;
     const heading = fenced ? null : /^#{1,6} +(.+?) *$/.exec(line);
     if (heading) anchors.add(anchorOf(heading[1]));
   }
   return anchors;
 }
+const headingAnchors = (path) => anchorsOfText(readFileSync(new URL(path, repoRoot), 'utf8'));
 
-test('every feature row has dated evidence on both sides, and the page shows it', () => {
-  const page = renderComparisonPage(data);
-  assert.ok(features.length > 0);
-  for (const [tool, rows] of Object.entries(data.features)) {
-    assert.ok(
-      data.tools.some(({ name }) => name === tool),
-      `${tool}: not a tool`,
-    );
-    const labels = Object.values(rows).map(({ feature }) => feature);
+test('every feature row has dated evidence on both sides, and its page shows it', () => {
+  assert.ok(allRows.length > 0);
+  for (const section of sections) {
+    for (const tool of Object.keys(data[section])) {
+      assert.ok(
+        data.tools.some(({ name }) => name === tool),
+        `${section}.${tool}: not a tool`,
+      );
+    }
+  }
+  for (const tool of new Set(allRows.map((entry) => entry.tool))) {
+    const labels = allRows.filter((entry) => entry.tool === tool).map(({ row }) => row.feature);
     assert.equal(new Set(labels).size, labels.length, `${tool}: a feature appears twice`);
   }
-  for (const { tool, key, row } of features) {
-    const where = `${tool}.${key}`;
+  for (const { section, tool, key, row } of allRows) {
+    const where = `${section}.${tool}.${key}`;
+    const page = renderedPages[section];
     assert.ok(row.feature.length > 0 && page.includes(row.feature), where);
     for (const fact of [row.tool, row.trialkit]) {
       for (const url of [fact.source, ...(fact.also ?? [])]) {
@@ -167,8 +220,8 @@ test('every feature row has dated evidence on both sides, and the page shows it'
 });
 
 test('every feature row has a valid status, and only a gap has a plan', () => {
-  for (const { tool, key, row } of features) {
-    const where = `${tool}.${key}`;
+  for (const { section, tool, key, row } of allRows) {
+    const where = `${section}.${tool}.${key}`;
     assert.ok(featureStatuses.includes(row.status), `${where}: status ${row.status}`);
     if (row.status === 'gap') {
       assert.equal(typeof row.plan, 'string', `${where}: a gap needs a plan`);
@@ -186,17 +239,21 @@ const cells = (line) =>
     .slice(1, -1)
     .map((part) => part.trim());
 
-/** The tables of a matrix, each with the sub-heading above it and the cells of its rows. */
-function matrixTables(page, tool = 'DeepEval') {
-  const [, rest] = page.split(`\n## Feature matrix against ${tool}\n`);
-  const [section] = rest.split(`\n### Evidence for the matrix against ${tool}\n`);
+/**
+ * The tables of a matrix, each with the sub-heading above it (a line that starts with `mark`), its
+ * head cells and the cells of its rows. The matrix ends where `to` starts, and starts after `from`
+ * if there is one.
+ */
+function tablesBetween(page, { from, to, mark }) {
+  const [, rest] = from === undefined ? ['', page] : page.split(from);
+  const [section] = rest.split(to);
   const tables = [];
   let heading;
   for (const line of section.split('\n')) {
-    if (line.startsWith('### ')) {
-      heading = line.slice('### '.length);
+    if (line.startsWith(mark)) {
+      heading = line.slice(mark.length);
     } else if (line.startsWith('| Feature ')) {
-      tables.push({ heading, rows: [] });
+      tables.push({ heading, head: cells(line), rows: [] });
       heading = undefined;
     } else if (line.startsWith('| ') && !/^\|[-| ]+\|$/.test(line)) {
       tables.at(-1).rows.push(cells(line));
@@ -205,74 +262,130 @@ function matrixTables(page, tool = 'DeepEval') {
   return tables;
 }
 
-test('the matrix shows each row with its status, plan and unverified marks', () => {
+/** The matrix of the comparison page and the matrix of the checklist page, with how each is made. */
+const matrices = [
+  {
+    section: 'features',
+    render: renderComparisonPage,
+    tables: (page, tool = 'DeepEval') =>
+      tablesBetween(page, {
+        from: `\n## Feature matrix against ${tool}\n`,
+        to: `\n### Evidence for the matrix against ${tool}\n`,
+        mark: '### ',
+      }),
+  },
+  {
+    section: 'checklists',
+    render: (changed) => renderChecklistPage(changed, 'DeepEval'),
+    tables: (page, tool = 'DeepEval') =>
+      tablesBetween(page, { to: `\n## Evidence for the ${tool} metric checklist\n`, mark: '## ' }),
+  },
+];
+
+test('the metric rows are on the checklist page, and the other rows on the comparison page', () => {
+  const labels = (entries) => Object.values(entries).map(({ feature }) => feature);
+  const [matrix, checklist] = matrices;
+  const shown = ({ tables, section }) =>
+    tables(renderedPages[section]).flatMap(({ rows }) => rows.map(([feature]) => feature));
+  assert.deepEqual(shown(matrix), labels(data.features.DeepEval));
+  assert.deepEqual(shown(checklist), labels(data.checklists.DeepEval));
+  assert.ok(shown(matrix).length > 0 && shown(checklist).length > shown(matrix).length);
+});
+
+test('a matrix shows each row with its status, plan and unverified marks', () => {
   const changed = structuredClone(data);
-  const rows = changed.features.DeepEval;
-  rows.faithfulness.plan = 'https://github.com/lzehrung/trialkit/issues/1';
-  rows.localTrace.plan = 'planned';
+  changed.checklists.DeepEval.faithfulness.plan = 'https://github.com/lzehrung/trialkit/issues/1';
+  changed.features.DeepEval.localTrace.plan = 'planned';
   const label = (row) => {
     if (row.plan === undefined) return row.status;
     return `${row.status} (${row.plan.startsWith('https://') ? `[planned](${row.plan})` : row.plan})`;
   };
-  const body = matrixTables(renderComparisonPage(changed)).flatMap((matrix) => matrix.rows);
-  const expected = Object.values(rows);
-  assert.equal(body.length, expected.length);
-  for (const [index, row] of expected.entries()) {
-    const [feature, tool, trialkit, status] = body[index];
-    assert.equal(feature, row.feature);
-    assert.equal(status, label(row));
-    assert.ok(tool.includes(row.tool.value) && tool.includes(`[source](${row.tool.source})`));
-    assert.ok(trialkit.includes(row.trialkit.value));
-    assert.equal(tool.includes('(unverified)'), !row.tool.verified, row.feature);
-    assert.equal(trialkit.includes('(unverified)'), !row.trialkit.verified, row.feature);
+  for (const { section, render, tables } of matrices) {
+    const found = tables(render(changed));
+    // The status comes second, so that a reader sees the verdict before the long claims.
+    for (const { head } of found) {
+      assert.deepEqual(head, ['Feature', 'Status', 'DeepEval', 'trialkit'], section);
+    }
+    const body = found.flatMap((matrix) => matrix.rows);
+    const expected = Object.values(changed[section].DeepEval);
+    assert.equal(body.length, expected.length, section);
+    for (const [index, row] of expected.entries()) {
+      const [feature, status, tool, trialkit] = body[index];
+      assert.equal(feature, row.feature);
+      assert.equal(status, label(row));
+      assert.ok(tool.includes(row.tool.value) && tool.includes(`[source](${row.tool.source})`));
+      assert.ok(trialkit.includes(row.trialkit.value));
+      assert.equal(tool.includes('(unverified)'), !row.tool.verified, row.feature);
+      assert.equal(trialkit.includes('(unverified)'), !row.trialkit.verified, row.feature);
+    }
   }
 });
 
 test('a group becomes a sub-heading above its own table, and a change of group starts a new one', () => {
-  const changed = structuredClone(data);
-  const picked = Object.values(changed.features.DeepEval).slice(0, 6);
   const groups = ['First', 'First', 'Second', 'First', undefined, undefined];
-  for (const [index, row] of picked.entries()) {
-    if (groups[index] === undefined) delete row.group;
-    else row.group = groups[index];
+  for (const { section, render, tables } of matrices) {
+    const changed = structuredClone(data);
+    const picked = Object.values(changed[section].DeepEval).slice(0, 6);
+    for (const [index, row] of picked.entries()) {
+      if (groups[index] === undefined) delete row.group;
+      else row.group = groups[index];
+    }
+    changed[section].DeepEval = Object.fromEntries(
+      picked.map((row, index) => [`row${index}`, row]),
+    );
+    const [a, b, c, d, e, f] = picked.map(({ feature }) => feature);
+    const shown = (page) =>
+      tables(page).map(({ heading, rows }) => ({ heading, features: rows.map(([x]) => x) }));
+    assert.deepEqual(
+      shown(render(changed)),
+      [
+        { heading: 'First', features: [a, b] },
+        { heading: 'Second', features: [c] },
+        { heading: 'First', features: [d] },
+        { heading: undefined, features: [e, f] },
+      ],
+      section,
+    );
+    for (const row of picked) delete row.group;
+    assert.deepEqual(
+      shown(render(changed)),
+      [{ heading: undefined, features: [a, b, c, d, e, f] }],
+      section,
+    );
   }
-  changed.features.DeepEval = Object.fromEntries(picked.map((row, index) => [`row${index}`, row]));
-  const [a, b, c, d, e, f] = picked.map(({ feature }) => feature);
-  const shown = (page) =>
-    matrixTables(page).map(({ heading, rows }) => ({ heading, features: rows.map(([x]) => x) }));
-  assert.deepEqual(shown(renderComparisonPage(changed)), [
-    { heading: 'First', features: [a, b] },
-    { heading: 'Second', features: [c] },
-    { heading: 'First', features: [d] },
-    { heading: undefined, features: [e, f] },
-  ]);
-  for (const row of picked) delete row.group;
-  assert.deepEqual(shown(renderComparisonPage(changed)), [
-    { heading: undefined, features: [a, b, c, d, e, f] },
-  ]);
 });
 
 test('a matrix with groups gives every row one, and each group is one run of rows', () => {
   let grouped = 0;
-  for (const [tool, rows] of Object.entries(data.features)) {
-    const groups = Object.values(rows).map(({ group }) => group);
-    if (groups.every((group) => group === undefined)) continue;
-    grouped += 1;
-    assert.ok(
-      groups.every((group) => typeof group === 'string' && group.length > 0),
-      `${tool}: a row has no group`,
-    );
-    const runs = groups.filter((group, index) => group !== groups[index - 1]);
-    assert.equal(new Set(runs).size, runs.length, `${tool}: a group restarts after another group`);
+  for (const section of sections) {
+    for (const [tool, entries] of Object.entries(data[section])) {
+      const groups = Object.values(entries).map(({ group }) => group);
+      if (groups.every((group) => group === undefined)) continue;
+      grouped += 1;
+      assert.ok(
+        groups.every((group) => typeof group === 'string' && group.length > 0),
+        `${section}.${tool}: a row has no group`,
+      );
+      const runs = groups.filter((group, index) => group !== groups[index - 1]);
+      assert.equal(
+        new Set(runs).size,
+        runs.length,
+        `${section}.${tool}: a group restarts after another group`,
+      );
+    }
   }
-  assert.ok(grouped > 0);
+  assert.ok(grouped > 1);
 });
 
-test('every gap of the DeepEval matrix links the issue that plans it', () => {
-  const gaps = Object.entries(data.features.DeepEval).filter(([, row]) => row.status === 'gap');
+test('every gap links the issue that plans it', () => {
+  const gaps = allRows.filter(({ row }) => row.status === 'gap');
   assert.ok(gaps.length > 0);
-  for (const [key, row] of gaps) {
-    assert.match(row.plan, /^https:\/\/github\.com\/lzehrung\/trialkit\/issues\/\d+$/, key);
+  for (const { section, key, row } of gaps) {
+    assert.match(
+      row.plan,
+      /^https:\/\/github\.com\/lzehrung\/trialkit\/issues\/\d+$/,
+      `${section}.${key}`,
+    );
   }
 });
 
@@ -297,11 +410,11 @@ function pendingProblems(entries) {
 }
 
 test('a fact that names pending work is a gap, cites its pull request and stays unverified', () => {
-  assert.deepEqual(pendingProblems(features), []);
+  assert.deepEqual(pendingProblems(allRows), []);
   // No row is pending once its recipe merges, so each rule is shown on a changed copy of a row.
   const pullRequest = 'https://github.com/lzehrung/trialkit/pull/64';
-  const gap = features.find(({ row }) => row.status === 'gap');
-  const parity = features.find(({ row }) => row.status === 'parity');
+  const gap = allRows.find(({ row }) => row.status === 'gap');
+  const parity = allRows.find(({ row }) => row.status === 'parity');
   const problems = ({ row }, ...changes) => {
     const copy = structuredClone(row);
     for (const change of changes) change(copy.trialkit);
@@ -329,25 +442,73 @@ test('a fact that names pending work is a gap, cites its pull request and stays 
   assert.equal(problems(parity, pulled, unverified).length, 0);
 });
 
-test('the README block links the matrix and counts the statuses and gaps', () => {
-  const block = renderComparison(data);
-  const rows = Object.values(data.features.DeepEval);
-  const count = (wanted) => rows.filter(({ status }) => status === wanted).length;
-  assert.ok(renderComparisonPage(data).includes('\n## Feature matrix against DeepEval\n'));
-  assert.ok(block.includes('](docs/comparison.md#feature-matrix-against-deepeval)'));
-  assert.ok(block.includes(`${rows.length} features`));
-  assert.ok(block.includes(`ahead on ${count('ahead')} and at parity on ${count('parity')}.`));
-  assert.ok(block.includes(`It leaves ${count('out of scope')} out of scope.`));
-  assert.ok(block.includes(`behind on ${count('gap')}, each with a plan`));
+test('each note is on the page that it belongs to', () => {
+  assert.ok(data.notes.length > 0);
+  for (const note of data.notes) assert.ok(renderedPages.features.includes(note), note);
+  const checklistNotes = data.checklistNotes.DeepEval;
+  assert.ok(checklistNotes.length > 0);
+  for (const note of checklistNotes) {
+    assert.ok(renderedPages.checklists.includes(note), note);
+    assert.ok(!renderedPages.features.includes(note), note);
+  }
 });
 
-test('the README line names the gaps by group, or by feature when a gap has no group', () => {
+test('the pages link each other by their public address', () => {
+  assert.ok(renderedPages.features.includes(`](${publicUrl}/comparison/deepeval-checklist/)`));
+  assert.ok(renderedPages.checklists.includes(`](${publicUrl}/comparison/)`));
+});
+
+test('the README block links each page by its public address and counts the statuses', () => {
+  const [matrixLine, checklistLine, ...more] = renderComparison(data)
+    .split('\n')
+    .filter((line) => line.startsWith('- '));
+  assert.equal(more.length, 0);
+  const matrix = Object.values(data.features.DeepEval);
+  const checklist = Object.values(data.checklists.DeepEval);
+  const count = (rows, wanted) => rows.filter(({ status }) => status === wanted).length;
+  const base = `${publicUrl}/comparison/`;
+  assert.ok(matrixLine.includes(`](${base}#feature-matrix-against-deepeval)`));
+  assert.ok(matrixLine.includes(`${matrix.length} features`));
+  assert.ok(
+    matrixLine.includes(
+      `ahead on ${count(matrix, 'ahead')} and at parity on ${count(matrix, 'parity')}.`,
+    ),
+  );
+  assert.ok(matrixLine.includes(`It leaves ${count(matrix, 'out of scope')} out of scope.`));
+  assert.ok(checklistLine.includes(`](${base}deepeval-checklist/)`));
+  assert.ok(checklistLine.includes(`${checklist.length} metrics`));
+  assert.ok(
+    checklistLine.includes(
+      `ahead on ${count(checklist, 'ahead')} and at parity on ${count(checklist, 'parity')}.`,
+    ),
+  );
+  assert.ok(checklistLine.includes(`behind on ${count(checklist, 'gap')}, each with a plan.`));
+  assert.ok(!checklistLine.includes('By group'));
+});
+
+test('the README block links only pages that the site makes, and headings that they have', () => {
+  const pages = new Map(
+    renderComparisonPages(data).map(({ route, markdown }) => [route, anchorsOfText(markdown)]),
+  );
+  const urls = [...renderComparison(data).matchAll(/\]\((https:\/\/[^)]+)\)/g)]
+    .map(([, url]) => url)
+    .filter((url) => url.startsWith(`${publicUrl}/`));
+  assert.ok(urls.length >= 3);
+  for (const url of urls) {
+    const [path, hash] = url.slice(`${publicUrl}/`.length).split('#');
+    const route = path.replace(/\/$/, '');
+    assert.ok(pages.has(route), `${url}: no such page`);
+    if (hash !== undefined) assert.ok(pages.get(route).has(hash), `${url}: no such heading`);
+  }
+});
+
+test('the checklist page names the gaps by group, or by feature when a gap has no group', () => {
   const changed = structuredClone(data);
   const make = (feature, status, group) => {
-    const { plan: _plan, ...row } = structuredClone(Object.values(data.features.DeepEval)[0]);
+    const { plan: _plan, ...row } = structuredClone(Object.values(data.checklists.DeepEval)[0]);
     return { ...row, feature, status, group, ...(status === 'gap' ? { plan: 'planned' } : {}) };
   };
-  changed.features.DeepEval = {
+  changed.checklists.DeepEval = {
     a: make('Alpha', 'gap', 'First'),
     b: make('Beta', 'gap', 'First'),
     c: make('Gamma', 'gap', 'Second'),
@@ -355,19 +516,20 @@ test('the README line names the gaps by group, or by feature when a gap has no g
     e: make('Epsilon', 'out of scope', 'Second'),
   };
   assert.ok(
-    renderComparison(changed).includes(
-      '5 features with sources. trialkit is ahead on 0 and at parity on 1. It is behind on 3, each with a plan. By group: First (2); Second (1). It leaves 1 out of scope.',
+    renderChecklistPage(changed, 'DeepEval').includes(
+      '5 metrics with sources. trialkit is ahead on 0 and at parity on 1. It is behind on 3, each with a plan. By group: First (2); Second (1). It leaves 1 out of scope.',
     ),
   );
-  delete changed.features.DeepEval.b.group;
+  assert.ok(renderComparison(changed).includes('It is behind on 3, each with a plan. It leaves 1'));
+  delete changed.checklists.DeepEval.b.group;
   assert.ok(
-    renderComparison(changed).includes(
+    renderChecklistPage(changed, 'DeepEval').includes(
       'It is behind on 3, each with a plan: Alpha; Beta; Gamma. It leaves 1 out of scope.',
     ),
   );
 });
 
-test('other tools get their own matrix and README line, linked by the heading anchor', () => {
+test('other tools get their own matrix, checklist page and README line, linked by the heading anchor', () => {
   const changed = structuredClone(data);
   const anchors = {
     DeepEval: 'deepeval',
@@ -376,15 +538,27 @@ test('other tools get their own matrix and README line, linked by the heading an
     'vitest-evals': 'vitest-evals',
     'evalite 1.0': 'evalite-10',
   };
-  for (const name of Object.keys(anchors).slice(1)) {
-    changed.features[name] = { first: structuredClone(Object.values(data.features.DeepEval)[0]) };
-  }
+  const row = () => ({ first: structuredClone(Object.values(data.features.DeepEval)[0]) });
+  for (const name of Object.keys(anchors).slice(1)) changed.features[name] = row();
+  changed.checklists.promptfoo = row();
   const page = renderComparisonPage(changed);
   const block = renderComparison(changed);
   for (const [name, anchor] of Object.entries(anchors)) {
     assert.ok(page.includes(`\n## Feature matrix against ${name}\n`), name);
-    assert.ok(block.includes(`](docs/comparison.md#feature-matrix-against-${anchor})`), name);
+    assert.ok(block.includes(`](${publicUrl}/comparison/#feature-matrix-against-${anchor})`), name);
   }
+  const pages = renderComparisonPages(changed);
+  assert.deepEqual(
+    pages.map(({ route, label }) => [route, label]),
+    [
+      ['comparison', 'Tool comparison'],
+      ['comparison/deepeval-checklist', 'DeepEval metric checklist'],
+      ['comparison/promptfoo-checklist', 'promptfoo metric checklist'],
+    ],
+  );
+  assert.ok(pages[2].markdown.startsWith('# promptfoo metric checklist\n'));
+  assert.ok(block.includes(`](${publicUrl}/comparison/promptfoo-checklist/)`));
+  assert.ok(page.includes(`](${publicUrl}/comparison/promptfoo-checklist/)`));
 });
 
 test('the footprint rows quote the versions and counts of the tool facts', () => {
@@ -420,7 +594,7 @@ function linkProblems(where, fact) {
 }
 
 test('a trialkit fact cites a file of this repository, and a pull request is extra evidence only', () => {
-  const found = features.flatMap(({ tool, key, row }) =>
+  const found = allRows.flatMap(({ tool, key, row }) =>
     linkProblems(`${tool}.${key}`, row.trialkit),
   );
   assert.deepEqual(found, []);
@@ -437,8 +611,8 @@ test('the repository links of the trialkit evidence name existing files and head
   const trialkit = data.tools.find(({ name }) => name === 'trialkit');
   const urls = [
     ...Object.values(trialkit.facts).map(({ source }) => source),
-    ...features.flatMap(({ row }) => [row.trialkit.source, ...(row.trialkit.also ?? [])]),
-    ...features.flatMap(({ row }) => (row.plan === undefined ? [] : [row.plan])),
+    ...allRows.flatMap(({ row }) => [row.trialkit.source, ...(row.trialkit.also ?? [])]),
+    ...allRows.flatMap(({ row }) => (row.plan === undefined ? [] : [row.plan])),
   ];
   for (const url of urls) {
     const link = repoLink.exec(url);

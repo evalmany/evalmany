@@ -29,7 +29,8 @@ import { memoryReporter, readSpec, revive } from './helpers.js';
 
 // The fixtures in spec/fixtures that these tests read are shared with the Python tests
 // (python/core/tests), so that the two languages give the same texts and the same results. Their
-// format is in spec/README.md. `read-runs/` is read by node-read.test.ts.
+// format is in the contract files that spec/README.md lists. `read-runs/` is read by
+// node-read.test.ts.
 
 describe('describe-value.json', () => {
   const { cases } = readSpec<{ cases: { why: string; value: unknown; text: string }[] }>(

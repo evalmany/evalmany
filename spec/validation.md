@@ -1,0 +1,17 @@
+# Validation groups
+
+`fixtures/validation.json` pins what `startRun`, `createSuite` and `runEval` refuse and accept. It has `base`, `vocabulary` and `groups`: one group for each place and the values that it refuses, with the kind of the error and its message.
+
+- `base`: a valid definition: `name`, `task`, `scorers` (one scorer with `name`, `version` and `score`) and `dataset` (`id` and `cases`). A test builds the arguments of each call from it. A dataset with no `id`, or with `"id": null`, has the name of the eval as its id, so the messages of such a group name the dataset `valid`.
+- `groups`: each group has a `title` and these fields:
+  - `calls`: the calls that must give the result: `startRun`, `createSuite` and `runEval`. Default: `startRun` and `createSuite`.
+  - `definition`: an object whose keys replace the keys of `base`.
+  - `options`: the options of the call.
+  - `put` and `values`: a path (`options.labels.a`, `definition.scorers.0.name`; a number is an index) and the values that the test sets there, one call for each value. A group without `put` is one call. The path `definition` replaces the whole definition.
+  - `error`: `kind` and `message`. `range` is a `RangeError` in TypeScript and a `ValueError` in Python. `type` is a `TypeError`. In `message`, `{value}` is the text of the value that the test set, as `describe-value.json` gives it.
+  - `accepted`: `true` when the call must not throw. A group has `error` or `accepted`, not both.
+- `vocabulary`: the messages are in the words of TypeScript. A Python test replaces each `typescript` text with its `python` text, in the order of the list, before it compares.
+
+`createSuite` throws when it is called, and `startRun` and `runEval` reject. `createSuite` checks all that `startRun` checks, then the suite name and the reserved set-check test id. The first error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given. This does not make required fields or members such as `labels.a` optional.
+
+A case mark, `skip` or `xfail`, must be a non-empty string, and a field of a case that is `null` is accepted as not given: `validation.json` has a group for each. The groups for a `config` with two problems and for an integer that is not a double pin the same first problem and the same reason in both languages (see [Values that are not JSON](values.md#values-that-are-not-json)).

@@ -159,7 +159,9 @@ describe('the version of uv in CI', () => {
   // its own version is outside the range that the member asks for.
   const files = [
     'pyproject.toml',
-    ...readdirSync(join(root, 'python')).map((dir) => `python/${dir}/pyproject.toml`),
+    ...readdirSync(join(root, 'python'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => `python/${entry.name}/pyproject.toml`),
   ];
   const ranges = files.map((file) => ({
     file,

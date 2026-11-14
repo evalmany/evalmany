@@ -1,0 +1,24 @@
+# packages/
+
+Pitfalls of the TypeScript packages. The rules of [AGENTS.md](../AGENTS.md) apply too. `core/`, `cli/` and `studio/` have an AGENTS.md of their own.
+
+## Known pitfalls
+
+- **Pitfall:** Reporter state shared across runs (one `consoleReporter` or `jsonlFile` given to two runs mixed their output). **Do this:** Keep state per `runId`; test two runs that share one reporter, also concurrently.
+- **Pitfall:** Picker callbacks typed so that a normal `undefined` result does not type-check. **Do this:** Accept `T | undefined` and throw a clear error at run time.
+- **Pitfall:** Tests that pin runtime text (`DOMException` messages, stack frames). **Do this:** Assert on our own text, or match a prefix such as `/^AbortError/`.
+- **Pitfall:** A factory typed `<I = unknown, O = unknown, …>` joins `defineEval`'s inference and turns the task's input into `unknown`; README examples with explicit generics hid it. **Do this:** `NoInfer` where definitions take helpers (`EvalDefinition.scorers`); a type test without generics (`test/infer.test.ts`); no explicit generics in README examples.
+- **Pitfall:** Lookup of a user-supplied key in a plain object (`PROVIDERS['constructor']`). **Do this:** `Map`, or `Object.hasOwn` first.
+- **Pitfall:** A helper copied between packages drifts (`show()` was total in judge, not in scorers). **Do this:** One copy in `@trialkit/core/util`.
+- **Pitfall:** `Reporter.close()` read as "the reporter is done" (it is called once per run, and a shared reporter gets several). **Do this:** End per-run state on `RunCompleted`; do not use `close()` for run state.
+- **Pitfall:** Per-trial state that waits for `TrialCompleted` (a task that calls `ctx.skip` never sends one). **Do this:** Also end it at `CaseCompleted`.
+- **Pitfall:** A shared helper swapped in for a local copy that accepted more (`isRecord` took an `Error`, `isPlainObject` does not). **Do this:** Check what the old helper accepted, and test the caller's edge cases after the swap.
+- **Pitfall:** `{ ...DEFAULTS, ...options }` lets an explicit `undefined` beat a default (`earlyStop: undefined` turned early stop off and wrote an invalid event); the repo's `exactOptionalPropertyTypes` hid it. **Do this:** Resolve each option with `?? default`; test each optional option with an explicit `undefined` and validate emitted events against the schema.
+- **Pitfall:** `instanceof Error` and prototype identity fail across vm realms (Jest, Vitest `vmThreads`): `fetch().json()` was not a plain object, a fetch error printed as `{}`. **Do this:** Structural checks (`errorMessage`, `isPlainObject` in `@trialkit/core/util`); a `vm.runInNewContext` test.
+- **Pitfall:** Error messages built with `${value}`: `'5'` printed as `5`, `{}` as `[object Object]`, and `Object.create(null)` made the message throw. **Do this:** `describeValue` in every message that shows a user value; test with a string, a null-prototype object and a Symbol.
+- **Pitfall:** `toMatchObject({ message: /regex/ })` that passed for any message. **Do this:** Assert exact strings with `toBe`, or `toThrow(regex)`.
+- **Pitfall:** A default that writes to the working directory (default recording to `eval-results/`) leaked files into the repository from in-process tests. **Do this:** Each such test changes to a temporary working directory (a fixture or `process.chdir` in a forks pool).
+- **Pitfall:** A runner feature that the adapter refuses left the runner in a state that hid the refusal (`expect.soft` sets the test to `fail`, then `ctx.annotate` threw), and a retried Jest test printed its lines again. **Do this:** Reset what the runner recorded before the next call; one contract case for each refused feature, and a run with `jest.retryTimes`.
+- **Pitfall:** `node10` ignores `exports`: `@trialkit/core/node` gave TS2307, and under `skipLibCheck` the Jest adapter's types became `any`. An entry with an `import` condition alone was invisible to a CommonJS project under `node16`. **Do this:** `typesVersions` per subpath, `types` for the root, `types` and `default` for ESM only; the install test compiles the packed tarballs under each setting.
+- **Pitfall:** A type that a package returns is declared in its peer (`Scorer` in core); pnpm does not link the peer into the app, so `tsc` gave TS2883 on an exported scorer. **Do this:** Re-export the type from the package that returns it; the install test emits declarations in a pnpm layout with no link to core.
+- **Pitfall:** A third-party result checked by prototype (`isPlainObject`): ArkType's Standard Schema failure is an `ArkErrors` class with an `issues` getter, so the `schema` scorer turned a failed validation into misuse `error`. **Do this:** Check a library's result by shape (non-null object, array-like `issues` with string `message`), as its spec defines it; test with a class-based result.

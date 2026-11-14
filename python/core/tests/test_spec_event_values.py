@@ -1,7 +1,7 @@
 """Runs `spec/fixtures/event-values.json`, which the TypeScript tests run as well.
 
 A value in an event (the value of `ctx.attach`, the `data` of a score) must be JSON, and a call that
-gets a value that is not fails with the same message in both languages. `spec/README.md` describes
+gets a value that is not fails with the same message in both languages. `spec/values.md` describes
 the format.
 """
 

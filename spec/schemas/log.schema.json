@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trialkit.dev/schemas/log/1.json",
   "title": "trialkit.log.v1 attachment value",
-  "description": "A trial-local log entry. See spec/README.md for JSON validity, depth, byte, count and sequence rules that JSON Schema cannot express.",
+  "description": "A trial-local log entry. See spec/trial-logs.md for JSON validity, depth, byte, count and sequence rules that JSON Schema cannot express.",
   "type": "object",
   "required": ["sequence", "offsetMs", "message"],
   "properties": {

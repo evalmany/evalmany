@@ -2,7 +2,7 @@
 
 The file pins what `load_prompt` sends to MLflow and what it makes of the reply, so that the two
 implementations agree. `packages/report-mlflow/test/prompt-fixtures.test.ts` is the TypeScript
-runner. See spec/README.md for the file format.
+runner. See spec/mlflow.md for the file format.
 """
 
 from __future__ import annotations

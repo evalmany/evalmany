@@ -89,7 +89,7 @@
     "hash": "sha256:8ec4c63ac853244b69670ff5b4d9b2276f096c039ba78a8688b9aad34e96c0a4"
   },
   "invalid": {
-    "description": "Datasets that cannot be hashed. Each row has why, dataset (a dataset as above; the tags of spec/README.md stand for values) and error: the TypeError that the hash throws, with the case and the field that hold the first value that is not JSON. The first case that has such a value comes first. In a case the fields come in the order id, input, expected, tags, metadata, skip, xfail. In a field the first problem is the first of the text (canonical-json.json).",
+    "description": "Datasets that cannot be hashed. Each row has why, dataset (a dataset as above; the tags of spec/values.md stand for values) and error: the TypeError that the hash throws, with the case and the field that hold the first value that is not JSON. The first case that has such a value comes first. In a case the fields come in the order id, input, expected, tags, metadata, skip, xfail. In a field the first problem is the first of the text (canonical-json.json).",
     "cases": [
       {
         "why": "the first case that has a value that is not JSON: the second case, not the third",

@@ -62,7 +62,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 ```
 
 - For ordinary pytest tests, use [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) instead of building a definition.
-- Infrastructure problems and trialkit misuse are `error`, never quality failures. Other task, scorer and test-body exceptions are `fail`; see [the error classification spec](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#error-classification).
+- Infrastructure problems and trialkit misuse are `error`, never quality failures. Other task, scorer and test-body exceptions are `fail`; see [the error classification spec](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#error-classification).
 - Requires Python 3.11 or later; import `trialkit.core`. The package has no dependencies and is not yet published.
 
 ## Definitions
@@ -131,7 +131,7 @@ Each task call records a `run` attachment with a copy of its input and, when it 
 | `span(span)`, `spans`                                                                                             | Record finished agent operations; `spans` is an immutable tuple in record order.                                                                                                            |
 | `skip(reason)`                                                                                                    | End the case as skipped unless its verdict is already decided. The reason must be a string; other values are misuse. Usage before the skip still counts.                                    |
 
-Task and scorer usage are included in totals; `usage_by` separates them when a scorer reports usage. Context methods are thread-safe and do nothing after the trial ends. `skip` raises a `BaseException`. Python has no context signal: cancellation reaches the asyncio task.
+Task and scorer usage are included in totals; `usage_by` separates them when a scorer reports usage. Context methods are thread-safe and do nothing after the trial ends. `skip` raises a `BaseException`, also after the trial ended. Python has no context signal: cancellation reaches the asyncio task.
 `ctx.log("Retrieved documents", data={"count": 3})` records `trialkit.log.v1` attachments with a one-based sequence and monotonic trial-relative offset. Each compact payload is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB total. Log data is serialized once; non-JSON values and non-finite numbers are misuse rather than silently omitted or changed. Invalid or excess input is misuse. Log data can contain secrets; redact it before recording.
 
 
@@ -190,13 +190,15 @@ Events are dicts with the camelCase fields of the [event schema](https://github.
 | `console_reporter(*, write=None, verbose=False)` | `write=None` prints to the console    | Print a run summary; `verbose=True` includes passing cases and bounded trial logs.                                                                                                                 |
 | `jsonl_file(*, dir=None, path=None)`             | Give exactly one of `dir` or `path`   | Write one JSON event per line. `dir` makes a file per run; `path` must not already exist.                                                                                                          |
 
+Event times come from a monotonic clock anchored at one wall-time origin (`perf_counter_ns` plus a captured wall-time offset), so moving or freezing the calendar clock does not reorder events. With `dir`, `jsonl_file` writes `<slug>.<run id>.jsonl`, where the slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 characters, as in [TypeScript](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files). The run id keeps each name unique, so pytest-xdist workers never share a file.
+
 ## Statistics and hashing
 
 `wilson(passes, n)` returns an `Interval(low, high)`; `rate_difference(a, b)` takes `Rate(passes, n)` values and returns `RateDifference(difference, low, high)`; `pass_rates(results)` returns `PassRates(cases, trials)`. They match TypeScript and validate counts. `dataset_hash(dataset)` returns `sha256:<hex>` of the canonical case JSON, omitting absent optional fields and empty tags or metadata; equivalent Python and TypeScript datasets hash alike.
 
 ## Cases from a file
 
-`read_cases(path)` reads UTF-8 `.jsonl` or `.csv` into ordered `EvalCase` values. JSON Lines requires `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV requires `id,input`; optional `expected` and `tags` are strings, tags use `;`, and other columns become string metadata. Empty expected cells are absent. Invalid or empty files and duplicate or empty ids raise `TypeError` with the path and physical line. See the [case file contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-a-file).
+`read_cases(path)` reads UTF-8 `.jsonl` or `.csv` into ordered `EvalCase` values. JSON Lines requires `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV requires `id,input`; optional `expected` and `tags` are strings, tags use `;`, and other columns become string metadata. Empty expected cells are absent. Invalid or empty files and duplicate or empty ids raise `TypeError` with the path and physical line. See the [case file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-a-file).
 
 ## Cases from rows
 
@@ -215,7 +217,7 @@ rows = [{"id": "refund", "input": "Refund my order.", "expected": "billing", "ta
 dataset = Dataset(id="tickets", cases=cases_from_rows(rows, source="tickets table"))
 ```
 
-A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<source>: row <n>: <reason>` without them (`n` counts from 1). `rows` that is not a list raises `<source>: cases must be an array`, and an empty list raises `<source>: no cases`. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-rows).
+A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<source>: row <n>: <reason>` without them (`n` counts from 1). `rows` that is not a list raises `<source>: cases must be an array`, and an empty list raises `<source>: no cases`. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-rows).
 
 ## Reading JSON Lines files
 

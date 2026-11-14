@@ -105,7 +105,7 @@ For Vitest 5 replace `interface Matchers<T = any>` with `interface Matchers<R ex
 
 ### How a trial ends
 
-A returning body passes; throws follow the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules. A task throw may be caught by the body, but infrastructure errors still end the trial in `error`. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison.
+A returning body passes; throws follow the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules. A task throw may be caught by the body, but infrastructure errors still end the trial in `error`. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
 
 ## Results in the Vitest output
 
@@ -136,6 +136,7 @@ The `afterAll` hook fails the suite for reporter errors, early stop, no verdict 
 - Tests are ordered with `concurrent: false`, `shuffle: false`, `retry: 0`, `repeats: 0`, even under sequence flags. Vitest 4 joins suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.
 - Each test and the closing hook have Vitest timeout `0`; `trialTimeoutMs` defaults to 120 seconds. Vitest's test signal reaches the case and aborts the trial on cancellation; the closing hook still finishes the run.
 - `describeEval` calls `declare` immediately, outside `describe`; hooks declared there apply to the whole file. Workers run files separately; use `{ dir }` for custom file reporters.
+- Import the production code in a component eval, so that `vitest run --changed` selects the eval when that code changes.
 
 ## The definition form
 

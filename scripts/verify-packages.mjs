@@ -224,7 +224,9 @@ async function main() {
 }
 
 async function verify(scratchDir) {
-  const packages = readdirSync('packages')
+  const packages = readdirSync('packages', { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
     .sort()
     .map((name) => join('packages', name))
     .map((dir) => ({ dir, pkg: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) }));

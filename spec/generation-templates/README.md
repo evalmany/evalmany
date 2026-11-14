@@ -1,6 +1,6 @@
 # Generation templates
 
-Prompts for the model call that drafts eval cases, as data (design section 8). `@trialkit/judge/generate` (TypeScript) and `trialkit.judge.generate` (Python) use the same file, prompts, hashes and reply rules.
+Prompts for the model call that drafts eval cases, as data (rationale: [design](../../docs/design.md)). `@trialkit/judge/generate` (TypeScript) and `trialkit.judge.generate` (Python) use the same file, prompts, hashes and reply rules.
 
 ## Files
 

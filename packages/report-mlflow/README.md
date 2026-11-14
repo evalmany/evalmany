@@ -8,7 +8,7 @@ Send an eval run to MLflow as one run with tags, params, metrics, and trace asse
 npm install --save-dev @trialkit/report-mlflow @trialkit/core
 ```
 
-`@trialkit/core` is a peer. The root entry uses web APIs (`fetch`, `URL`, `Date`); `@trialkit/report-mlflow/node` also uses files.
+`@trialkit/core` is a peer. Node.js 22.23.4+. The root entry uses web APIs (`fetch`, `URL`, `Date`); `@trialkit/report-mlflow/node` also uses files.
 
 ## Example
 

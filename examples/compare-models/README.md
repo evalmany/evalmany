@@ -1,6 +1,6 @@
 # Example: compare models
 
-Copy this when you compare models on one eval and a wrong answer should stay in the record as a result. Two sets: `compare-classify` (the default) and `routing` ([Testing Jev](#testing-jev)).
+Copy this when you compare models on one eval and a wrong answer should stay in the record as a result. Two sets: `compare-classify` (the default) and `routing` ([Routing](#routing)).
 
 Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
@@ -25,13 +25,7 @@ The run ids change in each run. The label `replay:` keeps a replayed run apart f
 
 ## The models
 
-OpenRouter's models API listed these prices on 2026-11-01, in US dollars for one million tokens. The list price is the cheapest endpoint (Relace for GLM, Novita for Ling). Neither endpoint lists `response_format`, and neither answered a call in the recording. The providers that answered charge more. Both task models think before they answer, and a thinking token is billed as output. Of the task-call output tokens in the recording, 78% (GLM) and 91% (Ling) are thinking tokens. Compare the cost per run below, which is the sum of `usage.cost` in the cassette of the second run (36 task replies and 36 judge replies).
-
-| Model                        | List price, input / output | Providers that answered in the recording                            | Their prices, input / output |
-| ---------------------------- | -------------------------- | ------------------------------------------------------------------- | ---------------------------- |
-| `z-ai/glm-5.3-flash`         | $0.0285 / $0.0923          | Wafer, OpenInference, InferenceNet, Cohere, DeepInfra, DigitalOcean | $0.03–$0.15 / $0.16–$0.50    |
-| `inclusionai/ling-3.0-flash` | $0.021 / $0.063            | DeepInfra                                                           | $0.06 / $0.18                |
-| `anthropic/claude-haiku-5.5` | $0.10 / $0.50              | Azure                                                               | $0.10 / $0.50                |
+Both task models think before they answer, and a thinking token is billed as output. Of the task-call output tokens in the recording, 78% (GLM) and 91% (Ling) are thinking tokens. The cost table in the next section is the sum of `usage.cost` in the cassette of the second run (36 task replies and 36 judge replies), so it holds what the providers that answered charged. The `provider` field of each reply names them: Wafer, OpenInference, InferenceNet, Cohere, DeepInfra and DigitalOcean answered for GLM, DeepInfra for Ling, and Azure for the judge. For list prices, see the OpenRouter pages of [`z-ai/glm-5.3-flash`](https://openrouter.ai/z-ai/glm-5.3-flash), [`inclusionai/ling-3.0-flash`](https://openrouter.ai/inclusionai/ling-3.0-flash) and [`anthropic/claude-haiku-5.5`](https://openrouter.ai/anthropic/claude-haiku-5.5).
 
 ## The result
 
@@ -39,7 +33,7 @@ OpenRouter's models API listed these prices on 2026-11-01, in US dollars for one
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/compare-classify. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/compare-models/history/compare-classify --by model --format markdown`:
+The output of `trialkit report examples/compare-models/history/compare-classify --by model --format markdown`, without its `Source JSONL` lines:
 
 ### trialkit report
 
@@ -61,14 +55,6 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 
 No flips since the previous completed run of each series.
 
-Source JSONL for run 77e054ea-7575-447e-a628-f477c92e722b: examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.77e054ea-7575-447e-a628-f477c92e722b.jsonl
-
-Source JSONL for run 228174ab-dead-47ac-9b6a-153dab3347f0: examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl
-
-Source JSONL for run 1fc4b72c-67ce-484a-a7b4-31271775362c: examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.1fc4b72c-67ce-484a-a7b4-31271775362c.jsonl
-
-Source JSONL for run 22dda106-96fa-4aae-a9d9-7a511a9088a0: examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl
-
 <!-- report:end -->
 
 The report has no cost. This table adds it, from the cassette, and the cases that did not pass.
@@ -82,28 +68,15 @@ The report has no cost. This table adds it, from the cassette, and the cases tha
 - The 36 judge calls cost 2.5 to 3.5 times the 36 task calls. The judge prompt holds the rubric, the ticket, and the summary.
 - A case in `error` (a stale cassette answers 404) fails `pnpm test`. A wrong recorded answer leaves the test green. The example writes no `eval-results/` and stays out of [check.yml](../../.github/workflows/check.yml). The comparison is a script, the shape in the [guide](../../docs/guide.md).
 
-## Testing Jev
+## Routing
 
-[`typesafe/jev-router`](https://openrouter.ai/typesafe/jev-router) picks a model and a reasoning effort per request. The models API lists no price (`-1`): the request costs what the picked model costs. `routing` compares it with `z-ai/glm-5.3-flash`. Ten questions in `questions.ts` have one exact answer each. `easy` is the category of a one-line ticket (5 cases, check `atLeast(1)`). `hard` is a refund or a policy clause (5 cases, check `atLeast(0.8)`). `src/ask.ts` returns the answer, `completion.model`, and `usage.cost`. Each trial stores the attachment `servedModel` and the metric `costUsd`. The bars and "an easy trial costs less than a hard trial" were set before the first recording. A `rate` check counts passes only, so the cost claim is the tables below.
-
-```text
-$ pnpm compare --set routing
-routing [model=replay:typesafe/jev-router, env=local]: 9 pass, 1 fail (run d63a8722-5503-4812-ae0e-d07e430d35d7)
-  ✗ clause-upgrade  fail  0 of 3 trials passed, needs 2; answer: expected "4.3", got "Yearly plan began 20 January; 15 February is 26 days later, which is within 30 days, so a full refund applies under 4.3.\n\n**4.3**"
-  ✓ check "easy"  pass  5/5 cases passed (100.0%, 95% CI 56.6%–100.0%); needs ≥ 100.0%
-  ✓ check "hard"  pass  4/5 cases passed (80.0%, 95% CI 37.6%–96.4%); needs ≥ 80.0%
-routing [model=replay:z-ai/glm-5.3-flash, env=local]: 10 pass (run 7bff5baf-f3d1-4ed5-a1f1-e276adc114eb)
-  ✓ check "easy"  pass  5/5 cases passed (100.0%, 95% CI 56.6%–100.0%); needs ≥ 100.0%
-  ✓ check "hard"  pass  5/5 cases passed (100.0%, 95% CI 56.6%–100.0%); needs ≥ 80.0%
-```
-
-The report shows the latest run of each model and has no price and no served model. The tables pool both runs (30 trials per row) from the metric `costUsd` and the attachment `servedModel`.
+The `routing` set compares [`typesafe/jev-router`](https://openrouter.ai/typesafe/jev-router), a router model on OpenRouter that picks a model and a reasoning effort for each request, with `z-ai/glm-5.3-flash`. The models API lists no price (`-1`): a request costs what the picked model costs. So `src/ask.ts` returns the answer, `completion.model` and `usage.cost`, and each trial stores the attachment `servedModel` and the metric `costUsd`. `trialkit report` shows the mean of `costUsd` but drops attachments, so the served model is only in the files of `history/routing/`. Ten questions in `questions.ts` have one exact answer each: `easy` is the category of a one-line ticket (5 cases, check `atLeast(1)`) and `hard` is a refund or a policy clause (5 cases, check `atLeast(0.8)`). The bars, and the expectation that an easy trial costs less than a hard trial, were set before the first recording. A `rate` check counts passes only, so a claim about cost needs `costUsd` from `history/routing/`. Run it with `pnpm compare --set routing`.
 
 <!-- report:start compare-models-routing -->
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/routing. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/compare-models/history/routing --by model --format markdown`:
+The output of `trialkit report examples/compare-models/history/routing --by model --format markdown`, without its `Source JSONL` lines:
 
 ### trialkit report
 
@@ -125,31 +98,9 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 
 No flips since the previous completed run of each series.
 
-Source JSONL for run c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb: examples/compare-models/history/routing/typesafe-jev-router/routing.c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb.jsonl
-
-Source JSONL for run e6510e32-6e14-4556-9b3f-a090e42a655e: examples/compare-models/history/routing/typesafe-jev-router/routing.e6510e32-6e14-4556-9b3f-a090e42a655e.jsonl
-
-Source JSONL for run 172b1821-1e76-43a0-81fe-90be27286b01: examples/compare-models/history/routing/z-ai-glm-5.3-flash/routing.172b1821-1e76-43a0-81fe-90be27286b01.jsonl
-
-Source JSONL for run a1d65af4-5763-40ca-a1ce-322e7462cee2: examples/compare-models/history/routing/z-ai-glm-5.3-flash/routing.a1d65af4-5763-40ca-a1ce-322e7462cee2.jsonl
-
 <!-- report:end -->
 
-Easy tickets:
-
-| Model                 | Trials passed (95% CI)         | Mean cost per trial | Served models (trials)                                                                                                                   |
-| --------------------- | ------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `typesafe/jev-router` | 30 of 30, 100.0% (88.6–100.0%) | $0.000700           | `anthropic/claude-sonnet-5.5` 12, `moonshotai/kimi-k3.1-pro` 6, `x-ai/grok-4.7` 6, `openai/gpt-6.1-sol` 5, `anthropic/claude-opus-5.5` 1 |
-| `z-ai/glm-5.3-flash`  | 30 of 30, 100.0% (88.6–100.0%) | $0.000033           | `z-ai/glm-5.3-flash` 30                                                                                                                  |
-
-Hard questions:
-
-| Model                 | Trials passed (95% CI)       | Mean cost per trial | Served models (trials)                                                                           |
-| --------------------- | ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
-| `typesafe/jev-router` | 24 of 30, 80.0% (62.7–90.5%) | $0.001157           | `anthropic/claude-sonnet-5.5` 12, `deepseek/deepseek-v4.1-flash-1017` 12, `openai/gpt-6.1-sol` 6 |
-| `z-ai/glm-5.3-flash`  | 28 of 30, 93.3% (78.7–98.2%) | $0.000120           | `z-ai/glm-5.3-flash` 30                                                                          |
-
-Jev met both bars in both runs. On hard trials the difference is −13.3 points, 95% interval −31.3 to +4.7. An easy trial cost Jev less than a hard trial ($0.000700 against $0.001157). Jev cost 21 times the baseline on easy trials and 10 times on hard trials. The easy case `invoice` cost more than the average hard trial: Grok 4.7 billed 1,371 input tokens for it. Five of Jev's six failed trials are `clause-upgrade`: Sonnet 5.5 wrote clause 4.3 after an explanation, and `exact` fails that. The sixth is `refund-credit`: DeepSeek V4.1 Flash gave 3160 for 3060. The baseline missed `clause-month-days` (4.3 for 4.4) and `refund-added-line` (9000 for 4000). The sample is 10 cases, the trials of one case are not independent, and Jev picks other models over time. This is the routing on 2026-11-02 (UTC).
+The numbers in this paragraph pool both recorded runs: 30 trials of a model on each tag, 60 in all. The pass rates in the report above are the latest run of each series. The router met both bars in both runs. On hard trials it passed 24 of 30 and the baseline 28 of 30: the difference is −13.3 points, 95% interval −31.3 to +4.7, so these runs do not separate them. The costs come from recorded usage: the mean of `costUsd` per trial (the `usage.cost` of each reply) in `history/routing/`, not a list price. An easy trial cost the router $0.000700 and the baseline $0.000033 (about 21 times). A hard trial cost $0.001157 and $0.000120 (about 10 times), and an easy trial cost the router less than a hard trial. The router served `anthropic/claude-sonnet-5.5` in 24 of its 60 trials, `deepseek/deepseek-v4.1-flash-1017` in 12, `openai/gpt-6.1-sol` in 11, `moonshotai/kimi-k3.1-pro` in 6, `x-ai/grok-4.7` in 6 and `anthropic/claude-opus-5.5` in 1. Five of its six failed trials are one case, `clause-upgrade`: `anthropic/claude-sonnet-5.5` answered with an explanation, and `exact` fails that. The sample is 10 cases, the trials of one case are not independent, and the router picks other models over time.
 
 ## Record again
 
@@ -157,9 +108,9 @@ A changed prompt, schema, ticket, question, rubric, judge, or model gets `404 No
 
 1. Run `pnpm record` or `pnpm record --set routing` with `OPENROUTER_API_KEY` set. That replaces both cassettes of the set and adds one run to each folder of `history/<set>/`. `withoutStacks` in `compare-models.ts` drops error stacks, because their frames name the folders of the machine. Record twice, as here: both runs are in `history/<set>/`, and the cassettes hold the second run. When the eval changed, delete the old runs first.
 2. Run `pnpm format` and `pnpm docs:reports` at the repository root (`pnpm build` first). `saveCassette` wraps short arrays; the formatter puts them on one line. `docs:reports` rewrites the report blocks above.
-3. Update the price table, the cost table, and the served-model tables by hand. Read the diff and commit it.
+3. Update the cost table and the numbers of the routing paragraph by hand. Read the diff and commit it.
 
-A recording of `compare-classify` makes 144 model calls (36 task calls and 36 judge calls per model). OpenRouter billed $0.013 for the two cassettes together. A recording of `routing` makes 60 model calls (30 task calls per model). OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings. A case that a model fails is a result. Do not edit a cassette, and do not change the prompt to suit one model. OpenRouter can route a model to other providers the next time. Jev can pick other models.
+A recording of `compare-classify` makes 144 model calls (36 task calls and 36 judge calls per model). OpenRouter billed $0.013 for the two cassettes together. A recording of `routing` makes 60 model calls (30 task calls per model). OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings. A case that a model fails is a result. Do not edit a cassette, and do not change the prompt to suit one model. OpenRouter can route a model to other providers the next time. The router can pick other models.
 
 ## Files
 

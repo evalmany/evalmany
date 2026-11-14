@@ -85,7 +85,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `metric(name, value)` | Records a finite number under a string name; the last value for a name wins.                      |
 | `skip(reason)`        | Ends the open case as `skip` with a string reason; usage already added still counts.              |
 
-Calls or assignments after a trial ends do nothing. `TokenUsage` has optional `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens`, and `cost`; `UsageInput` also accepts AI SDK `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens`; `UsageBy` separates optional `task` and `scorers` totals.
+Calls or assignments after a trial ends do nothing, except that `skip` still throws. `TokenUsage` has optional `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens`, and `cost`; `UsageInput` also accepts AI SDK `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens`; `UsageBy` separates optional `task` and `scorers` totals.
 Usage fields set to `null` are absent. `addUsage` rejects a non-object and a nonempty object with no recognized usage fields as misuse; an empty object records nothing. A nested detail must be an object (a class instance counts): core reads only `cacheReadTokens` and `reasoningTokens` and ignores its other keys, and a non-object detail is misuse.
 `ctx.log('Retrieved documents', { count: 3 })` records `trialkit.log.v1` attachments with a one-based sequence and monotonic trial-relative offset. Each compact payload is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB total. Log data is serialized once; nested `undefined`, functions, symbols, sparse arrays and non-finite numbers are misuse rather than silently omitted or changed. Invalid or excess input is misuse. Log data can contain secrets; redact it before recording.
 
@@ -127,7 +127,7 @@ Usage fields set to `null` are absent. `addUsage` rejects a non-object and a non
 | `tokenBudget`                          | No budget | Positive limit for input plus output tokens reported through `addUsage`. Running trials finish; later work does not start. |
 | `concurrency`                          | `1`       | `RunOptions` only: integer at least 1 or `Infinity`.                                                                       |
 
-`runCase` accepts an optional case-only `AbortSignal`; it has no default signal. Guards preserve a verdict already decided. A stopped run sets `RunSummary.stoppedBy` to `tokenBudget`, `runTimeout`, `maxErrors`, `signal`, or `error` only when that cause changed what ran.
+`runCase` accepts an optional case-only `AbortSignal`; it has no default signal. Guards preserve a verdict already decided. A stopped run sets `RunSummary.stoppedBy` to `tokenBudget`, `runTimeout`, `maxErrors`, `signal`, or `error` only when that cause changed what ran. A `filter` that throws inside `runCase` stops new work with `stoppedBy: 'error'`, records no event for that case, and rethrows. A call that is rejected up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
 
 #### The config of a run
 
@@ -145,6 +145,23 @@ Usage fields set to `null` are absent. `addUsage` rejects a non-object and a non
 
 A non-infrastructure throw from a task, scorer, set check, or test body is a quality `fail`. An infrastructure signal or a misuse error is an `error`, never a pass or fail. A case may retain completed trial counts when it later skips. `RunSummary.ok` is false for a failure, error, early stop, no case verdict, or a partial check caused by a case that skipped while running.
 
+#### When a case stops
+
+A decided verdict stands, whatever ends the case later (error trials, a guard, an abort, `finish()` or `ctx.skip`). With `verdict: 'all'`, `trials: 3` and `earlyStop: false`, a `fail` followed by an `error` is a `fail`. One exception: a runner feature that core refuses ends the case in `error` after a decided verdict too. An open verdict (the counted trials have not decided it) takes its outcome from the cause:
+
+| Cause                                                                                           | Outcome | Reason                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `error` trials outnumber `errorRetries`, even when a guard also fired                       | `error` | The error of the last trial, `<name>: <message>`. An abort that ended the last retry shows as `AbortError: ...`.                                                                       |
+| A run guard (`runTimeoutMs`, `maxErrors`) or the token budget keeps another trial from starting | `skip`  | `<cause> before the verdict`: the cause is `run timed out after <n> ms`, `error limit of <n> reached` or `token budget of <n> reached`. A case that did not start has the cause alone. |
+| The run signal aborts                                                                           | `error` | `run aborted before the verdict` (`stoppedBy` is `'signal'`).                                                                                                                          |
+| The signal of `runCase` aborts                                                                  | `error` | `case aborted before the verdict` (no `stoppedBy`).                                                                                                                                    |
+| `finish()` ends the run while the case runs                                                     | `error` | `run finished before the verdict`. Nobody records that result.                                                                                                                         |
+| A trial calls `ctx.skip(reason)` (`pytest.skip(reason)` in pytest)                              | `skip`  | The reason of the call.                                                                                                                                                                |
+
+- `; last error: <name>: <message>` follows an abort or `finish()` reason only when the last recorded trial ended in `error`. A trial that failed adds none. An error that a later trial superseded is not in the reason: an `error` trial, a `pass` trial, then an abort gives the cause alone.
+- A `skip` after some trials keeps their counts (`passes`, `failures` and `errors` can be more than 0). The trial that called `ctx.skip` is not counted, has no `TrialCompleted` event and starts no later trial. Its tokens count toward `summary.usage` and `tokenBudget`. It never sets `stoppedBy` and is never an `error` trial.
+- The shared scenarios `run-timeout.json`, `max-errors.json` and `skip-after-verdict.json` pin these rules in both languages.
+
 ### Set checks
 
 `rate({ name, where?, over? }).atLeast(threshold)` returns a `SetCheck`; `tag(name)` returns a `CasePredicate` for tagged cases.
@@ -158,6 +175,17 @@ A non-infrastructure throw from a task, scorer, set check, or test body is a qua
 
 `SetCheck.evaluate` receives only covered `pass` and `fail` cases. Covered `error` cases error the check; all `xfail`/`xpass` cases skip it; a partial set never passes over its subset.
 
+A check runs after all cases of its eval. Core decides these outcomes before it calls `evaluate`, and the first row that applies wins:
+
+| Situation                                                                                                                                                                                                                  | Outcome and reason                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| No case is covered: none matches `where`, or every match has a `skip` mark (left out by design)                                                                                                                            | `error`, `no cases match`: a misconfigured check, not a quality result                                                  |
+| A covered case has no result or ended in `skip` (a name filter such as `-t <case id>`, a shard, a runner skip, `filter`, `ctx.skip`, the token budget or, in Jest and node:test, a random order that runs the check first) | `skip`, or `fail` with `partialChecks: 'fail'`, for a CI job that requires every check; `partial: <k> of <n> cases ran` |
+| A covered case ended in `error`                                                                                                                                                                                            | `error`, `<k> of <n> cases errored`: its quality is unknown                                                             |
+| Every covered case ended in `xfail` or `xpass`                                                                                                                                                                             | `skip`, `every covered case is xfail or xpass`                                                                          |
+
+Otherwise `evaluate` gets the covered `pass` and `fail` cases (`xfail` and `xpass` do not count in a rate: their status is known and reported per case). A `where` that throws, or an `evaluate` that throws an infrastructure value, ends the check in `error` (`the check threw: <message>`). Any other value that `evaluate` throws is a `fail`, with its message as the reason. A returned result that is not a valid score ends in `error`. A check does not depend on test order: it reads the case results that the adapter recorded in the same process, so a check that runs too early is `skip` (partial).
+
 ### Errors
 
 | Export                                     | Contract                                                                                                                                          |
@@ -165,7 +193,7 @@ A non-infrastructure throw from a task, scorer, set check, or test body is a qua
 | `infrastructureError(message, { cause? })` | Creates a branded `InfrastructureError` for an outage that your code identifies, such as a client that reports a plain error for an HTTP failure. |
 | `isInfrastructureError(value)`             | Safely detects the brand and known infrastructure shapes across realms and package copies.                                                        |
 
-The classifier recognizes timeouts, aborts, connection errors, exhausted SDK retries, network codes, `TypeError: fetch failed`, and integer HTTP `status`/`statusCode` 400–599 on an error or its `response`. It follows `cause`, `lastError`, and `errors` breadth-first for at most three links and 64 values. The exact shared list is in [the error-classification contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#error-classification).
+The classifier recognizes timeouts, aborts, connection errors, exhausted SDK retries, network codes, `TypeError: fetch failed`, and integer HTTP `status`/`statusCode` 400–599 on an error or its `response`. It follows `cause`, `lastError`, and `errors` breadth-first for at most three links and 64 values. The exact shared list is in [the error-classification contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#error-classification).
 
 ### Results
 
@@ -197,6 +225,8 @@ Every `TrialkitEvent` has `schemaVersion`, `runId`, and ISO-8601 `time`. Events 
 | `SCHEMA_VERSION`  | `1`; bump only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                       |
 | `VERSION`         | Version recorded in `RunStarted.library`.                                                                                                                                                   |
 
+Event times come from a monotonic clock anchored at one wall-time origin (`performance.timeOrigin` plus `performance.now()` in TypeScript), so moving or freezing the calendar clock does not reorder events. The event schema does not require `summary.usage`, so a reader must accept a `RunCompleted` without it, although `RunSummary` always has `usage` in TypeScript.
+
 Each reporter has at most `trialTimeoutMs`, and never less than its 120 s default, to finish its queued events and `close()` after the run finishes. `runTimeoutMs` bounds case execution, not reporter closing. A timeout appears in `reporterErrors`; it does not change case outcomes or `summary.ok`. Inspect both `summary.ok` and `reporterErrors` when deciding whether a run succeeded.
 
 | Export or option                                                   | Default                                    | Contract                                                                                                |
@@ -223,7 +253,7 @@ Each reporter has at most `trialTimeoutMs`, and never less than its 120 s defaul
 
 ### Streaming
 
-`fromStream(stream, collect)` makes a `Task` from `(input, ctx) => AsyncIterable<chunk>`. It collects chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, asks the source to return, and calls `collect(chunks)` once at the end.
+`fromStream(stream, collect)` makes a `Task` from `(input, ctx) => AsyncIterable<chunk>`. It collects chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, asks the source to return without waiting for the answer (a stuck source may never give one), and calls `collect(chunks)` once at the end. A synchronous iterable is invalid.
 
 `withUsage(task, usage)` wraps a `Task`, calls `usage(output)`, records its `UsageInput`, and returns the unchanged output.
 
@@ -265,6 +295,8 @@ Each reporter has at most `trialTimeoutMs`, and never less than its 120 s defaul
 | `rateDifference(a, b)` | 95% Newcombe hybrid interval for independent rates; each `n` must be positive.           |
 | `passRates(results)`   | `{ cases, trials }` for decided `pass`/`fail` cases only. `rate()` uses the same counts. |
 
+`wilson` and `rateDifference` throw a `RangeError` (Python: `ValueError`) for counts that are not whole numbers with `0 <= passes <= n`. `passRates` counts the passing trials out of the counted trials of the decided cases; a case that ended in `error`, `skip`, `xfail` or `xpass` is in neither count, and neither are its trials. `rateDifference` takes square roots with `Math.sqrt` and not `Math.hypot`, so that Python gets the same bits (`spec/fixtures/rate-difference.json`).
+
 ### JSON values
 
 Dataset fields, config, attachments, and score/check data must be JSON. Plain objects, arrays, strings, finite numbers, booleans, `null`, and `toJSON` values such as `Date` work. Classes, `Map`, `bigint`, non-finite numbers, cycles, and values over 500 levels do not. Dataset and config hashes also reject lone surrogates; attachments and score data serialize them. `canonicalJson` describes the shared canonical form.
@@ -286,7 +318,7 @@ const cases = casesFromRows(await db.query('select * from eval_cases'), {
 });
 ```
 
-A problem throws a `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<source>: row <n>: <reason>` without them (`n` counts from 1). `rows` that is not an array throws `<source>: cases must be an array`, and an empty array throws `<source>: no cases`. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-rows).
+A problem throws a `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<source>: row <n>: <reason>` without them (`n` counts from 1). `rows` that is not an array throws `<source>: cases must be an array`, and an empty array throws `<source>: no cases`. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-rows).
 
 ### Node files
 
@@ -298,6 +330,8 @@ The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun, and 
 | `jsonlFile(options)`                          | `Reporter` that writes one JSON Lines file per run.                                                                    |
 | `runFileOpener(options, reporter, extension)` | Validates file options once and returns an exclusive `FileHandle` opener for a custom file reporter.                   |
 | `withDefaultReporters(options)`               | Adds `jsonlFile({ dir: 'eval-results' })` only when `reporters` is absent or `undefined`; `reporters: []` stays empty. |
+
+A directory writes `<slug>.<run id>.<extension>`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 code points: the run id already makes the name unique, and long names hit path limits.
 
 #### Cases from a file
 
@@ -335,14 +369,12 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `sha256Hex(text)`                                 | SHA-256 of UTF-8 text as 64 lowercase hexadecimal characters.                                                                 |
 | `trimText(text)`                                  | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                               |
 | `jsonLevels(value)`                               | The levels of arrays and objects in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.       |
-| `trimText(text)`                                  | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                               |
 | `describeValue(value)`                            | Total, JSON-like error text clipped to 200 characters. A value of any depth gives the start of its JSON text.                 |
 | `errorMessage(value)`                             | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |
 | `misuseError(message, { cause? })`                | `TypeError` for invalid dataset/options discovered by a scorer; core records it as an `error`.                                |
 | `isPlainObject(value)`                            | True for object literals, null-prototype objects, and matching cross-realm objects; false for arrays, classes, and built-ins. |
 | `validateSpans(value, label?)`                    | Validate a span list and return immutable snapshots, or throw a misuse error that starts with `label` (default `ctx.span`).   |
 | `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)` | The v1 log attachment name, payload type and payload validator.                                                               |
-| `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum number and combined UTF-8 bytes of trial log payloads.                                                                |
 | `formatLogs(attachments)`                         | Format valid log attachments as bounded diagnostic lines.                                                                     |
 | `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum per-trial log entries and their combined JSON payload bytes: 1,000 and 262,144 UTF-8 bytes.                           |
 

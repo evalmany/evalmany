@@ -7,7 +7,7 @@ trialkit adds what a test runner lacks for code that answers differently on each
 > Pre-release: not published to npm or PyPI yet.
 
 ```sh
-npm install --save-dev @trialkit/core @trialkit/vitest
+npm install --save-dev @trialkit/core @trialkit/vitest vitest
 ```
 
 ```ts
@@ -49,26 +49,33 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 - **No platform.** No account, hosted service or telemetry. Results are files in your repository; reporters for MLflow, OpenTelemetry and JUnit are optional packages.
 - **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges, HTTP replay and a pull-request gate that ignores random flips. Use one without the others; core also runs without a test runner.
 
+## Requirements and install
+
+| You write                                   | Needs                                                | Install                                          |
+| ------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| TypeScript with Vitest, Jest or `node:test` | Node.js 22.23.4 or later and TypeScript 5.4 or later | The command above                                |
+| Python with pytest                          | Python 3.11 or later and pytest 9                    | `pip install pytest-trialkit`                    |
+| Reports and the pull-request gate           | Node.js, as above                                    | `npm install --save-dev trialkit @trialkit/core` |
+
+The command above installs the Vitest adapter. For Jest or `node:test`, install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md) in its place. [Packages](#packages) has the version ranges of the runners and model clients, and [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example. Each package README repeats the Node.js floor, because npm shows only that README.
+
 ## Start here
 
-- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest).
+- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The other [examples](examples) cover replay, a pull-request gate, an HTTP service, model comparison, drafted cases, configs from a database and all three levels ([support-triage](examples/support-triage)).
 - [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
-- Examples: [replay](examples/replay), [PR gate](examples/history), [HTTP service](examples/blackbox), [model comparison](examples/compare-models), [draft cases](examples/generate-cases), [configs from a database](examples/config-from-db), [all levels together](examples/support-triage).
-- Try a prompt or config change before you save it: the [studio](packages/studio/README.md) (alpha, parked) is a local page that runs the eval on your changes and compares them with the saved config ([example](examples/config-from-db)).
-- Leaving OpenAI Evals (it shuts down on 2026-11-30), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
+- Leaving OpenAI Evals, promptfoo or vitest-evals: [migration notes](docs/migrating.md).
 
 ## Use something else when
 
 - You want hosted traces, dashboards and team review: LangSmith, Arize Phoenix or Braintrust. LangSmith and Phoenix also run evals in pytest, Vitest and Jest, and record them to their platforms.
-- You want prompt × model matrices from config files, or red teaming: promptfoo (now part of OpenAI).
-- You want a large library of built-in RAG and agent metrics in pytest: DeepEval.
+- You want prompt × model matrices from config files or red teaming (promptfoo, now part of OpenAI), or a large library of built-in RAG and agent metrics in pytest (DeepEval).
 - You benchmark models, not features of your app: Inspect AI.
 
 trialkit can also send results to MLflow, Databricks and OpenTelemetry backends.
 
 <!-- comparison:start -->
 
-Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-09. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-09. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
 
 | Tool           | Runs in                                  | Repeats              | Error / fail     | Results / service                       | npm deps / installed |
 | -------------- | ---------------------------------------- | -------------------- | ---------------- | --------------------------------------- | -------------------- |
@@ -85,35 +92,18 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-09. **?**
 | Inspect AI     | Own CLI (Py)                             | epochs               | Sample errors    | JSON + viewer; No service               | — / —                |
 | Mastra evals   | Mastra/Vitest (TS)                       | ?                    | Separate         | Database + Studio; Local storage option | 4 / 153              |
 
-Feature matrix against DeepEval, 85 features with sources. trialkit is ahead on 10 and at parity on 46. It is behind on 18, each with a plan. By group: Judge types and custom metrics (3); RAG and grounding (1); Agents (1); Safety and text quality (5); MCP (3); Images and voice (1); RAGAS adapters and legacy helpers (1); Classifiers (3). It leaves 11 out of scope. [Rows, sources and plans](docs/comparison.md#feature-matrix-against-deepeval).
-
-<details>
-<summary>Sources</summary>
-
-- **trialkit:** [source 1](https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json), [source 2](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json), [source 3](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md).
-- **promptfoo:** [source 1](https://registry.npmjs.org/promptfoo/0.125.1), [source 2](https://www.promptfoo.dev/docs/usage/command-line/).
-- **evalite:** [source 1](https://registry.npmjs.org/evalite/1.0.0-beta.16), [source 2](https://v1.evalite.dev/guides/configuration), [source 3](https://v1.evalite.dev/api/evalite), [source 4](https://v1.evalite.dev/guides/quickstart/), [source 5](https://v1.evalite.dev/), [source 6](https://registry.npmjs.org/evalite/latest).
-- **vitest-evals:** [source 1](https://registry.npmjs.org/vitest-evals/0.17.0), [source 2](https://github.com/getsentry/vitest-evals), [source 3](https://github.com/getsentry/vitest-evals/blob/main/docs/architecture.md).
-- **viteval:** [source 1](https://registry.npmjs.org/viteval/0.5.9), [source 2](https://viteval.dev/), [source 3](https://viteval.dev/api/evaluate).
-- **Braintrust:** [source 1](https://registry.npmjs.org/braintrust/3.42.0), [source 2](https://docs.braintrust.dev/evaluate/advanced-evaluations), [source 3](https://docs.braintrust.dev/sdks/typescript/versions/3.43.0).
-- **LangSmith:** [source 1](https://registry.npmjs.org/langsmith/0.11.8), [source 2](https://docs.langchain.com/langsmith/vitest-jest).
-- **Arize Phoenix:** [source 1](https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2), [source 2](https://arize.com/docs/phoenix/release-notes/06-2026/06-26-2026-eval-ci-pytest-vitest-jest), [source 3](https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest), [source 4](https://arize.com/docs/phoenix/evaluation/integrations/pytest).
-- **DeepEval:** [source 1](https://registry.npmjs.org/deepeval/0.9.25), [source 2](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd), [source 3](https://deepeval.com/docs/command-line-interface), [source 4](https://deepeval.com/docs/evaluation-local-backend-storage), [source 5](https://pypi.org/pypi/deepeval/4.3.3/json).
-- **pydantic-evals:** [source 1](https://pypi.org/project/pydantic-evals/), [source 2](https://pydantic.dev/docs/ai/evals/how-to/multi-run/).
-- **Inspect AI:** [source 1](https://pypi.org/project/inspect-ai/), [source 2](https://inspect.aisi.org.uk/reference/inspect_ai.html).
-- **Mastra evals:** [source 1](https://registry.npmjs.org/@mastra%2fevals/1.10.11), [source 2](https://mastra.ai/docs/evals/overview), [source 3](https://mastra.ai/reference/evals/run-evals), [source 4](https://mastra.ai/docs/evals/experiments).
-
-</details>
+- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 6. It leaves 6 out of scope.
+- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 65 metrics with sources. trialkit is ahead on 2 and at parity on 40. It is behind on 18, each with a plan. It leaves 5 out of scope.
 
 <!-- comparison:end -->
 
 ## Reports and CI
 
-Keep past runs in a folder, then:
+With the `trialkit` command installed ([Requirements](#requirements-and-install)), keep past runs in a folder, then:
 
 ```sh
-pnpm exec trialkit report eval-history --by model
-pnpm exec trialkit compare eval-history eval-results --fail-on-regression
+npx trialkit report eval-history --by model
+npx trialkit compare eval-history eval-results --fail-on-regression
 ```
 
 `report` shows pass rates, scores and trials as Markdown or HTML. `compare` exits 1 when the head run regressed against the base run ([the rule](packages/cli/README.md#the-regression-rule), [example reports](docs/guide.md#history-and-reports)).

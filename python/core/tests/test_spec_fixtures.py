@@ -1,6 +1,6 @@
 """Runs the fixtures that the TypeScript tests run as well: `validation.json`,
-`adapter-reports.json` and the corpus of odd files in `read-runs/`. `spec/README.md` describes the
-formats.
+`adapter-reports.json` and the corpus of odd files in `read-runs/`. `spec/validation.md`,
+`spec/test-form.md` and `spec/run-files.md` describe the formats.
 
 Each test collects every difference and asserts at the end, so that one run lists them all.
 """

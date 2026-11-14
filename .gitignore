@@ -24,8 +24,8 @@ trialkit-report.html
 !.env.example
 
 # The site (site/): Astro's cache, the pages and the home page copy that site/scripts make from the
-# Markdown of the repository (docs/, the READMEs), and the HTML reports that it makes with trialkit.
-# Change the source, not the copy.
+# Markdown of the repository (docs/, the READMEs) and from docs/comparison.json, and the HTML reports
+# that it makes with trialkit. Change the source, not the copy.
 site/.astro/
 site/src/generated/
 site/src/content/docs/guide/
@@ -35,4 +35,9 @@ site/src/content/docs/examples/
 site/src/content/docs/migrating.md
 site/src/content/docs/contributing.md
 site/src/content/docs/comparison.md
+site/src/content/docs/comparison/
 site/public/reports/
+
+# The comparison page is no file: the site renders it from docs/comparison.json when it builds. An
+# old copy of the page that an earlier version of `pnpm docs:comparison` wrote stays out of Git.
+docs/comparison.md

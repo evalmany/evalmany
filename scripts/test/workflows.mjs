@@ -1,5 +1,5 @@
-// The workflows of the repository, parsed, and the rules of AGENTS.md ("Secrets and CI rights" in
-// CONTRIBUTING.md) as functions of one parsed workflow. `ci-pins.test.mjs` and
+// The workflows of the repository, parsed, and the rules of CONTRIBUTING.md ("Secrets and CI
+// rights") and scripts/AGENTS.md as functions of one parsed workflow. `ci-pins.test.mjs` and
 // `workflow-security.test.mjs` use them: the first reads the tools and the floors from the parsed
 // steps, the second gives each rule a workflow that breaks it.
 import { readdirSync, readFileSync } from 'node:fs';

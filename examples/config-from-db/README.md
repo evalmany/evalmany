@@ -13,14 +13,14 @@ Its table `tickets` holds the cases of the eval: 7 rows with the fields of an ev
 
 Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
-| Command                                    | What it does                                                                                                                       | Cost                                     |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `pnpm test`                                | Replay `cassette.json`. The gate on `production`, the unit tests, and the recorded promotion check. No network and no key.         | Nothing                                  |
-| `pnpm promote candidate`                   | Replay on `production` and on `candidate`, then `trialkit compare`. Exit code 0 promotes. Exit code 1 does not.                    | Nothing                                  |
-| `pnpm promote candidate --live`            | The real model. Use it after you edit a row: a replay knows only the recorded configs. A new sample can differ from the recording. | About 0.1 cent                           |
-| `OPENROUTER_API_KEY=sk-or-... pnpm record` | Live run. Replaces `cassette.json` and adds one run of each config to `history/`.                                                  | About 0.1 cent                           |
-| `OPENROUTER_API_KEY=sk-or-... pnpm studio` | Serve the studio for the row `candidate` and the table `tickets`. See [The studio](#the-studio).                                   | About 0.04 cent for each run of 21 calls |
-| `pnpm report`                              | `trialkit report history --by config,configName`. `--format markdown` prints a table.                                              | Nothing                                  |
+| Command                                    | What it does                                                                                                                        | Cost                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `pnpm test`                                | Replay `cassette.json`. The gate on `production`, the unit tests, and the recorded promotion check. No network and no key.          | Nothing                                  |
+| `pnpm promote candidate`                   | Replay on `production` and on `candidate`, then `trialkit compare`. Exit code 0: promote (the script prints the update). 1: do not. | Nothing                                  |
+| `pnpm promote candidate --live`            | The real model. Use it after you edit a row: a replay knows only the recorded configs. A new sample can differ from the recording.  | About 0.1 cent                           |
+| `OPENROUTER_API_KEY=sk-or-... pnpm record` | Live run. Replaces `cassette.json` and adds one run of each config to `history/`.                                                   | About 0.1 cent                           |
+| `OPENROUTER_API_KEY=sk-or-... pnpm studio` | Serve the studio for the row `candidate` and the table `tickets`. See [The studio](#the-studio).                                    | About 0.04 cent for each run of 21 calls |
+| `pnpm report`                              | `trialkit report history --by config,configName`. `--format markdown` prints a table.                                               | Nothing                                  |
 
 ## The promotion check
 
@@ -101,7 +101,7 @@ export default studio({
 
 <!-- Written by pnpm docs:reports from examples/config-from-db/history. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/config-from-db/history --by config,configName --format markdown`:
+The output of `trialkit report examples/config-from-db/history --by config,configName --format markdown`, without its `Source JSONL` lines:
 
 ### trialkit report
 
@@ -117,14 +117,6 @@ The output of `trialkit report examples/config-from-db/history --by config,confi
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
 No flips since the previous completed run of each series.
-
-Source JSONL for run 81fb8293-356d-4f61-bf80-af3a09fb5632: examples/config-from-db/history/ticket-category.81fb8293-356d-4f61-bf80-af3a09fb5632.jsonl
-
-Source JSONL for run f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04: examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl
-
-Source JSONL for run 05b9d3af-aafc-4e90-86c3-c6db4465a9ea: examples/config-from-db/history/ticket-category.05b9d3af-aafc-4e90-86c3-c6db4465a9ea.jsonl
-
-Source JSONL for run e81bb33f-e10b-45ed-b49e-3da2bb2d39c5: examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl
 
 <!-- report:end -->
 

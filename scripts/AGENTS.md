@@ -1,0 +1,14 @@
+# scripts/
+
+Pitfalls of the build, packaging, typecheck, contract and docs scripts, and of the CI workflows in `.github/`. The rules of [AGENTS.md](../AGENTS.md) apply too.
+
+## Known pitfalls
+
+- **Pitfall:** `npm pack` on Windows fails on hard links that pnpm `injected` creates. **Do this:** `pnpm pack`.
+- **Pitfall:** `pnpm --filter <fixture> update` drops the other injected copies, so the contract fails with "not the build". **Do this:** Delete that fixture's `node_modules` (with Node.js, not `rm`) and run `pnpm install`.
+- **Pitfall:** A workflow that pins an action by a tag (`actions/checkout@v5`), gives a whole job `contents: write`, leaves the token in `.git/config`, or writes `${{ inputs.models }}` in a `run:` script: a moved tag or a typed input then reads the key or pushes. **Do this:** `uses:` a full commit SHA with the version in a comment (Dependabot bumps it); `permissions: contents: read` at the top, and a job of its own for each right; `persist-credentials: false` on a checkout that does not push; inputs through `env:`; `actionlint` on each change.
+- **Pitfall:** CI tools that float: `setup-uv` took the newest uv, which warned on every leg, and Bun, Deno, Node.js and Python can change a run that nobody touched. **Do this:** Exact versions in every workflow; the uv version is one that each `uv_build` range allows; `scripts/test/ci-pins.test.mjs` fails for a version that is not exact. The wheel test builds with the `uv-build` dev package (`--no-build-isolation --offline`), not from the index.
+- **Pitfall:** An offline pnpm consumer install passed with a warm metadata cache, then failed on CI with `ERR_PNPM_NO_OFFLINE_META` despite locked, installed runners. **Do this:** Deploy the locked runner offline, then permit registry access for strict packed-peer resolution. Give each consumer a fresh metadata cache so local runs expose the same requirement as CI.
+- **Pitfall:** Jest found no tests on Windows: `tmpdir()` used `RUNNER~1`, but Jest resolved `rootDir` to `runneradmin`. **Do this:** Apply `realpathSync.native` to the scratch root before constructing consumer paths. JavaScript `realpathSync` preserves 8.3 names; the native version expands them. Test an actual 8.3 path, not only a junction.
+- **Pitfall:** GNU tar reads an absolute `C:\...` archive path as `host:path`, so listing a packed tarball failed on Windows. **Do this:** Run `tar` with `cwd` set to the folder of the archive and pass its file name (`studioPackedFiles` in `scripts/verify-packages.mjs`).
+- **Pitfall:** A typecheck that resolved a workspace import through a local `dist` (`@trialkit/core/util` in replay, then in report-otel): CI typechecks before the build and failed with TS2307. **Do this:** Map every `@trialkit/*` import in the workspace's tsconfig `paths`; `scripts/typecheck-paths.mjs` checks it in `pnpm typecheck`.

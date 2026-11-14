@@ -6,6 +6,8 @@ Start with the [guide](guide.md) for levels, policies, errors, replay and report
 
 ## From OpenAI Evals
 
+<!-- Date-bound: after 2026-11-30, put the shutdown sentence in the past tense or cut it. This is the one doc that states the date; the others link here. -->
+
 Use this when you export an OpenAI Evals dataset and graders. The OpenAI Evals platform [shuts down on 2026-11-30](https://developers.openai.com/api/docs/deprecations); export what you need first. trialkit does not import old runs, so its history starts with the first trialkit run.
 
 | OpenAI Evals                                    | trialkit                                                                           |
@@ -19,6 +21,7 @@ Use this when you export an OpenAI Evals dataset and graders. The OpenAI Evals p
 
 Before, the platform owns the request and run:
 
+<!-- not type-checked: the OpenAI Evals API, not trialkit -->
 ```ts
 await openai.evals.runs.create(evalId, {
   data_source: {
@@ -30,16 +33,16 @@ await openai.evals.runs.create(evalId, {
 });
 ```
 
-After, the test calls the application and scores its output:
+After, the test calls the application and scores its output (`client` is the OpenAI client of your app):
 
 ```ts
 import { classifierJudge } from '@trialkit/judge';
+import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { triageTicket } from '../src/triage.ts';
-import { evalSetup } from './setup.ts';
 
-const { judge, target } = evalSetup('openai:gpt-5-mini');
+const judge = openaiModel({ client, model: 'gpt-5-mini' });
 const summary = classifierJudge({
   name: 'summary',
   model: judge,
@@ -52,7 +55,7 @@ describeEval(
   'triage',
   {
     task: async (ticket: string, { signal }) =>
-      (await triageTicket(ticket, { ...target, signal })).triage,
+      (await triageTicket(ticket, { client, model: 'gpt-5-mini', signal })).triage,
     trials: 3,
     verdict: 'majority',
   },
@@ -83,6 +86,7 @@ Use this when your eval already has `describeEval`, a harness and `toSatisfyJudg
 
 Before:
 
+<!-- not type-checked: the vitest-evals API, not trialkit -->
 ```ts
 const result = await run(ticket);
 await expect(result).toSatisfyJudge(summaryJudge, { threshold: 0.8 });
@@ -90,6 +94,7 @@ await expect(result).toSatisfyJudge(summaryJudge, { threshold: 0.8 });
 
 After:
 
+<!-- not type-checked: a fragment of the test body in the section above -->
 ```ts
 const triage = await run(ticket);
 await score(summaryJudge, triage);
@@ -132,12 +137,12 @@ After:
 
 ```ts
 import { rubricJudge } from '@trialkit/judge';
+import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { triageTicket } from '../src/triage.ts';
-import { evalSetup } from './setup.ts';
 
-const { judge, target } = evalSetup('openai:gpt-5-mini');
+const judge = openaiModel({ client, model: 'gpt-5-mini' });
 const summary = rubricJudge({
   name: 'summary',
   model: judge,
@@ -149,7 +154,7 @@ describeEval(
   'triage',
   {
     task: async (ticket: string, ctx) =>
-      (await triageTicket(ticket, { ...target, signal: ctx.signal })).triage,
+      (await triageTicket(ticket, { client, model: 'gpt-5-mini', signal: ctx.signal })).triage,
     trials: 3,
     verdict: 'majority',
   },
@@ -180,6 +185,7 @@ Use this when a prompt, model call and `JSON.parse` decide a score. Replace the 
 
 Before:
 
+<!-- not type-checked: a fragment that calls the OpenAI SDK -->
 ```ts
 const reply = await client.chat.completions.create({ model: 'gpt-5-mini', messages });
 const verdict = JSON.parse(reply.choices[0]?.message.content ?? '{}');

@@ -18,7 +18,7 @@ import { readRuns } from '../src/node/index.js';
 import { assertValidEvent, equals, memoryReporter } from './helpers.js';
 
 // The scenarios in spec/fixtures/scenarios pin the behavior of the runner. The Python tests run the
-// same files, so the two implementations stay equal. See spec/README.md for the file format.
+// same files, so the two implementations stay equal. See spec/scenarios.md for the file format.
 
 type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip' | 'hang' | 'block';
 interface StepObject {

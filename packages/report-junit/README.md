@@ -8,7 +8,7 @@ Write one JUnit XML file per eval run so CI can display evals as test results. T
 npm install @trialkit/report-junit @trialkit/core
 ```
 
-Peer: `@trialkit/core`; no other dependencies.
+Peer: `@trialkit/core`; no other dependencies. Node.js 22.23.4+.
 
 ## Example
 
@@ -27,10 +27,10 @@ await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
 
 `junitFile(options)` returns a `Reporter` and writes at run completion. It keeps state per run and can serve concurrent runs. Exactly one non-empty option is required; both, neither, or an empty value throws `TypeError`.
 
-| Option | Default | Meaning                                                                                                            |
-| ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| `dir`  | None    | Create the directory and write `<eval name>.<run id>.xml`; non-letter/digit characters in the name become `-`.     |
-| `path` | None    | Create parent directories and write exactly this path; an existing file is a reporter error and remains unchanged. |
+| Option | Default | Meaning                                                                                                                                                                                 |
+| ------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dir`  | None    | Create the directory and write `<eval name>.<run id>.xml`, with the same name rule as [`jsonlFile`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files). |
+| `path` | None    | Create parent directories and write exactly this path; an existing file is a reporter error and remains unchanged.                                                                      |
 
 ## Output
 

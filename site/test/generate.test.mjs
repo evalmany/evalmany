@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
@@ -17,7 +17,7 @@ const REPO = fileURLToPath(new URL('../../', import.meta.url));
 import { test } from 'node:test';
 import { generate } from '../scripts/generate.mjs';
 import { parse, toText, walk } from '../scripts/markdown.mjs';
-import { BASE } from '../scripts/repo.mjs';
+import { BASE, GITHUB_URL, siteUrl } from '../scripts/repo.mjs';
 
 /** Makes the pages of this repository in a temporary folder, and returns what it made. */
 function generateHere() {
@@ -41,6 +41,7 @@ test('the Markdown of this repository makes the pages of the site', () => {
     'migrating.md',
     'contributing.md',
     'comparison.md',
+    'comparison/deepeval-checklist.md',
     'reference/index.md',
     'reference/typescript/core.md',
     'reference/python/pytest.md',
@@ -103,6 +104,30 @@ test('no link of a page points into the repository: each is a link of the site o
   }
 });
 
+test('the comparison and the DeepEval checklist are made from docs/comparison.json', () => {
+  const { pages } = generateHere();
+  const data = JSON.parse(readFileSync(join(REPO, 'docs/comparison.json'), 'utf8'));
+  const main = pages.get('comparison.md');
+  const checklist = pages.get('comparison/deepeval-checklist.md');
+  assert.match(main, /^---\ntitle: "Tool comparison"\n/);
+  assert.match(checklist, /^---\ntitle: "DeepEval metric checklist"\n/);
+  // A person edits the data, so the edit link of both pages and the link to the data go there.
+  const edit = `editUrl: "${GITHUB_URL}/edit/main/docs/comparison.json"`;
+  assert.ok(main.includes(edit) && checklist.includes(edit));
+  assert.ok(main.includes(`](${GITHUB_URL}/blob/main/docs/comparison.json)`));
+  // Each row of the data is a row of exactly one page.
+  const rowOf = (page, { feature }) => page.includes(`\n| ${feature} |`);
+  for (const row of Object.values(data.features.DeepEval)) {
+    assert.ok(rowOf(main, row) && !rowOf(checklist, row), row.feature);
+  }
+  for (const row of Object.values(data.checklists.DeepEval)) {
+    assert.ok(rowOf(checklist, row) && !rowOf(main, row), row.feature);
+  }
+  // The pages link each other by the public address, which became a link of the site.
+  assert.ok(main.includes(`](${siteUrl('comparison/deepeval-checklist')})`));
+  assert.ok(checklist.includes(`](${siteUrl('comparison')})`));
+});
+
 test('the home page has the words of the README', () => {
   const { landing } = generateHere();
   assert.ok(landing.tagline.length > 0);
@@ -121,12 +146,124 @@ test('a page that no source makes any more is removed, and other files stay', ()
   try {
     const out = join(dir, 'docs');
     mkdirSync(join(out, 'guide'), { recursive: true });
+    mkdirSync(join(out, 'comparison'), { recursive: true });
     mkdirSync(join(out, 'blog'), { recursive: true });
     writeFileSync(join(out, 'guide', 'old-section.md'), 'old');
+    writeFileSync(join(out, 'comparison', 'old-checklist.md'), 'old');
+    writeFileSync(join(out, 'comparison.md'), 'old');
     writeFileSync(join(out, 'blog', 'post.md'), 'mine');
     generate({ out, landing: join(dir, 'landing.json') });
     assert.ok(!readdirSync(join(out, 'guide')).includes('old-section.md'));
+    // The checklist pages are in a folder of their own: a page of a tool that has no checklist
+    // any more goes, and the page of the comparison is made again.
+    assert.ok(!readdirSync(join(out, 'comparison')).includes('old-checklist.md'));
+    assert.match(
+      readFileSync(join(out, 'comparison.md'), 'utf8'),
+      /^---\ntitle: "Tool comparison"/,
+    );
     assert.equal(readFileSync(join(out, 'blog', 'post.md'), 'utf8'), 'mine');
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+/** A repository of the smallest shape that `generate` accepts, whose checklist row cites `source`. */
+function smallRepository(root, source) {
+  const page = (title) => `# ${title}\n\nA paragraph.\n\n## A part\n\nMore.\n`;
+  const readme = [
+    '# trialkit',
+    '',
+    '**Evals in your own tests.**',
+    '',
+    'The first paragraph.',
+    '',
+    '> Pre-release: nothing is published yet.',
+    '',
+    '```sh',
+    'npm install trialkit',
+    '```',
+    '',
+    '```ts',
+    '// example.test.ts',
+    'run();',
+    '```',
+    '',
+    '```text',
+    'output',
+    '```',
+    '',
+    '## Why trialkit',
+    '',
+    '- **A reason.** Because.',
+    '',
+    '## Start here',
+    '',
+    '- [The guide](docs/guide.md)',
+    '',
+    '## Packages',
+    '',
+    '| Package | Role |',
+    '| --- | --- |',
+    '| [`@trialkit/core`](packages/core/README.md) | The core. |',
+    '',
+  ].join('\n');
+  const fact = (url) => ({
+    value: 'A claim',
+    source: url,
+    retrieved: '2026-01-01',
+    method: 'Read it',
+    verified: true,
+  });
+  const row = {
+    feature: 'First',
+    status: 'parity',
+    tool: fact('https://example.com/a'),
+    trialkit: fact(source),
+  };
+  const comparison = {
+    snapshot: '2026-01-01',
+    notes: [],
+    tools: [{ name: 'DeepEval', facts: { version: fact('https://example.com/deepeval') } }],
+    checklistNotes: {},
+    checklists: { DeepEval: { first: row } },
+    features: {},
+  };
+  const files = {
+    'README.md': readme,
+    'docs/guide.md': page('Guide'),
+    // The status legend of a comparison page links this heading.
+    'docs/design.md': `${page('Design')}\n## 3. Goals and non-goals\n\nText.\n`,
+    'docs/migrating.md': page('Migrating'),
+    'docs/comparison.json': JSON.stringify(comparison),
+    'CONTRIBUTING.md': page('Contributing'),
+    'packages/core/README.md': page('@trialkit/core'),
+    'python/core/README.md': page('trialkit-core'),
+    'examples/minimal/README.md': page('Example: minimal'),
+  };
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), text);
+  }
+}
+
+test('a link of the comparison data that cannot work fails the build, and the message names the page', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  try {
+    const made = (source) => {
+      const root = join(dir, 'repository');
+      rmSync(root, { recursive: true, force: true });
+      smallRepository(root, source);
+      return () => generate({ root, out: join(dir, 'docs'), landing: join(dir, 'landing.json') });
+    };
+    assert.ok(
+      made(`${GITHUB_URL}/blob/main/docs/guide.md#a-part`)().includes(
+        'comparison/deepeval-checklist.md',
+      ),
+    );
+    assert.throws(
+      made(`${GITHUB_URL}/blob/main/docs/guide.md#missing`),
+      /docs\/comparison\.json \(the page comparison\/deepeval-checklist\):\d+: docs\/guide\.md has no heading "#missing"/,
+    );
   } finally {
     rmSync(dir, { recursive: true });
   }

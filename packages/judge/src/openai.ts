@@ -49,7 +49,7 @@ export interface OpenAIRequestOptions {
 }
 
 /**
- * The part of an `openai` client (v6 or v7) that `openaiModel` calls. The SDK's `OpenAI` class fits
+ * The part of an `openai` client (v4.55 to v7) that `openaiModel` calls. The SDK's `OpenAI` class fits
  * it, and so does a hand-written test double.
  */
 export interface OpenAIChatClient {

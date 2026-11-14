@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { nameProblems, siteLinkProblems, topLevelDirectories } from '../check-docs.mjs';
+import {
+  agentsProblems,
+  nameProblems,
+  siteLinkProblems,
+  topLevelDirectories,
+} from '../check-docs.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each rule of `check-docs.mjs` gets a repository that breaks it. A rule that stops matching
@@ -52,7 +57,6 @@ const NAMED = {
     '| test | `pnpm test` | Tests |',
     '',
   ].join('\n'),
-  'AGENTS.md': 'The folders `docs/`, `packages/`, `python/` and `spec/`.\n',
   'package.json': JSON.stringify({ scripts: { check: 'pnpm lint && pnpm test' } }),
   'docs/design.md': DESIGN,
   'spec/README.md': 'The schema is events.schema.json.\n',
@@ -69,13 +73,28 @@ describe('the names that the docs must have', () => {
     expect(nameProblems(repository(NAMED))).toEqual([]);
   });
 
-  it('include a new top-level directory, which both tables must list', () => {
+  it('include a new top-level directory, which the layout table of CONTRIBUTING.md must list', () => {
     const root = repository({ ...NAMED, 'benchmarks/run.mjs': '' });
 
-    expect(nameProblems(root)).toEqual([
-      'CONTRIBUTING.md: layout table has no benchmarks/',
-      'AGENTS.md: does not mention benchmarks/',
-    ]);
+    expect(nameProblems(root)).toEqual(['CONTRIBUTING.md: layout table has no benchmarks/']);
+  });
+
+  it('do not ask AGENTS.md to list a directory: the layout table is the one source', () => {
+    const root = repository({ ...NAMED, 'AGENTS.md': 'No directory is named here.\n' });
+
+    expect(nameProblems(root)).toEqual([]);
+  });
+
+  it('skip a file beside the packages, such as the AGENTS.md of an area', () => {
+    const root = repository({
+      ...NAMED,
+      'packages/AGENTS.md': '# packages\n',
+      'packages/CLAUDE.md': '@AGENTS.md\n',
+      'python/AGENTS.md': '# python\n',
+      'python/CLAUDE.md': '@AGENTS.md\n',
+    });
+
+    expect(nameProblems(root)).toEqual([]);
   });
 
   it('leave out Git and installed packages, and a file at the top', () => {
@@ -85,14 +104,11 @@ describe('the names that the docs must have', () => {
     expect(nameProblems(root)).toEqual([]);
   });
 
-  it('include the folder of the workflows, which both tables must list', () => {
+  it('include the folder of the workflows, which the layout table must list', () => {
     const root = repository({ ...NAMED, '.github/workflows/check.yml': '' });
 
     expect(topLevelDirectories(root)).toContain('.github');
-    expect(nameProblems(root)).toEqual([
-      'CONTRIBUTING.md: layout table has no .github/',
-      'AGENTS.md: does not mention .github/',
-    ]);
+    expect(nameProblems(root)).toEqual(['CONTRIBUTING.md: layout table has no .github/']);
   });
 
   it('fail when Git lists no directory, so that the rule never passes on nothing', () => {
@@ -161,10 +177,19 @@ describe('the names that the docs must have', () => {
     ]);
   });
 
-  it('include each spec file in spec/README.md', () => {
+  it('include each spec file in a Markdown file of spec/', () => {
     const root = repository({ ...NAMED, 'spec/fixtures/extra.json': '{}' });
 
-    expect(nameProblems(root)).toEqual(['spec/README.md: does not name fixtures/extra.json']);
+    expect(nameProblems(root)).toEqual(['spec/: no Markdown file names fixtures/extra.json']);
+  });
+
+  it('accept the name of a spec file in any contract file of spec/, but not in its AGENTS.md', () => {
+    const files = { ...NAMED, 'spec/fixtures/extra.json': '{}' };
+    const named = repository({ ...files, 'spec/values.md': 'The file extra.json.\n' });
+    const inAgents = repository({ ...files, 'spec/AGENTS.md': 'The file extra.json.\n' });
+
+    expect(nameProblems(named)).toEqual([]);
+    expect(nameProblems(inAgents)).toEqual(['spec/: no Markdown file names fixtures/extra.json']);
   });
 
   it('include each step of pnpm check in the check table of CONTRIBUTING.md', () => {
@@ -174,6 +199,96 @@ describe('the names that the docs must have', () => {
     });
 
     expect(nameProblems(root)).toEqual(['CONTRIBUTING.md: check table has no smoke step']);
+  });
+});
+
+describe('the AGENTS.md files that tools read', () => {
+  const LIMIT = 32 * 1024;
+  const IMPORT = '@AGENTS.md\n';
+  const AREA = '# packages\n';
+
+  /** A root file of `size` bytes that names the AGENTS.md of the area. */
+  const rootOf = (size) => `${'packages/AGENTS.md'.padEnd(size - 1, '-')}\n`;
+
+  /** The root file and one area, each with a CLAUDE.md. `files` replaces some of it. */
+  const agents = (files = {}) =>
+    repository({
+      'AGENTS.md': rootOf(100),
+      'CLAUDE.md': IMPORT,
+      'packages/AGENTS.md': AREA,
+      'packages/CLAUDE.md': IMPORT,
+      ...files,
+    });
+
+  const tooLong = (file, bytes) =>
+    `${file}: it and the AGENTS.md files above it hold ${bytes} bytes; Codex reads ${LIMIT} (32 KiB) at most`;
+
+  it('are fine when the root file names each area file and each has a CLAUDE.md', () => {
+    expect(agentsProblems(agents())).toEqual([]);
+  });
+
+  it('hold at most 32 KiB for the files that Codex reads together, by the byte', () => {
+    const fits = agents({ 'AGENTS.md': rootOf(LIMIT - AREA.length) });
+    const oneByteOver = agents({ 'AGENTS.md': rootOf(LIMIT - AREA.length + 1) });
+
+    expect(agentsProblems(fits)).toEqual([]);
+    expect(agentsProblems(oneByteOver)).toEqual([tooLong('packages/AGENTS.md', LIMIT + 1)]);
+  });
+
+  it('fail for a root file over 32 KiB, and for each file below it', () => {
+    const root = agents({ 'AGENTS.md': rootOf(LIMIT + 1) });
+
+    expect(agentsProblems(root)).toEqual([
+      tooLong('AGENTS.md', LIMIT + 1),
+      tooLong('packages/AGENTS.md', LIMIT + 1 + AREA.length),
+    ]);
+  });
+
+  it('count the bytes of a file, not its characters', () => {
+    const text = `packages/AGENTS.md${'é'.repeat(LIMIT / 2)}\n`;
+    const bytes = Buffer.byteLength(text);
+
+    expect(text.length).toBeLessThan(LIMIT);
+    expect(agentsProblems(agents({ 'AGENTS.md': text }))).toEqual([
+      tooLong('AGENTS.md', bytes),
+      tooLong('packages/AGENTS.md', bytes + AREA.length),
+    ]);
+  });
+
+  it('add only the files on the way down: a long area file does not hide a sibling', () => {
+    const root = agents({
+      'AGENTS.md': `packages/AGENTS.md python/AGENTS.md\n${'-'.repeat(LIMIT - 1000)}\n`,
+      'packages/AGENTS.md': `${'-'.repeat(900)}\n`,
+      'python/AGENTS.md': `${'-'.repeat(900)}\n`,
+      'python/CLAUDE.md': IMPORT,
+    });
+
+    expect(agentsProblems(root)).toEqual([]);
+  });
+
+  it('include a name of each area file in the root file, which a tool at the root does not load', () => {
+    const root = agents({ 'AGENTS.md': 'No area is named here.\n' });
+
+    expect(agentsProblems(root)).toEqual(['AGENTS.md: does not name packages/AGENTS.md']);
+  });
+
+  it('include a CLAUDE.md that imports each AGENTS.md and holds nothing else', () => {
+    const root = agents({
+      'AGENTS.md': 'packages/AGENTS.md python/AGENTS.md\n',
+      'CLAUDE.md': 'Other rules.\n',
+      'packages/CLAUDE.md': '@AGENTS.md\nMore rules.\n',
+      'python/AGENTS.md': AREA,
+    });
+
+    expect(agentsProblems(root)).toEqual([
+      'CLAUDE.md: missing, or it holds more than "@AGENTS.md"',
+      'packages/CLAUDE.md: missing, or it holds more than "@AGENTS.md"',
+      'python/CLAUDE.md: missing, or it holds more than "@AGENTS.md"',
+    ]);
+  });
+
+  it('leave out the AGENTS.md of installed packages', () => {
+    expect(agentsProblems(agents({ 'node_modules/pkg/AGENTS.md': 'Not ours.\n' }))).toEqual([]);
   });
 });
 
@@ -216,6 +331,15 @@ describe('the links and the home page that the site needs', () => {
     '',
   ].join('\n');
 
+  const EMPTY_COMPARISON = JSON.stringify({
+    snapshot: '2026-01-01',
+    notes: [],
+    tools: [],
+    checklistNotes: {},
+    checklists: {},
+    features: {},
+  });
+
   /** The Markdown that the site makes pages from. `files` replaces some of it. */
   const markdown = (files = {}) => {
     const page = (title) => `# ${title}\n\nA paragraph.\n\n## A part\n\nMore.\n`;
@@ -224,7 +348,7 @@ describe('the links and the home page that the site needs', () => {
       'docs/guide.md': page('Guide'),
       'docs/design.md': page('Design'),
       'docs/migrating.md': page('Migrating'),
-      'docs/comparison.md': page('Comparison'),
+      'docs/comparison.json': EMPTY_COMPARISON,
       'CONTRIBUTING.md': page('Contributing'),
       'packages/core/README.md': page('@trialkit/core'),
       'python/core/README.md': page('trialkit-core'),

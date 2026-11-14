@@ -3,7 +3,7 @@
 The hash of the config of a run is `sha256:` and the SHA-256 of its canonical JSON, so a config has
 one `configHash` in both languages, whatever the order of its keys. The scenario `config.json` is
 in `test_scenarios.py`, and the groups of `validation.json` that name `config` are in
-`test_spec_fixtures.py`. `spec/README.md` describes the formats.
+`test_spec_fixtures.py`. `spec/hashes.md` describes the config hash.
 """
 
 from __future__ import annotations

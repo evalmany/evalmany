@@ -1,7 +1,7 @@
 """Runs `spec/fixtures/describe-value.json`, which the TypeScript tests run as well.
 
 A message shows a value with `describe_value`, so both languages must give the same text for it.
-A value in the file is JSON, except for the tags that `revive` turns into values (`spec/README.md`).
+A value in the file is JSON, except for the tags that `revive` turns into values (`spec/values.md`).
 """
 
 from __future__ import annotations
