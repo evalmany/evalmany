@@ -407,6 +407,8 @@ expect(report.agreement).toBeGreaterThanOrEqual(0.9);
 
 - Labels are human decisions: boolean for a rubric judge and a string for a classifier. They are not case `expected` values.
 - Read agreement with Cohen's kappa. A judge that always passes can agree often and still have kappa 0.
+- Read `agreementInterval`, the 95% interval of `agreement`, next to it: 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A gate on its `low` bound fails when few cases ran, and when every case errored.
+- `report.judge` holds the `template`, `model`, `promptHash` and `settingsHash` of the judge that gave the verdicts. Compare it with `data.judge` of the scores of your eval, to check that they came from the calibrated configuration. `calibrate` rejects verdicts that come from more than one judge.
 - Label real outputs with the judge hidden, include boundary cases, reserve a holdout set and calibrate again after a rubric, template or judge-model change.
 
 Use recorded judge replies in CI. The [judge reference](../packages/judge/README.md#calibrate) explains calibration reports and classifier labels.

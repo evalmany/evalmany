@@ -1,5 +1,6 @@
 import type {
   EvalCase as CoreEvalCase,
+  Interval as CoreInterval,
   Scorer as CoreScorer,
   Span as CoreSpan,
   TokenUsage as CoreTokenUsage,
@@ -9,7 +10,7 @@ import type {
   EvalCase as GeneratedEvalCase,
   TokenUsage as GeneratedTokenUsage,
 } from '../src/generate.js';
-import type { Scorer, Span } from '../src/index.js';
+import type { Interval, Scorer, Span } from '../src/index.js';
 
 // @trialkit/core is a peer, so pnpm does not link it into an app that does not list it. `tsc` then
 // writes the declaration of a judge that the app exports only if it can name `Scorer` through this
@@ -25,6 +26,12 @@ it('exports the type Scorer of @trialkit/core', () => {
 // `toolDecisions` names `Span` through this package, for the same reason.
 it('exports the type Span of @trialkit/core', () => {
   expectTypeOf<Span>().toEqualTypeOf<CoreSpan>();
+});
+
+// `CalibrationReport` has `agreementInterval`, an `Interval` of core: an app that exports the
+// result of `calibrate` names `Interval` through this package, for the same reason.
+it('exports the type Interval of @trialkit/core', () => {
+  expectTypeOf<Interval>().toEqualTypeOf<CoreInterval>();
 });
 
 // The same holds for `generateCases`, which takes and returns types of core: an app that exports a

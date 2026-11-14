@@ -1,7 +1,16 @@
-import type { Scorer, Span } from '@trialkit/core';
+import { runEval, type Scorer, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { calibrate, classifierJudge, type LabeledOutput, rubricJudge } from '../src/index.js';
-import { aCase, caseIn, choiceText, fakeModel, rejection, verdictText } from './helpers.js';
+import {
+  aCase,
+  caseIn,
+  choiceText,
+  evalOf,
+  fakeModel,
+  judgeData,
+  rejection,
+  verdictText,
+} from './helpers.js';
 
 type Human = boolean | string;
 type Labeled = LabeledOutput<string, string, string>;
@@ -718,5 +727,45 @@ describe('calibrate: recorded spans', () => {
     expect(report.errors[0]).toMatchObject({ caseId: 'a' });
     expect(report.errors[0]?.message).toContain('spanId must be unique');
     expect(report.results).toEqual([{ caseId: 'b', human: true, judge: true }]);
+  });
+});
+
+describe('calibrate: the judge of the report', () => {
+  const labeled = (...ids: string[]): Labeled[] =>
+    ids.map((id) => ({ evalCase: aCase(id, `input ${id}`), output: `output ${id}`, label: true }));
+
+  it('has the fields that the same judge records in an eval, so that scores can be checked against it', async () => {
+    const model = fakeModel(() => verdictText(true), 'fake:first');
+    const judge = rubricJudge({ model, rubric: 'Be exact.', temperature: 0.5 });
+    const report = await calibrate(judge, labeled('a'));
+    const run = await runEval(evalOf([judge], ['a']));
+    const score = run.cases[0]?.trials[0]?.scores[0];
+    if (score === undefined) throw new Error('the eval gave no score');
+    const { template, model: modelId, promptHash, settingsHash } = judgeData(score);
+    expect(report.judge).toEqual({ template, model: modelId, promptHash, settingsHash });
+    expect(report.judge?.template).toBe('rubric@1');
+    expect(report.judge?.model).toBe('fake:first');
+  });
+
+  it('rejects a mix of judges after every judge call ran: only the scores tell the judge', async () => {
+    const first = fakeModel(() => verdictText(true), 'fake:first');
+    const second = fakeModel(() => verdictText(true), 'fake:second');
+    const judges: Record<string, Scorer<string, string, string>> = {
+      c1: rubricJudge({ model: first, rubric: 'Be exact.' }),
+      c2: rubricJudge({ model: second, rubric: 'Be exact.' }),
+      c3: rubricJudge({ model: second, rubric: 'Be exact.' }),
+    };
+    const router: Scorer<string, string, string> = {
+      name: 'router',
+      version: '1',
+      score(args) {
+        const judge = judges[args.evalCase.id];
+        if (judge === undefined) throw new Error(`no judge for ${args.evalCase.id}`);
+        return judge.score(args);
+      },
+    };
+    const error = await rejection(calibrate(router, labeled('c1', 'c2', 'c3')));
+    expect(error).toBeInstanceOf(TypeError);
+    expect([first.requests.length, second.requests.length]).toEqual([1, 2]);
   });
 });

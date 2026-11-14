@@ -1,9 +1,9 @@
-// The metric recipes. One table says which template each recipe uses, which evidence it selects and
-// how a fixture of it is projected and checked. This module takes no argv and writes no file:
-// calibrate.ts is the command that uses it, and the tests import it.
+// The metric recipes: for each fixture of spec/fixtures/metric-recipes, the metric that grades it and
+// the picker that selects its evidence. This module takes no argv and writes no file: calibrate.ts
+// is the command that uses it, and the tests import it.
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import type { EvalCase, ModelClient, ModelRequest, Span } from '@trialkit/core';
+import type { EvalCase, ModelClient, ModelRequest } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -33,7 +33,7 @@ import {
   metricJudge,
   planAdherenceV2,
   planQualityV2,
-  type ReferencedRetrievalTurn,
+  type References,
   type RetrievalTurn,
   referenceCoverageV2,
   retrievalTurns,
@@ -42,6 +42,7 @@ import {
   stepEfficiencyV2,
   summaryQualityV2,
   type Tool,
+  type ToolDecision,
   taskCompletionV2,
   toolAppropriatenessV2,
   toolDecisions,
@@ -71,6 +72,11 @@ interface RecipeInput {
   targetTurnId?: string;
 }
 
+interface RecipeExpected {
+  referenceAnswer?: string;
+  turns?: Record<string, { referenceAnswer?: string } | null>;
+}
+
 interface RecipeOutput {
   answer?: string;
   retrievedContexts?: string[];
@@ -85,10 +91,9 @@ export interface RecipeFixture {
   cases: RecipeCase[];
 }
 
-export type RecipeCase = LabeledOutput<RecipeInput, RecipeOutput> & {
+export type RecipeCase = LabeledOutput<RecipeInput, RecipeOutput, RecipeExpected> & {
   split: Split;
   rationale: string;
-  spans?: Span[];
 };
 
 export interface LoadedRecipe {
@@ -96,11 +101,10 @@ export interface LoadedRecipe {
   fixtureHash: string;
 }
 
-type Judge = Scorer<RecipeInput, RecipeOutput>;
-type Case = EvalCase<RecipeInput>;
+type Case = EvalCase<RecipeInput, RecipeExpected>;
 
 /** What every judge of a recipe is made with. */
-interface Common {
+interface JudgeSetup {
   model: ModelClient;
   name: string;
   rubric: string;
@@ -111,264 +115,140 @@ export interface Recipe {
   /** The id of the fixture file, and the name of the judge. */
   readonly id: string;
   readonly template: JudgeTemplate;
-  /** Selects the evidence that the judge sends, and makes the judge. */
-  readonly judge: (common: Common, fixture: RecipeFixture) => Judge;
-  /** Only a turn recipe has it: the child case of the decision that `input.targetTurnId` names. */
-  readonly project?: (item: RecipeCase) => RecipeCase;
+  /** Makes the judge: the metric with the evidence that the recipe selects. */
+  readonly judge: (setup: JudgeSetup) => Scorer<unknown, unknown>;
+  /** Only a turn recipe has it: the item that grades the decision that `input.targetTurnId` names. */
+  readonly project?: (item: RecipeCase) => LabeledOutput;
   /** Checks what the judge never reads, such as the seed of a conversation. Throws a problem. */
   readonly check?: (item: RecipeCase) => void;
 }
 
-// --- The evidence that a judge selects --------------------------------------------------------
+// --- The kinds of recipe -----------------------------------------------------------------------
 
-const filled = (value: unknown): value is string =>
-  typeof value === 'string' && trimText(value) !== '';
+/** What a picker gives: a field that the case lacks is `undefined`, and the judge refuses it. */
+type Evidence<Ev> = { [Field in keyof Ev]: Ev[Field] | undefined };
+
+/**
+ * The fields of an input, which every recipe reads. A dataset can hold an input that is no object,
+ * which has none: that is misuse, and `checkFixture` says it the same way.
+ */
+function fieldsOf(input: unknown): RecipeInput {
+  if (!isPlainObject(input)) throw misuseError('input must be an object');
+  return input;
+}
+
+/**
+ * A recipe whose picker selects the evidence from the case and the output of the fixture. An input
+ * that is no object is misuse, whatever the picker reads.
+ */
+const picks = <Ev, Label extends string>(
+  id: string,
+  metric: Metric<Ev, Label>,
+  evidence: (evalCase: Case, output: RecipeOutput) => Evidence<Ev>,
+  check?: Recipe['check'],
+): Recipe => ({
+  id,
+  template: metric.template,
+  judge: (setup) =>
+    metricJudge(metric, {
+      ...setup,
+      evidence: (evalCase: Case, output: RecipeOutput) => {
+        fieldsOf(evalCase.input);
+        return evidence(evalCase, output);
+      },
+    }),
+  ...(check && { check }),
+});
+
+/** A turn recipe grades the evidence of one decision, which `project` makes for the target. */
+const decides = <Ev, Label extends string>(
+  id: string,
+  metric: Metric<Ev, Label>,
+  project: NonNullable<Recipe['project']>,
+): Recipe => ({
+  id,
+  template: metric.template,
+  judge: (setup) => metricJudge(metric, setup),
+  project,
+  check: turnTarget,
+});
+
+// --- The pickers that several recipes share ----------------------------------------------------
+
+const grounded = ({ input }: Case, output: RecipeOutput) => ({
+  request: input.question,
+  sources: output.retrievedContexts,
+  answer: output.answer,
+});
+
+const retrieved = ({ input }: Case, output: RecipeOutput) => ({
+  request: input.question,
+  sources: output.retrievedContexts,
+});
+
+/** Ranking and coverage grade the retrieved passages against a factual reference answer. */
+const referenced = ({ input, expected }: Case, output: RecipeOutput) => ({
+  request: input.question,
+  sources: output.retrievedContexts,
+  reference: expected?.referenceAnswer,
+});
+
+/** Tool appropriateness and step efficiency grade the spans against the task and its tool menu. */
+const taskTools = ({ input }: Case) => ({ request: input.task, tools: input.tools });
+
+/** Without a `target`, a metric grades every reply of the completed conversation. */
+const dialogue = (_case: Case, output: RecipeOutput) => ({ conversation: output.conversation });
+
+/**
+ * With a `target`, a metric grades the one reply that `input.targetTurnId` names. Without one it
+ * would grade every reply, so a missing or blank target is misuse.
+ */
+const aimed = ({ input }: Case, output: RecipeOutput) => ({
+  conversation: output.conversation,
+  target: filledText(input.targetTurnId, 'input.targetTurnId'),
+});
+
+// --- The turn recipes: the evidence of the decision that the target names -----------------------
+
+/** The completed conversation. The judge package refuses a value that is not a valid one. */
+const completed = ({ output }: RecipeCase) => output.conversation as Conversation;
+
+/** `expected.turns[turnId].referenceAnswer` of each turn. The package refuses a turn without one. */
+const referencesOf = ({ evalCase }: RecipeCase): References =>
+  Object.fromEntries(
+    Object.entries(evalCase.expected?.turns ?? {}).map(([turnId, turn]) => [
+      turnId,
+      turn?.referenceAnswer,
+    ]),
+  ) as References;
+
+/** The item of one decision: its evidence is the output, and `calibrate` replays its spans. */
+function decisionItem(item: RecipeCase, found: readonly (RetrievalTurn | ToolDecision)[]) {
+  const { targetTurnId } = fieldsOf(item.evalCase.input);
+  const decision = found.find(({ turnId }) => turnId === targetTurnId);
+  if (decision === undefined) throw new TypeError('no matching conversation targets');
+  return {
+    evalCase: { id: `${item.evalCase.id}::${decision.turnId}`, input: decision.request },
+    output: decision,
+    label: item.label,
+    ...('spans' in decision && { spans: decision.spans }),
+  };
+}
+
+const retrievalTurn = (item: RecipeCase) => decisionItem(item, retrievalTurns(completed(item)));
+
+const referencedTurn = (item: RecipeCase) =>
+  decisionItem(item, retrievalTurns(completed(item), referencesOf(item)));
+
+// --- Checks of what a judge never reads --------------------------------------------------------
 
 /** A nonblank text, or misuse: the recipe cannot grade a blank one. */
 function filledText(value: unknown, name: string): string {
-  if (!filled(value)) throw misuseError(`${name} must be a nonblank string`);
+  if (!(typeof value === 'string' && trimText(value) !== '')) {
+    throw misuseError(`${name} must be a nonblank string`);
+  }
   return value;
 }
-
-function referenceAnswer(value: unknown): string | undefined {
-  if (!isPlainObject(value)) return undefined;
-  const { referenceAnswer: reference } = value;
-  return typeof reference === 'string' ? reference : undefined;
-}
-
-// --- The judges --------------------------------------------------------------------------------
-
-// A null input has no fields (the type does not admit it, but a dataset can hold it); the judge
-// then refuses the missing value as misuse.
-const fieldsOf = (input: RecipeInput): RecipeInput => (input as RecipeInput | null) ?? {};
-const question = (input: RecipeInput) => fieldsOf(input).question;
-
-const faithfulness = (common: Common): Judge =>
-  metricJudge(faithfulnessV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: question(input),
-      sources: output.retrievedContexts,
-      answer: output.answer,
-    }),
-  });
-
-const answerRelevance = (common: Common): Judge =>
-  metricJudge(answerRelevanceV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: question(input),
-      answer: output.answer,
-    }),
-  });
-
-const sufficiency = (common: Common): Judge =>
-  metricJudge(contextSufficiencyV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: question(input),
-      sources: output.retrievedContexts,
-    }),
-  });
-
-const contextRelevance = (common: Common): Judge =>
-  metricJudge(contextRelevanceV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: question(input),
-      sources: output.retrievedContexts,
-    }),
-  });
-
-/** Ranking and coverage grade the retrieved passages against a factual reference answer. */
-const againstReference =
-  (metric: typeof contextRankingV2 | typeof referenceCoverageV2) =>
-  (common: Common): Judge =>
-    metricJudge(metric, {
-      ...common,
-      evidence: ({ input, expected }: Case, output: RecipeOutput) => ({
-        request: question(input),
-        reference: referenceAnswer(expected),
-        sources: output.retrievedContexts,
-      }),
-    });
-
-/** Alignment grades the answer against curated ideal contexts, not against retrieved passages. */
-const alignment = (common: Common): Judge =>
-  metricJudge(contextAlignmentV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: question(input),
-      sources: fieldsOf(input).idealContexts,
-      answer: output.answer,
-    }),
-  });
-
-const citations = (common: Common): Judge =>
-  metricJudge(citationGroundingV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: question(input),
-      sources: output.retrievedContexts,
-      answer: output.answer,
-    }),
-  });
-
-// Task completion, tool appropriateness, step efficiency and plan adherence also grade the spans
-// that the trial recorded. `calibrate` replays the `spans` of each case, so no evidence field names them.
-const taskCompletion = (common: Common): Judge =>
-  metricJudge(taskCompletionV2, {
-    ...common,
-    evidence: ({ input }: Case) => {
-      const { task, successCriteria } = fieldsOf(input);
-      return { request: task, successCriteria };
-    },
-  });
-
-/** Tool appropriateness and step efficiency grade the spans against the task and its tool menu. */
-const withTools =
-  (metric: typeof toolAppropriatenessV2 | typeof stepEfficiencyV2) =>
-  (common: Common): Judge =>
-    metricJudge(metric, {
-      ...common,
-      evidence: ({ input }: Case) => {
-        const { task, tools } = fieldsOf(input);
-        return { request: task, tools };
-      },
-    });
-
-const planQuality = (common: Common): Judge =>
-  metricJudge(planQualityV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => {
-      const { task, tools } = fieldsOf(input);
-      return { request: task, tools, plan: output.plan };
-    },
-  });
-
-/** The plan is the public planner response in the recorded span that `planSpanId` names. */
-const planAdherence = (common: Common): Judge =>
-  metricJudge(planAdherenceV2, {
-    ...common,
-    evidence: ({ input }: Case) => {
-      const { task, tools, planSpanId } = fieldsOf(input);
-      return { request: task, tools, planSpanId };
-    },
-  });
-
-/** The metrics of a conversation. A `target` is optional: without it a metric grades every reply. */
-type ConversationMetric = Metric<{ conversation: Conversation; target?: string | null }>;
-
-/** Grades the completed conversation of the output, without a `target`. */
-const wholeConversation =
-  (metric: ConversationMetric) =>
-  (common: Common): Judge =>
-    metricJudge(metric, {
-      ...common,
-      evidence: (_case: Case, output: RecipeOutput) => ({ conversation: output.conversation }),
-    });
-
-/** Grades the one reply that `input.targetTurnId` names: a recipe of a metric with a `target`. */
-const oneReply =
-  (metric: ConversationMetric) =>
-  (common: Common): Judge =>
-    metricJudge(metric, {
-      ...common,
-      evidence: ({ input }: Case, output: RecipeOutput) => ({
-        conversation: output.conversation,
-        target: filledText(fieldsOf(input).targetTurnId, 'input.targetTurnId'),
-      }),
-    });
-
-const summary = (common: Common): Judge =>
-  metricJudge(summaryQualityV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => {
-      const { request, sourceText } = fieldsOf(input);
-      // The source is one text. A blank one is misuse here: the recipe cannot grade against nothing.
-      return {
-        request,
-        sources: [filledText(sourceText, 'input.sourceText')],
-        answer: output.summary,
-      };
-    },
-  });
-
-const instructions = (common: Common): Judge =>
-  metricJudge(instructionFollowingV2, {
-    ...common,
-    evidence: ({ input }: Case, output: RecipeOutput) => ({
-      request: fieldsOf(input).request,
-      answer: output.answer,
-    }),
-  });
-
-// --- Turn recipes: the child case of the decision that the target names -------------------------
-
-/** The completed conversation. The judge package refuses a value that is not a valid one. */
-const completed = (item: RecipeCase) => item.output.conversation as Conversation;
-
-/** The decision that `input.targetTurnId` names, among the evidence that the package made. */
-function decisionOf<T extends { turnId: string }>(item: RecipeCase, found: readonly T[]): T {
-  const decision = found.find(({ turnId }) => turnId === item.evalCase.input.targetTurnId);
-  if (decision === undefined) throw new TypeError('no matching conversation targets');
-  return decision;
-}
-
-/** `expected.turns[turnId].referenceAnswer` of each turn. The package refuses a turn without one. */
-function referencesOf(expected: unknown): Record<string, string> {
-  if (!isPlainObject(expected)) return {};
-  const { turns } = expected;
-  if (!isPlainObject(turns)) return {};
-  return Object.fromEntries(
-    Object.entries(turns).flatMap(([turnId, turn]) => {
-      const reference = referenceAnswer(turn);
-      return reference === undefined ? [] : [[turnId, reference]];
-    }),
-  );
-}
-
-/** The child case of a retrieval turn: its question, its answer, its own passages and reference. */
-function retrievalChild(
-  item: RecipeCase,
-  found: readonly (RetrievalTurn | ReferencedRetrievalTurn)[],
-): RecipeCase {
-  const turn = decisionOf(item, found);
-  const reference = 'reference' in turn ? turn.reference : undefined;
-  return {
-    ...item,
-    evalCase: {
-      id: `${item.evalCase.id}::${turn.turnId}`,
-      input: { question: turn.request },
-      ...(reference !== undefined && { expected: { referenceAnswer: reference } }),
-    },
-    output: { answer: turn.answer, retrievedContexts: [...turn.sources] },
-    spans: [],
-  };
-}
-
-/** A retrieval turn for the metrics that grade the answer or the passages alone. */
-const retrievalTurn = (item: RecipeCase) => retrievalChild(item, retrievalTurns(completed(item)));
-
-/** A retrieval turn with the reference of its turn, for ranking and coverage. */
-const referencedTurn = (item: RecipeCase) =>
-  retrievalChild(item, retrievalTurns(completed(item), referencesOf(item.evalCase.expected)));
-
-/** The child case of a tool decision, also one without a call: a task, its menu and its own spans. */
-function toolChild(item: RecipeCase): RecipeCase {
-  const decision = decisionOf(item, toolDecisions(completed(item), item.spans ?? []));
-  return {
-    ...item,
-    evalCase: {
-      id: `${item.evalCase.id}::${decision.turnId}`,
-      input: { task: decision.request, tools: [...decision.tools] },
-    },
-    output: {},
-    spans: [...decision.spans],
-  };
-}
-
-// --- Checks of what a judge never reads --------------------------------------------------------
 
 /** `input.conversation` is the exact prefix of the completed `output.conversation`. */
 function seedPrefix({ evalCase, output }: RecipeCase): void {
@@ -392,107 +272,76 @@ function seedPrefix({ evalCase, output }: RecipeCase): void {
   }
 }
 
+/** A recipe that grades one reply needs its target, or it would grade every reply. */
 function turnTarget(item: RecipeCase): void {
   seedPrefix(item);
   filledText(item.evalCase.input.targetTurnId, 'input.targetTurnId');
 }
 
-// --- The table ---------------------------------------------------------------------------------
-
-/** A whole-conversation recipe grades the completed `output.conversation`, every reply of it. */
-const conversationRecipe = (id: string, metric: ConversationMetric): Recipe => ({
-  id,
-  template: metric.template,
-  judge: wholeConversation(metric),
-  check: seedPrefix,
-});
-
-/** A targeted recipe grades the reply that `input.targetTurnId` names, with the `target` of its metric. */
-const targetedRecipe = (id: string, metric: ConversationMetric): Recipe => ({
-  id,
-  template: metric.template,
-  judge: oneReply(metric),
-  check: turnTarget,
-});
-
-/** A turn recipe applies a recipe of the same template to the decision that the target names. */
-const turnRecipe = (
-  id: string,
-  template: JudgeTemplate,
-  judge: Recipe['judge'],
-  project: NonNullable<Recipe['project']>,
-): Recipe => ({ id, template, judge, project, check: turnTarget });
+// --- The recipes -------------------------------------------------------------------------------
 
 export const RECIPES: readonly Recipe[] = [
-  { id: 'faithfulness', template: faithfulnessV2.template, judge: faithfulness },
-  { id: 'answer-relevance', template: answerRelevanceV2.template, judge: answerRelevance },
-  { id: 'context-sufficiency', template: contextSufficiencyV2.template, judge: sufficiency },
-  { id: 'context-relevance', template: contextRelevanceV2.template, judge: contextRelevance },
-  {
-    id: 'context-ranking',
-    template: contextRankingV2.template,
-    judge: againstReference(contextRankingV2),
-  },
-  {
-    id: 'reference-coverage',
-    template: referenceCoverageV2.template,
-    judge: againstReference(referenceCoverageV2),
-  },
-  { id: 'context-alignment', template: contextAlignmentV2.template, judge: alignment },
-  { id: 'citation-grounding', template: citationGroundingV2.template, judge: citations },
-  { id: 'task-completion', template: taskCompletionV2.template, judge: taskCompletion },
-  {
-    id: 'tool-appropriateness',
-    template: toolAppropriatenessV2.template,
-    judge: withTools(toolAppropriatenessV2),
-  },
-  {
-    id: 'step-efficiency',
-    template: stepEfficiencyV2.template,
-    judge: withTools(stepEfficiencyV2),
-  },
-  { id: 'plan-quality', template: planQualityV2.template, judge: planQuality },
-  { id: 'plan-adherence', template: planAdherenceV2.template, judge: planAdherence },
-  conversationRecipe('knowledge-retention', knowledgeRetentionV2),
-  conversationRecipe('role-adherence', roleAdherenceV2),
-  conversationRecipe('turn-relevance', turnRelevanceV2),
-  conversationRecipe('completeness', completenessV2),
-  conversationRecipe('goal-accuracy', goalAccuracyV2),
-  conversationRecipe('topic-adherence', topicAdherenceV2),
-  targetedRecipe('conversation-turn-knowledge-retention', knowledgeRetentionV2),
-  targetedRecipe('conversation-turn-role-adherence', roleAdherenceV2),
-  turnRecipe(
-    'conversation-turn-faithfulness',
-    faithfulnessV2.template,
-    faithfulness,
-    retrievalTurn,
+  picks('faithfulness', faithfulnessV2, grounded),
+  picks('answer-relevance', answerRelevanceV2, ({ input }, output) => ({
+    request: input.question,
+    answer: output.answer,
+  })),
+  picks('context-sufficiency', contextSufficiencyV2, retrieved),
+  picks('context-relevance', contextRelevanceV2, retrieved),
+  picks('context-ranking', contextRankingV2, referenced),
+  picks('reference-coverage', referenceCoverageV2, referenced),
+  // Alignment grades the answer against curated ideal contexts, not against retrieved passages.
+  picks('context-alignment', contextAlignmentV2, ({ input }, output) => ({
+    request: input.question,
+    sources: input.idealContexts,
+    answer: output.answer,
+  })),
+  picks('citation-grounding', citationGroundingV2, grounded),
+  // The agent-process metrics also grade the spans of the case, which `calibrate` replays: no
+  // evidence field names them.
+  picks('task-completion', taskCompletionV2, ({ input }) => ({
+    request: input.task,
+    successCriteria: input.successCriteria,
+  })),
+  picks('tool-appropriateness', toolAppropriatenessV2, taskTools),
+  picks('step-efficiency', stepEfficiencyV2, taskTools),
+  picks('plan-quality', planQualityV2, ({ input }, output) => ({
+    request: input.task,
+    tools: input.tools,
+    plan: output.plan,
+  })),
+  // The plan is the public planner response in the recorded span that `planSpanId` names.
+  picks('plan-adherence', planAdherenceV2, ({ input }) => ({
+    request: input.task,
+    tools: input.tools,
+    planSpanId: input.planSpanId,
+  })),
+  picks('knowledge-retention', knowledgeRetentionV2, dialogue, seedPrefix),
+  picks('role-adherence', roleAdherenceV2, dialogue, seedPrefix),
+  picks('turn-relevance', turnRelevanceV2, dialogue, seedPrefix),
+  picks('completeness', completenessV2, dialogue, seedPrefix),
+  picks('goal-accuracy', goalAccuracyV2, dialogue, seedPrefix),
+  picks('topic-adherence', topicAdherenceV2, dialogue, seedPrefix),
+  picks('conversation-turn-knowledge-retention', knowledgeRetentionV2, aimed, turnTarget),
+  picks('conversation-turn-role-adherence', roleAdherenceV2, aimed, turnTarget),
+  decides('conversation-turn-faithfulness', faithfulnessV2, retrievalTurn),
+  decides('conversation-turn-context-ranking', contextRankingV2, referencedTurn),
+  decides('conversation-turn-reference-coverage', referenceCoverageV2, referencedTurn),
+  decides('conversation-turn-context-relevance', contextRelevanceV2, retrievalTurn),
+  // A tool decision is graded with its own spans, which `calibrate` replays.
+  decides('conversation-tool-use', toolAppropriatenessV2, (item) =>
+    decisionItem(item, toolDecisions(completed(item), item.spans ?? [])),
   ),
-  turnRecipe(
-    'conversation-turn-context-ranking',
-    contextRankingV2.template,
-    againstReference(contextRankingV2),
-    referencedTurn,
-  ),
-  turnRecipe(
-    'conversation-turn-reference-coverage',
-    referenceCoverageV2.template,
-    againstReference(referenceCoverageV2),
-    referencedTurn,
-  ),
-  turnRecipe(
-    'conversation-turn-context-relevance',
-    contextRelevanceV2.template,
-    contextRelevance,
-    retrievalTurn,
-  ),
-  turnRecipe(
-    'conversation-tool-use',
-    toolAppropriatenessV2.template,
-    withTools(toolAppropriatenessV2),
-    toolChild,
-  ),
-  { id: 'summary-quality', template: summaryQualityV2.template, judge: summary },
-  { id: 'instruction-following', template: instructionFollowingV2.template, judge: instructions },
+  picks('summary-quality', summaryQualityV2, ({ input }, output) => ({
+    request: input.request,
+    // The source is one text. A blank one is misuse: the recipe cannot grade against nothing.
+    sources: [filledText(input.sourceText, 'input.sourceText')],
+    answer: output.summary,
+  })),
+  picks('instruction-following', instructionFollowingV2, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
 ];
 
 export function recipeOf(id: string): Recipe {
@@ -501,23 +350,19 @@ export function recipeOf(id: string): Recipe {
   return recipe;
 }
 
-/** Selects only the fields that the recipe names. */
+/** The judge of a fixture: the metric of its recipe, with the rubric and the temperature of the run. */
 export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings: Settings = {}) {
-  const recipe = recipeOf(fixture.id);
   const { temperature } = settings;
-  return recipe.judge(
-    {
-      model,
-      name: fixture.id,
-      rubric: fixture.rubric,
-      ...(temperature !== undefined && temperature !== null && { temperature }),
-    },
-    fixture,
-  );
+  return recipeOf(fixture.id).judge({
+    model,
+    name: fixture.id,
+    rubric: fixture.rubric,
+    ...(temperature !== undefined && temperature !== null && { temperature }),
+  });
 }
 
-/** The case that the judge of `recipe` grades for `item`: its child case, or the case itself. */
-export function projectedCase(recipe: Recipe, item: RecipeCase): RecipeCase {
+/** The item that the judge of `recipe` grades for `item`: its decision, or the case itself. */
+export function projectedCase(recipe: Recipe, item: RecipeCase): LabeledOutput {
   return recipe.project?.(item) ?? item;
 }
 
@@ -556,28 +401,19 @@ function inCase<T>(recipe: Recipe, item: RecipeCase, what: string, run: () => T)
   }
 }
 
-/** Every recipe reads fields of the input, so the input of a case is an object. */
-function checkInput({ evalCase }: RecipeCase): void {
-  if (!isPlainObject(evalCase.input)) throw new TypeError('input must be an object');
-}
-
-/** A case has its spans as an array, or none: `null` and a missing field both mean none. */
-function checkSpans({ spans }: RecipeCase): void {
-  if (spans !== undefined && spans !== null && !Array.isArray(spans)) {
-    throw new TypeError('spans must be an array');
-  }
-}
-
-function checkLabel(recipe: Recipe, item: RecipeCase): void {
-  const { label } = item;
-  if (recipe.template.output === 'verdict') {
+/** The first problem of a case: the fields that every recipe reads, its label and its own check. */
+function checkCase(recipe: Recipe, item: RecipeCase): void {
+  const { evalCase, spans, label } = item;
+  fieldsOf(evalCase.input);
+  // A case has its spans as an array, or none: `null` and a missing field both mean none.
+  if (spans != null && !Array.isArray(spans)) throw new TypeError('spans must be an array');
+  const { output, labels = [] } = recipe.template;
+  if (output === 'verdict') {
     if (typeof label !== 'boolean') throw new TypeError('needs a boolean label');
-    return;
-  }
-  const labels = recipe.template.labels ?? [];
-  if (!(typeof label === 'string' && labels.includes(label))) {
+  } else if (!(typeof label === 'string' && labels.includes(label))) {
     throw new TypeError(`needs a label from ${describeValue(labels)}, got ${describeValue(label)}`);
   }
+  recipe.check?.(item);
 }
 
 function checkCounts(fixture: RecipeFixture): void {
@@ -593,7 +429,7 @@ function checkCounts(fixture: RecipeFixture): void {
 
 /**
  * Throws the first problem of a fixture, before anyone pays for a model call: the counts of the two
- * splits, that each input is an object, each label, what the judge never reads, and every case that
+ * splits, each case (its input, spans, label and what the judge never reads), and every item that
  * the judge grades, sent to a local fake model. Returns the requests that the judge made for them,
  * so that a caller can hash what the judge sends. No request may have more than
  * `MAX_REQUEST_BYTES`; that is the one size rule.
@@ -605,12 +441,7 @@ export async function checkFixture(
   const recipe = recipeOf(fixture.id);
   checkCounts(fixture);
   const labeled = fixture.cases.map((item) => {
-    inCase(recipe, item, '', () => {
-      checkInput(item);
-      checkSpans(item);
-      checkLabel(recipe, item);
-      recipe.check?.(item);
-    });
+    inCase(recipe, item, '', () => checkCase(recipe, item));
     return inCase(recipe, item, 'invalid projection: ', () => projectedCase(recipe, item));
   });
   return dryRun(recipe, fixture, labeled, settings);
@@ -619,7 +450,7 @@ export async function checkFixture(
 async function dryRun(
   recipe: Recipe,
   fixture: RecipeFixture,
-  labeled: RecipeCase[],
+  labeled: LabeledOutput[],
   settings: Settings,
 ): Promise<ModelRequest[]> {
   const requests: ModelRequest[] = [];

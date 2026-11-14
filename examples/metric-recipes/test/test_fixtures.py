@@ -20,7 +20,18 @@ from recipes import (
     recipe_judge,
     recipe_of,
 )
-from support import MUTATION_ROWS, fake_model, label_digest, mutate, read_spec, reply_for
+from support import (
+    MUTATION_ROWS,
+    NON_OBJECTS,
+    fake_model,
+    label_digest,
+    mutate,
+    read_spec,
+    reply_for,
+)
+
+from trialkit.core import EvalCase
+from trialkit.judge import LabeledOutput, calibrate
 
 LOADED = read_fixtures()
 FIXTURES = [item["fixture"] for item in LOADED]
@@ -214,3 +225,25 @@ def test_the_mutation_table_of_spec(recipe_id: str, row: dict[str, Any]) -> None
     with pytest.raises(ValueError, match=re.escape(f"{recipe_id}: ")) as refused:
         asyncio.run(check_fixture(changed))
     assert row["error"] in str(refused.value)
+
+
+@pytest.mark.parametrize("value", NON_OBJECTS, ids=repr)
+@pytest.mark.parametrize(
+    "recipe", [recipe for recipe in RECIPES if recipe.project is None], ids=lambda recipe: recipe.id
+)
+def test_an_input_that_is_no_object_is_misuse_when_nobody_checked_the_fixture(
+    recipe: Recipe, value: object
+) -> None:
+    # `check_fixture` refuses such an input with the recipe and the case in the message. A caller of
+    # `calibrate_recipes` on fixtures that nobody checked reaches the pickers instead. They refuse
+    # it as misuse in the same words, before the judge reads a field or calls the model.
+    fake = fake_model(lambda _request: reply_for(label=True))
+    # The reference is there for ranking and coverage, which ask for it before they read the input.
+    case = EvalCase("no-fields", value, {"referenceAnswer": "REFERENCE"})
+    judge = recipe_judge(fixture_of(recipe.id), fake.model)
+    report = asyncio.run(calibrate(judge, [LabeledOutput(case, {}, label=True)]))
+    assert report.n == 0
+    assert [(error.case_id, error.message) for error in report.errors] == [
+        ("no-fields", "input must be an object")
+    ]
+    assert fake.requests == []

@@ -6,6 +6,7 @@ import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { RECIPES, recipeOf } from '../recipes.ts';
 
@@ -122,7 +123,14 @@ interface Saved {
   model: string;
   settings: Record<string, unknown>;
   recipes: Record<string, unknown>[];
-  reports: { id: string; coverage: { targets: unknown[] } }[];
+  reports: {
+    id: string;
+    coverage: { targets: unknown[] };
+    judge: Record<string, string> | null;
+    n: number;
+    agreement: number;
+    agreementInterval: { low: number; high: number };
+  }[];
   error: string;
   completed: { n: number }[];
 }
@@ -163,6 +171,17 @@ describe('the person-run command with a fake model module', () => {
         '\u{1d11e}': 'named',
       });
       expect(report.reports).toHaveLength(RECIPES.length);
+      for (const [index, item] of report.reports.entries()) {
+        const template = RECIPES[index]?.template;
+        // Who judged, to compare with the `data.judge` of the scores of an eval, and how sure.
+        expect(item.judge).toEqual({
+          template: `${template?.id}@${template?.version}`,
+          model: 'fake:cli',
+          promptHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+          settingsHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+        });
+        expect(item.agreementInterval).toEqual(wilson(Math.round(item.agreement * item.n), item.n));
+      }
       const coverage = report.reports.find((item) => item.id === 'conversation-tool-use')?.coverage;
       expect(coverage).toMatchObject({ expected: 6, scored: 6 });
       expect(coverage?.targets[0]).toMatchObject({

@@ -1,5 +1,5 @@
-"""The metric recipes. One table says which template each recipe uses, which evidence it selects and
-how a fixture of it is projected and checked. This module takes no argv and writes no file:
+"""The metric recipes: for each fixture of spec/fixtures/metric-recipes, the metric that grades
+it and the picker that selects its evidence. This module takes no argv and writes no file:
 `calibrate.py` is the command that uses it, and the tests import it.
 """
 
@@ -68,7 +68,9 @@ _CASES_PER_SPLIT = 6
 Row = Mapping[str, Any]
 Fixture = Mapping[str, Any]
 Judge = Scorer[Any, Any, Any]
-Common = dict[str, Any]
+Setup = dict[str, Any]
+"""What every judge of a recipe is made with: `model`, `name`, `rubric` and `temperature`."""
+Evidence = Callable[[EvalCase[Any, Any], Any], Mapping[str, object]]
 
 
 class LoadedRecipe(TypedDict):
@@ -81,239 +83,110 @@ class Recipe:
     id: str
     """The id of the fixture file, and the name of the judge."""
     template: JudgeTemplate
-    judge: Callable[[Common, Fixture], Judge]
-    """Selects the evidence that the judge sends, and makes the judge."""
+    judge: Callable[[Setup], Judge]
+    """Makes the judge: the metric with the evidence that the recipe selects."""
     project: Callable[[Row], dict[str, Any]] | None = None
-    """Only a turn recipe has it: the child case of the decision that `input.targetTurnId` names."""
+    """Only a turn recipe has it: the item that grades the decision that the target names."""
     check: Callable[[Row], None] | None = None
     """Checks what the judge never reads, such as the seed of a conversation. Raises a problem."""
 
 
-# --- The evidence that a judge selects ---------------------------------------------------------
+# --- The kinds of recipe ------------------------------------------------------------------------
 
 
-def _filled_text(value: object, name: str) -> str:
-    """A nonblank text, or misuse: the recipe cannot grade a blank one."""
-    if not isinstance(value, str) or trim_text(value) == "":
-        raise misuse(TypeError(f"{name} must be a nonblank string"))
+def _fields_of(value: object) -> Mapping[str, Any]:
+    """The fields of an input, which every recipe reads.
+
+    A dataset can hold an input that is no object, which has none: that is misuse, and
+    `check_fixture` says it the same way.
+    """
+    if not is_plain_object(value):
+        raise misuse(TypeError("input must be an object"))
     return value
 
 
-def _reference_answer(value: object) -> str | None:
-    if not is_plain_object(value):
-        return None
-    reference = value.get("referenceAnswer")
-    return reference if isinstance(reference, str) else None
+def _picks(
+    recipe_id: str,
+    metric: Metric[Any],
+    evidence: Evidence,
+    check: Callable[[Row], None] | None = None,
+) -> Recipe:
+    """A recipe whose picker selects the evidence from the case and the output of the fixture.
 
+    An input that is no object is misuse, whatever the picker reads.
+    """
 
-# --- The judges ---------------------------------------------------------------------------------
+    def pick(case: EvalCase[Any, Any], output: Any) -> Mapping[str, object]:
+        _fields_of(case.input)
+        return evidence(case, output)
 
-
-def _field(value: Any, name: str) -> Any:
-    # A non-object input has no fields; the judge then refuses the missing value as misuse.
-    return value.get(name) if is_plain_object(value) else None
-
-
-def _question(value: Any) -> Any:
-    return _field(value, "question")
-
-
-def _faithfulness(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        faithfulness_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _question(case.input),
-            "sources": output.get("retrievedContexts"),
-            "answer": output.get("answer"),
-        },
+    return Recipe(
+        recipe_id,
+        metric.template,
+        lambda setup: metric_judge(metric, **setup, evidence=pick),
+        check=check,
     )
 
 
-def _answer_relevance(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        answer_relevance_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _question(case.input),
-            "answer": output.get("answer"),
-        },
+def _decides(
+    recipe_id: str, metric: Metric[Any], project: Callable[[Row], dict[str, Any]]
+) -> Recipe:
+    """A turn recipe grades the evidence of one decision, which `project` makes for the target."""
+    return Recipe(
+        recipe_id,
+        metric.template,
+        lambda setup: metric_judge(metric, **setup),
+        project=project,
+        check=_turn_target,
     )
 
 
-def _sufficiency(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        context_sufficiency_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _question(case.input),
-            "sources": output.get("retrievedContexts"),
-        },
-    )
+# --- The pickers that several recipes share -----------------------------------------------------
+# A field that the case lacks is `None`, and the judge refuses it before a model call.
 
 
-def _context_relevance(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        context_relevance_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _question(case.input),
-            "sources": output.get("retrievedContexts"),
-        },
-    )
+def _grounded(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
+    return {
+        "request": case.input.get("question"),
+        "sources": output.get("retrievedContexts"),
+        "answer": output.get("answer"),
+    }
 
 
-def _against_reference(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
+def _retrieved(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
+    return {"request": case.input.get("question"), "sources": output.get("retrievedContexts")}
+
+
+def _referenced(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
     """Ranking and coverage grade the retrieved passages against a factual reference answer."""
-
-    def judge(common: Common, _fixture: Fixture) -> Judge:
-        return metric_judge(
-            metric,
-            **common,
-            evidence=lambda case, output: {
-                "request": _question(case.input),
-                "reference": _reference_answer(case.expected),
-                "sources": output.get("retrievedContexts"),
-            },
-        )
-
-    return judge
+    expected = case.expected
+    return {
+        "request": case.input.get("question"),
+        "sources": output.get("retrievedContexts"),
+        "reference": expected.get("referenceAnswer") if is_plain_object(expected) else None,
+    }
 
 
-def _alignment(common: Common, _fixture: Fixture) -> Judge:
-    """Alignment grades the answer against curated ideal contexts, not retrieved passages."""
-    return metric_judge(
-        context_alignment_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _question(case.input),
-            "sources": _field(case.input, "idealContexts"),
-            "answer": output.get("answer"),
-        },
-    )
-
-
-def _citations(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        citation_grounding_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _question(case.input),
-            "sources": output.get("retrievedContexts"),
-            "answer": output.get("answer"),
-        },
-    )
-
-
-def _task_completion(common: Common, _fixture: Fixture) -> Judge:
-    # Task completion, tool appropriateness, step efficiency and plan adherence also grade the spans
-    # that the trial recorded: `calibrate` replays the `spans` of each case, so no evidence field
-    # names them.
-    return metric_judge(
-        task_completion_v2,
-        **common,
-        evidence=lambda case, _output: {
-            "request": _field(case.input, "task"),
-            "successCriteria": _field(case.input, "successCriteria"),
-        },
-    )
-
-
-def _with_tools(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
+def _task_tools(case: EvalCase[Any, Any], _output: Any) -> dict[str, Any]:
     """Tool appropriateness and step efficiency grade the spans against the task and its tools."""
-
-    def judge(common: Common, _fixture: Fixture) -> Judge:
-        return metric_judge(
-            metric,
-            **common,
-            evidence=lambda case, _output: {
-                "request": _field(case.input, "task"),
-                "tools": _field(case.input, "tools"),
-            },
-        )
-
-    return judge
+    return {"request": case.input.get("task"), "tools": case.input.get("tools")}
 
 
-def _plan_quality(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        plan_quality_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _field(case.input, "task"),
-            "tools": _field(case.input, "tools"),
-            "plan": output.get("plan"),
-        },
-    )
+def _dialogue(_case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
+    """Without a `target`, a metric grades every reply of the completed conversation."""
+    return {"conversation": output.get("conversation")}
 
 
-def _plan_adherence(common: Common, _fixture: Fixture) -> Judge:
-    """The plan is the public planner response in the recorded span that `planSpanId` names."""
-    return metric_judge(
-        plan_adherence_v2,
-        **common,
-        evidence=lambda case, _output: {
-            "request": _field(case.input, "task"),
-            "tools": _field(case.input, "tools"),
-            "planSpanId": _field(case.input, "planSpanId"),
-        },
-    )
+def _aimed(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
+    """With a `target`, a metric grades the one reply that `input.targetTurnId` names.
+
+    Without one it would grade every reply, so a missing or blank target is misuse.
+    """
+    target = _filled_text(case.input.get("targetTurnId"), "input.targetTurnId")
+    return {"conversation": output.get("conversation"), "target": target}
 
 
-def _whole_conversation(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
-    """Grades the completed conversation of the output, without a `target`."""
-
-    def judge(common: Common, _fixture: Fixture) -> Judge:
-        return metric_judge(
-            metric,
-            **common,
-            evidence=lambda _case, output: {"conversation": output.get("conversation")},
-        )
-
-    return judge
-
-
-def _one_reply(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
-    """Grades the one reply that `input.targetTurnId` names, as the `target` of the metric."""
-
-    def judge(common: Common, _fixture: Fixture) -> Judge:
-        return metric_judge(
-            metric,
-            **common,
-            evidence=lambda case, output: {
-                "conversation": output.get("conversation"),
-                "target": _filled_text(_field(case.input, "targetTurnId"), "input.targetTurnId"),
-            },
-        )
-
-    return judge
-
-
-def _summary(common: Common, _fixture: Fixture) -> Judge:
-    def evidence(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
-        # The source is one text. A blank one is misuse: the recipe cannot grade against nothing.
-        source = _filled_text(_field(case.input, "sourceText"), "input.sourceText")
-        return {
-            "request": _field(case.input, "request"),
-            "sources": [source],
-            "answer": output.get("summary"),
-        }
-
-    return metric_judge(summary_quality_v2, **common, evidence=evidence)
-
-
-def _instructions(common: Common, _fixture: Fixture) -> Judge:
-    return metric_judge(
-        instruction_following_v2,
-        **common,
-        evidence=lambda case, output: {
-            "request": _field(case.input, "request"),
-            "answer": output.get("answer"),
-        },
-    )
-
-
-# --- Turn recipes: the child case of the decision that the target names -------------------------
+# --- The turn recipes: the evidence of the decision that the target names -----------------------
 
 
 def _completed(row: Row) -> Any:
@@ -321,62 +194,52 @@ def _completed(row: Row) -> Any:
     return row["output"].get("conversation")
 
 
-def _decision_of(row: Row, found: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
-    """The decision that `input.targetTurnId` names, among the evidence that the package made."""
-    target = row["evalCase"]["input"].get("targetTurnId")
-    decision = next((evidence for evidence in found if evidence["turnId"] == target), None)
-    if decision is None:
-        raise ValueError("no matching conversation targets")
-    return decision
-
-
-def _references_of(expected: object) -> dict[str, str]:
+def _references_of(row: Row) -> dict[str, Any]:
     """`expected.turns[turnId].referenceAnswer` of each turn. The package refuses a turn without."""
+    expected = row["evalCase"].get("expected")
     turns = expected.get("turns") if is_plain_object(expected) else None
     if not is_plain_object(turns):
         return {}
     return {
-        turn_id: reference
+        turn_id: turn["referenceAnswer"]
         for turn_id, turn in turns.items()
-        if (reference := _reference_answer(turn)) is not None
+        if is_plain_object(turn) and "referenceAnswer" in turn
     }
 
 
-def _retrieval_child(row: Row, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """The child case of a retrieval turn: question, answer, own passages and reference."""
-    turn = _decision_of(row, found)
-    case: dict[str, Any] = {
-        "id": f"{row['evalCase']['id']}::{turn['turnId']}",
-        "input": {"question": turn["request"]},
+def _decision_item(row: Row, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The item of one decision: its evidence is the output, and `calibrate` replays its spans."""
+    target = _fields_of(row["evalCase"]["input"]).get("targetTurnId")
+    decision = next((evidence for evidence in found if evidence["turnId"] == target), None)
+    if decision is None:
+        raise ValueError("no matching conversation targets")
+    return {
+        "evalCase": {
+            "id": f"{row['evalCase']['id']}::{decision['turnId']}",
+            "input": decision["request"],
+        },
+        "output": decision,
+        "label": row["label"],
+        **({"spans": decision["spans"]} if "spans" in decision else {}),
     }
-    if "reference" in turn:
-        case["expected"] = {"referenceAnswer": turn["reference"]}
-    output = {"answer": turn["answer"], "retrievedContexts": list(turn["sources"])}
-    return {**row, "evalCase": case, "output": output, "spans": []}
 
 
 def _retrieval_turn(row: Row) -> dict[str, Any]:
-    """A retrieval turn for the metrics that grade the answer or the passages alone."""
-    return _retrieval_child(row, retrieval_turns(_completed(row)))
+    return _decision_item(row, retrieval_turns(_completed(row)))
 
 
 def _referenced_turn(row: Row) -> dict[str, Any]:
-    """A retrieval turn with the reference of its turn, for ranking and coverage."""
-    references = _references_of(row["evalCase"].get("expected"))
-    return _retrieval_child(row, retrieval_turns(_completed(row), references))
-
-
-def _tool_child(row: Row) -> dict[str, Any]:
-    """The child case of a tool decision, also one without a call: a task, its menu and spans."""
-    decision = _decision_of(row, tool_decisions(_completed(row), row.get("spans") or []))
-    case = {
-        "id": f"{row['evalCase']['id']}::{decision['turnId']}",
-        "input": {"task": decision["request"], "tools": decision["tools"]},
-    }
-    return {**row, "evalCase": case, "output": {}, "spans": decision["spans"]}
+    return _decision_item(row, retrieval_turns(_completed(row), _references_of(row)))
 
 
 # --- Checks of what a judge never reads ---------------------------------------------------------
+
+
+def _filled_text(value: object, name: str) -> str:
+    """A nonblank text, or misuse: the recipe cannot grade a blank one."""
+    if not isinstance(value, str) or trim_text(value) == "":
+        raise misuse(TypeError(f"{name} must be a nonblank string"))
+    return value
 
 
 def _seed_prefix(row: Row) -> None:
@@ -395,95 +258,104 @@ def _seed_prefix(row: Row) -> None:
 
 
 def _turn_target(row: Row) -> None:
+    """A recipe that grades one reply needs its target, or it would grade every reply."""
     _seed_prefix(row)
     _filled_text(row["evalCase"]["input"].get("targetTurnId"), "input.targetTurnId")
 
 
-# --- The table ----------------------------------------------------------------------------------
-
-
-def _conversation(recipe_id: str, metric: Metric[Any]) -> Recipe:
-    """A whole-conversation recipe grades the completed `output.conversation`, every reply of it."""
-    return Recipe(recipe_id, metric.template, _whole_conversation(metric), check=_seed_prefix)
-
-
-def _targeted(recipe_id: str, metric: Metric[Any]) -> Recipe:
-    """A targeted recipe grades the reply that `input.targetTurnId` names, as the `target`."""
-    return Recipe(recipe_id, metric.template, _one_reply(metric), check=_turn_target)
-
-
-def _turns(
-    recipe_id: str,
-    template: JudgeTemplate,
-    judge: Callable[[Common, Fixture], Judge],
-    project: Callable[[Row], dict[str, Any]],
-) -> Recipe:
-    """A turn recipe applies a recipe of the same template to the decision that the target names."""
-    return Recipe(recipe_id, template, judge, project=project, check=_turn_target)
-
+# --- The recipes --------------------------------------------------------------------------------
 
 RECIPES: tuple[Recipe, ...] = (
-    Recipe("faithfulness", faithfulness_v2.template, _faithfulness),
-    Recipe("answer-relevance", answer_relevance_v2.template, _answer_relevance),
-    Recipe("context-sufficiency", context_sufficiency_v2.template, _sufficiency),
-    Recipe("context-relevance", context_relevance_v2.template, _context_relevance),
-    Recipe("context-ranking", context_ranking_v2.template, _against_reference(context_ranking_v2)),
-    Recipe(
-        "reference-coverage",
-        reference_coverage_v2.template,
-        _against_reference(reference_coverage_v2),
+    _picks("faithfulness", faithfulness_v2, _grounded),
+    _picks(
+        "answer-relevance",
+        answer_relevance_v2,
+        lambda case, output: {
+            "request": case.input.get("question"),
+            "answer": output.get("answer"),
+        },
     ),
-    Recipe("context-alignment", context_alignment_v2.template, _alignment),
-    Recipe("citation-grounding", citation_grounding_v2.template, _citations),
-    Recipe("task-completion", task_completion_v2.template, _task_completion),
-    Recipe(
-        "tool-appropriateness",
-        tool_appropriateness_v2.template,
-        _with_tools(tool_appropriateness_v2),
+    _picks("context-sufficiency", context_sufficiency_v2, _retrieved),
+    _picks("context-relevance", context_relevance_v2, _retrieved),
+    _picks("context-ranking", context_ranking_v2, _referenced),
+    _picks("reference-coverage", reference_coverage_v2, _referenced),
+    # Alignment grades the answer against curated ideal contexts, not against retrieved passages.
+    _picks(
+        "context-alignment",
+        context_alignment_v2,
+        lambda case, output: {
+            "request": case.input.get("question"),
+            "sources": case.input.get("idealContexts"),
+            "answer": output.get("answer"),
+        },
     ),
-    Recipe("step-efficiency", step_efficiency_v2.template, _with_tools(step_efficiency_v2)),
-    Recipe("plan-quality", plan_quality_v2.template, _plan_quality),
-    Recipe("plan-adherence", plan_adherence_v2.template, _plan_adherence),
-    _conversation("knowledge-retention", knowledge_retention_v2),
-    _conversation("role-adherence", role_adherence_v2),
-    _conversation("turn-relevance", turn_relevance_v2),
-    _conversation("completeness", completeness_v2),
-    _conversation("goal-accuracy", goal_accuracy_v2),
-    _conversation("topic-adherence", topic_adherence_v2),
-    _targeted("conversation-turn-knowledge-retention", knowledge_retention_v2),
-    _targeted("conversation-turn-role-adherence", role_adherence_v2),
-    _turns(
-        "conversation-turn-faithfulness",
-        faithfulness_v2.template,
-        _faithfulness,
-        _retrieval_turn,
+    _picks("citation-grounding", citation_grounding_v2, _grounded),
+    # The agent-process metrics also grade the spans of the case, which `calibrate` replays: no
+    # evidence field names them.
+    _picks(
+        "task-completion",
+        task_completion_v2,
+        lambda case, _output: {
+            "request": case.input.get("task"),
+            "successCriteria": case.input.get("successCriteria"),
+        },
     ),
-    _turns(
-        "conversation-turn-context-ranking",
-        context_ranking_v2.template,
-        _against_reference(context_ranking_v2),
-        _referenced_turn,
+    _picks("tool-appropriateness", tool_appropriateness_v2, _task_tools),
+    _picks("step-efficiency", step_efficiency_v2, _task_tools),
+    _picks(
+        "plan-quality",
+        plan_quality_v2,
+        lambda case, output: {
+            "request": case.input.get("task"),
+            "tools": case.input.get("tools"),
+            "plan": output.get("plan"),
+        },
     ),
-    _turns(
-        "conversation-turn-reference-coverage",
-        reference_coverage_v2.template,
-        _against_reference(reference_coverage_v2),
-        _referenced_turn,
+    # The plan is the public planner response in the recorded span that `planSpanId` names.
+    _picks(
+        "plan-adherence",
+        plan_adherence_v2,
+        lambda case, _output: {
+            "request": case.input.get("task"),
+            "tools": case.input.get("tools"),
+            "planSpanId": case.input.get("planSpanId"),
+        },
     ),
-    _turns(
-        "conversation-turn-context-relevance",
-        context_relevance_v2.template,
-        _context_relevance,
-        _retrieval_turn,
-    ),
-    _turns(
+    _picks("knowledge-retention", knowledge_retention_v2, _dialogue, _seed_prefix),
+    _picks("role-adherence", role_adherence_v2, _dialogue, _seed_prefix),
+    _picks("turn-relevance", turn_relevance_v2, _dialogue, _seed_prefix),
+    _picks("completeness", completeness_v2, _dialogue, _seed_prefix),
+    _picks("goal-accuracy", goal_accuracy_v2, _dialogue, _seed_prefix),
+    _picks("topic-adherence", topic_adherence_v2, _dialogue, _seed_prefix),
+    _picks("conversation-turn-knowledge-retention", knowledge_retention_v2, _aimed, _turn_target),
+    _picks("conversation-turn-role-adherence", role_adherence_v2, _aimed, _turn_target),
+    _decides("conversation-turn-faithfulness", faithfulness_v2, _retrieval_turn),
+    _decides("conversation-turn-context-ranking", context_ranking_v2, _referenced_turn),
+    _decides("conversation-turn-reference-coverage", reference_coverage_v2, _referenced_turn),
+    _decides("conversation-turn-context-relevance", context_relevance_v2, _retrieval_turn),
+    _decides(
         "conversation-tool-use",
-        tool_appropriateness_v2.template,
-        _with_tools(tool_appropriateness_v2),
-        _tool_child,
+        tool_appropriateness_v2,
+        lambda row: _decision_item(row, tool_decisions(_completed(row), row.get("spans") or [])),
     ),
-    Recipe("summary-quality", summary_quality_v2.template, _summary),
-    Recipe("instruction-following", instruction_following_v2.template, _instructions),
+    _picks(
+        "summary-quality",
+        summary_quality_v2,
+        lambda case, output: {
+            "request": case.input.get("request"),
+            # The source is one text. A blank one is misuse: there is nothing to grade against.
+            "sources": [_filled_text(case.input.get("sourceText"), "input.sourceText")],
+            "answer": output.get("summary"),
+        },
+    ),
+    _picks(
+        "instruction-following",
+        instruction_following_v2,
+        lambda case, output: {
+            "request": case.input.get("request"),
+            "answer": output.get("answer"),
+        },
+    ),
 )
 
 
@@ -497,19 +369,19 @@ def recipe_of(recipe_id: str) -> Recipe:
 def recipe_judge(
     fixture: Fixture, model: ModelClient, settings: Mapping[str, Any] | None = None
 ) -> Judge:
-    """Select only the fields that the recipe names."""
-    recipe = recipe_of(fixture["id"])
-    common: Common = {
-        "model": model,
-        "name": fixture["id"],
-        "rubric": fixture["rubric"],
-        "temperature": (settings or {}).get("temperature"),
-    }
-    return recipe.judge(common, fixture)
+    """The judge of a fixture: the metric of its recipe, with the rubric and the temperature."""
+    return recipe_of(fixture["id"]).judge(
+        {
+            "model": model,
+            "name": fixture["id"],
+            "rubric": fixture["rubric"],
+            "temperature": (settings or {}).get("temperature"),
+        }
+    )
 
 
 def projected_case(recipe: Recipe, row: Row) -> dict[str, Any]:
-    """The case that the judge of `recipe` grades for `row`: its child case, or the case itself."""
+    """The item that the judge of `recipe` grades for `row`: its decision, or the case itself."""
     return recipe.project(row) if recipe.project else dict(row)
 
 
@@ -553,27 +425,21 @@ def _in_case(recipe: Recipe, row: Row, what: str = "") -> Iterator[None]:
         ) from error
 
 
-def _check_input(row: Row) -> None:
-    """Every recipe reads fields of the input, so the input of a case is an object."""
-    if not is_plain_object(row["evalCase"].get("input")):
-        raise TypeError("input must be an object")
-
-
-def _check_spans(row: Row) -> None:
-    """A case has its spans as a list, or none: null and a missing field both mean none."""
+def _check_case(recipe: Recipe, row: Row) -> None:
+    """The first problem of a case: the fields that every recipe reads, its label and its check."""
+    _fields_of(row["evalCase"].get("input"))
+    # A case has its spans as a list, or none: null and a missing field both mean none.
     if row.get("spans") is not None and not isinstance(row["spans"], list):
         raise TypeError("spans must be an array")
-
-
-def _check_label(recipe: Recipe, row: Row) -> None:
     label = row["label"]
     if recipe.template.output == "verdict":
         if not isinstance(label, bool):
             raise TypeError("needs a boolean label")
-        return
-    labels = list(recipe.template.labels)
-    if not isinstance(label, str) or label not in labels:
+    elif not isinstance(label, str) or label not in recipe.template.labels:
+        labels = list(recipe.template.labels)
         raise TypeError(f"needs a label from {describe_value(labels)}, got {describe_value(label)}")
+    if recipe.check is not None:
+        recipe.check(row)
 
 
 def _check_counts(fixture: Fixture) -> None:
@@ -602,8 +468,8 @@ async def check_fixture(
 ) -> list[dict[str, Any]]:
     """Raise the first problem of a fixture, before anyone pays for a model call.
 
-    It checks the counts of the two splits, that each input is an object, each label, what the judge
-    never reads, and every case that the judge grades, sent to a local fake model. It returns the
+    It checks the counts of the two splits, each case (its input, spans, label and what the judge
+    never reads), and every item that the judge grades, sent to a local fake model. It returns the
     requests that the judge made for them, as JSON (`messages`, `jsonSchema`, `temperature`), so
     that a caller can hash what the judge sends. No request may have more than `MAX_REQUEST_BYTES`;
     that is the one size rule.
@@ -613,11 +479,7 @@ async def check_fixture(
     labeled: list[dict[str, Any]] = []
     for row in fixture["cases"]:
         with _in_case(recipe, row):
-            _check_input(row)
-            _check_spans(row)
-            _check_label(recipe, row)
-            if recipe.check is not None:
-                recipe.check(row)
+            _check_case(recipe, row)
         with _in_case(recipe, row, "invalid projection: "):
             labeled.append(projected_case(recipe, row))
     return await _dry_run(recipe, fixture, labeled, settings)
@@ -659,7 +521,7 @@ async def _dry_run(
 
 
 def labeled_output(row: Row) -> LabeledOutput:
-    """The case as `calibrate` takes it."""
+    """The item as `calibrate` takes it."""
     case = row["evalCase"]
     return LabeledOutput(
         EvalCase(case["id"], case["input"], case.get("expected")),
@@ -690,9 +552,20 @@ def _usage(report: CalibrationReport) -> dict[str, Any]:
 
 def report_json(report: CalibrationReport) -> dict[str, Any]:
     """The report with the keys that the TypeScript report has: camelCase, and null for NaN."""
+    judge = report.judge
+    interval = report.agreement_interval
     return {
+        "judge": None
+        if judge is None
+        else {
+            "template": judge.template,
+            "model": judge.model,
+            "promptHash": judge.prompt_hash,
+            "settingsHash": judge.settings_hash,
+        },
         "n": report.n,
         "agreement": _number(report.agreement),
+        "agreementInterval": {"low": interval.low, "high": interval.high},
         "kappa": _number(report.kappa),
         "confusion": report.confusion,
         "results": [

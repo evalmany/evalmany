@@ -3,6 +3,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { calibrate } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
 import {
   checkFixture,
@@ -13,7 +14,7 @@ import {
   recipeJudge,
   recipeOf,
 } from '../recipes.ts';
-import { fakeModel, labelDigest, mutate, mutationRows, readSpec } from './support.ts';
+import { fakeModel, labelDigest, mutate, mutationRows, NON_OBJECTS, readSpec } from './support.ts';
 
 const specDirectory = new URL('../../../spec/fixtures/metric-recipes/', import.meta.url);
 
@@ -231,5 +232,28 @@ describe('the mutation table of spec', () => {
     expect(failure, 'the fixture must be refused').toBeInstanceOf(Error);
     expect((failure as Error).message).toContain(`${recipe}: `);
     expect((failure as Error).message).toContain(row.error);
+  });
+});
+
+describe('an input that is no object, when nobody checked the fixture', () => {
+  // `checkFixture` refuses such an input with the recipe and the case in the message. A caller of
+  // `calibrateRecipes` on fixtures that nobody checked reaches the pickers instead. They refuse it
+  // as misuse in the same words, before the judge reads a field or calls the model.
+  const rows = RECIPES.filter(({ project }) => project === undefined).flatMap(({ id }) =>
+    NON_OBJECTS.map((input) => [id, input] as const),
+  );
+
+  it.each(rows)('%s refuses the input %j', async (id, input) => {
+    const model = fakeModel([]);
+    const item = {
+      // The reference is there for ranking and coverage, which ask for it before they read the input.
+      evalCase: { id: 'no-fields', input, expected: { referenceAnswer: 'REFERENCE' } },
+      output: {},
+      label: true,
+    };
+    const report = await calibrate(recipeJudge(fixtureOf(id), model), [item]);
+    expect(report.n).toBe(0);
+    expect(report.errors).toEqual([{ caseId: 'no-fields', message: 'input must be an object' }]);
+    expect(model.requests).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import errno
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,8 @@ from typing import Any
 
 import pytest
 from recipes import RECIPES, recipe_of
+
+from trialkit.core import wilson
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
@@ -165,6 +168,15 @@ def test_a_complete_report_is_saved_with_settings_coverage_and_one_call_for_each
         "\U0001d11e": "named",
     }
     assert len(report["reports"]) == len(RECIPES)
+    for recipe, item in zip(RECIPES, report["reports"], strict=True):
+        # Who judged, to compare with the `data.judge` of the scores of an eval, and how sure.
+        judge = item["judge"]
+        assert judge["template"] == f"{recipe.template.id}@{recipe.template.version}"
+        assert judge["model"] == "fake:cli"
+        for field in ("promptHash", "settingsHash"):
+            assert re.fullmatch(r"sha256:[a-f0-9]{64}", judge[field])
+        interval = wilson(round(item["agreement"] * item["n"]), item["n"])
+        assert item["agreementInterval"] == {"low": interval.low, "high": interval.high}
     coverage = next(item for item in report["reports"] if item["id"] == "conversation-tool-use")[
         "coverage"
     ]

@@ -7,6 +7,7 @@ from ._calibrate import (
     CalibrationReport,
     CalibrationResult,
     Disagreement,
+    JudgeIdentity,
     LabeledOutput,
     calibrate,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "Conversation",
     "ConversationTurn",
     "Disagreement",
+    "JudgeIdentity",
     "JudgeTemplate",
     "LabeledOutput",
     "Metric",

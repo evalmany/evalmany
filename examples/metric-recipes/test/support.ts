@@ -9,14 +9,15 @@ export function readSpec<T>(name: string): T {
   return JSON.parse(readFileSync(url, 'utf8')) as T;
 }
 
+/** Values that are no object, as the input of a case. Every recipe refuses each of them. */
+export const NON_OBJECTS: unknown[] = [null, ['not', 'an', 'object'], 'text', 7];
+
 /** A reply as a test writes it: the text alone, or some parts of a `ModelReply`. */
 export type Reply = string | Partial<ModelReply>;
 
 export interface FakeModel extends ModelClient {
   /** Every request, in call order. */
   requests: ModelRequest[];
-  /** The system prompt of the first request. */
-  systemPrompt(): string;
   /** The user prompt of the first request. */
   userPrompt(): string;
 }
@@ -35,15 +36,13 @@ export function fakeModel(
       ? { text: reply, model: 'fake-model-1' }
       : { text: '', model: 'fake-model-1', ...reply };
   });
-  const message = (role: 'system' | 'user') => {
-    const found = requests[0]?.messages.find((candidate) => candidate.role === role);
-    if (!found) throw new Error(`the fake model got no ${role} message`);
-    return found.content;
-  };
   return Object.assign(client, {
     requests,
-    systemPrompt: () => message('system'),
-    userPrompt: () => message('user'),
+    userPrompt: () => {
+      const found = requests[0]?.messages.find(({ role }) => role === 'user');
+      if (!found) throw new Error('the fake model got no user message');
+      return found.content;
+    },
   });
 }
 

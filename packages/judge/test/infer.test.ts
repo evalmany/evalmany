@@ -1,8 +1,20 @@
-import { defineEval, type EvalCase, type EvalDefinition, runEval } from '@trialkit/core';
+import {
+  defineEval,
+  type EvalCase,
+  type EvalDefinition,
+  type Interval,
+  runEval,
+} from '@trialkit/core';
 import type { LanguageModelUsage as Usage7 } from 'ai';
 import type { LanguageModelUsage as Usage6 } from 'ai6';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { calibrate, classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
+import {
+  calibrate,
+  classifierJudge,
+  type JudgeIdentity,
+  rubricJudge,
+  trajectoryJudge,
+} from '../src/index.js';
 import { choiceText, fakeContext, fakeModel, verdictText } from './helpers.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/judge typecheck`): a type error fails
@@ -242,6 +254,8 @@ describe('calibrate, without generic arguments', () => {
     }));
     const report = await calibrate(judge, labeled);
     expectTypeOf(report.agreement).toEqualTypeOf<number>();
+    expectTypeOf(report.agreementInterval).toEqualTypeOf<Interval>();
+    expectTypeOf(report.judge).toEqualTypeOf<JudgeIdentity | null>();
     expect(report).toMatchObject({ n: 1, agreement: 1, errors: [] });
   });
 

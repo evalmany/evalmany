@@ -66,8 +66,15 @@
         "id": "context-sufficiency",
         "replyModels": ["fake-model-1"],
         "complete": false,
+        "judge": {
+          "template": "context-sufficiency@2",
+          "model": "fake:judge",
+          "promptHash": "sha256:031a3e7be4b078bf8c9073cc2f4ee2dcef886ec069310d123f3818ae265fc281",
+          "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b"
+        },
         "n": 5,
         "agreement": 0.8,
+        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
         "kappa": 0.6666666666666666,
         "confusion": {
           "conflicting": {
@@ -178,8 +185,15 @@
             }
           ]
         },
+        "judge": {
+          "template": "tool-appropriateness@2",
+          "model": "fake:judge",
+          "promptHash": "sha256:781fd9dcdd90ef8413cb974c4bf318510f611cd4bedb668fb61bda115475f574",
+          "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d"
+        },
         "n": 5,
         "agreement": 0.8,
+        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
         "kappa": 0.5454545454545454,
         "confusion": {
           "false": {
@@ -241,8 +255,15 @@
         "id": "summary-quality",
         "replyModels": ["fake-model-1"],
         "complete": false,
+        "judge": {
+          "template": "summary-quality@2",
+          "model": "fake:judge",
+          "promptHash": "sha256:22cbb52c2ee33e74267c2c836f1896bffa77ceb85e8b42b5ff67dc43e11d3101",
+          "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d"
+        },
         "n": 5,
         "agreement": 0.8,
+        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
         "kappa": 0.5454545454545454,
         "confusion": {
           "false": {

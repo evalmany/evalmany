@@ -1,0 +1,315 @@
+{
+  "description": "The `judge` and the `agreementInterval` (`agreement_interval` in Python) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric` and `temperature`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `errors` are case IDs), or the `error`: the message of the TypeError that the call rejects with.",
+  "identities": {
+    "base": {
+      "template": "answer-relevance@2",
+      "model": "fake:judge",
+      "promptHash": "sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c",
+      "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d"
+    },
+    "labels": {
+      "template": "context-sufficiency@2",
+      "model": "fake:judge",
+      "promptHash": "sha256:fc9c7511b34ea6e894ae24d08a8201bc66b2bd19816377be7c5cee5de0953fcc",
+      "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b"
+    },
+    "own": {
+      "template": "own@3",
+      "model": "m1",
+      "promptHash": "sha256:a",
+      "settingsHash": "sha256:b"
+    }
+  },
+  "judges": {
+    "base": { "metric": "answer-relevance@2", "model": "fake:judge" },
+    "snapshot": {
+      "metric": "answer-relevance@2",
+      "model": "fake:judge",
+      "replyModel": "fake-model-2"
+    },
+    "other-model": { "metric": "answer-relevance@2", "model": "fake:other" },
+    "rubric": {
+      "metric": "answer-relevance@2",
+      "model": "fake:judge",
+      "rubric": "Answer in plain words."
+    },
+    "model-and-rubric": {
+      "metric": "answer-relevance@2",
+      "model": "fake:other",
+      "rubric": "Answer in plain words."
+    },
+    "temperature": { "metric": "answer-relevance@2", "model": "fake:judge", "temperature": 0.2 },
+    "other-template": { "metric": "faithfulness@2", "model": "fake:judge" },
+    "quoted-model": { "metric": "answer-relevance@2", "model": "a\"b" },
+    "labels": { "metric": "context-sufficiency@2", "model": "fake:judge" },
+    "unrecorded": {},
+    "partial": { "record": { "template": "t@1", "model": "m", "promptHash": "sha256:a" } },
+    "not-text": {
+      "record": { "template": "t@1", "model": "m", "promptHash": "sha256:a", "settingsHash": 1 }
+    },
+    "own": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "replyModel": "r"
+      }
+    }
+  },
+  "rows": [
+    {
+      "why": "six of six agree: the interval holds the rates that six verdicts leave possible, not one point",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": true },
+        { "id": "c3", "label": true, "reply": true },
+        { "id": "c4", "label": false, "reply": false },
+        { "id": "c5", "label": false, "reply": false },
+        { "id": "c6", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 6,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.6096657120978346, "high": 1 },
+        "errors": []
+      }
+    },
+    {
+      "why": "three of four agree",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": false },
+        { "id": "c3", "label": false, "reply": false },
+        { "id": "c4", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a case that errors is left out of n and of the interval: 4 of 4, not 4 of 5",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": true },
+        { "id": "c3", "label": false, "reply": false },
+        { "id": "c4", "label": false, "reply": false },
+        { "id": "c5", "label": true, "reply": { "text": "not json" } }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 4,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.5101091635454027, "high": 1 },
+        "errors": ["c5"]
+      }
+    },
+    {
+      "why": "every case errors: no verdict, no judge, and an interval of 0 to 1, so a gate on the low bound fails",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": { "text": "not json" } },
+        { "id": "c2", "label": false, "reply": { "text": "not json" } },
+        { "id": "c3", "label": true, "reply": { "text": "not json" } }
+      ],
+      "report": {
+        "judge": null,
+        "n": 0,
+        "agreement": null,
+        "agreementInterval": { "low": 0, "high": 1 },
+        "errors": ["c1", "c2", "c3"]
+      }
+    },
+    {
+      "why": "a label metric: class labels, and the judge records choices and pass rules in its settings hash",
+      "judge": "labels",
+      "cases": [
+        { "id": "c1", "label": "sufficient", "reply": "sufficient" },
+        { "id": "c2", "label": "insufficient", "reply": "insufficient" },
+        { "id": "c3", "label": "conflicting", "reply": "conflicting" },
+        { "id": "c4", "label": "sufficient", "reply": "insufficient" }
+      ],
+      "report": {
+        "judge": "labels",
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a scorer that records no judge: the interval is there, and the judge is null",
+      "judge": "unrecorded",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": false },
+        { "id": "c3", "label": false, "reply": false },
+        { "id": "c4", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": null,
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a scorer that records the four fields itself: the report has those and no other key of data.judge",
+      "judge": "own",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": false },
+        { "id": "c3", "label": false, "reply": false },
+        { "id": "c4", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": "own",
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a record with a missing field, and one with a field that is not text, are no record: both scores are unrecorded, so nothing differs",
+      "cases": [
+        { "id": "c1", "judge": "partial", "label": true, "reply": true },
+        { "id": "c2", "judge": "not-text", "label": true, "reply": false },
+        { "id": "c3", "judge": "partial", "label": false, "reply": false },
+        { "id": "c4", "judge": "not-text", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": null,
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "the model that replied is no part of the judge: a dated snapshot of the same model mixes nothing",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "snapshot", "label": true, "reply": true },
+        { "id": "c3", "judge": "snapshot", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 3,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a case that gave no verdict is not part of the calibration: its judge is not compared",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "other-model", "label": true, "reply": { "text": "not json" } },
+        { "id": "c3", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": ["c2"]
+      }
+    },
+    {
+      "why": "another model: the verdicts of two judges are no calibration of either",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": true },
+        { "id": "c3", "judge": "other-model", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: model is \"fake:judge\" for case \"c1\" and \"fake:other\" for case \"c3\""
+    },
+    {
+      "why": "another rubric: another system prompt, so another promptHash",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "rubric", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: promptHash is \"sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c\" for case \"c1\" and \"sha256:f4c29ea21e74208759a12997f38ca76a500971d8edeb139b337144aad4f64b71\" for case \"c2\""
+    },
+    {
+      "why": "another temperature: other settings, so another settingsHash",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "temperature", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: settingsHash is \"sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d\" for case \"c1\" and \"sha256:6b36fe326a5f7eb250334ae9b61469a034868b5be9b0276f4689c8cfade10d7d\" for case \"c2\""
+    },
+    {
+      "why": "another metric",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "other-template", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: template is \"answer-relevance@2\" for case \"c1\" and \"faithfulness@2\" for case \"c2\""
+    },
+    {
+      "why": "one score records its judge and the next does not",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "unrecorded", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: data.judge is recorded for case \"c1\" and missing for case \"c2\""
+    },
+    {
+      "why": "the first score does not record its judge and a later one does",
+      "judge": "unrecorded",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "base", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: data.judge is missing for case \"c1\" and recorded for case \"c2\""
+    },
+    {
+      "why": "two fields differ: the message names the first in the order template, model, promptHash, settingsHash",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "model-and-rubric", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: model is \"fake:judge\" for case \"c1\" and \"fake:other\" for case \"c2\""
+    },
+    {
+      "why": "the message names the first verdict that differs from the first verdict, in the order of the cases",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": true },
+        { "id": "c3", "judge": "other-model", "label": false, "reply": false },
+        { "id": "c4", "judge": "other-template", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: model is \"fake:judge\" for case \"c1\" and \"fake:other\" for case \"c3\""
+    },
+    {
+      "why": "a value in the message is shown as text with its quotes escaped: a model id with a quote",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "quoted-model", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: model is \"fake:judge\" for case \"c1\" and \"a\\\"b\" for case \"c2\""
+    }
+  ]
+}

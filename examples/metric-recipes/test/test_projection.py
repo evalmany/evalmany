@@ -1,35 +1,38 @@
-"""A turn recipe grades the decision that its target names, as a child case of its own.
+"""A turn recipe grades the decision that its target names, as an item of its own.
 
 The judge package makes the evidence of every decision (`retrieval_turns`, `tool_decisions`), and
 its tests pin that evidence with spec/fixtures/conversation-projection.json. These tests cover what
-the recipes add: the choice of the decision, the child case and the evidence that the judge sends.
+the recipes add: the choice of the decision, the item and what the judge sends. A conversation
+recipe has no decision: it passes a target or none.
 """
 
 from __future__ import annotations
 
 import asyncio
-import re
 from typing import Any
 
 import pytest
 from recipes import labeled_output, projected_case, recipe_judge, recipe_of
-from support import read_spec
+from support import NON_OBJECTS, read_spec
 
-from trialkit.core import TrialContext
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.judge import ModelReply, ModelRequest, calibrate, from_function
+from trialkit.core import EvalCase
+from trialkit.judge import LabeledOutput, ModelReply, ModelRequest, calibrate, from_function
 
 # The base input of the shared fixture, and the evidence that the judge package makes of it.
 BASE: dict[str, Any] = read_spec("conversation-projection.json")
 OK = ModelReply(text="", model="fake", json={"reason": "ok", "pass": True})
-RETRIEVAL = [
-    "conversation-turn-faithfulness",
-    "conversation-turn-context-ranking",
-    "conversation-turn-reference-coverage",
-    "conversation-turn-context-relevance",
-]
+PLAIN = ["conversation-turn-faithfulness", "conversation-turn-context-relevance"]
 REFERENCED = ["conversation-turn-context-ranking", "conversation-turn-reference-coverage"]
 TOOLS = "conversation-tool-use"
+TURNS = [*PLAIN, *REFERENCED, TOOLS]
+TARGETED = ["conversation-turn-knowledge-retention", "conversation-turn-role-adherence"]
+WHOLE = ["knowledge-retention", "role-adherence", "topic-adherence", "turn-relevance"]
+# The evidence of the decision `a2` that the package makes for each turn recipe.
+SECOND = {
+    **dict.fromkeys(PLAIN, BASE["retrievalTurns"][1]),
+    **dict.fromkeys(REFERENCED, BASE["referencedRetrievalTurns"][1]),
+    TOOLS: BASE["toolDecisions"][1],
+}
 
 
 def aimed(target: str) -> dict[str, Any]:
@@ -61,64 +64,24 @@ def judge_of(recipe_id: str, requests: list[ModelRequest]) -> Any:
     return recipe_judge(fixture, from_function("fake", generate))
 
 
-@pytest.mark.parametrize("recipe_id", RETRIEVAL)
-def test_a_retrieval_recipe_makes_the_child_case_of_the_target_from_the_evidence(
+@pytest.mark.parametrize("recipe_id", TURNS)
+def test_a_turn_recipe_grades_the_evidence_that_the_package_made_of_the_target(
     recipe_id: str,
 ) -> None:
-    second = BASE["referencedRetrievalTurns"][1]
-    child = projected_case(recipe_of(recipe_id), aimed("a2"))
-    assert child["evalCase"]["id"] == "projection::a2"
-    assert child["evalCase"]["input"] == {"question": second["request"]}
-    assert child["output"] == {"answer": second["answer"], "retrievedContexts": second["sources"]}
-    expected = {"referenceAnswer": second["reference"]} if recipe_id in REFERENCED else None
-    assert child["evalCase"].get("expected") == expected
-    assert child["spans"] == []
+    decision = SECOND[recipe_id]
+    item = projected_case(recipe_of(recipe_id), aimed("a2"))
+    assert item["evalCase"] == {"id": "projection::a2", "input": decision["request"]}
+    assert item["output"] == decision
+    assert item["label"] is True
+    # Only a tool decision has spans, and the judge grades the ones of the decision alone.
+    assert item.get("spans") == (BASE["toolDecisions"][1]["spans"] if recipe_id == TOOLS else None)
 
 
-@pytest.mark.parametrize("recipe_id", RETRIEVAL)
+@pytest.mark.parametrize("recipe_id", [*PLAIN, *REFERENCED])
 def test_a_retrieval_recipe_refuses_a_target_that_is_no_retrieval_turn(recipe_id: str) -> None:
     for target in ("a3", "u1", "missing"):
         with pytest.raises(ValueError, match="no matching conversation targets"):
             projected_case(recipe_of(recipe_id), aimed(target))
-
-
-@pytest.mark.parametrize("recipe_id", REFERENCED)
-def test_a_blank_reference_is_refused_also_for_a_retrieval_turn_that_is_not_the_target(
-    recipe_id: str,
-) -> None:
-    row = aimed("a2")
-    row["evalCase"]["expected"] = {
-        "turns": {"a1": {"referenceAnswer": " "}, "a2": {"referenceAnswer": "Second reference."}}
-    }
-    with pytest.raises(TypeError, match=re.escape('references["a1"] must be a nonblank string')):
-        projected_case(recipe_of(recipe_id), row)
-
-
-@pytest.mark.parametrize(
-    "recipe_id",
-    [
-        "conversation-turn-context-ranking",
-        "conversation-turn-reference-coverage",
-        "conversation-turn-context-relevance",
-    ],
-)
-def test_the_passages_of_a_turn_without_an_answer_are_graded(recipe_id: str) -> None:
-    child = projected_case(recipe_of(recipe_id), aimed("a1"))
-    requests: list[ModelRequest] = []
-    report = asyncio.run(calibrate(judge_of(recipe_id, requests), [labeled_output(child)]))
-    assert report.n == 1
-    assert not report.errors
-    assert "EARLIER_ONLY" in requests[0].messages[1].content
-    assert "<answer>" not in requests[0].messages[1].content
-
-
-def test_the_tool_recipe_makes_the_child_case_of_the_target_decision() -> None:
-    second = BASE["toolDecisions"][1]
-    child = projected_case(recipe_of(TOOLS), aimed("a2"))
-    assert child["evalCase"]["id"] == "projection::a2"
-    assert child["evalCase"]["input"] == {"task": second["request"], "tools": second["tools"]}
-    assert child["output"] == {}
-    assert child["spans"] == second["spans"]
 
 
 def test_the_tool_recipe_refuses_a_target_that_is_no_assistant_decision() -> None:
@@ -127,60 +90,21 @@ def test_the_tool_recipe_refuses_a_target_that_is_no_assistant_decision() -> Non
             projected_case(recipe_of(TOOLS), aimed(target))
 
 
-def test_the_span_mapping_of_every_decision_is_checked_also_of_one_that_is_not_the_target() -> None:
+@pytest.mark.parametrize("value", NON_OBJECTS, ids=repr)
+@pytest.mark.parametrize("recipe_id", TURNS)
+def test_a_turn_recipe_refuses_an_input_that_is_no_object(recipe_id: str, value: object) -> None:
     row = aimed("a2")
-    # call1 is a span of the first decision, which this case does not grade.
-    row["spans"] = [span for span in BASE["spans"] if span["spanId"] != "call1"]
-    message = 'spans must have the span "call1" that assistant turn "a1" maps'
-    with pytest.raises(TypeError, match=re.escape(message)):
-        projected_case(recipe_of(TOOLS), row)
+    row["evalCase"]["input"] = value
+    with pytest.raises(TypeError, match=r"^input must be an object$"):
+        projected_case(recipe_of(recipe_id), row)
 
 
-def test_each_tool_decision_is_a_separate_test_form_child_trial() -> None:
-    requests: list[ModelRequest] = []
-    judge = judge_of(TOOLS, requests)
-
-    async def run_child(child: dict[str, Any]) -> None:
-        async def task(_value: Any, ctx: TrialContext) -> Any:
-            for span in child["spans"]:
-                ctx.span(span)
-            return child["output"]
-
-        suite = create_eval_suite(
-            eval_settings(child["evalCase"]["id"], task=task),
-            [(child["evalCase"]["id"], CaseMarks())],
-        )
-
-        async def body(test: EvalTestContext) -> None:
-            result = await test.run(child["evalCase"]["input"])
-            await test.score(judge, result)
-
-        await suite.cases[0].run(body)
-        await suite.close()
-
-    async def main() -> None:
-        for target in ("a1", "a2", "a3"):
-            await run_child(projected_case(recipe_of(TOOLS), aimed(target)))
-
-    asyncio.run(main())
-    assert len(requests) == 3
-    assert '"spanId":"call1"' in requests[0].messages[1].content
-    assert '"spanId":"dec2"' in requests[1].messages[1].content
-    assert '"spanId":"call1"' not in requests[1].messages[1].content
-    assert '"spanId":"dec2"' not in requests[2].messages[1].content
-
-
-@pytest.mark.parametrize("recipe_id", [*RETRIEVAL, TOOLS])
+@pytest.mark.parametrize("recipe_id", TURNS)
 def test_a_turn_recipe_sends_only_the_evidence_of_its_decision(recipe_id: str) -> None:
-    child = projected_case(recipe_of(recipe_id), aimed("a2"))
+    item = projected_case(recipe_of(recipe_id), aimed("a2"))
     requests: list[ModelRequest] = []
-    judge = judge_of(recipe_id, requests)
-    report = asyncio.run(calibrate(judge, [labeled_output(child)]))
+    report = asyncio.run(calibrate(judge_of(recipe_id, requests), [labeled_output(item)]))
     assert not report.errors
-    template = recipe_of(recipe_id).template
-    assert judge.version == f"{template.id}@{template.version}"
-    assert requests[0].json_schema is not None
-    assert requests[0].json_schema["name"] == template.id
     user = requests[0].messages[1].content
     assert "EARLIER_ONLY" not in user
     assert "FUTURE_PRIVATE" not in user
@@ -191,3 +115,59 @@ def test_a_turn_recipe_sends_only_the_evidence_of_its_decision(recipe_id: str) -
         assert "CURRENT" in user
         assert ("CURRENT_ANSWER" in user) is (recipe_id == "conversation-turn-faithfulness")
         assert ("Second reference." in user) is (recipe_id in REFERENCED)
+
+
+def named(target: str | None = "a2") -> LabeledOutput:
+    """A conversation of three replies; its input names the reply `target`, if there is one."""
+    turns = [
+        {"id": "u1", "role": "user", "content": "EARLIER_QUESTION"},
+        {"id": "a1", "role": "assistant", "content": "FIRST_REPLY"},
+        {"id": "u2", "role": "user", "content": "SECOND_QUESTION"},
+        {"id": "a2", "role": "assistant", "content": "SECOND_REPLY"},
+        {"id": "u3", "role": "user", "content": "FUTURE_PRIVATE"},
+        {"id": "a3", "role": "assistant", "content": "LATER_REPLY"},
+    ]
+    seed: dict[str, Any] = {"conversation": {"turns": turns[:1]}}
+    if target is not None:
+        seed["targetTurnId"] = target
+    return LabeledOutput(
+        EvalCase("named", seed, None), {"conversation": {"turns": turns}}, label=True
+    )
+
+
+@pytest.mark.parametrize("recipe_id", TARGETED)
+def test_a_targeted_recipe_grades_the_reply_that_the_input_names_and_no_later_one(
+    recipe_id: str,
+) -> None:
+    requests: list[ModelRequest] = []
+    assert not asyncio.run(calibrate(judge_of(recipe_id, requests), [named()])).errors
+    user = requests[0].messages[1].content
+    assert '<target>\n"a2"\n</target>' in user
+    assert "SECOND_REPLY" in user
+    for later in ("FUTURE_PRIVATE", "LATER_REPLY"):
+        assert later not in user
+
+
+@pytest.mark.parametrize("recipe_id", TARGETED)
+def test_a_targeted_recipe_refuses_a_missing_or_blank_target_before_it_grades_every_reply(
+    recipe_id: str,
+) -> None:
+    # No `check_fixture` ran, as in `calibrate_recipes` on fixtures that nobody checked.
+    for target in (None, "", " "):
+        requests: list[ModelRequest] = []
+        report = asyncio.run(calibrate(judge_of(recipe_id, requests), [named(target)]))
+        assert report.n == 0
+        assert report.errors[0].message == "input.targetTurnId must be a nonblank string"
+        assert requests == []
+
+
+@pytest.mark.parametrize("recipe_id", WHOLE)
+def test_a_whole_conversation_recipe_grades_every_reply_whatever_the_input_names(
+    recipe_id: str,
+) -> None:
+    requests: list[ModelRequest] = []
+    assert not asyncio.run(calibrate(judge_of(recipe_id, requests), [named()])).errors
+    user = requests[0].messages[1].content
+    assert "<target>\nnull\n</target>" in user
+    for reply in ("FIRST_REPLY", "SECOND_REPLY", "LATER_REPLY"):
+        assert reply in user

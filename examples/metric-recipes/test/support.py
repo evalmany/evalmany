@@ -18,18 +18,16 @@ def read_spec(name: str) -> Any:
     return json.loads((SPEC / name).read_text(encoding="utf-8"))
 
 
+# Values that are no object, as the input of a case. Every recipe refuses each of them.
+NON_OBJECTS: list[object] = [None, ["not", "an", "object"], "text", 7]
+
+
 @dataclass
 class FakeModel:
     """A model that records every request and answers with what `reply` returns. No network."""
 
     model: ModelClient
     requests: list[ModelRequest]
-
-    def system_prompt(self) -> str:
-        return self.requests[0].messages[0].content
-
-    def user_prompt(self) -> str:
-        return self.requests[0].messages[1].content
 
 
 def fake_model(reply: Callable[[ModelRequest], ModelReply]) -> FakeModel:

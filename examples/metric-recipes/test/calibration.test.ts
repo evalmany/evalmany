@@ -2,6 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { wilson } from '@trialkit/core';
 import { canonicalJson, describeValue } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import {
@@ -36,6 +37,8 @@ function fixtureOf(id: string) {
 }
 
 const bytesOf = (value: unknown) => new TextEncoder().encode(canonicalJson(value)).byteLength;
+
+const SHA256 = /^sha256:[a-f0-9]{64}$/;
 
 /** The labels of the cases of one split of each recipe, as the shared fixture pins them. */
 function pinnedLabels(split: string): (boolean | string)[][] {
@@ -74,7 +77,7 @@ describe('the snapshot of a freeze', () => {
       expect(row.fixtureHash).toBe(loaded[index]?.fixtureHash);
       expect(row.templateHash).toBe(hashes[`${recipe?.template.id}@${recipe?.template.version}`]);
       for (const hash of [row.templateHash, row.requestsHash, row.fixtureHash]) {
-        expect(hash).toMatch(/^sha256:[a-f0-9]{64}$/);
+        expect(hash).toMatch(SHA256);
       }
     }
   });
@@ -314,6 +317,15 @@ describe('calibrating the recipes', () => {
       expect(item).toMatchObject({ n: 6, agreement: 1, kappa: 1, disagreements: [], errors: [] });
       expect(item.results).toHaveLength(6);
       expect(item.replyModels).toEqual(['fake-model-1']);
+      // The identity that the scores carry in `data.judge`: an eval can check that it ran this judge.
+      const { template } = recipeOf(item.id);
+      expect(item.judge).toEqual({
+        template: `${template.id}@${template.version}`,
+        model: 'fake:judge',
+        promptHash: expect.stringMatching(SHA256),
+        settingsHash: expect.stringMatching(SHA256),
+      });
+      expect(item.agreementInterval).toEqual(wilson(6, 6));
       const fixture = fixtureOf(item.id);
       const turns = RECIPES.find((recipe) => recipe.id === item.id)?.project !== undefined;
       expect(item.coverage !== undefined).toBe(turns);
@@ -352,6 +364,9 @@ describe('calibrating the recipes', () => {
     expect(report.reports.every((item) => item.n === 0 && item.errors.length === 6)).toBe(true);
     expect(report.reports.every((item) => item.disagreements.length === 0)).toBe(true);
     expect(report.reports.every((item) => item.results.length === 0)).toBe(true);
+    // No score, so no judge to name; the interval of no case is the whole range.
+    expect(report.reports.every((item) => item.judge === null)).toBe(true);
+    for (const item of report.reports) expect(item.agreementInterval).toEqual(wilson(0, 0));
     for (const item of report.reports.filter((entry) => entry.coverage)) {
       expect(item.coverage).toMatchObject({ expected: 6, scored: 0 });
       expect(item.coverage?.targets.every((target) => target.verdict === null)).toBe(true);

@@ -1081,13 +1081,13 @@
           "verified": false
         },
         "trialkit": {
-          "value": "`calibrate(judge, labeled)` runs a judge over human-labeled outputs and reports agreement, Cohen's kappa, a confusion matrix, each disagreement and each error. The labels are your own data, and recorded judge replies work in CI",
+          "value": "`calibrate(judge, labeled)` runs a judge over human-labeled outputs and reports agreement with its 95% Wilson interval, Cohen's kappa, a confusion matrix, each disagreement and each error, and the judge identity (template, model, prompt hash, settings hash) that eval scores can be checked against. It refuses a calibration whose cases were scored by different judges. The labels are your own data, and recorded judge replies work in CI",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#calibrate",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#calibrate-before-you-trust-a-judge"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the Calibrate section of packages/judge/README.md and the calibration section of docs/guide.md; documented behavior, not a live run",
+          "retrieved": "2026-11-14",
+          "method": "Read the Calibrate section of packages/judge/README.md, the calibration section of docs/guide.md and spec/fixtures/calibration-report.json; documented behavior, not a live run",
           "verified": true
         }
       },

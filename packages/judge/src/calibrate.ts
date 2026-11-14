@@ -1,11 +1,13 @@
 import {
   type CaseResult,
   type EvalCase,
+  type Interval,
   runEval,
   type Score,
   type Scorer,
   type Span,
   type TokenUsage,
+  wilson,
 } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 
@@ -61,11 +63,42 @@ export interface CalibrationError {
   message: string;
 }
 
+/**
+ * The judge that gave the verdicts, as each score records it in `data.judge`: the fields that tell
+ * one configuration from another. The model that replied is not one of them, because a provider
+ * may answer with a dated snapshot of the model that you asked for.
+ */
+export interface JudgeIdentity {
+  /** `<id>@<version>` of the template, for example `faithfulness@2`. */
+  template: string;
+  /** The `id` of the model client. */
+  model: string;
+  /** `sha256:` and the hash of the system prompt, which holds the rubric and the labels. */
+  promptHash: string;
+  /**
+   * `sha256:` and the hash of the settings: temperature, evidence rule and, for a classifier, the
+   * labels with their scores and pass rules.
+   */
+  settingsHash: string;
+}
+
 export interface CalibrationReport {
+  /**
+   * The judge that gave the n verdicts, as its scores record it in `data.judge`. Compare it with
+   * `data.judge` of the scores of an eval to check that they come from the calibrated
+   * configuration. `null` when n is 0, or when the scorer records no judge. (The `judge` of a
+   * result is a label, not this.)
+   */
+  judge: JudgeIdentity | null;
   /** The cases that the judge scored. A case in `errors` is not counted. */
   n: number;
   /** The share of the n cases where judge and human agree, from 0 to 1. `NaN` when n is 0. */
   agreement: number;
+  /**
+   * The 95% Wilson interval of `agreement` over the n cases, so 6 of 6 gives about 0.61 to 1. From
+   * 0 to 1 when n is 0: no case was scored, so any rate is possible.
+   */
+  agreementInterval: Interval;
   /**
    * Cohen's kappa: how much better than chance the agreement is. 1 is full agreement, 0 is no
    * better than chance, and a negative value is worse. `NaN` when it is not defined: n is 0, or
@@ -87,6 +120,12 @@ type Label = boolean | string;
 /** A case that the judge scored. It is a disagreement when `human` and `judge` differ. */
 type Pair = Disagreement;
 
+/** A case that the judge scored: the labels, and the judge that its verdict score records. */
+interface Scored {
+  pair: Pair;
+  identity: JudgeIdentity | undefined;
+}
+
 /**
  * Runs the judge on outputs that people labeled, and tells how well the two agree. It runs on
  * `runEval`, so the cases are JSON values with unique ids, as in an eval, and each judge call has
@@ -94,7 +133,9 @@ type Pair = Disagreement;
  * left out of the agreement, also when the error is not about infrastructure: in an eval, such an
  * error is a failing score, but a judge that threw gave no verdict, and counting it as one would
  * change the agreement. A judge with no calibration result is advisory: its verdicts may differ
- * from what people decide.
+ * from what people decide. All verdicts must come from one judge: after the calls, `calibrate`
+ * rejects with a `TypeError` when two verdicts differ in the `template`, `model`, `promptHash` or
+ * `settingsHash` of `data.judge`, or when only some of their scores record it.
  */
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
@@ -139,8 +180,10 @@ export async function calibrate<I, O, E>(
   const compared = labeled.map(({ evalCase, label }) =>
     compare(evalCase.id, label, results.get(evalCase.id), threw.has(evalCase.id)),
   );
-  const pairs = compared.filter((result): result is Pair => 'judge' in result);
+  const scored = compared.filter((result): result is Scored => 'pair' in result);
+  const pairs = scored.map(({ pair }) => pair);
   return {
+    judge: sharedJudge(scored),
     ...agreementStats(pairs),
     results: pairs.map(({ caseId, human, judge: label }) => ({ caseId, human, judge: label })),
     disagreements: pairs.filter((pair) => pair.human !== pair.judge),
@@ -150,15 +193,16 @@ export async function calibrate<I, O, E>(
 }
 
 /**
- * Puts the score of the judge next to the human label. A case where the judge gave no score, or
- * threw, is an error.
+ * Puts the score of the judge next to the human label, with the judge that the score records. The
+ * verdict of a case is the first score of its first trial, and this is the one place that says so.
+ * A case where the judge gave no score, or threw, is an error.
  */
 function compare(
   caseId: string,
   human: Label,
   result: CaseResult | undefined,
   threw: boolean,
-): Pair | CalibrationError {
+): Scored | CalibrationError {
   const trial = result?.trials[0];
   const score = trial?.scores[0];
   if (score === undefined || threw) {
@@ -179,7 +223,10 @@ function compare(
     };
   }
   const { reason } = score;
-  return { caseId, human, judge, ...(reason !== undefined && { reason }) };
+  return {
+    pair: { caseId, human, judge, ...(reason !== undefined && { reason }) },
+    identity: recordedJudge(score),
+  };
 }
 
 /** The label of the judge, of the same kind as the human label. A string label needs `data.label`. */
@@ -191,16 +238,68 @@ function judgeLabel(score: Score, human: Label): Label | undefined {
   return typeof label === 'string' ? label : undefined;
 }
 
+/** What a score records about its judge in `data.judge`. Undefined when it records none. */
+function recordedJudge({ data }: Score): JudgeIdentity | undefined {
+  if (!isPlainObject(data)) return undefined;
+  const { judge: record } = data;
+  if (!isPlainObject(record)) return undefined;
+  const { template, model, promptHash, settingsHash } = record;
+  return typeof template === 'string' &&
+    typeof model === 'string' &&
+    typeof promptHash === 'string' &&
+    typeof settingsHash === 'string'
+    ? { template, model, promptHash, settingsHash }
+    : undefined;
+}
+
 /**
- * Agreement, Cohen's kappa and the confusion matrix. Let n be the number of cases, T the number
- * on the diagonal, and S the sum over the labels of (cases the human gave the label) x (cases the
- * judge gave it). Then agreement = T / n, and kappa = (agreement - chance) / (1 - chance) with
- * chance = S / n^2. The code multiplies both sides by n^2, so kappa = (n T - S) / (n^2 - S) and
- * the division is the only rounding.
+ * The judge that gave all the verdicts, or null when no score records one. Throws a TypeError when
+ * two verdicts come from different judges, or when only some of their scores record one: the
+ * calibration of a mix of judges is the calibration of none of them. The message names the first
+ * verdict that differs from the first one.
+ */
+function sharedJudge(verdicts: readonly Scored[]): JudgeIdentity | null {
+  const [first, ...rest] = verdicts;
+  if (first === undefined) return null;
+  for (const other of rest) {
+    const change = firstChange(first, other);
+    if (change !== undefined) {
+      throw new TypeError(`calibrate: the judge changed between cases: ${change}`);
+    }
+  }
+  return first.identity ?? null;
+}
+
+const IDENTITY_KEYS = ['template', 'model', 'promptHash', 'settingsHash'] as const;
+
+/** The first difference between the judges of two verdicts, or undefined when there is none. */
+function firstChange(a: Scored, b: Scored): string | undefined {
+  const { identity: left } = a;
+  const { identity: right } = b;
+  const show = (field: string, first: string, second: string) =>
+    `${field} is ${first} for case ${describeValue(a.pair.caseId)} and ${second} for case ${describeValue(b.pair.caseId)}`;
+  if (left === undefined || right === undefined) {
+    if (left === right) return undefined;
+    return left === undefined
+      ? show('data.judge', 'missing', 'recorded')
+      : show('data.judge', 'recorded', 'missing');
+  }
+  const key = IDENTITY_KEYS.find((name) => left[name] !== right[name]);
+  return key === undefined
+    ? undefined
+    : show(key, describeValue(left[key]), describeValue(right[key]));
+}
+
+/**
+ * Agreement, its interval, Cohen's kappa and the confusion matrix. Let n be the number of cases, T
+ * the number on the diagonal, and S the sum over the labels of (cases the human gave the label) x
+ * (cases the judge gave it). Then agreement = T / n, and kappa = (agreement - chance) / (1 -
+ * chance) with chance = S / n^2. The code multiplies both sides by n^2, so kappa = (n T - S) /
+ * (n^2 - S) and the division is the only rounding. The interval is `wilson(T, n)` of core.
  */
 function agreementStats(
   pairs: readonly Pair[],
-): Pick<CalibrationReport, 'n' | 'agreement' | 'kappa' | 'confusion'> {
+): Pick<CalibrationReport, 'n' | 'agreement' | 'agreementInterval' | 'kappa' | 'confusion'> {
   const n = pairs.length;
   // One pass: each pair counts in its cell and in the totals of its row and its column.
   const cells = new Map<string, Map<string, number>>();
@@ -232,6 +331,7 @@ function agreementStats(
   return {
     n,
     agreement: agreed / n,
+    agreementInterval: wilson(agreed, n),
     kappa: (n * agreed - byChance) / (n * n - byChance),
     confusion,
   };

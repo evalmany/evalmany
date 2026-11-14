@@ -22,6 +22,7 @@ from recipes import (
 )
 from support import FakeModel, fake_model, read_spec, reply_for
 
+from trialkit.core import wilson
 from trialkit.core.util import canonical_json, describe_value
 from trialkit.judge import ModelReply, ModelRequest
 
@@ -310,6 +311,15 @@ def test_a_complete_report_has_the_verdict_of_each_target_and_the_result_of_each
         assert item["errors"] == []
         assert len(item["results"]) == 6
         assert item["replyModels"] == ["fake-model-1"]
+        # The identity that the scores carry in `data.judge`: an eval can check its judge by it.
+        template = recipe_of(item["id"]).template
+        assert set(item["judge"]) == {"template", "model", "promptHash", "settingsHash"}
+        assert item["judge"]["template"] == f"{template.id}@{template.version}"
+        assert item["judge"]["model"] == "fake:judge"
+        for field in ("promptHash", "settingsHash"):
+            assert re.fullmatch(r"sha256:[a-f0-9]{64}", item["judge"][field])
+        interval = wilson(6, 6)
+        assert item["agreementInterval"] == {"low": interval.low, "high": interval.high}
         turns = next(recipe for recipe in RECIPES if recipe.id == item["id"]).project is not None
         assert ("coverage" in item) is turns
         if turns:
@@ -337,6 +347,13 @@ def test_an_outage_is_not_a_disagreement_and_the_report_is_not_complete() -> Non
     assert not report["complete"]
     assert all(item["n"] == 0 and len(item["errors"]) == 6 for item in report["reports"])
     assert all(not item["disagreements"] and not item["results"] for item in report["reports"])
+    # No score, so no judge to name; the interval of no case is the whole range.
+    assert all(item["judge"] is None for item in report["reports"])
+    whole = wilson(0, 0)
+    assert all(
+        item["agreementInterval"] == {"low": whole.low, "high": whole.high}
+        for item in report["reports"]
+    )
     for item in report["reports"]:
         if "coverage" in item:
             assert item["coverage"]["expected"] == 6
