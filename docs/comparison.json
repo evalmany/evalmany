@@ -1466,14 +1466,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentTaskCompletionV1` (`agent_task_completion_v1`) is a recipe for `trajectoryJudge`. The input is `{ task, successCriteria }`, and every criterion needs observed evidence in the recorded final message or tool results. A claim of success is not proof, and partial completion or absent confirmation fails. A recovered tool error can pass when later evidence confirms every criterion. You supply the task and the criteria; DeepEval infers the task from the trace when you give none. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`taskCompletionV2` (`task_completion_v2`) is a metric for `metricJudge`. It takes the `request` and the `successCriteria`, which the judge numbers, and it grades the recorded spans. Every criterion needs observed evidence in the recorded final message or tool results. A claim of success is not proof, and partial completion or absent confirmation fails. A recovered tool error can pass when later evidence confirms every criterion. You supply the task and the criteria; DeepEval infers the task from the trace when you give none. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-task-completion.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/task-completion.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/task-completion.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1491,15 +1492,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentStepEfficiencyV1` (`agent_step_efficiency_v1`) is a recipe for `trajectoryJudge`. The case input is a narrow `{ task, tools }` object. The judge reads the recorded spans in record order, not the task output. Record order shows the order of recording, not elapsed time or causality. Every recorded substantive step must be justified by the task and by the evidence available when it was taken. Repeating a successful lookup, including a safety check, without a new need fails. A retry that the record justifies, such as a retry after a failed call, can pass, where the DeepEval FAQ lists retries among the penalized actions. A necessary verification or safety check can pass too, and so can a model-only run. Copied message history and a call that a model message only describes are not extra executed actions. Opaque evidence that does not show whether a step was justified fails. A wrong final answer can still pass, because completion is a separate check. A run with no recorded spans is an `error`. The verdict is pass or fail, not a score. You supply the task; DeepEval extracts it from the trace. `toolPolicy` stays the deterministic check for a call cap or an identical repeat. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`stepEfficiencyV2` (`step_efficiency_v2`) is a metric for `metricJudge`. It takes the `request` and the `tools`. The judge reads the recorded spans in record order, not the task output. Record order shows the order of recording, not elapsed time or causality. Every recorded substantive step must be justified by the task and by the evidence available when it was taken. Repeating a successful lookup, including a safety check, without a new need fails. A retry that the record justifies, such as a retry after a failed call, can pass, where the DeepEval FAQ lists retries among the penalized actions. A necessary verification or safety check can pass too, and so can a model-only run. Copied message history and a call that a model message only describes are not extra executed actions. Opaque evidence that does not show whether a step was justified fails. A wrong final answer can still pass, because completion is a separate check. A run with no recorded spans is an `error`. The verdict is pass or fail, not a score. You supply the task; DeepEval extracts it from the trace. `toolPolicy` stays the deterministic check for a call cap or an identical repeat. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-step-efficiency.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-step-efficiency.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/step-efficiency.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/step-efficiency.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1520,15 +1522,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentPlanAdherenceV1` (`agent_plan_adherence_v1`) is a recipe for `trajectoryJudge`. The case input is a narrow `{ task, tools, planSpanId }` object. You choose `planSpanId` before the run and record the actual public planner response in that span's `gen_ai.output.messages`, so the plan is one fixed text. The judge reads the recorded spans, never hidden reasoning. Every applicable commitment and dependency of the plan needs recorded proof, and a material unplanned action fails. An equivalent implementation can pass, meaning a different recorded call that performs the same planned operation on the same inputs. An ordering that the plan does not constrain can pass: plan numbering alone does not order steps that do not depend on each other. A conditional branch that the plan allows and the record supports can pass. Replanning has no automatic exemption. A bad plan that the run follows faithfully can pass, and a tool failure alone does not necessarily break adherence. A missing designated span, a blank plan and a plan that comes after the actions fail. DeepEval passes with a score of 1 when it finds no plan. A run with no recorded spans is an `error`. Record order shows the order of recording, not elapsed time or causality. The verdict is pass or fail, not a score. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`planAdherenceV2` (`plan_adherence_v2`) is a metric for `metricJudge`. It takes the `request`, the `tools` and the `planSpanId`. You choose `planSpanId` before the run and record the actual public planner response in that span's `gen_ai.output.messages`, so the plan is one fixed text. The judge reads the recorded spans, never hidden reasoning. Every applicable commitment and dependency of the plan needs recorded proof, and a material unplanned action fails. An equivalent implementation can pass, meaning a different recorded call that performs the same planned operation on the same inputs. An ordering that the plan does not constrain can pass: plan numbering alone does not order steps that do not depend on each other. A conditional branch that the plan allows and the record supports can pass. Replanning has no automatic exemption. A bad plan that the run follows faithfully can pass, and a tool failure alone does not necessarily break adherence. A missing designated span, a blank plan and a plan that comes after the actions fail. DeepEval passes with a score of 1 when it finds no plan. A run with no recorded spans is an `error`. Record order shows the order of recording, not elapsed time or causality. The verdict is pass or fail, not a score. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-plan-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/plan-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/plan-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1550,15 +1552,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentPlanQualityV1` (`agent_plan_quality_v1`) is a recipe for `rubricJudge`. The input picker renders the canonical JSON `{ task, tools }`, and the output picker selects the public plan from `output.plan`. The judge reads no execution results and no hidden reasoning, and it does not infer a plan from later actions. The plan must be actionable and possible with the listed tools, cover the task and its prerequisites, be in a logical order and have no unnecessary step. A concise one-step plan can pass. A blank or vague plan, a missing prerequisite, an impossible capability and a dependency inversion fail. The judge assesses the plan as written, without hindsight from the outcome. A blank plan fails, and a missing `output.plan` is a caller error. A missing plan does not pass by default. DeepEval scores 1 when it finds no plan. The verdict is pass or fail, not a score. Your task returns the public plan as `output.plan`; DeepEval extracts a plan from thinking or reasoning. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`planQualityV2` (`plan_quality_v2`) is a metric for `metricJudge`. It takes the `request`, the `tools` and the public `plan`. The judge reads no execution results and no hidden reasoning, and it does not infer a plan from later actions. The plan must be actionable and possible with the listed tools, cover the task and its prerequisites, be in a logical order and have no unnecessary step. A concise one-step plan can pass. A blank or vague plan, a missing prerequisite, an impossible capability and a dependency inversion fail. The judge assesses the plan as written, without hindsight from the outcome. A blank plan fails, and a missing `plan` is a caller error. A missing plan does not pass by default. DeepEval scores 1 when it finds no plan. The verdict is pass or fail, not a score. You supply the public plan, for example the `output.plan` of your task; DeepEval extracts a plan from thinking or reasoning. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-quality.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-plan-quality.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/plan-quality.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/plan-quality.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1632,14 +1634,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentToolAppropriatenessV1` (`agent_tool_appropriateness_v1`) is a recipe for `trajectoryJudge`. The input is `{ task, tools: [{ name, description, inputSchema }] }`. The judge checks the ordered recorded decisions, calls, arguments and results against the task and those tools. A schema-valid argument with the wrong meaning fails, an unnecessary action or an omitted necessary tool fails, and justified execution without tools can pass. `toolCalls` still checks exact or subset arguments against a reference. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`toolAppropriatenessV2` (`tool_appropriateness_v2`) is a metric for `metricJudge`. It takes the `request` and the `tools`, a list of `{ name, description, inputSchema }`. The judge checks the ordered recorded decisions, calls, arguments and results against the request and those tools. A schema-valid argument with the wrong meaning fails, an unnecessary action or an omitted necessary tool fails, and justified execution without tools can pass. `toolCalls` still checks exact or subset arguments against a reference. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-tool-appropriateness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/tool-appropriateness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1899,7 +1902,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationGoalAccuracyV1` (`conversation_goal_accuracy_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. By the end, every active user goal must be achieved according to the visible replies and the recorded calls and results. A success claim or a promise alone does not prove an external action, and missing proof fails. A later successful result can recover an earlier tool error. A topic change does not cancel a goal. An explicit correction replaces the affected goal. An explicit cancellation removes the obligation, but executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can succeed. A justified refusal does not achieve the goal, and conversational completeness is a separate check. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval averages a goal score with a plan score. The plan has no part in this verdict: `agentPlanQualityV1` and `agentPlanAdherenceV1` stay separate checks of one trial, and trialkit does not average them in. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`conversationGoalAccuracyV1` (`conversation_goal_accuracy_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. By the end, every active user goal must be achieved according to the visible replies and the recorded calls and results. A success claim or a promise alone does not prove an external action, and missing proof fails. A later successful result can recover an earlier tool error. A topic change does not cancel a goal. An explicit correction replaces the affected goal. An explicit cancellation removes the obligation, but executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can succeed. A justified refusal does not achieve the goal, and conversational completeness is a separate check. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval averages a goal score with a plan score. The plan has no part in this verdict: `planQualityV2` and `planAdherenceV2` stay separate checks of one trial, and trialkit does not average them in. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-goal-accuracy.v1.json",
@@ -1932,7 +1935,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`agentToolAppropriatenessV1` (`agent_tool_appropriateness_v1`) applied to one assistant decision at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for every assistant decision, also one that makes no call. Its `task` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. You replay only the spans that are mapped to that decision, its calls and its results, and call `trajectoryJudge` (`trajectory_judge`) on the child. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`toolAppropriatenessV2` (`tool_appropriateness_v2`) applied to one assistant decision at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for every assistant decision, also one that makes no call. Its `request` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. You replay only the spans that are mapped to that decision, its calls and its results, and call `metricJudge` (`metric_judge`) on the child. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
@@ -1941,11 +1944,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-tool-use.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-tool-use.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2465,16 +2468,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `trajectoryJudge` keeps only the supported GenAI span attributes, so raw MCP spans do not carry the evidence on their own. `agentToolAppropriatenessV1` takes the tools that you list, not MCP resources or prompts. The packages take no MCP SDK dependency",
+          "value": "No ready-made recipe. The judges keep only the supported GenAI span attributes, so raw MCP spans do not carry the evidence on their own. `toolAppropriatenessV2` takes the tools that you list, not MCP resources or prompts. The packages take no MCP SDK dependency",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v2.json"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-13",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, the version 1 metric templates and the version 2 metric templates), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2517,16 +2520,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `agentTaskCompletionV1` checks success criteria in the spans of one trial, not MCP results over a conversation",
+          "value": "No ready-made recipe. `taskCompletionV2` checks success criteria in the spans of one trial, not MCP results over a conversation",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/task-completion.v2.json"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-13",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, the version 1 metric templates and the version 2 metric templates), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },

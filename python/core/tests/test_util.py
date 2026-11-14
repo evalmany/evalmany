@@ -20,6 +20,7 @@ import sys
 import threading
 import warnings
 from collections import OrderedDict, UserDict
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -351,6 +352,20 @@ class TestDescribeValue:
         mapping: dict[str, Any] = {}
         mapping["self"] = mapping
         assert isinstance(describe_value(mapping), str)
+
+    def test_stops_reading_a_value_where_the_text_that_it_shows_ends(self) -> None:
+        class Counting(list[int]):
+            read = 0
+
+            def __iter__(self) -> Iterator[int]:
+                for item in super().__iter__():
+                    Counting.read += 1
+                    yield item
+
+        text = describe_value(Counting(range(1_000_000)))
+        assert text.startswith("[0,1,2,3,")
+        assert text.endswith("…")
+        assert Counting.read < 100
 
     def test_does_not_raise_for_an_object_that_raises_on_repr(self) -> None:
         class Hostile:

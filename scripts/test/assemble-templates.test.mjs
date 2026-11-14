@@ -156,8 +156,8 @@ describe('assembleTemplates', () => {
     [
       'faithfulness',
       'an evidence field that parts.json has no block for',
-      { evidence: ['request', 'tools'] },
-      '"evidence" must name distinct fields of parts.json (request, answer, sources, reference), got ["request","tools"]',
+      { evidence: ['request', 'latency'] },
+      `"evidence" must name distinct fields of parts.json (${Object.keys(parts.evidence).join(', ')}), got ["request","latency"]`,
     ],
     [
       'faithfulness',

@@ -48,10 +48,10 @@ _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 # A double holds each int of this size or less. A larger int needs the check of `exceeds_doubles`.
 _EXACT_INTS = 2**53
 
-# A message shows at most this many characters of a value. A value nested deeper than this many
-# levels, or with a cycle, shows as its `repr`.
+# A message shows at most this many characters of a value.
 _MAX_DESCRIBED = 200
-_MAX_DESCRIBED_DEPTH = 32
+# What `next` gives when an iterator has no more pieces.
+_DONE = object()
 
 
 class _Raw(str):
@@ -420,8 +420,10 @@ def describe_value(value: object) -> str:
     A number has the text that ECMAScript gives it (`3`, not `3.0`; `NaN`; `Infinity`), so that a
     message is the same in TypeScript and in Python. A value that has no JSON text (a class
     instance, for example) gives its `repr`. A lone surrogate shows as the escape `\\ud83d`, as
-    `JSON.stringify` writes it. The function never raises, whatever the value is: a cycle, an
-    object whose `repr` raises.
+    `JSON.stringify` writes it. A value of any depth has the text that TypeScript gives: the walk
+    keeps its place in a list, not in calls, and it stops when the text is long enough. The
+    function never raises, whatever the value is: a cycle (the text is its `repr`), a value of
+    100000 levels, an object whose `repr` raises.
     """
     text = _text_of(value)
     return text if len(text) <= _MAX_DESCRIBED else text[:_MAX_DESCRIBED] + "…"
@@ -429,7 +431,7 @@ def describe_value(value: object) -> str:
 
 def _text_of(value: object) -> str:
     try:
-        return _encode(value, 0)
+        return _json_prefix(value)
     except Exception:
         try:
             return repr(value)
@@ -437,22 +439,63 @@ def _text_of(value: object) -> str:
             return "[unprintable value]"
 
 
-def _encode(value: object, depth: int) -> str:
-    if depth > _MAX_DESCRIBED_DEPTH:
-        raise ValueError("a value that is nested too deep, or that has a cycle")
+def _json_prefix(value: object) -> str:
+    """The JSON text of the value, or the start of it: the text ends with the first piece that
+    takes it past `_MAX_DESCRIBED` characters, so a longer text is clipped by the caller.
+
+    A cycle raises a `ValueError`. A repeated reference is not a cycle.
+    """
+    out: list[str] = []
+    size = 0
+    # The open arrays and objects, the innermost last: the pieces that each has still to give, and
+    # its identity, to find a cycle. The first holder is no array or object: it gives the value.
+    holders: list[tuple[Iterator[object], int | None]] = [(iter((value,)), None)]
+    active: set[int] = set()
+    while holders and size <= _MAX_DESCRIBED:
+        pieces, identity = holders[-1]
+        piece = next(pieces, _DONE)
+        if piece is _DONE:
+            holders.pop()
+            if identity is not None:
+                active.remove(identity)
+        elif isinstance(piece, list | tuple | Mapping):
+            if id(piece) in active:
+                raise ValueError("a value that has a cycle")
+            active.add(id(piece))
+            holders.append((_pieces(piece), id(piece)))
+        else:
+            text = piece if isinstance(piece, _Raw) else _scalar_text(piece)
+            out.append(text)
+            size += len(text)
+    return "".join(out)
+
+
+def _pieces(container: list[Any] | tuple[Any, ...] | Mapping[Any, Any]) -> Iterator[object]:
+    """The pieces of an array or an object, one at a time: its brackets, its commas, each key with
+    its colon, and each member, which is a piece of its own when it is an array or an object.
+    """
+    if isinstance(container, Mapping):
+        yield _Raw("{")
+        for index, (key, member) in enumerate(javascript_items(container)):
+            if index:
+                yield _COMMA
+            yield _Raw(escape_lone_surrogates(json.dumps(key, ensure_ascii=False)) + ":")
+            yield member
+        yield _Raw("}")
+    else:
+        yield _Raw("[")
+        for index, member in enumerate(container):
+            if index:
+                yield _COMMA
+            yield member
+        yield _Raw("]")
+
+
+def _scalar_text(value: object) -> str:
     if value is None or isinstance(value, bool):
         return json.dumps(value)
     if isinstance(value, int | float):
         return js_number(value)
     if isinstance(value, str):
         return escape_lone_surrogates(json.dumps(value, ensure_ascii=False))
-    if isinstance(value, list | tuple):
-        return "[" + ",".join(_encode(item, depth + 1) for item in value) + "]"
-    if isinstance(value, Mapping):
-        members = (
-            f"{escape_lone_surrogates(json.dumps(key, ensure_ascii=False))}:"
-            f"{_encode(item, depth + 1)}"
-            for key, item in javascript_items(value)
-        )
-        return "{" + ",".join(members) + "}"
     return repr(value)

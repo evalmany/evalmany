@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from trialkit.core import EvalCase, Scorer
+from trialkit.core import EvalCase, Scorer, Span
 from trialkit.core.util import describe_value
 
 from ._evidence import EVIDENCE_RULE, read_evidence, reference_needed
@@ -62,7 +62,7 @@ def _renderer(
     fields: tuple[str, ...],
     evidence: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None,
     rubric: str | None,
-) -> Callable[[EvalCase[Any, Any], Any], tuple[str, str]]:
+) -> Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]:
     """The prompt of a case: the text of each evidence field, the rubric and the labels."""
     version = f"{template.id}@{template.version}"
     needs_reference = "reference" in fields
@@ -70,13 +70,13 @@ def _renderer(
     if template.choices is not None:
         fixed["choices"] = choices_text(template.choices)
 
-    def prompt(case: EvalCase[Any, Any], output: Any) -> tuple[str, str]:
+    def prompt(case: EvalCase[Any, Any], output: Any, spans: Sequence[Span]) -> tuple[str, str]:
         source: object = output
         if evidence is not None:
             if needs_reference and case.expected is None:
                 raise reference_needed(version, case.id)
             source = evidence(case, output)
-        return render(template, {**fixed, **read_evidence(version, fields, source, case.id)})
+        return render(template, {**fixed, **read_evidence(version, fields, source, case.id, spans)})
 
     return prompt
 
@@ -96,8 +96,10 @@ def metric_judge(  # noqa: PLR0913 - documented options
     The metric fixes the evidence fields, how each is rendered and the reply. Without `evidence`,
     the task output is the evidence: a mapping with these fields. With `evidence(case, output)`,
     the mapping that it returns is the evidence. A field that is missing or of the wrong kind is
-    misuse, before the model call. `rubric` adds your constraints to the prompt, and a metric
-    can require it (`instruction_following_v2`). `pass_label` is for a metric with labels.
+    misuse, before the model call. A metric of a process (`task_completion_v2`) also grades the
+    spans that the trial recorded: they are not part of the evidence, and a trial without spans is
+    misuse. `rubric` adds your constraints to the prompt, and a metric can require it
+    (`instruction_following_v2`). `pass_label` is for a metric with labels.
     """
     template, fields = _read_metric(metric)
     if name is not None:

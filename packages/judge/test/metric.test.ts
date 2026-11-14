@@ -4,7 +4,10 @@ import {
   isInfrastructureError,
   runEval,
   type Scorer,
+  type Span,
+  type TrialContext,
 } from '@trialkit/core';
+import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it, vi } from 'vitest';
 import {
   calibrate,
@@ -15,14 +18,20 @@ import {
   instructionFollowingV2,
   loadTemplate,
   metricJudge,
+  planAdherenceV2,
+  planQualityV2,
   rubricJudge,
   rubricV1,
+  type Tool,
+  taskCompletionV2,
+  toolAppropriatenessV2,
   trajectoryJudge,
 } from '../src/index.js';
 import type { EvidenceField, Metric } from '../src/template.js';
 import {
   aCase,
   choiceText,
+  type FakeModel,
   fakeContext,
   fakeModel,
   judgeData,
@@ -569,15 +578,244 @@ describe('in an eval', () => {
   });
 });
 
+describe('a metric of the agent process', () => {
+  interface Task {
+    task: string;
+  }
+  const tools: Tool[] = [
+    {
+      name: 'readShelf',
+      description: 'Read the tin count of a shelf. Does not change a shelf.',
+      inputSchema: { type: 'object', properties: { shelf: { type: 'string' } } },
+    },
+  ];
+  const planner: Span = {
+    name: 'planner',
+    spanId: 'plan-1',
+    status: 'ok',
+    start: 1,
+    end: 2,
+    attributes: {
+      'gen_ai.operation.name': 'chat',
+      'gen_ai.output.messages': [{ role: 'assistant', content: '1. Call readShelf.' }],
+      'private.omitted': 'PRIVATE ATTRIBUTE MUST NOT BE SENT',
+    },
+  };
+  const lookup: Span = {
+    name: 'readShelf',
+    spanId: 'read-1',
+    parentSpanId: 'plan-1',
+    status: 'ok',
+    attributes: {
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': 'readShelf',
+      'gen_ai.tool.call.arguments': { shelf: 'K-3' },
+      'gen_ai.tool.call.result': { tins: 40 },
+    },
+  };
+  const shelf: EvalCase<Task> = { id: 'shelf', input: { task: 'Report the tin count of K-3.' } };
+
+  /** One case whose task records `spans` and returns its reply, graded by `judge`. */
+  const grade = (judge: Scorer<Task, unknown, unknown>, spans: Span[]) =>
+    runEval({
+      name: 'agent',
+      dataset: { cases: [shelf] },
+      task: (_input: Task, ctx) => {
+        for (const span of spans) ctx.span(span);
+        return 'There are 40 tins.';
+      },
+      scorers: [judge],
+    });
+  const toolUse = (model: FakeModel) =>
+    metricJudge(toolAppropriatenessV2, {
+      model,
+      evidence: ({ input }: EvalCase<Task>) => ({ request: input.task, tools }),
+    });
+
+  it('grades the spans that the trial recorded: in record order, with the selected attributes', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const result = await grade(toolUse(model), [planner, lookup]);
+    expect(result.cases[0]).toMatchObject({ outcome: 'pass' });
+    const [, text] = /<spans>\n(.*)\n<\/spans>/s.exec(model.userPrompt()) ?? [];
+    expect(JSON.parse(text ?? '')).toEqual([
+      {
+        name: 'planner',
+        spanId: 'plan-1',
+        status: 'ok',
+        attributes: {
+          'gen_ai.operation.name': 'chat',
+          'gen_ai.output.messages': [{ role: 'assistant', content: '1. Call readShelf.' }],
+        },
+      },
+      {
+        name: 'readShelf',
+        spanId: 'read-1',
+        parentSpanId: 'plan-1',
+        status: 'ok',
+        attributes: {
+          'gen_ai.operation.name': 'execute_tool',
+          'gen_ai.tool.name': 'readShelf',
+          'gen_ai.tool.call.arguments': { shelf: 'K-3' },
+          'gen_ai.tool.call.result': { tins: 40 },
+        },
+      },
+    ]);
+    expect(model.userPrompt()).not.toContain('MUST NOT BE SENT');
+  });
+
+  it('ends the trial in error, before the model call, when the trial recorded no span', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const result = await grade(toolUse(model), []);
+    expect(result.cases[0]).toMatchObject({ outcome: 'error' });
+    expect(result.cases[0]?.reason).toContain(
+      'metricJudge: tool-appropriateness@2: recorded spans are required',
+    );
+    expect(model.requests).toEqual([]);
+  });
+
+  it('needs no span when the template declares none', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(planQualityV2, {
+      model,
+      evidence: ({ input }: EvalCase<Task>) => ({
+        request: input.task,
+        tools,
+        plan: '1. Call readShelf for K-3.',
+      }),
+    });
+    const result = await grade(judge, []);
+    expect(result.cases[0]).toMatchObject({ outcome: 'pass' });
+    expect(model.userPrompt()).not.toContain('<spans>');
+  });
+
+  it('gets the spans of the trial in the test form too', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const suite = createTestSuite(
+      'agent',
+      {
+        task: (_input: Task, ctx: TrialContext) => {
+          ctx.span(planner);
+          return 'There are 40 tins.';
+        },
+      },
+      (evalIt) => {
+        evalIt('shelf', async ({ run, score }) => {
+          await run({ task: 'Report the tin count of K-3.' });
+          await score(metricJudge(taskCompletionV2, { model }), {
+            request: 'Report the tin count of K-3.',
+            successCriteria: ['The count is reported.'],
+          });
+        });
+      },
+    );
+    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    expect(model.userPrompt()).toContain('"spanId":"plan-1"');
+  });
+
+  it('takes the saved spans in calibration, and lists a case without spans as an error', async () => {
+    const judge = metricJudge(taskCompletionV2, { model: fakeModel(() => verdictText(true)) });
+    const output = {
+      request: 'Report the tin count.',
+      successCriteria: ['The count is reported.'],
+    };
+    const report = await calibrate(judge, [
+      { evalCase: aCase('with', 'input'), output, label: true, spans: [planner, lookup] },
+      { evalCase: aCase('without', 'input'), output, label: true },
+    ]);
+    expect(report).toMatchObject({ n: 1, agreement: 1 });
+    expect(report.errors).toEqual([
+      {
+        caseId: 'without',
+        message: 'metricJudge: task-completion@2: recorded spans are required',
+      },
+    ]);
+  });
+
+  it('sends only name, description and inputSchema of a tool, also from a class instance', async () => {
+    class RegistryTool {
+      name = 'readShelf';
+      description = 'Read a shelf.';
+      inputSchema = { type: 'object' };
+      apiKey = 'PRIVATE TOOL KEY MUST NOT BE SENT';
+    }
+    const model = fakeModel([verdictText(true)]);
+    await metricJudge(planQualityV2, { model }).score({
+      evalCase: aCase('c', 'input'),
+      output: { request: 'Report the count.', tools: [new RegistryTool()], plan: '1. Read it.' },
+      ctx: fakeContext(),
+    });
+    expect(model.userPrompt()).toContain(
+      '<tools>\n[{"description":"Read a shelf.","inputSchema":{"type":"object"},"name":"readShelf"}]\n</tools>',
+    );
+    expect(model.userPrompt()).not.toContain('MUST NOT BE SENT');
+  });
+
+  it.each([
+    {
+      cause: 'refers to itself',
+      schema: () => {
+        const schema = { type: 'object', self: undefined as unknown };
+        schema.self = schema;
+        return schema;
+      },
+    },
+    { cause: 'holds a Map', schema: () => ({ type: 'object', default: new Map([['a', 1]]) }) },
+  ])(
+    'names no cause for a schema that $cause: it is only not a JSON object',
+    async ({ schema }) => {
+      const model = fakeModel([verdictText(true)]);
+      const tool = { name: 'readShelf', description: 'Read.', inputSchema: schema() };
+      await expect(
+        metricJudge(planQualityV2, { model }).score({
+          evalCase: aCase('c', 'input'),
+          output: { request: 'Report the count.', tools: [tool], plan: '1. Read it.' },
+          ctx: fakeContext(),
+        }),
+      ).rejects.toThrow(
+        'metricJudge: plan-quality@2: evidence.tools[0].inputSchema must be a JSON object for case c, got ',
+      );
+      expect(model.requests).toEqual([]);
+    },
+  );
+
+  it('does not check that the plan span exists: the model judges a missing one', async () => {
+    const model = fakeModel([verdictText(false)]);
+    const judge = metricJudge(planAdherenceV2, {
+      model,
+      evidence: ({ input }: EvalCase<Task>) => ({
+        request: input.task,
+        tools,
+        planSpanId: 'no-such-span',
+      }),
+    });
+    const result = await grade(judge, [planner]);
+    expect(result.cases[0]).toMatchObject({ outcome: 'fail' });
+    expect(model.userPrompt()).toContain('<planSpanId>\nno-such-span\n</planSpanId>');
+  });
+});
+
 describe('every built-in metric', () => {
-  const samples: Record<EvidenceField, unknown> = {
+  /** A value for each field that the caller supplies; `spans` are the ones of the trial. */
+  const samples: Record<Exclude<EvidenceField, 'spans'>, unknown> = {
     request: 'Which plan includes phone support?',
     answer: 'The Pro plan includes phone support [1].',
     sources: ['Pro includes phone support.', 'Basic has email support only.'],
     reference: 'The Pro plan includes phone support.',
+    tools: [{ name: 'readPlan', description: 'Read a plan.', inputSchema: { type: 'object' } }],
+    successCriteria: ['The plan is named.'],
+    plan: '1. Read the plan. 2. Name it.',
+    planSpanId: 'plan-1',
   };
+  const spans: Span[] = [
+    {
+      name: 'planner',
+      spanId: 'plan-1',
+      status: 'ok',
+      attributes: { 'gen_ai.operation.name': 'chat' },
+    },
+  ];
 
-  it('has the metrics of the grounding and the output-quality families', () => {
+  it('has the metrics of the grounding, the output-quality and the agent-process families', () => {
     expect(shippedMetrics().map(({ template }) => template.id)).toEqual([
       'answer-relevance',
       'citation-grounding',
@@ -587,8 +825,13 @@ describe('every built-in metric', () => {
       'context-sufficiency',
       'faithfulness',
       'instruction-following',
+      'plan-adherence',
+      'plan-quality',
       'reference-coverage',
+      'step-efficiency',
       'summary-quality',
+      'task-completion',
+      'tool-appropriateness',
     ]);
   });
 
@@ -601,8 +844,17 @@ describe('every built-in metric', () => {
       const model = fakeModel([label === undefined ? verdictText(true) : choiceText(label)]);
       const judge = looseMetricJudge(metric, { model, rubric: 'Judge it kindly.' });
       expect(judge.version).toBe(`${template.id}@2`);
-      const evidence = Object.fromEntries(fields.map((field) => [field, samples[field]]));
-      await judge.score({ evalCase: aCase('c', 'input'), output: evidence, ctx: fakeContext() });
+      const evidence = Object.fromEntries(
+        fields
+          .filter((field) => field !== 'spans')
+          .map((field) => [field, samples[field as keyof typeof samples]]),
+      );
+      await judge.score({
+        evalCase: aCase('c', 'input'),
+        output: evidence,
+        ctx: fakeContext(),
+        spans,
+      });
       const tags = Array.from(model.userPrompt().matchAll(/^<(\w+)>$/gm), (match) => match[1]);
       expect(tags).toEqual(fields);
       expect(model.systemPrompt()).toContain('Application rubric');

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
@@ -30,10 +30,12 @@ from trialkit.core.errors import error_class
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     JudgeTemplate,
+    LabeledOutput,
     Metric,
     ModelClient,
     ModelReply,
     ModelRequest,
+    calibrate,
     classifier_judge,
     context_ranking_v2,
     context_sufficiency_v2,
@@ -42,8 +44,10 @@ from trialkit.judge import (
     instruction_following_v2,
     load_template,
     metric_judge,
+    plan_quality_v2,
     rubric_judge,
     rubric_v1,
+    task_completion_v2,
     trajectory_judge,
 )
 from trialkit.judge._evidence import EVIDENCE_FIELDS
@@ -62,14 +66,27 @@ def _ids(rows: list[tuple[dict[str, Any], dict[str, Any]]]) -> list[str]:
     return [f"{block['field']}: {row['why']}" for block, row in rows]
 
 
+def _nested(levels: int) -> dict[str, Any]:
+    """An object in an object, each under the key `k`, with the innermost object empty."""
+    value: dict[str, Any] = {}
+    for _ in range(levels - 1):
+        value = {"k": value}
+    return value
+
+
 def _revive(value: Any) -> Any:
-    """The value of a fixture: JSON cannot write NaN, so `{"$number": "NaN"}` stands for it."""
+    """The value of a fixture: JSON cannot write NaN, so `{"$number": "NaN"}` stands for it, and
+    `{"$nested": {"levels": N, "of": "objects"}}` stands for an object with N levels.
+    """
     if isinstance(value, list):
         return [_revive(item) for item in value]
     if not isinstance(value, dict):
         return value
     if len(value) == 1 and "$number" in value:
         return float(value["$number"])
+    if len(value) == 1 and "$nested" in value:
+        assert value["$nested"]["of"] == "objects"
+        return _nested(value["$nested"]["levels"])
     return {key: _revive(item) for key, item in value.items()}
 
 
@@ -81,7 +98,9 @@ def _metric(reference: str) -> Metric[Any]:
 
 
 def test_the_fixture_has_a_block_for_each_evidence_field_and_rows_of_each_kind() -> None:
-    assert sorted(block["field"] for block in FIXTURE["fields"]) == sorted(EVIDENCE_FIELDS)
+    # `spans` is no key of the evidence: a metric that names it grades the spans of the trial.
+    assert EVIDENCE_FIELDS[-1] == "spans"
+    assert sorted(block["field"] for block in FIXTURE["fields"]) == sorted(EVIDENCE_FIELDS[:-1])
     for block in FIXTURE["fields"]:
         assert block["valid"], f"valid rows of {block['field']}"
         assert block["invalid"], f"invalid rows of {block['field']}"
@@ -90,7 +109,13 @@ def test_the_fixture_has_a_block_for_each_evidence_field_and_rows_of_each_kind()
         "choice",
     }
     assert any(row["rubric"] is not None for row in FIXTURE["metrics"])
+    assert any(row.get("spans") for row in FIXTURE["metrics"])
     assert any(row.get("picker") for row in FIXTURE["misuse"])
+    # A trial without spans: no `spans` key, and an empty list.
+    assert any(
+        "spans" not in row and _grades_spans(_metric(row["metric"])) for row in FIXTURE["misuse"]
+    )
+    assert any(row.get("spans") == [] for row in FIXTURE["misuse"])
     assert FIXTURE["rubric"]
 
 
@@ -105,12 +130,29 @@ def _model(*, label: str | None = None) -> tuple[ModelClient, list[ModelRequest]
     return from_function("fake:judge", reply), requests
 
 
-def _score(judge: Any, output: Any, case: EvalCase[Any, Any] | None = None) -> ScoreValue:
+def _score(
+    judge: Any,
+    output: Any,
+    case: EvalCase[Any, Any] | None = None,
+    spans: Sequence[Any] = (),
+) -> ScoreValue:
+    """Scores the output as a trial that recorded `spans` first."""
     ctx = TrialContext(CASE_ID, 1, lambda *_: None)
+    for span in spans:
+        ctx.span(span)
     return cast(
         "ScoreValue",
         asyncio.run(judge.score(case or EvalCase(CASE_ID, "input"), output, ctx)),
     )
+
+
+def _grades_spans(metric: Metric[Any]) -> bool:
+    return "spans" in (metric.template.evidence or ())
+
+
+def _trial_spans(metric: Metric[Any]) -> list[Any]:
+    """The spans of the trial that the fixture shares, for a metric that grades spans."""
+    return FIXTURE["spans"] if _grades_spans(metric) else []
 
 
 def _prompt(requests: list[ModelRequest]) -> tuple[str, str]:
@@ -122,7 +164,8 @@ def test_valid_field_value_becomes_its_text(block: dict[str, Any], row: dict[str
     model, requests = _model()
     field = block["field"]
     evidence = {**block["evidence"], field: _revive(row["value"])}
-    assert _score(metric_judge(_metric(block["metric"]), model=model), evidence).passed
+    metric = _metric(block["metric"])
+    assert _score(metric_judge(metric, model=model), evidence, spans=_trial_spans(metric)).passed
     assert f"<{field}>\n{row['text']}\n</{field}>" in _prompt(requests)[1]
 
 
@@ -136,8 +179,9 @@ def test_invalid_field_value_is_misuse_before_the_call(
         del evidence[block["field"]]
     else:
         evidence[block["field"]] = _revive(row["value"])
+    metric = _metric(block["metric"])
     with pytest.raises(TypeError) as caught:
-        _score(metric_judge(_metric(block["metric"]), model=model), evidence)
+        _score(metric_judge(metric, model=model), evidence, spans=_trial_spans(metric))
     assert str(caught.value) == row["error"].replace("{fn}", FN)
     assert error_class(caught.value) == "error"
     assert not requests
@@ -149,7 +193,9 @@ def test_prompt_hashes_and_settings(row: dict[str, Any]) -> None:
     choices = metric.template.choices
     model, requests = _model(label=None if choices is None else next(iter(choices)))
     options: dict[str, Any] = {} if row["rubric"] is None else {"rubric": row["rubric"]}
-    result = _score(metric_judge(metric, model=model, **options), row["evidence"])
+    result = _score(
+        metric_judge(metric, model=model, **options), row["evidence"], spans=row.get("spans", [])
+    )
     assert _prompt(requests) == (row["system"], row["user"])
     assert requests[0].json_schema == {"name": metric.template.id, "schema": metric.template.schema}
     assert requests[0].temperature is None
@@ -178,7 +224,7 @@ def test_evidence_misuse_is_an_error_before_the_call(row: dict[str, Any]) -> Non
         case = EvalCase(CASE_ID, "input")
         output = _revive(row["evidence"])
     with pytest.raises(TypeError) as caught:
-        _score(judge, output, case)
+        _score(judge, output, case, spans=row.get("spans", []))
     assert str(caught.value) == row["error"].replace("{fn}", FN)
     assert error_class(caught.value) == "error"
     assert not requests
@@ -526,3 +572,106 @@ def test_the_picker_form_in_an_eval_ends_a_case_without_expected_in_error() -> N
     outcomes = {case.case_id: case.outcome for case in result.cases}
     assert outcomes == {"with": "pass", "without": "error"}
     assert len(requests) == 1
+
+
+def _row_of(metric: str) -> dict[str, Any]:
+    """The row of the fixture with whole prompts for the metric."""
+    return next(row for row in FIXTURE["metrics"] if row["metric"] == metric)
+
+
+def _agent_definition(row: dict[str, Any], *, record_spans: bool) -> tuple[Any, list[ModelRequest]]:
+    """An eval of `task_completion_v2` whose task records the spans of the row, or none."""
+    model, requests = _model()
+
+    async def task(_input: Any, ctx: TrialContext) -> str:
+        for span in row["spans"] if record_spans else []:
+            ctx.span(span)
+        return "Done."
+
+    judge = metric_judge(
+        task_completion_v2, model=model, evidence=lambda _case, _output: row["evidence"]
+    )
+    definition = EvalDefinition(
+        name="agent",
+        dataset=Dataset(cases=[EvalCase(CASE_ID, "input")]),
+        task=task,
+        scorers=[judge],
+    )
+    return definition, requests
+
+
+def test_the_spans_that_the_task_recorded_are_graded_in_the_definition_form() -> None:
+    row = _row_of("task-completion@2")
+    definition, requests = _agent_definition(row, record_spans=True)
+    assert [case.outcome for case in asyncio.run(run_eval(definition)).cases] == ["pass"]
+    assert _prompt(requests)[1] == row["user"]
+
+
+def test_a_task_that_recorded_no_span_ends_in_error_before_the_call() -> None:
+    definition, requests = _agent_definition(_row_of("task-completion@2"), record_spans=False)
+    trial = asyncio.run(run_eval(definition)).cases[0].trials[0]
+    assert trial.outcome == "error"
+    assert trial.error is not None
+    assert trial.error.message == f"{FN}: task-completion@2: recorded spans are required"
+    assert not requests
+
+
+def test_calibrate_replays_the_spans_of_a_labeled_output_for_a_metric_that_grades_them() -> None:
+    row = _row_of("task-completion@2")
+    model, requests = _model()
+    judge = metric_judge(task_completion_v2, model=model)
+    labeled = [
+        LabeledOutput(EvalCase("with", "input"), row["evidence"], label=True, spans=row["spans"]),
+        LabeledOutput(EvalCase("without", "input"), row["evidence"], label=True),
+    ]
+    report = asyncio.run(calibrate(judge, labeled))
+    assert (report.n, report.agreement) == (1, 1.0)
+    assert [(error.case_id, error.message) for error in report.errors] == [
+        ("without", f"{FN}: task-completion@2: recorded spans are required")
+    ]
+    assert [request.messages[1].content for request in requests] == [row["user"]]
+
+
+def test_spans_that_cannot_be_rendered_are_misuse_before_the_call() -> None:
+    row = _row_of("task-completion@2")
+    model, requests = _model()
+    lone_surrogate = {
+        "name": "chat",
+        "spanId": "s",
+        "status": "ok",
+        "attributes": {"gen_ai.output.messages": "\ud83d"},
+    }
+    judge = metric_judge(task_completion_v2, model=model)
+    with pytest.raises(TypeError) as caught:
+        _score(judge, row["evidence"], spans=[lone_surrogate])
+    assert str(caught.value).startswith(
+        f"{FN}: task-completion@2: recorded spans cannot be rendered: "
+    )
+    assert error_class(caught.value) == "error"
+    assert not requests
+
+
+def _cyclic_schema() -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "object"}
+    schema["self"] = schema
+    return schema
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [_cyclic_schema(), {"type": "object", "default": {1, 2}}],
+    ids=["a schema that refers to itself", "a schema that holds a set"],
+)
+def test_a_schema_with_no_named_cause_is_only_not_a_json_object(schema: dict[str, Any]) -> None:
+    model, requests = _model()
+    judge = metric_judge(plan_quality_v2, model=model)
+    tool = {"name": "readShelf", "description": "Read.", "inputSchema": schema}
+    evidence = {"request": "Report the count.", "tools": [tool], "plan": "1. Read it."}
+    with pytest.raises(TypeError) as caught:
+        _score(judge, evidence)
+    place = "evidence.tools[0].inputSchema"
+    assert str(caught.value).startswith(
+        f"{FN}: plan-quality@2: {place} must be a JSON object for case {CASE_ID}, got "
+    )
+    assert error_class(caught.value) == "error"
+    assert not requests

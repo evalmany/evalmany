@@ -1,6 +1,6 @@
 {
   "id": "conversation-tool-use",
-  "rubric": "Judge this decision using the task, the tools on its menu and the evidence available at that point. A decision that only calls tools is not an empty answer.",
+  "rubric": "Judge this decision using the task, the tools on its menu and the evidence available at that point. A decision that only calls tools is not an empty final assistant message.",
   "cases": [
     {
       "evalCase": {

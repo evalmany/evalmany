@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { runEval, type Scorer, type ScoreValue } from '@trialkit/core';
+import { runEval, type Scorer, type ScoreValue, type Span } from '@trialkit/core';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import { describe, expect, it, vi } from 'vitest';
 import { EVIDENCE_FIELDS, type Metric } from '../src/template.js';
@@ -37,6 +37,8 @@ interface PromptRow {
   why: string;
   metric: string;
   evidence: Record<string, unknown>;
+  /** The spans that the trial recorded, for a metric that declares `spans`. */
+  spans?: Span[];
   rubric: string | null;
   system: string;
   user: string;
@@ -48,6 +50,8 @@ interface MisuseRow {
   why: string;
   metric: string;
   evidence?: unknown;
+  /** The spans of the trial. A row without them has none. */
+  spans?: Span[];
   picker?: true;
   expected?: unknown;
   error: string;
@@ -60,13 +64,26 @@ interface RubricRow {
 }
 interface Fixture {
   caseId: string;
+  /** The spans of the trial in the rows of the field blocks. */
+  spans: Span[];
   fields: FieldBlock[];
   metrics: PromptRow[];
   misuse: MisuseRow[];
   rubric: RubricRow[];
 }
 
-/** A number that JSON cannot write, as spec/README.md names the tag: `{ "$number": "NaN" }`. */
+/** An object in an object, `levels` deep, under the key `k`; the innermost one is empty. */
+function nestedObjects(levels: number): unknown {
+  let value: unknown = {};
+  for (let level = 1; level < levels; level++) value = { k: value };
+  return value;
+}
+
+/**
+ * The tags of spec/README.md that this fixture uses: a number that JSON cannot write
+ * (`{ "$number": "NaN" }`) and an object with many levels (`{ "$nested": { "levels": 499,
+ * "of": "objects" } }`).
+ */
 function revive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(revive);
   if (typeof value !== 'object' || value === null) return value;
@@ -74,6 +91,10 @@ function revive(value: unknown): unknown {
   const [first] = entries;
   if (entries.length === 1 && first?.[0].startsWith('$')) {
     if (first[0] === '$number') return Number(first[1]);
+    if (first[0] === '$nested') {
+      const { levels, of } = first[1] as { levels: number; of: string };
+      if (of === 'objects') return nestedObjects(levels);
+    }
     throw new Error(`the fixture has the tag ${first[0]}, which this test does not read`);
   }
   return Object.fromEntries(entries.map(([key, member]) => [key, revive(member)]));
@@ -103,13 +124,19 @@ function modelFor(metric: Metric<never, string>): FakeModel {
 
 const withName = (message: string) => message.replaceAll('{fn}', 'metricJudge');
 
-/** Scores `output` as the evidence of the case of the rows. */
+/** Scores `output` as the evidence of the case of the rows, in a trial that recorded `spans`. */
 async function score(
   judge: Scorer<unknown, unknown, unknown>,
   output: unknown,
   expected?: unknown,
+  spans?: Span[],
 ): Promise<ScoreValue> {
-  return judge.score({ evalCase: aCase(caseId, 'input', expected), output, ctx: fakeContext() });
+  return judge.score({
+    evalCase: aCase(caseId, 'input', expected),
+    output,
+    ctx: fakeContext(),
+    ...(spans && { spans }),
+  });
 }
 
 /** The outcome of the case in a run: misuse must end it in `error`, not `fail`. */
@@ -117,11 +144,15 @@ async function outcomeOf(
   judge: Scorer<unknown, unknown, unknown>,
   output: unknown,
   expected?: unknown,
+  spans: Span[] = [],
 ) {
   const { cases } = await runEval({
     name: 'metric evidence',
     dataset: { cases: [aCase(caseId, 'input', expected)] },
-    task: () => output,
+    task: (_input, ctx) => {
+      for (const span of spans) ctx.span(span);
+      return output;
+    },
     scorers: [judge],
   });
   return cases[0]?.outcome;
@@ -139,7 +170,9 @@ function thrownBy(make: () => unknown): Error {
 }
 
 it('has a block for each evidence field, and rows of each kind', () => {
-  expect(fixture.fields.map(({ field }) => field).sort()).toEqual([...EVIDENCE_FIELDS].sort());
+  // The recorded spans are no field of the evidence: the rows of `misuse` and `metrics` pin them.
+  const suppliedFields = EVIDENCE_FIELDS.filter((field) => field !== 'spans');
+  expect(fixture.fields.map(({ field }) => field).sort()).toEqual([...suppliedFields].sort());
   for (const { field, valid, invalid } of fixture.fields) {
     expect(valid.length, `valid rows of ${field}`).toBeGreaterThan(0);
     expect(invalid.length, `invalid rows of ${field}`).toBeGreaterThan(0);
@@ -147,7 +180,10 @@ it('has a block for each evidence field, and rows of each kind', () => {
   const outputs = fixture.metrics.map((row) => metricOf(row.metric).template.output);
   expect(outputs).toEqual(expect.arrayContaining(['verdict', 'choice']));
   expect(fixture.metrics.some((row) => row.rubric !== null)).toBe(true);
+  expect(fixture.metrics.some((row) => row.spans !== undefined)).toBe(true);
+  expect(fixture.spans.length).toBeGreaterThan(0);
   expect(fixture.misuse.some((row) => row.picker)).toBe(true);
+  expect(fixture.misuse.some((row) => row.spans?.length === 0)).toBe(true);
   expect(fixture.rubric.length).toBeGreaterThan(0);
 });
 
@@ -163,7 +199,7 @@ describe.each(fixture.fields)('evidence field $field', (block) => {
 
   it.each(block.valid)('shows a valid value as it is: $why', async (row) => {
     const model = modelFor(metric);
-    await score(looseMetricJudge(metric, { model }), evidenceOf(row));
+    await score(looseMetricJudge(metric, { model }), evidenceOf(row), undefined, fixture.spans);
     expect(model.requests).toHaveLength(1);
     expect(model.userPrompt()).toContain(`<${block.field}>\n${row.text}\n</${block.field}>`);
   });
@@ -171,9 +207,9 @@ describe.each(fixture.fields)('evidence field $field', (block) => {
   it.each(block.invalid)('refuses an invalid value as misuse: $why', async (row) => {
     const model = modelFor(metric);
     const judge = looseMetricJudge(metric, { model });
-    const error = await rejection(score(judge, evidenceOf(row)));
+    const error = await rejection(score(judge, evidenceOf(row), undefined, fixture.spans));
     expect(error.message).toBe(withName(row.error ?? ''));
-    expect(await outcomeOf(judge, evidenceOf(row))).toBe('error');
+    expect(await outcomeOf(judge, evidenceOf(row), undefined, fixture.spans)).toBe('error');
     expect(model.requests).toEqual([]);
   });
 });
@@ -186,7 +222,7 @@ describe('whole prompts', () => {
       model,
       ...(row.rubric !== null && { rubric: row.rubric }),
     });
-    const scored = await score(judge, row.evidence);
+    const scored = await score(judge, row.evidence, undefined, row.spans);
     expect(model.systemPrompt()).toBe(row.system);
     expect(model.userPrompt()).toBe(row.user);
     expect(promptHashOf(scored)).toBe(row.promptHash);
@@ -213,9 +249,9 @@ describe('misuse of the evidence as a whole', () => {
     });
     const judge = looseMetricJudge(metric, { model, ...(row.picker && { evidence: pick }) });
     const output = row.picker ? 'the output of the task' : row.evidence;
-    const error = await rejection(score(judge, output, row.expected));
+    const error = await rejection(score(judge, output, row.expected, row.spans));
     expect(error.message).toBe(withName(row.error));
-    expect(await outcomeOf(judge, output, row.expected)).toBe('error');
+    expect(await outcomeOf(judge, output, row.expected, row.spans)).toBe('error');
     expect(pick).not.toHaveBeenCalled();
     expect(model.requests).toEqual([]);
   });

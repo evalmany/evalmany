@@ -36,7 +36,8 @@ interface GenericRow {
 
 /**
  * A row for `metricJudge`. `evidence` is the output that the judge reads. A key that the metric does
- * not declare is in it too, and no prompt may show its value.
+ * not declare is in it too, and no prompt may show its value. A metric that declares `spans` has
+ * the `spans` that the trial recorded and the `transcript` that the prompt shows for them.
  */
 interface MetricRow {
   id: string;
@@ -44,6 +45,8 @@ interface MetricRow {
   version: string;
   rubric: string;
   evidence: Record<string, unknown>;
+  spans?: Span[];
+  transcript?: string;
   choices: Record<string, number> | null;
   system: string;
   user: string;
@@ -71,6 +74,32 @@ function expectSchemaAndPrivacy(row: GenericRow, model: FakeModel) {
   expect(model.userPrompt().includes('<context>')).toBe(row.context !== null);
 }
 
+/**
+ * The text that the prompt shows for a field of a row: each rule of the spec again, written for
+ * the test, so that the judge is not its own witness.
+ */
+function textOf(field: string, row: MetricRow): string {
+  const value = row.evidence[field];
+  switch (field) {
+    case 'sources':
+      return canonicalJson((value as string[]).map((text, index) => ({ id: index + 1, text })));
+    case 'tools':
+      return canonicalJson(
+        (value as Record<string, unknown>[]).map(({ name, description, inputSchema }) => ({
+          name,
+          description,
+          inputSchema,
+        })),
+      );
+    case 'successCriteria':
+      return (value as string[]).map((text, index) => `${index + 1}. ${text}`).join('\n');
+    case 'spans':
+      return row.transcript ?? '';
+    default:
+      return String(value);
+  }
+}
+
 async function expectMetricPrompt(row: MetricRow) {
   const metric = shippedMetrics().find((item) => item.template.id === row.id);
   if (metric === undefined) throw new Error(`${row.id} is no built-in metric`);
@@ -85,6 +114,7 @@ async function expectMetricPrompt(row: MetricRow) {
     evalCase: aCase('case', 'input'),
     output: row.evidence,
     ctx: fakeContext(),
+    ...(row.spans && { spans: row.spans }),
   });
   expect(judge.version).toBe(`${row.id}@${row.version}`);
   expect(model.systemPrompt()).toBe(row.system);
@@ -97,21 +127,21 @@ async function expectMetricPrompt(row: MetricRow) {
   for (const field of EVIDENCE_FIELDS) {
     expect(model.userPrompt().includes(`<${field}>`)).toBe(declared.includes(field));
   }
+  // The recorded spans are the transcript of the row, and nothing else of a span is sent.
+  expect(declared.includes('spans')).toBe(row.spans !== undefined);
+  expect(declared.includes('spans')).toBe(row.transcript !== undefined);
   const undeclared = Object.entries(row.evidence).filter(([key]) => !declared.includes(key));
   expect(undeclared.length, 'the row has a key that the metric does not read').toBeGreaterThan(0);
   for (const [, value] of undeclared) {
     expect(model.systemPrompt()).not.toContain(String(value));
     expect(model.userPrompt()).not.toContain(String(value));
   }
+  // What the rows mark as private (a key, an attribute of a span, a key of a tool) is never sent.
+  expect(model.systemPrompt()).not.toContain('MUST NOT BE SENT');
+  expect(model.userPrompt()).not.toContain('MUST NOT BE SENT');
   // A value that looks like a placeholder or a closing tag stays data: the prompt is the template
   // with each value in its slot, in one pass.
-  const texts: Record<string, string> = {};
-  for (const field of declared) {
-    const value = row.evidence[field];
-    texts[field] = Array.isArray(value)
-      ? canonicalJson(value.map((text, index) => ({ id: index + 1, text })))
-      : String(value);
-  }
+  const texts = Object.fromEntries(declared.map((field) => [field, textOf(field, row)]));
   expect(row.user).toBe(
     template.user.replace(/\{\{(\w+)\}\}/g, (_, name: string) => texts[name] ?? ''),
   );

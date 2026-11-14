@@ -6,13 +6,17 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from trialkit.core import Span
 from trialkit.core.errors import misuse
-from trialkit.core.util import canonical_json, describe_value, trim_text
+from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
+
+from ._trajectory import trajectory_text
 
 # The name of these rules. A metric judge records it as `evidence` in its settings, so that a
 # change of a rule shows in `settingsHash`. Change it with the rules, in both languages.
 EVIDENCE_RULE = "fields@1"
 
+_JUDGE = "metric_judge"
 # What a mapping gives for a field that is not there; a message shows it as `undefined`, as in
 # TypeScript.
 _MISSING: Any = object()
@@ -21,66 +25,141 @@ _MISSING: Any = object()
 _LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 _Refuse = Callable[[str, str, object], TypeError]
+# Reads the value at a place, such as `evidence.request` or `evidence.tools[0].name`.
 _Read = Callable[[str, object, _Refuse], str]
 
 
-def _nonblank(field: str, value: object, refuse: _Refuse) -> str:
+def _nonblank(place: str, value: object, refuse: _Refuse) -> str:
     if not isinstance(value, str) or not trim_text(value):
-        raise refuse(f"evidence.{field}", "a nonblank string", value)
+        raise refuse(place, "a nonblank string", value)
     return value
 
 
-def _string(field: str, value: object, refuse: _Refuse) -> str:
+def _string(place: str, value: object, refuse: _Refuse) -> str:
     if not isinstance(value, str):
-        raise refuse(f"evidence.{field}", "a string", value)
+        raise refuse(place, "a string", value)
     return value
 
 
-def _sources(field: str, value: object, refuse: _Refuse) -> str:
+def _check_well_formed(place: str, text: str, refuse: _Refuse) -> None:
+    """Refuse a text that canonical JSON cannot write."""
+    if _LONE_SURROGATE.search(text):
+        raise refuse(place, "a string without a lone surrogate", text)
+
+
+def _sources(place: str, value: object, refuse: _Refuse) -> str:
     if not isinstance(value, list | tuple):
-        raise refuse(f"evidence.{field}", "an array of strings", value)
+        raise refuse(place, "an array of strings", value)
     for index, item in enumerate(value):
         if not isinstance(item, str):
-            raise refuse(f"evidence.{field}[{index}]", "a string", item)
-        if _LONE_SURROGATE.search(item):
-            raise refuse(f"evidence.{field}[{index}]", "a string without a lone surrogate", item)
+            raise refuse(f"{place}[{index}]", "a string", item)
+        _check_well_formed(f"{place}[{index}]", item, refuse)
     return canonical_json([{"id": number, "text": text} for number, text in enumerate(value, 1)])
 
 
-# How each field of a metric template is read (spec/judge-templates/README.md). The keys are the
-# evidence fields that a template can name, in the order of the specification.
+def _success_criteria(place: str, value: object, refuse: _Refuse) -> str:
+    if not isinstance(value, list | tuple) or not value:
+        raise refuse(place, "a nonempty array of strings", value)
+    for index, item in enumerate(value):
+        _nonblank(f"{place}[{index}]", item, refuse)
+    return "\n".join(f"{number}. {item}" for number, item in enumerate(value, 1))
+
+
+def _tools(place: str, value: object, refuse: _Refuse) -> str:
+    if not isinstance(value, list | tuple):
+        raise refuse(place, "an array of { name, description, inputSchema }", value)
+    texts = [_tool(f"{place}[{index}]", item, refuse) for index, item in enumerate(value)]
+    return f"[{','.join(texts)}]"
+
+
+def _tool(place: str, item: object, refuse: _Refuse) -> str:
+    if not isinstance(item, Mapping):
+        raise refuse(place, "an object", item)
+    name = _text_member(_nonblank, place, item, "name", refuse)
+    description = _text_member(_string, place, item, "description", refuse)
+    schema = item.get("inputSchema", _MISSING)
+    if not is_plain_object(schema):
+        raise refuse(f"{place}.inputSchema", "a JSON object", schema)
+    # A tool has its three members and no other key. The depth limit of canonical JSON counts inside
+    # the tool, as in TypeScript: the tool is the first level, and the array of tools is not.
+    try:
+        return canonical_json({"name": name, "description": description, "inputSchema": schema})
+    except TypeError as error:
+        raise refuse(f"{place}.inputSchema", _schema_rule(str(error)), schema) from None
+
+
+def _schema_rule(reason: str) -> str:
+    """The rule that a schema breaks, from the reason that `canonical_json` gives.
+
+    The words are the same in TypeScript. Any other reason, such as a cycle, is `a JSON object`.
+    """
+    if reason.endswith("is not valid JSON"):
+        return "a JSON object with finite numbers"
+    if reason.endswith("a string has a lone surrogate"):
+        return "a JSON object without a lone surrogate"
+    # The tool is the first level, so the schema has the other 499 that the writer allows.
+    if "nested deeper than" in reason:
+        return "a JSON object of at most 499 levels"
+    return "a JSON object"
+
+
+def _text_member(
+    read: _Read, place: str, item: Mapping[Any, Any], key: str, refuse: _Refuse
+) -> str:
+    """A text member of a tool that canonical JSON can write."""
+    member = f"{place}.{key}"
+    text = read(member, item.get(key, _MISSING), refuse)
+    _check_well_formed(member, text, refuse)
+    return text
+
+
+# How each field of a metric template that the caller gives is read (spec/judge-templates/
+# README.md). The keys are in the order of the specification.
 _READERS: Mapping[str, _Read] = {
     "request": _nonblank,
     "answer": _string,
     "sources": _sources,
     "reference": _nonblank,
+    "tools": _tools,
+    "successCriteria": _success_criteria,
+    "plan": _string,
+    "planSpanId": _nonblank,
 }
-EVIDENCE_FIELDS: tuple[str, ...] = tuple(_READERS)
+# The evidence fields that a template can name. `spans` is the one that the caller does not give:
+# a metric that names it grades the spans that the trial recorded.
+EVIDENCE_FIELDS: tuple[str, ...] = (*_READERS, "spans")
 
 
 def read_evidence(
-    version: str, fields: Sequence[str], evidence: object, case_id: str
+    version: str, fields: Sequence[str], evidence: object, case_id: str, spans: Sequence[Span]
 ) -> dict[str, str]:
     """The text of each field of a metric template, in the order of `fields`.
 
-    `evidence` must be a mapping. A key that is not in `fields` is ignored. The first problem
-    raises a misuse error that names the metric `version`, the place, the case and the value, so
-    that the trial ends in `error` before the model call.
+    `evidence` must be a mapping. A key that is not in `fields` is ignored, and so is a `spans` key:
+    that field is the `spans` that the trial recorded. The first problem raises a misuse error that
+    names the metric `version`, the place, the case and the value, so that the trial ends in
+    `error` before the model call.
     """
 
     def refuse(place: str, rule: str, value: object) -> TypeError:
         shown = "undefined" if value is _MISSING else describe_value(value)
         return misuse(
             TypeError(
-                f"metric_judge: {version}: {place} must be {rule} for case {case_id}, got {shown}"
+                f"{_JUDGE}: {version}: {place} must be {rule} for case {case_id}, got {shown}"
             )
         )
 
     if not isinstance(evidence, Mapping):
         raise refuse("the evidence", "an object", evidence)
-    return {
-        field: _READERS[field](field, evidence.get(field, _MISSING), refuse) for field in fields
-    }
+    texts: dict[str, str] = {}
+    for field in fields:
+        if field == "spans":
+            texts[field] = trajectory_text(f"{_JUDGE}: {version}", spans)
+        else:
+            texts[field] = _READERS[field](
+                f"evidence.{field}", evidence.get(field, _MISSING), refuse
+            )
+    return texts
 
 
 def reference_needed(version: str, case_id: str) -> TypeError:
@@ -90,7 +169,7 @@ def reference_needed(version: str, case_id: str) -> TypeError:
     """
     return misuse(
         TypeError(
-            f"metric_judge: {version}: evidence.reference needs an expected value for case "
+            f"{_JUDGE}: {version}: evidence.reference needs an expected value for case "
             f"{case_id}, got undefined"
         )
     )

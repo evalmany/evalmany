@@ -20,5 +20,11 @@ export {
   trajectoryJudge,
 } from './judge.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
-export { type JudgeTemplate, loadTemplate, type Metric, type TemplateOutput } from './template.js';
+export {
+  type JudgeTemplate,
+  loadTemplate,
+  type Metric,
+  type TemplateOutput,
+  type Tool,
+} from './template.js';
 export * from './templates.js';

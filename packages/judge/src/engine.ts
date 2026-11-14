@@ -1,7 +1,7 @@
 // What every judge shares: the model call, the strict reading of the reply and the record that a
 // score keeps of the judge. Each kind of judge (rubric, classifier, trajectory, metric) checks its
 // options, and gives the engine a `render` function that makes the two prompts of a case.
-import type { EvalCase, ModelClient, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
+import type { EvalCase, ModelClient, ModelReply, ModelRequest, Scorer, Span } from '@trialkit/core';
 import { canonicalJson, describeValue, sha256Hex, trimText } from '@trialkit/core/util';
 import { isModelClient, modelCallFailed, parseChoice, parseVerdict } from './reply.js';
 import type { JudgeTemplate } from './template.js';
@@ -43,10 +43,11 @@ export interface Engine<I, O, E> {
   /** Only a judge of labels has it. A judge without it reads `{ reason, pass }` replies. */
   classifier: ResolvedClassifier | undefined;
   /**
-   * The prompts of a case. It throws `misuseError` for evidence that it cannot show: the trial ends
-   * in `error` before the model call.
+   * The prompts of a case. `spans` are the spans that the trial recorded: core gives them to every
+   * scorer, and a direct call of the scorer may leave them out. It throws `misuseError` for
+   * evidence that it cannot show: the trial ends in `error` before the model call.
    */
-  render(evalCase: EvalCase<I, E>, output: O): Prompt;
+  render(evalCase: EvalCase<I, E>, output: O, spans: readonly Span[] | undefined): Prompt;
 }
 
 /**
@@ -80,8 +81,8 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
   return {
     name,
     version: templateName,
-    async score({ evalCase, output, ctx }) {
-      const prompt = render(evalCase, output);
+    async score({ evalCase, output, ctx, spans }) {
+      const prompt = render(evalCase, output, spans);
       const reply = await askModel(
         model,
         {

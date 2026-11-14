@@ -1,7 +1,8 @@
-import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
+import type { EvalCase, ModelClient, Scorer, Span } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
+  errorMessage,
   isPlainObject,
   misuseError,
   trimText,
@@ -24,6 +25,7 @@ import {
   type Metric,
   renderTemplate,
 } from './template.js';
+import { trajectoryText } from './trajectory.js';
 
 const JUDGE = 'metricJudge';
 /** The rule that turns evidence into prompt text. The score records it, so `settingsHash` covers it. */
@@ -78,8 +80,10 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
  * With it, the function gets the case and the output of the task. A field that is missing, blank
  * where the metric needs text or of another type ends the trial in `error` before the model call.
  * So does a case without `expected` when the metric needs a `reference` and `evidence` is set: the
- * function is not called for it. A model call that fails or a reply that is not exactly the
- * template's JSON ends the trial in `error` too, never in `pass` or `fail`.
+ * function is not called for it. A metric of the agent process (it declares `spans`) also grades the
+ * spans that the trial recorded, which no evidence field supplies: without one, the trial ends in
+ * `error` too. A model call that fails or a reply that is not exactly the template's JSON ends the
+ * trial in `error` as well, never in `pass` or `fail`.
  */
 export function metricJudge<Ev, L extends string>(
   metric: Metric<Ev, L>,
@@ -125,7 +129,8 @@ export function metricJudge(
     passByLabel: resolvePassByLabel(JUDGE, scores, pass),
   };
   const needsReference = fields.includes('reference');
-  const templateName = `${template.id}@${template.version}`;
+  // Every message of a case begins with the function and the metric.
+  const prefix = `${JUDGE}: ${template.id}@${template.version}`;
   return runJudge({
     name: name ?? template.id,
     template,
@@ -133,18 +138,19 @@ export function metricJudge(
     temperature,
     evidenceRule: EVIDENCE_RULE,
     classifier,
-    render(evalCase, output) {
+    render(evalCase, output, spans) {
       if (pick !== undefined && needsReference && evalCase.expected == null) {
         // `null` means no `expected`, as in the rest of trialkit, so both print `undefined`.
         throw misuseError(
-          `${JUDGE}: ${templateName}: evidence.reference needs an expected value for case ${evalCase.id}, got undefined`,
+          `${prefix}: evidence.reference needs an expected value for case ${evalCase.id}, got undefined`,
         );
       }
-      const read = readEvidence(fields, pick === undefined ? output : pick(evalCase, output));
+      const evidence = pick === undefined ? output : pick(evalCase, output);
+      const read = readEvidence(fields, evidence, spans, prefix);
       if ('problem' in read) {
         const { place, rule, value } = read.problem;
         throw misuseError(
-          `${JUDGE}: ${templateName}: ${place} must be ${rule} for case ${evalCase.id}, got ${describeValue(value)}`,
+          `${prefix}: ${place} must be ${rule} for case ${evalCase.id}, got ${describeValue(value)}`,
         );
       }
       return renderTemplate(template, { ...vars, ...read.vars });
@@ -192,38 +198,56 @@ interface Problem {
 
 /**
  * The text of each evidence field, read in the order of the template, or the first problem. The
- * evidence is any object that has the fields, also an instance of a class.
+ * evidence is any object that has the fields, also an instance of a class. `spans` is no key of
+ * the evidence: its text is the transcript of the spans that the trial recorded, and `prefix` begins
+ * the message when it has none.
  */
 function readEvidence(
   fields: readonly EvidenceField[],
   evidence: unknown,
+  spans: readonly Span[] | undefined,
+  prefix: string,
 ): { vars: Record<string, string> } | { problem: Problem } {
-  if (typeof evidence !== 'object' || evidence === null || Array.isArray(evidence)) {
+  if (!isObject(evidence)) {
     return { problem: { place: 'the evidence', rule: 'an object', value: evidence } };
   }
   const vars: Record<string, string> = {};
   for (const field of fields) {
-    const text = readField(field, Reflect.get(evidence, field));
+    const text =
+      field === 'spans'
+        ? trajectoryText(prefix, spans)
+        : readField(field, Reflect.get(evidence, field));
     if (typeof text !== 'string') return { problem: text };
     vars[field] = text;
   }
   return { vars };
 }
 
+/** An object that is not an array, also an instance of a class. */
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** The text of a valid field value, or its problem. */
-function readField(field: EvidenceField, value: unknown): string | Problem {
+function readField(field: Exclude<EvidenceField, 'spans'>, value: unknown): string | Problem {
   switch (field) {
     case 'request':
     case 'reference':
+    case 'planSpanId':
       return typeof value === 'string' && trimText(value) !== ''
         ? value
         : { place: `evidence.${field}`, rule: 'a nonblank string', value };
     case 'answer':
+    case 'plan':
       return typeof value === 'string'
         ? value
-        : { place: 'evidence.answer', rule: 'a string', value };
+        : { place: `evidence.${field}`, rule: 'a string', value };
     case 'sources':
       return readSources(value);
+    case 'tools':
+      return readTools(value);
+    case 'successCriteria':
+      return readCriteria(value);
   }
 }
 
@@ -241,4 +265,90 @@ function readSources(value: unknown): string | Problem {
     }
   }
   return canonicalJson(value.map((text: string, index) => ({ id: index + 1, text })));
+}
+
+/**
+ * The tools as canonical JSON `[{"description":"...","inputSchema":{...},"name":"..."}]`: in
+ * order, duplicates kept, and no other key of a tool.
+ */
+function readTools(value: unknown): string | Problem {
+  if (!Array.isArray(value)) {
+    return {
+      place: 'evidence.tools',
+      rule: 'an array of { name, description, inputSchema }',
+      value,
+    };
+  }
+  const texts: string[] = [];
+  for (const [index, tool] of value.entries()) {
+    const text = readTool(`evidence.tools[${index}]`, tool);
+    if (typeof text !== 'string') return text;
+    texts.push(text);
+  }
+  return `[${texts.join(',')}]`;
+}
+
+/** One tool as canonical JSON, or its first problem: the item, `name`, `description`, `inputSchema`. */
+function readTool(place: string, tool: unknown): string | Problem {
+  if (!isObject(tool)) return { place, rule: 'an object', value: tool };
+  const name: unknown = Reflect.get(tool, 'name');
+  const description: unknown = Reflect.get(tool, 'description');
+  const inputSchema: unknown = Reflect.get(tool, 'inputSchema');
+  const problem =
+    toolTextProblem(`${place}.name`, name, true) ??
+    toolTextProblem(`${place}.description`, description, false);
+  if (problem !== undefined) return problem;
+  const schemaPlace = `${place}.inputSchema`;
+  if (!isPlainObject(inputSchema)) {
+    return { place: schemaPlace, rule: 'a JSON object', value: inputSchema };
+  }
+  // Both texts are well formed, so only the schema can be something that canonical JSON refuses.
+  try {
+    return canonicalJson({ name, description, inputSchema });
+  } catch (error) {
+    return { place: schemaPlace, rule: schemaRule(error), value: inputSchema };
+  }
+}
+
+/** What is wrong with a text of a tool: not a string, blank where it may not be, or a lone surrogate. */
+function toolTextProblem(place: string, value: unknown, nonblank: boolean): Problem | undefined {
+  if (typeof value !== 'string' || (nonblank && trimText(value) === '')) {
+    return { place, rule: nonblank ? 'a nonblank string' : 'a string', value };
+  }
+  // Canonical JSON cannot write a lone surrogate.
+  return value.isWellFormed()
+    ? undefined
+    : { place, rule: 'a string without a lone surrogate', value };
+}
+
+/**
+ * The rule that a schema breaks when canonical JSON cannot write it, from the reason of the error.
+ * The words are the same in Python. Any other reason, such as a cycle, is only `a JSON object`.
+ */
+function schemaRule(error: unknown): string {
+  const reason = errorMessage(error);
+  if (reason.endsWith('is not valid JSON')) return 'a JSON object with finite numbers';
+  if (reason.endsWith('a string has a lone surrogate')) {
+    return 'a JSON object without a lone surrogate';
+  }
+  // The tool is the first level, so the schema has the other 499 that the writer allows.
+  if (reason.includes('nested deeper than')) return 'a JSON object of at most 499 levels';
+  return 'a JSON object';
+}
+
+/** The success criteria as a numbered list, one line each: `1. first`. The text of each is kept. */
+function readCriteria(value: unknown): string | Problem {
+  if (!(Array.isArray(value) && value.length > 0)) {
+    return { place: 'evidence.successCriteria', rule: 'a nonempty array of strings', value };
+  }
+  for (const [index, item] of value.entries()) {
+    if (typeof item !== 'string' || trimText(item) === '') {
+      return {
+        place: `evidence.successCriteria[${index}]`,
+        rule: 'a nonblank string',
+        value: item,
+      };
+    }
+  }
+  return value.map((text: string, index) => `${index + 1}. ${text}`).join('\n');
 }

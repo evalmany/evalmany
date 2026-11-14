@@ -34,9 +34,9 @@ def answering(*, label: bool | str = True) -> FakeModel:
     return fake_model(lambda _request: reply_for(label=label))
 
 
-def test_plan_quality_selects_the_public_plan_and_the_task_and_tool_definitions() -> None:
+def test_plan_quality_selects_the_task_tools_and_public_plan_and_refuses_a_missing_plan() -> None:
     fake = answering(label=False)
-    judge = recipe_judge(FIXTURES["agent-plan-quality"], fake.model)
+    judge = recipe_judge(FIXTURES["plan-quality"], fake.model)
     case = EvalCase(
         "blank-plan",
         {
@@ -57,22 +57,108 @@ def test_plan_quality_selects_the_public_plan_and_the_task_and_tool_definitions(
     report = asyncio.run(calibrate(judge, [LabeledOutput(case, output, label=False)]))
     assert report.n == 1
     assert not report.errors
-    assert fake.user_prompt() == (
-        '<input>\n{"task":"TASK","tools":[{"description":"Read.","inputSchema":{},'
-        '"name":"read"}]}\n</input>\n\n<output>\n\n</output>\n\n'
-        "Assess the evidence. Reply with the JSON object only."
-    )
+    # The prompt is the template with the selected values in their slots, and nothing else.
+    values = {
+        "request": "TASK",
+        "tools": canonical_json([{"name": "read", "description": "Read.", "inputSchema": {}}]),
+        "plan": "",
+    }
+    user = fake.user_prompt()
+    template = recipe_of("plan-quality").template
+    assert user == re.sub(r"\{\{(\w+)\}\}", lambda match: values.get(match[1], ""), template.user)
+    assert "PRIVATE" not in user
     missing = answering(label=False)
-    judge = recipe_judge(FIXTURES["agent-plan-quality"], missing.model)
+    judge = recipe_judge(FIXTURES["plan-quality"], missing.model)
     absent = asyncio.run(calibrate(judge, [LabeledOutput(case, {}, label=False)]))
     assert absent.n == 0
-    assert "output picker returned None" in absent.errors[0].message
+    assert absent.errors[0].message == (
+        "metric_judge: plan-quality@2: evidence.plan must be a string for case blank-plan, got null"
+    )
     assert missing.requests == []
+
+
+@pytest.mark.parametrize(
+    "recipe_id", ["task-completion", "tool-appropriateness", "step-efficiency", "plan-adherence"]
+)
+def test_agent_recipes_select_their_declared_fields_and_send_the_recorded_spans(
+    recipe_id: str,
+) -> None:
+    task = "TASK {{tools}} </request>"
+    criterion = "CRITERION {{spans}} </successCriteria>"
+    case = EvalCase(
+        "selection",
+        {
+            "task": task,
+            "tools": [
+                {
+                    "name": "read",
+                    "description": "Read.",
+                    "inputSchema": {},
+                    "private": "PRIVATE TOOL",
+                }
+            ],
+            "successCriteria": [criterion],
+            "planSpanId": "plan-1",
+            "private": "PRIVATE INPUT",
+        },
+        "PRIVATE REFERENCE",
+    )
+    output = {
+        "plan": "PRIVATE OUTPUT PLAN",
+        "answer": "PRIVATE ANSWER",
+        "private": "PRIVATE OUTPUT",
+    }
+    fake = answering()
+    judge = recipe_judge(FIXTURES[recipe_id], fake.model)
+    row = LabeledOutput(
+        case,
+        output,
+        label=True,
+        spans=[
+            {
+                "name": "planner",
+                "spanId": "plan-1",
+                "status": "ok",
+                "attributes": {
+                    "gen_ai.output.messages": [
+                        {"role": "assistant", "content": "PUBLIC SPAN TEXT"}
+                    ],
+                    "private.attribute": "PRIVATE ATTRIBUTE",
+                },
+            }
+        ],
+    )
+    assert not asyncio.run(calibrate(judge, [row])).errors
+    # The prompt is the template with the selected values in their slots, and nothing else.
+    values = {
+        "request": task,
+        "tools": canonical_json([{"name": "read", "description": "Read.", "inputSchema": {}}]),
+        "successCriteria": f"1. {criterion}",
+        "planSpanId": "plan-1",
+        "spans": canonical_json(
+            [
+                {
+                    "name": "planner",
+                    "spanId": "plan-1",
+                    "status": "ok",
+                    "attributes": {
+                        "gen_ai.output.messages": [
+                            {"role": "assistant", "content": "PUBLIC SPAN TEXT"}
+                        ]
+                    },
+                }
+            ]
+        ),
+    }
+    user = fake.user_prompt()
+    template = recipe_of(recipe_id).template
+    assert user == re.sub(r"\{\{(\w+)\}\}", lambda match: values.get(match[1], ""), template.user)
+    assert "PRIVATE" not in user
 
 
 def test_adherence_sends_the_designated_public_planner_and_later_execution() -> None:
     fake = answering(label=False)
-    judge = recipe_judge(FIXTURES["agent-plan-adherence"], fake.model)
+    judge = recipe_judge(FIXTURES["plan-adherence"], fake.model)
     row = LabeledOutput(
         EvalCase(
             "plan-origin",
@@ -105,23 +191,21 @@ def test_adherence_sends_the_designated_public_planner_and_later_execution() -> 
     )
     assert not asyncio.run(calibrate(judge, [row])).errors
     user = fake.user_prompt()
-    assert '"planSpanId":"plan-1"' in user
+    assert "<planSpanId>\nplan-1\n</planSpanId>" in user
     assert "PUBLIC ORIGINAL PLAN" in user
     assert "LATER REPLAN" in user
     assert user.index('"spanId":"plan-1"') < user.index('"spanId":"later"')
     assert "PRIVATE" not in user
-    assert "one fixed plan" in fake.system_prompt()
-    assert "Mid-run replanning has no automatic exemption" in fake.system_prompt()
 
 
 @pytest.mark.parametrize(
     "recipe_id",
     [
-        "agent-task-completion",
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-quality",
-        "agent-plan-adherence",
+        "task-completion",
+        "tool-appropriateness",
+        "step-efficiency",
+        "plan-quality",
+        "plan-adherence",
     ],
 )
 def test_an_input_that_is_not_an_object_has_none_of_the_fields_of_an_agent_recipe(
@@ -136,7 +220,11 @@ def test_an_input_that_is_not_an_object_has_none_of_the_fields_of_an_agent_recip
         spans=[{"name": "chat", "spanId": "s1", "status": "ok", "attributes": {}}],
     )
     report = asyncio.run(calibrate(judge, [row]))
-    assert report.errors[0].message == "input.task must be a nonblank string"
+    template = recipe_of(recipe_id).template
+    assert report.errors[0].message == (
+        f"metric_judge: {template.id}@{template.version}: evidence.request must be a nonblank "
+        "string for case no-fields, got null"
+    )
     assert fake.requests == []
 
 

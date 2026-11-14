@@ -14,11 +14,6 @@ import {
   validateSpans,
 } from '@trialkit/core/util';
 import {
-  agentPlanAdherenceV1,
-  agentPlanQualityV1,
-  agentStepEfficiencyV1,
-  agentTaskCompletionV1,
-  agentToolAppropriatenessV1,
   answerRelevanceV2,
   type CalibrationReport,
   type Conversation,
@@ -43,11 +38,16 @@ import {
   type JudgeTemplate,
   type LabeledOutput,
   metricJudge,
+  planAdherenceV2,
+  planQualityV2,
   referenceCoverageV2,
   rubricJudge,
   type Scorer,
+  stepEfficiencyV2,
   summaryQualityV2,
-  trajectoryJudge,
+  type Tool,
+  taskCompletionV2,
+  toolAppropriatenessV2,
 } from '@trialkit/judge';
 
 /** The most UTF-8 bytes of one request, as `canonicalJson` writes it. */
@@ -58,12 +58,6 @@ const CASES_PER_SPLIT = 6;
 export type Split = (typeof SPLITS)[number];
 /** Flat JSON that the person who runs the command supplies; `temperature` also goes to each judge. */
 export type Settings = Record<string, unknown> & { temperature?: number | null };
-
-interface Tool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
 
 interface RecipeInput {
   question?: string;
@@ -155,47 +149,6 @@ function isTurn(value: unknown): value is { role: string; content: string } {
   if (!isPlainObject(value)) return false;
   const { role, content } = value;
   return typeof role === 'string' && typeof content === 'string';
-}
-
-function isTool(value: unknown): value is Tool {
-  if (!isPlainObject(value)) return false;
-  const { name, description, inputSchema } = value;
-  return filled(name) && typeof description === 'string' && isPlainObject(inputSchema);
-}
-
-type ProcessField = 'task' | 'tools' | 'planSpanId' | 'successCriteria';
-
-/**
- * The canonical JSON of the stated fields of a process input. A missing or malformed one is misuse,
- * and an input that is not an object has none of them.
- */
-function processInput(fields: readonly ProcessField[], input: RecipeInput): string {
-  const data: RecipeInput = isPlainObject(input) ? input : {};
-  const selected: Record<string, unknown> = {};
-  for (const field of fields) selected[field] = processField(field, data[field]);
-  return canonicalJson(selected);
-}
-
-function processField(field: ProcessField, value: unknown): unknown {
-  switch (field) {
-    case 'task':
-    case 'planSpanId':
-      return filledText(value, `input.${field}`);
-    case 'tools':
-      if (!(Array.isArray(value) && value.every(isTool))) {
-        throw misuseError('input.tools must be an array of { name, description, inputSchema }');
-      }
-      return value.map(({ name, description, inputSchema }) => ({
-        name,
-        description,
-        inputSchema,
-      }));
-    case 'successCriteria':
-      if (!(Array.isArray(value) && value.length > 0 && value.every(filled))) {
-        throw misuseError('input.successCriteria must be a nonempty array of nonblank strings');
-      }
-      return value;
-  }
 }
 
 /** The turns of a conversation with the fields that a judge of a whole conversation grades. */
@@ -305,16 +258,46 @@ const citations = (common: Common): Judge =>
     }),
   });
 
-const trajectory =
-  (fields: readonly ProcessField[]) =>
+// Task completion, tool appropriateness, step efficiency and plan adherence also grade the spans
+// that the trial recorded. `calibrate` replays the `spans` of each case, so no evidence field names them.
+const taskCompletion = (common: Common): Judge =>
+  metricJudge(taskCompletionV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case) => {
+      const { task, successCriteria } = fieldsOf(input);
+      return { request: task, successCriteria };
+    },
+  });
+
+/** Tool appropriateness and step efficiency grade the spans against the task and its tool menu. */
+const withTools =
+  (metric: typeof toolAppropriatenessV2 | typeof stepEfficiencyV2) =>
   (common: Common): Judge =>
-    trajectoryJudge({ ...common, input: (input: RecipeInput) => processInput(fields, input) });
+    metricJudge(metric, {
+      ...metricOptions(common),
+      evidence: ({ input }: Case) => {
+        const { task, tools } = fieldsOf(input);
+        return { request: task, tools };
+      },
+    });
 
 const planQuality = (common: Common): Judge =>
-  rubricJudge({
-    ...common,
-    input: (input: RecipeInput) => processInput(['task', 'tools'], input),
-    output: (output: RecipeOutput) => output.plan,
+  metricJudge(planQualityV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => {
+      const { task, tools } = fieldsOf(input);
+      return { request: task, tools, plan: output.plan };
+    },
+  });
+
+/** The plan is the public planner response in the recorded span that `planSpanId` names. */
+const planAdherence = (common: Common): Judge =>
+  metricJudge(planAdherenceV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case) => {
+      const { task, tools, planSpanId } = fieldsOf(input);
+      return { request: task, tools, planSpanId };
+    },
   });
 
 const withHistory = (common: Common): Judge =>
@@ -562,17 +545,6 @@ function toolMappings(item: RecipeCase): void {
 
 // --- The table ---------------------------------------------------------------------------------
 
-/** An agent recipe grades the recorded spans, and sends only the stated fields of the input. */
-const agentRecipe = (
-  id: string,
-  template: JudgeTemplate,
-  fields: readonly ProcessField[],
-): Recipe => ({
-  id,
-  template,
-  judge: trajectory(fields),
-});
-
 /** A whole-conversation recipe grades every decision of the completed `output.conversation`. */
 const conversationRecipe = (id: string, template: JudgeTemplate): Recipe => ({
   id,
@@ -606,11 +578,19 @@ export const RECIPES: readonly Recipe[] = [
   },
   { id: 'context-alignment', template: contextAlignmentV2.template, judge: alignment },
   { id: 'citation-grounding', template: citationGroundingV2.template, judge: citations },
-  agentRecipe('agent-task-completion', agentTaskCompletionV1, ['task', 'successCriteria']),
-  agentRecipe('agent-tool-appropriateness', agentToolAppropriatenessV1, ['task', 'tools']),
-  agentRecipe('agent-step-efficiency', agentStepEfficiencyV1, ['task', 'tools']),
-  { id: 'agent-plan-quality', template: agentPlanQualityV1, judge: planQuality },
-  agentRecipe('agent-plan-adherence', agentPlanAdherenceV1, ['task', 'tools', 'planSpanId']),
+  { id: 'task-completion', template: taskCompletionV2.template, judge: taskCompletion },
+  {
+    id: 'tool-appropriateness',
+    template: toolAppropriatenessV2.template,
+    judge: withTools(toolAppropriatenessV2),
+  },
+  {
+    id: 'step-efficiency',
+    template: stepEfficiencyV2.template,
+    judge: withTools(stepEfficiencyV2),
+  },
+  { id: 'plan-quality', template: planQualityV2.template, judge: planQuality },
+  { id: 'plan-adherence', template: planAdherenceV2.template, judge: planAdherence },
   { id: 'conversation-consistency', template: conversationConsistencyV1, judge: withHistory },
   { id: 'conversation-role-adherence', template: conversationRoleAdherenceV1, judge: withHistory },
   conversationRecipe('conversation-knowledge-retention', conversationKnowledgeRetentionV1),
@@ -645,8 +625,8 @@ export const RECIPES: readonly Recipe[] = [
   ),
   {
     id: 'conversation-tool-use',
-    template: agentToolAppropriatenessV1,
-    judge: trajectory(['task', 'tools']),
+    template: toolAppropriatenessV2.template,
+    judge: withTools(toolAppropriatenessV2),
     project: toolDecisions,
     check: toolMappings,
   },

@@ -33,11 +33,6 @@ from trialkit.judge import (
     ModelClient,
     ModelReply,
     ModelRequest,
-    agent_plan_adherence_v1,
-    agent_plan_quality_v1,
-    agent_step_efficiency_v1,
-    agent_task_completion_v1,
-    agent_tool_appropriateness_v1,
     answer_relevance_v2,
     calibrate,
     citation_grounding_v2,
@@ -58,10 +53,14 @@ from trialkit.judge import (
     from_function,
     instruction_following_v2,
     metric_judge,
+    plan_adherence_v2,
+    plan_quality_v2,
     reference_coverage_v2,
     rubric_judge,
+    step_efficiency_v2,
     summary_quality_v2,
-    trajectory_judge,
+    task_completion_v2,
+    tool_appropriateness_v2,
 )
 
 MAX_REQUEST_BYTES = 64 * 1024
@@ -97,10 +96,6 @@ class Recipe:
 # --- The evidence that a judge selects ---------------------------------------------------------
 
 
-def _filled(value: object) -> bool:
-    return isinstance(value, str) and trim_text(value) != ""
-
-
 def _filled_text(value: object, name: str) -> str:
     """A nonblank text, or misuse: the recipe cannot grade a blank one."""
     if not isinstance(value, str) or trim_text(value) == "":
@@ -130,39 +125,6 @@ def _is_turn(value: object) -> bool:
         and isinstance(value.get("role"), str)
         and isinstance(value.get("content"), str)
     )
-
-
-def _is_tool(value: object) -> bool:
-    return (
-        is_plain_object(value)
-        and _filled(value.get("name"))
-        and isinstance(value.get("description"), str)
-        and is_plain_object(value.get("inputSchema"))
-    )
-
-
-def _process_input(fields: Sequence[str], value: Any) -> str:
-    """The canonical JSON of the stated fields of a process input; a bad field is misuse."""
-    data = value if is_plain_object(value) else {}
-    return canonical_json({field: _process_field(field, data.get(field)) for field in fields})
-
-
-def _process_field(field: str, value: object) -> object:
-    if field in ("task", "planSpanId"):
-        return _filled_text(value, f"input.{field}")
-    if field == "tools":
-        if not isinstance(value, list) or not all(_is_tool(tool) for tool in value):
-            raise misuse(
-                TypeError("input.tools must be an array of { name, description, inputSchema }")
-            )
-        return [
-            {key: tool[key] for key in ("name", "description", "inputSchema")} for tool in value
-        ]
-    if not isinstance(value, list) or not value or not all(_filled(item) for item in value):
-        raise misuse(
-            TypeError("input.successCriteria must be a nonempty array of nonblank strings")
-        )
-    return value
 
 
 _TURN_KEYS = ("id", "role", "content", "toolCalls", "callId", "status")
@@ -291,18 +253,58 @@ def _citations(common: Common, _fixture: Fixture) -> Judge:
     )
 
 
-def _trajectory(*fields: str) -> Callable[[Common, Fixture], Judge]:
+def _task_completion(common: Common, _fixture: Fixture) -> Judge:
+    # Task completion, tool appropriateness, step efficiency and plan adherence also grade the spans
+    # that the trial recorded: `calibrate` replays the `spans` of each case, so no evidence field
+    # names them.
+    return metric_judge(
+        task_completion_v2,
+        **_metric_options(common),
+        evidence=lambda case, _output: {
+            "request": _field(case.input, "task"),
+            "successCriteria": _field(case.input, "successCriteria"),
+        },
+    )
+
+
+def _with_tools(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
+    """Tool appropriateness and step efficiency grade the spans against the task and its tools."""
+
     def judge(common: Common, _fixture: Fixture) -> Judge:
-        return trajectory_judge(**common, input=lambda value: _process_input(fields, value))
+        return metric_judge(
+            metric,
+            **_metric_options(common),
+            evidence=lambda case, _output: {
+                "request": _field(case.input, "task"),
+                "tools": _field(case.input, "tools"),
+            },
+        )
 
     return judge
 
 
 def _plan_quality(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(
-        **common,
-        input=lambda value: _process_input(("task", "tools"), value),
-        output=lambda output: output.get("plan"),
+    return metric_judge(
+        plan_quality_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _field(case.input, "task"),
+            "tools": _field(case.input, "tools"),
+            "plan": output.get("plan"),
+        },
+    )
+
+
+def _plan_adherence(common: Common, _fixture: Fixture) -> Judge:
+    """The plan is the public planner response in the recorded span that `planSpanId` names."""
+    return metric_judge(
+        plan_adherence_v2,
+        **_metric_options(common),
+        evidence=lambda case, _output: {
+            "request": _field(case.input, "task"),
+            "tools": _field(case.input, "tools"),
+            "planSpanId": _field(case.input, "planSpanId"),
+        },
     )
 
 
@@ -539,11 +541,6 @@ def _tool_mappings(row: Row) -> None:
 # --- The table ----------------------------------------------------------------------------------
 
 
-def _agent(recipe_id: str, template: JudgeTemplate, *fields: str) -> Recipe:
-    """An agent recipe grades the recorded spans, and sends only the stated fields of the input."""
-    return Recipe(recipe_id, template, _trajectory(*fields))
-
-
 def _conversation(recipe_id: str, template: JudgeTemplate) -> Recipe:
     """A whole-conversation recipe grades every decision of the completed `output.conversation`."""
     return Recipe(recipe_id, template, _whole_conversation, check=_seed_prefix)
@@ -572,11 +569,15 @@ RECIPES: tuple[Recipe, ...] = (
     ),
     Recipe("context-alignment", context_alignment_v2.template, _alignment),
     Recipe("citation-grounding", citation_grounding_v2.template, _citations),
-    _agent("agent-task-completion", agent_task_completion_v1, "task", "successCriteria"),
-    _agent("agent-tool-appropriateness", agent_tool_appropriateness_v1, "task", "tools"),
-    _agent("agent-step-efficiency", agent_step_efficiency_v1, "task", "tools"),
-    Recipe("agent-plan-quality", agent_plan_quality_v1, _plan_quality),
-    _agent("agent-plan-adherence", agent_plan_adherence_v1, "task", "tools", "planSpanId"),
+    Recipe("task-completion", task_completion_v2.template, _task_completion),
+    Recipe(
+        "tool-appropriateness",
+        tool_appropriateness_v2.template,
+        _with_tools(tool_appropriateness_v2),
+    ),
+    Recipe("step-efficiency", step_efficiency_v2.template, _with_tools(step_efficiency_v2)),
+    Recipe("plan-quality", plan_quality_v2.template, _plan_quality),
+    Recipe("plan-adherence", plan_adherence_v2.template, _plan_adherence),
     Recipe("conversation-consistency", conversation_consistency_v1, _with_history),
     Recipe("conversation-role-adherence", conversation_role_adherence_v1, _with_history),
     _conversation("conversation-knowledge-retention", conversation_knowledge_retention_v1),
@@ -611,8 +612,8 @@ RECIPES: tuple[Recipe, ...] = (
     ),
     Recipe(
         "conversation-tool-use",
-        agent_tool_appropriateness_v1,
-        _trajectory("task", "tools"),
+        tool_appropriateness_v2.template,
+        _with_tools(tool_appropriateness_v2),
         project=_tool_decisions,
         check=_tool_mappings,
     ),

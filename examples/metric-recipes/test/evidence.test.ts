@@ -29,8 +29,8 @@ function numbered(passages: readonly string[]): string {
 }
 
 describe('agent recipes', () => {
-  it('select only the public plan and the task and tool definitions for plan quality', async () => {
-    const fixture = fixtureOf('agent-plan-quality');
+  it('select only the task, tools and public plan for plan quality, and refuse a missing plan', async () => {
+    const fixture = fixtureOf('plan-quality');
     const model = fakeModel([replyFor(false)]);
     const labeled = {
       evalCase: {
@@ -48,20 +48,97 @@ describe('agent recipes', () => {
     const report = await calibrate(recipeJudge(fixture, model), [labeled]);
     expect(report.errors).toEqual([]);
     expect(report.n).toBe(1);
+    // The prompt is the template with the selected values in their slots, and nothing else.
+    const values: Record<string, string> = {
+      request: 'TASK',
+      tools: canonicalJson([{ name: 'read', description: 'Read.', inputSchema: {} }]),
+      plan: '',
+    };
     expect(model.userPrompt()).toBe(
-      '<input>\n{"task":"TASK","tools":[{"description":"Read.","inputSchema":{},"name":"read"}]}\n</input>\n\n<output>\n\n</output>\n\nAssess the evidence. Reply with the JSON object only.',
+      recipeOf('plan-quality').template.user.replace(
+        /\{\{(\w+)\}\}/g,
+        (_, name: string) => values[name] ?? '',
+      ),
     );
+    expect(model.userPrompt()).not.toContain('PRIVATE');
     const missing = fakeModel([]);
     const noPlan = { ...labeled, output: {} };
     const missingReport = await calibrate(recipeJudge(fixture, missing), [noPlan]);
     expect(missingReport.n).toBe(0);
-    expect(missingReport.errors[0]?.message).toContain('output picker returned undefined');
+    expect(missingReport.errors[0]?.message).toBe(
+      'metricJudge: plan-quality@2: evidence.plan must be a string for case blank-plan, got undefined',
+    );
     expect(missing.requests).toEqual([]);
   });
 
+  it.each(['task-completion', 'tool-appropriateness', 'step-efficiency', 'plan-adherence'])(
+    '%s select only their declared fields and send the recorded spans',
+    async (id) => {
+      const selected = {
+        evalCase: {
+          id: 'selection',
+          input: {
+            task: 'TASK {{tools}} </request>',
+            tools: [
+              { name: 'read', description: 'Read.', inputSchema: {}, private: 'PRIVATE TOOL' },
+            ],
+            successCriteria: ['CRITERION {{spans}} </successCriteria>'],
+            planSpanId: 'plan-1',
+            private: 'PRIVATE INPUT',
+          },
+          expected: 'PRIVATE REFERENCE',
+        },
+        output: {
+          plan: 'PRIVATE OUTPUT PLAN',
+          answer: 'PRIVATE ANSWER',
+          private: 'PRIVATE OUTPUT',
+        },
+        label: true,
+        spans: [
+          {
+            name: 'planner',
+            spanId: 'plan-1',
+            status: 'ok' as const,
+            attributes: {
+              'gen_ai.output.messages': [{ role: 'assistant', content: 'PUBLIC SPAN TEXT' }],
+              'private.attribute': 'PRIVATE ATTRIBUTE',
+            },
+          },
+        ],
+      };
+      const model = fakeModel([replyFor(true)]);
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [selected]);
+      expect(report.errors).toEqual([]);
+      // The prompt is the template with the selected values in their slots, and nothing else.
+      const values: Record<string, string> = {
+        request: selected.evalCase.input.task,
+        tools: canonicalJson([{ name: 'read', description: 'Read.', inputSchema: {} }]),
+        successCriteria: `1. ${selected.evalCase.input.successCriteria[0]}`,
+        planSpanId: 'plan-1',
+        spans: canonicalJson([
+          {
+            name: 'planner',
+            spanId: 'plan-1',
+            status: 'ok',
+            attributes: {
+              'gen_ai.output.messages': [{ role: 'assistant', content: 'PUBLIC SPAN TEXT' }],
+            },
+          },
+        ]),
+      };
+      expect(model.userPrompt()).toBe(
+        recipeOf(id).template.user.replace(
+          /\{\{(\w+)\}\}/g,
+          (_, name: string) => values[name] ?? '',
+        ),
+      );
+      expect(model.userPrompt()).not.toContain('PRIVATE');
+    },
+  );
+
   it('send the designated public planner span and later execution without inventing a plan', async () => {
     const model = fakeModel([replyFor(false)]);
-    const report = await calibrate(recipeJudge(fixtureOf('agent-plan-adherence'), model), [
+    const report = await calibrate(recipeJudge(fixtureOf('plan-adherence'), model), [
       {
         evalCase: {
           id: 'plan-origin',
@@ -93,21 +170,19 @@ describe('agent recipes', () => {
     ]);
     expect(report.errors).toEqual([]);
     const user = model.userPrompt();
-    expect(user).toContain('"planSpanId":"plan-1"');
+    expect(user).toContain('<planSpanId>\nplan-1\n</planSpanId>');
     expect(user).toContain('PUBLIC ORIGINAL PLAN');
     expect(user).toContain('LATER REPLAN');
     expect(user.indexOf('"spanId":"plan-1"')).toBeLessThan(user.indexOf('"spanId":"later"'));
     expect(user).not.toContain('PRIVATE');
-    expect(model.systemPrompt()).toContain('one fixed plan');
-    expect(model.systemPrompt()).toContain('Mid-run replanning has no automatic exemption');
   });
 
   it.each([
-    'agent-task-completion',
-    'agent-tool-appropriateness',
-    'agent-step-efficiency',
-    'agent-plan-quality',
-    'agent-plan-adherence',
+    'task-completion',
+    'tool-appropriateness',
+    'step-efficiency',
+    'plan-quality',
+    'plan-adherence',
   ])('%s read an input that is not an object as one without fields', async (id) => {
     const model = fakeModel([]);
     const labeled = {
@@ -117,7 +192,10 @@ describe('agent recipes', () => {
       spans: [{ name: 'chat', spanId: 's1', status: 'ok' as const, attributes: {} }],
     };
     const report = await calibrate(recipeJudge(fixtureOf(id), model), [labeled]);
-    expect(report.errors[0]?.message).toBe('input.task must be a nonblank string');
+    const { template } = recipeOf(id);
+    expect(report.errors[0]?.message).toBe(
+      `metricJudge: ${template.id}@${template.version}: evidence.request must be a nonblank string for case no-fields, got undefined`,
+    );
     expect(model.requests).toEqual([]);
   });
 

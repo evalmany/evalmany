@@ -35,9 +35,30 @@ export interface JudgeTemplate {
   readonly choices?: Readonly<Record<string, number>>;
 }
 
-/** The evidence fields that a metric template can name (spec/judge-templates/README.md). */
-export const EVIDENCE_FIELDS = ['request', 'answer', 'sources', 'reference'] as const;
+/**
+ * The evidence fields that a metric template can name (spec/judge-templates/README.md). A caller
+ * supplies each one except `spans`: a metric that names it grades the spans that the trial recorded.
+ */
+export const EVIDENCE_FIELDS = [
+  'request',
+  'answer',
+  'sources',
+  'reference',
+  'tools',
+  'successCriteria',
+  'plan',
+  'planSpanId',
+  'spans',
+] as const;
 export type EvidenceField = (typeof EVIDENCE_FIELDS)[number];
+
+/** A tool that the agent can use, as the metrics that read `tools` need it. Other keys are not sent. */
+export interface Tool {
+  readonly name: string;
+  readonly description: string;
+  /** The JSON Schema of the arguments, as a JSON object. */
+  readonly inputSchema: object;
+}
 
 /** Marks the types of a metric. The compiler reads it: no metric has the property at run time. */
 declare const metricTypes: unique symbol;
@@ -225,8 +246,9 @@ function checkEvidence(value: unknown): readonly EvidenceField[] {
   }
   const other = fields.find((field) => !(EVIDENCE_FIELDS as readonly string[]).includes(field));
   if (other !== undefined) {
+    const last = EVIDENCE_FIELDS.at(-1);
     throw new TypeError(
-      `judge template "evidence" can only name request, answer, sources or reference, got ${describeValue(other)}`,
+      `judge template "evidence" can only name ${EVIDENCE_FIELDS.slice(0, -1).join(', ')} or ${last}, got ${describeValue(other)}`,
     );
   }
   return fields as EvidenceField[];

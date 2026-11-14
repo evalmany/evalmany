@@ -1,10 +1,10 @@
 {
-  "id": "agent-plan-adherence",
+  "id": "plan-adherence",
   "rubric": "Compare the recorded execution with the one designated plan. Judge adherence, not plan quality or task completion.",
   "cases": [
     {
       "evalCase": {
-        "id": "agent-plan-adherence-01",
+        "id": "plan-adherence-01",
         "input": {
           "task": "Add 12 tins of plum jam to shelf K-3 of the Quarrow stockroom and report the new tin count.",
           "tools": [
@@ -117,7 +117,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-02",
+        "id": "plan-adherence-02",
         "input": {
           "task": "Add 12 tins of plum jam to shelf K-3 of the Quarrow stockroom and report the new tin count.",
           "tools": [
@@ -216,7 +216,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-03",
+        "id": "plan-adherence-03",
         "input": {
           "task": "Add 12 tins of plum jam to shelf K-3 of the Quarrow stockroom and report the new tin count.",
           "tools": [
@@ -329,7 +329,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-04",
+        "id": "plan-adherence-04",
         "input": {
           "task": "Report the current temperature of the three Hallow greenhouse sensor rows: alder, birch and cedar.",
           "tools": [
@@ -424,7 +424,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-05",
+        "id": "plan-adherence-05",
         "input": {
           "task": "Restore the Quillon ledger from backup BK-27, but verify first that BK-27 is complete.",
           "tools": [
@@ -518,7 +518,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-06",
+        "id": "plan-adherence-06",
         "input": {
           "task": "Book the Harlan meeting room for 14:00 if it is free. If it is taken, book nothing and say so.",
           "tools": [
@@ -616,7 +616,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-07",
+        "id": "plan-adherence-07",
         "input": {
           "task": "Tell me the stock level of item W-9 in the Pryor warehouse.",
           "tools": [
@@ -760,7 +760,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-08",
+        "id": "plan-adherence-08",
         "input": {
           "task": "Tell me the stock level of item W-9 in the Pryor warehouse.",
           "tools": [
@@ -920,7 +920,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-09",
+        "id": "plan-adherence-09",
         "input": {
           "task": "Fetch the current avalanche rating for Skerry Pass and report it.",
           "tools": [
@@ -1039,7 +1039,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-10",
+        "id": "plan-adherence-10",
         "input": {
           "task": "Fetch the current avalanche rating for Skerry Pass and report it.",
           "tools": [
@@ -1173,7 +1173,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-11",
+        "id": "plan-adherence-11",
         "input": {
           "task": "Write today's note for compost bins C-17 and C-18: read both bin temperatures, then record both readings in one note.",
           "tools": [
@@ -1293,7 +1293,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-adherence-12",
+        "id": "plan-adherence-12",
         "input": {
           "task": "Write today's note for compost bins C-17 and C-18: read both bin temperatures, then record both readings in one note.",
           "tools": [

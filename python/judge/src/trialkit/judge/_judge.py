@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from trialkit.core import EvalCase, InfrastructureError, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core import (
+    EvalCase,
+    InfrastructureError,
+    Scorer,
+    ScoreValue,
+    Span,
+    TrialContext,
+    scorer,
+)
 from trialkit.core.errors import misuse
 from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
 
@@ -166,8 +174,9 @@ class Setup:
     """What a judge gives to `judge_scorer`: the model call and what the score records.
 
     Judges differ in the checks that they make when they are created and in how they make a
-    prompt: `render` makes the system and user text of one case from the case and the task output.
-    `evidence_rule` names how the evidence text comes about, as `settings` records it.
+    prompt: `render` makes the system and user text of one case from the case, the task output and
+    the spans that the trial recorded. `evidence_rule` names how the evidence text comes about, as
+    `settings` records it.
     """
 
     name: str
@@ -177,7 +186,7 @@ class Setup:
     evidence_rule: str
     choices: Mapping[str, float] | None
     pass_by_label: Mapping[str, bool] | None
-    render: Callable[[EvalCase[Any, Any], Any], tuple[str, str]]
+    render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]
 
 
 def _settings(setup: Setup) -> dict[str, Any]:
@@ -200,7 +209,7 @@ def judge_scorer(setup: Setup) -> Scorer[Any, Any, Any]:
     @scorer(name=setup.name, version=version)
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal last_system, last_hash
-        system, user = setup.render(case, raw)
+        system, user = setup.render(case, raw, ctx.spans)
         reply = await _ask(
             setup.model,
             ModelRequest(
@@ -245,7 +254,7 @@ def _make(options: Options) -> Scorer[Any, Any, Any]:
             evidence_rule=_EVIDENCE,
             choices=options.choices,
             pass_by_label=resolve_pass_by_label(options.judge, options.choices, options.pass_label),
-            render=lambda case, raw: _prompt(options, template, case, raw),
+            render=lambda case, raw, _spans: _prompt(options, template, case, raw),
         )
     )
 

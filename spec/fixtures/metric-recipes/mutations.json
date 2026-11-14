@@ -7,8 +7,8 @@
         "faithfulness",
         "context-sufficiency",
         "context-alignment",
-        "agent-task-completion",
-        "agent-plan-quality",
+        "task-completion",
+        "plan-quality",
         "conversation-consistency",
         "conversation-goal-accuracy",
         "conversation-turn-faithfulness",
@@ -31,8 +31,8 @@
         "faithfulness",
         "context-sufficiency",
         "context-alignment",
-        "agent-task-completion",
-        "agent-plan-quality",
+        "task-completion",
+        "plan-quality",
         "conversation-consistency",
         "conversation-goal-accuracy",
         "conversation-turn-faithfulness",
@@ -51,7 +51,7 @@
     },
     {
       "why": "a task that is not a string",
-      "recipes": ["agent-step-efficiency"],
+      "recipes": ["step-efficiency"],
       "split": "holdout",
       "edits": [
         {
@@ -59,16 +59,16 @@
           "set": 3
         }
       ],
-      "error": "input.task must be a nonblank string"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "a missing task",
       "recipes": [
-        "agent-task-completion",
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-quality",
-        "agent-plan-adherence"
+        "task-completion",
+        "tool-appropriateness",
+        "step-efficiency",
+        "plan-quality",
+        "plan-adherence"
       ],
       "split": "holdout",
       "edits": [
@@ -77,16 +77,16 @@
           "delete": true
         }
       ],
-      "error": "input.task must be a nonblank string"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "a blank task",
       "recipes": [
-        "agent-task-completion",
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-quality",
-        "agent-plan-adherence"
+        "task-completion",
+        "tool-appropriateness",
+        "step-efficiency",
+        "plan-quality",
+        "plan-adherence"
       ],
       "split": "holdout",
       "edits": [
@@ -95,16 +95,11 @@
           "set": " ﻿ "
         }
       ],
-      "error": "input.task must be a nonblank string"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "tools that are not an array",
-      "recipes": [
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-quality",
-        "agent-plan-adherence"
-      ],
+      "recipes": ["tool-appropriateness", "step-efficiency", "plan-quality", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -112,16 +107,11 @@
           "set": "not an array"
         }
       ],
-      "error": "input.tools must be an array of { name, description, inputSchema }"
+      "error": "evidence.tools must be an array of { name, description, inputSchema }"
     },
     {
       "why": "a tool without a schema object",
-      "recipes": [
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-quality",
-        "agent-plan-adherence"
-      ],
+      "recipes": ["tool-appropriateness", "step-efficiency", "plan-quality", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -135,11 +125,11 @@
           ]
         }
       ],
-      "error": "input.tools must be an array of { name, description, inputSchema }"
+      "error": "evidence.tools[0].inputSchema must be a JSON object"
     },
     {
       "why": "missing success criteria",
-      "recipes": ["agent-task-completion"],
+      "recipes": ["task-completion"],
       "split": "holdout",
       "edits": [
         {
@@ -147,11 +137,11 @@
           "delete": true
         }
       ],
-      "error": "input.successCriteria must be a nonempty array of nonblank strings"
+      "error": "evidence.successCriteria must be a nonempty array of strings"
     },
     {
       "why": "no success criterion",
-      "recipes": ["agent-task-completion"],
+      "recipes": ["task-completion"],
       "split": "holdout",
       "edits": [
         {
@@ -159,11 +149,11 @@
           "set": []
         }
       ],
-      "error": "input.successCriteria must be a nonempty array of nonblank strings"
+      "error": "evidence.successCriteria must be a nonempty array of strings"
     },
     {
       "why": "a blank success criterion",
-      "recipes": ["agent-task-completion"],
+      "recipes": ["task-completion"],
       "split": "holdout",
       "edits": [
         {
@@ -171,16 +161,11 @@
           "set": ["Sent.", "  "]
         }
       ],
-      "error": "input.successCriteria must be a nonempty array of nonblank strings"
+      "error": "evidence.successCriteria[1] must be a nonblank string"
     },
     {
       "why": "no recorded spans",
-      "recipes": [
-        "agent-task-completion",
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-adherence"
-      ],
+      "recipes": ["task-completion", "tool-appropriateness", "step-efficiency", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -192,12 +177,7 @@
     },
     {
       "why": "null spans",
-      "recipes": [
-        "agent-task-completion",
-        "agent-tool-appropriateness",
-        "agent-step-efficiency",
-        "agent-plan-adherence"
-      ],
+      "recipes": ["task-completion", "tool-appropriateness", "step-efficiency", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -209,7 +189,7 @@
     },
     {
       "why": "spans that are not an array",
-      "recipes": ["agent-step-efficiency", "agent-plan-quality"],
+      "recipes": ["step-efficiency", "plan-quality"],
       "split": "holdout",
       "edits": [
         {
@@ -221,7 +201,7 @@
     },
     {
       "why": "a span with a status that core refuses",
-      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "recipes": ["step-efficiency", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -233,7 +213,7 @@
     },
     {
       "why": "a span without attributes",
-      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "recipes": ["step-efficiency", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -245,7 +225,7 @@
     },
     {
       "why": "two spans with one id",
-      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "recipes": ["step-efficiency", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -257,7 +237,7 @@
     },
     {
       "why": "a missing public plan",
-      "recipes": ["agent-plan-quality"],
+      "recipes": ["plan-quality"],
       "split": "holdout",
       "edits": [
         {
@@ -265,11 +245,11 @@
           "delete": true
         }
       ],
-      "error": "output picker"
+      "error": "evidence.plan must be a string"
     },
     {
       "why": "a plan that is not a string",
-      "recipes": ["agent-plan-quality"],
+      "recipes": ["plan-quality"],
       "split": "holdout",
       "edits": [
         {
@@ -277,11 +257,11 @@
           "set": 42
         }
       ],
-      "error": "output picker"
+      "error": "evidence.plan must be a string"
     },
     {
       "why": "a missing plan span id",
-      "recipes": ["agent-plan-adherence"],
+      "recipes": ["plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -289,11 +269,11 @@
           "delete": true
         }
       ],
-      "error": "input.planSpanId must be a nonblank string"
+      "error": "evidence.planSpanId must be a nonblank string"
     },
     {
       "why": "a blank plan span id",
-      "recipes": ["agent-plan-adherence"],
+      "recipes": ["plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -301,11 +281,11 @@
           "set": "  "
         }
       ],
-      "error": "input.planSpanId must be a nonblank string"
+      "error": "evidence.planSpanId must be a nonblank string"
     },
     {
       "why": "a plan span id that is blank for ECMAScript",
-      "recipes": ["agent-plan-adherence"],
+      "recipes": ["plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -313,11 +293,11 @@
           "set": "﻿"
         }
       ],
-      "error": "input.planSpanId must be a nonblank string"
+      "error": "evidence.planSpanId must be a nonblank string"
     },
     {
       "why": "a plan span id that no span has: a judgeable negative, not misuse",
-      "recipes": ["agent-plan-adherence"],
+      "recipes": ["plan-adherence"],
       "split": "development",
       "edits": [
         {
@@ -329,7 +309,7 @@
     },
     {
       "why": "a designated span with no public plan: a judgeable negative, not misuse",
-      "recipes": ["agent-plan-adherence"],
+      "recipes": ["plan-adherence"],
       "split": "development",
       "edits": [
         {
@@ -341,7 +321,7 @@
     },
     {
       "why": "null spans for a recipe that grades no spans",
-      "recipes": ["agent-plan-quality"],
+      "recipes": ["plan-quality"],
       "split": "development",
       "edits": [
         {
@@ -353,7 +333,7 @@
     },
     {
       "why": "null spans in the holdout split for a recipe that grades no spans",
-      "recipes": ["agent-plan-quality"],
+      "recipes": ["plan-quality"],
       "split": "holdout",
       "edits": [
         {
@@ -365,7 +345,7 @@
     },
     {
       "why": "an annotation and unselected fields, which no request may carry",
-      "recipes": ["agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"],
+      "recipes": ["step-efficiency", "plan-quality", "plan-adherence"],
       "edits": [
         {
           "path": ["rationale"],
@@ -392,7 +372,7 @@
     },
     {
       "why": "span attributes that the transcript leaves out, which no request may carry",
-      "recipes": ["agent-step-efficiency", "agent-plan-adherence"],
+      "recipes": ["step-efficiency", "plan-adherence"],
       "split": "holdout",
       "edits": [
         {
@@ -597,7 +577,7 @@
     },
     {
       "why": "a plan of 65,536 bytes",
-      "recipes": ["agent-plan-quality"],
+      "recipes": ["plan-quality"],
       "split": "holdout",
       "edits": [
         {
@@ -672,7 +652,7 @@
     },
     {
       "why": "a text label for a verdict recipe",
-      "recipes": ["faithfulness", "agent-step-efficiency", "conversation-completeness"],
+      "recipes": ["faithfulness", "step-efficiency", "conversation-completeness"],
       "split": "holdout",
       "edits": [
         {
@@ -847,7 +827,7 @@
     },
     {
       "why": "the second split with seven cases and the first with five",
-      "recipes": ["agent-plan-quality"],
+      "recipes": ["plan-quality"],
       "split": "holdout",
       "edits": [
         {

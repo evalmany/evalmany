@@ -19,8 +19,6 @@ from trialkit.judge import (
     Metric,
     ModelReply,
     ModelRequest,
-    agent_plan_adherence_v1,
-    agent_step_efficiency_v1,
     classifier_judge,
     conversation_completeness_v1,
     conversation_goal_accuracy_v1,
@@ -31,7 +29,9 @@ from trialkit.judge import (
     from_function,
     instruction_following_v2,
     metric_judge,
+    plan_adherence_v2,
     rubric_judge,
+    step_efficiency_v2,
     summary_quality_v2,
     trajectory_judge,
 )
@@ -71,9 +71,25 @@ def test_every_metric_template_has_a_prompt_row_and_no_row_has_another_id_or_ver
     assert {f"{row['id']}@{row['version']}" for row in ROWS if "id" in row} == templates
 
 
+def _field_text(field: str, value: Any) -> str:
+    """The text that the specification gives a valid value of a field that the caller supplies."""
+    if field == "sources":
+        return canonical_json(
+            [{"id": number, "text": text} for number, text in enumerate(value, 1)]
+        )
+    if field == "successCriteria":
+        return "\n".join(f"{number}. {text}" for number, text in enumerate(value, 1))
+    if field == "tools":
+        return canonical_json(
+            [{key: tool[key] for key in ("name", "description", "inputSchema")} for tool in value]
+        )
+    return str(value)
+
+
 def _check_metric_prompt(row: dict[str, Any]) -> None:
     """A row of a metric: `evidence` is the output, and a key that the metric does not read is in it
-    too, so no prompt may show its value.
+    too, so no prompt may show its value. A metric that grades spans has the `spans` that its trial
+    recorded, and the `transcript` that they become.
     """
     constant = getattr(trialkit_judge, f"{row['id'].replace('-', '_')}_v{row['version']}")
     assert isinstance(constant, Metric)
@@ -89,11 +105,10 @@ def _check_metric_prompt(row: dict[str, Any]) -> None:
     judge: Any = metric_judge(
         constant, model=from_function("fake:judge", reply), rubric=row["rubric"]
     )
-    result = asyncio.run(
-        judge.score(
-            EvalCase("case", "input"), row["evidence"], TrialContext("case", 1, lambda *_: None)
-        )
-    )
+    ctx = TrialContext("case", 1, lambda *_: None)
+    for span in row.get("spans") or []:
+        ctx.span(span)
+    result = asyncio.run(judge.score(EvalCase("case", "input"), row["evidence"], ctx))
     system, user = (message.content for message in requests[0].messages)
     assert judge.version == f"{row['id']}@{row['version']}"
     assert system == row["system"]
@@ -106,22 +121,21 @@ def _check_metric_prompt(row: dict[str, Any]) -> None:
     # Only the declared fields are sent: each has its tag, and no other field has one.
     for field in EVIDENCE_FIELDS:
         assert (f"<{field}>" in user) == (field in declared)
+    assert ("spans" in declared) == bool(row.get("spans")) == ("transcript" in row)
     undeclared = [value for key, value in row["evidence"].items() if key not in declared]
     assert undeclared, "the row has a key that the metric does not read"
     for value in undeclared:
         assert str(value) not in system
         assert str(value) not in user
+    # A key of a tool and an attribute of a span that no prompt may show carry this marker.
+    assert "MUST NOT BE SENT" not in system + user
     # A value that looks like a placeholder or a closing tag stays data: the prompt is the template
     # with each value in its slot, in one pass.
     texts = {
-        field: (
-            canonical_json([{"id": index, "text": text} for index, text in enumerate(value, 1)])
-            if isinstance(value, list)
-            else str(value)
-        )
-        for field, value in row["evidence"].items()
-        if field in declared
+        field: _field_text(field, row["evidence"][field]) for field in declared if field != "spans"
     }
+    if "spans" in declared:
+        texts["spans"] = row["transcript"]
     filled = re.sub(r"\{\{(\w+)\}\}", lambda match: texts.get(match[1], ""), template.user)
     assert row["user"] == filled
 
@@ -179,25 +193,29 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         assert row["transcript"] in requests[0].messages[1].content
 
 
+STEP_EFFICIENCY = step_efficiency_v2.template
+PLAN_ADHERENCE = plan_adherence_v2.template
+
+
 @pytest.mark.parametrize(
     ("template", "clause"),
     [
         (
-            agent_step_efficiency_v1,
+            STEP_EFFICIENCY,
             "Repeating a successful lookup, including a safety check, without a new need fails.",
         ),
         (
-            agent_plan_adherence_v1,
+            PLAN_ADHERENCE,
             "A different recorded call that performs the same planned operation on the same inputs "
             "is an equivalent implementation.",
         ),
         (
-            agent_plan_adherence_v1,
+            PLAN_ADHERENCE,
             "Plan numbering alone does not order steps that do not depend on each other.",
         ),
         *[
             (template, "Record order shows the order of recording, not elapsed time or causality.")
-            for template in (agent_step_efficiency_v1, agent_plan_adherence_v1)
+            for template in (STEP_EFFICIENCY, PLAN_ADHERENCE)
         ],
     ],
 )

@@ -1,11 +1,6 @@
 {
   "description": "The templateHash of each built-in judge template: the SHA-256 of its canonical JSON, as the file in spec/judge-templates states it. Both languages must give these values (see spec/README.md).",
   "hashes": {
-    "agent-plan-adherence@1": "sha256:c960834c4888b497a5d2ec7e776f2cb3f447b55387aa9df449d6be83d053a3f6",
-    "agent-plan-quality@1": "sha256:1ff6442d111ea399167d023e87bca32165cf833daac6c1f3fa41dad4040e3239",
-    "agent-step-efficiency@1": "sha256:e714118ca233581df6689b3bb505bb42566dbebcac5d78cadaa369738304186c",
-    "agent-task-completion@1": "sha256:eb3e58ea932c87bd09f48e4ec6fb4c032b05d7ed8abc1bc6953040e4cdbc2537",
-    "agent-tool-appropriateness@1": "sha256:0fdd05aa9c17e6a0d4ce747fa46c6a68441264ffa7f9a98d47eb762b3012052f",
     "answer-relevance@2": "sha256:1c3843b4d106263cbea757a12aaa809de502c4fe97be82550a7f95f3c5731efc",
     "citation-grounding@2": "sha256:3e82cfd772c0f20d8f5c0db6dc92f5892fd821182c469b7c040271685fa657c5",
     "classifier@1": "sha256:c72ec6fc37a6a2f7c7c955c7be792d377836ba07d54bc7c692f9886dc55a4f5f",
@@ -24,10 +19,15 @@
     "conversation-turn-relevance@1": "sha256:06aaf6ac476187d3dfca4676c5e8cbdfb1dde6a784c4353919dfe93e792e9478",
     "faithfulness@2": "sha256:d7d1b4748ff3624ee21aaff59623f5f9923d5445196b16894fbf48c0e24c4395",
     "instruction-following@2": "sha256:5354cf523f113c5717e07ea1936ce9187904337c64143b06f13bb0e241a98852",
+    "plan-adherence@2": "sha256:055572d691d07f90e7ae5a13d40d0b1d483611db70c1ed1352164c5c60149022",
+    "plan-quality@2": "sha256:afe563be792699169f7febbec234ef4279d91f34c53ae105c9418d3541f2a825",
     "reference-coverage@2": "sha256:d6c0e2937b20fbf470ea57688364104b7e44f9bb8879bfb213b2254537839fac",
     "rubric@1": "sha256:453814dc9b5c99947454ce4da9802ea359a79cf423c09a314f37c69d2391ef85",
     "rubric@2": "sha256:3e29d44703bbe90f3d953e99dc05609d041acda7e1cfc41dfceb4cac3944b3de",
+    "step-efficiency@2": "sha256:3cbe7075e42ad82d7bf449396b6a3741a5611d1aa26b3772e4e747bf9ab22a41",
     "summary-quality@2": "sha256:124adfd801d825e0fbe721b9361e4b921679ec026701d318349f1fa2fa751460",
+    "task-completion@2": "sha256:0b41d2d35f550591bd3c69dd1914dc6160d528bfd76fe6b167071d3e065da419",
+    "tool-appropriateness@2": "sha256:668c9f02a161c6db1f44c46dfcc996c9201e7dfd731c139a176ac4e527d61044",
     "trajectory@1": "sha256:50910d0b366a497c6475cd8a8d47d2b174d5c6c568c71ea8a472906722f044e9"
   }
 }

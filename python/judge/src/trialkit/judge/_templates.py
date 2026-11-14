@@ -54,7 +54,8 @@ class Metric(Generic[EvidenceT]):
     """A metric template, for `metric_judge`. `Metric(load_template(data))` makes one of your own.
 
     `EvidenceT` is a `TypedDict` with the evidence fields of the template, so that an editor shows
-    what the metric reads. A type checker does not check an evidence function against it:
+    what the metric reads. It has no key for `spans`: a metric that names that field grades the
+    spans that the trial recorded. A type checker does not check an evidence function against it:
     `metric_judge` checks the fields at run time.
     """
 
@@ -172,9 +173,9 @@ def _evidence(data: Mapping[str, Any]) -> tuple[str, ...]:
         raise TypeError('judge template "evidence" must name at least one field')
     other = next((name for name in fields if name not in EVIDENCE_FIELDS), None)
     if other is not None:
+        names = f"{', '.join(EVIDENCE_FIELDS[:-1])} or {EVIDENCE_FIELDS[-1]}"
         raise TypeError(
-            'judge template "evidence" can only name request, answer, sources or reference, '
-            f"got {describe_value(other)}"
+            f'judge template "evidence" can only name {names}, got {describe_value(other)}'
         )
     return fields
 
@@ -375,11 +376,6 @@ rubric_v2 = _builtin("rubric.v2")
 classifier_v1 = _builtin("classifier.v1")
 classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
-agent_task_completion_v1 = _builtin("agent-task-completion.v1")
-agent_tool_appropriateness_v1 = _builtin("agent-tool-appropriateness.v1")
-agent_step_efficiency_v1 = _builtin("agent-step-efficiency.v1")
-agent_plan_quality_v1 = _builtin("agent-plan-quality.v1")
-agent_plan_adherence_v1 = _builtin("agent-plan-adherence.v1")
 conversation_consistency_v1 = _builtin("conversation-consistency.v1")
 conversation_role_adherence_v1 = _builtin("conversation-role-adherence.v1")
 conversation_knowledge_retention_v1 = _builtin("conversation-knowledge-retention.v1")
@@ -414,6 +410,36 @@ class _RequestAnswer(TypedDict):
     answer: str
 
 
+class _RequestSuccessCriteria(TypedDict):
+    request: str
+    successCriteria: Sequence[str]
+
+
+class Tool(TypedDict):
+    """A tool that the agent can use. The metrics that read `tools` send these three members."""
+
+    name: str
+    description: str
+    inputSchema: Mapping[str, Any]
+
+
+class _RequestTools(TypedDict):
+    request: str
+    tools: Sequence[Tool]
+
+
+class _RequestToolsPlan(TypedDict):
+    request: str
+    tools: Sequence[Tool]
+    plan: str
+
+
+class _RequestToolsPlanSpanId(TypedDict):
+    request: str
+    tools: Sequence[Tool]
+    planSpanId: str
+
+
 faithfulness_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v2"))
 citation_grounding_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v2"))
 context_alignment_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-alignment.v2"))
@@ -424,3 +450,11 @@ context_sufficiency_v2: Metric[_RequestSources] = Metric(_builtin("context-suffi
 answer_relevance_v2: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v2"))
 summary_quality_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v2"))
 instruction_following_v2: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v2"))
+
+# A metric of a process also grades the spans that the trial recorded. They are not part of its
+# evidence, so its type has no key for them.
+task_completion_v2: Metric[_RequestSuccessCriteria] = Metric(_builtin("task-completion.v2"))
+tool_appropriateness_v2: Metric[_RequestTools] = Metric(_builtin("tool-appropriateness.v2"))
+step_efficiency_v2: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v2"))
+plan_quality_v2: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v2"))
+plan_adherence_v2: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v2"))

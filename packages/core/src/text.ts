@@ -41,18 +41,15 @@ function jsonText(value: unknown): string {
   try {
     if (typeof value === 'bigint') return `${value}n`;
     let marked = false;
-    const json = JSON.stringify(value, (_key, member: unknown) => {
+    const enter = containerGuard();
+    const json = JSON.stringify(value, function (this: unknown, _key: string, member: unknown) {
       if (typeof member === 'bigint') return `${member}n`;
-      if (typeof member === 'number' && !Number.isFinite(member)) {
+      const mark = markOf(member);
+      if (mark !== undefined) {
         marked = true;
-        return `${NUL}${member}`;
+        return mark;
       }
-      const text = member instanceof String ? member.valueOf() : member;
-      if (typeof text === 'string' && text.startsWith(NUL)) {
-        marked = true;
-        return `${NUL}${text}`;
-      }
-      return member;
+      return typeof member === 'object' && member !== null ? enter(this, member) : member;
     });
     if (json === undefined) return String(value);
     return marked ? json.replace(JSON_STRING, unmarked) : json;
@@ -63,6 +60,35 @@ function jsonText(value: unknown): string {
       return '[unprintable value]';
     }
   }
+}
+
+/**
+ * The marked text that stands for a member that JSON would write as another value: a number that is
+ * not finite, or a string (also a `String` object) that starts with NUL, which `unmarked` would
+ * read as a mark. `undefined` for any other member.
+ */
+function markOf(member: unknown): string | undefined {
+  if (typeof member === 'number' && !Number.isFinite(member)) return `${NUL}${member}`;
+  const text = member instanceof String ? member.valueOf() : member;
+  return typeof text === 'string' && text.startsWith(NUL) ? `${NUL}${text}` : undefined;
+}
+
+/**
+ * For the walk of `JSON.stringify`: the function that gets each container with the container that
+ * holds it, and returns it, or `null` when it is too deep to show. Every level writes a character
+ * before the next one, so a container at level 202 starts after the 200 characters that a message
+ * keeps. The cut also keeps a value that is thousands of levels deep from overflowing the stack.
+ */
+function containerGuard(): (holder: unknown, container: object) => object | null {
+  // The containers around the one that the walk reads, outermost first.
+  const around: unknown[] = [];
+  return (holder, container) => {
+    // The walk goes depth first, so what follows the holder in `around` is done.
+    while (around.length > 0 && around.at(-1) !== holder) around.pop();
+    if (around.length > MAX_DESCRIBED) return null;
+    around.push(container);
+    return container;
+  };
 }
 
 function unmarked(token: string, at: number, json: string): string {

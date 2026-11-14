@@ -266,7 +266,7 @@
       "id": "evidence-unknown-before-rubric",
       "base": "verdict",
       "patch": { "evidence": ["input"], "user": "{{input}}" },
-      "error": "judge template \"evidence\" can only name request, answer, sources or reference, got \"input\""
+      "error": "judge template \"evidence\" can only name request, answer, sources, reference, tools, successCriteria, plan, planSpanId or spans, got \"input\""
     },
     {
       "id": "evidence-placeholder-before-rubric",

@@ -5,6 +5,7 @@ import {
   runEval,
   type Score,
   type Scorer,
+  type TrialContext,
 } from '@trialkit/core';
 import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -20,8 +21,14 @@ import {
   instructionFollowingV2,
   type Metric,
   metricJudge,
+  planAdherenceV2,
+  planQualityV2,
   referenceCoverageV2,
+  stepEfficiencyV2,
   summaryQualityV2,
+  type Tool,
+  taskCompletionV2,
+  toolAppropriatenessV2,
 } from '../src/index.js';
 import { choiceText, fakeModel, verdictText } from './helpers.js';
 
@@ -93,6 +100,22 @@ describe('the metrics carry the type of their evidence', () => {
         { request: string; sources: readonly string[] },
         'sufficient' | 'insufficient' | 'conflicting'
       >
+    >();
+    // The agent-process metrics. The spans are no field of the evidence: they are the trial's.
+    expectTypeOf(taskCompletionV2).toEqualTypeOf<
+      Metric<{ request: string; successCriteria: readonly string[] }>
+    >();
+    expectTypeOf(toolAppropriatenessV2).toEqualTypeOf<
+      Metric<{ request: string; tools: readonly Tool[] }>
+    >();
+    expectTypeOf(stepEfficiencyV2).toEqualTypeOf<
+      Metric<{ request: string; tools: readonly Tool[] }>
+    >();
+    expectTypeOf(planQualityV2).toEqualTypeOf<
+      Metric<{ request: string; tools: readonly Tool[]; plan: string }>
+    >();
+    expectTypeOf(planAdherenceV2).toEqualTypeOf<
+      Metric<{ request: string; tools: readonly Tool[]; planSpanId: string }>
     >();
   });
 });
@@ -305,6 +328,128 @@ describe('the definition form, without generic arguments', () => {
         sources: output.passages,
         latencyMs: 12,
       }),
+    });
+  });
+});
+
+describe('the metrics of the agent process, without generic arguments', () => {
+  /** A tool as an app has it: its schema type is an interface, and it has more members. */
+  interface Schema {
+    type: string;
+    properties?: Record<string, Schema>;
+  }
+  interface AppTool {
+    name: string;
+    description: string;
+    inputSchema: Schema;
+    execute(): void;
+  }
+  interface Job {
+    task: string;
+    tools: AppTool[];
+  }
+  const tools: AppTool[] = [
+    {
+      name: 'readShelf',
+      description: 'Read a shelf.',
+      inputSchema: { type: 'object' },
+      execute: () => undefined,
+    },
+  ];
+  const jobs = { id: 'jobs', cases: [{ id: 'shelf', input: { task: 'Report K-3.', tools } }] };
+  /** A task that records its spans, as an agent does. */
+  const act = (job: Job, ctx: TrialContext): string => {
+    ctx.span({ name: 'planner', spanId: 'plan-1', status: 'ok', attributes: {} });
+    return `Done: ${job.task}`;
+  };
+
+  it('takes the tools of the app in the test form, and the spans of the trial', async () => {
+    const suite = createTestSuite('agent', { task: act }, (evalIt) => {
+      evalIt('shelf', async ({ run, score }) => {
+        await run({ task: 'Report K-3.', tools });
+        const recorded = await score(metricJudge(toolAppropriatenessV2, { model }), {
+          request: 'Report K-3.',
+          tools,
+        });
+        expectTypeOf(recorded).toEqualTypeOf<Score>();
+        expect(recorded).toMatchObject({ name: 'tool-appropriateness', pass: true });
+      });
+    });
+    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+  });
+
+  it('takes a picker for each metric, and the spans that the task records', async () => {
+    const definition = defineEval({
+      name: 'agent',
+      dataset: jobs,
+      task: act,
+      scorers: [
+        metricJudge(stepEfficiencyV2, {
+          model,
+          evidence: ({ input }: EvalCase<Job>) => ({ request: input.task, tools: input.tools }),
+        }),
+        metricJudge(planAdherenceV2, {
+          model,
+          evidence: ({ input }: EvalCase<Job>) => ({
+            request: input.task,
+            tools: input.tools,
+            planSpanId: 'plan-1',
+          }),
+        }),
+        metricJudge(taskCompletionV2, {
+          model,
+          evidence: ({ input }: EvalCase<Job>) => ({
+            request: input.task,
+            successCriteria: ['The shelf is reported.'],
+          }),
+        }),
+        metricJudge(planQualityV2, {
+          model,
+          evidence: ({ input }: EvalCase<Job>, output: string) => ({
+            request: input.task,
+            tools: input.tools,
+            plan: output,
+          }),
+        }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Job, string, unknown>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('refuses tools, criteria and plans of another type', () => {
+    createTestSuite('agent refused', { task: act }, (evalIt) => {
+      evalIt('shelf', async ({ score }) => {
+        const toolUse = metricJudge(toolAppropriatenessV2, { model });
+        void (() =>
+          score(toolUse, {
+            request: 'Report K-3.',
+            // @ts-expect-error The tools are a list, and this is one text.
+            tools: 'readShelf',
+          }));
+        void (() =>
+          score(toolUse, {
+            request: 'Report K-3.',
+            // @ts-expect-error A tool needs a description and a schema.
+            tools: [{ name: 'readShelf' }],
+          }));
+        void (() =>
+          score(metricJudge(taskCompletionV2, { model }), {
+            request: 'Report K-3.',
+            // @ts-expect-error The success criteria are a list of texts.
+            successCriteria: 'The shelf is reported.',
+          }));
+        void (() =>
+          score(metricJudge(planQualityV2, { model }), {
+            request: 'Report K-3.',
+            tools,
+            // @ts-expect-error The plan is one text.
+            plan: ['1. Read the shelf.'],
+          }));
+        void (() =>
+          // @ts-expect-error The evidence has no plan span ID.
+          score(metricJudge(planAdherenceV2, { model }), { request: 'Report K-3.', tools }));
+      });
     });
   });
 });

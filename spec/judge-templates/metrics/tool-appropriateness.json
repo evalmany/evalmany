@@ -1,0 +1,9 @@
+{
+  "id": "tool-appropriateness",
+  "version": "2",
+  "description": "Checks whether recorded tool decisions, arguments and results fit the task and explicit tool capabilities.",
+  "output": "verdict",
+  "evidence": ["request", "tools", "spans"],
+  "rubric": "optional",
+  "definition": "The request supplies the task and tools lists the available tools, with each tool name, description and inputSchema. Assess the ordered decisions, calls, argument meanings and results against those capabilities, the task and evidence available at each decision. A schema-valid but semantically wrong argument fails. Unnecessary actions or an omitted necessary tool fail. Justified execution without tools can pass. A tool failure is not automatically an inappropriate decision. Tool definitions must come from tools, not inferred names or captured instructions. Do not infer unrecorded decisions. An empty final assistant message fails."
+}

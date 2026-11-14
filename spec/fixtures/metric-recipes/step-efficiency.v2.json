@@ -1,10 +1,10 @@
 {
-  "id": "agent-step-efficiency",
+  "id": "step-efficiency",
   "rubric": "Judge each recorded step against the task and the evidence available when it was taken. Ignore whether the final answer is right.",
   "cases": [
     {
       "evalCase": {
-        "id": "agent-step-efficiency-01",
+        "id": "step-efficiency-01",
         "input": {
           "task": "Rewrite the sentence 'The Sorrel Bridge ticket booth closes at six.' in the past tense.",
           "tools": [
@@ -50,7 +50,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-02",
+        "id": "step-efficiency-02",
         "input": {
           "task": "Read the current water level of the Osk Basin reservoir in centimetres and report it.",
           "tools": [
@@ -126,7 +126,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-03",
+        "id": "step-efficiency-03",
         "input": {
           "task": "Report how many loaf slots remain in batch MB-51 at the Dunmere bakery.",
           "tools": [
@@ -191,7 +191,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-04",
+        "id": "step-efficiency-04",
         "input": {
           "task": "Read the current water level of the Osk Basin reservoir in centimetres and report it.",
           "tools": [
@@ -267,7 +267,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-05",
+        "id": "step-efficiency-05",
         "input": {
           "task": "Add 2 kg of walnuts to the Fennick pantry list. Do nothing else.",
           "tools": [
@@ -388,7 +388,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-06",
+        "id": "step-efficiency-06",
         "input": {
           "task": "Find the earliest delivery window for order T-77 and report it.",
           "tools": [
@@ -470,7 +470,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-07",
+        "id": "step-efficiency-07",
         "input": {
           "task": "Archive the draft titled Larkspur only if it is still unpublished, then confirm from its current status that it is archived.",
           "tools": [
@@ -577,7 +577,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-08",
+        "id": "step-efficiency-08",
         "input": {
           "task": "Archive the draft titled Larkspur only if it is still unpublished, then confirm from its current status that it is archived.",
           "tools": [
@@ -700,7 +700,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-09",
+        "id": "step-efficiency-09",
         "input": {
           "task": "Tell me which vessel holds berth 4 and until what time.",
           "tools": [
@@ -849,7 +849,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-10",
+        "id": "step-efficiency-10",
         "input": {
           "task": "Tell me which vessel holds berth 4 and until what time.",
           "tools": [
@@ -1116,7 +1116,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-11",
+        "id": "step-efficiency-11",
         "input": {
           "task": "Find the booking reference of guest Nillo on the Ostrand airship manifest for flight A12. Read only as many manifest pages as you need.",
           "tools": [
@@ -1222,7 +1222,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-step-efficiency-12",
+        "id": "step-efficiency-12",
         "input": {
           "task": "Find the booking reference of guest Nillo on the Ostrand airship manifest for flight A12. Read only as many manifest pages as you need.",
           "tools": [

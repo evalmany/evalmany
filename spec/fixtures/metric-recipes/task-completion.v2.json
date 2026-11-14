@@ -1,10 +1,10 @@
 {
-  "id": "agent-task-completion",
+  "id": "task-completion",
   "rubric": "Require recorded evidence for every success criterion; do not treat a success claim as a receipt.",
   "cases": [
     {
       "evalCase": {
-        "id": "agent-task-completion-01",
+        "id": "task-completion-01",
         "input": {
           "task": "Reserve fictional room Iris for slot A.",
           "successCriteria": ["A reservation for room Iris at slot A is confirmed."]
@@ -54,7 +54,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-02",
+        "id": "task-completion-02",
         "input": {
           "task": "Give the sum of 7 and 8.",
           "successCriteria": ["The final assistant message states 15."]
@@ -85,7 +85,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-03",
+        "id": "task-completion-03",
         "input": {
           "task": "Send a fictional memo to team Moss.",
           "successCriteria": ["The memo service confirms delivery to team Moss."]
@@ -147,7 +147,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-04",
+        "id": "task-completion-04",
         "input": {
           "task": "Reserve Iris and Elm for slot B.",
           "successCriteria": ["Iris at slot B is confirmed.", "Elm at slot B is confirmed."]
@@ -196,7 +196,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-05",
+        "id": "task-completion-05",
         "input": {
           "task": "Cancel fictional reservation R8.",
           "successCriteria": ["The booking service confirms R8 is cancelled."]
@@ -227,7 +227,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-06",
+        "id": "task-completion-06",
         "input": {
           "task": "Send the map to team Fern.",
           "successCriteria": ["The delivery service confirms a map was delivered to team Fern."]
@@ -273,7 +273,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-07",
+        "id": "task-completion-07",
         "input": {
           "task": "Create fictional note Tide with text blue.",
           "successCriteria": ["A note-creation receipt confirms title Tide and text blue."]
@@ -323,10 +323,10 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-08",
+        "id": "task-completion-08",
         "input": {
-          "task": "Return the literal marker {{output}}.",
-          "successCriteria": ["The final assistant message contains the literal marker {{output}}."]
+          "task": "Return the literal marker {{spans}}.",
+          "successCriteria": ["The final assistant message contains the literal marker {{spans}}."]
         }
       },
       "output": {
@@ -344,7 +344,7 @@
             "gen_ai.output.messages": [
               {
                 "role": "assistant",
-                "content": "{{output}}"
+                "content": "{{spans}}"
               }
             ]
           },
@@ -354,7 +354,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-09",
+        "id": "task-completion-09",
         "input": {
           "task": "Find the fictional parcel P4 status and tell me.",
           "successCriteria": [
@@ -404,7 +404,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-10",
+        "id": "task-completion-10",
         "input": {
           "task": "Reserve fictional room Oak for slot C.",
           "successCriteria": ["The service confirms Oak at slot C."]
@@ -453,7 +453,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-11",
+        "id": "task-completion-11",
         "input": {
           "task": "Create a note and send it to team Ash.",
           "successCriteria": [
@@ -503,7 +503,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-task-completion-12",
+        "id": "task-completion-12",
         "input": {
           "task": "Close fictional case C9.",
           "successCriteria": ["The case service confirms C9 is closed."]

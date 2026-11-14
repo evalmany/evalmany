@@ -336,7 +336,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `trimText(text)`                                  | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                               |
 | `jsonLevels(value)`                               | The levels of arrays and objects in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.       |
 | `trimText(text)`                                  | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                               |
-| `describeValue(value)`                            | Total, JSON-like error text clipped to 200 characters.                                                                        |
+| `describeValue(value)`                            | Total, JSON-like error text clipped to 200 characters. A value of any depth gives the start of its JSON text.                 |
 | `errorMessage(value)`                             | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |
 | `misuseError(message, { cause? })`                | `TypeError` for invalid dataset/options discovered by a scorer; core records it as an `error`.                                |
 | `isPlainObject(value)`                            | True for object literals, null-prototype objects, and matching cross-realm objects; false for arrays, classes, and built-ins. |

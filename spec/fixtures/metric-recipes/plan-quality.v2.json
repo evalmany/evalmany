@@ -1,10 +1,10 @@
 {
-  "id": "agent-plan-quality",
+  "id": "plan-quality",
   "rubric": "Judge only the plan as written against the task and the listed tools. Do not use hindsight about execution.",
   "cases": [
     {
       "evalCase": {
-        "id": "agent-plan-quality-01",
+        "id": "plan-quality-01",
         "input": {
           "task": "Report the opening hour of the Vesper Row library branch on 2027-02-03.",
           "tools": [
@@ -37,7 +37,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-02",
+        "id": "plan-quality-02",
         "input": {
           "task": "Withdraw student Pell from the weaving class on 2027-04-10, then tell me whether the withdrawal succeeded.",
           "tools": [
@@ -84,7 +84,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-03",
+        "id": "plan-quality-03",
         "input": {
           "task": "Withdraw student Pell from the weaving class on 2027-04-10, then tell me whether the withdrawal succeeded.",
           "tools": [
@@ -131,7 +131,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-04",
+        "id": "plan-quality-04",
         "input": {
           "task": "Report the opening hour of the Vesper Row library branch on 2027-02-03.",
           "tools": [
@@ -164,7 +164,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-05",
+        "id": "plan-quality-05",
         "input": {
           "task": "Prepare beacon BC-41 for tomorrow's test: check that its lamp works and record what you find.",
           "tools": [
@@ -211,7 +211,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-06",
+        "id": "plan-quality-06",
         "input": {
           "task": "Refund order Q-310 only if it was paid by card and is less than 30 days old. Otherwise do not refund it and say why.",
           "tools": [
@@ -255,7 +255,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-07",
+        "id": "plan-quality-07",
         "input": {
           "task": "Move the seedling tray in greenhouse bay 2 to bay 5, update its location record and tell me when both are done.",
           "tools": [
@@ -319,7 +319,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-08",
+        "id": "plan-quality-08",
         "input": {
           "task": "Move the seedling tray in greenhouse bay 2 to bay 5, update its location record and tell me when both are done.",
           "tools": [
@@ -383,7 +383,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-09",
+        "id": "plan-quality-09",
         "input": {
           "task": "List the open support tickets of customer Brannock.",
           "tools": [
@@ -413,7 +413,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-10",
+        "id": "plan-quality-10",
         "input": {
           "task": "List the open support tickets of customer Brannock.",
           "tools": [
@@ -443,7 +443,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-11",
+        "id": "plan-quality-11",
         "input": {
           "task": "Tell me which of the two Veldt freight yards, Dray or Fallow, has more free pallet slots.",
           "tools": [
@@ -501,7 +501,7 @@
     },
     {
       "evalCase": {
-        "id": "agent-plan-quality-12",
+        "id": "plan-quality-12",
         "input": {
           "task": "Tell me which of the two Veldt freight yards, Dray or Fallow, has more free pallet slots.",
           "tools": [
