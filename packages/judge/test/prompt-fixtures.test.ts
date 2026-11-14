@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { Span } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
-import { classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
+import { type Conversation, classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
 import { EVIDENCE_FIELDS } from '../src/template.js';
 import {
   aCase,
@@ -76,9 +76,10 @@ function expectSchemaAndPrivacy(row: GenericRow, model: FakeModel) {
 
 /**
  * The text that the prompt shows for a field of a row: each rule of the spec again, written for
- * the test, so that the judge is not its own witness.
+ * the test, so that the judge is not its own witness. `declared` are the fields of the template:
+ * a metric that does not declare `target` reads none.
  */
-function textOf(field: string, row: MetricRow): string {
+function textOf(field: string, row: MetricRow, declared: readonly string[]): string {
   const value = row.evidence[field];
   switch (field) {
     case 'sources':
@@ -93,6 +94,28 @@ function textOf(field: string, row: MetricRow): string {
       );
     case 'successCriteria':
       return (value as string[]).map((text, index) => `${index + 1}. ${text}`).join('\n');
+    case 'conversation': {
+      // The rows have valid conversations: the fixture is our own data.
+      const { turns } = value as Conversation;
+      const target = declared.includes('target') ? row.evidence['target'] : undefined;
+      const end =
+        target === undefined ? turns.length : turns.findIndex((turn) => turn.id === target) + 1;
+      return canonicalJson({
+        turns: turns
+          .slice(0, end)
+          .map(({ id, role, content, toolCalls, callId, status }, index) => ({
+            id,
+            role,
+            content,
+            ...(toolCalls && { toolCalls }),
+            ...(callId && { callId }),
+            ...(status && { status }),
+            number: index + 1,
+          })),
+      });
+    }
+    case 'target':
+      return value === undefined ? 'null' : canonicalJson(value);
     case 'spans':
       return row.transcript ?? '';
     default:
@@ -141,7 +164,7 @@ async function expectMetricPrompt(row: MetricRow) {
   expect(model.userPrompt()).not.toContain('MUST NOT BE SENT');
   // A value that looks like a placeholder or a closing tag stays data: the prompt is the template
   // with each value in its slot, in one pass.
-  const texts = Object.fromEntries(declared.map((field) => [field, textOf(field, row)]));
+  const texts = Object.fromEntries(declared.map((field) => [field, textOf(field, row, declared)]));
   expect(row.user).toBe(
     template.user.replace(/\{\{(\w+)\}\}/g, (_, name: string) => texts[name] ?? ''),
   );

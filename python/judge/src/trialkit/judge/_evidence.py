@@ -10,6 +10,7 @@ from trialkit.core import Span
 from trialkit.core.errors import misuse
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
+from ._conversation import ConversationProblem, conversation_text, read_conversation
 from ._trajectory import trajectory_text
 
 # The name of these rules. A metric judge records it as `evidence` in its settings, so that a
@@ -114,7 +115,8 @@ def _text_member(
 
 
 # How each field of a metric template that the caller gives is read (spec/judge-templates/
-# README.md). The keys are in the order of the specification.
+# README.md), except `conversation` and `target`, which `_dialogue` reads together. The keys are in
+# the order of the specification.
 _READERS: Mapping[str, _Read] = {
     "request": _nonblank,
     "answer": _string,
@@ -127,7 +129,34 @@ _READERS: Mapping[str, _Read] = {
 }
 # The evidence fields that a template can name. `spans` is the one that the caller does not give:
 # a metric that names it grades the spans that the trial recorded.
-EVIDENCE_FIELDS: tuple[str, ...] = (*_READERS, "spans")
+EVIDENCE_FIELDS: tuple[str, ...] = (*_READERS, "conversation", "target", "spans")
+
+
+def _dialogue(evidence: Mapping[Any, Any], refuse: _Refuse, *, with_target: bool) -> dict[str, str]:
+    """The text of `conversation` and, when the metric reads a `target`, of `target`.
+
+    The conversation ends at the target turn; without a target it has every turn. The target is a
+    JSON string, or `null` when it is not given (`None` and an absent key both mean that). The
+    first problem is the conversation's.
+    """
+    value = evidence.get("conversation", _MISSING)
+    try:
+        read = read_conversation(value)
+    except ConversationProblem as problem:
+        raise refuse("evidence.conversation", f"a valid conversation: {problem}", value) from None
+    if not with_target:
+        return {"conversation": read.text}
+    target = evidence.get("target")
+    if target is None:
+        return {"conversation": read.text, "target": "null"}
+    index = next((i for i, turn in enumerate(read.turns) if turn["id"] == target), None)
+    if index is None or read.turns[index]["role"] != "assistant":
+        rule = "the ID of an assistant turn of evidence.conversation"
+        raise refuse("evidence.target", rule, target)
+    return {
+        "conversation": conversation_text(read.turns[: index + 1]),
+        "target": canonical_json(target),
+    }
 
 
 def read_evidence(
@@ -136,9 +165,10 @@ def read_evidence(
     """The text of each field of a metric template, in the order of `fields`.
 
     `evidence` must be a mapping. A key that is not in `fields` is ignored, and so is a `spans` key:
-    that field is the `spans` that the trial recorded. The first problem raises a misuse error that
-    names the metric `version`, the place, the case and the value, so that the trial ends in
-    `error` before the model call.
+    that field is the `spans` that the trial recorded. A `target` is read with the `conversation`
+    that the template names right before it. The first problem raises a misuse error that names the
+    metric `version`, the place, the case and the value, so that the trial ends in `error` before
+    the model call.
     """
 
     def refuse(place: str, rule: str, value: object) -> TypeError:
@@ -155,7 +185,9 @@ def read_evidence(
     for field in fields:
         if field == "spans":
             texts[field] = trajectory_text(f"{_JUDGE}: {version}", spans)
-        else:
+        elif field == "conversation":
+            texts.update(_dialogue(evidence, refuse, with_target="target" in fields))
+        elif field != "target":
             texts[field] = _READERS[field](
                 f"evidence.{field}", evidence.get(field, _MISSING), refuse
             )

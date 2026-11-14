@@ -1,30 +1,334 @@
 {
-  "source": {
-    "evalCase": {
-      "id": "projection",
-      "input": {
-        "conversation": {
-          "turns": [
-            {
-              "id": "u1",
-              "role": "user",
-              "content": "Look up parcel P9."
-            }
-          ]
-        }
+  "description": "What retrievalTurns / retrieval_turns and toolDecisions / tool_decisions make of a conversation. `conversation`, `spans` and `references` are the base input. `retrievalTurns`, `referencedRetrievalTurns` and `toolDecisions` are what the functions return for it: `retrievalTurns(conversation)`, `retrievalTurns(conversation, references)` and `toolDecisions(conversation, spans)`. Each row of `variants` calls its `fn` with the base input, except for the inputs that the row has, and returns `expected`; a row with `references` passes it as the second argument of retrievalTurns, also when it is null. Each row of `invalid` applies its `edits` to the base input and calls its `fn`, with `references` as the second argument of retrievalTurns when the row has `references: true`; the call refuses the input with `error`, where {fn} is the name of the function in the language. An edit has a `path` (object keys and array indexes) and `set`, a value, or `delete`, which removes a key or an array element. See the Conversation projection section of spec/README.md.",
+  "conversation": {
+    "turns": [
+      {
+        "id": "u1",
+        "role": "user",
+        "content": "Look up parcel P9."
       },
-      "expected": {
-        "turns": {
-          "a1": {
-            "referenceAnswer": "First reference."
-          },
-          "a2": {
-            "referenceAnswer": "Second reference."
+      {
+        "id": "a1",
+        "role": "assistant",
+        "content": "",
+        "retrievedContexts": ["EARLIER_ONLY"],
+        "availableTools": [
+          {
+            "name": "lookup",
+            "description": "Read parcel status.",
+            "inputSchema": {}
           }
-        }
+        ],
+        "toolCalls": [
+          {
+            "id": "c1",
+            "name": "lookup",
+            "arguments": {
+              "id": "P9"
+            }
+          }
+        ],
+        "spanIds": ["dec1", "call1"]
+      },
+      {
+        "id": "t1",
+        "role": "tool",
+        "content": "Delivered.",
+        "callId": "c1",
+        "status": "ok",
+        "spanIds": ["call1"]
+      },
+      {
+        "id": "u2",
+        "role": "user",
+        "content": "What is the latest time?"
+      },
+      {
+        "id": "a2",
+        "role": "assistant",
+        "content": "CURRENT_ANSWER",
+        "retrievedContexts": ["", "CURRENT", "CURRENT"],
+        "availableTools": [],
+        "spanIds": ["dec2"]
+      },
+      {
+        "id": "u3",
+        "role": "user",
+        "content": "FUTURE_PRIVATE"
+      },
+      {
+        "id": "a3",
+        "role": "assistant",
+        "content": "Future reply.",
+        "availableTools": [],
+        "spanIds": ["dec3"]
+      }
+    ]
+  },
+  "spans": [
+    {
+      "name": "outside",
+      "spanId": "outside",
+      "status": "ok",
+      "attributes": {}
+    },
+    {
+      "name": "first decision",
+      "spanId": "dec1",
+      "status": "ok",
+      "attributes": {
+        "gen_ai.operation.name": "chat"
       }
     },
-    "output": {
+    {
+      "name": "lookup",
+      "spanId": "call1",
+      "parentSpanId": "dec1",
+      "status": "ok",
+      "attributes": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.call.id": "c1",
+        "gen_ai.tool.name": "lookup",
+        "gen_ai.tool.call.arguments": {
+          "id": "P9"
+        },
+        "gen_ai.tool.call.result": "Delivered."
+      }
+    },
+    {
+      "name": "second decision",
+      "spanId": "dec2",
+      "parentSpanId": "outside",
+      "status": "ok",
+      "attributes": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.output.messages": [
+          {
+            "role": "assistant",
+            "content": "CURRENT_ANSWER"
+          }
+        ]
+      }
+    },
+    {
+      "name": "third decision",
+      "spanId": "dec3",
+      "status": "ok",
+      "attributes": {
+        "gen_ai.operation.name": "chat"
+      }
+    }
+  ],
+  "references": {
+    "a1": "First reference.",
+    "a2": "Second reference."
+  },
+  "retrievalTurns": [
+    {
+      "turnId": "a1",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+      "answer": "",
+      "sources": ["EARLIER_ONLY"]
+    },
+    {
+      "turnId": "a2",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}",
+      "answer": "CURRENT_ANSWER",
+      "sources": ["", "CURRENT", "CURRENT"]
+    }
+  ],
+  "referencedRetrievalTurns": [
+    {
+      "turnId": "a1",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+      "answer": "",
+      "sources": ["EARLIER_ONLY"],
+      "reference": "First reference."
+    },
+    {
+      "turnId": "a2",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}",
+      "answer": "CURRENT_ANSWER",
+      "sources": ["", "CURRENT", "CURRENT"],
+      "reference": "Second reference."
+    }
+  ],
+  "toolDecisions": [
+    {
+      "turnId": "a1",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Read parcel status.",
+          "inputSchema": {}
+        }
+      ],
+      "spans": [
+        {
+          "name": "first decision",
+          "spanId": "dec1",
+          "attributes": {
+            "gen_ai.operation.name": "chat"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "lookup",
+          "spanId": "call1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.call.arguments": {
+              "id": "P9"
+            },
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.result": "Delivered.",
+            "gen_ai.tool.name": "lookup"
+          },
+          "status": "ok",
+          "parentSpanId": "dec1"
+        }
+      ]
+    },
+    {
+      "turnId": "a2",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}",
+      "tools": [],
+      "spans": [
+        {
+          "name": "second decision",
+          "spanId": "dec2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "content": "CURRENT_ANSWER",
+                "role": "assistant"
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "turnId": "a3",
+      "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"},{\"content\":\"CURRENT_ANSWER\",\"id\":\"a2\",\"number\":5,\"role\":\"assistant\"},{\"content\":\"FUTURE_PRIVATE\",\"id\":\"u3\",\"number\":6,\"role\":\"user\"}]}",
+      "tools": [],
+      "spans": [
+        {
+          "name": "third decision",
+          "spanId": "dec3",
+          "attributes": {
+            "gen_ai.operation.name": "chat"
+          },
+          "status": "ok"
+        }
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "why": "an empty snapshot is a snapshot, so its turn is a retrieval turn",
+      "fn": "retrievalTurns",
+      "conversation": {
+        "turns": [
+          {
+            "id": "u1",
+            "role": "user",
+            "content": "Which plan has phone support?"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "content": "No passage was found.",
+            "retrievedContexts": []
+          }
+        ]
+      },
+      "expected": [
+        {
+          "turnId": "a1",
+          "request": "{\"turns\":[{\"content\":\"Which plan has phone support?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+          "answer": "No passage was found.",
+          "sources": []
+        }
+      ]
+    },
+    {
+      "why": "null references are no references",
+      "fn": "retrievalTurns",
+      "references": null,
+      "conversation": {
+        "turns": [
+          {
+            "id": "u1",
+            "role": "user",
+            "content": "Which plan has phone support?"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "content": "Pro does.",
+            "retrievedContexts": ["Pro has phone support."]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "turnId": "a1",
+          "request": "{\"turns\":[{\"content\":\"Which plan has phone support?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+          "answer": "Pro does.",
+          "sources": ["Pro has phone support."]
+        }
+      ]
+    },
+    {
+      "why": "a turn without a snapshot is not a retrieval turn, so it needs no reference, and a reference that no retrieval turn uses is not read",
+      "fn": "retrievalTurns",
+      "references": {
+        "a1": "Pro has phone support.",
+        "a2": "Unused.",
+        "zz": "Unused too."
+      },
+      "conversation": {
+        "turns": [
+          {
+            "id": "u1",
+            "role": "user",
+            "content": "Which plan has phone support?"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "content": "Pro does.",
+            "retrievedContexts": ["Pro has phone support."]
+          },
+          {
+            "id": "u2",
+            "role": "user",
+            "content": "Thanks."
+          },
+          {
+            "id": "a2",
+            "role": "assistant",
+            "content": "You are welcome."
+          }
+        ]
+      },
+      "expected": [
+        {
+          "turnId": "a1",
+          "request": "{\"turns\":[{\"content\":\"Which plan has phone support?\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+          "answer": "Pro does.",
+          "sources": ["Pro has phone support."],
+          "reference": "Pro has phone support."
+        }
+      ]
+    },
+    {
+      "why": "arguments are compared as canonical JSON: the order of keys does not matter, and 1.0 is 1",
+      "fn": "toolDecisions",
       "conversation": {
         "turns": [
           {
@@ -36,7 +340,115 @@
             "id": "a1",
             "role": "assistant",
             "content": "",
-            "retrievedContexts": ["EARLIER_ONLY"],
+            "availableTools": [
+              {
+                "name": "lookup",
+                "description": "Read parcel status.",
+                "inputSchema": {}
+              }
+            ],
+            "toolCalls": [
+              {
+                "id": "c1",
+                "name": "lookup",
+                "arguments": {
+                  "n": 1,
+                  "id": "P9"
+                }
+              }
+            ],
+            "spanIds": ["dec", "call"]
+          },
+          {
+            "id": "t1",
+            "role": "tool",
+            "content": "Delivered.",
+            "callId": "c1",
+            "status": "ok",
+            "spanIds": ["call"]
+          }
+        ]
+      },
+      "spans": [
+        {
+          "name": "decision",
+          "spanId": "dec",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "chat"
+          }
+        },
+        {
+          "name": "lookup",
+          "spanId": "call",
+          "parentSpanId": "dec",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": {
+              "id": "P9",
+              "n": 1.0
+            },
+            "gen_ai.tool.call.result": "Delivered."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "turnId": "a1",
+          "request": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+          "tools": [
+            {
+              "name": "lookup",
+              "description": "Read parcel status.",
+              "inputSchema": {}
+            }
+          ],
+          "spans": [
+            {
+              "name": "decision",
+              "spanId": "dec",
+              "attributes": {
+                "gen_ai.operation.name": "chat"
+              },
+              "status": "ok"
+            },
+            {
+              "name": "lookup",
+              "spanId": "call",
+              "attributes": {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.call.arguments": {
+                  "id": "P9",
+                  "n": 1
+                },
+                "gen_ai.tool.call.id": "c1",
+                "gen_ai.tool.call.result": "Delivered.",
+                "gen_ai.tool.name": "lookup"
+              },
+              "status": "ok",
+              "parentSpanId": "dec"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "why": "a decision with two calls maps the spans of both calls, in record order, and no span of another decision",
+      "fn": "toolDecisions",
+      "conversation": {
+        "turns": [
+          {
+            "id": "u1",
+            "role": "user",
+            "content": "Look up parcels P9 and P8."
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "content": "",
             "availableTools": [
               {
                 "name": "lookup",
@@ -51,9 +463,24 @@
                 "arguments": {
                   "id": "P9"
                 }
+              },
+              {
+                "id": "c2",
+                "name": "lookup",
+                "arguments": {
+                  "id": "P8"
+                }
               }
             ],
-            "spanIds": ["dec1", "call1"]
+            "spanIds": ["dec", "call2", "call1"]
+          },
+          {
+            "id": "t2",
+            "role": "tool",
+            "content": "Lost.",
+            "callId": "c2",
+            "status": "error",
+            "spanIds": ["call2"]
           },
           {
             "id": "t1",
@@ -62,300 +489,492 @@
             "callId": "c1",
             "status": "ok",
             "spanIds": ["call1"]
-          },
-          {
-            "id": "u2",
-            "role": "user",
-            "content": "What is the latest time?"
-          },
-          {
-            "id": "a2",
-            "role": "assistant",
-            "content": "CURRENT_ANSWER",
-            "retrievedContexts": ["", "CURRENT", "CURRENT"],
-            "availableTools": [],
-            "spanIds": ["dec2"]
-          },
-          {
-            "id": "u3",
-            "role": "user",
-            "content": "FUTURE_PRIVATE"
-          },
-          {
-            "id": "a3",
-            "role": "assistant",
-            "content": "Future reply.",
-            "availableTools": [],
-            "spanIds": ["dec3"]
           }
         ]
-      }
-    },
-    "label": true,
-    "rationale": "Synthetic projection contract, not a semantic label.",
-    "split": "development",
-    "spans": [
-      {
-        "name": "outside",
-        "spanId": "outside",
-        "status": "ok",
-        "attributes": {}
       },
-      {
-        "name": "first decision",
-        "spanId": "dec1",
-        "status": "ok",
-        "attributes": {
-          "gen_ai.operation.name": "chat"
+      "spans": [
+        {
+          "name": "decision",
+          "spanId": "dec",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "chat"
+          }
+        },
+        {
+          "name": "lookup",
+          "spanId": "call1",
+          "parentSpanId": "dec",
+          "status": "ok",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": {
+              "id": "P9"
+            }
+          }
+        },
+        {
+          "name": "lookup",
+          "spanId": "call2",
+          "parentSpanId": "dec",
+          "status": "error",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": {
+              "id": "P8"
+            }
+          }
         }
-      },
-      {
-        "name": "lookup",
-        "spanId": "call1",
-        "parentSpanId": "dec1",
-        "status": "ok",
-        "attributes": {
-          "gen_ai.operation.name": "execute_tool",
-          "gen_ai.tool.call.id": "c1",
-          "gen_ai.tool.name": "lookup",
-          "gen_ai.tool.call.arguments": {
-            "id": "P9"
-          },
-          "gen_ai.tool.call.result": "Delivered."
-        }
-      },
-      {
-        "name": "second decision",
-        "spanId": "dec2",
-        "parentSpanId": "outside",
-        "status": "ok",
-        "attributes": {
-          "gen_ai.operation.name": "chat",
-          "gen_ai.output.messages": [
+      ],
+      "expected": [
+        {
+          "turnId": "a1",
+          "request": "{\"turns\":[{\"content\":\"Look up parcels P9 and P8.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
+          "tools": [
             {
-              "role": "assistant",
-              "content": "CURRENT_ANSWER"
+              "name": "lookup",
+              "description": "Read parcel status.",
+              "inputSchema": {}
+            }
+          ],
+          "spans": [
+            {
+              "name": "decision",
+              "spanId": "dec",
+              "attributes": {
+                "gen_ai.operation.name": "chat"
+              },
+              "status": "ok"
+            },
+            {
+              "name": "lookup",
+              "spanId": "call1",
+              "attributes": {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.call.arguments": {
+                  "id": "P9"
+                },
+                "gen_ai.tool.call.id": "c1",
+                "gen_ai.tool.name": "lookup"
+              },
+              "status": "ok",
+              "parentSpanId": "dec"
+            },
+            {
+              "name": "lookup",
+              "spanId": "call2",
+              "attributes": {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.call.arguments": {
+                  "id": "P8"
+                },
+                "gen_ai.tool.call.id": "c2",
+                "gen_ai.tool.name": "lookup"
+              },
+              "status": "error",
+              "parentSpanId": "dec"
             }
           ]
         }
-      },
-      {
-        "name": "third decision",
-        "spanId": "dec3",
-        "status": "ok",
-        "attributes": {
-          "gen_ai.operation.name": "chat"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "an invalid conversation",
+      "fn": "retrievalTurns",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 3, "id"],
+          "set": "u1"
         }
-      }
-    ]
-  },
-  "children": {
-    "conversation-turn-faithfulness": [
-      {
-        "evalCase": {
-          "id": "projection::a1",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
+      ],
+      "error": "{fn}: conversation must be a valid conversation: turn ids must be unique, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Look up parcel P9.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"\",\"retrievedContexts\":[\"EARLIER_ONLY\"],\"availableTools\":[{\"name\":\"lookup\",\"description\":\"Rea…"
+    },
+    {
+      "why": "references that are not an object",
+      "fn": "retrievalTurns",
+      "references": true,
+      "edits": [
+        {
+          "path": ["references"],
+          "set": ["First reference."]
+        }
+      ],
+      "error": "{fn}: references must be an object of reference texts by turn ID, got [\"First reference.\"]"
+    },
+    {
+      "why": "a conversation with no turn that has a snapshot",
+      "fn": "retrievalTurns",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "retrievedContexts"],
+          "delete": true
+        },
+        {
+          "path": ["conversation", "turns", 4, "retrievedContexts"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: conversation must have an assistant turn with retrievedContexts, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Look up parcel P9.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"\",\"availableTools\":[{\"name\":\"lookup\",\"description\":\"Read parcel status.\",\"inputSchema\":{}}],…"
+    },
+    {
+      "why": "a retrieval turn without a reference",
+      "fn": "retrievalTurns",
+      "references": true,
+      "edits": [
+        {
+          "path": ["references", "a2"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: references[\"a2\"] must be a nonblank string, got undefined"
+    },
+    {
+      "why": "a blank reference",
+      "fn": "retrievalTurns",
+      "references": true,
+      "edits": [
+        {
+          "path": ["references", "a1"],
+          "set": " "
+        }
+      ],
+      "error": "{fn}: references[\"a1\"] must be a nonblank string, got \" \""
+    },
+    {
+      "why": "a reference that is not a string",
+      "fn": "retrievalTurns",
+      "references": true,
+      "edits": [
+        {
+          "path": ["references", "a1"],
+          "set": 5
+        }
+      ],
+      "error": "{fn}: references[\"a1\"] must be a nonblank string, got 5"
+    },
+    {
+      "why": "a turn ID that every object has is not a reference",
+      "fn": "retrievalTurns",
+      "references": true,
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "id"],
+          "set": "constructor"
+        }
+      ],
+      "error": "{fn}: references[\"constructor\"] must be a nonblank string, got undefined"
+    },
+    {
+      "why": "the conversation is checked before the references",
+      "fn": "retrievalTurns",
+      "references": true,
+      "edits": [
+        {
+          "path": ["conversation", "turns", 3, "id"],
+          "set": "u1"
+        },
+        {
+          "path": ["references"],
+          "set": "no"
+        }
+      ],
+      "error": "{fn}: conversation must be a valid conversation: turn ids must be unique, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Look up parcel P9.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"\",\"retrievedContexts\":[\"EARLIER_ONLY\"],\"availableTools\":[{\"name\":\"lookup\",\"description\":\"Rea…"
+    },
+    {
+      "why": "an invalid conversation",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 2, "status"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: conversation must be a valid conversation: tool status must be ok or error, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Look up parcel P9.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"\",\"retrievedContexts\":[\"EARLIER_ONLY\"],\"availableTools\":[{\"name\":\"lookup\",\"description\":\"Rea…"
+    },
+    {
+      "why": "the conversation is checked before the spans",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 2, "status"],
+          "delete": true
+        },
+        {
+          "path": ["spans"],
+          "set": []
+        }
+      ],
+      "error": "{fn}: conversation must be a valid conversation: tool status must be ok or error, got {\"turns\":[{\"id\":\"u1\",\"role\":\"user\",\"content\":\"Look up parcel P9.\"},{\"id\":\"a1\",\"role\":\"assistant\",\"content\":\"\",\"retrievedContexts\":[\"EARLIER_ONLY\"],\"availableTools\":[{\"name\":\"lookup\",\"description\":\"Rea…"
+    },
+    {
+      "why": "no spans",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": []
+        }
+      ],
+      "error": "{fn}: spans must be a nonempty array, got []"
+    },
+    {
+      "why": "spans that are not an array",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans"],
+          "set": "no"
+        }
+      ],
+      "error": "{fn}: spans must be a nonempty array, got \"no\""
+    },
+    {
+      "why": "a span that core refuses is refused in the name of the function",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 1, "status"],
+          "set": "bad"
+        }
+      ],
+      "error": "{fn}: status must be \"ok\" or \"error\", got \"bad\""
+    },
+    {
+      "why": "a decision without availableTools",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "availableTools"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: availableTools of assistant turn \"a1\" must be an array of tools, got undefined"
+    },
+    {
+      "why": "a decision without spanIds",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 4, "spanIds"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: spanIds of assistant turn \"a2\" must be a nonempty array, got undefined"
+    },
+    {
+      "why": "a decision with empty spanIds",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 4, "spanIds"],
+          "set": []
+        }
+      ],
+      "error": "{fn}: spanIds of assistant turn \"a2\" must be a nonempty array, got []"
+    },
+    {
+      "why": "a tool result without spanIds",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 2, "spanIds"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: spanIds of tool turn \"t1\" must be a nonempty array, got undefined"
+    },
+    {
+      "why": "another decision maps the same span",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 6, "spanIds"],
+          "set": ["dec1"]
+        }
+      ],
+      "error": "{fn}: spanIds of assistant turn \"a3\" must not include a span that assistant turn \"a1\" maps, got \"dec1\""
+    },
+    {
+      "why": "a mapped span that the spans lack",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 4],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: spans must have the span \"dec3\" that assistant turn \"a3\" maps, got [\"outside\",\"dec1\",\"call1\",\"dec2\"]"
+    },
+    {
+      "why": "a decision that maps an ID that no span has",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "spanIds"],
+          "set": ["dec1", "call1", "zz"]
+        }
+      ],
+      "error": "{fn}: spans must have the span \"zz\" that assistant turn \"a1\" maps, got [\"outside\",\"dec1\",\"call1\",\"dec2\",\"dec3\"]"
+    },
+    {
+      "why": "a call without a span",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.tool.call.id"],
+          "set": "other"
+        }
+      ],
+      "error": "{fn}: the mapped spans of assistant turn \"a1\" must have a span for tool call \"c1\", got [\"dec1\",\"call1\"]"
+    },
+    {
+      "why": "a call span of another tool",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.tool.name"],
+          "set": "other"
+        }
+      ],
+      "error": "{fn}: span \"call1\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\", with the same tool name and arguments, got {\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"id\":\"P9\"},\"gen_ai.tool.call.id\":\"c1\",\"gen_ai.tool.call.result\":\"Delivered.\",\"gen_ai.tool.name\":\"other\"}"
+    },
+    {
+      "why": "a call span that is not an execute_tool operation",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.operation.name"],
+          "set": "chat"
+        }
+      ],
+      "error": "{fn}: span \"call1\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\", with the same tool name and arguments, got {\"gen_ai.operation.name\":\"chat\",\"gen_ai.tool.call.arguments\":{\"id\":\"P9\"},\"gen_ai.tool.call.id\":\"c1\",\"gen_ai.tool.call.result\":\"Delivered.\",\"gen_ai.tool.name\":\"lookup\"}"
+    },
+    {
+      "why": "a call span with other arguments",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.tool.call.arguments"],
+          "set": {
+            "id": "P8"
+          }
+        }
+      ],
+      "error": "{fn}: span \"call1\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\", with the same tool name and arguments, got {\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"id\":\"P8\"},\"gen_ai.tool.call.id\":\"c1\",\"gen_ai.tool.call.result\":\"Delivered.\",\"gen_ai.tool.name\":\"lookup\"}"
+    },
+    {
+      "why": "a call span without arguments",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.tool.call.arguments"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: span \"call1\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\", with the same tool name and arguments, got {\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.id\":\"c1\",\"gen_ai.tool.call.result\":\"Delivered.\",\"gen_ai.tool.name\":\"lookup\"}"
+    },
+    {
+      "why": "a number and a boolean are different arguments",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "toolCalls", 0, "arguments"],
+          "set": {
+            "id": "P9",
+            "n": 1
           }
         },
-        "output": {
-          "answer": "",
-          "retrievedContexts": ["EARLIER_ONLY"]
-        },
-        "spans": []
-      },
-      {
-        "evalCase": {
-          "id": "projection::a2",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.tool.call.arguments"],
+          "set": {
+            "id": "P9",
+            "n": true
           }
-        },
-        "output": {
-          "answer": "CURRENT_ANSWER",
-          "retrievedContexts": ["", "CURRENT", "CURRENT"]
-        },
-        "spans": []
-      }
-    ],
-    "conversation-turn-context-ranking": [
-      {
-        "evalCase": {
-          "id": "projection::a1",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
-          },
-          "expected": {
-            "referenceAnswer": "First reference."
+        }
+      ],
+      "error": "{fn}: span \"call1\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\", with the same tool name and arguments, got {\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"id\":\"P9\",\"n\":true},\"gen_ai.tool.call.id\":\"c1\",\"gen_ai.tool.call.result\":\"Delivered.\",\"gen_ai.tool.name\":\"lookup\"}"
+    },
+    {
+      "why": "a call span whose arguments canonical JSON cannot write is no span of the call",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 2, "attributes", "gen_ai.tool.call.arguments"],
+          "set": {
+            "id": "\ud800"
           }
+        }
+      ],
+      "error": "{fn}: span \"call1\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\", with the same tool name and arguments, got {\"gen_ai.operation.name\":\"execute_tool\",\"gen_ai.tool.call.arguments\":{\"id\":\"\\ud800\"},\"gen_ai.tool.call.id\":\"c1\",\"gen_ai.tool.call.result\":\"Delivered.\",\"gen_ai.tool.name\":\"lookup\"}"
+    },
+    {
+      "why": "a mapped span that names no call of its decision",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 3, "attributes", "gen_ai.tool.call.id"],
+          "set": "zz"
+        }
+      ],
+      "error": "{fn}: mapped span \"dec2\" of assistant turn \"a2\" must be the span of one of its tool calls, got \"zz\""
+    },
+    {
+      "why": "a mapped execute_tool span without a call ID",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["spans", 3, "attributes", "gen_ai.operation.name"],
+          "set": "execute_tool"
+        }
+      ],
+      "error": "{fn}: mapped span \"dec2\" of assistant turn \"a2\" must be the span of one of its tool calls, got undefined"
+    },
+    {
+      "why": "a result that names no span of its call",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 2, "spanIds"],
+          "set": ["dec1"]
+        }
+      ],
+      "error": "{fn}: spanIds of tool turn \"t1\" must name the span of its tool call \"c1\", got [\"dec1\"]"
+    },
+    {
+      "why": "the decisions are checked in order",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "spanIds"],
+          "delete": true
         },
-        "output": {
-          "retrievedContexts": ["EARLIER_ONLY"]
+        {
+          "path": ["conversation", "turns", 4, "availableTools"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: spanIds of assistant turn \"a1\" must be a nonempty array, got undefined"
+    },
+    {
+      "why": "the menu of a decision is checked before its spans",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 1, "availableTools"],
+          "delete": true
         },
-        "spans": []
-      },
-      {
-        "evalCase": {
-          "id": "projection::a2",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
-          },
-          "expected": {
-            "referenceAnswer": "Second reference."
-          }
-        },
-        "output": {
-          "retrievedContexts": ["", "CURRENT", "CURRENT"]
-        },
-        "spans": []
-      }
-    ],
-    "conversation-turn-reference-coverage": [
-      {
-        "evalCase": {
-          "id": "projection::a1",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
-          },
-          "expected": {
-            "referenceAnswer": "First reference."
-          }
-        },
-        "output": {
-          "retrievedContexts": ["EARLIER_ONLY"]
-        },
-        "spans": []
-      },
-      {
-        "evalCase": {
-          "id": "projection::a2",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
-          },
-          "expected": {
-            "referenceAnswer": "Second reference."
-          }
-        },
-        "output": {
-          "retrievedContexts": ["", "CURRENT", "CURRENT"]
-        },
-        "spans": []
-      }
-    ],
-    "conversation-turn-context-relevance": [
-      {
-        "evalCase": {
-          "id": "projection::a1",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}"
-          }
-        },
-        "output": {
-          "retrievedContexts": ["EARLIER_ONLY"]
-        },
-        "spans": []
-      },
-      {
-        "evalCase": {
-          "id": "projection::a2",
-          "input": {
-            "question": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}"
-          }
-        },
-        "output": {
-          "retrievedContexts": ["", "CURRENT", "CURRENT"]
-        },
-        "spans": []
-      }
-    ],
-    "conversation-tool-use": [
-      {
-        "evalCase": {
-          "id": "projection::a1",
-          "input": {
-            "task": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"}]}",
-            "tools": [
-              {
-                "name": "lookup",
-                "description": "Read parcel status.",
-                "inputSchema": {}
-              }
-            ]
-          }
-        },
-        "output": {},
-        "spans": [
-          {
-            "name": "first decision",
-            "spanId": "dec1",
-            "status": "ok",
-            "attributes": {
-              "gen_ai.operation.name": "chat"
-            }
-          },
-          {
-            "name": "lookup",
-            "spanId": "call1",
-            "status": "ok",
-            "attributes": {
-              "gen_ai.operation.name": "execute_tool",
-              "gen_ai.tool.call.id": "c1",
-              "gen_ai.tool.name": "lookup",
-              "gen_ai.tool.call.arguments": {
-                "id": "P9"
-              },
-              "gen_ai.tool.call.result": "Delivered."
-            },
-            "parentSpanId": "dec1"
-          }
-        ]
-      },
-      {
-        "evalCase": {
-          "id": "projection::a2",
-          "input": {
-            "task": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"}]}",
-            "tools": []
-          }
-        },
-        "output": {},
-        "spans": [
-          {
-            "name": "second decision",
-            "spanId": "dec2",
-            "status": "ok",
-            "attributes": {
-              "gen_ai.operation.name": "chat",
-              "gen_ai.output.messages": [
-                {
-                  "role": "assistant",
-                  "content": "CURRENT_ANSWER"
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "evalCase": {
-          "id": "projection::a3",
-          "input": {
-            "task": "{\"turns\":[{\"content\":\"Look up parcel P9.\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":{\"id\":\"P9\"},\"id\":\"c1\",\"name\":\"lookup\"}]},{\"callId\":\"c1\",\"content\":\"Delivered.\",\"id\":\"t1\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"content\":\"What is the latest time?\",\"id\":\"u2\",\"number\":4,\"role\":\"user\"},{\"content\":\"CURRENT_ANSWER\",\"id\":\"a2\",\"number\":5,\"role\":\"assistant\"},{\"content\":\"FUTURE_PRIVATE\",\"id\":\"u3\",\"number\":6,\"role\":\"user\"}]}",
-            "tools": []
-          }
-        },
-        "output": {},
-        "spans": [
-          {
-            "name": "third decision",
-            "spanId": "dec3",
-            "status": "ok",
-            "attributes": {
-              "gen_ai.operation.name": "chat"
-            }
-          }
-        ]
-      }
-    ]
-  }
+        {
+          "path": ["conversation", "turns", 1, "spanIds"],
+          "delete": true
+        }
+      ],
+      "error": "{fn}: availableTools of assistant turn \"a1\" must be an array of tools, got undefined"
+    }
+  ]
 }

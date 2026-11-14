@@ -1,6 +1,7 @@
-// A judge's type names `Scorer` from core, which is a peer. The re-export lets an app that does
-// not list core still emit declarations for a judge that it exports (otherwise TS2883).
-export type { Scorer } from '@trialkit/core';
+// A judge's type names `Scorer` from core, which is a peer, and `ToolDecision` names `Span`. The
+// re-export lets an app that does not list core still emit declarations for a judge or a decision
+// that it exports (otherwise TS2883).
+export type { Scorer, Span } from '@trialkit/core';
 export {
   type CalibrateOptions,
   type CalibrationError,
@@ -10,7 +11,7 @@ export {
   type Disagreement,
   type LabeledOutput,
 } from './calibrate.js';
-export { type Conversation, type ConversationTurn, conversationText } from './conversation.js';
+export type { Conversation, ConversationTurn } from './conversation.js';
 export {
   type ClassifierJudgeOptions,
   classifierJudge,
@@ -20,6 +21,14 @@ export {
   trajectoryJudge,
 } from './judge.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
+export {
+  type ReferencedRetrievalTurn,
+  type References,
+  type RetrievalTurn,
+  retrievalTurns,
+  type ToolDecision,
+  toolDecisions,
+} from './projection.js';
 export {
   type JudgeTemplate,
   loadTemplate,

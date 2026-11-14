@@ -7,10 +7,11 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, NotRequired, TypedDict, TypeVar
 
 from trialkit.core.util import canonical_json, describe_value
 
+from ._conversation import Conversation
 from ._evidence import EVIDENCE_FIELDS
 from ._frozen import freeze
 
@@ -177,6 +178,14 @@ def _evidence(data: Mapping[str, Any]) -> tuple[str, ...]:
         raise TypeError(
             f'judge template "evidence" can only name {names}, got {describe_value(other)}'
         )
+    # A metric judge reads the target together with its conversation.
+    if "target" in fields:
+        position = fields.index("target")
+        if position == 0 or fields[position - 1] != "conversation":
+            raise TypeError(
+                'judge template "evidence" must name conversation right before target, '
+                f"got {describe_value(list(fields))}"
+            )
     return fields
 
 
@@ -376,14 +385,6 @@ rubric_v2 = _builtin("rubric.v2")
 classifier_v1 = _builtin("classifier.v1")
 classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
-conversation_consistency_v1 = _builtin("conversation-consistency.v1")
-conversation_role_adherence_v1 = _builtin("conversation-role-adherence.v1")
-conversation_knowledge_retention_v1 = _builtin("conversation-knowledge-retention.v1")
-conversation_role_adherence_all_v1 = _builtin("conversation-role-adherence-all.v1")
-conversation_turn_relevance_v1 = _builtin("conversation-turn-relevance.v1")
-conversation_completeness_v1 = _builtin("conversation-completeness.v1")
-conversation_goal_accuracy_v1 = _builtin("conversation-goal-accuracy.v1")
-conversation_topic_adherence_v1 = _builtin("conversation-topic-adherence.v1")
 
 
 # The evidence of the built-in metrics, for the type checker (see `Metric`): the fields of the
@@ -440,6 +441,15 @@ class _RequestToolsPlanSpanId(TypedDict):
     planSpanId: str
 
 
+class _ConversationOnly(TypedDict):
+    conversation: Conversation
+
+
+class _ConversationTarget(TypedDict):
+    conversation: Conversation
+    target: NotRequired[str | None]
+
+
 faithfulness_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v2"))
 citation_grounding_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v2"))
 context_alignment_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-alignment.v2"))
@@ -458,3 +468,12 @@ tool_appropriateness_v2: Metric[_RequestTools] = Metric(_builtin("tool-appropria
 step_efficiency_v2: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v2"))
 plan_quality_v2: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v2"))
 plan_adherence_v2: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v2"))
+
+# The metrics of a conversation. A `target` is optional: without it (or with `None`) the metric
+# grades every assistant reply, and with it only that reply.
+knowledge_retention_v2: Metric[_ConversationTarget] = Metric(_builtin("knowledge-retention.v2"))
+role_adherence_v2: Metric[_ConversationTarget] = Metric(_builtin("role-adherence.v2"))
+topic_adherence_v2: Metric[_ConversationTarget] = Metric(_builtin("topic-adherence.v2"))
+turn_relevance_v2: Metric[_ConversationTarget] = Metric(_builtin("turn-relevance.v2"))
+completeness_v2: Metric[_ConversationOnly] = Metric(_builtin("completeness.v2"))
+goal_accuracy_v2: Metric[_ConversationOnly] = Metric(_builtin("goal-accuracy.v2"))

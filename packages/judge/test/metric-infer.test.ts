@@ -11,24 +11,36 @@ import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   answerRelevanceV2,
+  type Conversation,
   calibrate,
   citationGroundingV2,
+  completenessV2,
   contextAlignmentV2,
   contextRankingV2,
   contextRelevanceV2,
   contextSufficiencyV2,
   faithfulnessV2,
+  goalAccuracyV2,
   instructionFollowingV2,
+  knowledgeRetentionV2,
   type Metric,
   metricJudge,
   planAdherenceV2,
   planQualityV2,
+  type ReferencedRetrievalTurn,
+  type RetrievalTurn,
   referenceCoverageV2,
+  retrievalTurns,
+  roleAdherenceV2,
   stepEfficiencyV2,
   summaryQualityV2,
   type Tool,
+  type ToolDecision,
   taskCompletionV2,
   toolAppropriatenessV2,
+  toolDecisions,
+  topicAdherenceV2,
+  turnRelevanceV2,
 } from '../src/index.js';
 import { choiceText, fakeModel, verdictText } from './helpers.js';
 
@@ -117,6 +129,21 @@ describe('the metrics carry the type of their evidence', () => {
     expectTypeOf(planAdherenceV2).toEqualTypeOf<
       Metric<{ request: string; tools: readonly Tool[]; planSpanId: string }>
     >();
+    // The conversation metrics. The target is optional in the evidence: the ID of a turn, or null for none.
+    expectTypeOf(knowledgeRetentionV2).toEqualTypeOf<
+      Metric<{ conversation: Conversation; target?: string | null }>
+    >();
+    expectTypeOf(roleAdherenceV2).toEqualTypeOf<
+      Metric<{ conversation: Conversation; target?: string | null }>
+    >();
+    expectTypeOf(topicAdherenceV2).toEqualTypeOf<
+      Metric<{ conversation: Conversation; target?: string | null }>
+    >();
+    expectTypeOf(turnRelevanceV2).toEqualTypeOf<
+      Metric<{ conversation: Conversation; target?: string | null }>
+    >();
+    expectTypeOf(completenessV2).toEqualTypeOf<Metric<{ conversation: Conversation }>>();
+    expectTypeOf(goalAccuracyV2).toEqualTypeOf<Metric<{ conversation: Conversation }>>();
   });
 });
 
@@ -451,6 +478,164 @@ describe('the metrics of the agent process, without generic arguments', () => {
           score(metricJudge(planAdherenceV2, { model }), { request: 'Report K-3.', tools }));
       });
     });
+  });
+});
+
+describe('the conversation metrics and the helpers, without generic arguments', () => {
+  /** What an app has: the conversation that the agent ended, and the turn that a case grades. */
+  interface Chat {
+    id: string;
+    turnId?: string;
+  }
+  interface Transcript {
+    conversation: Conversation;
+  }
+  const conversation: Conversation = {
+    turns: [
+      { id: 'u1', role: 'user', content: 'My badge color is amber.' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'Noted.',
+        retrievedContexts: ['Badges are issued by color.'],
+        availableTools: [],
+        spanIds: ['dec1'],
+      },
+    ],
+  };
+  const spans = [{ name: 'decision', spanId: 'dec1', status: 'ok' as const, attributes: {} }];
+  const chats = { id: 'chats', cases: [{ id: 'amber', input: { id: 'amber', turnId: 'a1' } }] };
+  const talk = async (): Promise<Transcript> => ({ conversation });
+
+  it('takes the evidence of the metric in the test form: a conversation, and a target when it reads one', () => {
+    createTestSuite('conversation', { task: talk }, (evalIt) => {
+      evalIt('amber', async ({ run, score }) => {
+        const reply = await run({ id: 'amber' });
+        const recorded = await score(metricJudge(goalAccuracyV2, { model }), {
+          conversation: reply.conversation,
+        });
+        expectTypeOf(recorded).toEqualTypeOf<Score>();
+        await score(metricJudge(knowledgeRetentionV2, { model }), {
+          conversation: reply.conversation,
+          target: 'a1',
+        });
+        await score(metricJudge(turnRelevanceV2, { model }), { conversation: reply.conversation });
+        const noTarget: string | undefined = reply.conversation.turns[2]?.id;
+        // A case can lack its target: the judge reads that as no target.
+        await score(metricJudge(roleAdherenceV2, { model, rubric: 'Stay a guide.' }), {
+          conversation: reply.conversation,
+          target: noTarget,
+        });
+        // A target of null is no target too: a case from JSON, or from Python, has null for none.
+        await score(metricJudge(knowledgeRetentionV2, { model }), {
+          conversation: reply.conversation,
+          target: null,
+        });
+      });
+    });
+  });
+
+  it('refuses evidence that is not the evidence of the metric', () => {
+    createTestSuite('conversation refused', { task: talk }, (evalIt) => {
+      evalIt('amber', async ({ run, score }) => {
+        const reply = await run({ id: 'amber' });
+        const completeness = metricJudge(completenessV2, { model });
+        // @ts-expect-error The conversation is an object with turns, not text.
+        void (() => score(completeness, { conversation: 'Hello' }));
+        // @ts-expect-error The evidence has no conversation.
+        void (() => score(completeness, {}));
+        void (() =>
+          score(completeness, {
+            conversation: reply.conversation,
+            // @ts-expect-error Completeness judges the conversation through its end: it reads no target.
+            target: 'a1',
+          }));
+        void (() =>
+          score(metricJudge(topicAdherenceV2, { model, rubric: 'Art only.' }), {
+            conversation: reply.conversation,
+            // @ts-expect-error The target is the ID of a turn, so a string.
+            target: 2,
+          }));
+      });
+    });
+  });
+
+  it('takes a picker in a definition: the target comes from the case', async () => {
+    const definition = defineEval({
+      name: 'chats',
+      dataset: chats,
+      task: async (_input: Chat): Promise<Transcript> => ({ conversation }),
+      scorers: [
+        metricJudge(knowledgeRetentionV2, {
+          model,
+          evidence: ({ input }: EvalCase<Chat>, output: Transcript) => ({
+            conversation: output.conversation,
+            target: input.turnId,
+          }),
+        }),
+        metricJudge(goalAccuracyV2, {
+          model,
+          evidence: (_evalCase: EvalCase<Chat>, output: Transcript) => ({
+            conversation: output.conversation,
+          }),
+        }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Chat, Transcript, unknown>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('gives the evidence of a helper to a metric as it is', () => {
+    const [turn] = retrievalTurns(conversation);
+    const [referenced] = retrievalTurns(conversation, { a1: 'Badges are issued by color.' });
+    const [decision] = toolDecisions(conversation, spans);
+    expectTypeOf(retrievalTurns(conversation)).toEqualTypeOf<RetrievalTurn[]>();
+    expectTypeOf(retrievalTurns(conversation, { a1: 'x' })).toEqualTypeOf<
+      ReferencedRetrievalTurn[]
+    >();
+    expectTypeOf(toolDecisions(conversation, spans)).toEqualTypeOf<ToolDecision[]>();
+    createTestSuite('helpers', { task: talk }, (evalIt) => {
+      evalIt('amber', async ({ score }) => {
+        if (turn === undefined || referenced === undefined || decision === undefined) return;
+        await score(metricJudge(faithfulnessV2, { model }), turn);
+        await score(metricJudge(contextRelevanceV2, { model }), turn);
+        await score(metricJudge(contextRankingV2, { model }), referenced);
+        await score(metricJudge(referenceCoverageV2, { model }), referenced);
+        await score(metricJudge(toolAppropriatenessV2, { model }), decision);
+        // @ts-expect-error The evidence has no reference: pass the references to retrievalTurns.
+        void (() => score(metricJudge(contextRankingV2, { model }), turn));
+        // @ts-expect-error A retrieval turn is no evidence of tool appropriateness.
+        void (() => score(metricJudge(toolAppropriatenessV2, { model }), turn));
+      });
+    });
+  });
+
+  it('takes the evidence of a helper as the case input of a definition, and as a calibration item', async () => {
+    const [turn] = retrievalTurns(conversation);
+    const [decision] = toolDecisions(conversation, spans);
+    if (turn === undefined || decision === undefined) throw new Error('Missing evidence');
+    const definition = defineEval({
+      name: 'per turn',
+      dataset: { id: 'turns', cases: [{ id: turn.turnId, input: turn }] },
+      task: async (input: RetrievalTurn) => input.answer,
+      scorers: [
+        metricJudge(faithfulnessV2, {
+          model,
+          evidence: ({ input }: EvalCase<RetrievalTurn>) => input,
+        }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<RetrievalTurn, string, unknown>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+    const report = await calibrate(metricJudge(toolAppropriatenessV2, { model }), [
+      {
+        evalCase: { id: decision.turnId, input: 'q' },
+        output: decision,
+        label: true,
+        spans: decision.spans,
+      },
+    ]);
+    expect(report).toMatchObject({ n: 1, agreement: 1, errors: [] });
   });
 });
 

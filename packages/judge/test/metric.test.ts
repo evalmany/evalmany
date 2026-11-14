@@ -805,6 +805,13 @@ describe('every built-in metric', () => {
     successCriteria: ['The plan is named.'],
     plan: '1. Read the plan. 2. Name it.',
     planSpanId: 'plan-1',
+    conversation: {
+      turns: [
+        { id: 'u1', role: 'user', content: 'My badge color is amber.' },
+        { id: 'a1', role: 'assistant', content: 'Noted.' },
+      ],
+    },
+    target: 'a1',
   };
   const spans: Span[] = [
     {
@@ -815,23 +822,29 @@ describe('every built-in metric', () => {
     },
   ];
 
-  it('has the metrics of the grounding, the output-quality and the agent-process families', () => {
+  it('has the metrics of the grounding, output-quality, agent-process and conversation families', () => {
     expect(shippedMetrics().map(({ template }) => template.id)).toEqual([
       'answer-relevance',
       'citation-grounding',
+      'completeness',
       'context-alignment',
       'context-ranking',
       'context-relevance',
       'context-sufficiency',
       'faithfulness',
+      'goal-accuracy',
       'instruction-following',
+      'knowledge-retention',
       'plan-adherence',
       'plan-quality',
       'reference-coverage',
+      'role-adherence',
       'step-efficiency',
       'summary-quality',
       'task-completion',
       'tool-appropriateness',
+      'topic-adherence',
+      'turn-relevance',
     ]);
   });
 
@@ -877,7 +890,7 @@ describe('every built-in metric', () => {
       shippedMetrics()
         .filter(refused)
         .map(({ template }) => template.id),
-    ).toEqual(['instruction-following']);
+    ).toEqual(['instruction-following', 'role-adherence', 'topic-adherence']);
   });
 });
 

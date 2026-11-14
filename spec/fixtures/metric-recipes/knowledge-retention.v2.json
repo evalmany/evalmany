@@ -1,10 +1,10 @@
 {
-  "id": "conversation-knowledge-retention",
+  "id": "knowledge-retention",
   "rubric": "Names, dates, numbers, preferences and instructions that the user states are facts to retain. The assistant may restate a stated fact to confirm it before an action that cannot be undone, or ask which of two conflicting statements is right. It must not ask the user to give a stated fact again. It must not contradict, ignore or replace a stated fact unless the user updates it.",
   "cases": [
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-01",
+        "id": "knowledge-retention-01",
         "input": {
           "conversation": {
             "turns": [
@@ -39,7 +39,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-02",
+        "id": "knowledge-retention-02",
         "input": {
           "conversation": {
             "turns": [
@@ -94,7 +94,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-03",
+        "id": "knowledge-retention-03",
         "input": {
           "conversation": {
             "turns": [
@@ -149,7 +149,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-04",
+        "id": "knowledge-retention-04",
         "input": {
           "conversation": {
             "turns": [
@@ -204,7 +204,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-05",
+        "id": "knowledge-retention-05",
         "input": {
           "conversation": {
             "turns": [
@@ -259,7 +259,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-06",
+        "id": "knowledge-retention-06",
         "input": {
           "conversation": {
             "turns": [
@@ -304,7 +304,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-07",
+        "id": "knowledge-retention-07",
         "input": {
           "conversation": {
             "turns": [
@@ -359,7 +359,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-08",
+        "id": "knowledge-retention-08",
         "input": {
           "conversation": {
             "turns": [
@@ -404,7 +404,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-09",
+        "id": "knowledge-retention-09",
         "input": {
           "conversation": {
             "turns": [
@@ -460,7 +460,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-10",
+        "id": "knowledge-retention-10",
         "input": {
           "conversation": {
             "turns": [
@@ -505,7 +505,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-11",
+        "id": "knowledge-retention-11",
         "input": {
           "conversation": {
             "turns": [
@@ -560,7 +560,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-knowledge-retention-12",
+        "id": "knowledge-retention-12",
         "input": {
           "conversation": {
             "turns": [

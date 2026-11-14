@@ -266,7 +266,34 @@
       "id": "evidence-unknown-before-rubric",
       "base": "verdict",
       "patch": { "evidence": ["input"], "user": "{{input}}" },
-      "error": "judge template \"evidence\" can only name request, answer, sources, reference, tools, successCriteria, plan, planSpanId or spans, got \"input\""
+      "error": "judge template \"evidence\" can only name request, answer, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
+    },
+    {
+      "id": "evidence-unknown-before-target",
+      "base": "verdict",
+      "patch": { "evidence": ["target", "input"], "user": "{{target}} {{input}}" },
+      "error": "judge template \"evidence\" can only name request, answer, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
+    },
+    {
+      "id": "evidence-target-without-conversation",
+      "base": "verdict",
+      "patch": { "evidence": ["target"], "user": "{{target}}" },
+      "error": "judge template \"evidence\" must name conversation right before target, got [\"target\"]"
+    },
+    {
+      "id": "evidence-target-before-conversation",
+      "base": "verdict",
+      "patch": { "evidence": ["target", "conversation"], "user": "{{target}} {{conversation}}" },
+      "error": "judge template \"evidence\" must name conversation right before target, got [\"target\",\"conversation\"]"
+    },
+    {
+      "id": "evidence-target-not-next-to-conversation",
+      "base": "verdict",
+      "patch": {
+        "evidence": ["conversation", "request", "target"],
+        "user": "{{conversation}} {{request}} {{target}}"
+      },
+      "error": "judge template \"evidence\" must name conversation right before target, got [\"conversation\",\"request\",\"target\"]"
     },
     {
       "id": "evidence-placeholder-before-rubric",

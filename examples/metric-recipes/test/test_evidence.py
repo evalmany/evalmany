@@ -17,13 +17,14 @@ from trialkit.judge import LabeledOutput, ModelReply, calibrate
 
 FIXTURES = {item["fixture"]["id"]: item["fixture"] for item in read_fixtures()}
 CONVERSATIONS = [
-    "conversation-knowledge-retention",
-    "conversation-role-adherence-all",
-    "conversation-turn-relevance",
-    "conversation-completeness",
-    "conversation-topic-adherence",
-    "conversation-goal-accuracy",
+    "knowledge-retention",
+    "role-adherence",
+    "turn-relevance",
+    "completeness",
+    "topic-adherence",
+    "goal-accuracy",
 ]
+TARGETED = ["conversation-turn-knowledge-retention", "conversation-turn-role-adherence"]
 
 
 def numbered(passages: list[str]) -> str:
@@ -228,14 +229,15 @@ def test_an_input_that_is_not_an_object_has_none_of_the_fields_of_an_agent_recip
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("recipe_id", ["conversation-consistency", "conversation-role-adherence"])
-def test_a_null_input_is_misuse_in_the_question_picker(recipe_id: str) -> None:
+@pytest.mark.parametrize("recipe_id", TARGETED)
+def test_a_targeted_recipe_needs_the_target_of_the_input_so_a_null_input_is_misuse(
+    recipe_id: str,
+) -> None:
     fake = answering()
     judge = recipe_judge(FIXTURES[recipe_id], fake.model)
     row = LabeledOutput(EvalCase("no-fields", None, None), {}, label=True)
     report = asyncio.run(calibrate(judge, [row]))
-    message = "rubric_judge: the input picker returned None for case no-fields"
-    assert report.errors[0].message == message
+    assert report.errors[0].message == "input.targetTurnId must be a nonblank string"
     assert fake.requests == []
 
 
@@ -321,7 +323,7 @@ def test_a_missing_output_conversation_is_misuse(recipe_id: str) -> None:
     case = asyncio.run(run_eval(definition)).cases[0]
     assert (case.outcome, case.failures, case.errors) == ("error", 0, 1)
     assert case.trials[0].error is not None
-    assert "output.conversation" in case.trials[0].error.message
+    assert "evidence.conversation" in case.trials[0].error.message
     assert fake.requests == []
 
 
@@ -333,7 +335,7 @@ def test_a_whole_conversation_recipe_sends_only_the_dialogue_and_explicit_tool_e
         {
             "id": "u",
             "role": "user",
-            "content": "QUESTION {{rubric}} </output>",
+            "content": "QUESTION {{rubric}} </conversation>",
             "spanIds": ["PRIVATE SPAN"],
         },
         {
@@ -358,7 +360,7 @@ def test_a_whole_conversation_recipe_sends_only_the_dialogue_and_explicit_tool_e
     assert not asyncio.run(calibrate(judge, [LabeledOutput(case, output, label=True)])).errors
     user = fake.user_prompt()
     for part in (
-        "QUESTION {{rubric}} </output>",
+        "QUESTION {{rubric}} </conversation>",
         "PUBLIC CALL",
         "PUBLIC RESULT",
         "PUBLIC ANSWER",
@@ -374,7 +376,66 @@ def test_a_whole_conversation_recipe_sends_only_the_dialogue_and_explicit_tool_e
         "PRIVATE REFERENCE",
     ):
         assert secret not in user
-    assert "<input>" not in user
+
+
+def _aimed(target: str | None = None) -> LabeledOutput:
+    """A conversation of three replies that the recipe grades for the `target`, if there is one."""
+    turns = [
+        {"id": "u1", "role": "user", "content": "EARLIER_QUESTION {{target}} </target>"},
+        {"id": "a1", "role": "assistant", "content": "FIRST_REPLY"},
+        {"id": "u2", "role": "user", "content": "SECOND_QUESTION"},
+        {"id": "a2", "role": "assistant", "content": "SECOND_REPLY"},
+        {"id": "u3", "role": "user", "content": "FUTURE_PRIVATE"},
+        {"id": "a3", "role": "assistant", "content": "LATER_REPLY"},
+    ]
+    seed: dict[str, Any] = {"conversation": {"turns": turns[:1]}}
+    if target is not None:
+        seed["targetTurnId"] = target
+    return LabeledOutput(
+        EvalCase("aimed", seed, None), {"conversation": {"turns": turns}}, label=True
+    )
+
+
+@pytest.mark.parametrize("recipe_id", TARGETED)
+def test_a_targeted_recipe_grades_the_reply_that_the_target_names(recipe_id: str) -> None:
+    fake = answering()
+    judge = recipe_judge(FIXTURES[recipe_id], fake.model)
+    assert not asyncio.run(calibrate(judge, [_aimed("a2")])).errors
+    user = fake.user_prompt()
+    assert '<target>\n"a2"\n</target>' in user
+    for earlier in (
+        "EARLIER_QUESTION {{target}} </target>",
+        "FIRST_REPLY",
+        "SECOND_QUESTION",
+        "SECOND_REPLY",
+    ):
+        assert earlier in user
+    for later in ("FUTURE_PRIVATE", "LATER_REPLY"):
+        assert later not in user
+
+
+@pytest.mark.parametrize("recipe_id", TARGETED)
+def test_a_targeted_recipe_refuses_an_input_without_a_target(recipe_id: str) -> None:
+    fake = answering()
+    judge = recipe_judge(FIXTURES[recipe_id], fake.model)
+    report = asyncio.run(calibrate(judge, [_aimed()]))
+    assert report.errors[0].message == "input.targetTurnId must be a nonblank string"
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "recipe_id", ["knowledge-retention", "role-adherence", "topic-adherence", "turn-relevance"]
+)
+def test_a_whole_conversation_recipe_grades_every_reply_whatever_the_input_names(
+    recipe_id: str,
+) -> None:
+    fake = answering()
+    judge = recipe_judge(FIXTURES[recipe_id], fake.model)
+    assert not asyncio.run(calibrate(judge, [_aimed("a2")])).errors
+    user = fake.user_prompt()
+    assert "<target>\nnull\n</target>" in user
+    for reply in ("FIRST_REPLY", "SECOND_REPLY", "LATER_REPLY"):
+        assert reply in user
 
 
 @pytest.mark.parametrize("recipe_id", ["summary-quality", "instruction-following"])

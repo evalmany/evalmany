@@ -24,6 +24,8 @@ interface FieldRow {
   value?: unknown;
   absent?: true;
   text?: string;
+  /** A row of the `target` block: the text that replaces `{{conversation}}`, which ends at the target. */
+  conversation?: string;
   error?: string;
 }
 interface FieldBlock {
@@ -202,6 +204,9 @@ describe.each(fixture.fields)('evidence field $field', (block) => {
     await score(looseMetricJudge(metric, { model }), evidenceOf(row), undefined, fixture.spans);
     expect(model.requests).toHaveLength(1);
     expect(model.userPrompt()).toContain(`<${block.field}>\n${row.text}\n</${block.field}>`);
+    if (row.conversation !== undefined) {
+      expect(model.userPrompt()).toContain(`<conversation>\n${row.conversation}\n</conversation>`);
+    }
   });
 
   it.each(block.invalid)('refuses an invalid value as misuse: $why', async (row) => {

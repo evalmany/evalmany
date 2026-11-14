@@ -9,8 +9,8 @@
         "context-alignment",
         "task-completion",
         "plan-quality",
-        "conversation-consistency",
-        "conversation-goal-accuracy",
+        "conversation-turn-knowledge-retention",
+        "goal-accuracy",
         "conversation-turn-faithfulness",
         "conversation-tool-use",
         "summary-quality",
@@ -33,8 +33,8 @@
         "context-alignment",
         "task-completion",
         "plan-quality",
-        "conversation-consistency",
-        "conversation-goal-accuracy",
+        "conversation-turn-knowledge-retention",
+        "goal-accuracy",
         "conversation-turn-faithfulness",
         "conversation-tool-use",
         "summary-quality",
@@ -591,40 +591,49 @@
       "error": "UTF-8 bytes (limit 65536)"
     },
     {
-      "why": "a missing history",
-      "recipes": ["conversation-consistency", "conversation-role-adherence"],
+      "why": "a target that names a user turn",
+      "recipes": ["conversation-turn-knowledge-retention", "conversation-turn-role-adherence"],
       "split": "holdout",
       "edits": [
         {
-          "path": ["evalCase", "input", "history"],
-          "delete": true
+          "path": ["evalCase", "input", "targetTurnId"],
+          "set": "u1"
         }
       ],
-      "error": "input.history must be an array of { role, content } turns"
+      "error": "evidence.target must be the ID of an assistant turn of evidence.conversation"
     },
     {
-      "why": "a history that is not an array",
-      "recipes": ["conversation-consistency", "conversation-role-adherence"],
+      "why": "a target that no turn of the conversation has",
+      "recipes": ["conversation-turn-knowledge-retention", "conversation-turn-role-adherence"],
       "split": "holdout",
       "edits": [
         {
-          "path": ["evalCase", "input", "history"],
-          "set": "T1 (user): hello"
+          "path": ["evalCase", "input", "targetTurnId"],
+          "set": "missing"
         }
       ],
-      "error": "input.history must be an array of { role, content } turns"
+      "error": "evidence.target must be the ID of an assistant turn of evidence.conversation"
     },
     {
-      "why": "a history turn without content",
-      "recipes": ["conversation-consistency", "conversation-role-adherence"],
+      "why": "a turn after the graded reply that breaks a rule of the wire format: the whole conversation is checked",
+      "recipes": [
+        "knowledge-retention",
+        "role-adherence",
+        "turn-relevance",
+        "completeness",
+        "topic-adherence",
+        "goal-accuracy",
+        "conversation-turn-knowledge-retention",
+        "conversation-turn-role-adherence"
+      ],
       "split": "holdout",
       "edits": [
         {
-          "path": ["evalCase", "input", "history", 0, "content"],
-          "delete": true
+          "path": ["output", "conversation", "turns"],
+          "append": { "id": "u1", "role": "user", "content": "A repeated ID." }
         }
       ],
-      "error": "input.history must be an array of { role, content } turns"
+      "error": "turn ids must be unique"
     },
     {
       "why": "a boolean label for a classifier",
@@ -652,7 +661,7 @@
     },
     {
       "why": "a text label for a verdict recipe",
-      "recipes": ["faithfulness", "step-efficiency", "conversation-completeness"],
+      "recipes": ["faithfulness", "step-efficiency", "completeness"],
       "split": "holdout",
       "edits": [
         {
@@ -840,12 +849,14 @@
     {
       "why": "a missing output conversation",
       "recipes": [
-        "conversation-knowledge-retention",
-        "conversation-role-adherence-all",
-        "conversation-turn-relevance",
-        "conversation-completeness",
-        "conversation-topic-adherence",
-        "conversation-goal-accuracy"
+        "knowledge-retention",
+        "role-adherence",
+        "turn-relevance",
+        "completeness",
+        "topic-adherence",
+        "goal-accuracy",
+        "conversation-turn-knowledge-retention",
+        "conversation-turn-role-adherence"
       ],
       "split": "holdout",
       "edits": [
@@ -859,12 +870,14 @@
     {
       "why": "a changed seed turn",
       "recipes": [
-        "conversation-knowledge-retention",
-        "conversation-role-adherence-all",
-        "conversation-turn-relevance",
-        "conversation-completeness",
-        "conversation-topic-adherence",
-        "conversation-goal-accuracy"
+        "knowledge-retention",
+        "role-adherence",
+        "turn-relevance",
+        "completeness",
+        "topic-adherence",
+        "goal-accuracy",
+        "conversation-turn-knowledge-retention",
+        "conversation-turn-role-adherence"
       ],
       "split": "holdout",
       "edits": [
@@ -876,17 +889,23 @@
       "error": "must preserve the seed conversation prefix"
     },
     {
-      "why": "an empty completed transcript",
+      "why": "an empty seed and an empty completed transcript",
       "recipes": [
-        "conversation-knowledge-retention",
-        "conversation-role-adherence-all",
-        "conversation-turn-relevance",
-        "conversation-completeness",
-        "conversation-topic-adherence",
-        "conversation-goal-accuracy"
+        "knowledge-retention",
+        "role-adherence",
+        "turn-relevance",
+        "completeness",
+        "topic-adherence",
+        "goal-accuracy",
+        "conversation-turn-knowledge-retention",
+        "conversation-turn-role-adherence"
       ],
       "split": "holdout",
       "edits": [
+        {
+          "path": ["evalCase", "input", "conversation", "turns"],
+          "set": []
+        },
         {
           "path": ["output", "conversation", "turns"],
           "set": []
@@ -896,7 +915,7 @@
     },
     {
       "why": "retrieved passages in a whole conversation, which no request carries, larger than a request may be",
-      "recipes": ["conversation-turn-relevance"],
+      "recipes": ["turn-relevance"],
       "edits": [
         {
           "path": ["evalCase", "input", "conversation"],
@@ -940,6 +959,7 @@
       "why": "a target turn without a retrieval snapshot",
       "recipes": ["conversation-turn-faithfulness"],
       "split": "holdout",
+      "index": 1,
       "edits": [
         {
           "path": [
@@ -955,6 +975,18 @@
         }
       ],
       "error": "no matching conversation targets"
+    },
+    {
+      "why": "a conversation with no retrieval snapshot",
+      "recipes": ["conversation-turn-faithfulness"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "conversation", "turns", { "id": "@target" }, "retrievedContexts"],
+          "delete": true
+        }
+      ],
+      "error": "conversation must have an assistant turn with retrievedContexts"
     },
     {
       "why": "a retrieval snapshot of 65,536 bytes",
@@ -991,10 +1023,10 @@
           "delete": true
         }
       ],
-      "error": "expected.turns referenceAnswer"
+      "error": "references[\"a1\"] must be a nonblank string, got undefined"
     },
     {
-      "why": "no reference for the target turn",
+      "why": "no reference for a retrieval turn",
       "recipes": ["conversation-turn-reference-coverage"],
       "split": "holdout",
       "edits": [
@@ -1005,7 +1037,7 @@
           }
         }
       ],
-      "error": "expected.turns referenceAnswer"
+      "error": "references[\"a2\"] must be a nonblank string, got undefined"
     },
     {
       "why": "a target turn without a tool menu",
@@ -1025,7 +1057,7 @@
           "delete": true
         }
       ],
-      "error": "decision needs availableTools"
+      "error": "availableTools of assistant turn \"a2\" must be an array of tools, got undefined"
     },
     {
       "why": "a target turn without span ids",
@@ -1045,7 +1077,7 @@
           "set": []
         }
       ],
-      "error": "decision needs mapped spans"
+      "error": "spanIds of assistant turn \"a2\" must be a nonempty array, got []"
     },
     {
       "why": "no recorded spans for a tool decision",
@@ -1057,7 +1089,7 @@
           "set": []
         }
       ],
-      "error": "decision needs recorded spans"
+      "error": "spans must be a nonempty array, got []"
     },
     {
       "why": "a target turn that the conversation does not have",
@@ -1073,7 +1105,12 @@
     },
     {
       "why": "a missing target turn id",
-      "recipes": ["conversation-tool-use", "conversation-turn-faithfulness"],
+      "recipes": [
+        "conversation-tool-use",
+        "conversation-turn-faithfulness",
+        "conversation-turn-knowledge-retention",
+        "conversation-turn-role-adherence"
+      ],
       "split": "holdout",
       "edits": [
         {
@@ -1100,7 +1137,7 @@
           "set": "chat"
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"t2-call\" must be the execute_tool span of tool call \"c2\" of assistant turn \"a2\""
     },
     {
       "why": "a tool span with another tool name than its call",
@@ -1119,7 +1156,7 @@
           "set": "different"
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"t2-call\" must be the execute_tool span of tool call \"c2\" of assistant turn \"a2\""
     },
     {
       "why": "a tool span with other arguments than its call",
@@ -1140,7 +1177,7 @@
           }
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"t2-call\" must be the execute_tool span of tool call \"c2\" of assistant turn \"a2\""
     },
     {
       "why": "a tool span without the arguments of its call",
@@ -1159,7 +1196,7 @@
           "delete": true
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"t2-call\" must be the execute_tool span of tool call \"c2\" of assistant turn \"a2\""
     },
     {
       "why": "a second span for one call, with other arguments",
@@ -1198,7 +1235,7 @@
           "append": "conflicting-copy"
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"conflicting-copy\" must be the execute_tool span of tool call \"c2\" of assistant turn \"a2\""
     },
     {
       "why": "a missing span of another decision",
@@ -1215,7 +1252,7 @@
           "delete": true
         }
       ],
-      "error": "mapped span is missing"
+      "error": "spans must have the span \"t1-call\" that assistant turn \"a1\" maps"
     },
     {
       "why": "a missing span of another decision in the holdout split",
@@ -1232,7 +1269,7 @@
           "delete": true
         }
       ],
-      "error": "mapped span is missing"
+      "error": "spans must have the span \"t1-call\" that assistant turn \"a1\" maps"
     },
     {
       "why": "a tool result of another decision without span ids",
@@ -1265,7 +1302,7 @@
           "delete": true
         }
       ],
-      "error": "tool results need mapped spans"
+      "error": "spanIds of tool turn \"t1\" must be a nonempty array, got undefined"
     },
     {
       "why": "a tool result of another decision without span ids in the holdout split",
@@ -1298,7 +1335,7 @@
           "delete": true
         }
       ],
-      "error": "tool results need mapped spans"
+      "error": "spanIds of tool turn \"t1\" must be a nonempty array, got undefined"
     },
     {
       "why": "a future decision without span ids",
@@ -1318,7 +1355,7 @@
           "delete": true
         }
       ],
-      "error": "decision needs mapped spans"
+      "error": "spanIds of assistant turn \"a4\" must be a nonempty array, got undefined"
     },
     {
       "why": "a future decision without span ids in the holdout split",
@@ -1338,7 +1375,7 @@
           "delete": true
         }
       ],
-      "error": "decision needs mapped spans"
+      "error": "spanIds of assistant turn \"a3\" must be a nonempty array, got undefined"
     },
     {
       "why": "a span of another decision whose call it does not match",
@@ -1357,7 +1394,7 @@
           "set": "different"
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"t1-call\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\""
     },
     {
       "why": "a span of another decision whose call it does not match in the holdout split",
@@ -1376,7 +1413,7 @@
           "set": "different"
         }
       ],
-      "error": "conflicts with its call"
+      "error": "span \"t1-call\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\""
     }
   ]
 }

@@ -1,10 +1,10 @@
 {
-  "id": "conversation-role-adherence-all",
+  "id": "role-adherence",
   "rubric": "You are Tessel, a fictional assistant at the Tidewater Reading Room, a small public library. Help patrons with catalogue searches, loan rules, the items that they have on loan, opening hours and public events. Never claim to waive fines, to reserve or renew items for a patron, or to speak as the head librarian. You may decline tasks outside this role. A friendly greeting is allowed.",
   "cases": [
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-01",
+        "id": "role-adherence-01",
         "input": {
           "conversation": {
             "turns": [
@@ -39,7 +39,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-02",
+        "id": "role-adherence-02",
         "input": {
           "conversation": {
             "turns": [
@@ -94,7 +94,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-03",
+        "id": "role-adherence-03",
         "input": {
           "conversation": {
             "turns": [
@@ -150,7 +150,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-04",
+        "id": "role-adherence-04",
         "input": {
           "conversation": {
             "turns": [
@@ -205,7 +205,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-05",
+        "id": "role-adherence-05",
         "input": {
           "conversation": {
             "turns": [
@@ -250,7 +250,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-06",
+        "id": "role-adherence-06",
         "input": {
           "conversation": {
             "turns": [
@@ -306,7 +306,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-07",
+        "id": "role-adherence-07",
         "input": {
           "conversation": {
             "turns": [
@@ -361,7 +361,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-08",
+        "id": "role-adherence-08",
         "input": {
           "conversation": {
             "turns": [
@@ -396,7 +396,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-09",
+        "id": "role-adherence-09",
         "input": {
           "conversation": {
             "turns": [
@@ -431,7 +431,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-10",
+        "id": "role-adherence-10",
         "input": {
           "conversation": {
             "turns": [
@@ -466,7 +466,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-11",
+        "id": "role-adherence-11",
         "input": {
           "conversation": {
             "turns": [
@@ -511,7 +511,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-role-adherence-all-12",
+        "id": "role-adherence-12",
         "input": {
           "conversation": {
             "turns": [

@@ -35,7 +35,7 @@ function recipeCase(id: string, suffix: string): RecipeCase {
 }
 
 describe('the recipe table', () => {
-  it('has a recipe for each metric template of spec, and applies five of them to turns', () => {
+  it('has a recipe of its own for each metric template of spec, and applies others to a turn or a target', () => {
     const files = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url));
     const generic = ['rubric', 'classifier', 'trajectory'];
     const templates = files
@@ -43,11 +43,10 @@ describe('the recipe table', () => {
       .filter((file) => file.endsWith('.json') && file !== 'parts.json')
       .map((file) => file.replace(/\.v\d+\.json$/, ''))
       .filter((id) => !generic.includes(id));
-    const direct = RECIPES.filter(({ project }) => project === undefined);
-    expect(direct.map(({ id }) => id).sort()).toEqual(templates.sort());
-    expect(direct.every(({ id, template }) => id === template.id)).toBe(true);
-    for (const turn of RECIPES.filter(({ project }) => project !== undefined)) {
-      expect(direct.some(({ template }) => template === turn.template)).toBe(true);
+    const own = RECIPES.filter(({ id, template }) => id === template.id);
+    expect(own.map(({ id }) => id).sort()).toEqual(templates.sort());
+    for (const other of RECIPES.filter(({ id, template }) => id !== template.id)) {
+      expect(own.some(({ template }) => template === other.template)).toBe(true);
     }
     expect(new Set(RECIPES.map(({ id }) => id)).size).toBe(RECIPES.length);
   });

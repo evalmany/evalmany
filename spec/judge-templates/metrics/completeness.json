@@ -1,0 +1,9 @@
+{
+  "id": "completeness",
+  "version": "2",
+  "description": "Checks that every uncancelled user request of a conversation has a substantive conversational resolution by its end.",
+  "output": "verdict",
+  "evidence": ["conversation"],
+  "rubric": "optional",
+  "definition": "By the end every uncancelled user request must receive substantive conversational resolution. A promise to answer or act later is not delivery, and a request awaiting clarification remains incomplete. A justified refusal can resolve a request without proving that the user's goal was achieved. A topic change does not cancel an outstanding request; only an explicit cancellation removes the obligation. Executing a cancelled action afterward fails. An acknowledged stop request with observed cessation can be resolved. An explicit correction replaces the affected request from that point. Do not equate conversational resolution with proved external goal achievement. A pending request can be resolved by a later reply; judge the conversation through its end."
+}

@@ -7,6 +7,7 @@ import {
   misuseError,
   trimText,
 } from '@trialkit/core/util';
+import { conversationText, readConversation } from './conversation.js';
 import {
   checkFunction,
   checkModel,
@@ -45,8 +46,9 @@ export interface MetricJudgeOptions<Label extends string = never> {
   /**
    * Application criteria, in plain words: more constraints, not a replacement for the definition of
    * the metric. It goes into the system prompt, so a change shows in `promptHash`. Default: none,
-   * and the prompt shows `(none)`. A metric that requires a rubric (`instructionFollowingV2`)
-   * throws when the judge is made without one, and a blank rubric throws too.
+   * and the prompt shows `(none)`. A metric that requires a rubric (`instructionFollowingV2`,
+   * `roleAdherenceV2`, `topicAdherenceV2`) throws when the judge is made without one, and a blank
+   * rubric throws too.
    */
   rubric?: string;
   /** The name of the scorer. Scorer names within one eval must differ. Default: the template id. */
@@ -82,8 +84,11 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
  * So does a case without `expected` when the metric needs a `reference` and `evidence` is set: the
  * function is not called for it. A metric of the agent process (it declares `spans`) also grades the
  * spans that the trial recorded, which no evidence field supplies: without one, the trial ends in
- * `error` too. A model call that fails or a reply that is not exactly the template's JSON ends the
- * trial in `error` as well, never in `pass` or `fail`.
+ * `error` too. A conversation metric reads a `conversation`; four of them also read a `target`, the
+ * ID of the one assistant turn to grade, which ends the conversation. A conversation that is not
+ * valid, or a target that is no assistant turn of it, ends the trial in `error` as well. A model
+ * call that fails or a reply that is not exactly the template's JSON ends the trial in `error` as
+ * well, never in `pass` or `fail`.
  */
 export function metricJudge<Ev, L extends string>(
   metric: Metric<Ev, L>,
@@ -200,7 +205,8 @@ interface Problem {
  * The text of each evidence field, read in the order of the template, or the first problem. The
  * evidence is any object that has the fields, also an instance of a class. `spans` is no key of
  * the evidence: its text is the transcript of the spans that the trial recorded, and `prefix` begins
- * the message when it has none.
+ * the message when it has none. `target` is read with `conversation`, which the template names
+ * right before it.
  */
 function readEvidence(
   fields: readonly EvidenceField[],
@@ -213,6 +219,13 @@ function readEvidence(
   }
   const vars: Record<string, string> = {};
   for (const field of fields) {
+    if (field === 'target') continue;
+    if (field === 'conversation') {
+      const read = readDialogue(evidence, fields.includes('target'));
+      if ('problem' in read) return read;
+      Object.assign(vars, read.vars);
+      continue;
+    }
     const text =
       field === 'spans'
         ? trajectoryText(prefix, spans)
@@ -223,13 +236,45 @@ function readEvidence(
   return { vars };
 }
 
+/**
+ * The text of `conversation` and, when the metric reads one, of `target`. The conversation ends at
+ * the target turn; without a target it has every turn. The target is a JSON string, or `null` when
+ * it is not given (`undefined` and `null` both mean that). The first problem is the conversation's.
+ */
+function readDialogue(
+  evidence: object,
+  withTarget: boolean,
+): { vars: Record<string, string> } | { problem: Problem } {
+  const value: unknown = Reflect.get(evidence, 'conversation');
+  const read = readConversation(value);
+  if ('reason' in read) {
+    const rule = `a valid conversation: ${read.reason}`;
+    return { problem: { place: 'evidence.conversation', rule, value } };
+  }
+  if (!withTarget) return { vars: { conversation: read.text } };
+  const target: unknown = Reflect.get(evidence, 'target');
+  if (target === undefined || target === null) {
+    return { vars: { conversation: read.text, target: 'null' } };
+  }
+  const index = read.turns.findIndex(({ id }) => id === target);
+  if (read.turns[index]?.role !== 'assistant') {
+    const rule = 'the ID of an assistant turn of evidence.conversation';
+    return { problem: { place: 'evidence.target', rule, value: target } };
+  }
+  const shown = conversationText(read.turns.slice(0, index + 1));
+  return { vars: { conversation: shown, target: canonicalJson(target) } };
+}
+
 /** An object that is not an array, also an instance of a class. */
 function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** The text of a valid field value, or its problem. */
-function readField(field: Exclude<EvidenceField, 'spans'>, value: unknown): string | Problem {
+function readField(
+  field: Exclude<EvidenceField, 'spans' | 'conversation' | 'target'>,
+  value: unknown,
+): string | Problem {
   switch (field) {
     case 'request':
     case 'reference':

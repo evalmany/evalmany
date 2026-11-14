@@ -9,18 +9,20 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import TrialContext
+import trialkit.judge as trialkit_judge
+from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.core.errors import error_class
 from trialkit.judge import (
+    ConversationTurn,
     ModelReply,
     ModelRequest,
-    conversation_completeness_v1,
-    conversation_goal_accuracy_v1,
-    conversation_text,
+    completeness_v2,
     from_function,
-    rubric_judge,
+    goal_accuracy_v2,
+    knowledge_retention_v2,
+    metric_judge,
 )
+from trialkit.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/conversations.json").read_text(
@@ -31,14 +33,34 @@ FIXTURE = json.loads(
 
 @pytest.mark.parametrize("row", FIXTURE["valid"], ids=lambda row: row["why"])
 def test_render_valid_conversation(row: dict[str, Any]) -> None:
-    assert conversation_text(row["conversation"]) == row["text"]
+    assert read_conversation(row["conversation"]).text == row["text"]
 
 
 @pytest.mark.parametrize("row", FIXTURE["invalid"], ids=lambda row: row["why"])
 def test_refuse_invalid_conversation(row: dict[str, Any]) -> None:
-    with pytest.raises(TypeError) as refused:
-        conversation_text(row["conversation"])
-    assert str(refused.value) == row["error"]
+    with pytest.raises(ConversationProblem) as refused:
+        read_conversation(row["conversation"])
+    assert str(refused.value) == row["reason"]
+
+
+def test_the_valid_rows_use_every_field_of_a_turn_a_call_and_a_menu_item() -> None:
+    # A field that a turn gains needs a row that shows whether a judge reads it.
+    turns = [turn for row in FIXTURE["valid"] for turn in row["conversation"]["turns"]]
+    calls = [call for turn in turns for call in turn.get("toolCalls", [])]
+    menu = [tool for turn in turns for tool in turn.get("availableTools", [])]
+    assert set().union(*(turn.keys() for turn in turns)) == set(ConversationTurn.__annotations__)
+    assert set().union(*(call.keys() for call in calls)) == set(_ToolCall.__annotations__)
+    assert set().union(*(tool.keys() for tool in menu)) == set(_Tool.__annotations__)
+
+
+def test_the_reader_and_the_renderer_are_internal() -> None:
+    # A conversation is the evidence of a metric: an app does not render it, and `metric_judge`
+    # reads it. Only the types are public.
+    exported = set(trialkit_judge.__all__)
+    assert not {"conversation_text", "read_conversation"} & exported
+    assert not hasattr(trialkit_judge, "conversation_text")
+    assert not hasattr(trialkit_judge, "read_conversation")
+    assert {"Conversation", "ConversationTurn"} <= exported
 
 
 def test_unknown_fields_and_non_json_arguments() -> None:
@@ -49,25 +71,32 @@ def test_unknown_fields_and_non_json_arguments() -> None:
         "content": "",
         "toolCalls": [{"id": "same", "name": "go", "arguments": None}],
     }
-    assert '"id":"same"' in conversation_text({"turns": [user, assistant]})
+    assert '"id":"same"' in read_conversation({"turns": [user, assistant]}).text
     unknown: Any = {"turns": [user, {**assistant, "extra": "secret"}]}
+    with pytest.raises(ConversationProblem, match="turn has unknown fields"):
+        read_conversation(unknown)
     non_json: Any = {
         "turns": [
             user,
-            {
-                **assistant,
-                "toolCalls": [{"id": "c", "name": "go", "arguments": float("nan")}],
-            },
+            {**assistant, "toolCalls": [{"id": "c", "name": "go", "arguments": float("nan")}]},
         ]
     }
-    for value in (unknown, non_json):
-        with pytest.raises(TypeError) as caught:
-            conversation_text(value)
-        assert error_class(caught.value) == "error"
+    with pytest.raises(ConversationProblem, match="NaN is not valid JSON"):
+        read_conversation(non_json)
 
 
-@pytest.mark.parametrize("argument", [(1, 2), {"nested": (1,)}, {1: "not a string key"}])
-def test_reject_non_json_values_that_canonical_json_would_transform(argument: Any) -> None:
+@pytest.mark.parametrize(
+    ("argument", "reason"),
+    [
+        ((1, 2), "values must be JSON"),
+        ({"nested": (1,)}, "values must be JSON"),
+        ({1: "not a string key"}, "JSON object keys must be strings"),
+    ],
+    ids=["a tuple", "a tuple inside an object", "a key that is not a string"],
+)
+def test_reject_non_json_values_that_canonical_json_would_transform(
+    argument: Any, reason: str
+) -> None:
     conversation: Any = {
         "turns": [
             {"id": "u", "role": "user", "content": "Go"},
@@ -79,13 +108,13 @@ def test_reject_non_json_values_that_canonical_json_would_transform(argument: An
             },
         ]
     }
-    with pytest.raises(TypeError) as caught:
-        conversation_text(conversation)
-    assert error_class(caught.value) == "error"
+    with pytest.raises(ConversationProblem) as caught:
+        read_conversation(conversation)
+    assert str(caught.value) == reason
 
 
-@pytest.mark.parametrize("template", [conversation_completeness_v1, conversation_goal_accuracy_v1])
-def test_score_complete_conversation_from_test_form_run(template: Any) -> None:
+@pytest.mark.parametrize("metric", [completeness_v2, goal_accuracy_v2])
+def test_score_complete_conversation_from_test_form_run(metric: Any) -> None:
     seed = {"turns": [{"id": "u", "role": "user", "content": "Tell me the time."}]}
     requests: list[ModelRequest] = []
 
@@ -93,12 +122,7 @@ def test_score_complete_conversation_from_test_form_run(template: Any) -> None:
         requests.append(request)
         return ModelReply(text="", model="fake", json={"reason": "Answered.", "pass": True})
 
-    judge = rubric_judge(
-        model=from_function("fake:test-form", generate),
-        rubric="Assess closure.",
-        template=template,
-        output=lambda result: conversation_text(result["conversation"]),
-    )
+    judge = metric_judge(metric, model=from_function("fake:test-form", generate))
 
     async def task(value: Any, _ctx: TrialContext) -> Any:
         return {
@@ -125,3 +149,68 @@ def test_score_complete_conversation_from_test_form_run(template: Any) -> None:
     asyncio.run(main())
     assert '"content":"Tell me the time."' in requests[0].messages[1].content
     assert '"content":"Noon."' in requests[0].messages[1].content
+
+
+def test_a_picker_gives_the_target_of_each_case_and_a_bad_target_ends_the_case_in_error() -> None:
+    conversation: dict[str, Any] = {
+        "turns": [
+            {"id": "u1", "role": "user", "content": "My badge is amber."},
+            {"id": "a1", "role": "assistant", "content": "Noted."},
+            {"id": "u2", "role": "user", "content": "LATER_TURN"},
+            {"id": "a2", "role": "assistant", "content": "Bring the amber badge."},
+        ]
+    }
+    # The whole conversation is checked, also the turns after the target.
+    broken = {"turns": [*conversation["turns"], {"id": "u3", "role": "user", "content": 5}]}
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return ModelReply(text="", model="fake", json={"reason": "r", "pass": True})
+
+    judge = metric_judge(
+        knowledge_retention_v2,
+        model=from_function("fake:judge", generate),
+        evidence=lambda case, output: {
+            "conversation": output["conversation"],
+            "target": case.input["targetTurnId"],
+        },
+    )
+    definition = EvalDefinition(
+        name="retention",
+        dataset=Dataset(
+            cases=[
+                EvalCase("every-reply", {"targetTurnId": None}),
+                EvalCase("first-reply", {"targetTurnId": "a1"}),
+                EvalCase("a-user-turn", {"targetTurnId": "u2"}),
+                EvalCase("bad-turn-after", {"targetTurnId": "a1", "broken": True}),
+            ]
+        ),
+        task=lambda value: {"conversation": broken if value.get("broken") else conversation},
+        scorers=[judge],
+    )
+    result = asyncio.run(run_eval(definition))
+    outcomes = {case.case_id: case.outcome for case in result.cases}
+    assert outcomes == {
+        "every-reply": "pass",
+        "first-reply": "pass",
+        "a-user-turn": "error",
+        "bad-turn-after": "error",
+    }
+    error = next(case for case in result.cases if case.case_id == "bad-turn-after").trials[0].error
+    assert error is not None
+    assert error.message.startswith(
+        "metric_judge: knowledge-retention@2: evidence.conversation must be a valid conversation: "
+        "turn content must be a string for case bad-turn-after, got "
+    )
+    # The cases with a bad conversation or target never reached the model. Without a target, every
+    # turn is shown and the target is `null`; with one, the turns end at it.
+    prompts = [request.messages[1].content for request in requests]
+    assert len(prompts) == 2
+    whole = next(prompt for prompt in prompts if "<target>\nnull\n</target>" in prompt)
+    first = next(prompt for prompt in prompts if '<target>\n"a1"\n</target>' in prompt)
+    assert "LATER_TURN" in whole
+    assert "Bring the amber badge." in whole
+    assert "LATER_TURN" not in first
+    assert "Bring the amber badge." not in first
+    assert "Noted." in first

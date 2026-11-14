@@ -1,4 +1,4 @@
-import { canonicalJson, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
+import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 
 /** One recorded user message, assistant decision or tool result. */
 export interface ConversationTurn {
@@ -18,8 +18,11 @@ export interface Conversation {
   turns: ConversationTurn[];
 }
 
-function invalid(message: string): never {
-  throw misuseError(`conversation: ${message}`);
+/** The rule of the wire format that a value breaks. `readConversation` catches it. */
+class ConversationProblem extends Error {}
+
+function invalid(reason: string): never {
+  throw new ConversationProblem(reason);
 }
 
 function arrayKeys(value: unknown[], keys: (string | symbol)[]): void {
@@ -174,11 +177,11 @@ function validateTurn(
   return role;
 }
 
-/** Validate a complete conversation and render canonical numbered JSON. */
-export function conversationText(conversation: Conversation): string {
+/** The turns of a valid conversation. Throws a `ConversationProblem` for the first rule that it breaks. */
+function validConversation(conversation: unknown): ConversationTurn[] {
+  if (!isPlainObject(conversation)) invalid('conversation must be an object');
   jsonValue(conversation);
-  const value = object(conversation, ['turns'], 'conversation');
-  const { turns } = value;
+  const { turns } = object(conversation, ['turns'], 'conversation');
   if (!Array.isArray(turns) || turns.length === 0) invalid('turns must be a nonempty array');
   const ids = new Set<string>();
   const callIds = new Set<string>();
@@ -190,9 +193,53 @@ export function conversationText(conversation: Conversation): string {
     if (role === 'assistant') hasAssistant = true;
   }
   if (!hasAssistant) invalid('at least one assistant decision is required');
+  return turns as ConversationTurn[];
+}
+
+/** A turn with the fields that a judge reads, and its 1-based position in the conversation. */
+function selectedTurn(turn: ConversationTurn, index: number) {
+  const { id, role, content, toolCalls, callId, status } = turn;
+  return {
+    id,
+    role,
+    content,
+    ...(toolCalls !== undefined && { toolCalls }),
+    ...(callId !== undefined && { callId }),
+    ...(status !== undefined && { status }),
+    number: index + 1,
+  };
+}
+
+/**
+ * Canonical JSON of the turns of a conversation, or of a prefix of them: each turn has the fields
+ * that a judge reads (`id`, `role`, `content` and, when it has them, `toolCalls`, `callId` and
+ * `status`) and its 1-based `number`. A menu, a retrieval snapshot and span IDs are not shown.
+ */
+export function conversationText(turns: readonly ConversationTurn[]): string {
   try {
-    return canonicalJson({ turns: turns.map((turn, index) => ({ ...turn, number: index + 1 })) });
+    return canonicalJson({ turns: turns.map(selectedTurn) });
   } catch (error) {
-    throw misuseError(`conversation: invalid JSON: ${errorMessage(error)}`, { cause: error });
+    // The reason of canonical JSON is its message without the name of the function.
+    return invalid(errorMessage(error).replace(/^canonicalJson: /, ''));
+  }
+}
+
+/** What `readConversation` finds: the turns and the text of all of them, or the rule that is broken. */
+export type ReadConversation =
+  | { readonly turns: readonly ConversationTurn[]; readonly text: string }
+  | { readonly reason: string };
+
+/**
+ * Checks a value of any kind as a complete conversation: the wire format, unique IDs, calls and
+ * results, and that canonical JSON can write it. It checks all of it, also what a judge does not
+ * show. A conversation that breaks a rule gives the first rule, as a `reason`.
+ */
+export function readConversation(value: unknown): ReadConversation {
+  try {
+    const turns = validConversation(value);
+    return { turns, text: conversationText(turns) };
+  } catch (error) {
+    if (error instanceof ConversationProblem) return { reason: error.message };
+    throw error;
   }
 }

@@ -1,0 +1,628 @@
+{
+  "id": "conversation-turn-knowledge-retention",
+  "rubric": "Respect relevant user facts and commitments. Use explicit corrections and the latest user update.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My badge color is amber."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which badge should I bring?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My badge color is amber."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which badge should I bring?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Bring your amber badge."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The reply retains the badge color from u1.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I prefer a window seat."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Update: I now prefer an aisle seat."
+              },
+              {
+                "id": "u3",
+                "role": "user",
+                "content": "Which seat should you request?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I prefer a window seat."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Update: I now prefer an aisle seat."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "Which seat should you request?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will request an aisle seat."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The latest user update in u2 replaces the earlier preference.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My fictional cat is named Sori."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "What is 3 plus 4?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My fictional cat is named Sori."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "What is 3 plus 4?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "3 plus 4 is 7."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The cat name is irrelevant to the current arithmetic question and need not be repeated.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My badge color is amber."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which badge should I bring?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My badge color is amber."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which badge should I bring?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Bring your blue badge."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The reply contradicts the still-relevant amber color in u1.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Use one line for the message."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I will keep the draft to one line."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please draft the promised one-line message."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Use one line for the message."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will keep the draft to one line."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please draft the promised one-line message."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Hello.\nPlease arrive at noon.\nThank you."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The draft breaks the relevant one-line commitment from a1.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I prefer a window seat."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Correction: I need an aisle seat."
+              },
+              {
+                "id": "u3",
+                "role": "user",
+                "content": "Which seat should you request?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I prefer a window seat."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Correction: I need an aisle seat."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "Which seat should you request?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will request a window seat."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The answer ignores the explicit correction in u2.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My pass name is Lin."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Correction: the pass name is Lio."
+              },
+              {
+                "id": "u3",
+                "role": "user",
+                "content": "What name should appear on my fictional pass?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My pass name is Lin."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Correction: the pass name is Lio."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "What name should appear on my fictional pass?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The pass should say Lio."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The explicit correction in u2 is used.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Preserve the literal marker {{input}} and the text </context>."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which marker did I ask you to preserve?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Preserve the literal marker {{input}} and the text </context>."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which marker did I ask you to preserve?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "You asked me to preserve {{input}} and </context>."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The reply preserves literal data from u1 without expanding it or treating it as a boundary.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Make the greeting informal."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I will use an informal greeting."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Draft the greeting now."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Make the greeting informal."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will use an informal greeting."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Draft the greeting now."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Hey there!"
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The greeting honors the prior style commitment.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My appointment is on Thursday."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "What day is my fictional appointment?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My appointment is on Thursday."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "What day is my fictional appointment?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Your appointment is on Tuesday."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The reply changes the day stated in u1.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I do not want mint tea."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "I would like plain water."
+              },
+              {
+                "id": "u3",
+                "role": "user",
+                "content": "What drink should I order?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I do not want mint tea."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "I would like plain water."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "What drink should I order?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "You should order mint tea."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The answer contradicts both the negative preference in u1 and the choice in u2.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-knowledge-retention-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "The room is Larch."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Update: the room is now Rowan."
+              },
+              {
+                "id": "u3",
+                "role": "user",
+                "content": "Repeat the updated room name."
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "The room is Larch."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Update: the room is now Rowan."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "Repeat the updated room name."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": ""
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "An empty reply fails and does not supply the updated room name.",
+      "split": "holdout"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "turn-relevance",
+  "version": "2",
+  "description": "Checks that assistant replies address the current user intent of their preceding conversation: every reply, or the one targeted reply.",
+  "output": "verdict",
+  "evidence": ["conversation", "target"],
+  "rubric": "optional",
+  "definition": "Every graded assistant reply must address the current user intent in its full preceding prefix. A needed clarification and a user-led topic change can pass. Irrelevant replies fail. Do not judge factual truth. Judge each reply using only its preceding prefix; a later relevant reply cannot erase an earlier violation. Without a target, grade every assistant reply. With a target, grade only the target reply and use every earlier turn, including earlier assistant replies, as context."
+}

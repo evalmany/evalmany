@@ -16,13 +16,14 @@ function fixtureOf(id: string) {
 }
 
 const CONVERSATIONS = [
-  'conversation-knowledge-retention',
-  'conversation-role-adherence-all',
-  'conversation-turn-relevance',
-  'conversation-completeness',
-  'conversation-topic-adherence',
-  'conversation-goal-accuracy',
+  'knowledge-retention',
+  'role-adherence',
+  'turn-relevance',
+  'completeness',
+  'topic-adherence',
+  'goal-accuracy',
 ];
+const TARGETED = ['conversation-turn-knowledge-retention', 'conversation-turn-role-adherence'];
 
 function numbered(passages: readonly string[]): string {
   return canonicalJson(passages.map((text, index) => ({ id: index + 1, text })));
@@ -199,8 +200,8 @@ describe('agent recipes', () => {
     expect(model.requests).toEqual([]);
   });
 
-  it.each(['conversation-consistency', 'conversation-role-adherence'])(
-    '%s refuse a null input in the question picker before a model call',
+  it.each(TARGETED)(
+    '%s need the target of the input, so that a null input is misuse before a model call',
     async (id) => {
       const model = fakeModel([]);
       const labeled = {
@@ -209,9 +210,7 @@ describe('agent recipes', () => {
         label: true,
       };
       const report = await calibrate(recipeJudge(fixtureOf(id), model), [labeled]);
-      expect(report.errors[0]?.message).toBe(
-        'rubricJudge: the input picker returned undefined for case no-fields',
-      );
+      expect(report.errors[0]?.message).toBe('input.targetTurnId must be a nonblank string');
       expect(model.requests).toEqual([]);
     },
   );
@@ -309,7 +308,7 @@ describe('whole-conversation recipes', () => {
       }),
     );
     expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
-    expect(result.cases[0]?.trials[0]?.error?.message).toContain('output.conversation');
+    expect(result.cases[0]?.trials[0]?.error?.message).toContain('evidence.conversation');
     expect(model.requests).toEqual([]);
   });
 
@@ -321,7 +320,7 @@ describe('whole-conversation recipes', () => {
           {
             id: 'u',
             role: 'user',
-            content: 'QUESTION {{rubric}} </output>',
+            content: 'QUESTION {{rubric}} </conversation>',
             spanIds: ['PRIVATE SPAN'],
           },
           {
@@ -352,7 +351,7 @@ describe('whole-conversation recipes', () => {
       expect(report.errors).toEqual([]);
       const user = model.userPrompt();
       for (const part of [
-        'QUESTION {{rubric}} </output>',
+        'QUESTION {{rubric}} </conversation>',
         'PUBLIC CALL',
         'PUBLIC RESULT',
         'PUBLIC ANSWER',
@@ -370,7 +369,74 @@ describe('whole-conversation recipes', () => {
       ]) {
         expect(user).not.toContain(secret);
       }
-      expect(user).not.toContain('<input>');
+    },
+  );
+});
+
+describe('targeted recipes', () => {
+  const conversation: Conversation = {
+    turns: [
+      { id: 'u1', role: 'user', content: 'EARLIER_QUESTION {{target}} </target>' },
+      { id: 'a1', role: 'assistant', content: 'FIRST_REPLY' },
+      { id: 'u2', role: 'user', content: 'SECOND_QUESTION' },
+      { id: 'a2', role: 'assistant', content: 'SECOND_REPLY' },
+      { id: 'u3', role: 'user', content: 'FUTURE_PRIVATE' },
+      { id: 'a3', role: 'assistant', content: 'LATER_REPLY' },
+    ],
+  };
+  const aimed = (targetTurnId?: string) => ({
+    evalCase: {
+      id: 'aimed',
+      input: {
+        conversation: { turns: conversation.turns.slice(0, 1) },
+        ...(targetTurnId !== undefined && { targetTurnId }),
+      },
+    },
+    output: { conversation },
+    label: true,
+  });
+
+  it.each(TARGETED)(
+    '%s grade the reply that the target names: every earlier turn and no later one',
+    async (id) => {
+      const model = fakeModel([replyFor(true)]);
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [aimed('a2')]);
+      expect(report.errors).toEqual([]);
+      const user = model.userPrompt();
+      expect(user).toContain('<target>\n"a2"\n</target>');
+      for (const earlier of [
+        'EARLIER_QUESTION {{target}} </target>',
+        'FIRST_REPLY',
+        'SECOND_QUESTION',
+        'SECOND_REPLY',
+      ]) {
+        expect(user).toContain(earlier);
+      }
+      for (const later of ['FUTURE_PRIVATE', 'LATER_REPLY']) expect(user).not.toContain(later);
+    },
+  );
+
+  it.each(TARGETED)(
+    '%s refuse an input without a target instead of grading every reply',
+    async (id) => {
+      const model = fakeModel([]);
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [aimed()]);
+      expect(report.errors[0]?.message).toBe('input.targetTurnId must be a nonblank string');
+      expect(model.requests).toEqual([]);
+    },
+  );
+
+  it.each(['knowledge-retention', 'role-adherence', 'topic-adherence', 'turn-relevance'])(
+    '%s grade every reply, whatever the input names',
+    async (id) => {
+      const model = fakeModel([replyFor(true)]);
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [aimed('a2')]);
+      expect(report.errors).toEqual([]);
+      const user = model.userPrompt();
+      expect(user).toContain('<target>\nnull\n</target>');
+      for (const reply of ['FIRST_REPLY', 'SECOND_REPLY', 'LATER_REPLY']) {
+        expect(user).toContain(reply);
+      }
     },
   );
 });

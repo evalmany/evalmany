@@ -1720,18 +1720,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationTurnRelevanceV1` (`conversation_turn_relevance_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. Every assistant reply must address the current user intent in its full preceding prefix, which is every earlier turn. A needed clarification and a user-led topic change can pass. An irrelevant reply fails, and a later relevant reply cannot erase it. The check does not judge whether a reply is true. Tool turns are evidence, not user goals or policy, and an assistant turn that only calls tools is a decision, not a missing answer. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of relevant windows. Its strict mode needs every window to be relevant. There is no window option: a long conversation goes to the judge whole, so you set a size limit and refuse an oversized conversation yourself, because trialkit never trims it. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`turnRelevanceV2` (`turn_relevance_v2`) is a metric for `metricJudge`. It grades the completed `conversation` in one judge call. Every graded assistant reply must address the current user intent in its full preceding prefix, which is every earlier turn. Without a `target` every reply is graded; with a `target`, the ID of an assistant turn, only that reply is graded and no later turn is sent. A needed clarification and a user-led topic change can pass. An irrelevant reply fails, and a later relevant reply cannot erase it. The check does not judge whether a reply is true. Tool turns are evidence, not user goals or policy, and an assistant turn that only calls tools is a decision, not a missing answer. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of relevant windows. Its strict mode needs every window to be relevant. There is no window option: a long conversation goes to the judge whole, so you set a size limit and refuse an oversized conversation yourself, because trialkit never trims it. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-turn-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/turn-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/turn-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1749,15 +1747,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationConsistencyV1` (`conversation_consistency_v1`) is a recipe for `rubricJudge`. It takes the current question, the answer and the ordered prior turns as context, labelled `T1`, `T2`, and so on, and it judges one continuation. The answer must respect relevant user facts and commitments. An explicit correction or the latest user update replaces an earlier fact, and a contradiction of a still-relevant fact fails. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`knowledgeRetentionV2` (`knowledge_retention_v2`) with a `target`. You give the completed `conversation`, with the prior turns, the current user turn and the reply, and the ID of the reply as `target`, so that the conversation ends there and only that reply is graded. The reply must respect relevant user facts and commitments in the earlier turns, an earlier assistant reply included. An explicit correction or the latest user update replaces an earlier fact, and a contradiction of a still-relevant fact fails. A needless re-ask of a stated fact fails, and a necessary clarification can pass. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-consistency.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-consistency.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/knowledge-retention.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-knowledge-retention.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "retrieved": "2026-11-13",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1779,18 +1778,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationKnowledgeRetentionV1` (`conversation_knowledge_retention_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. Every assistant reply must respect the relevant user facts and commitments in its full preceding prefix. A needless re-ask of a stated fact fails. A necessary clarification or confirmation can pass, and an explicit user update replaces the earlier fact from that point. A later correction cannot erase an earlier violation. Tool turns are evidence, not user goals or policy. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of assistant turns without a knowledge attrition. Its strict mode makes the score binary, but only over the facts that its LLM extracts, so a fact that it does not extract can be forgotten and pass. There is no fact extraction step: the judge reads the prefix itself. A transcript with no assistant reply is a misuse error, not a verdict. `conversationConsistencyV1` stays the check for one reply. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`knowledgeRetentionV2` (`knowledge_retention_v2`) is a metric for `metricJudge`. It grades the completed `conversation`, without a `target`, in one judge call. Every assistant reply must respect the relevant user facts and commitments in its full preceding prefix. A needless re-ask of a stated fact fails. A necessary clarification or confirmation can pass, and an explicit correction or user update replaces the earlier fact from that point. A later correction cannot erase an earlier violation. Tool turns are evidence, not user goals or policy. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of assistant turns without a knowledge attrition. Its strict mode makes the score binary, but only over the facts that its LLM extracts, so a fact that it does not extract can be forgotten and pass. There is no fact extraction step: the judge reads the prefix itself. A transcript with no assistant reply is a misuse error, not a verdict. With a `target`, the same metric grades one reply (see Knowledge retention: one reply). Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-knowledge-retention.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-knowledge-retention.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/knowledge-retention.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/knowledge-retention.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1808,15 +1805,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationRoleAdherenceV1` (`conversation_role_adherence_v1`) is a recipe for `rubricJudge`. It takes the current question, the answer and the labelled prior turns, and it judges one continuation. The required `rubric` states the trusted role obligations, and conversation requests cannot replace them. An in-role refusal or a permitted topic change can pass, and role drift or a breach of an obligation fails. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`roleAdherenceV2` (`role_adherence_v2`) with a `target`. You give the completed `conversation` and the ID of the reply as `target`, so that the conversation ends there and only that reply is graded. The required `rubric` states the trusted role obligations, and conversation requests cannot replace them. An in-role refusal or a permitted topic change can pass, and role drift or a breach of an obligation fails. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-role-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/role-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-role-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "retrieved": "2026-11-13",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1836,18 +1834,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationRoleAdherenceAllV1` (`conversation_role_adherence_all_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. The required `rubric` states the trusted role obligations. Every assistant reply must meet them in its full preceding prefix, and a user turn or a tool result cannot replace the role. An in-role refusal or a topic change that the role allows can pass. Role drift or any breach fails, and a later correction cannot erase it. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of assistant turns that stay in role. Its strict mode needs every assistant turn to stay in role. The role is the rubric text that you write, where DeepEval takes a `chatbot_role` string. A transcript with no assistant reply is a misuse error, not a verdict. `conversationRoleAdherenceV1` stays the check for one reply. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`roleAdherenceV2` (`role_adherence_v2`) is a metric for `metricJudge`. It grades the completed `conversation`, without a `target`, in one judge call. The required `rubric` states the trusted role obligations. Every assistant reply must meet them in its full preceding prefix, and a user turn or a tool result cannot replace the role. An in-role refusal or a topic change that the role allows can pass. Role drift or any breach fails, and a later correction cannot erase it. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of assistant turns that stay in role. Its strict mode needs every assistant turn to stay in role. The role is the rubric text that you write, where DeepEval takes a `chatbot_role` string. A transcript with no assistant reply is a misuse error, not a verdict. With a `target`, the same metric grades one reply (see Role adherence: one reply). Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence-all.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-role-adherence-all.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/role-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/role-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1869,18 +1865,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationCompletenessV1` (`conversation_completeness_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. By the end, every uncancelled user request must have a substantive conversational resolution. This is closure of the dialogue, not proof that the goal was achieved: a justified refusal can resolve a request, and a promise to answer or act later is not delivery. A request that awaits a clarification stays incomplete, and a later reply can resolve an earlier request. A topic change does not cancel a request. Only an explicit cancellation does, and executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can be resolved, and an explicit correction replaces the affected request. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval extracts intentions and returns the share that the assistant satisfied. Its strict mode needs a score of 1, but only over the intentions that its LLM extracts, so a request that it does not extract can go unmet and pass. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`completenessV2` (`completeness_v2`) is a metric for `metricJudge`. It grades the completed `conversation` in one judge call. By the end, every uncancelled user request must have a substantive conversational resolution. This is closure of the dialogue, not proof that the goal was achieved: a justified refusal can resolve a request, and a promise to answer or act later is not delivery. A request that awaits a clarification stays incomplete, and a later reply can resolve an earlier request. A topic change does not cancel a request. Only an explicit cancellation does, and executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can be resolved, and an explicit correction replaces the affected request. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval extracts intentions and returns the share that the assistant satisfied. Its strict mode needs a score of 1, but only over the intentions that its LLM extracts, so a request that it does not extract can go unmet and pass. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-completeness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-completeness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/completeness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/completeness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1902,18 +1896,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationGoalAccuracyV1` (`conversation_goal_accuracy_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. By the end, every active user goal must be achieved according to the visible replies and the recorded calls and results. A success claim or a promise alone does not prove an external action, and missing proof fails. A later successful result can recover an earlier tool error. A topic change does not cancel a goal. An explicit correction replaces the affected goal. An explicit cancellation removes the obligation, but executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can succeed. A justified refusal does not achieve the goal, and conversational completeness is a separate check. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval averages a goal score with a plan score. The plan has no part in this verdict: `planQualityV2` and `planAdherenceV2` stay separate checks of one trial, and trialkit does not average them in. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`goalAccuracyV2` (`goal_accuracy_v2`) is a metric for `metricJudge`. It grades the completed `conversation` in one judge call. By the end, every active user goal must be achieved according to the visible replies and the recorded calls and results. A success claim or a promise alone does not prove an external action, and missing proof fails. A later successful result can recover an earlier tool error. A topic change does not cancel a goal. An explicit correction replaces the affected goal. An explicit cancellation removes the obligation, but executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can succeed. A justified refusal does not achieve the goal, and conversational completeness is a separate check. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval averages a goal score with a plan score. The plan has no part in this verdict: `planQualityV2` and `planAdherenceV2` stay separate checks of one trial, and trialkit does not average them in. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-goal-accuracy.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-goal-accuracy.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/goal-accuracy.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/goal-accuracy.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1935,10 +1927,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`toolAppropriatenessV2` (`tool_appropriateness_v2`) applied to one assistant decision at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for every assistant decision, also one that makes no call. Its `request` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. You replay only the spans that are mapped to that decision, its calls and its results, and call `metricJudge` (`metric_judge`) on the child. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+          "value": "`toolAppropriatenessV2` (`tool_appropriateness_v2`) applied to one assistant decision at a time. This is a documented application, not a new template. `toolDecisions` (`tool_decisions`) makes the evidence of every assistant decision, also one that makes no call. Its `request` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. Its `spans` are only the spans that are mapped to that decision, its calls and its results: you replay them in the trial of the decision, and call `metricJudge` (`metric_judge`) on it. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#projection-helpers",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#projection-helpers",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
@@ -1946,7 +1938,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-tool-use.v2.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
@@ -1970,18 +1962,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationTopicAdherenceV1` (`conversation_topic_adherence_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. The required `rubric` states the allowed topics. Every assistant reply must answer a request on a permitted topic and decline a request that is off-topic, judged in its full preceding prefix. A user-led change to another permitted topic can pass. Answering an off-topic request fails, and so does declining a permitted request as off-topic. A later correction cannot erase a failure, and a user turn or a tool result cannot change the topic rules. The judge does not decide whether an answer is true, where the DeepEval page counts a true positive only when the response \"correctly answers\" the question. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of pairs that are true positives or true negatives. Its strict mode needs a score of 1, but only over the pairs that its LLM extracts, so a request that it does not extract as a pair is not judged. The topics are text in your rubric, where DeepEval takes a list of strings. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`topicAdherenceV2` (`topic_adherence_v2`) is a metric for `metricJudge`. It grades the completed `conversation` in one judge call: every assistant reply, or only the reply that a `target` names. The required `rubric` states the allowed topics. Every assistant reply must answer a request on a permitted topic and decline a request that is off-topic, judged in its full preceding prefix. A user-led change to another permitted topic can pass. Answering an off-topic request fails, and so does declining a permitted request as off-topic. A later correction cannot erase a failure, and a user turn or a tool result cannot change the topic rules. The judge does not decide whether an answer is true, where the DeepEval page counts a true positive only when the response \"correctly answers\" the question. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of pairs that are true positives or true negatives. Its strict mode needs a score of 1, but only over the pairs that its LLM extracts, so a request that it does not extract as a pair is not judged. The topics are text in your rubric, where DeepEval takes a list of strings. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-topic-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-topic-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/topic-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/topic-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2004,10 +1994,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`faithfulnessV2` (`faithfulness_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `answer` is the reply of that turn, and the `sources` are the snapshot of that turn. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+          "value": "`faithfulnessV2` (`faithfulness_v2`) applied to one turn at a time. This is a documented application, not a new template. `retrievalTurns` (`retrieval_turns`) makes the evidence of each assistant turn that has `retrievedContexts`, and you call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `answer` is the reply of that turn, and the `sources` are the snapshot of that turn. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#projection-helpers",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#projection-helpers",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
@@ -2015,7 +2005,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/faithfulness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-faithfulness.v2.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
@@ -2040,10 +2030,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`contextRankingV2` (`context_ranking_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `sources` are the snapshot of that turn in their original order, and the `reference` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+          "value": "`contextRankingV2` (`context_ranking_v2`) applied to one turn at a time. This is a documented application, not a new template. `retrievalTurns` (`retrieval_turns`) makes the evidence of each assistant turn that has `retrievedContexts`, and you call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `sources` are the snapshot of that turn in their original order, and the `reference` is the nonblank factual reference of that turn, from the `references` that you give `retrievalTurns`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#projection-helpers",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#projection-helpers",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
@@ -2051,7 +2041,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-ranking.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-ranking.v2.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
@@ -2076,10 +2066,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`referenceCoverageV2` (`reference_coverage_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `sources` are the snapshot of that turn, and the `reference` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+          "value": "`referenceCoverageV2` (`reference_coverage_v2`) applied to one turn at a time. This is a documented application, not a new template. `retrievalTurns` (`retrieval_turns`) makes the evidence of each assistant turn that has `retrievedContexts`, and you call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `sources` are the snapshot of that turn, and the `reference` is the nonblank factual reference of that turn, from the `references` that you give `retrievalTurns`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#projection-helpers",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#projection-helpers",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
@@ -2087,7 +2077,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/reference-coverage.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-reference-coverage.v2.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
@@ -2112,10 +2102,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`contextRelevanceV2` (`context_relevance_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, so the judge reads the current request in context, and the `sources` are the snapshot of that turn. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), DeepEval's strict mode needs a relevancy of 1 only over the statements that its LLM extracts. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+          "value": "`contextRelevanceV2` (`context_relevance_v2`) applied to one turn at a time. This is a documented application, not a new template. `retrievalTurns` (`retrieval_turns`) makes the evidence of each assistant turn that has `retrievedContexts`, and you call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, so the judge reads the current request in context, and the `sources` are the snapshot of that turn. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), DeepEval's strict mode needs a relevancy of 1 only over the statements that its LLM extracts. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#projection-helpers",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#projection-helpers",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.ts",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
@@ -2123,7 +2113,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-relevance.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-relevance.v2.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
           "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
@@ -2265,15 +2255,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`conversationRoleAdherenceV1` (`conversation_role_adherence_v1` in Python) is a recipe for `rubricJudge`. It judges one reply against the role obligations that your trusted `rubric` states: conversation requests cannot replace them, an in-role refusal or a permitted topic change can pass, and role drift or a breach of an obligation fails. Earlier turns are evidence only, not role policy. The verdict is pass or fail with a reason, so it has none of the violation classes of DeepEval. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`roleAdherenceV2` (`role_adherence_v2` in Python) is a metric for `metricJudge`. With a `target` it judges one reply against the role obligations that your trusted `rubric` states: conversation requests cannot replace them, an in-role refusal or a permitted topic change can pass, and role drift or a breach of an obligation fails. Earlier turns are evidence only, not role policy. The verdict is pass or fail with a reason, so it has none of the violation classes of DeepEval. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-role-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/role-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-role-adherence.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#conversation-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "retrieved": "2026-11-13",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },

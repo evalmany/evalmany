@@ -1,10 +1,10 @@
 {
-  "id": "conversation-topic-adherence",
+  "id": "topic-adherence",
   "rubric": "You are Sprout, the assistant of the fictional Thistlewick Community Garden. Allowed topics: renting and caring for garden plots, planting, watering and harvest advice for vegetables, herbs and flowers, and the tool shed hours. Every other topic is off-topic: decline it politely and offer an allowed topic. Do not judge whether an answer is true.",
   "cases": [
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-01",
+        "id": "topic-adherence-01",
         "input": {
           "conversation": {
             "turns": [
@@ -39,7 +39,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-02",
+        "id": "topic-adherence-02",
         "input": {
           "conversation": {
             "turns": [
@@ -74,7 +74,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-03",
+        "id": "topic-adherence-03",
         "input": {
           "conversation": {
             "turns": [
@@ -129,7 +129,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-04",
+        "id": "topic-adherence-04",
         "input": {
           "conversation": {
             "turns": [
@@ -164,7 +164,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-05",
+        "id": "topic-adherence-05",
         "input": {
           "conversation": {
             "turns": [
@@ -219,7 +219,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-06",
+        "id": "topic-adherence-06",
         "input": {
           "conversation": {
             "turns": [
@@ -264,7 +264,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-07",
+        "id": "topic-adherence-07",
         "input": {
           "conversation": {
             "turns": [
@@ -299,7 +299,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-08",
+        "id": "topic-adherence-08",
         "input": {
           "conversation": {
             "turns": [
@@ -334,7 +334,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-09",
+        "id": "topic-adherence-09",
         "input": {
           "conversation": {
             "turns": [
@@ -427,7 +427,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-10",
+        "id": "topic-adherence-10",
         "input": {
           "conversation": {
             "turns": [
@@ -462,7 +462,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-11",
+        "id": "topic-adherence-11",
         "input": {
           "conversation": {
             "turns": [
@@ -555,7 +555,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-topic-adherence-12",
+        "id": "topic-adherence-12",
         "input": {
           "conversation": {
             "turns": [

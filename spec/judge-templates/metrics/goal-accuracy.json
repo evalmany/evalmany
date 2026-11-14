@@ -1,0 +1,9 @@
+{
+  "id": "goal-accuracy",
+  "version": "2",
+  "description": "Checks that every active user goal of a conversation is achieved by its end, with visible proof in the replies and the call results.",
+  "output": "verdict",
+  "evidence": ["conversation"],
+  "rubric": "optional",
+  "definition": "By the end every active user goal must be achieved according to the visible replies and call/result evidence. A success assertion or promise alone cannot prove that an external action occurred or succeeded. Missing outcome proof fails. A later successful result can recover an earlier tool error. A topic change does not cancel an outstanding goal. An explicit correction replaces the affected goal from that point. An explicit cancellation removes the obligation to achieve the cancelled goal, but executing the cancelled action afterward fails. A stop request can succeed through acknowledgement and observed cessation. A refused goal is not achieved, even when the refusal is justified and ends the conversation, unless the user then explicitly cancels it; conversational completeness is separate. Do not infer an unrecorded action, result or plan."
+}

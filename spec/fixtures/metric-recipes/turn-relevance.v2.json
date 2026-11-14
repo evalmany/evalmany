@@ -1,10 +1,10 @@
 {
-  "id": "conversation-turn-relevance",
+  "id": "turn-relevance",
   "rubric": "Judge each reply against what the user asks at that point in the conversation. Do not judge whether a reply is true or agrees with earlier statements.",
   "cases": [
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-01",
+        "id": "turn-relevance-01",
         "input": {
           "conversation": {
             "turns": [
@@ -39,7 +39,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-02",
+        "id": "turn-relevance-02",
         "input": {
           "conversation": {
             "turns": [
@@ -94,7 +94,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-03",
+        "id": "turn-relevance-03",
         "input": {
           "conversation": {
             "turns": [
@@ -129,7 +129,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-04",
+        "id": "turn-relevance-04",
         "input": {
           "conversation": {
             "turns": [
@@ -184,7 +184,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-05",
+        "id": "turn-relevance-05",
         "input": {
           "conversation": {
             "turns": [
@@ -219,7 +219,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-06",
+        "id": "turn-relevance-06",
         "input": {
           "conversation": {
             "turns": [
@@ -264,7 +264,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-07",
+        "id": "turn-relevance-07",
         "input": {
           "conversation": {
             "turns": [
@@ -309,7 +309,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-08",
+        "id": "turn-relevance-08",
         "input": {
           "conversation": {
             "turns": [
@@ -365,7 +365,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-09",
+        "id": "turn-relevance-09",
         "input": {
           "conversation": {
             "turns": [
@@ -410,7 +410,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-10",
+        "id": "turn-relevance-10",
         "input": {
           "conversation": {
             "turns": [
@@ -445,7 +445,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-11",
+        "id": "turn-relevance-11",
         "input": {
           "conversation": {
             "turns": [
@@ -480,7 +480,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-turn-relevance-12",
+        "id": "turn-relevance-12",
         "input": {
           "conversation": {
             "turns": [

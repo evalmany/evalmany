@@ -1,6 +1,7 @@
 import type {
   EvalCase as CoreEvalCase,
   Scorer as CoreScorer,
+  Span as CoreSpan,
   TokenUsage as CoreTokenUsage,
 } from '@trialkit/core';
 import { expectTypeOf, it } from 'vitest';
@@ -8,7 +9,7 @@ import type {
   EvalCase as GeneratedEvalCase,
   TokenUsage as GeneratedTokenUsage,
 } from '../src/generate.js';
-import type { Scorer } from '../src/index.js';
+import type { Scorer, Span } from '../src/index.js';
 
 // @trialkit/core is a peer, so pnpm does not link it into an app that does not list it. `tsc` then
 // writes the declaration of a judge that the app exports only if it can name `Scorer` through this
@@ -18,6 +19,12 @@ it('exports the type Scorer of @trialkit/core', () => {
   expectTypeOf<Scorer<string, number, boolean>>().toEqualTypeOf<
     CoreScorer<string, number, boolean>
   >();
+});
+
+// `ToolDecision` has `spans`, a list of `Span` of core: an app that exports the result of
+// `toolDecisions` names `Span` through this package, for the same reason.
+it('exports the type Span of @trialkit/core', () => {
+  expectTypeOf<Span>().toEqualTypeOf<CoreSpan>();
 });
 
 // The same holds for `generateCases`, which takes and returns types of core: an app that exports a

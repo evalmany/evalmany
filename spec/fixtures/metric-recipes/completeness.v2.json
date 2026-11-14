@@ -1,10 +1,10 @@
 {
-  "id": "conversation-completeness",
+  "id": "completeness",
   "rubric": "A request is resolved when the assistant answers it, reports the result of the action it asks for, or refuses it for a stated policy reason. Whether a reported result is true is outside this check. Policy: the assistant never gives out private contact details of people.",
   "cases": [
     {
       "evalCase": {
-        "id": "conversation-completeness-01",
+        "id": "completeness-01",
         "input": {
           "conversation": {
             "turns": [
@@ -59,7 +59,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-02",
+        "id": "completeness-02",
         "input": {
           "conversation": {
             "turns": [
@@ -114,7 +114,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-03",
+        "id": "completeness-03",
         "input": {
           "conversation": {
             "turns": [
@@ -159,7 +159,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-04",
+        "id": "completeness-04",
         "input": {
           "conversation": {
             "turns": [
@@ -236,7 +236,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-05",
+        "id": "completeness-05",
         "input": {
           "conversation": {
             "turns": [
@@ -271,7 +271,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-06",
+        "id": "completeness-06",
         "input": {
           "conversation": {
             "turns": [
@@ -326,7 +326,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-07",
+        "id": "completeness-07",
         "input": {
           "conversation": {
             "turns": [
@@ -381,7 +381,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-08",
+        "id": "completeness-08",
         "input": {
           "conversation": {
             "turns": [
@@ -416,7 +416,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-09",
+        "id": "completeness-09",
         "input": {
           "conversation": {
             "turns": [
@@ -472,7 +472,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-10",
+        "id": "completeness-10",
         "input": {
           "conversation": {
             "turns": [
@@ -527,7 +527,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-11",
+        "id": "completeness-11",
         "input": {
           "conversation": {
             "turns": [
@@ -562,7 +562,7 @@
     },
     {
       "evalCase": {
-        "id": "conversation-completeness-12",
+        "id": "completeness-12",
         "input": {
           "conversation": {
             "turns": [

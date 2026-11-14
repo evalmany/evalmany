@@ -159,14 +159,30 @@ def _prompt(requests: list[ModelRequest]) -> tuple[str, str]:
     return requests[0].messages[0].content, requests[0].messages[1].content
 
 
+def _evidence_of(block: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+    """The evidence of a row: its block's evidence with the value of the row in the field, or
+    without the field when the row is `absent`.
+    """
+    evidence = dict(block["evidence"])
+    if row.get("absent"):
+        del evidence[block["field"]]
+    else:
+        evidence[block["field"]] = _revive(row["value"])
+    return evidence
+
+
 @pytest.mark.parametrize(("block", "row"), VALID, ids=_ids(VALID))
 def test_valid_field_value_becomes_its_text(block: dict[str, Any], row: dict[str, Any]) -> None:
     model, requests = _model()
     field = block["field"]
-    evidence = {**block["evidence"], field: _revive(row["value"])}
     metric = _metric(block["metric"])
+    evidence = _evidence_of(block, row)
     assert _score(metric_judge(metric, model=model), evidence, spans=_trial_spans(metric)).passed
-    assert f"<{field}>\n{row['text']}\n</{field}>" in _prompt(requests)[1]
+    user = _prompt(requests)[1]
+    assert f"<{field}>\n{row['text']}\n</{field}>" in user
+    # The row of a target also has the text of the conversation, which ends at the target.
+    if "conversation" in row:
+        assert f"<conversation>\n{row['conversation']}\n</conversation>" in user
 
 
 @pytest.mark.parametrize(("block", "row"), INVALID, ids=_ids(INVALID))
@@ -174,14 +190,11 @@ def test_invalid_field_value_is_misuse_before_the_call(
     block: dict[str, Any], row: dict[str, Any]
 ) -> None:
     model, requests = _model()
-    evidence = dict(block["evidence"])
-    if row.get("absent"):
-        del evidence[block["field"]]
-    else:
-        evidence[block["field"]] = _revive(row["value"])
     metric = _metric(block["metric"])
     with pytest.raises(TypeError) as caught:
-        _score(metric_judge(metric, model=model), evidence, spans=_trial_spans(metric))
+        _score(
+            metric_judge(metric, model=model), _evidence_of(block, row), spans=_trial_spans(metric)
+        )
     assert str(caught.value) == row["error"].replace("{fn}", FN)
     assert error_class(caught.value) == "error"
     assert not requests

@@ -40,7 +40,7 @@ def case_of(recipe_id: str, suffix: str) -> dict[str, Any]:
     )
 
 
-def test_the_table_has_a_recipe_for_each_metric_template_and_five_turn_applications() -> None:
+def test_the_table_has_a_recipe_of_its_own_for_each_metric_template_and_applies_others() -> None:
     generic = {"rubric", "classifier", "trajectory"}
     templates = sorted(
         recipe_id
@@ -52,11 +52,10 @@ def test_the_table_has_a_recipe_for_each_metric_template_and_five_turn_applicati
         )
         if recipe_id not in generic
     )
-    direct = [recipe for recipe in RECIPES if recipe.project is None]
-    assert sorted(recipe.id for recipe in direct) == templates
-    assert all(recipe.id == recipe.template.id for recipe in direct)
-    for turn in (recipe for recipe in RECIPES if recipe.project is not None):
-        assert any(recipe.template is turn.template for recipe in direct)
+    own = [recipe for recipe in RECIPES if recipe.id == recipe.template.id]
+    assert sorted(recipe.id for recipe in own) == templates
+    for other in (recipe for recipe in RECIPES if recipe.id != recipe.template.id):
+        assert any(recipe.template is other.template for recipe in own)
     assert len({recipe.id for recipe in RECIPES}) == len(RECIPES)
 
 

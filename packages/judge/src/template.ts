@@ -38,6 +38,7 @@ export interface JudgeTemplate {
 /**
  * The evidence fields that a metric template can name (spec/judge-templates/README.md). A caller
  * supplies each one except `spans`: a metric that names it grades the spans that the trial recorded.
+ * `target` is optional, and a template that names it names `conversation` right before it.
  */
 export const EVIDENCE_FIELDS = [
   'request',
@@ -48,6 +49,8 @@ export const EVIDENCE_FIELDS = [
   'successCriteria',
   'plan',
   'planSpanId',
+  'conversation',
+  'target',
   'spans',
 ] as const;
 export type EvidenceField = (typeof EVIDENCE_FIELDS)[number];
@@ -249,6 +252,13 @@ function checkEvidence(value: unknown): readonly EvidenceField[] {
     const last = EVIDENCE_FIELDS.at(-1);
     throw new TypeError(
       `judge template "evidence" can only name ${EVIDENCE_FIELDS.slice(0, -1).join(', ')} or ${last}, got ${describeValue(other)}`,
+    );
+  }
+  // A metric judge reads the target together with its conversation.
+  const target = fields.indexOf('target');
+  if (target !== -1 && fields[target - 1] !== 'conversation') {
+    throw new TypeError(
+      `judge template "evidence" must name conversation right before target, got ${describeValue(fields)}`,
     );
   }
   return fields as EvidenceField[];

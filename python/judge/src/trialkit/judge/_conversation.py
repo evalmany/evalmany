@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, NoReturn, NotRequired, TypedDict
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, NamedTuple, NoReturn, NotRequired, TypedDict
 
-from trialkit.core.errors import misuse
 from trialkit.core.util import canonical_json, trim_text
 
 
@@ -40,8 +40,13 @@ class Conversation(TypedDict):
     turns: list[ConversationTurn]
 
 
-def _invalid(message: str) -> NoReturn:
-    raise misuse(TypeError(f"conversation: {message}"))
+class ConversationProblem(Exception):
+    """The rule of the wire format that a value breaks. The message is the reason, for example
+    `turn ids must be unique`: the caller puts its own words around it."""
+
+
+def _invalid(reason: str) -> NoReturn:
+    raise ConversationProblem(reason)
 
 
 def _json_value(value: object) -> None:
@@ -171,8 +176,10 @@ def _turn(value: object, ids: set[str], call_ids: set[str], *, has_user: bool) -
     return turn
 
 
-def conversation_text(conversation: Conversation) -> str:
-    """Validate a complete conversation and render canonical numbered JSON."""
+def _valid_turns(conversation: object) -> list[dict[str, Any]]:
+    """The turns of a valid conversation. A rule that it breaks is a `ConversationProblem`."""
+    if not isinstance(conversation, dict):
+        _invalid("conversation must be an object")
     _json_value(conversation)
     value = _object(conversation, {"turns"}, "conversation")
     turns = value.get("turns")
@@ -182,15 +189,58 @@ def conversation_text(conversation: Conversation) -> str:
     call_ids: set[str] = set()
     has_user = False
     has_assistant = False
-    numbered = []
-    for index, entry in enumerate(turns, 1):
+    valid = []
+    for entry in turns:
         turn = _turn(entry, ids, call_ids, has_user=has_user)
         has_user = has_user or turn["role"] == "user"
         has_assistant = has_assistant or turn["role"] == "assistant"
-        numbered.append({**turn, "number": index})
+        valid.append(turn)
     if not has_assistant:
         _invalid("at least one assistant decision is required")
+    return valid
+
+
+# The fields of a turn that a judge reads besides `id`, `role` and `content`, when the turn has
+# them. A menu, a retrieval snapshot and span IDs are not shown.
+_SHOWN_FIELDS = ("toolCalls", "callId", "status")
+
+
+def conversation_text(turns: Sequence[Mapping[str, Any]]) -> str:
+    """Canonical JSON of the turns of a conversation, or of a prefix of them.
+
+    Each turn has `id`, `role`, `content` and, when it has them, `toolCalls`, `callId` and
+    `status`, and its 1-based `number`. Canonical JSON that cannot be written is a
+    `ConversationProblem` with its own reason, such as `NaN is not valid JSON`.
+    """
+    shown = [
+        {
+            "id": turn["id"],
+            "role": turn["role"],
+            "content": turn["content"],
+            **{key: turn[key] for key in _SHOWN_FIELDS if key in turn},
+            "number": number,
+        }
+        for number, turn in enumerate(turns, 1)
+    ]
     try:
-        return canonical_json({"turns": numbered})
+        return canonical_json({"turns": shown})
     except TypeError as error:
-        raise misuse(error) from None
+        _invalid(str(error).removeprefix("canonical_json: "))
+
+
+class ReadConversation(NamedTuple):
+    """The turns of a valid conversation and the text of all of them."""
+
+    turns: list[dict[str, Any]]
+    text: str
+
+
+def read_conversation(value: object) -> ReadConversation:
+    """Check a value of any kind as a complete conversation, and render all of it.
+
+    It checks the wire format, unique IDs, calls and results, and that canonical JSON can write the
+    conversation. It checks all of it, also what a judge does not show. A conversation that breaks a
+    rule raises a `ConversationProblem` for the first rule.
+    """
+    turns = _valid_turns(value)
+    return ReadConversation(turns, conversation_text(turns))

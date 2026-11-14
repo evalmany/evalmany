@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import Any, TypedDict
 
 from trialkit.core import EvalCase, Scorer
 from trialkit.core.adapter import misuse
@@ -22,11 +22,9 @@ from trialkit.core.util import (
     error_message,
     is_plain_object,
     trim_text,
-    validate_spans,
 )
 from trialkit.judge import (
     CalibrationReport,
-    ConversationTurn,
     JudgeTemplate,
     LabeledOutput,
     Metric,
@@ -36,31 +34,29 @@ from trialkit.judge import (
     answer_relevance_v2,
     calibrate,
     citation_grounding_v2,
+    completeness_v2,
     context_alignment_v2,
     context_ranking_v2,
     context_relevance_v2,
     context_sufficiency_v2,
-    conversation_completeness_v1,
-    conversation_consistency_v1,
-    conversation_goal_accuracy_v1,
-    conversation_knowledge_retention_v1,
-    conversation_role_adherence_all_v1,
-    conversation_role_adherence_v1,
-    conversation_text,
-    conversation_topic_adherence_v1,
-    conversation_turn_relevance_v1,
     faithfulness_v2,
     from_function,
+    goal_accuracy_v2,
     instruction_following_v2,
+    knowledge_retention_v2,
     metric_judge,
     plan_adherence_v2,
     plan_quality_v2,
     reference_coverage_v2,
-    rubric_judge,
+    retrieval_turns,
+    role_adherence_v2,
     step_efficiency_v2,
     summary_quality_v2,
     task_completion_v2,
     tool_appropriateness_v2,
+    tool_decisions,
+    topic_adherence_v2,
+    turn_relevance_v2,
 )
 
 MAX_REQUEST_BYTES = 64 * 1024
@@ -87,8 +83,8 @@ class Recipe:
     template: JudgeTemplate
     judge: Callable[[Common, Fixture], Judge]
     """Selects the evidence that the judge sends, and makes the judge."""
-    project: Callable[[Row], list[dict[str, Any]]] | None = None
-    """Only a turn recipe has it: one child case for each assistant decision that it grades."""
+    project: Callable[[Row], dict[str, Any]] | None = None
+    """Only a turn recipe has it: the child case of the decision that `input.targetTurnId` names."""
     check: Callable[[Row], None] | None = None
     """Checks what the judge never reads, such as the seed of a conversation. Raises a problem."""
 
@@ -110,41 +106,6 @@ def _reference_answer(value: object) -> str | None:
     return reference if isinstance(reference, str) else None
 
 
-def _history_text(case: EvalCase[Any, Any], _output: Any) -> str:
-    history = case.input.get("history")
-    if not isinstance(history, list) or not all(_is_turn(turn) for turn in history):
-        raise misuse(TypeError("input.history must be an array of { role, content } turns"))
-    return "\n".join(
-        f"T{index} ({turn['role']}): {turn['content']}" for index, turn in enumerate(history, 1)
-    )
-
-
-def _is_turn(value: object) -> bool:
-    return (
-        is_plain_object(value)
-        and isinstance(value.get("role"), str)
-        and isinstance(value.get("content"), str)
-    )
-
-
-_TURN_KEYS = ("id", "role", "content", "toolCalls", "callId", "status")
-
-
-def _selected_turns(conversation: Mapping[str, Any]) -> list[ConversationTurn]:
-    """The turns of a conversation with the fields that a judge of a whole conversation grades."""
-    return [
-        cast(ConversationTurn, {key: turn[key] for key in _TURN_KEYS if key in turn})
-        for turn in conversation["turns"]
-    ]
-
-
-def _selected_conversation(conversation: Any) -> str:
-    if conversation is None:
-        raise misuse(TypeError("output.conversation is required"))
-    conversation_text(conversation)
-    return conversation_text({"turns": _selected_turns(conversation)})
-
-
 # --- The judges ---------------------------------------------------------------------------------
 
 
@@ -157,19 +118,10 @@ def _question(value: Any) -> Any:
     return _field(value, "question")
 
 
-def _answer(value: Any) -> Any:
-    return value.get("answer")
-
-
-def _metric_options(common: Common) -> dict[str, Any]:
-    """What a metric judge takes from a recipe. It takes no template: the metric is the template."""
-    return {key: common[key] for key in ("model", "name", "rubric", "temperature")}
-
-
 def _faithfulness(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         faithfulness_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _question(case.input),
             "sources": output.get("retrievedContexts"),
@@ -181,7 +133,7 @@ def _faithfulness(common: Common, _fixture: Fixture) -> Judge:
 def _answer_relevance(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         answer_relevance_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _question(case.input),
             "answer": output.get("answer"),
@@ -192,7 +144,7 @@ def _answer_relevance(common: Common, _fixture: Fixture) -> Judge:
 def _sufficiency(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         context_sufficiency_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _question(case.input),
             "sources": output.get("retrievedContexts"),
@@ -203,7 +155,7 @@ def _sufficiency(common: Common, _fixture: Fixture) -> Judge:
 def _context_relevance(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         context_relevance_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _question(case.input),
             "sources": output.get("retrievedContexts"),
@@ -217,7 +169,7 @@ def _against_reference(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge
     def judge(common: Common, _fixture: Fixture) -> Judge:
         return metric_judge(
             metric,
-            **_metric_options(common),
+            **common,
             evidence=lambda case, output: {
                 "request": _question(case.input),
                 "reference": _reference_answer(case.expected),
@@ -232,7 +184,7 @@ def _alignment(common: Common, _fixture: Fixture) -> Judge:
     """Alignment grades the answer against curated ideal contexts, not retrieved passages."""
     return metric_judge(
         context_alignment_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _question(case.input),
             "sources": _field(case.input, "idealContexts"),
@@ -244,7 +196,7 @@ def _alignment(common: Common, _fixture: Fixture) -> Judge:
 def _citations(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         citation_grounding_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _question(case.input),
             "sources": output.get("retrievedContexts"),
@@ -259,7 +211,7 @@ def _task_completion(common: Common, _fixture: Fixture) -> Judge:
     # names them.
     return metric_judge(
         task_completion_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, _output: {
             "request": _field(case.input, "task"),
             "successCriteria": _field(case.input, "successCriteria"),
@@ -273,7 +225,7 @@ def _with_tools(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
     def judge(common: Common, _fixture: Fixture) -> Judge:
         return metric_judge(
             metric,
-            **_metric_options(common),
+            **common,
             evidence=lambda case, _output: {
                 "request": _field(case.input, "task"),
                 "tools": _field(case.input, "tools"),
@@ -286,7 +238,7 @@ def _with_tools(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
 def _plan_quality(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         plan_quality_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _field(case.input, "task"),
             "tools": _field(case.input, "tools"),
@@ -299,7 +251,7 @@ def _plan_adherence(common: Common, _fixture: Fixture) -> Judge:
     """The plan is the public planner response in the recorded span that `planSpanId` names."""
     return metric_judge(
         plan_adherence_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, _output: {
             "request": _field(case.input, "task"),
             "tools": _field(case.input, "tools"),
@@ -308,16 +260,33 @@ def _plan_adherence(common: Common, _fixture: Fixture) -> Judge:
     )
 
 
-def _with_history(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(**common, input=_question, output=_answer, context=_history_text)
+def _whole_conversation(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
+    """Grades the completed conversation of the output, without a `target`."""
+
+    def judge(common: Common, _fixture: Fixture) -> Judge:
+        return metric_judge(
+            metric,
+            **common,
+            evidence=lambda _case, output: {"conversation": output.get("conversation")},
+        )
+
+    return judge
 
 
-def _whole_conversation(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(
-        **common,
-        input=lambda _value: "",
-        output=lambda output: _selected_conversation(output.get("conversation")),
-    )
+def _one_reply(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
+    """Grades the one reply that `input.targetTurnId` names, as the `target` of the metric."""
+
+    def judge(common: Common, _fixture: Fixture) -> Judge:
+        return metric_judge(
+            metric,
+            **common,
+            evidence=lambda case, output: {
+                "conversation": output.get("conversation"),
+                "target": _filled_text(_field(case.input, "targetTurnId"), "input.targetTurnId"),
+            },
+        )
+
+    return judge
 
 
 def _summary(common: Common, _fixture: Fixture) -> Judge:
@@ -330,13 +299,13 @@ def _summary(common: Common, _fixture: Fixture) -> Judge:
             "answer": output.get("summary"),
         }
 
-    return metric_judge(summary_quality_v2, **_metric_options(common), evidence=evidence)
+    return metric_judge(summary_quality_v2, **common, evidence=evidence)
 
 
 def _instructions(common: Common, _fixture: Fixture) -> Judge:
     return metric_judge(
         instruction_following_v2,
-        **_metric_options(common),
+        **common,
         evidence=lambda case, output: {
             "request": _field(case.input, "request"),
             "answer": output.get("answer"),
@@ -344,166 +313,67 @@ def _instructions(common: Common, _fixture: Fixture) -> Judge:
     )
 
 
-# --- Turn recipes: one child case for each graded decision --------------------------------------
+# --- Turn recipes: the child case of the decision that the target names -------------------------
 
 
-def _prefix_text(conversation: Mapping[str, Any], end: int) -> str:
-    """The numbered dialogue before the decision at `end`, with the fields that a judge reads."""
-    turns = _selected_turns({"turns": conversation["turns"][:end]})
-    return canonical_json(
-        {"turns": [{**turn, "number": index} for index, turn in enumerate(turns, 1)]}
-    )
+def _completed(row: Row) -> Any:
+    """The completed conversation. The judge package refuses a value that is not a valid one."""
+    return row["output"].get("conversation")
 
 
-def _validate_call_spans(call: Mapping[str, Any], spans: Sequence[Mapping[str, Any]]) -> None:
-    expected = canonical_json(call["arguments"])
-    found = False
-    for span in spans:
-        attributes = span["attributes"]
-        if attributes.get("gen_ai.tool.call.id") != call["id"]:
-            continue
-        found = True
-        if (
-            attributes.get("gen_ai.operation.name") != "execute_tool"
-            or attributes.get("gen_ai.tool.name") != call["name"]
-            or "gen_ai.tool.call.arguments" not in attributes
-            or canonical_json(attributes["gen_ai.tool.call.arguments"]) != expected
-        ):
-            raise ValueError(f"tool span {span['spanId']} conflicts with its call {call['id']}")
-    if not found:
-        raise ValueError(f"tool call {call['id']} needs a mapped span")
-
-
-def _validate_call_mappings(
-    decision: Mapping[str, Any],
-    results: Sequence[Mapping[str, Any]],
-    spans: Sequence[Mapping[str, Any]],
-) -> None:
-    calls = decision.get("toolCalls", [])
-    for call in calls:
-        _validate_call_spans(call, spans)
-    for span in spans:
-        attributes = span["attributes"]
-        if (
-            attributes.get("gen_ai.operation.name") == "execute_tool"
-            or "gen_ai.tool.call.id" in attributes
-        ) and not any(call["id"] == attributes.get("gen_ai.tool.call.id") for call in calls):
-            raise ValueError(f"tool span {span['spanId']} conflicts with its call mapping")
-    for result in results:
-        if not any(
-            span["spanId"] in result["spanIds"]
-            and span["attributes"].get("gen_ai.tool.call.id") == result["callId"]
-            for span in spans
-        ):
-            raise ValueError(f"tool result {result['id']} needs a mapped call span")
-
-
-def _mapped_spans(
-    turns: list[dict[str, Any]], spans: list[dict[str, Any]], index: int
-) -> list[dict[str, Any]]:
-    """The spans of the decision at `index` and of the results of its calls, in recorded order."""
-    decision = turns[index]
-    if not decision.get("spanIds"):
-        raise ValueError("decision needs mapped spans")
-    call_ids = {call["id"] for call in decision.get("toolCalls", [])}
-    results = [turn for turn in turns if turn["role"] == "tool" and turn["callId"] in call_ids]
-    if any(not turn.get("spanIds") for turn in results):
-        raise ValueError("tool results need mapped spans")
-    ids = set(decision["spanIds"])
-    for turn in results:
-        ids.update(turn["spanIds"])
-    if any(
-        turn["role"] == "assistant"
-        and turn is not decision
-        and ids.intersection(turn.get("spanIds", []))
-        for turn in turns
-    ):
-        raise ValueError("decision span mappings must not overlap")
-    selected = [span for span in spans if span["spanId"] in ids]
-    if len(selected) != len(ids):
-        raise ValueError("mapped span is missing")
-    _validate_call_mappings(decision, results, selected)
-    return [
-        {key: value for key, value in span.items() if key != "parentSpanId" or value in ids}
-        for span in selected
-    ]
-
-
-def _recorded_spans(row: Row) -> list[dict[str, Any]]:
-    spans = row.get("spans")
-    if not isinstance(spans, list) or not spans:
-        raise ValueError("decision needs recorded spans")
-    validate_spans(spans)
-    return spans
-
-
-def _decisions(
-    row: Row, marked: Callable[[Mapping[str, Any]], bool]
-) -> tuple[Mapping[str, Any], list[tuple[int, dict[str, Any]]]]:
-    """The decisions that a turn recipe grades: the `marked` ones, or the named target."""
-    conversation = row["output"].get("conversation")
-    if conversation is None:
-        raise TypeError("output.conversation is required")
-    conversation_text(conversation)
+def _decision_of(row: Row, found: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
+    """The decision that `input.targetTurnId` names, among the evidence that the package made."""
     target = row["evalCase"]["input"].get("targetTurnId")
-    targets = [
-        (index, turn)
-        for index, turn in enumerate(conversation["turns"])
-        if turn["role"] == "assistant" and marked(turn) and (target is None or target == turn["id"])
-    ]
-    if not targets:
+    decision = next((evidence for evidence in found if evidence["turnId"] == target), None)
+    if decision is None:
         raise ValueError("no matching conversation targets")
-    return conversation, targets
+    return decision
 
 
-def _turn_reference(expected: object, turn_id: str) -> str:
+def _references_of(expected: object) -> dict[str, str]:
+    """`expected.turns[turnId].referenceAnswer` of each turn. The package refuses a turn without."""
     turns = expected.get("turns") if is_plain_object(expected) else None
-    reference = _reference_answer(turns.get(turn_id) if is_plain_object(turns) else None)
-    if reference is None or trim_text(reference) == "":
-        raise ValueError(f"turn {turn_id} needs a non-blank expected.turns referenceAnswer")
-    return reference
+    if not is_plain_object(turns):
+        return {}
+    return {
+        turn_id: reference
+        for turn_id, turn in turns.items()
+        if (reference := _reference_answer(turn)) is not None
+    }
 
 
-def _retrieval_turns(
-    *, answer: bool = False, reference: bool = False
-) -> Callable[[Row], list[dict[str, Any]]]:
-    """The decisions with a retrieval snapshot, each as a question with its own passages."""
-
-    def project(row: Row) -> list[dict[str, Any]]:
-        conversation, targets = _decisions(row, lambda turn: "retrievedContexts" in turn)
-        children = []
-        for index, turn in targets:
-            contexts = turn["retrievedContexts"]
-            case: dict[str, Any] = {
-                "id": f"{row['evalCase']['id']}::{turn['id']}",
-                "input": {"question": _prefix_text(conversation, index)},
-            }
-            if reference:
-                expected = _turn_reference(row["evalCase"].get("expected"), turn["id"])
-                case["expected"] = {"referenceAnswer": expected}
-            output: dict[str, Any] = {"retrievedContexts": contexts}
-            if answer:
-                output["answer"] = turn["content"]
-            children.append({**row, "evalCase": case, "output": output, "spans": []})
-        return children
-
-    return project
+def _retrieval_child(row: Row, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The child case of a retrieval turn: question, answer, own passages and reference."""
+    turn = _decision_of(row, found)
+    case: dict[str, Any] = {
+        "id": f"{row['evalCase']['id']}::{turn['turnId']}",
+        "input": {"question": turn["request"]},
+    }
+    if "reference" in turn:
+        case["expected"] = {"referenceAnswer": turn["reference"]}
+    output = {"answer": turn["answer"], "retrievedContexts": list(turn["sources"])}
+    return {**row, "evalCase": case, "output": output, "spans": []}
 
 
-def _tool_decisions(row: Row) -> list[dict[str, Any]]:
-    """Every decision, also one without a call, as a task, its tool menu and its own spans."""
-    conversation, targets = _decisions(row, lambda _turn: True)
-    children = []
-    for index, turn in targets:
-        if "availableTools" not in turn:
-            raise ValueError("decision needs availableTools")
-        case = {
-            "id": f"{row['evalCase']['id']}::{turn['id']}",
-            "input": {"task": _prefix_text(conversation, index), "tools": turn["availableTools"]},
-        }
-        spans = _mapped_spans(conversation["turns"], _recorded_spans(row), index)
-        children.append({**row, "evalCase": case, "output": {}, "spans": spans})
-    return children
+def _retrieval_turn(row: Row) -> dict[str, Any]:
+    """A retrieval turn for the metrics that grade the answer or the passages alone."""
+    return _retrieval_child(row, retrieval_turns(_completed(row)))
+
+
+def _referenced_turn(row: Row) -> dict[str, Any]:
+    """A retrieval turn with the reference of its turn, for ranking and coverage."""
+    references = _references_of(row["evalCase"].get("expected"))
+    return _retrieval_child(row, retrieval_turns(_completed(row), references))
+
+
+def _tool_child(row: Row) -> dict[str, Any]:
+    """The child case of a tool decision, also one without a call: a task, its menu and spans."""
+    decision = _decision_of(row, tool_decisions(_completed(row), row.get("spans") or []))
+    case = {
+        "id": f"{row['evalCase']['id']}::{decision['turnId']}",
+        "input": {"task": decision["request"], "tools": decision["tools"]},
+    }
+    return {**row, "evalCase": case, "output": {}, "spans": decision["spans"]}
 
 
 # --- Checks of what a judge never reads ---------------------------------------------------------
@@ -512,7 +382,8 @@ def _tool_decisions(row: Row) -> list[dict[str, Any]]:
 def _seed_prefix(row: Row) -> None:
     """`input.conversation` is the exact prefix of the completed `output.conversation`."""
     complete = row["output"].get("conversation")
-    _selected_conversation(complete)
+    if not isinstance(complete, dict) or not isinstance(complete.get("turns"), list):
+        raise ValueError("output.conversation is required")
     seed = row["evalCase"]["input"].get("conversation")
     if not isinstance(seed, dict) or set(seed) != {"turns"} or not isinstance(seed["turns"], list):
         raise ValueError("needs a seed conversation")
@@ -528,31 +399,26 @@ def _turn_target(row: Row) -> None:
     _filled_text(row["evalCase"]["input"].get("targetTurnId"), "input.targetTurnId")
 
 
-def _tool_mappings(row: Row) -> None:
-    """A tool decision outside the target must still map its spans, or the transcript is unsound."""
-    _turn_target(row)
-    turns = row["output"]["conversation"]["turns"]
-    spans = _recorded_spans(row)
-    for index, turn in enumerate(turns):
-        if turn["role"] == "assistant" and turn["id"] != row["evalCase"]["input"]["targetTurnId"]:
-            _mapped_spans(turns, spans, index)
-
-
 # --- The table ----------------------------------------------------------------------------------
 
 
-def _conversation(recipe_id: str, template: JudgeTemplate) -> Recipe:
-    """A whole-conversation recipe grades every decision of the completed `output.conversation`."""
-    return Recipe(recipe_id, template, _whole_conversation, check=_seed_prefix)
+def _conversation(recipe_id: str, metric: Metric[Any]) -> Recipe:
+    """A whole-conversation recipe grades the completed `output.conversation`, every reply of it."""
+    return Recipe(recipe_id, metric.template, _whole_conversation(metric), check=_seed_prefix)
+
+
+def _targeted(recipe_id: str, metric: Metric[Any]) -> Recipe:
+    """A targeted recipe grades the reply that `input.targetTurnId` names, as the `target`."""
+    return Recipe(recipe_id, metric.template, _one_reply(metric), check=_turn_target)
 
 
 def _turns(
     recipe_id: str,
     template: JudgeTemplate,
     judge: Callable[[Common, Fixture], Judge],
-    project: Callable[[Row], list[dict[str, Any]]],
+    project: Callable[[Row], dict[str, Any]],
 ) -> Recipe:
-    """A turn recipe applies a recipe of the same template to each decision, as a child case."""
+    """A turn recipe applies a recipe of the same template to the decision that the target names."""
     return Recipe(recipe_id, template, judge, project=project, check=_turn_target)
 
 
@@ -578,44 +444,43 @@ RECIPES: tuple[Recipe, ...] = (
     Recipe("step-efficiency", step_efficiency_v2.template, _with_tools(step_efficiency_v2)),
     Recipe("plan-quality", plan_quality_v2.template, _plan_quality),
     Recipe("plan-adherence", plan_adherence_v2.template, _plan_adherence),
-    Recipe("conversation-consistency", conversation_consistency_v1, _with_history),
-    Recipe("conversation-role-adherence", conversation_role_adherence_v1, _with_history),
-    _conversation("conversation-knowledge-retention", conversation_knowledge_retention_v1),
-    _conversation("conversation-role-adherence-all", conversation_role_adherence_all_v1),
-    _conversation("conversation-turn-relevance", conversation_turn_relevance_v1),
-    _conversation("conversation-completeness", conversation_completeness_v1),
-    _conversation("conversation-goal-accuracy", conversation_goal_accuracy_v1),
-    _conversation("conversation-topic-adherence", conversation_topic_adherence_v1),
+    _conversation("knowledge-retention", knowledge_retention_v2),
+    _conversation("role-adherence", role_adherence_v2),
+    _conversation("turn-relevance", turn_relevance_v2),
+    _conversation("completeness", completeness_v2),
+    _conversation("goal-accuracy", goal_accuracy_v2),
+    _conversation("topic-adherence", topic_adherence_v2),
+    _targeted("conversation-turn-knowledge-retention", knowledge_retention_v2),
+    _targeted("conversation-turn-role-adherence", role_adherence_v2),
     _turns(
         "conversation-turn-faithfulness",
         faithfulness_v2.template,
         _faithfulness,
-        _retrieval_turns(answer=True),
+        _retrieval_turn,
     ),
     _turns(
         "conversation-turn-context-ranking",
         context_ranking_v2.template,
         _against_reference(context_ranking_v2),
-        _retrieval_turns(reference=True),
+        _referenced_turn,
     ),
     _turns(
         "conversation-turn-reference-coverage",
         reference_coverage_v2.template,
         _against_reference(reference_coverage_v2),
-        _retrieval_turns(reference=True),
+        _referenced_turn,
     ),
     _turns(
         "conversation-turn-context-relevance",
         context_relevance_v2.template,
         _context_relevance,
-        _retrieval_turns(),
+        _retrieval_turn,
     ),
-    Recipe(
+    _turns(
         "conversation-tool-use",
         tool_appropriateness_v2.template,
         _with_tools(tool_appropriateness_v2),
-        project=_tool_decisions,
-        check=_tool_mappings,
+        _tool_child,
     ),
     Recipe("summary-quality", summary_quality_v2.template, _summary),
     Recipe("instruction-following", instruction_following_v2.template, _instructions),
@@ -638,15 +503,14 @@ def recipe_judge(
         "model": model,
         "name": fixture["id"],
         "rubric": fixture["rubric"],
-        "template": recipe.template,
         "temperature": (settings or {}).get("temperature"),
     }
     return recipe.judge(common, fixture)
 
 
-def projected_cases(recipe: Recipe, row: Row) -> list[dict[str, Any]]:
-    """The cases that the judge of `recipe` grades for `row`: its children, or the case itself."""
-    return recipe.project(row) if recipe.project else [dict(row)]
+def projected_case(recipe: Recipe, row: Row) -> dict[str, Any]:
+    """The case that the judge of `recipe` grades for `row`: its child case, or the case itself."""
+    return recipe.project(row) if recipe.project else dict(row)
 
 
 # --- Fixtures -----------------------------------------------------------------------------------
@@ -755,7 +619,7 @@ async def check_fixture(
             if recipe.check is not None:
                 recipe.check(row)
         with _in_case(recipe, row, "invalid projection: "):
-            labeled.extend(projected_cases(recipe, row))
+            labeled.append(projected_case(recipe, row))
     return await _dry_run(recipe, fixture, labeled, settings)
 
 
@@ -874,7 +738,7 @@ async def calibrate_recipe(
     """Errors stay out of agreement. The report is complete when every selected case was scored."""
     recipe = recipe_of(fixture["id"])
     rows = [row for row in fixture["cases"] if row["split"] == split]
-    labeled = [labeled_output(child) for row in rows for child in projected_cases(recipe, row)]
+    labeled = [labeled_output(projected_case(recipe, row)) for row in rows]
     reply_models: set[str] = set()
 
     async def generate(request: ModelRequest) -> ModelReply:
