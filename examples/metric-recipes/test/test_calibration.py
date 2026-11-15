@@ -313,9 +313,11 @@ def test_a_complete_report_has_the_verdict_of_each_target_and_the_result_of_each
         assert item["replyModels"] == ["fake-model-1"]
         # The identity that the scores carry in `data.judge`: an eval can check its judge by it.
         template = recipe_of(item["id"]).template
-        assert set(item["judge"]) == {"template", "model", "promptHash", "settingsHash"}
+        identity = {"template", "model", "promptHash", "settingsHash", "promptSource"}
+        assert set(item["judge"]) == identity
         assert item["judge"]["template"] == f"{template.id}@{template.version}"
         assert item["judge"]["model"] == "fake:judge"
+        assert item["judge"]["promptSource"] == "built-in"
         for field in ("promptHash", "settingsHash"):
             assert re.fullmatch(r"sha256:[a-f0-9]{64}", item["judge"][field])
         interval = wilson(6, 6)

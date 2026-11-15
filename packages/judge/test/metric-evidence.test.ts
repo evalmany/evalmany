@@ -64,6 +64,36 @@ interface RubricRow {
   rubric: string | null;
   error: string;
 }
+interface OverrideRow {
+  why: string;
+  metric: string;
+  rubric?: string | null;
+  prompt: unknown;
+}
+interface OverrideValidRow extends OverrideRow {
+  prompt: { system: string; user: string };
+  evidence: Record<string, unknown>;
+  spans?: Span[];
+  system: string;
+  user: string;
+  promptHash: string;
+  promptSource: string;
+  settings: Record<string, unknown>;
+  settingsHash: string;
+}
+interface OverrideNotGivenRow extends OverrideRow {
+  evidence: Record<string, unknown>;
+  promptHash: string;
+  promptSource: string;
+}
+interface OverrideInvalidRow extends OverrideRow {
+  error: string;
+}
+interface OverrideMisuseRow extends OverrideRow {
+  evidence: Record<string, unknown>;
+  spans?: Span[];
+  error: string;
+}
 interface Fixture {
   caseId: string;
   /** The spans of the trial in the rows of the field blocks. */
@@ -72,6 +102,12 @@ interface Fixture {
   metrics: PromptRow[];
   misuse: MisuseRow[];
   rubric: RubricRow[];
+  prompt: {
+    valid: OverrideValidRow[];
+    notGiven: OverrideNotGivenRow[];
+    invalid: OverrideInvalidRow[];
+    misuse: OverrideMisuseRow[];
+  };
 }
 
 /** An object in an object, `levels` deep, under the key `k`; the innermost one is empty. */
@@ -271,6 +307,104 @@ describe('the rubric', () => {
     const error = thrownBy(make);
     expect(error).toBeInstanceOf(TypeError);
     expect(error.message).toBe(withName(row.error));
+    expect(model.requests).toEqual([]);
+  });
+});
+
+describe('the prompt option', () => {
+  const { valid, notGiven, invalid, misuse } = fixture.prompt;
+  /** The options of a row: the rubric, when it has one, and the prompt as the row gives it. */
+  const optionsOf = (row: OverrideRow, model: FakeModel) => ({
+    model,
+    prompt: row.prompt,
+    ...(row.rubric !== undefined && row.rubric !== null && { rubric: row.rubric }),
+  });
+
+  it('has rows of each kind', () => {
+    const outputs = valid.map((row) => metricOf(row.metric).template.output);
+    expect(outputs).toEqual(expect.arrayContaining(['verdict', 'choice']));
+    expect(valid.some((row) => row.rubric !== null)).toBe(true);
+    expect(valid.some((row) => row.spans !== undefined)).toBe(true);
+    expect(notGiven.length).toBeGreaterThan(0);
+    expect(invalid.length).toBeGreaterThan(0);
+    expect(misuse.length).toBeGreaterThan(0);
+  });
+
+  it.each(valid)('replaces the text of the template and keeps the rest: $why', async (row) => {
+    const metric = metricOf(row.metric);
+    const model = modelFor(metric);
+    const judge = looseMetricJudge(metric, optionsOf(row, model));
+    const scored = await score(judge, row.evidence, undefined, row.spans);
+    expect(model.systemPrompt()).toBe(row.system);
+    expect(model.userPrompt()).toBe(row.user);
+    expect(promptHashOf(scored)).toBe(row.promptHash);
+    expect(`sha256:${await sha256Hex(row.system)}`).toBe(row.promptHash);
+    // The score keeps the base metric as its template, and records the source of the prompt.
+    expect(scored.data).toMatchObject({
+      judge: {
+        ...row.settings,
+        settingsHash: row.settingsHash,
+        template: row.metric,
+        promptSource: row.promptSource,
+      },
+    });
+    expect(`sha256:${await sha256Hex(canonicalJson(row.settings))}`).toBe(row.settingsHash);
+    // The prompt hash covers the system prompt only: the settings also hold the hash of `user`.
+    expect(row.settings['userTemplateHash']).toBe(`sha256:${await sha256Hex(row.prompt.user)}`);
+    expect([judge.name, judge.version]).toEqual([metric.template.id, row.metric]);
+    // The reply schema is the one of the template, and the request has no temperature.
+    expect(model.requests[0]?.jsonSchema).toEqual({
+      name: metric.template.id,
+      schema: metric.template.schema,
+    });
+    expect(model.requests[0]).not.toHaveProperty('temperature');
+  });
+  it('tells two overrides apart that have one system prompt and another user text', () => {
+    const byPrompt = new Map<string, OverrideValidRow[]>();
+    for (const row of valid) {
+      const rows = byPrompt.get(row.promptHash) ?? [];
+      rows.push(row);
+      byPrompt.set(row.promptHash, rows);
+    }
+    const pairs = [...byPrompt.values()].filter((rows) => rows.length > 1);
+    expect(pairs.length).toBeGreaterThan(0);
+    for (const rows of pairs) {
+      expect(new Set(rows.map((row) => row.prompt.user)).size).toBe(rows.length);
+      expect(new Set(rows.map((row) => row.settingsHash)).size).toBe(rows.length);
+    }
+  });
+
+  it.each(notGiven)('takes the built-in prompt for no prompt: $why', async (row) => {
+    const metric = metricOf(row.metric);
+    // `undefined` and an absent key are the same as `null`, which the row has.
+    for (const given of [{ prompt: row.prompt }, { prompt: undefined }, {}]) {
+      const model = modelFor(metric);
+      const judge = looseMetricJudge(metric, { model, ...given });
+      const scored = await score(judge, row.evidence);
+      expect(promptHashOf(scored)).toBe(row.promptHash);
+      expect(scored.data).toMatchObject({ judge: { promptSource: row.promptSource } });
+      expect(model.systemPrompt()).toBe(metric.template.system.replace('{{rubric}}', '(none)'));
+    }
+  });
+
+  it.each(invalid)('refuses the option when the judge is made: $why', (row) => {
+    const metric = metricOf(row.metric);
+    const model = modelFor(metric);
+    const error = thrownBy(() =>
+      looseMetricJudge(metric, { ...optionsOf(row, model), rubric: row.rubric }),
+    );
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(withName(row.error));
+    expect(model.requests).toEqual([]);
+  });
+
+  it.each(misuse)('reads the evidence as for the template: $why', async (row) => {
+    const metric = metricOf(row.metric);
+    const model = modelFor(metric);
+    const judge = looseMetricJudge(metric, optionsOf(row, model));
+    const error = await rejection(score(judge, row.evidence, undefined, row.spans));
+    expect(error.message).toBe(withName(row.error));
+    expect(await outcomeOf(judge, row.evidence, undefined, row.spans)).toBe('error');
     expect(model.requests).toEqual([]);
   });
 });

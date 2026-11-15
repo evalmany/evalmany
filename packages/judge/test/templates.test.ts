@@ -18,7 +18,7 @@ import { shippedTemplates } from './helpers.js';
 
 const specDir = new URL('../../../spec/judge-templates/', import.meta.url);
 const specFiles = readdirSync(specDir)
-  .filter((file) => file.endsWith('.json') && file !== 'parts.json')
+  .filter((file) => file.endsWith('.json'))
   .sort();
 const readSpec = (file: string): unknown =>
   JSON.parse(readFileSync(new URL(file, specDir), 'utf8'));

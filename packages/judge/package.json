@@ -37,6 +37,9 @@
       ],
       "generate": [
         "./dist/cjs/generate.d.ts"
+      ],
+      "yaml": [
+        "./dist/cjs/node/yaml.d.ts"
       ]
     }
   },
@@ -81,6 +84,16 @@
         "default": "./dist/cjs/generate.js"
       }
     },
+    "./yaml": {
+      "import": {
+        "types": "./dist/esm/node/yaml.d.ts",
+        "default": "./dist/esm/node/yaml.js"
+      },
+      "require": {
+        "types": "./dist/cjs/node/yaml.d.ts",
+        "default": "./dist/cjs/node/yaml.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -98,11 +111,15 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
+    "@trialkit/cases": "workspace:^",
     "@trialkit/core": "workspace:^",
     "ai": "^6.0.214 || ^7.0.4",
     "openai": "^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
+    "@trialkit/cases": {
+      "optional": true
+    },
     "ai": {
       "optional": true
     },
@@ -111,6 +128,7 @@
     }
   },
   "devDependencies": {
+    "@trialkit/cases": "workspace:*",
     "@trialkit/core": "workspace:*",
     "ai": "^7.0.159",
     "ai6": "npm:ai@^6.0.320",

@@ -213,7 +213,7 @@ describe('shared assembled prompts', () => {
 it('has a prompt row for each metric template of spec, and none for another id or version', () => {
   const generic = ['rubric', 'classifier', 'trajectory'];
   const templates = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url))
-    .filter((file) => file.endsWith('.json') && file !== 'parts.json')
+    .filter((file) => file.endsWith('.json'))
     .map((file) => file.replace(/\.v(\d+)\.json$/, '@$1'))
     .filter((name) => !generic.includes(name.slice(0, name.lastIndexOf('@'))))
     .sort();

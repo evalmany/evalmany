@@ -78,6 +78,8 @@ describe('readHistory', () => {
           template: ['classifier@1'],
           model: ['fake:judge-a'],
           promptHash: [promptHash(BASE_JUDGE.rubric)],
+          // The judge of this scenario records no source: a history from before the field.
+          promptSource: ['built-in'],
         },
       },
     ]);

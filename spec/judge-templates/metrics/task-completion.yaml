@@ -1,0 +1,17 @@
+id: task-completion
+version: "2"
+description: >-
+  Checks observed completion of every supplied success criterion in recorded agent spans.
+output: verdict
+evidence:
+  - request
+  - successCriteria
+  - spans
+rubric: optional
+definition: >-
+  The request supplies a task and successCriteria lists the explicit criteria. Every criterion needs
+  observed evidence in the final assistant message or relevant tool results in the recorded
+  trajectory. A claim of success alone does not prove an external side effect. Partial completion or
+  absent confirmation fails. A recovered tool error can pass when later evidence confirms all
+  criteria. Span status alone does not prove task completion. Do not infer content that was not
+  recorded. An empty final assistant message fails.

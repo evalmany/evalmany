@@ -17,7 +17,7 @@ import { summaryRuns } from '../src/model/summary.js';
 import { decodeRunAttachment } from '../src/read/decode.js';
 import { caseList } from '../src/render/run-cases.js';
 import { withClock } from './compare-history.js';
-import { FIXTURE_LIMIT_MS, useFixtures } from './helpers.js';
+import { FIXTURE_LIMIT_MS, useFixtures, visibleText } from './helpers.js';
 import { COMPLETED_SUMMARY, recordCutOff } from './history.js';
 
 const TONE_HASH = `sha256:${'ab'.repeat(32)}`;
@@ -86,20 +86,6 @@ function writeRun(
     });
     return result.runId;
   });
-}
-
-/** The text that a reader sees: no style, no tag, the entities decoded, the spaces collapsed. */
-function visibleText(page: string): string {
-  return page
-    .replace(/<style>[\s\S]*?<\/style>/g, '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 /** The ids of the run pages of a report, in the order of the page. */
@@ -196,7 +182,12 @@ describe('readTrials', () => {
       value: 1,
       pass: true,
       reason: 'polite & <i>clear</i>',
-      judge: { template: 'rubric@1', model: 'openai:gpt-5.2', promptHash: TONE_HASH },
+      judge: {
+        template: 'rubric@1',
+        model: 'openai:gpt-5.2',
+        promptHash: TONE_HASH,
+        promptSource: 'built-in',
+      },
     };
     expect(flaky).toEqual([
       {

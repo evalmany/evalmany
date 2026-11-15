@@ -39,6 +39,16 @@ cases:
     expected: billing
 ```
 
+### Another YAML file
+
+```ts
+import { readYamlMapping } from '@trialkit/cases/yaml';
+
+const settings = readYamlMapping('evals/settings.yaml');
+```
+
+`readYamlMapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns the mapping as plain data. It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. Its messages name `readYamlMapping`, and it needs the `yaml` peer as `readYamlCases` does. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) of `@trialkit/judge/yaml` reads judge templates with it.
+
 ## TOML
 
 ```ts
@@ -69,6 +79,7 @@ await writeCases('draft.yaml', result.rows); // rows from generateCases in @tria
 | Export                                               | Behavior                                                                                                                                                                                                                                                             |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `readYamlCases(path)` from `@trialkit/cases/yaml`    | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
+| `readYamlMapping(path)` from `@trialkit/cases/yaml`  | Synchronously reads one UTF-8 YAML file whose root is a mapping and returns it as plain data, `Record<string, unknown>`, by the YAML rules of the case files. It reports a problem as `TypeError` with path, source line, and reason.                                |
 | `readTomlCases(path)` from `@trialkit/cases/toml`    | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
 | `writeCases(path, rows)` from `@trialkit/cases/node` | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
 

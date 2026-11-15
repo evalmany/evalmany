@@ -16,6 +16,9 @@ classifiers = [
   "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+yaml = ["trialkit-cases[yaml]>=0.1.0,<0.2"]
+
 [project.urls]
 Homepage = "https://github.com/lzehrung/trialkit"
 Repository = "https://github.com/lzehrung/trialkit"

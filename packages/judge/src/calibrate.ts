@@ -10,6 +10,7 @@ import {
   wilson,
 } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { isPromptSource, type PromptSource } from './engine.js';
 
 const DEFAULT_CONCURRENCY = 4;
 
@@ -80,6 +81,11 @@ export interface JudgeIdentity {
    * labels with their scores and pass rules.
    */
   settingsHash: string;
+  /**
+   * `built-in` for the text of the template, `override` when the caller replaced it (the
+   * `prompt` option of `metricJudge`). A score that records none has `built-in`.
+   */
+  promptSource: PromptSource;
 }
 
 export interface CalibrationReport {
@@ -134,8 +140,8 @@ interface Scored {
  * error is a failing score, but a judge that threw gave no verdict, and counting it as one would
  * change the agreement. A judge with no calibration result is advisory: its verdicts may differ
  * from what people decide. All verdicts must come from one judge: after the calls, `calibrate`
- * rejects with a `TypeError` when two verdicts differ in the `template`, `model`, `promptHash` or
- * `settingsHash` of `data.judge`, or when only some of their scores record it.
+ * rejects with a `TypeError` when two verdicts differ in the `template`, `model`, `promptHash`,
+ * `settingsHash` or `promptSource` of `data.judge`, or when only some of their scores record it.
  */
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
@@ -243,12 +249,15 @@ function recordedJudge({ data }: Score): JudgeIdentity | undefined {
   if (!isPlainObject(data)) return undefined;
   const { judge: record } = data;
   if (!isPlainObject(record)) return undefined;
-  const { template, model, promptHash, settingsHash } = record;
+  const { template, model, promptHash, settingsHash, promptSource: recorded } = record;
+  // A record without a source is one of a judge that has no override: `null` is not given too.
+  const promptSource = recorded ?? 'built-in';
   return typeof template === 'string' &&
     typeof model === 'string' &&
     typeof promptHash === 'string' &&
-    typeof settingsHash === 'string'
-    ? { template, model, promptHash, settingsHash }
+    typeof settingsHash === 'string' &&
+    isPromptSource(promptSource)
+    ? { template, model, promptHash, settingsHash, promptSource }
     : undefined;
 }
 
@@ -270,7 +279,7 @@ function sharedJudge(verdicts: readonly Scored[]): JudgeIdentity | null {
   return first.identity ?? null;
 }
 
-const IDENTITY_KEYS = ['template', 'model', 'promptHash', 'settingsHash'] as const;
+const IDENTITY_KEYS = ['template', 'model', 'promptHash', 'settingsHash', 'promptSource'] as const;
 
 /** The first difference between the judges of two verdicts, or undefined when there is none. */
 function firstChange(a: Scored, b: Scored): string | undefined {

@@ -40,8 +40,7 @@ describe('the recipe table', () => {
     const files = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url));
     const generic = ['rubric', 'classifier', 'trajectory'];
     const templates = files
-      // parts.json is the shared text of the metric templates, not a template.
-      .filter((file) => file.endsWith('.json') && file !== 'parts.json')
+      .filter((file) => file.endsWith('.json'))
       .map((file) => file.replace(/\.v\d+\.json$/, ''))
       .filter((id) => !generic.includes(id));
     const own = RECIPES.filter(({ id, template }) => id === template.id);

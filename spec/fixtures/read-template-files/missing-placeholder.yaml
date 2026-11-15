@@ -1,0 +1,24 @@
+id: polite-answer
+version: "1"
+description: Checks that the answer is polite.
+output: verdict
+evidence:
+  - request
+  - answer
+rubric: optional
+system: |-
+  You are an impartial grader of politeness.
+
+  Application rubric:
+  {{rubric}}
+user: |-
+  <request>
+  {{request}}
+  </request>
+schema:
+  type: object
+  properties:
+    reason: { type: string }
+    pass: { type: boolean }
+  required: [reason, pass]
+  additionalProperties: false

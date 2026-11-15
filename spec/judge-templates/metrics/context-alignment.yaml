@@ -1,0 +1,17 @@
+id: context-alignment
+version: "2"
+description: >-
+  Checks that the answer does not contradict any curated ideal context, without requiring entailment.
+output: verdict
+evidence:
+  - request
+  - sources
+  - answer
+rubric: optional
+definition: >-
+  The answer must not contradict any supplied ideal context. A changed fact, number or negation that
+  contradicts a context fails. Unsupported but noncontradicting additions can pass; this is not an
+  entailment requirement. A nonempty nonfactual abstention can pass. An empty or blank answer or
+  empty or all-blank ideal contexts fail. Blank entries cannot support a fact. Duplicate contexts
+  retain their separate IDs and add no support. Apply the same contradiction rule to one context or
+  many. Do not assess answer relevance or outside facts.

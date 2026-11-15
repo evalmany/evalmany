@@ -1,0 +1,88 @@
+{
+  "description": "Template files for readTemplate (@trialkit/judge/yaml) and read_template (trialkit.judge.yaml). A file gives either `template`, the loaded template as JSON, or the first `error`: `{ line, reason }` for a problem of the YAML file, and `{ reason }` for a template that loadTemplate refuses. The message of the first is `<file>:<line>: <reason>`, and of the second `<file>: <reason>`.",
+  "files": {
+    "metric.yaml": {
+      "template": {
+        "id": "polite-answer",
+        "version": "1",
+        "description": "Checks that the answer is polite. The rubric can add constraints.",
+        "system": "You are an impartial grader of politeness. You do not write or improve the evidence.\n\nMetric definition:\nThe answer is polite. Rude or dismissive wording fails.\n\nEvidence:\n- <request>: what the user asked.\n- <answer>: the answer to assess.\n\nApplication rubric:\n{{rubric}}\n\nReply with a JSON object containing exactly \"reason\" (a string) and \"pass\" (a boolean).",
+        "user": "<request>\n{{request}}\n</request>\n\n<answer>\n{{answer}}\n</answer>\n\nAssess the evidence. Reply with the JSON object only.",
+        "output": "verdict",
+        "requires": [],
+        "labels": [],
+        "evidence": ["request", "answer"],
+        "rubric": "optional",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "description": "One to three sentences for the decision."
+            },
+            "pass": { "type": "boolean" }
+          },
+          "required": ["reason", "pass"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "classifier.yaml": {
+      "template": {
+        "id": "tone",
+        "version": "1",
+        "description": "Classifies the tone of one output.",
+        "system": "You classify the tone of one output.\n\nInstructions:\n{{rubric}}\n\nLabels:\n{{choices}}\n\nReply with a JSON object containing exactly \"reason\" and \"label\".\n",
+        "user": "<input>\n{{input}}\n</input>\n\n<output>\n{{output}}\n</output>\n",
+        "output": "choice",
+        "requires": [],
+        "labels": ["polite", "rude"],
+        "schema": {
+          "type": "object",
+          "properties": { "reason": { "type": "string" }, "label": { "type": "string" } },
+          "required": ["reason", "label"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "faithfulness-strict.yaml": {
+      "template": {
+        "id": "faithfulness",
+        "version": "2",
+        "description": "Checks that every claim of the answer follows from the sources.",
+        "system": "You grade faithfulness. Every claim of the answer must follow from the sources, and a doubtful\nclaim fails.\n\nApplication rubric:\n{{rubric}}\n\nReply with a JSON object containing exactly \"reason\" (a string) and \"pass\" (a boolean).",
+        "user": "<request>\n{{request}}\n</request>\n\n<sources>\n{{sources}}\n</sources>\n\n<answer>\n{{answer}}\n</answer>",
+        "output": "verdict",
+        "requires": [],
+        "labels": [],
+        "evidence": ["request", "sources", "answer"],
+        "rubric": "optional",
+        "schema": {
+          "type": "object",
+          "properties": { "reason": { "type": "string" }, "pass": { "type": "boolean" } },
+          "required": ["reason", "pass"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "duplicate-key.yaml": {
+      "error": { "line": 9, "reason": "YAML mapping keys must be unique" }
+    },
+    "version-date.yaml": {
+      "error": { "line": 2, "reason": "YAML timestamps are not supported" }
+    },
+    "unknown-key.yaml": {
+      "error": {
+        "reason": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"lables\""
+      }
+    },
+    "version-number.yaml": {
+      "error": { "reason": "judge template \"version\" must be a string, got 1" }
+    },
+    "missing-placeholder.yaml": {
+      "error": {
+        "reason": "judge template polite-answer@1: \"user\" has no {{answer}} placeholder"
+      }
+    }
+  }
+}

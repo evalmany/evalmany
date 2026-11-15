@@ -1,0 +1,19 @@
+id: citation-grounding
+version: "2"
+description: >-
+  Checks answer claim support and the target of every numbered citation against retrieved passages.
+output: verdict
+evidence:
+  - request
+  - sources
+  - answer
+rubric: optional
+definition: >-
+  Every factual answer claim must follow from the retrieved passages. Each citation must identify a
+  passage that supports its attached claim. Standalone [1], [2], and so on identify the 1-based
+  passage slots. Adjacent markers such as [1][2] are separate citations. Unknown or out-of-range
+  targets and unsupported citation syntax, such as [1,2], fail. Every citation attached to a claim
+  must support that claim; repeated correct markers pass. A supported claim may be uncited. An empty
+  or blank answer fails. With empty or all-blank passages, only a nonfactual, uncited abstention
+  passes. Blank entries cannot support a claim. Duplicate passages retain their separate positions
+  and IDs and add no support. Do not assess answer relevance or outside facts.

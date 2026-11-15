@@ -55,6 +55,16 @@ Only `%YAML 1.2` is accepted. A plain scalar with a `YYYY-M-D` date prefix follo
 
 Invalid documents or cases raise `TypeError` with the path and reason. Parser errors include a location when available. A problem in a case of a TOML file names the row: `<path>: row <n>: <reason>`. A missing YAML parser raises `ImportError` with the install command. The [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) supports YAML language servers and Taplo.
 
+## Read another YAML file
+
+```python
+from trialkit.cases import read_yaml_mapping
+
+settings = read_yaml_mapping("evals/settings.yaml")
+```
+
+`read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the YAML rules above, and returns the mapping as plain data (`dict[str, Any]`). It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, raise `TypeError` with `<path>:1: the document must be a mapping`. Its messages name `read_yaml_mapping`, it needs `ruamel.yaml` as `read_yaml_cases` does, and the path can be a string or a path-like object. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) of `trialkit.judge.yaml` reads judge templates with it.
+
 ## Write a draft
 
 ```python

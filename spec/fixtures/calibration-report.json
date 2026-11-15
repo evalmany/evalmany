@@ -1,23 +1,33 @@
 {
-  "description": "The `judge` and the `agreementInterval` (`agreement_interval` in Python) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric` and `temperature`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `errors` are case IDs), or the `error`: the message of the TypeError that the call rejects with.",
+  "description": "The `judge` and the `agreementInterval` (`agreement_interval` in Python) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric`, `temperature` and `prompt`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. A record without `promptSource` has a built-in prompt, so its identity has `promptSource` `built-in`. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `errors` are case IDs), or the `error`: the message of the TypeError that the call rejects with.",
   "identities": {
     "base": {
       "template": "answer-relevance@2",
       "model": "fake:judge",
       "promptHash": "sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c",
-      "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d"
+      "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
+      "promptSource": "built-in"
     },
     "labels": {
       "template": "context-sufficiency@2",
       "model": "fake:judge",
       "promptHash": "sha256:fc9c7511b34ea6e894ae24d08a8201bc66b2bd19816377be7c5cee5de0953fcc",
-      "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b"
+      "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b",
+      "promptSource": "built-in"
     },
     "own": {
       "template": "own@3",
       "model": "m1",
       "promptHash": "sha256:a",
-      "settingsHash": "sha256:b"
+      "settingsHash": "sha256:b",
+      "promptSource": "built-in"
+    },
+    "override": {
+      "template": "answer-relevance@2",
+      "model": "fake:judge",
+      "promptHash": "sha256:51e8d52bf52d444711b57f10c9ef1679597d0182d0072e8c8790cdf4175f0c3c",
+      "settingsHash": "sha256:4e0b37ba90b27e969030a5092b9ba1fd49778bda893051f5d7dec7dedd84ad36",
+      "promptSource": "override"
     }
   },
   "judges": {
@@ -54,6 +64,76 @@
         "promptHash": "sha256:a",
         "settingsHash": "sha256:b",
         "replyModel": "r"
+      }
+    },
+    "own-built-in": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "promptSource": "built-in"
+      }
+    },
+    "own-null-source": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "promptSource": null
+      }
+    },
+    "own-override": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "promptSource": "override"
+      }
+    },
+    "own-override-settings": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:c",
+        "promptSource": "override"
+      }
+    },
+    "unknown-source": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "promptSource": "file"
+      }
+    },
+    "source-not-text": {
+      "record": {
+        "template": "own@3",
+        "model": "m1",
+        "promptHash": "sha256:a",
+        "settingsHash": "sha256:b",
+        "promptSource": 5
+      }
+    },
+    "override-other-user": {
+      "metric": "answer-relevance@2",
+      "model": "fake:judge",
+      "prompt": {
+        "system": "Grade whether the answer is relevant.\n{{rubric}}",
+        "user": "Q: {{request}}\nA: {{answer}}"
+      }
+    },
+    "override": {
+      "metric": "answer-relevance@2",
+      "model": "fake:judge",
+      "prompt": {
+        "system": "Grade whether the answer is relevant.\n{{rubric}}",
+        "user": "Question: {{request}}\nAnswer: {{answer}}"
       }
     }
   },
@@ -163,7 +243,7 @@
       }
     },
     {
-      "why": "a scorer that records the four fields itself: the report has those and no other key of data.judge",
+      "why": "a scorer that records the four fields itself: the report has those, the prompt source built-in for a record that has none, and no other key of data.judge",
       "judge": "own",
       "cases": [
         { "id": "c1", "label": true, "reply": true },
@@ -310,6 +390,101 @@
         { "id": "c2", "judge": "quoted-model", "label": false, "reply": false }
       ],
       "error": "calibrate: the judge changed between cases: model is \"fake:judge\" for case \"c1\" and \"a\\\"b\" for case \"c2\""
+    },
+    {
+      "why": "a judge with an override: the report names the source, and the hash of the prompt that was sent",
+      "judge": "override",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": true },
+        { "id": "c3", "label": false, "reply": false },
+        { "id": "c4", "label": false, "reply": true }
+      ],
+      "report": {
+        "judge": "override",
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a record that says built-in is the judge of a record that says nothing, or null: a promptSource that is absent or null means built-in",
+      "judge": "own",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "own-built-in", "label": true, "reply": false },
+        { "id": "c3", "judge": "own-null-source", "label": false, "reply": false },
+        { "id": "c4", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": "own",
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a promptSource that is neither built-in nor override, and one that is not text, are no record: both scores are unrecorded, so nothing differs",
+      "cases": [
+        { "id": "c1", "judge": "unknown-source", "label": true, "reply": true },
+        { "id": "c2", "judge": "source-not-text", "label": true, "reply": false },
+        { "id": "c3", "judge": "unknown-source", "label": false, "reply": false },
+        { "id": "c4", "judge": "source-not-text", "label": false, "reply": false }
+      ],
+      "report": {
+        "judge": null,
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a built-in prompt and an override of the same metric are two judges: another prompt, so another promptHash",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "override", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: promptHash is \"sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c\" for case \"c1\" and \"sha256:51e8d52bf52d444711b57f10c9ef1679597d0182d0072e8c8790cdf4175f0c3c\" for case \"c2\""
+    },
+    {
+      "why": "two overrides with the same system prompt and another user text are two judges: the promptHash is the same, the settingsHash is not",
+      "judge": "override",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "override-other-user", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: settingsHash is \"sha256:4e0b37ba90b27e969030a5092b9ba1fd49778bda893051f5d7dec7dedd84ad36\" for case \"c1\" and \"sha256:c6507be858a5c6abf2d53f353ec96cc7136acc6b26697dda1dd44df2de6357c3\" for case \"c2\""
+    },
+    {
+      "why": "the source alone tells two judges apart, when everything else is the same: a built-in prompt, then an override",
+      "judge": "own",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "own-override", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: promptSource is \"built-in\" for case \"c1\" and \"override\" for case \"c2\""
+    },
+    {
+      "why": "the same, in the other order: an override, then a record that says nothing",
+      "judge": "own-override",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "own", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: promptSource is \"override\" for case \"c1\" and \"built-in\" for case \"c2\""
+    },
+    {
+      "why": "the source is the last field of the identity: when the settings differ too, the message names settingsHash",
+      "judge": "own",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "judge": "own-override-settings", "label": false, "reply": false }
+      ],
+      "error": "calibrate: the judge changed between cases: settingsHash is \"sha256:b\" for case \"c1\" and \"sha256:c\" for case \"c2\""
     }
   ]
 }

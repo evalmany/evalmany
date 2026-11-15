@@ -1,0 +1,12 @@
+id: tone
+version: "1"
+description: Classifies the tone of one output.
+output: choice
+user: |
+  <input>
+  {{input}}
+  </input>
+user: |
+  <output>
+  {{output}}
+  </output>

@@ -1,0 +1,18 @@
+id: reference-coverage
+version: "2"
+description: >-
+  Checks whether the retrieved passages jointly support every factual reference assertion without
+  unresolved contradiction.
+output: verdict
+evidence:
+  - request
+  - reference
+  - sources
+rubric: optional
+definition: >-
+  Every factual assertion in the reference answer must be supported by the union of the retrieved
+  passages, without an unresolved contradiction about that assertion. Partial coverage or an
+  unresolved contradiction fails. One passage passes only if it supports every assertion without
+  such a contradiction. Empty or all-blank passages fail. Blank entries cannot support a fact.
+  Duplicate passages retain their separate IDs and add no support. Do not assess an answer,
+  retrieval order or outside facts.

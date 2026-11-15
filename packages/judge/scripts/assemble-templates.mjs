@@ -1,10 +1,13 @@
-// Assembles the metric templates of spec/judge-templates from the shared parts (parts.json) and one
-// definition per metric (metrics/<id>.json), and writes <id>.v<version>.json. A released file never
+// Assembles the metric templates of spec/judge-templates from the shared parts (parts.yaml) and one
+// definition per metric (metrics/<id>.yaml), and writes <id>.v<version>.json. A released file never
 // changes: when the assembly of a metric differs from its file, the metric needs a new version.
 // generate-templates.mjs calls it first; scripts/test/assemble-templates.test.mjs runs the check.
+// The sources are YAML so that a person can edit the text; the output stays JSON, the one format
+// that both languages load.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { parse } from 'yaml';
 
 const METRIC_KEYS = [
   'id',
@@ -64,7 +67,7 @@ export function assembleTemplates(specDir, { check = false } = {}) {
     specDir,
     check,
     files: readdirSync(specDir),
-    parts: readJson(new URL('parts.json', specDir)),
+    parts: readYaml(new URL('parts.yaml', specDir)),
   };
   const names = readdirSync(new URL('metrics/', specDir)).sort();
   // A check that assembled nothing must not pass.
@@ -81,8 +84,8 @@ export function assembleTemplates(specDir, { check = false } = {}) {
 
 /** For the file `name` of metrics/: its problem, the template file to write, or nothing to do. */
 function assembleMetric({ specDir, check, files, parts }, name) {
-  if (!name.endsWith('.json')) return { problem: `metrics/${name}: not a .json file` };
-  const metric = readJson(new URL(`metrics/${name}`, specDir));
+  if (!name.endsWith('.yaml')) return { problem: `metrics/${name}: not a .yaml file` };
+  const metric = readYaml(new URL(`metrics/${name}`, specDir));
   const problem = metricProblem(name, metric, parts);
   if (problem !== undefined) return { problem: `metrics/${name}: ${problem}` };
   const newest = newestVersion(files, metric.id);
@@ -99,8 +102,17 @@ function assembleMetric({ specDir, check, files, parts }, name) {
   }
   if (isDeepStrictEqual(readJson(new URL(file, specDir)), template)) return {};
   return {
-    problem: `${file} differs from the assembly of parts.json and metrics/${name}. A released file never changes: give metrics/${name} a new version`,
+    problem: `${file} differs from the assembly of parts.yaml and metrics/${name}. A released file never changes: give metrics/${name} a new version`,
   };
+}
+
+/** The value of a YAML file: YAML 1.2 core schema, and a duplicate key is an error. */
+function readYaml(url) {
+  try {
+    return parse(readFileSync(url, 'utf8'));
+  } catch (cause) {
+    throw new Error(`cannot read ${fileURLToPath(url)} as YAML: ${cause.message}`, { cause });
+  }
 }
 
 function readJson(url) {
@@ -126,13 +138,13 @@ const show = (value) => JSON.stringify(value) ?? String(value);
 /** The first problem of the metric definition in the file `name` of metrics/, or undefined. */
 function metricProblem(name, metric, parts) {
   if (typeof metric !== 'object' || metric === null || Array.isArray(metric)) {
-    return 'must be a JSON object';
+    return 'must be a YAML mapping';
   }
   const unknown = Object.keys(metric).find((key) => !METRIC_KEYS.includes(key));
   if (unknown !== undefined) return `unknown field ${show(unknown)}`;
   const { id, version, description, definition } = metric;
-  if (`${id}.json` !== name || !ID.test(id)) {
-    return `"id" must be the file name without .json, got ${show(id)}`;
+  if (`${id}.yaml` !== name || !ID.test(id)) {
+    return `"id" must be the file name without .yaml, got ${show(id)}`;
   }
   if (typeof version !== 'string' || !VERSION.test(version)) {
     return `"version" must be a whole number above 0, as a string, got ${show(version)}`;
@@ -151,7 +163,7 @@ function judgeProblem({ output, evidence, rubric, choices }, parts) {
   }
   const fields = Object.keys(parts.evidence);
   if (!isFieldList(evidence, fields)) {
-    return `"evidence" must name distinct fields of parts.json (${fields.join(', ')}), got ${show(evidence)}`;
+    return `"evidence" must name distinct fields of parts.yaml (${fields.join(', ')}), got ${show(evidence)}`;
   }
   if (rubric !== 'optional' && rubric !== 'required') {
     return `"rubric" must be "optional" or "required", got ${show(rubric)}`;

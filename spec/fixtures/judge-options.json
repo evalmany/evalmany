@@ -149,6 +149,24 @@
   ],
   "templates": [
     {
+      "id": "unknown-key",
+      "base": "choice",
+      "patch": { "lables": ["ok"] },
+      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"lables\""
+    },
+    {
+      "id": "unknown-key-first-in-order",
+      "base": "verdict",
+      "patch": { "zeta": 1, "alpha": 2 },
+      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"alpha\""
+    },
+    {
+      "id": "unknown-key-utf16-order",
+      "base": "verdict",
+      "patch": { "\uff5e": 1, "\ud83d\ude00": 2 },
+      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"\ud83d\ude00\""
+    },
+    {
       "id": "requires-type",
       "base": "verdict",
       "patch": { "requires": "expected" },

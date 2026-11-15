@@ -1,0 +1,24 @@
+id: plan-adherence
+version: "2"
+description: >-
+  Checks recorded execution against one designated pre-execution public plan.
+output: verdict
+evidence:
+  - request
+  - tools
+  - planSpanId
+  - spans
+rubric: optional
+definition: >-
+  The planSpanId designates one span. Its gen_ai.output.messages must contain the actual nonblank
+  public planner response made before execution. A missing matching span, missing or blank plan, or
+  retrospective plan fails. Assess execution against this one fixed plan: every applicable
+  commitment and dependency must be implemented, without material unplanned actions. Equivalent
+  implementations and unconstrained ordering can pass. A different recorded call that performs the
+  same planned operation on the same inputs is an equivalent implementation. Plan numbering alone
+  does not order steps that do not depend on each other. Conditional branches allowed by the plan
+  can pass when supported by recorded evidence. An unproved commitment, dependency inversion or
+  material unplanned action fails. Mid-run replanning has no automatic exemption. A bad plan
+  faithfully followed can pass; a tool failure alone does not necessarily break adherence. Record
+  order shows the order of recording, not elapsed time or causality. Do not infer unrecorded
+  execution, a plan from later actions, or content from hidden reasoning.

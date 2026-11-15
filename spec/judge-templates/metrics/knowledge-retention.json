@@ -1,9 +1,0 @@
-{
-  "id": "knowledge-retention",
-  "version": "2",
-  "description": "Checks that assistant replies respect the relevant user facts and commitments of the earlier conversation: every reply, or the one targeted reply.",
-  "output": "verdict",
-  "evidence": ["conversation", "target"],
-  "rubric": "optional",
-  "definition": "Every graded assistant reply must respect relevant user facts and commitments accumulated in its full preceding prefix. A contradiction of a still-relevant fact or commitment fails. A needless re-ask of a fact already supplied fails. A necessary clarification or confirmation can pass. An explicit correction or latest user update replaces the affected earlier fact or preference from that point onward. An irrelevant earlier fact need not be repeated. Do not infer unseen turns or require repetition of the history. Judge each reply using only its preceding prefix; a later correction cannot erase an earlier violation. Without a target, grade every assistant reply. With a target, grade only the target reply and use every earlier turn, including earlier assistant replies, as context."
-}

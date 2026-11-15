@@ -27,6 +27,8 @@ from trialkit.core import (
 from trialkit.core.jsontext import utf16_order
 from trialkit.core.util import call_in_thread, describe_value
 
+from ._judge import PromptSource, is_prompt_source
+
 Label = bool | str
 
 
@@ -66,7 +68,9 @@ class JudgeIdentity:
 
     `template` is `<id>@<version>`, `model` is the id of the model client, `prompt_hash` is the
     hash of the system prompt (it holds the rubric and the labels) and `settings_hash` is the hash
-    of the settings. The model that replied is not part of it: a provider may answer with a dated
+    of the settings. `prompt_source` is `override` when the caller replaced the text of the
+    template (the `prompt` option of `metric_judge`), else `built-in`; a score that records none has
+    `built-in`. The model that replied is not part of it: a provider may answer with a dated
     snapshot of the model that you asked for.
     """
 
@@ -74,6 +78,7 @@ class JudgeIdentity:
     model: str
     prompt_hash: str
     settings_hash: str
+    prompt_source: PromptSource
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,7 +214,7 @@ def _judge_label(score: Score, human: Label) -> Label | None:
     return label if isinstance(label, str) else None
 
 
-_JUDGE_KEYS = ("template", "model", "promptHash", "settingsHash")
+_JUDGE_KEYS = ("template", "model", "promptHash", "settingsHash", "promptSource")
 
 
 def _recorded_judge(score: Score) -> JudgeIdentity | None:
@@ -218,14 +223,19 @@ def _recorded_judge(score: Score) -> JudgeIdentity | None:
     record = data.get("judge") if isinstance(data, dict) else None
     if not isinstance(record, dict):
         return None
-    template, model, prompt_hash, settings_hash = (record.get(key) for key in _JUDGE_KEYS)
+    template, model, prompt_hash, settings_hash = (record.get(key) for key in _JUDGE_KEYS[:4])
+    # A record without a source is one of a judge that has no override: `None` is not given too.
+    prompt_source = record.get("promptSource")
+    if prompt_source is None:
+        prompt_source = "built-in"
     if (
         isinstance(template, str)
         and isinstance(model, str)
         and isinstance(prompt_hash, str)
         and isinstance(settings_hash, str)
+        and is_prompt_source(prompt_source)
     ):
-        return JudgeIdentity(template, model, prompt_hash, settings_hash)
+        return JudgeIdentity(template, model, prompt_hash, settings_hash, prompt_source)
     return None
 
 

@@ -1,8 +1,9 @@
-import { caseText, plural, shortHashes } from '../format.js';
+import { caseText, judgeTemplateText, plural, shortHashes } from '../format.js';
 import {
   type CaseRecord,
   JUDGE_FIELDS,
   JUDGE_NAMES,
+  type JudgeFields,
   type TrialRecord,
   type TrialScore,
 } from '../read/types.js';
@@ -74,16 +75,22 @@ function scoreItem(
   budget: TraceBudget,
 ): Html {
   const verdict = pass ? 'pass' : 'fail';
-  const recorded = JUDGE_FIELDS.flatMap((field) => {
-    const text = judge[field];
-    return text === undefined ? [] : [{ name: JUDGE_NAMES[field], text }];
-  });
+  const recorded = judgeEntries(judge);
   return html`<li><code>${name}@${version}</code> <span class="o-${verdict}">${verdict} ${value.toFixed(2)}</span>
 ${reason !== undefined && html`<div class="muted">${clipped(reason, budget)}</div>`}
 ${
   recorded.length > 0 &&
   html`<div class="muted">Judge: ${recorded.map((field, index) => html`${index > 0 && ' · '}${field.name} <code title="${field.text}">${shortHashes(field.text)}</code>`)}</div>`
 }</li>`;
+}
+
+/** What a score records about its judge, as the page names it. The template shows an override. */
+function judgeEntries(judge: JudgeFields): { name: string; text: string }[] {
+  return JUDGE_FIELDS.flatMap((field) => {
+    if (field === 'promptSource') return [];
+    const text = field === 'template' ? judgeTemplateText(judge) : judge[field];
+    return text === undefined ? [] : [{ name: JUDGE_NAMES[field], text }];
+  });
 }
 
 /** A recorded value as text: a string as it is, any other JSON value as indented JSON. */

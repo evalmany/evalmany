@@ -65,7 +65,16 @@
         "value": { "type": "number", "minimum": 0, "maximum": 1 },
         "pass": { "type": "boolean" },
         "reason": { "type": "string" },
-        "data": {}
+        "data": {
+          "description": "Free-form JSON that the scorer records. A judge of @trialkit/judge records `judge` here (see spec/judge-templates/README.md, What a judge records). `judge.promptSource` is optional: `built-in` for the prompt of the template of the metric, `override` when the caller replaced its system and user text. A record without it is built-in.",
+          "properties": {
+            "judge": {
+              "properties": {
+                "promptSource": { "enum": ["built-in", "override"] }
+              }
+            }
+          }
+        }
       }
     },
     "span": {

@@ -1,9 +1,0 @@
-{
-  "id": "step-efficiency",
-  "version": "2",
-  "description": "Checks whether recorded execution steps are justified without avoidable repetition or detours.",
-  "output": "verdict",
-  "evidence": ["request", "tools", "spans"],
-  "rubric": "optional",
-  "definition": "Every recorded substantive execution step must be justified by the task and evidence available when it was taken, without avoidable repetition or detours. Necessary verification, safety checks and retries justified by evidence can pass. Repeating a successful lookup, including a safety check, without a new need fails. Model-only execution can pass. Opaque evidence that does not show whether a step was justified fails. Do not count copied message history or a call described in its model message as an additional executed action. Record order shows the order of recording, not elapsed time or causality. A wrong final answer can still pass: task completion is separate. Do not infer unrecorded actions or evidence."
-}

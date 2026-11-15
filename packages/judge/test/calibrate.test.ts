@@ -741,8 +741,14 @@ describe('calibrate: the judge of the report', () => {
     const run = await runEval(evalOf([judge], ['a']));
     const score = run.cases[0]?.trials[0]?.scores[0];
     if (score === undefined) throw new Error('the eval gave no score');
-    const { template, model: modelId, promptHash, settingsHash } = judgeData(score);
-    expect(report.judge).toEqual({ template, model: modelId, promptHash, settingsHash });
+    const { template, model: modelId, promptHash, settingsHash, promptSource } = judgeData(score);
+    expect(report.judge).toEqual({
+      template,
+      model: modelId,
+      promptHash,
+      settingsHash,
+      promptSource,
+    });
     expect(report.judge?.template).toBe('rubric@1');
     expect(report.judge?.model).toBe('fake:first');
   });

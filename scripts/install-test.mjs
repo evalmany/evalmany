@@ -8,7 +8,9 @@
 // name each type that a package returns through that package (TS2883 and TS2742 when it cannot).
 //
 // In the flat project, `tsc` checks every entry and the types of `describeEval` and `studio` with
-// each TypeScript version and module resolution below. Node.js loads the entries and starts the CLIs. Separate npm
+// each TypeScript version and module resolution below. Node.js loads the entries, starts the CLIs,
+// generates and writes cases, and reads a template file (a copy of the `yaml` parser stands in for
+// the one that an app installs). Separate npm
 // and pnpm consumer projects then install packed adapters with strict peer resolution and run real
 // node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
 // offline, in scratch node_modules that do not link back into the workspace.
@@ -16,6 +18,7 @@
 // Each child process has a time limit (`child-process.mjs`), and a `tsc` that fails without naming an
 // error fails its cell. `test/install-test.test.mjs` feeds each rule a bad input.
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -243,6 +246,7 @@ export function installTest(root, tarballs, needsPeer) {
       cliLine(flat, manifests, problems),
       studioBinLine(flat, manifests, problems),
       casegenLine(flat, problems),
+      templateLine(flat, problems),
       ...installConsumers(root, tarballs, manifests, problems),
     ];
     return { problems, report: [...table(rows, compilers), ...lines] };
@@ -523,6 +527,11 @@ function installFlat(flat, tarballs) {
   );
   cpSync(typesNode, join(flat, 'node_modules', '@types', 'node'), { recursive: true });
   cpSync(undici, join(flat, 'node_modules', 'undici-types'), { recursive: true });
+  // The parser that an app which reads YAML installs. `@trialkit/cases` loads it from its own place
+  // in node_modules, so it has to be here.
+  cpSync(dirname(requireHere.resolve('yaml/package.json')), join(flat, 'node_modules', 'yaml'), {
+    recursive: true,
+  });
 }
 
 /** The package.json of each installed package: what a user gets. */
@@ -831,6 +840,53 @@ function casegenLine(flat, problems) {
     }
   }
   return `generateCases and writeCases of the packed packages, offline: ${results.join(', ')}`;
+}
+
+/**
+ * The packed template reader works through `import` and through `require`: it reads the template
+ * file of the corpus (`spec/fixtures/read-template-files`) with the YAML parser of the project,
+ * and refuses a file with a YAML problem, with its path and line.
+ */
+function templateLine(flat, problems) {
+  const corpus = join(import.meta.dirname, '..', 'spec', 'fixtures', 'read-template-files');
+  const { files } = JSON.parse(readFileSync(join(corpus, 'expected.json'), 'utf8'));
+  const valid = 'metric.yaml';
+  const invalid = 'version-date.yaml';
+  for (const name of [valid, invalid]) copyFileSync(join(corpus, name), join(flat, name));
+  const { id, evidence } = files[valid].template;
+  const { line, reason } = files[invalid].error;
+  const wanted = { id, evidence, refused: `${invalid}:${line}: ${reason}` };
+  const results = [];
+  for (const kind of ['import', 'require']) {
+    const load =
+      kind === 'import'
+        ? "await import('@trialkit/judge/yaml')"
+        : "require('@trialkit/judge/yaml')";
+    const source = `(async () => {
+  const { readTemplate } = ${load};
+  const template = readTemplate('${valid}');
+  let refused;
+  try { readTemplate('${invalid}'); } catch (error) { refused = error.message; }
+  console.log(JSON.stringify({ id: template.id, evidence: template.evidence, refused }));
+})();
+`;
+    const file = kind === 'import' ? 'template.mjs' : 'template.cjs';
+    writeFiles(flat, { [file]: source });
+    try {
+      const stdout = execFile(process.execPath, [join(flat, file)], {
+        cwd: flat,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+      const ok = stdout.trim().split('\n').at(-1) === JSON.stringify(wanted);
+      if (!ok) problems.push(`readTemplate through ${kind} gave ${stdout.trim()}`);
+      results.push(`${kind} ${ok ? '✓' : '✗'}`);
+    } catch (error) {
+      problems.push(`readTemplate through ${kind} failed:\n${output(error)}`);
+      results.push(`${kind} ✗`);
+    }
+  }
+  return `readTemplate of the packed packages, with the YAML parser of the project: ${results.join(', ')}`;
 }
 
 /** The packed Studio bin starts and prints its usage. */

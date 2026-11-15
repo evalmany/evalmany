@@ -1,0 +1,19 @@
+id: context-ranking
+version: "2"
+description: >-
+  Checks that relevant retrieved passages precede all irrelevant passages, using the reference
+  answer.
+output: verdict
+evidence:
+  - request
+  - reference
+  - sources
+rubric: optional
+definition: >-
+  A passage is relevant when it supports at least one question-relevant factual assertion in the
+  reference answer. At least one passage must be relevant, and every relevant passage must precede
+  every irrelevant passage. Any irrelevant passage before a relevant passage is an inversion and
+  fails. A single relevant passage or an all-relevant list passes. Empty, all-blank or no-relevant
+  passages fail. Blank entries are irrelevant and cannot support a fact. Duplicate passages retain
+  their separate positions and IDs: a relevant duplicate after an irrelevant passage is an
+  inversion. Do not assess an answer, the completeness of the retrieved evidence or outside facts.

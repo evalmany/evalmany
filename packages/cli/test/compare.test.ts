@@ -395,6 +395,9 @@ describe('compareRuns', () => {
     expect(names(withTone({ judge: { ...judge, promptHash: [promptHash('v2')] } }))).toEqual([
       'judge tone prompt hash',
     ]);
+    expect(names(withTone({ judge: { ...judge, promptSource: ['override'] } }))).toEqual([
+      'judge tone prompt source',
+    ]);
     // A run that mixed two versions shows both.
     expect(scorerDifferences(withTone({ versions: ['classifier@1', 'classifier@2'] }))).toEqual([
       {
@@ -404,11 +407,12 @@ describe('compareRuns', () => {
         head: 'classifier@1, classifier@2',
       },
     ]);
-    // A score without judge data has none of the three fields.
+    // A score without judge data has none of the judge fields, not even a prompt source.
     expect(names(withTone({ judge: NO_JUDGE }))).toEqual([
       'judge tone template',
       'judge tone model',
       'judge tone prompt hash',
+      'judge tone prompt source',
     ]);
 
     // A scorer that only one run has is one difference, whatever its judge.

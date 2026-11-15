@@ -60,7 +60,7 @@ Each integration covers one technology and all of its supported majors. Every pa
 | ----------------------- | ---------------------------------------------------------------- |
 | @trialkit/core          | Engine and model port; `/node`, `/util` and `/adapter` subpaths  |
 | @trialkit/scorers       | Deterministic scorers                                            |
-| @trialkit/judge         | Judges, templates, calibration; optional `openai` and `ai` peers |
+| @trialkit/judge         | Judges, templates, calibration; optional peers: SDKs and `cases` |
 | @trialkit/vitest        | Vitest adapter                                                   |
 | @trialkit/jest          | Jest adapter                                                     |
 | @trialkit/node-test     | `node:test` adapter                                              |
@@ -87,6 +87,7 @@ Packages declare integrations without bringing a second copy of an app's technol
 - TypeScript packages have no runtime, optional or bundled dependencies: SDKs, test frameworks and other integrations are peers. Python has no peers: a requirement or an extra names a trialkit distribution or its integration, with bounds. **Why:** peer-only integrations avoid duplicate packages.
 - A peer range lists every tested major, with no exact pin and no open range such as `>=4`. It starts at the lowest version in its major with the APIs we use and no known security advisory.
 - An adapter imports no other adapter and re-exports no peer, except a core type that its API returns (scorers and judge export `Scorer`). **Why:** pnpm links core only into the package that lists it, so an app emits declarations for a returned core type only through that package.
+- The one import of an adapter by another is `@trialkit/judge/yaml`, which reads a template file through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: the extra `trialkit-judge[yaml]`). An app that reads no template file loads neither. **Why:** the YAML rules stay in one reader that the case files and the template files share, and core cannot hold the parser, because core has no peers.
 - Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@trialkit/studio`, an opt-in development tool that no other package imports.
 
 ### Package format and resolution
@@ -184,11 +185,13 @@ A judge is a scorer that asks a `ModelClient` ([§9](#9-model-port)) to grade an
 
 ### Judge scorers
 
-Each judge is a core `Scorer`. It calls the model once, returns one verdict or label, and takes `reason` from the reply. `rubricJudge`, `classifierJudge` and `trajectoryJudge` take your rubric; `metricJudge` asks one fixed, built-in question about typed evidence. A judge decides `pass` itself, so it has no threshold argument. Judges are optional and for free text only: expected values and reference-based scorers come first, because a reference-free metric cannot see a wrong total that the context supports.
+Each judge is a core `Scorer`. It calls the model once, returns one verdict or label, and takes `reason` from the reply. `rubricJudge`, `classifierJudge` and `trajectoryJudge` take your rubric; `metricJudge` asks one fixed, built-in question about typed evidence, and its `prompt` option replaces the text of that question. A judge decides `pass` itself, so it has no threshold argument. Judges are optional and for free text only: expected values and reference-based scorers come first, because a reference-free metric cannot see a wrong total that the context supports.
 
 ### Prompt templates
 
 A prompt is versioned data that both languages load ([template contract](../spec/judge-templates/README.md)). A released version never changes. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable. Both packages ship copies of the files, and a test fails when a copy differs from `spec/`. Not built: a template that matches promptfoo's llm-rubric prompt, for teams that leave promptfoo. It waits for the license question ([§14](#14-open-questions)), because a template that copies another tool's prompt keeps the source's license notice.
+
+An app writes its own template as a YAML file, and `readTemplate` (`read_template`) reads it and checks it with `loadTemplate`. A template file and a case file refuse the same things: both go through `readYamlMapping` (`read_yaml_mapping`), so a copy of the YAML rules cannot drift. [Template files](../packages/judge/README.md#template-files) in the judge reference has the examples.
 
 ### What a judge sends
 
@@ -200,7 +203,9 @@ A judge accepts only a reply that matches the template exactly, and it never tur
 
 ### Scores and comparability
 
-A score records which judge made it (template and version, model, prompt hash, temperature, evidence mode and settings hash), so a changed judge cannot pass as the same measurement ([what a judge records](../spec/judge-templates/README.md#what-a-judge-records)). A change of `template`, `model`, `promptHash` or `settingsHash` makes verdicts not comparable, and `trialkit compare` warns.
+A score records which judge made it (template and version, model, prompt hash, prompt source, temperature, evidence mode and settings hash), so a changed judge cannot pass as the same measurement ([what a judge records](../spec/judge-templates/README.md#what-a-judge-records)). A change of `template`, `model`, `promptHash`, `settingsHash` or `promptSource` makes verdicts not comparable, and `trialkit compare` warns.
+
+A `metricJudge` with a `prompt` records `promptSource: 'override'`, and `template` stays the metric ([rules](../spec/metric-evidence.md#prompt-override)). **Why:** the metric still decides the evidence and the reply, so the score keeps its name and version, and the prompt hash and the source tell the text apart. The source is its own field and not part of `settingsHash`: the settings hash of every existing history stays valid, and a prompt that has the text of the template still differs from the built-in judge by its source. The prompt hash covers the system prompt only, and a built-in template fixes its user text, so an override also records the hash of its user text (`userTemplateHash`) in the settings: two overrides that differ in `user` alone have another `settingsHash`, and `compare` and `calibrate` tell them apart. A built-in judge records none, so no existing hash changes. A history from before the field is `built-in`.
 
 ### Trajectory judge
 

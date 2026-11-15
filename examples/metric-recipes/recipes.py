@@ -562,6 +562,7 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
             "model": judge.model,
             "promptHash": judge.prompt_hash,
             "settingsHash": judge.settings_hash,
+            "promptSource": judge.prompt_source,
         },
         "n": report.n,
         "agreement": _number(report.agreement),

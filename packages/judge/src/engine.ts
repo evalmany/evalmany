@@ -8,6 +8,14 @@ import type { JudgeTemplate } from './template.js';
 
 const PASS_THRESHOLD = 0.5;
 
+/** Where the text of the prompt comes from. */
+export const PROMPT_SOURCES = ['built-in', 'override'] as const;
+export type PromptSource = (typeof PROMPT_SOURCES)[number];
+
+export function isPromptSource(value: unknown): value is PromptSource {
+  return (PROMPT_SOURCES as readonly unknown[]).includes(value);
+}
+
 /** What a judge takes from a reply. */
 interface Reading {
   value: number;
@@ -33,6 +41,12 @@ export interface Engine<I, O, E> {
   /** The name of the scorer. */
   name: string;
   template: JudgeTemplate;
+  /**
+   * `override` when the caller replaced the text of the template, else `built-in`. The score
+   * records it. `settingsHash` does not cover it: `promptHash` covers the text, and the settings of
+   * a history from before this field keep their hash.
+   */
+  promptSource: PromptSource;
   model: ModelClient;
   temperature: number | undefined;
   /**
@@ -55,7 +69,8 @@ export interface Engine<I, O, E> {
  * is the verdict, or the label with its score, and records the judge in `data.judge`.
  */
 export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
-  const { name, template, model, temperature, evidenceRule, classifier, render } = engine;
+  const { name, template, model, temperature, evidenceRule, classifier, promptSource, render } =
+    engine;
   const settings = {
     temperature: temperature ?? null,
     evidence: evidenceRule,
@@ -64,8 +79,7 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
       passByLabel: classifier.passByLabel,
     }),
   };
-  const settingsText = canonicalJson(settings);
-  let settingsHash: Promise<string> | undefined;
+  let recorded: Promise<RecordedSettings> | undefined;
   const templateName = `${template.id}@${template.version}`;
   // A judge grades many cases with the same system prompt, so one slot is enough. The slot holds
   // the promise, so calls that overlap share one digest; a different prompt replaces the slot.
@@ -98,7 +112,11 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
       // Count the tokens first: an unreadable reply cost them too.
       if (reply.usage) ctx.addUsage(reply.usage);
       const { label, ...score } = readReply(reply, classifier);
-      settingsHash ??= sha256Hex(settingsText).then((hex) => `sha256:${hex}`);
+      recorded ??= recordSettings(
+        settings,
+        promptSource === 'override' ? template.user : undefined,
+      );
+      const { settings: shown, hash } = await recorded;
       return {
         ...score,
         data: {
@@ -107,14 +125,38 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
             replyModel: reply.model,
             template: templateName,
             promptHash: await hashOf(prompt.system),
-            ...settings,
-            settingsHash: await settingsHash,
+            promptSource,
+            ...shown,
+            settingsHash: hash,
           },
           ...(label !== undefined && { label }),
         },
       };
     },
   };
+}
+
+/** The settings that a score records, and the hash of their canonical JSON. */
+interface RecordedSettings {
+  settings: Readonly<Record<string, unknown>>;
+  hash: string;
+}
+
+/**
+ * `promptHash` covers the system prompt only, and a built-in template fixes its user text. A
+ * caller who replaced `user` (`userText`) changes what the model reads without a change of the
+ * prompt hash, so the settings also hold the hash of that text, as `userTemplateHash`: two
+ * overrides that differ in `user` alone have another `settingsHash`. A built-in judge adds nothing.
+ */
+async function recordSettings(
+  settings: Readonly<Record<string, unknown>>,
+  userText: string | undefined,
+): Promise<RecordedSettings> {
+  const recorded =
+    userText === undefined
+      ? settings
+      : { ...settings, userTemplateHash: `sha256:${await sha256Hex(userText)}` };
+  return { settings: recorded, hash: `sha256:${await sha256Hex(canonicalJson(recorded))}` };
 }
 
 /**

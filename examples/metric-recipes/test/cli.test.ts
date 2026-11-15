@@ -179,6 +179,7 @@ describe('the person-run command with a fake model module', () => {
           model: 'fake:cli',
           promptHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
           settingsHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+          promptSource: 'built-in',
         });
         expect(item.agreementInterval).toEqual(wilson(Math.round(item.agreement * item.n), item.n));
       }

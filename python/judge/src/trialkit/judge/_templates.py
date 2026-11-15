@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from typing import TYPE_CHECKING, Any, Generic, Literal, NotRequired, TypedDict, TypeVar
 
+from trialkit.core.jsontext import utf16_order
 from trialkit.core.util import canonical_json, describe_value
 
 from ._conversation import Conversation
@@ -27,6 +28,21 @@ else:
 
 _PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 _COMMON_NAMES = ("input", "output", "expected", "rubric", "context")
+# The keys of a template, in the order of `JudgeTemplate`.
+_TEMPLATE_KEYS = (
+    "id",
+    "version",
+    "description",
+    "system",
+    "user",
+    "output",
+    "schema",
+    "requires",
+    "labels",
+    "evidence",
+    "rubric",
+    "choices",
+)
 # What `data.get` gives for a field that is not there; a message shows it as `undefined`, as in
 # TypeScript.
 _MISSING: Any = object()
@@ -76,11 +92,27 @@ class GenerationTemplate:
     schema: Mapping[str, Any]
 
 
+def _check_keys(data: Mapping[str, Any]) -> None:
+    """Refuse the first key, in UTF-16 order, that is no field of a template: a misspelled
+    `labels` is an error, not a template without labels. The words are the same in TypeScript.
+    """
+    unknown = sorted(
+        (key for key in data if key not in _TEMPLATE_KEYS), key=lambda key: utf16_order(str(key))
+    )
+    if unknown:
+        names = f"{', '.join(_TEMPLATE_KEYS[:-1])} and {_TEMPLATE_KEYS[-1]}"
+        raise TypeError(
+            f"judge template must have only the keys {names}, got the key "
+            f"{describe_value(unknown[0])}"
+        )
+
+
 def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
     if isinstance(data, JudgeTemplate):
         data = _as_data(data)
     if not isinstance(data, Mapping):
         raise TypeError(f"judge template must be an object, got {describe_value(data)}")
+    _check_keys(data)
     output = data.get("output")
     if output not in ("verdict", "choice"):
         raise TypeError('judge template "output" must be "verdict" or "choice"')
@@ -141,21 +173,56 @@ def _as_data(template: JudgeTemplate) -> dict[str, Any]:
     return data
 
 
+@dataclass(frozen=True, slots=True)
+class PlaceholderProblem:
+    """What is wrong with the placeholders of one prompt.
+
+    `unknown` is a placeholder that the prompt may not have, and `known` lists the ones that it may
+    have, in the order of the template. `missing` is one that the prompt must have and lacks.
+    """
+
+    kind: Literal["unknown", "missing"]
+    name: str
+    known: tuple[str, ...]
+
+
+def placeholder_problem(
+    text: str, output: str, part: str, evidence: tuple[str, ...] | None
+) -> PlaceholderProblem | None:
+    """The first problem of the placeholders of `system` or `user`, or None.
+
+    A placeholder that the part does not know comes first. A metric template (it has `evidence`)
+    also needs each placeholder that it declares: every evidence field in `user`, and
+    `{{rubric}}`, and `{{choices}}` for `choice`, in `system`. The caller words the message.
+    """
+    known = _known_placeholders(output, part, evidence)
+    names = _PLACEHOLDER.findall(text)
+    unknown = next((name for name in names if name not in known), None)
+    if unknown is not None:
+        return PlaceholderProblem("unknown", unknown, known)
+    missing = None if evidence is None else next((n for n in known if n not in names), None)
+    return None if missing is None else PlaceholderProblem("missing", missing, known)
+
+
+def placeholder_list(names: tuple[str, ...]) -> str:
+    """The placeholders as a message lists them: `{{rubric}}, {{choices}}`."""
+    return ", ".join(f"{{{{{name}}}}}" for name in names)
+
+
 def _check_placeholders(
     fields: Mapping[str, str], output: str, part: str, evidence: tuple[str, ...] | None
 ) -> None:
-    """An unknown placeholder is an error; a metric template also needs each one it declares."""
-    known = _known_placeholders(output, part, evidence)
-    names = _PLACEHOLDER.findall(fields[part])
+    problem = placeholder_problem(fields[part], output, part, evidence)
+    if problem is None:
+        return
     template = f"{fields['id']}@{fields['version']}"
-    unknown = next((name for name in names if name not in known), None)
-    if unknown is not None:
+    if problem.kind == "unknown":
         raise TypeError(
-            f'judge template {template}: unknown placeholder {{{{{unknown}}}}} in "{part}"'
+            f'judge template {template}: unknown placeholder {{{{{problem.name}}}}} in "{part}"'
         )
-    missing = None if evidence is None else next((n for n in known if n not in names), None)
-    if missing is not None:
-        raise TypeError(f'judge template {template}: "{part}" has no {{{{{missing}}}}} placeholder')
+    raise TypeError(
+        f'judge template {template}: "{part}" has no {{{{{problem.name}}}}} placeholder'
+    )
 
 
 def _known_placeholders(

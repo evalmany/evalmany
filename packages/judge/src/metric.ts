@@ -24,6 +24,8 @@ import {
   type JudgeTemplate,
   loadTemplate,
   type Metric,
+  placeholderList,
+  placeholderProblem,
   renderTemplate,
 } from './template.js';
 import { trajectoryText } from './trajectory.js';
@@ -64,6 +66,17 @@ export interface MetricJudgeOptions<Label extends string = never> {
    * passes at a score of at least `0.5`. A verdict metric throws when it gets this option.
    */
   pass?: [Label] extends [never] ? never : (label: Label) => boolean;
+  /**
+   * Replaces the `system` and `user` text of the template of the metric. Everything else stays the
+   * library's: the evidence fields, their checks and their rendering, the reply schema and the
+   * strict reading of the reply, the rubric and the labels. `system` needs `{{rubric}}` (and
+   * `{{choices}}` for a label metric), `user` needs the `{{field}}` of each evidence field of the
+   * metric, and no other placeholder may appear, as for a metric template. Both texts must be
+   * nonblank, and no other key is allowed. The judge refuses a prompt that breaks a rule when it is
+   * made. The score records `promptSource: 'override'`, and `promptHash` is the hash of the system
+   * prompt that was sent. Default: the text of the template.
+   */
+  prompt?: { readonly system: string; readonly user: string };
 }
 
 /** A metric of any evidence and any labels, as the implementation reads it. */
@@ -88,7 +101,8 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
  * ID of the one assistant turn to grade, which ends the conversation. A conversation that is not
  * valid, or a target that is no assistant turn of it, ends the trial in `error` as well. A model
  * call that fails or a reply that is not exactly the template's JSON ends the trial in `error` as
- * well, never in `pass` or `fail`.
+ * well, never in `pass` or `fail`. With `prompt`, your own `system` and `user` text replaces the
+ * text of the template, and all of the above stays.
  */
 export function metricJudge<Ev, L extends string>(
   metric: Metric<Ev, L>,
@@ -112,7 +126,7 @@ export function metricJudge(
   options: MetricJudgeOptions<string> & { evidence?: Picker },
 ): Scorer<unknown, unknown, unknown> {
   const { template, fields } = metricTemplate(metric);
-  const { name, model, temperature, rubric, pass, evidence: pick } = options;
+  const { name, model, temperature, rubric, pass, prompt, evidence: pick } = options;
   checkName(JUDGE, name);
   checkModel(JUDGE, model);
   checkFunction(JUDGE, 'evidence', pick);
@@ -123,6 +137,8 @@ export function metricJudge(
     rubric: metricRubric(template, rubric),
     ...(scores && { choices: choicesText(scores) }),
   };
+  const prompted = promptOverride(template, fields, prompt);
+  const used: JudgeTemplate = prompted === undefined ? template : { ...template, ...prompted };
   if (pass !== undefined && scores === undefined) {
     throw new TypeError(
       `${JUDGE}: template ${template.id}@${template.version} has no labels, so the pass option has no effect`,
@@ -138,7 +154,8 @@ export function metricJudge(
   const prefix = `${JUDGE}: ${template.id}@${template.version}`;
   return runJudge({
     name: name ?? template.id,
-    template,
+    template: used,
+    promptSource: prompted === undefined ? 'built-in' : 'override',
     model,
     temperature,
     evidenceRule: EVIDENCE_RULE,
@@ -158,7 +175,7 @@ export function metricJudge(
           `${prefix}: ${place} must be ${rule} for case ${evalCase.id}, got ${describeValue(value)}`,
         );
       }
-      return renderTemplate(template, { ...vars, ...read.vars });
+      return renderTemplate(used, { ...vars, ...read.vars });
     },
   });
 }
@@ -192,6 +209,60 @@ function metricRubric(template: JudgeTemplate, rubric: unknown): string {
     throw new TypeError(`${JUDGE}: ${template.id}@${template.version} requires a rubric`);
   }
   return NO_RUBRIC;
+}
+
+/** The keys of the `prompt` option, in the order that the judge checks them. */
+const PROMPT_PARTS = ['system', 'user'] as const;
+
+/**
+ * The prompt that replaces the text of the template, or undefined when the option is not given
+ * (`undefined` and `null` both mean that). The first problem is a `TypeError` that names the
+ * metric: the prompt is an object with no other key than `system` and `user`, both are nonblank
+ * strings, and they have the placeholders that `loadTemplate` asks of a metric template.
+ */
+function promptOverride(
+  template: JudgeTemplate,
+  fields: readonly EvidenceField[],
+  prompt: unknown,
+): Pick<JudgeTemplate, 'system' | 'user'> | undefined {
+  if (prompt === undefined || prompt === null) return undefined;
+  const where = `${JUDGE}: ${template.id}@${template.version}: prompt`;
+  if (!isObject(prompt)) {
+    throw new TypeError(
+      `${where} must be an object with system and user, got ${describeValue(prompt)}`,
+    );
+  }
+  const [unknown] = Object.keys(prompt)
+    .filter((key) => !(PROMPT_PARTS as readonly string[]).includes(key))
+    .sort();
+  if (unknown !== undefined) {
+    throw new TypeError(
+      `${where} must have only the keys system and user, got the key ${describeValue(unknown)}`,
+    );
+  }
+  const text = {
+    system: promptText(where, prompt, 'system'),
+    user: promptText(where, prompt, 'user'),
+  };
+  for (const part of PROMPT_PARTS) {
+    const problem = placeholderProblem({ output: template.output, ...text }, part, fields);
+    if (problem === undefined) continue;
+    const message =
+      'missing' in problem
+        ? `has no {{${problem.missing}}} placeholder`
+        : `has the unknown placeholder {{${problem.unknown}}}; this metric knows ${placeholderList(problem.known)} in ${part}`;
+    throw new TypeError(`${where}.${part} ${message}`);
+  }
+  return text;
+}
+
+/** The text of one part of the prompt: a nonblank string. */
+function promptText(where: string, prompt: object, part: (typeof PROMPT_PARTS)[number]): string {
+  const value: unknown = Reflect.get(prompt, part);
+  if (typeof value !== 'string' || trimText(value) === '') {
+    throw new TypeError(`${where}.${part} must be a nonblank string, got ${describeValue(value)}`);
+  }
+  return value;
 }
 
 /** What is wrong with a part of the evidence. */

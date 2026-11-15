@@ -1,11 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EvalCase } from '@trialkit/core';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTomlCases } from '../src/toml.js';
-import { readYamlCases } from '../src/yaml.js';
+import { readYamlCases, readYamlMapping } from '../src/yaml.js';
+import { tempFolder } from './helpers.js';
 
 // Vitest does not transform .cts. Built-entry tests exercise the real CJS resolver.
 vi.mock('../src/parser.cjs', async () => {
@@ -69,6 +70,39 @@ function checkFixture(
   }
 }
 
+/**
+ * The case reader refuses a file for its YAML or for its cases. The mapping reader has the same
+ * YAML rules and no case rules: it refuses the first kind with the same message, and reads the
+ * second kind as a mapping.
+ */
+const CASE_RULE = /\bcases\b|dataset|unknown key/;
+
+/** The reason that the mapping reader must give for a file of the corpus, or `undefined` to read it. */
+function mappingReason(name: string, error: Fixture['error']): string | undefined {
+  if (name === 'not-a-mapping.yaml') return 'the document must be a mapping';
+  return error === undefined || CASE_RULE.test(error.reason) ? undefined : error.reason;
+}
+
+function checkMappingFixture(
+  name: string,
+  { cases, error }: Fixture,
+  reader: (path: string) => Record<string, unknown>,
+): void {
+  const file = join(folder, name);
+  const reason = mappingReason(name, error);
+  if (error !== undefined && reason !== undefined) {
+    const thrown = errorFrom(() => inDirectory(packageFolder, () => reader(file)));
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as Error).message).toBe(`${place(file, error)}: ${reason}`);
+    return;
+  }
+  const mapping = inDirectory(packageFolder, () => reader(file));
+  if (cases !== undefined) {
+    const rows = mapping['cases'] as { id: string }[];
+    expect(rows.map(({ id }) => id)).toEqual(cases.map(({ id }) => id));
+  }
+}
+
 describe('YAML and TOML case-file corpus', () => {
   it('covers every case file in the corpus', () => {
     const names = readdirSync(folder).filter((name) => /\.(yaml|toml)$/.test(name));
@@ -80,6 +114,14 @@ describe('YAML and TOML case-file corpus', () => {
       const reader = name.endsWith('.yaml') ? readYamlCases : readTomlCases;
       checkFixture(name, fixture, reader);
     });
+  }
+
+  for (const [name, fixture] of Object.entries(fixtures.files)) {
+    if (name.endsWith('.yaml')) {
+      it(`${name} through readYamlMapping`, () => {
+        checkMappingFixture(name, fixture, readYamlMapping);
+      });
+    }
   }
 
   it('names each missing optional parser and its install command', async () => {
@@ -94,12 +136,19 @@ describe('YAML and TOML case-file corpus', () => {
       },
     }));
     try {
-      const { readYamlCases: readMissingYamlCases } = await import('../src/yaml.js');
+      const { readYamlCases: readMissingYamlCases, readYamlMapping: readMissingMapping } =
+        await import('../src/yaml.js');
       const { readTomlCases: readMissingTomlCases } = await import('../src/toml.js');
       const yamlError = errorFrom(() => readMissingYamlCases(join(folder, 'valid.yaml')));
       expect(yamlError).toBeInstanceOf(Error);
       expect((yamlError as Error).message).toBe(
         'readYamlCases: optional peer "yaml" is required; install it with npm i yaml',
+      );
+
+      const mappingError = errorFrom(() => readMissingMapping(join(folder, 'valid.yaml')));
+      expect(mappingError).toBeInstanceOf(Error);
+      expect((mappingError as Error).message).toBe(
+        'readYamlMapping: optional peer "yaml" is required; install it with npm i yaml',
       );
 
       const tomlError = errorFrom(() => readMissingTomlCases(join(folder, 'valid.toml')));
@@ -114,9 +163,75 @@ describe('YAML and TOML case-file corpus', () => {
   });
 });
 
+describe('readYamlMapping', () => {
+  const write = (name: string, text: string): string => {
+    const file = join(tempFolder('trialkit-mapping-'), name);
+    writeFileSync(file, text);
+    return file;
+  };
+
+  it('returns the mapping as plain data, with block scalars, lists and nested mappings', () => {
+    const file = write(
+      'template.yaml',
+      [
+        'id: custom',
+        'version: "1"',
+        'system: |',
+        '  First line.',
+        '  Second line.',
+        'user: >-',
+        '  Folded',
+        '  text.',
+        'closing: |-',
+        '  Kept as written.',
+        '',
+        '  After a blank line.',
+        'evidence: [request, answer]',
+        'choices:',
+        '  good: 1',
+        '  bad: 0',
+        'nothing: null',
+        '',
+      ].join('\n'),
+    );
+    const mapping = readYamlMapping(file);
+    expect(mapping).toEqual({
+      id: 'custom',
+      version: '1',
+      system: 'First line.\nSecond line.\n',
+      user: 'Folded text.',
+      closing: 'Kept as written.\n\nAfter a blank line.',
+      evidence: ['request', 'answer'],
+      choices: { good: 1, bad: 0 },
+      nothing: null,
+    });
+    // Core's `isPlainObject`, which `loadTemplate` uses, takes only an object of this kind.
+    expect(Object.getPrototypeOf(mapping)).toBe(Object.prototype);
+  });
+
+  it.each([
+    ['a sequence', '- a\n- b\n'],
+    ['a scalar', 'text\n'],
+    ['an empty file', ''],
+    ['a file of comments', '# nothing here\n'],
+  ])('refuses a root that is %s, at line 1', (_name, text) => {
+    const file = write('root.yaml', text);
+    const error = errorFrom(() => readYamlMapping(file));
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(`${file}:1: the document must be a mapping`);
+  });
+
+  it('names its own function when the path is not a file name', () => {
+    expect(() => readYamlMapping('')).toThrow(
+      'readYamlMapping: path must be a non-empty string, got ""',
+    );
+  });
+});
+
 describe('YAML and TOML case-file corpus with minimum parsers', () => {
   let readMinimumYaml: typeof readYamlCases;
   let readMinimumToml: typeof readTomlCases;
+  let readMinimumMapping: typeof readYamlMapping;
   const loaded: string[] = [];
 
   beforeAll(async () => {
@@ -132,7 +247,9 @@ describe('YAML and TOML case-file corpus with minimum parsers', () => {
     }));
     try {
       // A fresh import captures the mocked peer resolver, unlike the static imports above.
-      ({ readYamlCases: readMinimumYaml } = await import('../src/yaml.js'));
+      ({ readYamlCases: readMinimumYaml, readYamlMapping: readMinimumMapping } = await import(
+        '../src/yaml.js'
+      ));
       ({ readTomlCases: readMinimumToml } = await import('../src/toml.js'));
     } finally {
       vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
@@ -160,5 +277,15 @@ describe('YAML and TOML case-file corpus with minimum parsers', () => {
       checkFixture(name, fixture, reader);
       expect(loaded).toEqual([yaml ? 'yaml-min' : 'smol-toml-min']);
     });
+  }
+
+  for (const [name, fixture] of Object.entries(fixtures.files)) {
+    if (name.endsWith('.yaml')) {
+      it(`${name} through readYamlMapping`, () => {
+        loaded.length = 0;
+        checkMappingFixture(name, fixture, readMinimumMapping);
+        expect(loaded).toEqual(['yaml-min']);
+      });
+    }
   }
 });

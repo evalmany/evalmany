@@ -79,7 +79,7 @@ def _scorer_of(spec: Mapping[str, Any], replies: Mapping[str, Any]) -> Scorer[An
         reply = next(item for key, item in replies.items() if f"[{key}]" in prompt)
         return ModelReply(text=_reply_text(reply), model=spec.get("replyModel", "fake-model-1"))
 
-    options = {key: spec[key] for key in ("rubric", "temperature") if key in spec}
+    options = {key: spec[key] for key in ("rubric", "temperature", "prompt") if key in spec}
     model = from_function(spec.get("model", "fake:judge"), generate)
     return metric_judge(_metric(spec["metric"]), model=model, **options)
 
@@ -143,6 +143,7 @@ def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None
             identity["model"],
             identity["promptHash"],
             identity["settingsHash"],
+            identity["promptSource"],
         )
     )
     assert report.n == expected["n"]
@@ -176,7 +177,11 @@ def test_the_judge_of_the_report_is_what_the_same_judge_records_in_an_eval() -> 
     )
     record = asyncio.run(run_eval(definition)).cases[0].trials[0].scores[0].data["judge"]
     assert report.judge == JudgeIdentity(
-        record["template"], record["model"], record["promptHash"], record["settingsHash"]
+        record["template"],
+        record["model"],
+        record["promptHash"],
+        record["settingsHash"],
+        record["promptSource"],
     )
     assert report.judge is not None
     assert (report.judge.template, report.judge.model) == ("rubric@1", "fake:first")

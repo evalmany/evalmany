@@ -499,6 +499,9 @@ function sortedScorer({ name, versions, judge }: ScorerRecord): ScorerRecord {
       ...(judge.settingsHash !== undefined && {
         settingsHash: judge.settingsHash.sort(compareNames),
       }),
+      ...(judge.promptSource !== undefined && {
+        promptSource: judge.promptSource.sort(compareNames),
+      }),
     },
   };
 }

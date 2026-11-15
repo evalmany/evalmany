@@ -43,6 +43,7 @@ describe('classifierJudge', () => {
           replyModel: 'fake-model-1',
           template: 'classifier@1',
           promptHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+          promptSource: 'built-in',
           temperature: null,
           evidence: 'canonical-json',
           choices: CHOICES,

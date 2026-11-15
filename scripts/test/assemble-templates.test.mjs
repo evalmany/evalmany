@@ -1,4 +1,4 @@
-// The metric templates of spec/judge-templates are assembled from parts.json and metrics/. The first
+// The metric templates of spec/judge-templates are assembled from parts.yaml and metrics/. The first
 // test is the check of `pnpm test`: each metric's newest file is its assembly. The others run the
 // assembler on a copy of the folder.
 import {
@@ -10,9 +10,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadTemplate } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
 import {
   assembleTemplate,
   assembleTemplates,
@@ -21,7 +22,8 @@ import { scratchFolders } from './helpers.mjs';
 
 const SPEC = new URL('../../spec/judge-templates/', import.meta.url);
 const readJson = (url) => JSON.parse(readFileSync(url, 'utf8'));
-const parts = readJson(new URL('parts.json', SPEC));
+const readYaml = (url) => parse(readFileSync(url, 'utf8'));
+const parts = readYaml(new URL('parts.yaml', SPEC));
 const metricFiles = readdirSync(new URL('metrics/', SPEC)).sort();
 const scratch = scratchFolders();
 
@@ -39,8 +41,8 @@ function templateTexts(spec) {
 }
 
 function changeMetric(spec, id, patch) {
-  const url = new URL(`metrics/${id}.json`, spec);
-  writeFileSync(url, JSON.stringify({ ...readJson(url), ...patch }));
+  const url = new URL(`metrics/${id}.yaml`, spec);
+  writeFileSync(url, stringify({ ...readYaml(url), ...patch }));
 }
 
 function problemsOf(run) {
@@ -53,13 +55,13 @@ function problemsOf(run) {
 }
 
 describe('the metric templates of spec', () => {
-  it('are the assembly of parts.json and metrics/ at the newest version of each metric', () => {
+  it('are the assembly of parts.yaml and metrics/ at the newest version of each metric', () => {
     expect(metricFiles.length).toBeGreaterThan(0);
     expect(assembleTemplates(SPEC, { check: true })).toEqual([]);
   });
 
   it.each(metricFiles)('%s assembles into a template that loadTemplate accepts', (file) => {
-    const template = assembleTemplate(parts, readJson(new URL(`metrics/${file}`, SPEC)));
+    const template = assembleTemplate(parts, readYaml(new URL(`metrics/${file}`, SPEC)));
     expect(loadTemplate(template)).toEqual(template);
   });
 });
@@ -68,17 +70,17 @@ describe('assembleTemplates', () => {
   it('fails for a changed part without a new version, and rewrites no released file', () => {
     const spec = copyOfSpec();
     const before = templateTexts(spec);
-    const changed = readJson(new URL('parts.json', spec));
+    const changed = readYaml(new URL('parts.yaml', spec));
     writeFileSync(
-      new URL('parts.json', spec),
-      JSON.stringify({ ...changed, trust: `${changed.trust} Be strict.` }),
+      new URL('parts.yaml', spec),
+      stringify({ ...changed, trust: `${changed.trust} Be strict.` }),
     );
     for (const check of [true, false]) {
       const problems = problemsOf(() => assembleTemplates(spec, { check }));
       // Every metric uses the trust paragraph, so every metric needs a new version.
       expect(problems).toHaveLength(metricFiles.length);
       expect(problems).toContain(
-        'faithfulness.v2.json differs from the assembly of parts.json and metrics/faithfulness.json. A released file never changes: give metrics/faithfulness.json a new version',
+        'faithfulness.v2.json differs from the assembly of parts.yaml and metrics/faithfulness.yaml. A released file never changes: give metrics/faithfulness.yaml a new version',
       );
     }
     expect(templateTexts(spec)).toEqual(before);
@@ -87,7 +89,7 @@ describe('assembleTemplates', () => {
   it('writes the file of a new version and keeps the released one', () => {
     const spec = copyOfSpec();
     const before = templateTexts(spec);
-    const metric = readJson(new URL('metrics/faithfulness.json', spec));
+    const metric = readYaml(new URL('metrics/faithfulness.yaml', spec));
     changeMetric(spec, 'faithfulness', {
       version: '3',
       definition: `${metric.definition} Do not count a repeated claim twice.`,
@@ -97,7 +99,7 @@ describe('assembleTemplates', () => {
     expect(Object.keys(after)).toEqual([...Object.keys(before), 'faithfulness.v3.json'].sort());
     for (const [file, text] of Object.entries(before)) expect(after[file]).toBe(text);
     expect(readJson(new URL('faithfulness.v3.json', spec))).toEqual(
-      assembleTemplate(parts, readJson(new URL('metrics/faithfulness.json', spec))),
+      assembleTemplate(parts, readYaml(new URL('metrics/faithfulness.yaml', spec))),
     );
     expect(assembleTemplates(spec, { check: true })).toEqual([]);
   });
@@ -106,7 +108,7 @@ describe('assembleTemplates', () => {
     const spec = copyOfSpec();
     cpSync(new URL('faithfulness.v2.json', spec), new URL('faithfulness.v3.json', spec));
     expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
-      'metrics/faithfulness.json: version 2 is older than faithfulness.v3.json',
+      'metrics/faithfulness.yaml: version 2 is older than faithfulness.v3.json',
     ]);
   });
 
@@ -128,7 +130,7 @@ describe('assembleTemplates', () => {
     rmSync(new URL('context-sufficiency.v2.json', spec));
     changeMetric(spec, 'faithfulness', { version: 'two' });
     expect(problemsOf(() => assembleTemplates(spec))).toEqual([
-      'metrics/faithfulness.json: "version" must be a whole number above 0, as a string, got "two"',
+      'metrics/faithfulness.yaml: "version" must be a whole number above 0, as a string, got "two"',
     ]);
     expect(existsSync(new URL('context-sufficiency.v2.json', spec))).toBe(false);
   });
@@ -139,7 +141,7 @@ describe('assembleTemplates', () => {
       'faithfulness',
       'an id that is not the file name',
       { id: 'other' },
-      '"id" must be the file name without .json, got "other"',
+      '"id" must be the file name without .yaml, got "other"',
     ],
     [
       'faithfulness',
@@ -155,9 +157,9 @@ describe('assembleTemplates', () => {
     ],
     [
       'faithfulness',
-      'an evidence field that parts.json has no block for',
+      'an evidence field that parts.yaml has no block for',
       { evidence: ['request', 'latency'] },
-      `"evidence" must name distinct fields of parts.json (${Object.keys(parts.evidence).join(', ')}), got ["request","latency"]`,
+      `"evidence" must name distinct fields of parts.yaml (${Object.keys(parts.evidence).join(', ')}), got ["request","latency"]`,
     ],
     [
       'faithfulness',
@@ -181,20 +183,47 @@ describe('assembleTemplates', () => {
     const spec = copyOfSpec();
     changeMetric(spec, id, patch);
     expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
-      `metrics/${id}.json: ${problem}`,
+      `metrics/${id}.yaml: ${problem}`,
     ]);
   });
 
-  it('refuses a file of metrics/ that is not JSON, and a folder with no metric', () => {
+  it('refuses a file of metrics/ that is not YAML, and a folder with no metric', () => {
     const spec = copyOfSpec();
     writeFileSync(new URL('metrics/notes.md', spec), 'notes');
     expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
-      'metrics/notes.md: not a .json file',
+      'metrics/notes.md: not a .yaml file',
     ]);
     rmSync(new URL('metrics/', spec), { recursive: true });
     mkdirSync(new URL('metrics/', spec));
     expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
       'metrics/ has no metric definition',
+    ]);
+  });
+
+  it('reads the sources as YAML, whatever their layout, and compares the value', () => {
+    const spec = copyOfSpec();
+    // JSON is YAML, and a comment is not data: neither changes a template.
+    writeFileSync(new URL('parts.yaml', spec), JSON.stringify(parts));
+    const url = new URL('metrics/faithfulness.yaml', spec);
+    writeFileSync(url, `# a note for the next editor\n${readFileSync(url, 'utf8')}`);
+    expect(assembleTemplates(spec, { check: true })).toEqual([]);
+  });
+
+  it('refuses a source that YAML 1.2 rejects, with its path and line', () => {
+    const spec = copyOfSpec();
+    const url = new URL('metrics/faithfulness.yaml', spec);
+    const text = readFileSync(url, 'utf8');
+    writeFileSync(url, `${text}rubric: required\n`);
+    const [message] = problemsOf(() => assembleTemplates(spec, { check: true }));
+    expect(message).toContain(`${fileURLToPath(url)} as YAML`);
+    expect(message).toMatch(/at line \d+/);
+  });
+
+  it('refuses a metric file that is not a mapping', () => {
+    const spec = copyOfSpec();
+    writeFileSync(new URL('metrics/faithfulness.yaml', spec), '- request\n- answer\n');
+    expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
+      'metrics/faithfulness.yaml: must be a YAML mapping',
     ]);
   });
 });

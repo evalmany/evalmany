@@ -173,6 +173,7 @@ def test_a_complete_report_is_saved_with_settings_coverage_and_one_call_for_each
         judge = item["judge"]
         assert judge["template"] == f"{recipe.template.id}@{recipe.template.version}"
         assert judge["model"] == "fake:cli"
+        assert judge["promptSource"] == "built-in"
         for field in ("promptHash", "settingsHash"):
             assert re.fullmatch(r"sha256:[a-f0-9]{64}", judge[field])
         interval = wilson(round(item["agreement"] * item["n"]), item["n"])

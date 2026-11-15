@@ -652,8 +652,17 @@ dependencies = [
     { name = "trialkit-core" },
 ]
 
+[package.optional-dependencies]
+yaml = [
+    { name = "trialkit-cases", extra = ["yaml"] },
+]
+
 [package.metadata]
-requires-dist = [{ name = "trialkit-core", editable = "python/core" }]
+requires-dist = [
+    { name = "trialkit-cases", extras = ["yaml"], marker = "extra == 'yaml'", editable = "python/cases" },
+    { name = "trialkit-core", editable = "python/core" },
+]
+provides-extras = ["yaml"]
 
 [[package]]
 name = "trialkit-report-mlflow"

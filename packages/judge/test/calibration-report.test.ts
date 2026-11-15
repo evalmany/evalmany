@@ -22,6 +22,7 @@ interface JudgeSpec {
   model?: string;
   replyModel?: string;
   rubric?: string;
+  prompt?: { system: string; user: string };
   temperature?: number;
   record?: unknown;
 }
@@ -72,7 +73,7 @@ function scorerOf(
   spec: JudgeSpec,
   replies: ReadonlyMap<string, Reply>,
 ): Scorer<unknown, unknown, unknown> {
-  const { metric, model = 'fake:judge', replyModel, rubric, temperature } = spec;
+  const { metric, model = 'fake:judge', replyModel, rubric, temperature, prompt } = spec;
   if (metric === undefined) {
     return {
       name: 'plain',
@@ -86,14 +87,15 @@ function scorerOf(
   }
   return looseMetricJudge(metricOf(metric), {
     model: fakeModel(({ messages }) => {
-      const prompt = messages[1]?.content ?? '';
-      const found = [...replies].find(([id]) => prompt.includes(`[${id}]`));
+      const user = messages[1]?.content ?? '';
+      const found = [...replies].find(([id]) => user.includes(`[${id}]`));
       if (found === undefined) throw new Error('the prompt names no case of the row');
       const text = replyText(found[1]);
       return replyModel === undefined ? text : { text, model: replyModel };
     }, model),
     ...(rubric !== undefined && { rubric }),
     ...(temperature !== undefined && { temperature }),
+    ...(prompt !== undefined && { prompt }),
   });
 }
 

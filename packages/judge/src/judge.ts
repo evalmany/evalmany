@@ -288,6 +288,7 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
   return runJudge({
     name,
     template,
+    promptSource: 'built-in',
     model,
     temperature,
     evidenceRule: EVIDENCE,

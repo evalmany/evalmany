@@ -324,6 +324,7 @@ describe('calibrating the recipes', () => {
         model: 'fake:judge',
         promptHash: expect.stringMatching(SHA256),
         settingsHash: expect.stringMatching(SHA256),
+        promptSource: 'built-in',
       });
       expect(item.agreementInterval).toEqual(wilson(6, 6));
       const fixture = fixtureOf(item.id);

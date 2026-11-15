@@ -108,9 +108,26 @@ const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
   choice: [...COMMON_NAMES, 'choices'],
 };
 
+/** The keys of a template, in the order of `JudgeTemplate`. */
+const TEMPLATE_KEYS = [
+  'id',
+  'version',
+  'description',
+  'system',
+  'user',
+  'output',
+  'schema',
+  'requires',
+  'labels',
+  'evidence',
+  'rubric',
+  'choices',
+] as const;
+
 /**
  * Checks data (for example a parsed JSON file) and returns it as a template. Throws a TypeError
- * when a field is missing or has the wrong type, or when `system` or `user` has a placeholder
+ * when a field is missing or has the wrong type, when a key is no field of a template (a misspelled
+ * `labels` is an error, not a template without labels), or when `system` or `user` has a placeholder
  * that the template kind does not know. Placeholders are `{{input}}`, `{{output}}`,
  * `{{expected}}`, `{{rubric}}` and `{{context}}`, and `{{choices}}` in a `choice` template. A
  * metric template (one with `evidence`) has exactly its declared placeholders instead.
@@ -119,6 +136,7 @@ export function loadTemplate(data: unknown): JudgeTemplate {
   if (!isPlainObject(data)) {
     throw new TypeError(`judge template must be an object, got ${describeValue(data)}`);
   }
+  checkKeys(data);
   const { output, schema, requires = [], labels = [], evidence: declared } = data;
   if (output !== 'verdict' && output !== 'choice') {
     throw new TypeError(
@@ -148,6 +166,18 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     labels: checkedLabels,
     ...metricFields(output, data, evidence, checkedLabels),
   };
+}
+
+/** Refuses the first key, in UTF-16 order, that is no field of a template, as `prompt` does. */
+function checkKeys(data: Record<string, unknown>): void {
+  const [unknown] = Object.keys(data)
+    .filter((key) => !(TEMPLATE_KEYS as readonly string[]).includes(key))
+    .sort();
+  if (unknown === undefined) return;
+  const list = `${TEMPLATE_KEYS.slice(0, -1).join(', ')} and ${TEMPLATE_KEYS.at(-1)}`;
+  throw new TypeError(
+    `judge template must have only the keys ${list}, got the key ${describeValue(unknown)}`,
+  );
 }
 
 /** Fills in the placeholders of both prompts. */
@@ -191,32 +221,58 @@ function stringField(data: Record<string, unknown>, key: string, pattern?: RegEx
 }
 
 /**
- * A placeholder that the part does not know is an error. A metric template also needs each
- * placeholder that it declares: every evidence field in `user`, and `{{rubric}}`, and `{{choices}}`
- * for `choice`, in `system`.
+ * What is wrong with the placeholders of one prompt: `unknown`, a placeholder that the prompt may
+ * not have (with the ones that it may have, in the order of the template), or `missing`, one that
+ * it must have and lacks.
  */
+export type PlaceholderProblem =
+  | { readonly unknown: string; readonly known: readonly string[] }
+  | { readonly missing: string };
+
+/**
+ * The first problem of the placeholders of `system` or `user`, or undefined. A placeholder that
+ * the part does not know comes first. A metric template (it has `evidence`) also needs each
+ * placeholder that it declares: every evidence field in `user`, and `{{rubric}}`, and `{{choices}}`
+ * for `choice`, in `system`. The caller words the message.
+ */
+export function placeholderProblem(
+  template: Pick<JudgeTemplate, 'output' | 'system' | 'user'>,
+  part: 'system' | 'user',
+  evidence: readonly EvidenceField[] | undefined,
+): PlaceholderProblem | undefined {
+  const known = knownPlaceholders(template.output, part, evidence);
+  const names = Array.from(template[part].matchAll(PLACEHOLDER), (match) => match[1] ?? '');
+  const unknown = names.find((name) => !known.includes(name));
+  if (unknown !== undefined) return { unknown, known };
+  const missing = evidence === undefined ? undefined : known.find((name) => !names.includes(name));
+  return missing === undefined ? undefined : { missing };
+}
+
+/** The placeholders as a message lists them: `{{rubric}}, {{choices}}`. */
+export function placeholderList(names: readonly string[]): string {
+  return names.map((name) => `{{${name}}}`).join(', ');
+}
+
 function checkPlaceholders(
   template: Pick<JudgeTemplate, 'id' | 'version' | 'output' | 'system' | 'user'>,
   part: 'system' | 'user',
   evidence: readonly EvidenceField[] | undefined,
 ): void {
-  const known = knownPlaceholders(template.output, part, evidence);
-  const names = Array.from(template[part].matchAll(PLACEHOLDER), (match) => match[1] ?? '');
-  const unknown = names.find((name) => !known.includes(name));
+  const problem = placeholderProblem(template, part, evidence);
+  if (problem === undefined) return;
   const id = `${template.id}@${template.version}`;
-  if (unknown !== undefined) {
-    const list = known.map((name) => `{{${name}}}`).join(', ');
+  if ('missing' in problem) {
     throw new TypeError(
-      `judge template ${id}: unknown placeholder {{${unknown}}} in "${part}". ` +
-        (evidence === undefined
-          ? `A ${template.output} template knows ${list}`
-          : `This metric template knows ${list} in "${part}"`),
+      `judge template ${id}: "${part}" has no {{${problem.missing}}} placeholder`,
     );
   }
-  const missing = evidence === undefined ? undefined : known.find((name) => !names.includes(name));
-  if (missing !== undefined) {
-    throw new TypeError(`judge template ${id}: "${part}" has no {{${missing}}} placeholder`);
-  }
+  const list = placeholderList(problem.known);
+  throw new TypeError(
+    `judge template ${id}: unknown placeholder {{${problem.unknown}}} in "${part}". ` +
+      (evidence === undefined
+        ? `A ${template.output} template knows ${list}`
+        : `This metric template knows ${list} in "${part}"`),
+  );
 }
 
 function knownPlaceholders(

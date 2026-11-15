@@ -8,6 +8,10 @@ Model-graded scorers use versioned prompts and keep unreadable replies and faile
 pip install trialkit-judge
 ```
 
+```sh
+pip install 'trialkit-judge[yaml]'  # also install trialkit-cases and its YAML parser, for read_template
+```
+
 ## Example
 
 ```python
@@ -28,15 +32,15 @@ judge = rubric_judge(model=model, rubric="The answer says refunds are possible w
 
 All factory options are keyword-only, except the `metric` of `metric_judge`. `input` and `output` default to the case input and task output as text; non-strings become canonical JSON. `None` or a value that core cannot render is misuse: add an explicit picker. A picker must return a string. `expected=None` sends a string case reference only; a fixed string or a picker of the case's expected value overrides it. Missing or non-string references are `(none)`, unless template metadata requires a nonblank reference. `context(case, output)` is absent by default and requires a template with `{{context}}`, and vice versa. An `expected` option without `{{expected}}` is refused. `temperature=None` sends no temperature; explicit values must be 0–2.
 
-| Export             | Options and defaults                                                                                                                                                             | Meaning                                                                                                                                                                                                                |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rubric_judge`     | `model`, `rubric` required; `name="rubric"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`                                   | Binary scorer. Uses `rubric_v1`, or `rubric_v2` with context.                                                                                                                                                          |
-| `classifier_judge` | `model`, `rubric`, `choices` required; `name="classifier"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`, `pass_label=None` | `choices` maps labels to scores 0–1 in insertion order. Unsigned integer-like labels such as `"1"` are refused. `pass_label` is resolved once per label at creation; a thrown error or non-boolean result is rejected. |
-| `trajectory_judge` | `model`, `rubric` required; `name="trajectory"`, `template=None`, `input=None`, `expected=None`, `temperature=None`                                                              | Grades recorded spans, not the final output. `input` selects what the model sees. Explicit templates need verdict output and no context placeholder.                                                                   |
-| `metric_judge`     | `metric`, `model` required; `evidence=None`, `rubric=None`, `name=None`, `temperature=None`, `pass_label=None`                                                                   | Scorer for one [metric](#metric-judges): binary, or with labels. It has no `template`, `input`, `output`, `context` or `expected` option.                                                                              |
-| `Scorer`           | Re-export from `trialkit.core`                                                                                                                                                   | Protocol of each returned scorer.                                                                                                                                                                                      |
+| Export             | Options and defaults                                                                                                                                                             | Meaning                                                                                                                                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rubric_judge`     | `model`, `rubric` required; `name="rubric"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`                                   | Binary scorer. Uses `rubric_v1`, or `rubric_v2` with context.                                                                                                                                                                     |
+| `classifier_judge` | `model`, `rubric`, `choices` required; `name="classifier"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`, `pass_label=None` | `choices` maps labels to scores 0–1 in insertion order. Unsigned integer-like labels such as `"1"` are refused. `pass_label` is resolved once per label at creation; a thrown error or non-boolean result is rejected.            |
+| `trajectory_judge` | `model`, `rubric` required; `name="trajectory"`, `template=None`, `input=None`, `expected=None`, `temperature=None`                                                              | Grades recorded spans, not the final output. `input` selects what the model sees. Explicit templates need verdict output and no context placeholder.                                                                              |
+| `metric_judge`     | `metric`, `model` required; `evidence=None`, `rubric=None`, `name=None`, `temperature=None`, `pass_label=None`, `prompt=None`                                                    | Scorer for one [metric](#metric-judges): binary, or with labels. `prompt` replaces its system and user text ([Replace the prompt](#replace-the-prompt)). It has no `template`, `input`, `output`, `context` or `expected` option. |
+| `Scorer`           | Re-export from `trialkit.core`                                                                                                                                                   | Protocol of each returned scorer.                                                                                                                                                                                                 |
 
-Rubric, trajectory and metric replies must contain exactly `reason` and boolean `pass`; classifier and label-metric replies must contain exactly `reason` and a known `label`. One surrounding `json` fence is accepted. A structured `ModelReply.json` dict takes precedence over text. Reply and rubric whitespace follows ECMAScript, not `str.strip()`: U+FEFF is whitespace, U+0085 and U+001C–U+001F are not. A classifier refuses a label that core cannot write as JSON, and it asks `pass_label` after every other check. Scores record `model`, `replyModel`, `template`, `promptHash`, `temperature` (`None` when unset), `evidence` and `settingsHash` in `data["judge"]`. `evidence` is `canonical-json`: how a non-string input or output without a picker becomes text. `metric_judge` records `fields@1`, the name of its [evidence rules](#metric-judges). Classifiers and label metrics also record the choices and `passByLabel` (whether each label passes). The settings hash covers the canonical JSON of `temperature`, `evidence` and, for a classifier or a label metric, `choices` and `passByLabel`. Runs recorded before `evidence` was recorded are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their settings hash is missing or does not cover `evidence`. Treat the first run after the change as a new baseline. Usage is added through `ctx.add_usage` before parsing.
+Rubric, trajectory and metric replies must contain exactly `reason` and boolean `pass`; classifier and label-metric replies must contain exactly `reason` and a known `label`. One surrounding `json` fence is accepted. A structured `ModelReply.json` dict takes precedence over text. Reply and rubric whitespace follows ECMAScript, not `str.strip()`: U+FEFF is whitespace, U+0085 and U+001C–U+001F are not. A classifier refuses a label that core cannot write as JSON, and it asks `pass_label` after every other check. Scores record `model`, `replyModel`, `template`, `promptHash`, `promptSource`, `temperature` (`None` when unset), `evidence` and `settingsHash` in `data["judge"]`. `promptSource` is `built-in` for these judges: only `metric_judge` takes a `prompt` that replaces the text of its template. `evidence` is `canonical-json`: how a non-string input or output without a picker becomes text. `metric_judge` records `fields@1`, the name of its [evidence rules](#metric-judges). Classifiers and label metrics also record the choices and `passByLabel` (whether each label passes). The settings hash covers the canonical JSON of `temperature`, `evidence` and, for a classifier or a label metric, `choices` and `passByLabel`, and for an override `userTemplateHash`, the hash of its `user` text. Runs recorded before `evidence` was recorded are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their settings hash is missing or does not cover `evidence`. Treat the first run after the change as a new baseline. Usage is added through `ctx.add_usage` before parsing.
 
 ## Metric judges
 
@@ -106,15 +110,16 @@ tool_use = metric_judge(
 )
 ```
 
-| Option        | Default       | Meaning                                                                                                                                                                                               |
-| ------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `metric`      | Required      | A constant from the table below, or `Metric(load_template(data))` for a template of your own. The one positional argument.                                                                            |
-| `model`       | Required      | A `ModelClient`.                                                                                                                                                                                      |
-| `evidence`    | `None`        | A plain function `(case, output)` that returns a mapping with the fields of the metric. Without it, the task output is that mapping.                                                                  |
-| `rubric`      | `None`        | Your constraints for this metric. The prompt shows `(none)` without it. A blank string is refused. A metric can require it: `instruction_following_v2`, `role_adherence_v2` and `topic_adherence_v2`. |
-| `name`        | The metric id | The scorer name. Scorer names in one eval must differ.                                                                                                                                                |
-| `temperature` | `None`        | `None` sends no temperature. A number sets it, from 0 to 2.                                                                                                                                           |
-| `pass_label`  | `None`        | For a metric with labels only. A function from a label to a boolean. It runs once for each label when the judge is made, after every other check, and a non-boolean result is refused.                |
+| Option        | Default       | Meaning                                                                                                                                                                                                                                                                       |
+| ------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metric`      | Required      | A constant from the table below, or `Metric(load_template(data))` for a template of your own. The one positional argument.                                                                                                                                                    |
+| `model`       | Required      | A `ModelClient`.                                                                                                                                                                                                                                                              |
+| `evidence`    | `None`        | A plain function `(case, output)` that returns a mapping with the fields of the metric. Without it, the task output is that mapping.                                                                                                                                          |
+| `rubric`      | `None`        | Your constraints for this metric. The prompt shows `(none)` without it. A blank string is refused. A metric can require it: `instruction_following_v2`, `role_adherence_v2` and `topic_adherence_v2`.                                                                         |
+| `name`        | The metric id | The scorer name. Scorer names in one eval must differ.                                                                                                                                                                                                                        |
+| `temperature` | `None`        | `None` sends no temperature. A number sets it, from 0 to 2.                                                                                                                                                                                                                   |
+| `pass_label`  | `None`        | For a metric with labels only. A function from a label to a boolean. It runs once for each label when the judge is made, after every other check, and a non-boolean result is refused.                                                                                        |
+| `prompt`      | `None`        | A mapping with the keys `system` and `user`. It replaces the system and user text of the template of the metric, and the rest stays the metric's. A prompt that breaks the placeholder rule is refused when the judge is made. See [Replace the prompt](#replace-the-prompt). |
 
 Each field of the evidence has one rule:
 
@@ -137,7 +142,7 @@ Each field of the evidence has one rule:
 - A metric reads `conversation` and `target` together, at the place of `conversation`. A bad `conversation` is misuse that names its rule after `a valid conversation:`, for example `turn ids must be unique`. The metric checks the whole conversation, also what it does not send, and JSON must be able to write it. Without a `target` (a missing key or `None`), the metric grades every assistant reply. Any other `target` must be a `str` that is the ID of an assistant turn of the conversation. A number, a list, `""`, an unknown ID and the ID of a user turn or a tool turn are misuse, for example `metric_judge: knowledge-retention@2: evidence.target must be the ID of an assistant turn of evidence.conversation for case c1, got "u2"`. A bad `conversation` is reported before a bad `target`. A metric that has no `target` ignores a `target` key.
 - A metric that names `spans` (the table lists them) reads the spans that the trial recorded. They are not a key of the evidence, and a `spans` key there is ignored. The prompt shows them as `trajectory_judge` does (see the [trajectory judge](#trajectory-judge)): record order, span IDs, parent IDs and status, only the selected `gen_ai.*` attributes, no times. A trial with no span is misuse: `metric_judge: task-completion@2: recorded spans are required`. `spans` is the last field of each of these metrics, so a bad evidence field is reported before missing spans.
 - With `evidence`, a case whose `expected` is absent or `None` is misuse when the metric has a `reference` field, and the function is not called. Without `evidence`, the output holds the `reference`.
-- The prompt and the settings are recorded as for the other judges. `evidence` in the settings is `fields@1`. `rubric` is part of the system prompt, so it changes `promptHash`. A model call that fails or an unreadable reply raises `InfrastructureError`.
+- The prompt and the settings are recorded as for the other judges. `evidence` in the settings is `fields@1`. `rubric` is part of the system prompt, so it changes `promptHash`. `promptSource` is `built-in`, or `override` with a `prompt`, which also records `userTemplateHash`. A model call that fails or an unreadable reply raises `InfrastructureError`.
 - `rubric_judge`, `classifier_judge` and `trajectory_judge` refuse a metric template at creation and name `metric_judge`.
 
 | Constant                   | Evidence, in prompt order                 | Passes when                                                                                                                                                                                        |
@@ -179,12 +184,112 @@ Rules of the metrics:
 - A metric that reads `spans` sends captured messages, arguments and results to the model. Redact secrets before `ctx.span`.
 - The twenty-one metrics replace the twenty-three version 1 recipes of the same properties. Six ids lose their `rag-` prefix, five their `agent-` prefix and six their `conversation-` prefix, and `task` becomes `request`. A recipe of one reply and a recipe of the whole conversation for one property are now one metric with an optional `target`: knowledge retention and role adherence. The prompts and hashes are new, so treat the first run as a new baseline. They are binary verdicts, not DeepEval's fractions, its minimum of alignment and coverage, or its extracted tasks and plans.
 
+### Replace the prompt
+
+`prompt={"system": ..., "user": ...}` replaces the system and user text of the template of the metric. It is a mapping with these two keys (a `dict` or any other `Mapping`), as in TypeScript, not a class. Use it when the built-in wording does not fit your domain and a `rubric` is not enough. Everything else stays the library's: the evidence fields, their checks and their rendering, the reply schema, the strict reading of the reply, `error` against `fail`, the rubric (a required rubric is still required) and, for a metric with labels, the labels and their scores.
+
+```python
+from trialkit.judge import faithfulness_v2, metric_judge
+
+faithfulness = metric_judge(
+    faithfulness_v2,
+    model=model,
+    rubric="Treat a price as a factual claim.",
+    prompt={
+        "system": "You grade whether a support answer follows from its sources.\n\nRubric:\n{{rubric}}",
+        "user": "<question>\n{{request}}\n</question>\n\n<sources>\n{{sources}}\n</sources>\n\n<answer>\n{{answer}}\n</answer>\n\nReply with the JSON object only.",
+    },
+)
+```
+
+The judge checks `prompt` when it is made, with the placeholder rule that `load_template` applies to a metric template:
+
+- `system` has `{{rubric}}`, and `{{choices}}` for a metric with labels. `user` has the `{{field}}` of each evidence field of the metric (`faithfulness_v2`: `request`, `sources` and `answer`). No other placeholder may appear. A placeholder may repeat, and the order is yours.
+- `system` and `user` are strings that are not blank, and the mapping has no other key. `None` means no prompt.
+- A bad prompt raises `TypeError` with a message that names the function, the metric and the problem, for example `metric_judge: faithfulness@2: prompt.user has no {{sources}} placeholder`. The [metric evidence contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md#prompt-override) lists every message.
+
+The prompt is a new measurement:
+
+- `data["judge"]["template"]` and the scorer `version` stay the metric (`faithfulness@2`), and `data["judge"]["promptSource"]` is `"override"`. `data["judge"]["promptHash"]` is the hash of the system prompt that was sent, as for every judge. It does not cover `user`, so an override also records `data["judge"]["userTemplateHash"]`, the hash of its `user` text, as one of the settings: `settingsHash` covers it, and two prompts that differ in `user` alone are two judges. A built-in judge records none. `settingsHash` does not cover the source. A prompt that has the text of the template has the hash of the built-in judge, and another source and settings hash.
+- `calibrate` refuses a mix of built-in and override judges. Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it.
+- `trialkit compare` warns when the source differs (`judge faithfulness prompt source: built-in → override`), and `trialkit report` shows the judge as `faithfulness@2 · override sha256:…`. A history from before `promptSource` is `built-in`.
+
+### Template files
+
+`read_template(path)` of `trialkit.judge.yaml` reads a template from a YAML file and returns what `load_template` makes of it. The path can be a string or a path-like object. It reads the file with `read_yaml_mapping` of [`trialkit-cases`](https://github.com/lzehrung/trialkit/blob/main/python/cases/README.md#read-another-yaml-file), so install the extra: `pip install 'trialkit-judge[yaml]'`. A missing package raises `ImportError` with the install command.
+
+The file has the fields of [`JudgeTemplate`](#templates-and-calibration), and it is the same file as in [TypeScript](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files): `id`, `version`, `description`, `system`, `user`, `output` and `schema`, and for a metric template `evidence`, `rubric` and, for `choice`, `choices` and `labels`. A metric of your own, in `evals/polite-answer.yaml`:
+
+```yaml
+id: polite-answer
+version: "1"
+description: Checks that the answer is polite.
+output: verdict
+evidence: [request, answer]
+rubric: optional
+system: |-
+  You are an impartial grader of politeness. You do not write or improve the evidence.
+
+  Metric definition:
+  The answer is polite. Rude or dismissive wording fails.
+
+  Evidence:
+  - <request>: what the user asked.
+  - <answer>: the answer to assess.
+
+  Application rubric:
+  {{rubric}}
+
+  Reply with a JSON object containing exactly "reason" (a string) and "pass" (a boolean).
+user: |-
+  <request>
+  {{request}}
+  </request>
+
+  <answer>
+  {{answer}}
+  </answer>
+
+  Assess the evidence. Reply with the JSON object only.
+schema:
+  type: object
+  properties:
+    reason: { type: string }
+    pass: { type: boolean }
+  required: [reason, pass]
+  additionalProperties: false
+```
+
+```python
+from trialkit.judge import Metric, metric_judge
+from trialkit.judge.yaml import read_template
+
+polite = Metric(read_template("evals/polite-answer.yaml"))
+politeness = metric_judge(polite, model=model)
+```
+
+A built-in metric with the prompt from a file: write a template file with the `evidence` of the metric (`faithfulness_v2` reads `request`, `sources` and `answer`), put the text that you want in its `system` and `user`, and give both to [`prompt`](#replace-the-prompt). The judge keeps the evidence checks, the reply schema and the verdict rules of the metric, and `data["judge"]["template"]` stays `faithfulness@2`.
+
+```python
+from trialkit.judge import faithfulness_v2, metric_judge
+from trialkit.judge.yaml import read_template
+
+mine = read_template("evals/faithfulness-strict.yaml")
+faithfulness = metric_judge(
+    faithfulness_v2, model=model, prompt={"system": mine.system, "user": mine.user}
+)
+```
+
+- A YAML problem raises `TypeError` with `<path>:<line>: <reason>`: the rules are those of the case files (the 1.2 core schema, one document, unique keys, no aliases, tags or timestamps, at most 64 levels). A template that `load_template` refuses raises `TypeError` with `<path>: ` before its message. That includes a key that is not a template field, such as a misspelled `lables`.
+- Write `version: "1"` in quotes. YAML reads `1` as a number and `2025-11-15` as a timestamp, and both fail. Use `|-` for text that ends at its last character: `|` adds a line break at the end, and the prompt hash changes with it.
+
 ## Templates and calibration
 
 | Export                                                                                                                                    | Options and defaults                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `JudgeTemplate(id, version, description, system, user, output, schema, requires=(), labels=(), evidence=None, rubric=None, choices=None)` | First seven required                   | A versioned template; optional `requires=("expected",)` requires a nonblank reference, and `labels` fixes classifier labels and order. A metric template also has `evidence` (its fields), `rubric` (`"optional"` or `"required"`) and, for choice output, `choices` (label scores); see the [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates). |
-| `load_template(data)`                                                                                                                     | Required                               | Validate a template mapping or `JudgeTemplate`.                                                                                                                                                                                                                                                                                                                                                                   |
+| `load_template(data)`                                                                                                                     | Required                               | Validate a template mapping or `JudgeTemplate`. A key that is not a field of the template, such as a misspelled `lables`, is refused.                                                                                                                                                                                                                                                                             |
+| `read_template(path)` (`trialkit.judge.yaml`)                                                                                             | Required                               | Read a template from a YAML file and check it with `load_template`; needs the `yaml` extra. See [Template files](#template-files).                                                                                                                                                                                                                                                                                |
 | `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                                                               | Built-in templates                     | Shared specification versions.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `Metric(template)`, the twenty-one `_v2` metric constants, `Tool`                                                                         | `template` required                    | A metric template for `metric_judge`; see [Metric judges](#metric-judges). `Metric(load_template(data))` wraps a template of your own.                                                                                                                                                                                                                                                                            |
 | `Conversation`, `ConversationTurn`                                                                                                        | Types only                             | The wire shape of the evidence of a conversation metric; see [Conversation metrics](#conversation-metrics).                                                                                                                                                                                                                                                                                                       |
@@ -194,15 +299,15 @@ Rules of the metrics:
 | `CalibrationReport`                                                                                                                       | Returned by `calibrate`                | Has `judge`, `n`, `agreement`, `agreement_interval`, `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage`.                                                                                                                                                                                                                                                                                      |
 | `CalibrationResult(case_id, human, judge)`, `Disagreement(case_id, human, judge, reason=None)`                                            | As shown                               | `results` has every scored case, in the order of `labeled`; a disagreement is a result where the labels differ, with the judge's reason.                                                                                                                                                                                                                                                                          |
 | `CalibrationError(case_id, message)`                                                                                                      | As shown                               | A case that the judge did not score.                                                                                                                                                                                                                                                                                                                                                                              |
-| `JudgeIdentity(template, model, prompt_hash, settings_hash)`                                                                              | As shown                               | The judge that gave the verdicts, as their scores record it in `data["judge"]`.                                                                                                                                                                                                                                                                                                                                   |
+| `JudgeIdentity(template, model, prompt_hash, settings_hash, prompt_source)`                                                               | As shown                               | The judge that gave the verdicts, as their scores record it in `data["judge"]`.                                                                                                                                                                                                                                                                                                                                   |
 
-Built-in templates and their nested schemas are immutable. `load_template` checks that the schema describes exactly the reply fields of its output kind. Compare model, template, prompt hash and settings hash before comparing verdicts.
+Built-in templates and their nested schemas are immutable. `load_template` checks that the schema describes exactly the reply fields of its output kind. Compare model, template, prompt hash, prompt source and settings hash before comparing verdicts.
 
 `agreement_interval` is `Interval(low, high)`: the 95% Wilson interval of `agreement` over the `n` scored cases, from `wilson` of `trialkit.core`. 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A case in `errors` is in neither `n` nor the interval. With no scored case the interval is 0 to 1, so a gate on `report.agreement_interval.low` fails when every case errored.
 
-`judge` is a `JudgeIdentity`, as the scores of the `n` verdicts record it in `data["judge"]` (`template`, `model`, `promptHash` and `settingsHash`). A change of the rubric, label rule, temperature, template or model changes it. The model that replied does not. Compare it with `data["judge"]` of the scores of an eval to check that they come from the calibrated configuration. `judge` is `None` when `n` is 0, and when the scorer records no judge. A scorer of your own gets the four string fields reported when it puts them in `data["judge"]`. (The `judge` of a `CalibrationResult` is a label, not this.)
+`judge` is a `JudgeIdentity`, as the scores of the `n` verdicts record it in `data["judge"]` (`template`, `model`, `promptHash`, `settingsHash` and `promptSource`). `prompt_source` is `"built-in"`, or `"override"` for a `metric_judge` with a `prompt`. A change of the rubric, label rule, temperature, template, prompt or model changes it. The model that replied does not. Compare it with `data["judge"]` of the scores of an eval to check that they come from the calibrated configuration. `judge` is `None` when `n` is 0, and when the scorer records no judge. A scorer of your own gets the four string fields reported when it puts them in `data["judge"]`; its `prompt_source` is `"built-in"` unless it records `"override"`. (The `judge` of a `CalibrationResult` is a label, not this.)
 
-`calibrate` refuses a mix of judges: it raises `TypeError` when the scores of the verdicts differ in `template`, `model`, `promptHash` or `settingsHash`, or when only some of them record `data["judge"]`. The message names the first field that differs and the two cases. A case with no verdict is not compared. The check follows the judge calls, so a rejected calibration has used the model.
+`calibrate` refuses a mix of judges: it raises `TypeError` when the scores of the verdicts differ in `template`, `model`, `promptHash`, `settingsHash` or `promptSource`, or when only some of them record `data["judge"]`. The message names the first field that differs and the two cases. A case with no verdict is not compared. The check follows the judge calls, so a rejected calibration has used the model.
 
 ## Conversation metrics
 

@@ -5,12 +5,14 @@ from __future__ import annotations
 import math
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from trialkit.cases._common import (
     MAX_DEPTH,
     NESTING_ERROR,
+    check_json_values,
     document_cases,
     exact_integer,
     read_text,
@@ -35,8 +37,50 @@ _TAG_ERRORS = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class _Parsed:
+    """A YAML document that passed the rules of every YAML file, before a reader checks it."""
+
+    file: str
+    node: Any  # The root node: `None` for an empty document.
+    value: Any
+    depth_line: int
+
+
 def read_yaml_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
     """Read and validate the cases array in a UTF-8 YAML 1.2 file."""
+    parsed = _parse_yaml(path, "read_yaml_cases", check_node=_check_top_level)
+    lines = _row_lines(parsed.node) if parsed.node is not None else None
+    return document_cases(
+        parsed.value, parsed.file, "YAML", lines=lines, depth_line=parsed.depth_line
+    )
+
+
+def read_yaml_mapping(path: str | os.PathLike[str]) -> dict[str, Any]:
+    """Read a UTF-8 YAML 1.2 file whose root is a mapping, and return the mapping as plain data.
+
+    The file follows the rules of the case files: the YAML 1.2 core schema, one document, unique
+    string keys, no alias, tag, timestamp, non-finite number or integer that a double cannot hold,
+    and at most 64 levels. A problem raises `TypeError` with `<path>:<line>: <reason>`.
+    """
+    parsed = _parse_yaml(path, "read_yaml_mapping")
+    check_json_values(parsed.value, parsed.file, "YAML", depth_line=parsed.depth_line)
+    if not isinstance(parsed.value, dict):
+        raise TypeError(f"{parsed.file}:1: the document must be a mapping")
+    return parsed.value
+
+
+def _parse_yaml(
+    path: str | os.PathLike[str],
+    reader: str,
+    *,
+    check_node: Callable[[Any, str], None] | None = None,
+) -> _Parsed:
+    """The steps that each reader takes first. `reader` is the name that its messages show.
+
+    `check_node` looks at the root node, after the checks of every file and before the document is
+    built, so that its problem comes before one of the document.
+    """
     try:
         from ruamel.yaml import YAML
         from ruamel.yaml.constructor import DuplicateKeyError
@@ -45,10 +89,10 @@ def read_yaml_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
         if error.name not in {"ruamel", "ruamel.yaml"}:
             raise
         raise ImportError(
-            "read_yaml_cases requires ruamel.yaml; pip install trialkit-cases[yaml]"
+            f"{reader} requires ruamel.yaml; pip install trialkit-cases[yaml]"
         ) from error
 
-    file, text = read_text(path, "read_yaml_cases")
+    file, text = read_text(path, reader)
     text = _yaml_source(text, file)
     depth_line = 1
     try:
@@ -60,9 +104,9 @@ def read_yaml_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
         if node is not None:
             _check_unique_keys(node, file)
             _check_nodes(node, file)
-            _check_top_level(node, file)
-        document = loader.constructor.construct_document(node) if node is not None else None
-        lines = _row_lines(node) if node is not None else None
+            if check_node is not None:
+                check_node(node, file)
+        value = loader.constructor.construct_document(node) if node is not None else None
     except YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         normalized = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -78,7 +122,7 @@ def read_yaml_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
         raise TypeError(f"{file}:{depth_line}: {NESTING_ERROR}") from error
     except (ValueError, AssertionError) as error:
         raise TypeError(f"{file}:1: invalid YAML document") from error
-    return document_cases(document, file, "YAML", lines=lines, depth_line=depth_line)
+    return _Parsed(file=file, node=node, value=value, depth_line=depth_line)
 
 
 def _yaml_source(raw: str, file: str) -> str:

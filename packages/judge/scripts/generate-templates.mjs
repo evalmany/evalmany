@@ -1,9 +1,9 @@
 // Writes src/templates.ts from the shared judge templates in spec/judge-templates, and
 // src/generation-templates.ts from the shared generation templates in spec/generation-templates.
 // A metric template (one with `evidence`) becomes a `Metric` constant, typed with its evidence and
-// its labels. It first assembles the metric templates from spec/judge-templates/parts.json and
-// metrics/ (see assemble-templates.mjs). The package cannot read the spec directory when an app
-// installs it, so it ships a copy as code. The Python wheel ships the same JSON files.
+// its labels. It first assembles the metric templates from spec/judge-templates/parts.yaml and
+// metrics/*.yaml (see assemble-templates.mjs). The package cannot read the spec directory when an
+// app installs it, so it ships a copy as code. The Python wheel ships the same JSON files.
 // Run: pnpm --filter @trialkit/judge generate
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assembleTemplates } from './assemble-templates.mjs';
@@ -43,9 +43,8 @@ for (const file of assembleTemplates(new URL('../../../spec/judge-templates/', i
 
 for (const { directory, target, type } of KINDS) {
   const specDir = new URL(`../../../spec/${directory}/`, import.meta.url);
-  // parts.json holds the parts of the metric templates; it is not a template.
   const files = readdirSync(specDir)
-    .filter((file) => file.endsWith('.json') && file !== 'parts.json')
+    .filter((file) => file.endsWith('.json'))
     .sort();
   const templates = files.map((file) => {
     const text = readFileSync(new URL(file, specDir), 'utf8');

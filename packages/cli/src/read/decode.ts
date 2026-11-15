@@ -267,7 +267,10 @@ function trialError(value: unknown): string | undefined {
   return `${name}: ${field(error, 'message', isString, 'error.message')}`;
 }
 
-/** The strings of `data.judge`. The data is free-form, so anything else is ignored. */
+/**
+ * The strings of `data.judge`. The data is free-form, so anything else is ignored. A record that has
+ * a template and no prompt source is one from before the field: its prompt is built-in.
+ */
 function judgeFields(data: unknown): JudgeFields {
   const fields: JudgeFields = {};
   if (!isPlainObject(data)) return fields;
@@ -277,6 +280,7 @@ function judgeFields(data: unknown): JudgeFields {
     const value = judge[name];
     if (typeof value === 'string') fields[name] = value;
   }
+  if (fields.template !== undefined) fields.promptSource ??= 'built-in';
   return fields;
 }
 

@@ -1,0 +1,21 @@
+id: context-sufficiency
+version: "2"
+description: >-
+  Classifies source evidence as sufficient, insufficient or conflicting for the question, without
+  inspecting an answer.
+output: choice
+evidence:
+  - request
+  - sources
+rubric: optional
+choices:
+  sufficient: 1
+  insufficient: 0
+  conflicting: 0
+definition: >-
+  Use exactly these label meanings: sufficient means all requested facts can be answered from the
+  sources; insufficient means some requested fact lacks evidence, including empty, irrelevant or
+  partial sources; conflicting means the sources contain a material unresolved contradiction about a
+  requested fact. A material unresolved contradiction takes precedence over missing evidence. An
+  explicit superseding policy resolves an older conflicting policy; use the superseding evidence. Do
+  not assess an answer, retrieval ranking or outside facts.

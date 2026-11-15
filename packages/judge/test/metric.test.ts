@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   defineEval,
   type EvalCase,
@@ -8,6 +9,8 @@ import {
   type TrialContext,
 } from '@trialkit/core';
 import { createTestSuite } from '@trialkit/core/adapter';
+import { sha256Hex } from '@trialkit/core/util';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   calibrate,
@@ -112,6 +115,7 @@ describe('the score of a verdict metric', () => {
       replyModel: 'fake-model-1',
       template: 'faithfulness@2',
       promptHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      promptSource: 'built-in',
       temperature: null,
       evidence: 'fields@1',
       settingsHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
@@ -575,6 +579,151 @@ describe('in an eval', () => {
       'metricJudge: faithfulness@2: evidence.request must be a nonblank string for case broken, got ""',
     );
     expect(model.requests).toHaveLength(2);
+  });
+});
+
+describe('the prompt option', () => {
+  const model = fakeModel([]);
+  const prompt = {
+    system: 'Grade faithfulness.\n{{rubric}}',
+    user: '{{request}}\n{{sources}}\n{{answer}}',
+  };
+  const aScore = (judge: Scorer<unknown, unknown, unknown>) =>
+    judge.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() });
+
+  it('is read when the judge is made: a later change of the object does nothing', async () => {
+    const mutable = { ...prompt };
+    const asked = fakeModel([verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, { model: asked, prompt: mutable });
+    mutable.system = 'Changed.\n{{rubric}}';
+    await aScore(judge);
+    expect(asked.systemPrompt()).toBe('Grade faithfulness.\n(none)');
+  });
+
+  it('records the override, keeps the metric as the template and adds the hash of the user text to the settings', async () => {
+    const built = await aScore(
+      metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]) }),
+    );
+    const judge = metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]), prompt });
+    const overridden = await aScore(judge);
+    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@2']);
+    expect(judgeData(built)['promptSource']).toBe('built-in');
+    expect(judgeData(overridden)).toMatchObject({
+      template: 'faithfulness@2',
+      promptSource: 'override',
+    });
+    // The prompt hash tells the text apart. The settings hash does not cover the source.
+    expect(promptHashOf(overridden)).not.toBe(promptHashOf(built));
+    // The prompt hash covers the system prompt only: the settings of an override hold the hash of
+    // its user text, and a built-in judge records none.
+    expect(judgeData(overridden)['userTemplateHash']).toBe(
+      `sha256:${await sha256Hex(prompt.user)}`,
+    );
+    expect(judgeData(overridden)['settingsHash']).not.toBe(judgeData(built)['settingsHash']);
+    expect(judgeData(built)).not.toHaveProperty('userTemplateHash');
+  });
+
+  it('has the hash of the built-in judge for the text of the template, and still records the override', async () => {
+    const { system, user } = faithfulnessV2.template;
+    const built = await aScore(
+      metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]) }),
+    );
+    const same = await aScore(
+      metricJudge(faithfulnessV2, {
+        model: fakeModel([verdictText(true)]),
+        prompt: { system, user },
+      }),
+    );
+    expect(promptHashOf(same)).toBe(promptHashOf(built));
+    expect(judgeData(same)['promptSource']).toBe('override');
+  });
+
+  it('tells two overrides apart that differ in the user text only', async () => {
+    const scored = [];
+    for (const user of [prompt.user, `${prompt.user}\nBe brief.`]) {
+      const asked = fakeModel([verdictText(true)]);
+      scored.push(
+        await aScore(metricJudge(faithfulnessV2, { model: asked, prompt: { ...prompt, user } })),
+      );
+    }
+    const [first, second] = scored;
+    if (first === undefined || second === undefined) throw new Error('two scores');
+    expect(promptHashOf(first)).toBe(promptHashOf(second));
+    expect(judgeData(first)['settingsHash']).not.toBe(judgeData(second)['settingsHash']);
+  });
+
+  it('takes an object that is an instance of a class', async () => {
+    class Texts {
+      system = prompt.system;
+      user = prompt.user;
+    }
+    const asked = fakeModel([verdictText(true)]);
+    await aScore(metricJudge(faithfulnessV2, { model: asked, prompt: new Texts() }));
+    expect(asked.systemPrompt()).toBe('Grade faithfulness.\n(none)');
+  });
+
+  it('ends in error, not in fail, for a reply that the strict reader refuses', async () => {
+    const judge = metricJudge(faithfulnessV2, { model: fakeModel(['not json']), prompt });
+    const error = await rejection(Promise.resolve(aScore(judge)));
+    expect(isInfrastructureError(error)).toBe(true);
+  });
+
+  it('keeps the labels, their scores and the pass rule of a label metric', async () => {
+    const sufficient = { request: 'Which plan includes phone support?', sources: ['Pro: phone.'] };
+    const labelPrompt = { system: '{{rubric}}\n{{choices}}', user: '{{request}}\n{{sources}}' };
+    const rule = vi.fn((label: string) => label === 'insufficient');
+    const settingsHash = async (options: object) => {
+      const judge = looseMetricJudge(contextSufficiencyV2, {
+        model: fakeModel([choiceText('insufficient')]),
+        pass: rule,
+        ...options,
+      });
+      const scored = await judge.score({
+        evalCase: aCase('c', 'input'),
+        output: sufficient,
+        ctx: fakeContext(),
+      });
+      return { scored, hash: judgeData(scored)['settingsHash'] };
+    };
+    const built = await settingsHash({});
+    const overridden = await settingsHash({ prompt: labelPrompt });
+    expect(overridden.scored).toMatchObject({ value: 0, pass: true });
+    expect(labelOf(overridden.scored)).toBe('insufficient');
+    expect(judgeData(overridden.scored)).toMatchObject({
+      choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
+      passByLabel: { sufficient: false, insufficient: true, conflicting: false },
+    });
+    // The override adds the hash of its user text to the settings; the labels and rules are kept.
+    expect(overridden.hash).not.toBe(built.hash);
+  });
+
+  it('is checked after the temperature and before the pass rule', () => {
+    const bad = { system: 'S', user: 'U' };
+    const pass = vi.fn(() => true);
+    const temperature = thrownBy(() =>
+      looseMetricJudge(faithfulnessV2, { model, temperature: 3, prompt: bad }),
+    );
+    expect(temperature).toBeInstanceOf(RangeError);
+    // A verdict metric has no labels, and the pass rule of a label metric runs last.
+    for (const metric of [faithfulnessV2, contextSufficiencyV2]) {
+      const error = thrownBy(() => looseMetricJudge(metric, { model, pass, prompt: bad }));
+      expect(error.message.startsWith(`metricJudge: ${metric.template.id}@2: prompt.system`)).toBe(
+        true,
+      );
+    }
+    expect(pass).not.toHaveBeenCalled();
+  });
+
+  it('is described by the event schema', async () => {
+    const schemaFile = new URL('../../../spec/schemas/events.schema.json', import.meta.url);
+    const { $defs } = JSON.parse(readFileSync(schemaFile, 'utf8')) as { $defs: { score: object } };
+    const validate = new Ajv2020({ strict: false }).compile($defs.score);
+    const judge = metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]), prompt });
+    const scored = await aScore(judge);
+    const score = { name: judge.name, version: judge.version, ...scored };
+    expect(validate(score)).toBe(true);
+    const record = { ...judgeData(scored), promptSource: 'file' };
+    expect(validate({ ...score, data: { judge: record } })).toBe(false);
   });
 });
 

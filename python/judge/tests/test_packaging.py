@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -53,8 +54,14 @@ def test_judge_wheel_contents_and_requirements(tmp_path: Path) -> None:
         (metadata_name,) = [name for name in names if name.endswith(".dist-info/METADATA")]
         metadata = email.message_from_bytes(archive.read(metadata_name))
         requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
-        assert len(requirements) == 1
+        assert len(requirements) == 2
         assert requirements[0].name == "trialkit-core"
         assert {str(specifier) for specifier in requirements[0].specifier} == {">=0.1.0", "<0.2"}
+        # The only other requirement is the extra that `read_template` needs.
+        cases = requirements[1]
+        assert canonicalize_name(cases.name) == "trialkit-cases"
+        assert cases.extras == {"yaml"}
+        assert {str(specifier) for specifier in cases.specifier} == {">=0.1.0", "<0.2"}
+        assert str(cases.marker) == 'extra == "yaml"'
         assert metadata["Requires-Python"] == ">=3.11"
         assert metadata["License-Expression"] == "MIT"

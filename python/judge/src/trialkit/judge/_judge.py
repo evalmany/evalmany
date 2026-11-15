@@ -6,7 +6,7 @@ import asyncio
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, TypeGuard
 
 from trialkit.core import (
     EvalCase,
@@ -46,6 +46,15 @@ from ._trajectory import trajectory_text
 # How the text of a non-string input or output comes about when the judge has no picker for it. The
 # judge records it in its settings, so that a change of the rule shows in `settingsHash`.
 _EVIDENCE = "canonical-json"
+
+# Where the text of the prompt comes from: the template, or a `prompt` that the caller gave. A
+# score records it as `promptSource`.
+PromptSource = Literal["built-in", "override"]
+PROMPT_SOURCES: tuple[PromptSource, ...] = ("built-in", "override")
+
+
+def is_prompt_source(value: object) -> TypeGuard[PromptSource]:
+    return value in PROMPT_SOURCES
 
 
 def _fields(reply: ModelReply, names: tuple[str, str]) -> dict[str, Any]:
@@ -176,12 +185,15 @@ class Setup:
     Judges differ in the checks that they make when they are created and in how they make a
     prompt: `render` makes the system and user text of one case from the case, the task output and
     the spans that the trial recorded. `evidence_rule` names how the evidence text comes about, as
-    `settings` records it.
+    `settings` records it. `prompt_source` is `override` when the caller replaced the text of the
+    template: the score records it, and `settingsHash` does not cover it, because `promptHash`
+    covers the text.
     """
 
     name: str
     model: ModelClient
     template: JudgeTemplate
+    prompt_source: PromptSource
     temperature: float | None
     evidence_rule: str
     choices: Mapping[str, float] | None
@@ -194,6 +206,11 @@ def _settings(setup: Setup) -> dict[str, Any]:
     if setup.choices is not None:
         settings["choices"] = dict(setup.choices)
         settings["passByLabel"] = setup.pass_by_label
+    if setup.prompt_source == "override":
+        # `promptHash` covers the system prompt only, and a built-in template fixes its user text.
+        # An override can change `user` alone, so the settings hold the hash of that text: two
+        # overrides that differ in `user` alone have another `settingsHash`.
+        settings["userTemplateHash"] = "sha256:" + sha256_hex(setup.template.user)
     return freeze(settings)
 
 
@@ -231,6 +248,7 @@ def judge_scorer(setup: Setup) -> Scorer[Any, Any, Any]:
                 "replyModel": reply.model,
                 "template": version,
                 "promptHash": last_hash,
+                "promptSource": setup.prompt_source,
                 "settingsHash": settings_hash,
             }
         }
@@ -250,6 +268,7 @@ def _make(options: Options) -> Scorer[Any, Any, Any]:
             name=options.name,
             model=options.model,
             template=template,
+            prompt_source="built-in",
             temperature=options.temperature,
             evidence_rule=_EVIDENCE,
             choices=options.choices,

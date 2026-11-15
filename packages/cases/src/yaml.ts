@@ -16,6 +16,15 @@ interface YamlContext {
   lineCounter: YAML.LineCounter;
   path: string;
   text: string;
+  /** What the document must be: the message for an empty one or a root that is no mapping. */
+  mustBe: string;
+}
+
+/** A document that passed the rules of every YAML file, before a reader checks what it holds. */
+interface YamlFile {
+  document: YAML.Document.Parsed;
+  root: YAML.YAMLMap;
+  context: YamlContext;
 }
 
 const TIMESTAMP = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t])/;
@@ -23,23 +32,44 @@ const INTEGER = /^[+-]?(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+)$/;
 
 /** Reads one YAML case file with the YAML 1.2 core schema. */
 export function readYamlCases(path: string): EvalCase<unknown, unknown>[] {
-  const raw = readCaseText('readYamlCases', path);
-  const yaml = optionalParser<YamlModule>('readYamlCases', 'yaml', 'npm i yaml');
-  const text = yamlSource(raw, path);
-  const lineCounter = new yaml.LineCounter();
-  const context = { yaml, lineCounter, path, text };
-  const documents = parseYamlDocuments(text, context);
-  const document = yamlSingleDocument(documents, context);
-  const root = yamlRoot(document, context);
-
-  // Check parsed nodes before YAML's recursive `toJS` reaches an over-deep document.
-  validateYamlNode(root, context);
+  const { document, root, context } = parseYamlFile(
+    'readYamlCases',
+    path,
+    'a mapping with a cases array',
+  );
+  const { yaml, lineCounter } = context;
   const { value } = yamlCasesPair(root, context);
   // A `cases` value that is not a sequence has no row lines: `casesFromRows` refuses it.
   const lines = yaml.isSeq(value)
     ? value.items.map((row) => nodeLine(row as YAML.Node, lineCounter))
     : undefined;
   return casesFromDocument(document.toJS(), path, lines);
+}
+
+/**
+ * Reads one YAML file whose root is a mapping, and returns the mapping as plain data. The file
+ * follows the rules of the case files: the YAML 1.2 core schema, one document, unique string keys,
+ * no alias, tag, timestamp, non-finite number or integer that a double cannot hold, and at most 64
+ * levels. A problem is a `TypeError` with `<path>:<line>: <reason>`.
+ */
+export function readYamlMapping(path: string): Record<string, unknown> {
+  return parseYamlFile('readYamlMapping', path, 'a mapping').document.toJS();
+}
+
+/** The steps that each reader takes first. `reader` is the name that its messages show. */
+function parseYamlFile(reader: string, path: string, mustBe: string): YamlFile {
+  const raw = readCaseText(reader, path);
+  const yaml = optionalParser<YamlModule>(reader, 'yaml', 'npm i yaml');
+  const text = yamlSource(raw, path);
+  const lineCounter = new yaml.LineCounter();
+  const context = { yaml, lineCounter, path, text, mustBe };
+  const documents = parseYamlDocuments(text, context);
+  const document = yamlSingleDocument(documents, context);
+  const root = yamlRoot(document, context);
+
+  // Check parsed nodes before YAML's recursive `toJS` reaches an over-deep document.
+  validateYamlNode(root, context);
+  return { document, root, context };
 }
 
 function yamlSource(raw: string, path: string): string {
@@ -104,14 +134,14 @@ function yamlSingleDocument(
   documents: YAML.Document.Parsed[] | YAML.EmptyStream,
   context: YamlContext,
 ): YAML.Document.Parsed {
-  const { path, lineCounter } = context;
+  const { path, lineCounter, mustBe } = context;
   for (const document of documents) assertYamlDocument(document, context);
   if (documents.length > 1) {
     throw problem(path, nodeLine(documents[1], lineCounter), 'YAML file must contain one document');
   }
   const document = documents[0];
   if (document === undefined) {
-    throw problem(path, 1, 'the document must be a mapping with a cases array');
+    throw problem(path, 1, `the document must be ${mustBe}`);
   }
   return document;
 }
@@ -154,10 +184,13 @@ function yamlWarningReason(code: string): string {
   return code === 'TAG_RESOLVE_FAILED' ? 'YAML tags are not supported' : 'invalid YAML document';
 }
 
-function yamlRoot(document: YAML.Document.Parsed, { yaml, path }: YamlContext): YAML.YAMLMap {
+function yamlRoot(
+  document: YAML.Document.Parsed,
+  { yaml, path, mustBe }: YamlContext,
+): YAML.YAMLMap {
   const root = document.contents;
   if (!yaml.isMap(root)) {
-    throw problem(path, 1, 'the document must be a mapping with a cases array');
+    throw problem(path, 1, `the document must be ${mustBe}`);
   }
   return root;
 }

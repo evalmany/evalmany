@@ -88,3 +88,17 @@ export function evalOf(name: string, comparison: Comparison): EvalComparison {
   if (!found) throw new Error(`eval ${name} was not compared`);
   return found;
 }
+
+/** The text that a reader sees: no style, no tag, the entities decoded, the spaces collapsed. */
+export function visibleText(page: string): string {
+  return page
+    .replace(/<style>[\s\S]*?<\/style>/g, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

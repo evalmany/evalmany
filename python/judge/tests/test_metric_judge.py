@@ -51,6 +51,7 @@ from trialkit.judge import (
     trajectory_judge,
 )
 from trialkit.judge._evidence import EVIDENCE_FIELDS
+from trialkit.judge._judge import PROMPT_SOURCES
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/metric-evidence.json").read_text(encoding="utf-8"))
@@ -253,11 +254,223 @@ def test_rubric_refusals_at_creation(row: dict[str, Any]) -> None:
     assert not requests
 
 
+def _prompt_options(row: dict[str, Any]) -> dict[str, Any]:
+    """The options of a `prompt` row: its prompt, and its rubric when it has one."""
+    options: dict[str, Any] = {"prompt": row["prompt"]}
+    if row.get("rubric") is not None:
+        options["rubric"] = row["rubric"]
+    return options
+
+
+def test_the_prompt_block_has_rows_of_each_kind() -> None:
+    valid = FIXTURE["prompt"]["valid"]
+    assert {_metric(row["metric"]).template.output for row in valid} == {"verdict", "choice"}
+    assert any(row["rubric"] is not None for row in valid)
+    assert any("spans" in row for row in valid)
+    assert FIXTURE["prompt"]["notGiven"]
+    assert FIXTURE["prompt"]["invalid"]
+    assert FIXTURE["prompt"]["misuse"]
+
+
+@pytest.mark.parametrize("row", FIXTURE["prompt"]["valid"], ids=lambda row: row["why"])
+def test_a_prompt_replaces_the_text_of_the_template_and_keeps_the_rest(row: dict[str, Any]) -> None:
+    metric = _metric(row["metric"])
+    choices = metric.template.choices
+    model, requests = _model(label=None if choices is None else next(iter(choices)))
+    judge = metric_judge(metric, model=model, **_prompt_options(row))
+    result = _score(judge, row["evidence"], spans=row.get("spans", []))
+    assert _prompt(requests) == (row["system"], row["user"])
+    recorded = result.data["judge"]
+    assert recorded["promptHash"] == row["promptHash"]
+    assert "sha256:" + sha256_hex(row["system"]) == row["promptHash"]
+    # The score keeps the base metric as its template, and records the source of the prompt.
+    assert recorded["template"] == row["metric"]
+    assert recorded["promptSource"] == row["promptSource"]
+    assert {key: recorded[key] for key in row["settings"]} == row["settings"]
+    assert recorded["settingsHash"] == row["settingsHash"]
+    assert "sha256:" + sha256_hex(canonical_json(row["settings"])) == row["settingsHash"]
+    # The prompt hash covers the system prompt only: the settings also hold the hash of `user`.
+    assert recorded["userTemplateHash"] == "sha256:" + sha256_hex(row["prompt"]["user"])
+    assert (judge.name, judge.version) == (metric.template.id, row["metric"])
+    # The reply schema is the one of the template, and the request has no temperature.
+    assert requests[0].json_schema == {"name": metric.template.id, "schema": metric.template.schema}
+    assert requests[0].temperature is None
+
+
+@pytest.mark.parametrize("row", FIXTURE["prompt"]["notGiven"], ids=lambda row: row["why"])
+def test_no_prompt_is_the_built_in_prompt(row: dict[str, Any]) -> None:
+    metric = _metric(row["metric"])
+    # `None` is the same as the keyword left out.
+    for given in ({"prompt": row["prompt"]}, {}):
+        model, requests = _model()
+        recorded = _score(metric_judge(metric, model=model, **given), row["evidence"]).data["judge"]
+        assert recorded["promptHash"] == row["promptHash"]
+        assert recorded["promptSource"] == row["promptSource"]
+        assert _prompt(requests)[0] == metric.template.system.replace("{{rubric}}", "(none)")
+
+
+@pytest.mark.parametrize("row", FIXTURE["prompt"]["invalid"], ids=lambda row: row["why"])
+def test_a_bad_prompt_is_refused_when_the_judge_is_made(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    with pytest.raises(TypeError) as caught:
+        metric_judge(
+            _metric(row["metric"]), model=model, prompt=row["prompt"], rubric=row.get("rubric")
+        )
+    assert str(caught.value) == row["error"].replace("{fn}", FN)
+    assert not requests
+
+
+@pytest.mark.parametrize("row", FIXTURE["prompt"]["misuse"], ids=lambda row: row["why"])
+def test_the_evidence_of_a_prompt_is_read_as_for_the_template(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    judge = metric_judge(_metric(row["metric"]), model=model, prompt=row["prompt"])
+    with pytest.raises(TypeError) as caught:
+        _score(judge, row["evidence"], spans=row.get("spans", []))
+    assert str(caught.value) == row["error"].replace("{fn}", FN)
+    assert error_class(caught.value) == "error"
+    assert not requests
+
+
+_PROMPT = {
+    "system": "Grade faithfulness.\n{{rubric}}",
+    "user": "{{request}}\n{{sources}}\n{{answer}}",
+}
+
+
+def test_a_prompt_is_read_when_the_judge_is_made() -> None:
+    model, requests = _model()
+    mutable = dict(_PROMPT)
+    judge = metric_judge(faithfulness_v2, model=model, prompt=mutable)
+    mutable["system"] = "Changed.\n{{rubric}}"
+    _score(judge, EVIDENCE)
+    assert _prompt(requests)[0] == "Grade faithfulness.\n(none)"
+
+
+def test_a_prompt_is_recorded_as_an_override_with_the_hash_of_its_user_text() -> None:
+    model, _requests = _model()
+    built = _score(metric_judge(faithfulness_v2, model=model), EVIDENCE).data["judge"]
+    judge = metric_judge(faithfulness_v2, model=model, prompt=_PROMPT)
+    overridden = _score(judge, EVIDENCE).data["judge"]
+    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@2")
+    assert built["promptSource"] == "built-in"
+    assert (overridden["template"], overridden["promptSource"]) == ("faithfulness@2", "override")
+    # The prompt hash tells the text apart. The settings hash does not cover the source.
+    assert overridden["promptHash"] != built["promptHash"]
+    # The prompt hash covers the system prompt only: the settings of an override hold the hash of
+    # its user text, and a built-in judge records none.
+    assert overridden["userTemplateHash"] == "sha256:" + sha256_hex(_PROMPT["user"])
+    assert overridden["settingsHash"] != built["settingsHash"]
+    assert "userTemplateHash" not in built
+
+
+def test_the_text_of_the_template_as_a_prompt_has_its_hash_and_records_the_override() -> None:
+    model, _requests = _model()
+    template = faithfulness_v2.template
+    built = _score(metric_judge(faithfulness_v2, model=model), EVIDENCE).data["judge"]
+    same = metric_judge(
+        faithfulness_v2, model=model, prompt={"system": template.system, "user": template.user}
+    )
+    recorded = _score(same, EVIDENCE).data["judge"]
+    assert recorded["promptHash"] == built["promptHash"]
+    assert recorded["settingsHash"] != built["settingsHash"]
+    assert recorded["promptSource"] == "override"
+
+
+def test_two_prompts_that_differ_in_the_user_text_only_are_two_judges() -> None:
+    model, _requests = _model()
+    recorded = [
+        _score(
+            metric_judge(faithfulness_v2, model=model, prompt={**_PROMPT, "user": user}), EVIDENCE
+        ).data["judge"]
+        for user in (_PROMPT["user"], _PROMPT["user"] + "\nBe brief.")
+    ]
+    assert recorded[0]["promptHash"] == recorded[1]["promptHash"]
+    assert recorded[0]["settingsHash"] != recorded[1]["settingsHash"]
+
+
+def test_the_prompt_rows_with_one_system_prompt_have_another_user_text_and_settings_hash() -> None:
+    by_prompt: dict[str, list[dict[str, Any]]] = {}
+    for row in FIXTURE["prompt"]["valid"]:
+        by_prompt.setdefault(row["promptHash"], []).append(row)
+    pairs = [rows for rows in by_prompt.values() if len(rows) > 1]
+    assert pairs
+    for rows in pairs:
+        assert len({row["prompt"]["user"] for row in rows}) == len(rows)
+        assert len({row["settingsHash"] for row in rows}) == len(rows)
+
+
+def test_any_mapping_is_a_prompt() -> None:
+    model, requests = _model()
+    judge = metric_judge(faithfulness_v2, model=model, prompt=MappingProxyType(_PROMPT))
+    _score(judge, EVIDENCE)
+    assert _prompt(requests)[0] == "Grade faithfulness.\n(none)"
+
+
+def test_an_unreadable_reply_to_a_prompt_is_an_error_not_a_fail() -> None:
+    unreadable = from_function("fake:judge", lambda _: ModelReply(text="not json", model="fake"))
+    judge = metric_judge(faithfulness_v2, model=unreadable, prompt=_PROMPT)
+    with pytest.raises(InfrastructureError):
+        _score(judge, EVIDENCE)
+
+
+def test_a_prompt_keeps_the_labels_their_scores_and_the_pass_rule_of_a_label_metric() -> None:
+    evidence = {"request": "q", "sources": ["s"]}
+    prompt = {"system": "{{rubric}}\n{{choices}}", "user": "{{request}}\n{{sources}}"}
+    asked: list[str] = []
+
+    def pass_label(label: str) -> bool:
+        asked.append(label)
+        return label == "insufficient"
+
+    model, _requests = _model(label="insufficient")
+    options: dict[str, Any] = {"model": model, "pass_label": pass_label}
+    built = _score(metric_judge(context_sufficiency_v2, **options), evidence)
+    overridden = _score(metric_judge(context_sufficiency_v2, prompt=prompt, **options), evidence)
+    label = (overridden.value, overridden.passed, overridden.data["label"])
+    assert label == (0, True, "insufficient")
+    recorded = overridden.data["judge"]
+    assert recorded["choices"] == {"sufficient": 1, "insufficient": 0, "conflicting": 0}
+    by_label = {"sufficient": False, "insufficient": True, "conflicting": False}
+    assert recorded["passByLabel"] == by_label
+    # The override adds the hash of its user text to the settings; the labels and rules are kept.
+    assert recorded["settingsHash"] != built.data["judge"]["settingsHash"]
+    # The pass rule is asked once for each label when a judge is made.
+    assert asked == ["sufficient", "insufficient", "conflicting"] * 2
+
+
+def test_a_prompt_is_checked_after_the_temperature_and_before_the_pass_rule() -> None:
+    model, _requests = _model()
+    bad = {"system": "S", "user": "U"}
+    with pytest.raises(ValueError, match="temperature must be a number from 0 to 2"):
+        metric_judge(faithfulness_v2, model=model, temperature=3, prompt=bad)
+    asked: list[str] = []
+
+    def pass_label(label: str) -> bool:
+        asked.append(label)
+        return True
+
+    # A metric without labels refuses the pass rule, and a metric with labels asks it last.
+    for metric in (faithfulness_v2, context_sufficiency_v2):
+        with pytest.raises(TypeError) as caught:
+            metric_judge(metric, model=model, pass_label=pass_label, prompt=bad)
+        assert str(caught.value).startswith(f"{FN}: {metric.template.id}@2: prompt.system")
+    assert not asked
+
+
+def test_the_event_schema_names_the_sources_of_a_prompt() -> None:
+    schema = json.loads((ROOT / "spec/schemas/events.schema.json").read_text(encoding="utf-8"))
+    judge = schema["$defs"]["score"]["properties"]["data"]["properties"]["judge"]
+    assert judge["properties"]["promptSource"]["enum"] == list(PROMPT_SOURCES)
+
+
 def test_every_metric_of_spec_has_a_metric_constant_with_its_template() -> None:
-    files = sorted((ROOT / "spec/judge-templates/metrics").glob("*.json"))
-    assert files
-    for path in files:
-        data = json.loads(path.read_text(encoding="utf-8"))
+    templates = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((ROOT / "spec/judge-templates").glob("*.v*.json"))
+    ]
+    metrics = [data for data in templates if "evidence" in data]
+    assert metrics
+    for data in metrics:
         metric = _metric(f"{data['id']}@{data['version']}")
         assert isinstance(metric, Metric)
         assert (metric.template.id, metric.template.version) == (data["id"], data["version"])

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.cases import read_toml_cases, read_yaml_cases
+from trialkit.cases import read_toml_cases, read_yaml_cases, read_yaml_mapping
 from trialkit.core import EvalCase
 
 
@@ -24,6 +24,53 @@ def test_yaml_and_toml_cases(tmp_path: Path) -> None:
     assert read_toml_cases(toml) == expected
 
 
+def test_yaml_mapping_is_plain_data_with_block_scalars_lists_and_nested_mappings(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "template.yaml"
+    file.write_text(
+        'id: custom\nversion: "1"\nsystem: |\n  First line.\n  Second line.\n'
+        "user: >-\n  Folded\n  text.\nclosing: |-\n  Kept as written.\n\n  After a blank line.\n"
+        "evidence: [request, answer]\n"
+        "choices:\n  good: 1\n  bad: 0\nnothing: null\n",
+        encoding="utf-8",
+    )
+    mapping = read_yaml_mapping(file)
+    assert mapping == {
+        "id": "custom",
+        "version": "1",
+        "system": "First line.\nSecond line.\n",
+        "user": "Folded text.",
+        "closing": "Kept as written.\n\nAfter a blank line.",
+        "evidence": ["request", "answer"],
+        "choices": {"good": 1, "bad": 0},
+        "nothing": None,
+    }
+    # `load_template` takes the mappings and lists of the standard library, and nothing else.
+    assert type(mapping) is dict
+    assert type(mapping["evidence"]) is list
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["- a\n- b\n", "text\n", "", "# nothing here\n"],
+    ids=["a sequence", "a scalar", "an empty file", "a file of comments"],
+)
+def test_yaml_mapping_refuses_a_root_that_is_no_mapping(tmp_path: Path, text: str) -> None:
+    file = tmp_path / "root.yaml"
+    file.write_text(text, encoding="utf-8")
+    with pytest.raises(TypeError) as caught:
+        read_yaml_mapping(file)
+    assert str(caught.value) == f"{file}:1: the document must be a mapping"
+
+
+def test_yaml_mapping_names_its_own_function_for_a_path_that_is_no_file_name() -> None:
+    with pytest.raises(
+        TypeError, match=r'^read_yaml_mapping: path must be a non-empty string, got ""$'
+    ):
+        read_yaml_mapping("")
+
+
 def test_missing_yaml_parser_is_optional(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     file = tmp_path / "cases.yaml"
     file.write_text("cases: [{id: x, input: 1}]\n", encoding="utf-8")
@@ -37,6 +84,10 @@ def test_missing_yaml_parser_is_optional(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(builtins, "__import__", missing)
     with pytest.raises(ImportError, match=r"pip install trialkit-cases\[yaml\]"):
         read_yaml_cases(file)
+    with pytest.raises(
+        ImportError, match=r"^read_yaml_mapping requires ruamel\.yaml; pip install trialkit-cases"
+    ):
+        read_yaml_mapping(file)
     toml = tmp_path / "cases.toml"
     toml.write_text('[[cases]]\nid = "x"\ninput = 1\n', encoding="utf-8")
     assert read_toml_cases(toml) == [EvalCase(id="x", input=1)]

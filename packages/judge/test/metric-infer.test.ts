@@ -666,6 +666,27 @@ describe('the options of a label metric', () => {
   });
 });
 
+describe('the prompt option', () => {
+  const prompt = { system: 'Grade.\n{{rubric}}', user: '{{request}} {{sources}} {{answer}}' };
+
+  it('takes `system` and `user` with and without an evidence picker, and no other key', () => {
+    expectTypeOf(metricJudge(faithfulnessV2, { model, prompt })).toBeObject();
+    const picked = metricJudge(faithfulnessV2, {
+      model,
+      prompt,
+      evidence: (evalCase: EvalCase<Question>, output: Reply) => ({
+        request: evalCase.input.question,
+        sources: output.passages,
+        answer: output.text,
+      }),
+    });
+    expectTypeOf(picked).toBeObject();
+    void (() =>
+      // @ts-expect-error `usr` is no key of the prompt, and `user` is missing.
+      metricJudge(faithfulnessV2, { model, prompt: { system: 'S', usr: 'U' } }));
+  });
+});
+
 describe('calibration, without generic arguments', () => {
   it('takes the types of a metric judge, whose output is the evidence', async () => {
     const report = await calibrate(metricJudge(faithfulnessV2, { model }), [

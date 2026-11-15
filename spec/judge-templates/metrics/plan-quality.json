@@ -1,9 +1,0 @@
-{
-  "id": "plan-quality",
-  "version": "2",
-  "description": "Checks whether a public plan is executable, complete and ordered for the task and known capabilities.",
-  "output": "verdict",
-  "evidence": ["request", "tools", "plan"],
-  "rubric": "optional",
-  "definition": "The explicit public plan must be actionable and executable within the supplied capabilities, cover the task and its necessary prerequisites, be logically ordered, and contain no unnecessary steps. A concise one-step plan can pass. A blank, vague or non-actionable plan, a missing prerequisite, an impossible capability or a dependency inversion fails. Assess the plan as written before execution, without hindsight from outcomes. Do not infer a plan from later actions, hidden reasoning, tool names or outside knowledge."
-}

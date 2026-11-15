@@ -144,7 +144,13 @@ describe('decodeEvent', () => {
         },
         extra: 1,
       };
-      const judge = { template: 'classifier@1', model: 'fake:judge', promptHash: 'sha256:1' };
+      // A record without a prompt source is one from before the field: its prompt is built-in.
+      const judge = {
+        template: 'classifier@1',
+        model: 'fake:judge',
+        promptHash: 'sha256:1',
+        promptSource: 'built-in',
+      };
       expect(decode(trialCompleted({ scores: [score({ reason: 'right', data })] }))).toStrictEqual(
         decodedTrial({ reason: 'right', judge }),
       );
@@ -157,6 +163,25 @@ describe('decodeEvent', () => {
       expect(withData({ judge: 'text' })).toStrictEqual(decodedTrial({}));
       expect(withData('text')).toStrictEqual(decodedTrial({}));
       expect(withData(undefined)).toStrictEqual(decodedTrial({}));
+    });
+
+    it('keeps the prompt source of a judge, and takes a record without one for built-in', () => {
+      const decoded = (judge: Record<string, unknown>) =>
+        decode(trialCompleted({ scores: [score({ data: { judge } })] }));
+      const sourceIs = (source: string) => ({ scores: [{ judge: { promptSource: source } }] });
+      const record = { template: 'faithfulness@2', model: 'm', promptHash: 'sha256:1' };
+      expect(decoded(record)).toMatchObject(sourceIs('built-in'));
+      expect(decoded({ ...record, promptSource: 'built-in' })).toMatchObject(sourceIs('built-in'));
+      expect(decoded({ ...record, promptSource: 'override' })).toMatchObject(sourceIs('override'));
+      // Whatever is no string is left out, as for the other fields: the record is then old.
+      expect(decoded({ ...record, promptSource: 5 })).toMatchObject(sourceIs('built-in'));
+      expect(decoded({ ...record, promptSource: null })).toMatchObject(sourceIs('built-in'));
+      // A source that a later writer adds is kept as it is.
+      expect(decoded({ ...record, promptSource: 'file' })).toMatchObject(sourceIs('file'));
+      // Without a template there is no judge to take for built-in.
+      expect(decoded({ model: 'm', promptHash: 'sha256:1' })).toStrictEqual(
+        decodedTrial({ judge: { model: 'm', promptHash: 'sha256:1' } }),
+      );
     });
 
     it('accepts the scores 0 and 1, and a duration of 0', () => {

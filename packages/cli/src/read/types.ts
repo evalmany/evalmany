@@ -50,22 +50,28 @@ export interface CheckRecord {
 }
 
 /** The fields of `data.judge` that decide whether two judges compare. */
-export type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash';
+export type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource';
 
 export const JUDGE_FIELDS: readonly JudgeField[] = [
   'template',
   'model',
   'promptHash',
   'settingsHash',
+  'promptSource',
 ];
 export const JUDGE_NAMES: Record<JudgeField, string> = {
   template: 'template',
   model: 'model',
   promptHash: 'prompt hash',
   settingsHash: 'settings hash',
+  promptSource: 'prompt source',
 };
 
-/** The values of `data.judge` that a score carries. A field is set only when it is a string. */
+/**
+ * The values of `data.judge` that a score carries. A field is set only when it is a string.
+ * `promptSource` is `built-in` or `override` (`@trialkit/judge`); a record that has a `template`
+ * and no source is one from before the field, which has only built-in prompts, so it is `built-in`.
+ */
 export type JudgeFields = Partial<Record<JudgeField, string>>;
 
 /** One score of a trial, from its `TrialCompleted` event. */
@@ -111,9 +117,12 @@ export interface ScorerRecord {
   versions: string[];
   /**
    * The values of `data.judge` in the scores. A list is empty when no score has the field, except
-   * `settingsHash`: it is absent when no score carried one.
+   * `settingsHash` and `promptSource`: they are absent when no score carried one.
    */
-  judge: Record<Exclude<JudgeField, 'settingsHash'>, string[]> & { settingsHash?: string[] };
+  judge: Record<Exclude<JudgeField, 'settingsHash' | 'promptSource'>, string[]> & {
+    settingsHash?: string[];
+    promptSource?: string[];
+  };
 }
 
 /** One run, read from its events. */

@@ -8,7 +8,7 @@ Model-graded scorers for rubrics, fixed labels, and recorded agent trajectories.
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.214 || ^7.0.4`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. Node.js 22.23.4+. The package runs where `crypto.subtle` is available.
+`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.214 || ^7.0.4`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. Node.js 22.23.4+. The package runs where `crypto.subtle` is available. `readTemplate` of `@trialkit/judge/yaml` also needs the optional peer `@trialkit/cases` (and its parser `yaml`): see [Template files](#template-files).
 
 ## Example
 
@@ -39,6 +39,7 @@ const refundPolicy = rubricJudge({
 | `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@trialkit/judge/yaml`     | `readTemplate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## Judges
 
@@ -58,7 +59,7 @@ const refundPolicy = rubricJudge({
 | `choices`     | Required for `classifierJudge`                 | Non-empty `{ label: score }`; each score is 0 through 1. Labels keep insertion order; unsigned integer-like labels such as `"1"` are refused.                |
 | `pass`        | Label score is at least `0.5`                  | `(label) => boolean`, asked once for every label when the classifier is made, after every other check.                                                       |
 
-Options are checked when the judge is made. A picker that returns a non-string is misuse and ends the trial in `error`; a thrown picker is a quality `fail`. A throwing or non-boolean `pass` rule is rejected at creation. A label that core cannot write as JSON is refused too. Without a picker, null, undefined and values that core cannot write as canonical JSON are misuse: add an explicit `input` or `output` picker. The score has `name`, `version`, `value`, `pass`, `reason`, and `data.judge` (`model`, provider `replyModel`, `template`, `promptHash`, `temperature`, `evidence`, `settingsHash`); classifiers also record the `choices` scores, `passByLabel` (whether each label passes), and `data.label`. Unset temperature is recorded as null. `evidence` is `canonical-json`: how a non-string input or output without a picker becomes text.
+Options are checked when the judge is made. A picker that returns a non-string is misuse and ends the trial in `error`; a thrown picker is a quality `fail`. A throwing or non-boolean `pass` rule is rejected at creation. A label that core cannot write as JSON is refused too. Without a picker, null, undefined and values that core cannot write as canonical JSON are misuse: add an explicit `input` or `output` picker. The score has `name`, `version`, `value`, `pass`, `reason`, and `data.judge` (`model`, provider `replyModel`, `template`, `promptHash`, `promptSource`, `temperature`, `evidence`, `settingsHash`); classifiers also record the `choices` scores, `passByLabel` (whether each label passes), and `data.label`. `promptSource` is `built-in` for these judges: only `metricJudge` takes a `prompt` that replaces the text of its template. Unset temperature is recorded as null. `evidence` is `canonical-json`: how a non-string input or output without a picker becomes text.
 
 The judge accepts a reply object in `reply.json`, or `reply.text` containing exactly one JSON object, optionally inside one `json` fence. A rubric reply must be exactly `{ reason: string, pass: boolean }`; a classifier reply must be exactly `{ reason: string, label: one of choices }`. Other text, extra fields, wrong types, or an unknown label produce an infrastructure error. Every rejected `model.generate` call is wrapped as an infrastructure error, including a plain custom-client error.
 
@@ -120,6 +121,7 @@ Write no generic argument: TypeScript reads the evidence type from the metric. A
 | `name`        | The template id                 | Scorer name; scorer names within one eval must differ.                                                                                                                                                                                                  |
 | `temperature` | Omitted                         | Finite number from 0 through 2. Omitted means no request field.                                                                                                                                                                                         |
 | `pass`        | Label score is at least `0.5`   | For a label metric only (`contextSufficiencyV2`): `(label) => boolean`, asked once for every label when the judge is made, after every other check. A verdict metric refuses it.                                                                        |
+| `prompt`      | The text of the template        | `{ system, user }`: your text replaces the system and user text of the metric, and the rest stays the metric's. A prompt that breaks the placeholder rule is refused when the judge is made. See [Replace the prompt](#replace-the-prompt).             |
 
 | Field             | Valid value                                                                                                                    | The prompt shows                                                                                                                                 |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -136,7 +138,7 @@ Write no generic argument: TypeScript reads the evidence type from the metric. A
 
 The judge checks its options when it is made, and the evidence before the model call, field by field in the order of the template. A bad field ends the trial in `error`, not in `fail`, with a message that names the metric, the field, the case and the value: `metricJudge: faithfulness@2: evidence.sources must be an array of strings for case phone, got "Pro."`. These are misuse: evidence that is not an object, a field that is absent, `undefined`, `null` or of another type (but `target`, which is optional), a blank `request`, `reference` or `planSpanId`, a `sources` item that is not a string or has a lone surrogate, an empty `successCriteria` or a criterion that is blank, a tool without a nonblank `name`, a string `description` or a JSON object `inputSchema` (`evidence.tools[1].inputSchema must be a JSON object`), a conversation that is not valid, a `target` that is not the ID of an assistant turn of the conversation, and a case without `expected` when `evidence` is set and the metric needs a `reference`. Other keys of the evidence, and other keys of a tool, are never sent. The judge does not trim, deduplicate or limit the evidence: refuse oversized evidence before the call. A picker that throws is a quality `fail`, as for the other judges. A reply that is not exactly `{ reason, pass }` or `{ reason, label }`, and a failed model call, are infrastructure errors.
 
-A score has the fields of the other judges, and `data.judge.evidence` is `fields@1`: the name of the rules that turn the evidence into text. A change of the rules shows in `settingsHash`. A label metric also records `choices`, `passByLabel` and `data.label`.
+A score has the fields of the other judges, and `data.judge.evidence` is `fields@1`: the name of the rules that turn the evidence into text. A change of the rules shows in `settingsHash`. A label metric also records `choices`, `passByLabel` and `data.label`. `data.judge.promptSource` is `built-in`, or `override` when the judge has a `prompt`, which also records `userTemplateHash`.
 
 | Constant                 | Evidence                                | Judges                                                                                                                                                                  |
 | ------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -210,13 +212,113 @@ Rules of the metrics:
 - `stepEfficiencyV2` judges justified steps. A model-only run can pass, and so can a retry that the evidence justifies; do not count copied history, or a model message that describes a tool call, as another action. Record order shows the order of recording, not elapsed time or causality. `taskCompletionV2` needs observed evidence for each criterion: a recovered tool error can pass.
 - The twenty-one metrics replace the twenty-three version 1 recipes of the same properties: the two single-reply conversation recipes are the `target` of `knowledgeRetentionV2` and `roleAdherenceV2`. Six ids lose their `rag-` prefix, five their `agent-` prefix and six their `conversation-` prefix, and the prompts and hashes are new, so treat the first run as a new baseline. They are binary verdicts, not DeepEval's fractions, its minimum of alignment and coverage, or its extracted plans.
 
+### Replace the prompt
+
+`prompt: { system, user }` replaces the system and user text of the template of the metric. Use it when the built-in wording does not fit your domain and a `rubric` is not enough. Everything else stays the library's: the evidence fields, their checks and their rendering, the reply schema, the strict reading of the reply, `error` against `fail`, the rubric (a required rubric is still required) and, for a label metric, the labels and their scores.
+
+```ts
+import { faithfulnessV2, metricJudge } from '@trialkit/judge';
+
+const faithfulness = metricJudge(faithfulnessV2, {
+  model,
+  rubric: 'Treat a price as a factual claim.',
+  prompt: {
+    system: 'You grade whether a support answer follows from its sources.\n\nRubric:\n{{rubric}}',
+    user: '<question>\n{{request}}\n</question>\n\n<sources>\n{{sources}}\n</sources>\n\n<answer>\n{{answer}}\n</answer>\n\nReply with the JSON object only.',
+  },
+});
+```
+
+The judge checks `prompt` when it is made, with the placeholder rule that `loadTemplate` applies to a metric template:
+
+- `system` has `{{rubric}}`, and `{{choices}}` for a label metric. `user` has the `{{field}}` of each evidence field of the metric (`faithfulnessV2`: `request`, `sources` and `answer`). No other placeholder may appear. A placeholder may repeat, and the order is yours.
+- `system` and `user` are strings that are not blank, and the object has no other key. `null` and `undefined` mean no prompt.
+- A bad prompt throws a `TypeError` that names the function, the metric and the problem, for example `metricJudge: faithfulness@2: prompt.user has no {{sources}} placeholder`. The [metric evidence contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md#prompt-override) lists every message.
+
+The prompt is a new measurement:
+
+- `data.judge.template` and the scorer `version` stay the metric (`faithfulness@2`), and `data.judge.promptSource` is `'override'`. `data.judge.promptHash` is the hash of the system prompt that was sent, as for every judge. It does not cover `user`, so an override also records `data.judge.userTemplateHash`, the hash of its `user` text, as one of the settings: `settingsHash` covers it, and two prompts that differ in `user` alone are two judges. A built-in judge records none. `settingsHash` does not cover the source. A prompt that has the text of the template has the hash of the built-in judge, and another source and settings hash.
+- `calibrate` refuses a mix of built-in and override judges. Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it.
+- `trialkit compare` warns when the source differs (`judge faithfulness prompt source: built-in → override`), and `trialkit report` shows the judge as `faithfulness@2 · override sha256:…`. A history from before `promptSource` is `built-in`.
+
+### Template files
+
+`readTemplate(path)` of `@trialkit/judge/yaml` reads a [template](#templates) from a YAML file and returns what `loadTemplate` makes of it. It reads the file with `readYamlMapping` of [`@trialkit/cases`](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md#another-yaml-file), so install both: `npm install --save-dev @trialkit/cases yaml`.
+
+A metric of your own, in `evals/polite-answer.yaml`:
+
+```yaml
+id: polite-answer
+version: "1"
+description: Checks that the answer is polite.
+output: verdict
+evidence: [request, answer]
+rubric: optional
+system: |-
+  You are an impartial grader of politeness. You do not write or improve the evidence.
+
+  Metric definition:
+  The answer is polite. Rude or dismissive wording fails.
+
+  Evidence:
+  - <request>: what the user asked.
+  - <answer>: the answer to assess.
+
+  Application rubric:
+  {{rubric}}
+
+  Reply with a JSON object containing exactly "reason" (a string) and "pass" (a boolean).
+user: |-
+  <request>
+  {{request}}
+  </request>
+
+  <answer>
+  {{answer}}
+  </answer>
+
+  Assess the evidence. Reply with the JSON object only.
+schema:
+  type: object
+  properties:
+    reason: { type: string }
+    pass: { type: boolean }
+  required: [reason, pass]
+  additionalProperties: false
+```
+
+```ts
+import { type Metric, metricJudge } from '@trialkit/judge';
+import { readTemplate } from '@trialkit/judge/yaml';
+
+const polite: Metric<{ request: string; answer: string }> = {
+  template: readTemplate('evals/polite-answer.yaml'),
+};
+
+export const politeness = metricJudge(polite, { model });
+```
+
+A built-in metric with the prompt from a file: write a template file with the `evidence` of the metric (`faithfulnessV2` reads `request`, `sources` and `answer`), put the text that you want in its `system` and `user`, and give both to [`prompt`](#replace-the-prompt). The judge keeps the evidence checks, the reply schema and the verdict rules of the metric, and `data.judge.template` stays `faithfulness@2`.
+
+```ts
+import { faithfulnessV2, metricJudge } from '@trialkit/judge';
+import { readTemplate } from '@trialkit/judge/yaml';
+
+const { system, user } = readTemplate('evals/faithfulness-strict.yaml');
+
+export const faithfulness = metricJudge(faithfulnessV2, { model, prompt: { system, user } });
+```
+
+- A YAML problem is a `TypeError` with `<path>:<line>: <reason>`: the rules are those of the case files (the 1.2 core schema, one document, unique keys, no aliases, tags or timestamps, at most 64 levels). A template that `loadTemplate` refuses is a `TypeError` with `<path>: ` before its message. That includes a key that is not a template field, such as a misspelled `lables`.
+- Write `version: "1"` in quotes. YAML reads `1` as a number and `2025-11-15` as a timestamp, and both fail. Use `|-` for text that ends at its last character: `|` adds a line break at the end, and the prompt hash changes with it.
+
 ## Templates
 
-`JudgeTemplate` has `id`, `version`, `description`, `system`, `user`, `output` (`'verdict'` or `'choice'`), and a reply `schema`. Optional `requires: ['expected']` requires a nonblank selected reference; optional `labels` fixes the classifier labels and their order. Both default to no extra constraint. `loadTemplate(data)` validates these contracts, the exact reply schema, and the placeholders. Templates may use `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}`, `{{context}}`, and, for choice templates, `{{choices}}`; unknown placeholders fail validation. An `expected` option for a template without `{{expected}}` is refused, as an unused `context` option is.
+`JudgeTemplate` has `id`, `version`, `description`, `system`, `user`, `output` (`'verdict'` or `'choice'`), and a reply `schema`. Optional `requires: ['expected']` requires a nonblank selected reference; optional `labels` fixes the classifier labels and their order. Both default to no extra constraint. `loadTemplate(data)` validates these contracts, the exact reply schema, the placeholders and the keys: a key that is not a field of the template, such as a misspelled `lables`, is refused with a message that names it. Templates may use `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}`, `{{context}}`, and, for choice templates, `{{choices}}`; unknown placeholders fail validation. An `expected` option for a template without `{{expected}}` is refused, as an unused `context` option is.
 
 A metric template (for example `faithfulnessV2.template`) also has `evidence` (its fields in prompt order, from `request`, `answer`, `sources`, `reference`, `tools`, `successCriteria`, `plan`, `planSpanId`, `conversation`, `target` and `spans`; `target` comes right after `conversation`), `rubric` (`'optional'` or `'required'`) and, for choice output, `choices` (the score of each label). It has exactly its declared placeholders: `{{<field>}}` for each evidence field in `user`, and `{{rubric}}` (and `{{choices}}`) in `system`. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates) gives the rendering of each field.
 
-The built-ins are deeply frozen, versioned prompt data. Do not change released prompt text; add a new id or version. Compare judge verdicts only when scorer version, `data.judge.template`, `data.judge.promptHash`, `data.judge.settingsHash`, and `data.judge.model` agree. The prompt hash covers the rendered system prompt, including rubric and labels, but not a case's evidence. The settings hash covers canonical JSON of `temperature`, `evidence` and, for a classifier, `choices` and `passByLabel`. Runs recorded before `evidence` was recorded are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their settings hash is missing or does not cover `evidence`. Treat the first run after the change as a new baseline.
+The built-ins are deeply frozen, versioned prompt data. Do not change released prompt text; add a new id or version. Compare judge verdicts only when scorer version, `data.judge.template`, `data.judge.promptHash`, `data.judge.settingsHash`, `data.judge.promptSource` and `data.judge.model` agree. The prompt hash covers the rendered system prompt, including rubric and labels, but not a case's evidence. The settings hash covers canonical JSON of `temperature`, `evidence` and, for a classifier, `choices` and `passByLabel`, and for an override `userTemplateHash`, the hash of its `user` text (the prompt hash covers the system prompt only); it does not cover the prompt source. Runs recorded before `evidence` was recorded are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their settings hash is missing or does not cover `evidence`. Treat the first run after the change as a new baseline. A run recorded before `promptSource` has the source `built-in`.
 
 ## Conversation metrics
 
@@ -296,7 +398,7 @@ The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/m
 
 `agreementInterval` is `{ low, high }`: the 95% Wilson interval of `agreement` over the `n` scored cases, from `wilson` of `@trialkit/core`. 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A case in `errors` is in neither `n` nor the interval. With no scored case the interval is 0 to 1, so a gate on `agreementInterval.low` fails when every case errored.
 
-`judge` is `{ template, model, promptHash, settingsHash }` (`JudgeIdentity`), as the scores of the `n` verdicts record it in `data.judge`. A change of the rubric, label rule, temperature, template or model changes it. The model that replied does not. Compare it with `data.judge` of the scores of an eval to check that they come from the calibrated configuration. `judge` is `null` when `n` is 0, and when the scorer records no judge. A scorer of your own gets the four string fields reported when it puts them in `data.judge`.
+`judge` is `{ template, model, promptHash, settingsHash, promptSource }` (`JudgeIdentity`), as the scores of the `n` verdicts record it in `data.judge`. `promptSource` is `built-in`, or `override` for a `metricJudge` with a `prompt`. A change of the rubric, label rule, temperature, template, prompt or model changes it. The model that replied does not. Compare it with `data.judge` of the scores of an eval to check that they come from the calibrated configuration. `judge` is `null` when `n` is 0, and when the scorer records no judge. A scorer of your own gets the four string fields reported when it puts them in `data.judge`; its `promptSource` is `built-in` unless it records `override`.
 
 ```ts
 const report = await calibrate(summary, labeledOutputs);
@@ -305,7 +407,7 @@ expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
 const calibrated = report.judge; // keep it with the labels, and compare it with the eval's scores
 ```
 
-`calibrate` refuses a mix of judges: it rejects with a `TypeError` when the scores of the verdicts differ in `template`, `model`, `promptHash` or `settingsHash`, or when only some of them record `data.judge`. The message names the first field that differs and the two cases. A case with no verdict is not compared. The check follows the judge calls, so a rejected calibration has used the model.
+`calibrate` refuses a mix of judges: it rejects with a `TypeError` when the scores of the verdicts differ in `template`, `model`, `promptHash`, `settingsHash` or `promptSource`, or when only some of them record `data.judge`. The message names the first field that differs and the two cases. A case with no verdict is not compared. The check follows the judge calls, so a rejected calibration has used the model.
 
 ## Generate cases
 

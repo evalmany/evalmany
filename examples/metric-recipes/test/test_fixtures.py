@@ -56,10 +56,7 @@ def test_the_table_has_a_recipe_of_its_own_for_each_metric_template_and_applies_
     templates = sorted(
         recipe_id
         for recipe_id in (
-            re.sub(r"\.v\d+\.json$", "", file.name)
-            for file in TEMPLATE_FILES.glob("*.json")
-            # parts.json is the shared text of the metric templates, not a template.
-            if file.name != "parts.json"
+            re.sub(r"\.v\d+\.json$", "", file.name) for file in TEMPLATE_FILES.glob("*.json")
         )
         if recipe_id not in generic
     )

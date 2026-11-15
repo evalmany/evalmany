@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CaseRecord, RateEstimate, RunPolicy } from './read/types.js';
+import type { CaseRecord, JudgeFields, RateEstimate, RunPolicy } from './read/types.js';
 import { label, SEPARATOR } from './util.js';
 
 /** A policy value as text; the verdict `{ atLeast: 2 }` is `at least 2`. */
@@ -45,6 +45,22 @@ export function shortHashes(text: string): string {
 /** `sha256:0123456789ab…`: the hash of a text, cut as `shortHashes` cuts it. */
 export function shortHash(text: string): string {
   return shortHashes(`sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`);
+}
+
+/**
+ * The template of a judge, as the reports show it: `faithfulness@2` for a built-in prompt, and
+ * `faithfulness@2 · override sha256:<hash>` for a prompt that replaced it, with the whole prompt
+ * hash (`shortHashes` cuts it where a page shows it).
+ */
+export function judgeTemplateText({
+  template,
+  promptSource,
+  promptHash,
+}: JudgeFields): string | undefined {
+  if (template === undefined || promptSource === undefined || promptSource === 'built-in') {
+    return template;
+  }
+  return `${template}${SEPARATOR}${promptSource}${promptHash === undefined ? '' : ` ${promptHash}`}`;
 }
 
 /** A short hash as the reports show it: `sha256:`, 12 hex digits and `…`. */

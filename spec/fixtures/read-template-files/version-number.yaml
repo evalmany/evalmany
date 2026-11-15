@@ -1,0 +1,30 @@
+id: tone
+version: 1
+description: Classifies the tone of one output.
+output: choice
+labels: [polite, rude]
+system: |
+  You classify the tone of one output.
+
+  Instructions:
+  {{rubric}}
+
+  Labels:
+  {{choices}}
+
+  Reply with a JSON object containing exactly "reason" and "label".
+user: |
+  <input>
+  {{input}}
+  </input>
+
+  <output>
+  {{output}}
+  </output>
+schema:
+  type: object
+  properties:
+    reason: { type: string }
+    label: { type: string }
+  required: [reason, label]
+  additionalProperties: false
