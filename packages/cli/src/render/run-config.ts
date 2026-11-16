@@ -1,6 +1,6 @@
+import { type Html, html } from '@trialkit/core/util';
 import { shortHashes } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
-import { type Html, html } from './markup.js';
 import { clipped, valueText } from './run-cases.js';
 import type { TraceBudget } from './trace.js';
 

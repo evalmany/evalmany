@@ -1,3 +1,4 @@
+import { type Html, html, raw } from '@trialkit/core/util';
 import { commitText, intervalText, percent, plural, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';
@@ -7,7 +8,6 @@ import { compareNames, label } from '../util.js';
 import { type ChartSeries, histogram, maxShare, seriesKey, trendChart } from './charts.js';
 import { type Inline, type Span, spans, type Table } from './document.js';
 import { HTML_BYTES } from './limits.js';
-import { type Html, html, raw } from './markup.js';
 import {
   breakTexts,
   type EvalRows,

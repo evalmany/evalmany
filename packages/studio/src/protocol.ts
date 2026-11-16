@@ -2,6 +2,7 @@
 // The language-neutral contract is spec/schemas/studio-protocol.schema.json; this file is its
 // TypeScript form. A Python child can serve the same page later.
 
+import { isAbsolute } from 'node:path';
 import type { TrialkitEvent } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 
@@ -26,6 +27,8 @@ export type StudioRequest =
       trials: number;
       /** The absolute folder for the run's JSON Lines file. */
       dir: string;
+      /** The supervisor-owned temporary folder for a test-file draft. */
+      tempDir: string;
       /** Discover or select cases declared by a test file with no case source. */
       casesFromRun?: true;
     }
@@ -101,12 +104,13 @@ function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> 
     'allCases',
     'trials',
     'dir',
+    'tempDir',
     'casesFromRun',
   ]);
   const config = objectField(value, 'config');
   const cases = rowsField(value, 'cases');
   const allCases = value['allCases'] === undefined ? undefined : rowsField(value, 'allCases');
-  const { trials, dir, casesFromRun } = value;
+  const { trials, dir, tempDir, casesFromRun } = value;
   if (typeof trials !== 'number' || !Number.isInteger(trials) || trials < 1) {
     throw new TypeError(`request.trials must be an integer >= 1, got ${describeValue(trials)}`);
   }
@@ -116,6 +120,14 @@ function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> 
   if (casesFromRun !== undefined && casesFromRun !== true) {
     throw new TypeError(`request.casesFromRun must be true, got ${describeValue(casesFromRun)}`);
   }
+  if (typeof tempDir !== 'string' || tempDir === '') {
+    throw new TypeError(
+      `request.tempDir must be a non-empty string, got ${describeValue(tempDir)}`,
+    );
+  }
+  if (!isAbsolute(tempDir)) {
+    throw new TypeError(`request.tempDir must be an absolute path, got ${describeValue(tempDir)}`);
+  }
   return {
     protocol: PROTOCOL_VERSION,
     action: 'run',
@@ -124,6 +136,7 @@ function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> 
     ...(allCases !== undefined && { allCases }),
     trials,
     dir,
+    tempDir,
     ...(casesFromRun === true && { casesFromRun: true }),
   };
 }

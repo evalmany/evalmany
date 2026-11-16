@@ -312,6 +312,7 @@ it('accepts one timeout before the run events', async () => {
     cases: [],
     trials: 1,
     dir: '/runs',
+    tempDir: '/scratch',
   });
   const lines = [];
   for await (const line of child.lines) lines.push(line);
@@ -336,7 +337,15 @@ it.each([
   const request: StudioRequest =
     action === 'load'
       ? { protocol: 1, action }
-      : { protocol: 1, action, config: {}, cases: [], trials: 1, dir: '/runs' };
+      : {
+          protocol: 1,
+          action,
+          config: {},
+          cases: [],
+          trials: 1,
+          dir: '/runs',
+          tempDir: '/scratch',
+        };
   const child = superviseAction(childPath, 'ignored', request);
   const read = async () => {
     for await (const _line of child.lines) {
@@ -361,6 +370,7 @@ it.each(stdoutFixture.invalid.filter(({ line }) => line.includes('"type":"timeou
       cases: [],
       trials: 1,
       dir: '/runs',
+      tempDir: '/scratch',
     });
     const read = async () => {
       for await (const _line of child.lines) {

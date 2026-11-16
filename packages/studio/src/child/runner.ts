@@ -1,8 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { type FileHandle, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { CaseCompleted, EvalCase, TrialkitEvent } from '@trialkit/core';
 import { canonicalJson, isPlainObject } from '@trialkit/core/util';
@@ -35,44 +34,45 @@ interface TestRun {
 /** Starts the installed runner and forwards the reporter's complete lines while it runs. */
 export async function runTestFile(run: TestRun): Promise<RunValue> {
   const { request, cases, allCases, options } = run;
-  const temp = await mkdtemp(join(tmpdir(), 'trialkit-studio-'));
-  const draftFile = join(temp, 'draft.json');
+  const draftFile = join(request.tempDir, 'draft.json');
   // Test runners need an exclusive file before the eval name and run id are known.
   const file = resolve(request.dir, `${randomUUID()}.jsonl`);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(
+    draftFile,
+    JSON.stringify({
+      config: request.config,
+      cases: request.casesFromRun ? null : allCases,
+      selectedIds: request.casesFromRun && cases.length === 0 ? null : cases.map(({ id }) => id),
+      trials: request.trials,
+      labels: options.labels,
+      maxErrors: options.maxErrors,
+      runTimeoutMs: options.runTimeoutMs,
+      ...(options.tokenBudget !== undefined && { tokenBudget: options.tokenBudget }),
+      file,
+    }),
+    { mode: 0o600 },
+  );
+  const eventList = await executeRunner(run, draftFile, file);
+  let started = '';
   try {
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(
-      draftFile,
-      JSON.stringify({
-        config: request.config,
-        cases: request.casesFromRun ? null : allCases,
-        selectedIds: request.casesFromRun && cases.length === 0 ? null : cases.map(({ id }) => id),
-        trials: request.trials,
-        labels: options.labels,
-        maxErrors: options.maxErrors,
-        runTimeoutMs: options.runTimeoutMs,
-        ...(options.tokenBudget !== undefined && { tokenBudget: options.tokenBudget }),
-        file,
-      }),
-      { mode: 0o600 },
-    );
-    const eventList = await executeRunner(run, draftFile, file);
-    let started = '';
-    try {
-      started = await readFile(`${draftFile}.runs`, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    const runIds = started === '' ? [] : started.trimEnd().split('\n');
-    if (runIds.length > 1) throw new Error('test runner recorded more than one run');
-    const { runId, discovered } = validateRun(eventList.events, eventList.code, request, cases);
-    if (runIds.length !== 1 || runIds[0] !== runId) {
-      throw new Error('test runner did not record a run through studioDraft');
-    }
-    return { runId, file, ...(request.casesFromRun && { cases: discovered }) };
-  } finally {
-    await rm(temp, { recursive: true, force: true });
+    started = await readFile(`${draftFile}.runs`, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  const runIds = started === '' ? [] : started.trimEnd().split('\n');
+  if (runIds.length > 1) throw new Error('test runner recorded more than one run');
+  const { runId, discovered } = validateRun(
+    eventList.events,
+    eventList.code,
+    request,
+    cases,
+    options,
+  );
+  if (runIds.length !== 1 || runIds[0] !== runId) {
+    throw new Error('test runner did not record a run through studioDraft');
+  }
+  return { runId, file, ...(request.casesFromRun && { cases: discovered }) };
 }
 
 function runnerCommand(
@@ -258,7 +258,7 @@ function validateStreamEvent(event: TrialkitEvent, context: StreamCheck): void {
   if (events.length === 0 || event.runId !== events[0]?.runId) {
     throw new Error('test runner did not record exactly one completed run');
   }
-  if (event.type === 'CaseCompleted') validateStreamCase(event, selected, seenCases);
+  if (event.type === 'CaseCompleted') validateStreamCase(event, selected, seenCases, options);
 }
 
 /** The limits that the studio sets: a run that one of them stopped is a partial run. */
@@ -273,17 +273,37 @@ function validateStreamCase(
   event: CaseCompleted,
   selected: ReadonlyMap<string, string>,
   seen: Set<string>,
+  options: StudioRunOptions,
 ): void {
   if (seen.has(event.caseId)) throw new Error('test runner recorded a case more than once');
   seen.add(event.caseId);
   const expected = selected.get(event.caseId);
-  // A selected case that did not start is checked at the end of the run: only a stop explains it.
-  if (expected !== undefined && event.inputHash !== expected && !unstarted(event)) {
+  // A user can supply the same reason as a guard. The stream cannot distinguish them, so wait for
+  // RunCompleted to confirm the limit; reject other selected skips without waiting for the runner.
+  if (
+    expected !== undefined &&
+    event.inputHash !== expected &&
+    !(unstarted(event) && limitReason(event.reason, options))
+  ) {
     throw new Error('the test file did not run the cases that the studio passed');
   }
   if (selected.size > 0 && expected === undefined && event.outcome !== 'skip') {
     throw new Error('the test file ran cases outside the selection');
   }
+}
+
+/** Core records the configured limit in a guard's reason; RunCompleted still confirms the stop. */
+function limitReason(reason: string | undefined, options: StudioRunOptions): string | undefined {
+  if (options.tokenBudget != null && reason === `token budget of ${options.tokenBudget} reached`) {
+    return 'tokenBudget';
+  }
+  if (options.maxErrors != null && reason === `error limit of ${options.maxErrors} reached`) {
+    return 'maxErrors';
+  }
+  if (options.runTimeoutMs != null && reason === `run timed out after ${options.runTimeoutMs} ms`) {
+    return 'runTimeout';
+  }
+  return undefined;
 }
 
 async function openWhenPresent(file: string): Promise<FileHandle | undefined> {
@@ -300,6 +320,7 @@ export function validateRun(
   code: number | null,
   request: RunRequest,
   cases: EvalCase<unknown, unknown>[],
+  options: StudioRunOptions,
 ): { runId: string; discovered: JsonObject[] } {
   const starts = events.filter((event) => event.type === 'RunStarted');
   const ends = events.filter((event) => event.type === 'RunCompleted');
@@ -321,7 +342,7 @@ export function validateRun(
   const last = events.at(-1);
   const cause = last?.type === 'RunCompleted' ? last.summary.stoppedBy : undefined;
   const stopped = cause !== undefined && LIMIT_STOPS.has(cause);
-  validateSelection(cases, outcomes, stopped);
+  validateSelection(cases, outcomes, stopped ? cause : undefined, options);
   const explained =
     stopped ||
     events.some(
@@ -341,7 +362,8 @@ export function validateRun(
 function validateSelection(
   cases: EvalCase<unknown, unknown>[],
   outcomes: CaseCompleted[],
-  stopped: boolean,
+  cause: string | undefined,
+  options: StudioRunOptions,
 ): void {
   const selected = new Map(cases.map((item) => [item.id, item]));
   const byId = new Map(outcomes.map((event) => [event.caseId, event]));
@@ -351,8 +373,14 @@ function validateSelection(
     if (completed === undefined) {
       throw new Error(`test runner did not record selected case ${JSON.stringify(id)}`);
     }
-    // A stopped run did not start every selected case, so a case that did not start is no mismatch.
-    if (stopped && unstarted(completed)) continue;
+    // A limit can leave a selected case unstarted only when that same limit caused the skip.
+    if (
+      cause !== undefined &&
+      unstarted(completed) &&
+      limitReason(completed.reason, options) === cause
+    ) {
+      continue;
+    }
     if (completed.inputHash !== inputHash(item.input)) {
       throw new Error('the test file did not run the cases that the studio passed');
     }

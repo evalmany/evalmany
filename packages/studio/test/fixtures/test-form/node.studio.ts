@@ -20,6 +20,7 @@ export default studio({
   runOptions: (config) => ({
     labels: { model: 'fixture' },
     tokenBudget: 500,
+    maxErrors: 'mode' in config && config.mode === 'max-errors-stop' ? 1 : 10,
     runTimeoutMs: limits.get('mode' in config ? config.mode : undefined) ?? 600_000,
   }),
 });

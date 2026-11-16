@@ -4,9 +4,7 @@ import { expect, it } from 'vitest';
 
 it('shows a failed htmx request as text in the status region', async () => {
   const source = await readFile(new URL('../static/studio.js', import.meta.url), 'utf8');
-  let listener:
-    | ((event: { detail: { xhr: { responseText: string; status: number } } }) => void)
-    | undefined;
+  const listeners = new Map<string, (...args: never[]) => void>();
   interface Element {
     textContent: string;
     className: string;
@@ -21,9 +19,8 @@ it('shows a failed htmx request as text in the status region', async () => {
   };
   const document = {
     body: {
-      addEventListener(name: string, callback: typeof listener) {
-        expect(name).toBe('htmx:responseError');
-        listener = callback;
+      addEventListener(name: string, callback: (...args: never[]) => void) {
+        listeners.set(name, callback);
       },
     },
     createElement: (name: string) => {
@@ -32,7 +29,17 @@ it('shows a failed htmx request as text in the status region', async () => {
     },
     getElementById: (id: string) => (id === 'status' ? status : undefined),
   };
-  runInNewContext(source, { document });
+  runInNewContext(source, { document, crypto: { randomUUID: () => 'test-tab' } });
+  const configure = listeners.get('htmx:configRequest') as
+    | ((event: { detail: { headers: Record<string, string> } }) => void)
+    | undefined;
+  const listener = listeners.get('htmx:responseError') as
+    | ((event: { detail: { xhr: { responseText: string; status: number } } }) => void)
+    | undefined;
+  expect(configure).toBeDefined();
+  const headers: Record<string, string> = {};
+  configure?.({ detail: { headers } });
+  expect(headers['X-Studio-Tab']).toBe('test-tab');
   expect(listener).toBeDefined();
   listener?.({ detail: { xhr: { status: 400, responseText: '<script>bad</script>' } } });
   expect(status.className).not.toContain('error');

@@ -2,11 +2,28 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { infrastructureError } from '@trialkit/core';
 import { studioDraft } from '@trialkit/studio/draft';
 import { describeEval } from '../../../../node-test/dist/esm/index.js';
 
 const draft = studioDraft(process.env.TRIALKIT_STUDIO_DRAFT);
 const config = draft?.config ?? { prompt: 'saved' };
+if (config.mode === 'capture-draft' || config.mode === 'capture-crash') {
+  console.error(`DRAFT_PATH ${process.env.TRIALKIT_STUDIO_DRAFT}`);
+  if (config.mode === 'capture-crash') throw new Error('fixture crash');
+}
+async function waitForChildKill() {
+  await writeFile(
+    process.env.TRIALKIT_STUDIO_PIDFILE,
+    JSON.stringify({
+      draft: process.env.TRIALKIT_STUDIO_DRAFT,
+      runner: process.ppid,
+      worker: process.pid,
+    }),
+  );
+  // The test kills the Studio child while this trial is running.
+  await new Promise(() => setInterval(() => {}, 1000));
+}
 if (config.mode === 'crash') throw new Error('fixture crash');
 if (config.mode === 'setup-hang') {
   // A setup that never reaches RunStarted must still be bounded by the supervisor.
@@ -26,15 +43,22 @@ const original = [
 ];
 const cases =
   config.mode === 'ignore' || config.mode === 'ignore-hang' ? original : (draft?.cases ?? original);
+
+function attachLimitValues(attach) {
+  if (config.mode === 'line-limit') attach('large', 'x'.repeat(2 * 1024 * 1024));
+  if (config.mode === 'event-limit') {
+    const value = 'x'.repeat(1_900_000);
+    for (let index = 0; index < 9; index++) attach(`large-${index}`, value);
+  }
+}
+
 describeEval(
   'test fixture',
   {
     task: async (input, { addUsage, attach }) => {
-      if (config.mode === 'line-limit') attach('large', 'x'.repeat(2 * 1024 * 1024));
-      if (config.mode === 'event-limit') {
-        const value = 'x'.repeat(1_900_000);
-        for (let index = 0; index < 9; index++) attach(`large-${index}`, value);
-      }
+      if (config.mode === 'kill-child') await waitForChildKill();
+      if (config.mode === 'max-errors-stop') throw infrastructureError('fixture outage');
+      attachLimitValues(attach);
       if (config.mode === 'ignore-hang' && input === 'two') {
         // Keep the runner open after the first mismatching case, until Studio rejects it.
         await new Promise(() => setInterval(() => {}, 1000));
@@ -82,7 +106,16 @@ describeEval(
   (it) => {
     it.for(cases)('$id', async ({ input, expected }, { run, skip }) => {
       // This mode skips the selected cases before they call `run`: they have no input hash.
-      if (config.mode === 'skip-selected') skip('fixture skip');
+      if (config.mode === 'skip-limit-reason' && input === 'edited') {
+        skip('token budget of 500 reached');
+      }
+      if (config.mode === 'skip-selected' || (config.mode === 'skip-hang' && input === 'edited')) {
+        skip('fixture skip');
+      }
+      if (config.mode === 'skip-hang' && input === 'added') {
+        // The first selected case skipped; hold the next case until Studio rejects the skip.
+        await new Promise(() => setInterval(() => {}, 1000));
+      }
       const actual = await run(input);
       const failing = config.mode === 'fail' || config.mode === 'multiple-fail';
       assert.equal(actual, failing ? 'incorrect' : `${config.prompt}:${expected}`);

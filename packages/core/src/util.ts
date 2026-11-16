@@ -4,6 +4,7 @@
 // that implement the helpers.
 export { misuseError } from './errors.js';
 export { sha256Hex } from './hash.js';
+export { Html, html, raw } from './html.js';
 export { canonicalJson, isPlainObject, jsonLevels } from './json.js';
 export {
   formatLogs,

@@ -2,9 +2,10 @@
 // trial count and the case rows. Every field is named for the server (`config.N`, `case.N.part`,
 // `selected`, `trials`) and posts when it changes.
 
+import { type Html, html } from '@trialkit/core/util';
 import type { JsonObject } from '../protocol.js';
 import { type CaseMark, changeSummary, type SavedChanges } from './changes-view.js';
-import { clip, excerpt, flag, type Html, html, oob } from './html.js';
+import { clip, excerpt, flag, oob } from './html.js';
 import { discovering, type PageState, rowId } from './state.js';
 
 function json(value: unknown): string {
@@ -171,7 +172,7 @@ function changeLine(changes: SavedChanges | undefined, outOfBand: boolean): Html
  * it (`RESULTS_SWAP`).
  */
 export function resetButton(state: PageState, outOfBand = false): Html {
-  return html`<button type="button" id="reset" hx-post="/reset" hx-include="#editor" hx-target="#workspace" hx-swap="outerHTML" hx-sync="#editor:queue last"${oob(outOfBand)}${flag('disabled', state.busy !== undefined)}>Reset to saved</button>`;
+  return html`<button type="button" id="reset" hx-post="/reset" hx-include="#editor" hx-target="#workspace" hx-swap="outerHTML" hx-sync="#editor:replace"${oob(outOfBand)}${flag('disabled', state.busy !== undefined)}>Reset to saved</button>`;
 }
 
 /**

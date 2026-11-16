@@ -16,3 +16,4 @@ Pitfalls of `@trialkit/core`. The rules of [AGENTS.md](../../AGENTS.md) and [pac
 - **Pitfall:** Reporter state shared across runs (one `consoleReporter` or `jsonlFile` given to two runs mixed their output). **Do this:** Keep state per `runId`; test two runs that share one reporter, also concurrently.
 - **Pitfall:** `Reporter.close()` read as "the reporter is done" (it is called once per run, and a shared reporter gets several). **Do this:** End per-run state on `RunCompleted`; do not use `close()` for run state.
 - **Pitfall:** Per-trial state that waits for `TrialCompleted` (a task that calls `ctx.skip` never sends one). **Do this:** Also end it at `CaseCompleted`.
+- **Pitfall:** Separate HTML escapers can drift and open an XSS hole. **Do this:** Studio and the CLI share `@trialkit/core/util`'s `html` builder; run both packages' escaping tests when it changes.

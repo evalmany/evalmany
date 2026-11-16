@@ -1,5 +1,5 @@
 import type { Span } from '@trialkit/core';
-import type { LogEntry } from '@trialkit/core/util';
+import { type Html, html, type LogEntry } from '@trialkit/core/util';
 import type { TrialRecord } from '../read/types.js';
 import { escapeMarkdown } from './document.js';
 import {
@@ -10,7 +10,6 @@ import {
   shortText,
   TRIAL_BYTES,
 } from './limits.js';
-import { type Html, html } from './markup.js';
 
 const encoder = new TextEncoder();
 

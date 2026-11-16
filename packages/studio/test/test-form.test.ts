@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtempSync } from 'node:fs';
+import { access, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChildLine, JsonObject, RunValue, StudioRequest } from '../src/protocol.js';
@@ -72,7 +73,9 @@ function start(name: string, cwd: string, action: StudioRequest) {
   });
   process.once('error', reject);
   process.once('close', (code) => resolve({ code, lines, stderr }));
-  process.stdin.write(`${JSON.stringify(action)}\n`);
+  const requestLine =
+    action.action === 'run' ? { ...action, tempDir: mkdtempSync(join(dir, 'draft-')) } : action;
+  process.stdin.write(`${JSON.stringify(requestLine)}\n`);
   return { process, completion, live, ready };
 }
 
@@ -95,6 +98,7 @@ function request(
     ],
     trials: 2,
     dir: join(dir, 'eval-studio'),
+    tempDir: dir,
   };
 }
 
@@ -188,6 +192,24 @@ describe('test-file Studio runs', () => {
       expect(crash.code).toBe(1);
       expect(crash.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
       expect(crash.stderr).toContain('fixture crash');
+    },
+  );
+
+  it.each(['capture-draft', 'capture-crash'])(
+    'leaves the draft to its supervisor after %s',
+    async (mode) => {
+      const output = await start('node', workspace('node-test'), request({ prompt: 'draft', mode }))
+        .completion;
+      const path = /DRAFT_PATH ([^\r\n]+)/.exec(output.stderr)?.[1];
+      if (!path) throw new Error('The runner did not report its draft path');
+      try {
+        if (mode === 'capture-draft') result(output);
+        else expect(output.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
+        await expect(access(path)).resolves.toBeUndefined();
+      } finally {
+        // The direct-child test owns this temporary folder in place of the supervisor.
+        await removeFolder(dirname(path));
+      }
     },
   );
 
@@ -291,6 +313,22 @@ describe('test-file Studio runs', () => {
     },
   );
 
+  it('keeps a run that its error limit stopped before a selected case started', async () => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'max-errors-stop' }),
+    ).completion;
+    result(output);
+    expect(events(output).at(-1)).toMatchObject({
+      type: 'RunCompleted',
+      summary: { ok: false, stoppedBy: 'maxErrors' },
+    });
+    expect(events(output)).toContainEqual(
+      expect.objectContaining({ type: 'CaseCompleted', caseId: 'new.+ [x]', outcome: 'skip' }),
+    );
+  });
+
   it('refuses selected cases that did not start when no limit stopped the run', async () => {
     const output = await start(
       'node',
@@ -302,6 +340,44 @@ describe('test-file Studio runs', () => {
       ok: false,
       error: { message: 'the test file did not run the cases that the studio passed' },
     });
+  });
+
+  it('rejects a selected skip while a later case keeps the runner open', async () => {
+    const running = start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'skip-hang' }),
+    );
+    // This guard stops a genuinely hung runner if streaming validation does not reject it.
+    let guardFired = false;
+    const guard = setTimeout(() => {
+      guardFired = true;
+      running.process.stdin.write('{"action":"abort"}\n');
+    }, 30_000);
+    try {
+      const output = await running.completion;
+      expect(guardFired).toBe(false);
+      expect(events(output)).toContainEqual(
+        expect.objectContaining({ type: 'TrialStarted', caseId: 'a' }),
+      );
+      expect(output.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
+    } finally {
+      clearTimeout(guard);
+    }
+  });
+
+  it('waits for RunCompleted when a selected skip resembles a configured limit', async () => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request({ prompt: 'draft', mode: 'skip-limit-reason' }),
+    ).completion;
+    const recorded = events(output);
+    expect(recorded).toContainEqual(
+      expect.objectContaining({ type: 'CaseCompleted', caseId: 'a', outcome: 'skip' }),
+    );
+    expect(recorded.at(-1)).toMatchObject({ type: 'RunCompleted' });
+    expect(output.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
   });
 
   it('refuses exit code 1 when a run completed with no failed case and no stop by a limit', async () => {

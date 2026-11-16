@@ -1,3 +1,4 @@
+import { type Html, html } from '@trialkit/core/util';
 import { caseText, judgeTemplateText, plural, shortHashes } from '../format.js';
 import {
   type CaseRecord,
@@ -9,7 +10,6 @@ import {
 } from '../read/types.js';
 import { compareNames } from '../util.js';
 import { clip } from './limits.js';
-import { type Html, html } from './markup.js';
 import { type TraceBudget, traceBudget, traceHtml } from './trace.js';
 
 /**

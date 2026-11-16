@@ -1,15 +1,15 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readRuns } from '@trialkit/core/node';
-import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
+import { canonicalJson, describeValue, errorMessage, html } from '@trialkit/core/util';
 import { type HistoryRun, readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
 import { selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
-import { html } from '../page/html.js';
 import {
   canRun,
   draftUpdates,
@@ -65,6 +65,22 @@ interface RunSnapshot {
   key: string;
 }
 
+type RunActionRequest = Omit<Extract<StudioRequest, { action: 'run' }>, 'tempDir'>;
+type ActionRequest = Exclude<StudioRequest, { action: 'run' }> | RunActionRequest;
+
+class TempCleanupError extends Error {}
+
+async function removeTempDir(tempDir: string, failure: unknown): Promise<void> {
+  try {
+    await rm(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    throw new TempCleanupError(
+      `Could not remove temporary directory ${tempDir}: ${errorMessage(error)}`,
+      { cause: failure ?? error },
+    );
+  }
+}
+
 export interface StudioServer {
   server: Server;
   address: string;
@@ -110,6 +126,8 @@ export async function startStudio(
   let headKey: string | undefined;
   let shownKey: string | undefined;
   let currentChild: ActionChild | undefined;
+  let activeAction: Promise<void> | undefined;
+  let closeCleanupError: TempCleanupError | undefined;
   let stopped = false;
   let expired = false;
   let activeTimeoutMs = actionTimeoutMs;
@@ -117,6 +135,7 @@ export async function startStudio(
   let address = '';
   let cachedRuns: HistoryRun[] | undefined;
   let discoveredVersion: { from: number; to: number } | undefined;
+  let lastDraft: { tab: string; from: number; to: number } | undefined;
   const server = createServer((request, response) => {
     void handle(request, response).catch((error: unknown) => {
       reply(response, 400, 'text/plain; charset=utf-8', `Request failed: ${errorMessage(error)}`);
@@ -130,14 +149,47 @@ export async function startStudio(
   }
 
   function action(request: Extract<StudioRequest, { action: 'load' }>): Promise<LoadValue>;
-  function action(
-    request: Extract<StudioRequest, { action: 'run' }>,
-    onLine?: (line: ChildLine) => void,
-  ): Promise<RunValue>;
+  function action(request: RunActionRequest, onLine?: (line: ChildLine) => void): Promise<RunValue>;
   function action(request: Extract<StudioRequest, { action: 'save' }>): Promise<{ saved: true }>;
-  async function action(
-    request: StudioRequest,
+  function action(
+    request: ActionRequest,
     onLine?: (line: ChildLine) => void,
+  ): Promise<ResultValue> {
+    const running = executeAction(request, onLine);
+    const settled = running.then(
+      () => {},
+      (error: unknown) => {
+        if (closing && error instanceof TempCleanupError) closeCleanupError = error;
+      },
+    );
+    activeAction = settled;
+    void settled.then(() => {
+      if (activeAction === settled) activeAction = undefined;
+    });
+    return running;
+  }
+
+  async function executeAction(
+    request: ActionRequest,
+    onLine: ((line: ChildLine) => void) | undefined,
+  ): Promise<ResultValue> {
+    if (stopped) throw new Error(interruptionMessage());
+    if (request.action !== 'run') return actionChild(request, onLine);
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'trialkit-studio-'));
+    let failure: unknown;
+    try {
+      return await actionChild({ ...request, tempDir }, onLine);
+    } catch (error) {
+      failure = error;
+      throw error;
+    } finally {
+      await removeTempDir(tempDir, failure);
+    }
+  }
+
+  async function actionChild(
+    request: StudioRequest,
+    onLine: ((line: ChildLine) => void) | undefined,
   ): Promise<ResultValue> {
     if (stopped) throw new Error(interruptionMessage());
     const child = spawnAction(studioFile, request);
@@ -149,15 +201,27 @@ export async function startStudio(
     };
     // Until a run announces its limit, this deadline bounds the import and the setup of the file.
     let deadline = setTimeout(expire, activeTimeoutMs);
+    let announced = false;
+    let started = false;
+    const armRunDeadline = () => {
+      clearTimeout(deadline);
+      deadline = setTimeout(expire, Math.min(activeTimeoutMs + RUN_GRACE_MS, MAX_TIMER_MS));
+    };
+    const updateDeadline = (line: ChildLine) => {
+      if (stopped || expired) return;
+      if (line.type === 'timeout') {
+        activeTimeoutMs = line.ms;
+        announced = true;
+        armRunDeadline();
+        return;
+      }
+      if (line.type !== 'event' || line.event.type !== 'RunStarted' || started) return;
+      started = true;
+      if (announced) armRunDeadline();
+    };
     try {
       const { result, problem } = await childResult(child, (line) => {
-        if (line.type === 'timeout' && !stopped && !expired) {
-          // Core starts the same limit later, inside the child, and keeps the partial run when it
-          // fires. Wait for it, so that the abort stays a backstop and does not preempt it.
-          activeTimeoutMs = line.ms;
-          clearTimeout(deadline);
-          deadline = setTimeout(expire, Math.min(line.ms + RUN_GRACE_MS, MAX_TIMER_MS));
-        }
+        updateDeadline(line);
         onLine?.(line);
       });
       const { code, stderr } = await child.done;
@@ -367,7 +431,8 @@ export async function startStudio(
   }
 
   function runError(error: unknown): void {
-    state.error = stopped ? 'Run stopped.' : errorMessage(error);
+    state.error =
+      stopped && !(error instanceof TempCleanupError) ? 'Run stopped.' : errorMessage(error);
     headKey = undefined;
     state.headId = undefined;
     state.canSave = false;
@@ -633,6 +698,7 @@ export async function startStudio(
       pair.savedSide = { runId: saved.runId, time: saved.time, reused: false };
       return saved;
     } catch (error) {
+      if (error instanceof TempCleanupError) throw error;
       decisionMade();
       return { refused: `Saved run failed: ${errorMessage(error)}` };
     }
@@ -697,9 +763,10 @@ export async function startStudio(
       state.notice =
         'refused' in pair.comparison ? 'Comparison unavailable.' : 'Comparison completed.';
     } catch (error) {
-      const reason = stopped
-        ? 'Run stopped.'
-        : `Run of your changes failed: ${errorMessage(error)}`;
+      let reason: string;
+      if (error instanceof TempCleanupError) reason = error.message;
+      else if (stopped) reason = 'Run stopped.';
+      else reason = `Run of your changes failed: ${errorMessage(error)}`;
       state.error = reason;
       pair.comparison = { refused: reason };
     } finally {
@@ -977,9 +1044,23 @@ export async function startStudio(
     updateCanSave();
   }
 
-  function currentForm(form: URLSearchParams, response: ServerResponse): boolean {
+  function currentForm(
+    form: URLSearchParams,
+    response: ServerResponse,
+    resetTab?: string,
+  ): boolean {
     const versions = form.getAll('version');
-    if (versions.length === 1 && versions[0] === String(state.version)) return true;
+    if (versions.length === 1) {
+      if (versions[0] === String(state.version)) return true;
+      if (
+        resetTab !== undefined &&
+        lastDraft?.tab === resetTab &&
+        lastDraft.to === state.version &&
+        versions[0] === String(lastDraft.from)
+      ) {
+        return true;
+      }
+    }
     reply(response, 409, 'text/plain; charset=utf-8', 'This tab is stale. Reload before editing.');
     return false;
   }
@@ -995,14 +1076,31 @@ export async function startStudio(
     sendWorkspace(response);
   }
 
-  async function applyDraftAction(path: string, form: URLSearchParams): Promise<number> {
-    if (!applyForm(form)) return state.version;
+  async function applyDraftAction(
+    request: IncomingMessage,
+    path: string,
+    form: URLSearchParams,
+  ): Promise<number> {
+    const previous = state.version;
+    if (path !== '/draft') lastDraft = undefined;
+    const applied = applyForm(form);
     const version = state.version;
+    if (path === '/draft') rememberDraft(request, previous, version);
+    if (!applied) return version;
     if (path === '/run') run();
     if (path === '/run-pair') await runPair();
     if (path === '/case/add') addCase();
     if (path === '/case/remove') removeCase(form);
     return version;
+  }
+
+  function rememberDraft(request: IncomingMessage, from: number, to: number): void {
+    const tab = request.headers['x-studio-tab'];
+    if (typeof tab !== 'string' || tab === '' || to !== from + 1 || state.version !== to) {
+      lastDraft = undefined;
+      return;
+    }
+    lastDraft = { tab, from, to };
   }
 
   async function draftRoute(
@@ -1021,7 +1119,7 @@ export async function startStudio(
     }
     if (!currentForm(form, response)) return;
     const wasRunnable = canRun(state);
-    const version = await applyDraftAction(path, form);
+    const version = await applyDraftAction(request, path, form);
     try {
       await refreshReuse();
     } catch (error) {
@@ -1045,7 +1143,9 @@ export async function startStudio(
       reply(response, 400, 'text/plain; charset=utf-8', 'An action is already running');
       return;
     }
-    if (!currentForm(form, response)) return;
+    const tab = request.headers['x-studio-tab'];
+    if (!currentForm(form, response, typeof tab === 'string' && tab !== '' ? tab : undefined))
+      return;
     const selected = new Set(
       formSelection(form, state.cases.length).map((index) =>
         state.loaded?.casesEditable
@@ -1053,6 +1153,7 @@ export async function startStudio(
           : state.cases[index]?.['id'],
       ),
     );
+    lastDraft = undefined;
     state.version++;
     discoveredVersion = undefined;
     state.config = structuredClone(state.loaded.config);
@@ -1144,9 +1245,12 @@ export async function startStudio(
       if (state.busy) stopped = true;
       const closed = Promise.withResolvers<void>();
       server.close((error) => (error ? closed.reject(error) : closed.resolve()));
+      const pendingAction = activeAction;
       currentChild?.abort();
       if (currentChild) await currentChild.done;
+      if (pendingAction) await pendingAction;
       await closed.promise;
+      if (closeCleanupError) throw closeCleanupError;
     },
   };
 }

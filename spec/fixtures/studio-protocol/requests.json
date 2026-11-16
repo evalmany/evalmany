@@ -3,19 +3,19 @@
     { "why": "load", "line": "{\"protocol\":1,\"action\":\"load\"}" },
     {
       "why": "run",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{\"prompt\":\"hello\"},\"cases\":[{\"id\":\"a\",\"input\":null}],\"trials\":2,\"dir\":\"/history\"}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{\"prompt\":\"hello\"},\"cases\":[{\"id\":\"a\",\"input\":null}],\"trials\":2,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}"
     },
     {
       "why": "run with an empty selection reaches the shared case validator",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\"}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}"
     },
     {
       "why": "discover test-file cases",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\",\"casesFromRun\":true}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\",\"casesFromRun\":true,\"tempDir\":\"/scratch\"}"
     },
     {
       "why": "run with the complete draft dataset",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[{\"id\":\"a\",\"input\":1}],\"allCases\":[{\"id\":\"a\",\"input\":1},{\"id\":\"b\",\"input\":2}],\"trials\":1,\"dir\":\"/history\"}"
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[{\"id\":\"a\",\"input\":1}],\"allCases\":[{\"id\":\"a\",\"input\":1},{\"id\":\"b\",\"input\":2}],\"trials\":1,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}"
     },
     {
       "why": "save config",
@@ -78,6 +78,21 @@
       "why": "invalid test-file discovery",
       "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"casesFromRun\":false}",
       "message": "request.casesFromRun must be true, got false"
+    },
+    {
+      "why": "missing temporary directory",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\"}",
+      "message": "request.tempDir must be a non-empty string, got undefined"
+    },
+    {
+      "why": "empty temporary directory",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"\"}",
+      "message": "request.tempDir must be a non-empty string, got \"\""
+    },
+    {
+      "why": "relative temporary directory",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"relative\"}",
+      "message": "request.tempDir must be an absolute path, got \"relative\""
     },
     {
       "why": "unknown save target",

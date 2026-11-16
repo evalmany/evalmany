@@ -84,6 +84,7 @@ function runRequest(
     cases: initial.cases,
     trials: 1,
     dir: join(dir, 'runs'),
+    tempDir: dir,
   };
 }
 

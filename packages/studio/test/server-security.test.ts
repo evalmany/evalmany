@@ -47,8 +47,8 @@ async function requestWithHost(path: string, host: string): Promise<Response> {
       new Response(null, {
         status: response.statusCode ?? 500,
         headers: {
-          'content-security-policy': response.headers['content-security-policy'] ?? '',
-          'referrer-policy': response.headers['referrer-policy'] ?? '',
+          'content-security-policy': response.headers['content-security-policy']?.toString() ?? '',
+          'referrer-policy': response.headers['referrer-policy']?.toString() ?? '',
           'cache-control': response.headers['cache-control'] ?? '',
         },
       }),

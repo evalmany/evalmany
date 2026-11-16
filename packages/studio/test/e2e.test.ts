@@ -92,6 +92,17 @@ it('loads, compares, opens a one-use report and saves config and cases', async (
   expect(reused.headers.get('cache-control')).toBe('no-store');
   expect((await fetch(`${studio.address}/report/${'a'.repeat(64)}`)).status).toBe(403);
 
+  const unopened: string[] = [];
+  for (let index = 0; index < 33; index++) {
+    const fragment = await get('/report-link');
+    const path = /href="(\/report\/[a-f0-9]{64})"/.exec(fragment)?.[1];
+    if (!path) throw new Error('Report link missing');
+    unopened.push(path);
+  }
+  expect((await fetch(`${studio.address}${unopened[0]}`)).status).toBe(403);
+  expect((await fetch(`${studio.address}${unopened[1]}`)).status).toBe(200);
+  expect((await fetch(`${studio.address}${unopened[32]}`)).status).toBe(200);
+
   const edited = await post('/draft', draft('changed'));
   expect(edited).toContain('Complete a run of your current changes before saving');
   expect(edited).toContain('changed');

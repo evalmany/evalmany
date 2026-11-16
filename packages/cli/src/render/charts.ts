@@ -1,7 +1,7 @@
+import { type Html, html } from '@trialkit/core/util';
 import { percent, rateText, timeText } from '../format.js';
 import type { HistogramBin, SeriesRun, SeriesSummary } from '../model/types.js';
 import type { RateEstimate } from '../read/types.js';
-import { type Html, html } from './markup.js';
 import { breaksComparison, changeTexts } from './rows.js';
 
 /** The number of series colors in the style sheet (`.c0` to `.c9`). */

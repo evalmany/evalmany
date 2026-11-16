@@ -12,6 +12,7 @@ const request: Extract<StudioRequest, { action: 'run' }> = {
   cases: selected,
   trials: 1,
   dir: '/runs',
+  tempDir: '/scratch',
 };
 
 /** A completed run in which the selected case passed and the run stopped for this cause. */
@@ -37,15 +38,44 @@ function stoppedRun(stoppedBy: string): TrialkitEvent[] {
 // of them explains exit code 1 of a runner whose eval fails its closing hook. No other stop does.
 describe('validateRun and the exit code of a runner after a stop', () => {
   it.each(['tokenBudget', 'maxErrors', 'runTimeout'])('accepts exit code 1 after %s', (cause) => {
-    expect(validateRun(stoppedRun(cause), 1, request, selected)).toEqual({
+    expect(validateRun(stoppedRun(cause), 1, request, selected, {})).toEqual({
       runId: 'run',
       discovered: [],
     });
   });
 
   it.each(['signal', 'error', 'newCause'])('refuses exit code 1 after %s', (cause) => {
-    expect(() => validateRun(stoppedRun(cause), 1, request, selected)).toThrow(
+    expect(() => validateRun(stoppedRun(cause), 1, request, selected, {})).toThrow(
       'test runner exited 1 without a recorded failure',
     );
+  });
+
+  it.each([
+    { cause: 'tokenBudget', reason: 'token budget of 5 reached' },
+    { cause: 'maxErrors', reason: 'error limit of 2 reached' },
+    { cause: 'runTimeout', reason: 'run timed out after 100 ms' },
+  ])('accepts an unstarted case only when $cause explains its skip', ({ cause, reason }) => {
+    const events = stoppedRun(cause);
+    const previous = events[1];
+    if (previous?.type !== 'CaseCompleted') throw new Error('Missing case');
+    const { schemaVersion, runId, time, caseId } = previous;
+    events[1] = {
+      schemaVersion,
+      runId,
+      time,
+      type: 'CaseCompleted',
+      caseId,
+      outcome: 'skip',
+      reason,
+      passes: 0,
+      failures: 0,
+      errors: 0,
+    };
+    const options = { tokenBudget: 5, maxErrors: 2, runTimeoutMs: 100 };
+    expect(validateRun(events, 1, request, selected, options).runId).toBe('run');
+    const last = events.at(-1);
+    if (last?.type !== 'RunCompleted') throw new Error('Missing run end');
+    last.summary.stoppedBy = cause === 'maxErrors' ? 'tokenBudget' : 'maxErrors';
+    expect(() => validateRun(events, 1, request, selected, options)).toThrow();
   });
 });

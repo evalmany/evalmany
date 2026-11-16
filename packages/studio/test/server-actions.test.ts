@@ -1,6 +1,6 @@
 import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, type MockInstance, vi } from 'vitest';
 import { MAX_TIMER_MS, RUN_GRACE_MS } from '../src/process.js';
@@ -246,7 +246,7 @@ async function startWithLimit(mode: string, timeout: number): Promise<URLSearchP
 async function fireDeadline(timer: MockInstance<typeof setTimeout>, delay: number): Promise<void> {
   const call = await vi.waitFor(
     () => {
-      const found = timer.mock.calls.find(([, ms]) => ms === delay);
+      const found = timer.mock.calls.findLast(([, ms]) => ms === delay);
       if (!found) throw new Error(`No timer was armed with ${delay} ms`);
       return found;
     },
@@ -272,6 +272,37 @@ it.each([300_000, 2_000_000_000, MAX_TIMER_MS])(
     }
   },
 );
+
+it('re-arms the announced deadline only once when the run starts', async () => {
+  const timeout = 300_000;
+  const body = await startWithLimit('hang', timeout);
+  const timer = vi.spyOn(globalThis, 'setTimeout');
+  const clear = vi.spyOn(globalThis, 'clearTimeout');
+  try {
+    await post('/run', body);
+    await untilStore('calls');
+    const delay = timeout + RUN_GRACE_MS;
+    const indices = await vi.waitFor(() => {
+      const matches = timer.mock.calls.flatMap(([, ms], index) => (ms === delay ? [index] : []));
+      if (matches.length < 2) throw new Error('RunStarted has not re-armed the deadline');
+      return matches;
+    });
+    const first = indices[0];
+    const second = indices[1];
+    if (first === undefined || second === undefined) throw new Error('Missing deadlines');
+    expect(clear).toHaveBeenCalledWith(timer.mock.results[first]?.value);
+    expect(clear).not.toHaveBeenCalledWith(timer.mock.results[second]?.value);
+    // The hanging task has already emitted other events; none may extend the deadline again.
+    expect(indices).toHaveLength(2);
+    const callback = timer.mock.calls[second]?.[0];
+    if (typeof callback !== 'function') throw new Error('Missing deadline callback');
+    callback();
+    expect(await runFinished()).toContain('Run timed out');
+  } finally {
+    timer.mockRestore();
+    clear.mockRestore();
+  }
+});
 
 it('lets core end a hanging run at its own limit and keeps the partial run', async () => {
   // This test is about a real timer: core's limit of 300 ms ends the hanging task inside the child.
@@ -308,6 +339,58 @@ it('still aborts and ends a child that cannot stop itself at the run deadline', 
     await expect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
   } finally {
     timer.mockRestore();
+  }
+});
+
+it('removes the draft after the action child is killed during a test-file run', async () => {
+  const pidFile = join(folder, 'killed-child.json');
+  const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
+  process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
+  const fixtureFile = fileURLToPath(
+    new URL('./fixtures/test-form/kill-child.studio.ts', import.meta.url),
+  );
+  let recorded: { draft: string; runner: number; worker: number } | undefined;
+  try {
+    studio = await startStudio(fixtureFile);
+    await until('/workspace', 'name="config.1"');
+    await post(
+      '/run',
+      new URLSearchParams({
+        'config.0': 'saved',
+        'config.1': 'kill-child',
+        selected: '0',
+        trials: '1',
+      }),
+    );
+    recorded = await vi.waitFor(
+      async () =>
+        JSON.parse(await readFile(pidFile, 'utf8')) as {
+          draft: string;
+          runner: number;
+          worker: number;
+        },
+      { interval: 50, timeout: 60_000 },
+    );
+    await expect(access(recorded.draft)).resolves.toBeUndefined();
+    const actionPid = Number(await readFile(`${pidFile}.child`, 'utf8'));
+    expect(actionPid).toBeGreaterThan(0);
+    expect(actionPid).not.toBe(recorded.runner);
+    process.kill(actionPid, 'SIGKILL');
+    await runFinished();
+    await expect(access(dirname(recorded.draft))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    for (const pid of recorded ? [recorded.worker, recorded.runner] : []) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // The runner or its worker already exited after the action child was killed.
+      }
+    }
+    await studio?.close();
+    studio = undefined;
+    if (recorded) await removeFolder(dirname(recorded.draft));
+    if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
+    else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
   }
 });
 

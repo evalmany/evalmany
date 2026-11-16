@@ -1,7 +1,8 @@
 // The Save area: what your changes alter in the stored values, and the Save button.
 
+import { type Html, html } from '@trialkit/core/util';
 import { caseRows, type DiffLine, jsonDiff } from '../value-diff.js';
-import { flag, type Html, html, oob, RESULTS_SWAP } from './html.js';
+import { flag, oob, RESULTS_SWAP } from './html.js';
 import type { PageState } from './state.js';
 
 /** The unchanged lines that stay around a changed line. */

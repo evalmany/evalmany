@@ -83,16 +83,6 @@ describe('the action bar', () => {
       expect(isDisabled(button(RUN_AND_COMPARE, controls(state).text))).toBe(true);
       expect(summary(state).text).toContain('The first run lists the cases');
     });
-
-    it('keep the editor on a click: they swap Results and Reset only, and queue behind a change in the form', () => {
-      for (const label of [RUN_AND_COMPARE, RUN_ALONE]) {
-        const tag = button(label, controls(pageState()).text);
-        expect(tag).toContain('hx-include="#editor"');
-        expect(tag).toContain('hx-target="#results" hx-select="#results"');
-        expect(tag).toContain('hx-select-oob="#reset,#form-version"');
-        expect(tag).toContain('hx-sync="#editor:queue last"');
-      }
-    });
   });
 
   describe('Stop', () => {

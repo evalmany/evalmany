@@ -1,7 +1,8 @@
 // A trial's recorded spans as steps: the short list in a grid cell and the "All steps" panel.
 
 import { type ModelCall, modelCalls, type Span, type ToolCall, toolCalls } from '@trialkit/core';
-import { clip, type Html, html } from './html.js';
+import { type Html, html } from '@trialkit/core/util';
+import { clip } from './html.js';
 
 /** Which run of the page a trial belongs to: the single run, or a side of a comparison (`draft` is your changes). */
 export type RunSide = 'single' | 'saved' | 'draft';

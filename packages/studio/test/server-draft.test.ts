@@ -1,3 +1,4 @@
+import { request as httpRequest } from 'node:http';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type StudioServer, startStudio } from '../src/server/server.js';
 import { studioHarness } from './harness.js';
@@ -216,4 +217,80 @@ it('rejects a stale tab before it can restore a removed row', async () => {
   const page = await workspace.text();
   expect(page).toContain('case-2');
   expect(page).not.toContain('name="case.1.id"');
+});
+
+it('accepts the preceding edit revision only for its originating tab', async () => {
+  const workspace = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  const version = /name="version" value="([^"]+)"/.exec(await workspace.text())?.[1];
+  if (!version) throw new Error('The form has no version');
+  const body = form();
+  body.set('version', version);
+  const send = (path: string, tab: string) =>
+    fetch(`${studio.address}${path}`, {
+      method: 'POST',
+      headers: {
+        'X-Studio-Token': studio.token,
+        'X-Studio-Tab': tab,
+        Origin: studio.address,
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body,
+    });
+  expect((await send('/draft', 'first-tab')).status).toBe(200);
+  expect((await send('/reset', 'second-tab')).status).toBe(409);
+  expect((await send('/reset', 'first-tab')).status).toBe(200);
+  expect((await send('/reset', 'first-tab')).status).toBe(409);
+  const updated = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  expect(await updated.text()).toContain('value="old"');
+});
+
+it('rejects a late edit when Reset arrives before its request body completes', async () => {
+  const workspace = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  const version = /name="version" value="([^"]+)"/.exec(await workspace.text())?.[1];
+  if (!version) throw new Error('The form has no version');
+  const body = form();
+  body.set('version', version);
+  const headers = {
+    'X-Studio-Token': studio.token,
+    'X-Studio-Tab': 'first-tab',
+    Origin: studio.address,
+    'Sec-Fetch-Site': 'same-origin',
+  };
+  const reached = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<number>();
+  const observe = (request: { url?: string }) => {
+    if (request.url === '/draft') reached.resolve();
+  };
+  studio.server.on('request', observe);
+  const pending = httpRequest(`${studio.address}/draft`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  pending.on('error', finished.reject);
+  pending.on('response', (response) => {
+    response.resume();
+    response.on('end', () => finished.resolve(response.statusCode ?? 0));
+  });
+  const encoded = body.toString();
+  try {
+    pending.write(encoded.slice(0, 1));
+    await reached.promise;
+    const reset = await fetch(`${studio.address}/reset`, { method: 'POST', headers, body });
+    expect(reset.status).toBe(200);
+    pending.end(encoded.slice(1));
+    expect(await finished.promise).toBe(409);
+    const updated = await fetch(`${studio.address}/workspace`, {
+      headers: { 'X-Studio-Token': studio.token },
+    });
+    expect(await updated.text()).toContain('value="old"');
+  } finally {
+    studio.server.off('request', observe);
+    pending.destroy();
+  }
 });

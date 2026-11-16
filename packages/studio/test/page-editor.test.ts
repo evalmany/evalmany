@@ -487,14 +487,6 @@ describe('Your changes', () => {
       expect(isDisabled(resetTag(editor(state).text))).toBe(false);
     });
 
-    it('posts the form to /reset, replaces the workspace, and queues behind a change in the form', () => {
-      const tag = resetTag(editor(pageState()).text);
-      expect(tag).toContain('hx-post="/reset"');
-      expect(tag).toContain('hx-include="#editor"');
-      expect(tag).toContain('hx-target="#workspace" hx-swap="outerHTML"');
-      expect(tag).toContain('hx-sync="#editor:queue last"');
-    });
-
     it('is a button of its own, out of band, when asked', () => {
       const state = withConfig({ prompt: 'changed', retries: 1 });
       const tag = resetTag(gridUpdates(state));

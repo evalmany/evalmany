@@ -1,6 +1,7 @@
 // The sticky action bar: what a run costs, the Run buttons, Stop and the one status line.
 
-import { flag, type Html, html, oob, RESULTS_SWAP, splitMessage } from './html.js';
+import { type Html, html } from '@trialkit/core/util';
+import { flag, oob, RESULTS_SWAP, splitMessage } from './html.js';
 import { discovering, type PageState } from './state.js';
 
 const BUSY_TEXT = {

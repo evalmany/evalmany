@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { html, raw } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
-import { clip, excerpt, flag, html, oob, splitMessage } from '../src/page/html.js';
+import { clip, excerpt, flag, oob, splitMessage } from '../src/page/html.js';
 import {
   draftUpdates,
   gridUpdates,
@@ -64,6 +65,11 @@ describe('HTML', () => {
     expect(text).toContain('&lt;script&gt;');
     expect(text).toContain('&quot; hx-get=&quot;');
     expect(text).toContain('&lt;/textarea&gt;');
+  });
+
+  it('uses the shared builder for nested, trusted and optional markup', () => {
+    const markup = html`${['&<>"\'', [html`<b>${'<x>'}</b>`, raw('<i>safe</i>')]]}${false}${null}${undefined}${0}${true}`;
+    expect(String(markup)).toBe('&amp;&lt;&gt;&quot;&#39;<b>&lt;x&gt;</b><i>safe</i>0true');
   });
 
   it('writes a boolean attribute and an out-of-band attribute only when asked', () => {

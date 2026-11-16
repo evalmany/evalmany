@@ -2,9 +2,10 @@
 // run or for the two runs of a pair side by side.
 
 import type { TrialCompleted, TrialkitEvent } from '@trialkit/core';
+import { type Html, html } from '@trialkit/core/util';
 import type { CaseFlip } from 'trialkit';
 import type { JsonObject } from '../protocol.js';
-import { clip, excerpt, type Html, html, oob } from './html.js';
+import { clip, excerpt, oob } from './html.js';
 import { type PageState, type RunView, rowId } from './state.js';
 import { type RunSide, trajectoryCell } from './trajectory.js';
 

@@ -23,6 +23,7 @@ const foreign = (code: string): unknown => runInNewContext(code);
 describe('@trialkit/core/util', () => {
   it('exports the documented helpers and nothing else', () => {
     expect(Object.keys(util).sort()).toEqual([
+      'Html',
       'LOG_ATTACHMENT',
       'MAX_LOGS',
       'MAX_LOG_BYTES',
@@ -30,10 +31,12 @@ describe('@trialkit/core/util', () => {
       'describeValue',
       'errorMessage',
       'formatLogs',
+      'html',
       'isLogEntry',
       'isPlainObject',
       'jsonLevels',
       'misuseError',
+      'raw',
       'sha256Hex',
       'trimText',
       'validateSpans',
