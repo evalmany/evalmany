@@ -5,10 +5,12 @@ import { defineEval, runEval } from '../src/run.js';
 import * as util from '../src/util.js';
 import {
   canonicalJson,
+  caseRowTooDeep,
   describeValue,
   errorMessage,
   isPlainObject,
   jsonLevels,
+  MAX_CASE_FILE_DEPTH,
   misuseError,
   sha256Hex,
   trimText,
@@ -25,9 +27,11 @@ describe('@trialkit/core/util', () => {
     expect(Object.keys(util).sort()).toEqual([
       'Html',
       'LOG_ATTACHMENT',
+      'MAX_CASE_FILE_DEPTH',
       'MAX_LOGS',
       'MAX_LOG_BYTES',
       'canonicalJson',
+      'caseRowTooDeep',
       'describeValue',
       'errorMessage',
       'formatLogs',
@@ -51,6 +55,16 @@ describe('trimText', () => {
     ['\u001fanswer\u001f', '\u001fanswer\u001f'],
   ])('uses ECMAScript whitespace for %j', (value, expected) => {
     expect(trimText(value)).toBe(expected);
+  });
+});
+
+describe('caseRowTooDeep', () => {
+  it('accepts the limit and rejects one level more', () => {
+    expect(MAX_CASE_FILE_DEPTH).toBe(64);
+    let row: unknown = {};
+    for (let level = 1; level < MAX_CASE_FILE_DEPTH - 2; level++) row = [row];
+    expect(caseRowTooDeep(row)).toBe(false);
+    expect(caseRowTooDeep([row])).toBe(true);
   });
 });
 

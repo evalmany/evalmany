@@ -1,17 +1,15 @@
 import { type FileHandle, open, unlink } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
-import { canonicalJson, describeValue, errorMessage, jsonLevels } from '@trialkit/core/util';
+import { canonicalJson, caseRowTooDeep, describeValue, errorMessage } from '@trialkit/core/util';
 import type * as YAML from 'yaml';
-import { CASE_FILE_TOO_DEEP, MAX_CASE_FILE_DEPTH, optionalParser } from './shared.js';
+import { CASE_FILE_TOO_DEEP, optionalParser } from './shared.js';
 
 type YamlModule = typeof YAML;
 type Format = 'jsonl' | 'yaml';
 
 const WHO = 'writeCases';
 const FORMATS: Record<string, Format> = { '.jsonl': 'jsonl', '.yaml': 'yaml', '.yml': 'yaml' };
-// A case file is a mapping (level 1) that holds the `cases` array (level 2) of the case objects.
-const LEVELS_ABOVE_ROW = 2;
 // A plain scalar that a reader could take for another type, which the YAML library does not
 // quote: a number, a date or a timestamp (which our readers refuse), and the words that YAML 1.1
 // reads as booleans.
@@ -63,7 +61,7 @@ function checkedRows(
   const cases = casesFromRows(rows, { source: `${WHO} rows` }).map(plainRow);
   if (format === 'yaml') {
     for (const [index, row] of cases.entries()) {
-      if (LEVELS_ABOVE_ROW + jsonLevels(row) > MAX_CASE_FILE_DEPTH) {
+      if (caseRowTooDeep(row)) {
         throw new TypeError(`${WHO} rows: row ${index + 1}: ${CASE_FILE_TOO_DEEP}`);
       }
     }

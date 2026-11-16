@@ -369,6 +369,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `raw(text)`                                       | Marks trusted text as `Html` without escaping it. Never pass untrusted data.                                                  |
 | `trimText(text)`                                  | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                               |
 | `jsonLevels(value)`                               | The levels of arrays and objects in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.       |
+| `MAX_CASE_FILE_DEPTH`, `caseRowTooDeep(row)`      | Case-file depth limit (64) and whether a row exceeds it, including the document and its `cases` array.                        |
 | `describeValue(value)`                            | Total, JSON-like error text clipped to 200 characters. A value of any depth gives the start of its JSON text.                 |
 | `errorMessage(value)`                             | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |
 | `misuseError(message, { cause? })`                | `TypeError` for invalid dataset/options discovered by a scorer; core records it as an `error`.                                |

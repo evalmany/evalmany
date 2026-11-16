@@ -7,16 +7,20 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from trialkit.cases._common import MAX_DEPTH, NESTING_ERROR
+from trialkit.cases._common import NESTING_ERROR
 from trialkit.core import EvalCase, cases_from_rows
-from trialkit.core.util import canonical_json, case_row, describe_value, error_message, json_levels
+from trialkit.core.util import (
+    canonical_json,
+    case_row,
+    case_row_too_deep,
+    describe_value,
+    error_message,
+)
 
 __all__ = ["write_cases"]
 
 _WHO = "write_cases"
 _FORMATS = {".jsonl": "jsonl", ".yaml": "yaml", ".yml": "yaml"}
-# A case file is a mapping (level 1) that holds the `cases` array (level 2) of the case objects.
-_LEVELS_ABOVE_ROW = 2
 
 
 def write_cases(path: str | os.PathLike[str], rows: Sequence[Any]) -> None:
@@ -66,7 +70,7 @@ def _checked_rows(rows: object, fmt: str) -> list[dict[str, Any]]:
     cases = [case_row(case) for case in cases_from_rows(rows, source=f"{_WHO} rows")]
     if fmt == "yaml":
         for index, row in enumerate(cases):
-            if _LEVELS_ABOVE_ROW + json_levels(row) > MAX_DEPTH:
+            if case_row_too_deep(row):
                 raise TypeError(f"{_WHO} rows: row {index + 1}: {NESTING_ERROR}")
     return cases
 

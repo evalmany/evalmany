@@ -14,12 +14,13 @@ from typing import Any
 
 from trialkit.core import EvalCase, InfrastructureError, cases_from_rows
 from trialkit.core.util import (
+    MAX_CASE_FILE_DEPTH,
     canonical_json,
     case_row,
+    case_row_too_deep,
     describe_value,
     error_message,
     js_number,
-    json_levels,
     sha256_hex,
     whole_number,
 )
@@ -49,10 +50,6 @@ _MAX_TIMER_MS = 2**31 - 1
 # The most bytes of the rendered prompts together. The reply text and the structured output each
 # have at most as many.
 _MAX_BYTES = 64 * 1024
-# The case-file limit of trialkit-cases: a draft that has more levels cannot be a YAML file.
-_MAX_CASE_FILE_DEPTH = 64
-# A case file is a mapping (level 1) that holds the `cases` array (level 2) of the case objects.
-_LEVELS_ABOVE_ROW = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -472,9 +469,9 @@ def _check_rows(
     except TypeError as error:
         raise _unreadable(str(error)) from error
     for index, case in enumerate(checked):
-        if _LEVELS_ABOVE_ROW + json_levels(case_row(case)) > _MAX_CASE_FILE_DEPTH:
+        if case_row_too_deep(case_row(case)):
             raise _unreadable(
-                f"cases: row {index + 1}: nested deeper than {_MAX_CASE_FILE_DEPTH} levels"
+                f"cases: row {index + 1}: nested deeper than {MAX_CASE_FILE_DEPTH} levels"
             )
     return checked
 

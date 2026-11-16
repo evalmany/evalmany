@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import {
+  describeValue,
+  errorMessage,
+  isPlainObject,
+  MAX_CASE_FILE_DEPTH,
+} from '@trialkit/core/util';
 import { requireFromModule } from './parser.cjs';
 
-export const MAX_CASE_FILE_DEPTH = 64;
 export const CASE_FILE_TOO_DEEP = `nested deeper than ${MAX_CASE_FILE_DEPTH} levels`;
 export function problem(path: string, line: number, reason: string): TypeError {
   return new TypeError(`${path}:${line}: ${reason}`);

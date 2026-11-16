@@ -10,10 +10,11 @@ import {
 } from '@trialkit/core';
 import {
   canonicalJson,
+  caseRowTooDeep,
   describeValue,
   errorMessage,
   isPlainObject,
-  jsonLevels,
+  MAX_CASE_FILE_DEPTH,
   sha256Hex,
 } from '@trialkit/core/util';
 import { casesV1 } from './generation-templates.js';
@@ -111,10 +112,6 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 // The most bytes of the rendered prompts together. The reply text and the structured output each
 // have at most as many.
 const MAX_BYTES = 64 * 1024;
-// The case-file limit of @trialkit/cases: a draft that has more levels cannot be a YAML file.
-const MAX_CASE_FILE_DEPTH = 64;
-// A case file is a mapping (level 1) that holds the `cases` array (level 2) of the case objects.
-const LEVELS_ABOVE_ROW = 2;
 
 type Row = EvalCase<unknown, unknown>;
 
@@ -469,7 +466,7 @@ function checkRows(candidates: readonly Candidate[], metadata: Metadata): Row[] 
     throw unreadable(errorMessage(error), error);
   }
   for (const [index, row] of checked.entries()) {
-    if (LEVELS_ABOVE_ROW + jsonLevels(row) > MAX_CASE_FILE_DEPTH) {
+    if (caseRowTooDeep(row)) {
       throw unreadable(`cases: row ${index + 1}: nested deeper than ${MAX_CASE_FILE_DEPTH} levels`);
     }
   }

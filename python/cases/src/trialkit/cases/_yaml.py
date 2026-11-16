@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from trialkit.cases._common import (
-    MAX_DEPTH,
     NESTING_ERROR,
     check_json_values,
     document_cases,
@@ -18,7 +17,7 @@ from trialkit.cases._common import (
     read_text,
 )
 from trialkit.core import EvalCase
-from trialkit.core.util import describe_value
+from trialkit.core.util import MAX_CASE_FILE_DEPTH, describe_value
 
 _TAG = "tag:yaml.org,2002:"
 _INTEGER = re.compile(r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$")
@@ -166,7 +165,7 @@ def _inspect_yaml(inspector: Any, text: str, file: str) -> int:
                 raise _node_error(file, event, "YAML file must contain one document")
         elif isinstance(event, CollectionStartEvent):
             depth += 1
-            if depth > MAX_DEPTH and depth_line is None:
+            if depth > MAX_CASE_FILE_DEPTH and depth_line is None:
                 depth_line = event.start_mark.line + 1
         elif isinstance(event, CollectionEndEvent):
             depth -= 1

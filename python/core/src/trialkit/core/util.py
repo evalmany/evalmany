@@ -42,9 +42,11 @@ if TYPE_CHECKING:
     from trialkit.core.definitions import EvalCase
 
 __all__ = [
+    "MAX_CASE_FILE_DEPTH",
     "call_in_thread",
     "canonical_json",
     "case_row",
+    "case_row_too_deep",
     "check_paths",
     "describe_value",
     "error_message",
@@ -56,6 +58,8 @@ __all__ = [
     "validate_spans",
     "whole_number",
 ]
+
+MAX_CASE_FILE_DEPTH = 64
 
 
 _TEXT_WHITESPACE = (
@@ -228,6 +232,11 @@ def json_levels(value: Any) -> int:
         deepest = max(deepest, level)
         pending.extend((member, level + 1) for member in members)
     return deepest
+
+
+def case_row_too_deep(row: Any) -> bool:
+    """True past the case-file limit, including the file's `cases` key and its array."""
+    return 2 + json_levels(row) > MAX_CASE_FILE_DEPTH
 
 
 def error_message(error: object) -> str:

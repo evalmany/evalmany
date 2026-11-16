@@ -9,10 +9,9 @@ from datetime import date, time
 from typing import Any
 
 from trialkit.core import EvalCase, cases_from_rows
-from trialkit.core.util import describe_value
+from trialkit.core.util import MAX_CASE_FILE_DEPTH, describe_value
 
-MAX_DEPTH = 64
-NESTING_ERROR = f"nested deeper than {MAX_DEPTH} levels"
+NESTING_ERROR = f"nested deeper than {MAX_CASE_FILE_DEPTH} levels"
 
 
 def read_text(path: str | os.PathLike[str], reader: str) -> tuple[str, str]:
@@ -58,7 +57,7 @@ def check_json_values(value: object, file: str, kind: str, *, depth_line: int) -
         item, depth = pending.pop()
         if isinstance(item, list | dict):
             depth += 1
-            if depth > MAX_DEPTH:
+            if depth > MAX_CASE_FILE_DEPTH:
                 raise TypeError(f"{file}:{depth_line}: {NESTING_ERROR}")
         if item is None or isinstance(item, str | bool):
             continue

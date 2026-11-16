@@ -142,6 +142,17 @@ export function jsonLevels(value: unknown): number {
   return deepest;
 }
 
+/** The most levels of arrays and objects in a case file, as both case-file readers count them. */
+export const MAX_CASE_FILE_DEPTH = 64;
+
+/**
+ * True when a case row is too deep for a case file: the file's `cases` key and its array add two
+ * levels above the row. The Python implementation is `case_row_too_deep`.
+ */
+export function caseRowTooDeep(row: unknown): boolean {
+  return 2 + jsonLevels(row) > MAX_CASE_FILE_DEPTH;
+}
+
 /** The items of an array or the values of a plain object, and nothing for any other value. */
 function membersOf(value: unknown): unknown[] | undefined {
   if (Array.isArray(value)) return value;

@@ -1,10 +1,9 @@
 import type { EvalCase } from '@trialkit/core';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import { errorMessage, isPlainObject, MAX_CASE_FILE_DEPTH } from '@trialkit/core/util';
 import type * as TOML from 'smol-toml';
 import {
   CASE_FILE_TOO_DEEP,
   casesFromDocument,
-  MAX_CASE_FILE_DEPTH,
   optionalParser,
   problem,
   readCaseText,

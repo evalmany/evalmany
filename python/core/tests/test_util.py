@@ -33,9 +33,11 @@ from python.core.tests.support import asynctest, nested, read_spec, revive
 from trialkit.core import EvalCase, cases_from_rows, util
 from trialkit.core.jsontext import MAX_DEPTH
 from trialkit.core.util import (
+    MAX_CASE_FILE_DEPTH,
     call_in_thread,
     canonical_json,
     case_row,
+    case_row_too_deep,
     check_paths,
     describe_value,
     error_message,
@@ -51,9 +53,11 @@ from trialkit.core.util import (
 class TestModule:
     def test_exports_the_documented_helpers_and_nothing_else(self) -> None:
         assert sorted(util.__all__) == [
+            "MAX_CASE_FILE_DEPTH",
             "call_in_thread",
             "canonical_json",
             "case_row",
+            "case_row_too_deep",
             "check_paths",
             "describe_value",
             "error_message",
@@ -66,8 +70,9 @@ class TestModule:
             "whole_number",
         ]
         for name in util.__all__:
-            assert callable(getattr(util, name))
-            assert getattr(util, name).__doc__, f"{name} has no documentation"
+            if name != "MAX_CASE_FILE_DEPTH":
+                assert callable(getattr(util, name))
+                assert getattr(util, name).__doc__, f"{name} has no documentation"
 
     def test_is_not_exported_by_the_root_of_the_package(self) -> None:
         # The root has the API of core. The helpers are in the submodule, as in TypeScript.
@@ -114,6 +119,14 @@ class TestJsonLevels:
 
     def test_counts_a_set_as_a_scalar(self) -> None:
         assert json_levels([{1, 2}]) == 1
+
+
+class TestCaseRowTooDeep:
+    def test_accepts_the_limit_and_rejects_one_level_more(self) -> None:
+        assert MAX_CASE_FILE_DEPTH == 64
+        row = nested(MAX_CASE_FILE_DEPTH - 2, "arrays")
+        assert not case_row_too_deep(row)
+        assert case_row_too_deep([row])
 
 
 class TestCaseRow:
