@@ -6,8 +6,8 @@ import asyncio
 import functools
 import inspect
 import time
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol
 
 from trialkit.core.context import TrialContext
@@ -189,13 +189,54 @@ class DefinitionProgram:
     async def execute(self, ctx: TrialContext) -> Executed:
         __tracebackhide__ = True
         definition = self._checked.definition
-        case = self._case
+        case = replace(self._case, input=_copy_input(self._case.input))
         arguments = (case.input, ctx) if self._checked.task_takes_context else (case.input,)
         output = await call_task(definition.task, arguments, ctx, case.input)
         return Executed(await _score_all(definition.scorers, case, output, ctx))
 
     def input_hash(self) -> str | None:
         return self._input_hash
+
+
+def _copy_input(value: Any) -> Any:
+    """Copy exact dicts, lists and tuples iteratively, leaving every other object shared."""
+    if type(value) not in (dict, list, tuple):
+        return value
+    # Each frame holds its type, keys, remaining members, copied members and source identity.
+    frames: list[tuple[type, list[Any], Iterator[Any], list[Any], int | None]] = [
+        (list, [], iter((value,)), [], None)
+    ]
+    completed: dict[int, Any] = {}
+    active: set[int] = set()
+    while True:
+        kind, keys, members, copied, identity = frames[-1]
+        for member in members:
+            member_type = type(member)
+            if member_type not in (dict, list, tuple):
+                copied.append(member)
+                continue
+            member_id = id(member)
+            if member_id in completed:
+                copied.append(completed[member_id])
+                continue
+            if member_id in active:
+                raise TypeError("case input contains a cycle")
+            active.add(member_id)
+            if member_type is dict:
+                names = list(member)
+                frames.append((dict, names, iter(member.values()), [], member_id))
+            else:
+                frames.append((member_type, [], iter(member), [], member_id))
+            break
+        else:
+            frames.pop()
+            built = dict(zip(keys, copied, strict=True)) if kind is dict else kind(copied)
+            if identity is not None:
+                active.remove(identity)
+                completed[identity] = built
+            if not frames:
+                return built[0]
+            frames[-1][3].append(built)
 
 
 async def call_task(

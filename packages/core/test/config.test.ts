@@ -1,14 +1,19 @@
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { createSuite, createTestSuite, type Suite, type SuiteOptions } from '../src/adapter.js';
+import {
+  createSuite,
+  createTestSuite,
+  type Suite,
+  type SuiteOptions,
+  startRun,
+} from '../src/adapter.js';
 import {
   type Reporter,
   type RunOptions,
   type RunStarted,
   runEval,
   type StartRunOptions,
-  startRun,
   type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';

@@ -1,4 +1,4 @@
-import { defineEval, runEval, VERSION, wilson } from '@trialkit/core';
+import { defineEval, runEval, wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { mlflowReporter } from '../src/index.js';
 import { fakeMlflow, latestMetrics } from './fake-mlflow.js';
@@ -99,7 +99,7 @@ describe('the MLflow run', () => {
 
   it('has the dataset, the policy and the library as params, logged as soon as the run exists', async () => {
     const { server, reporter } = setup();
-    await runWith(reporter);
+    const { events } = await runWith(reporter);
 
     const [first] = callsTo(server, 'POST', LOG);
     expect(first?.body).toEqual({
@@ -111,7 +111,7 @@ describe('the MLflow run', () => {
         { key: 'policy.earlyStop', value: 'false' },
         { key: 'policy.errorRetries', value: '0' },
         { key: 'library.name', value: '@trialkit/core' },
-        { key: 'library.version', value: VERSION },
+        { key: 'library.version', value: eventOf(events, 'RunStarted').library.version },
       ],
     });
     expect(server.calls.slice(0, 2).map((call) => call.path)).toEqual([CREATE, LOG]);
@@ -467,7 +467,10 @@ describe('the assessments', () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.assessment).toMatchObject({
       assessment_name: 'trialkit_error',
-      source: { source_type: 'CODE', source_id: `@trialkit/core@${VERSION}` },
+      source: {
+        source_type: 'CODE',
+        source_id: `@trialkit/core@${eventOf(events, 'RunStarted').library.version}`,
+      },
       feedback: {
         value: null,
         error: {

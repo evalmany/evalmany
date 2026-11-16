@@ -5,6 +5,7 @@ import {
   type EvalIt,
   type EvalTestContext,
   type SuiteOptions,
+  startRun,
   type TestReport,
 } from '../src/adapter.js';
 import {
@@ -19,7 +20,6 @@ import {
   type Scorer,
   type SetCheck,
   type StartRunOptions,
-  startRun,
   type TrialkitEvent,
   type TrialResult,
 } from '../src/index.js';

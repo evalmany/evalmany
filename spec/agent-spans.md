@@ -27,6 +27,8 @@ For `toolCalls` / `tool_calls`, select spans whose `gen_ai.operation.name` is `e
 
 `spansOf` in `@trialkit/core/otel` and `spans_of` in `trialkit.core.otel` import finished SDK spans through structural interfaces. They do not register a provider, read tracing globals or require an SDK dependency.
 
+The TypeScript-only AI SDK converter is `spansOfAiSdk` from `@trialkit/core/ai-sdk`. Its distinct name identifies an asynchronous AI SDK result conversion rather than an OpenTelemetry span import.
+
 - One collection belongs to one trace. Reject mixed trace ids, duplicate span ids, cycles, invalid contexts and unfinished spans.
 - Emit included parents before children. Among eligible spans, use source start time, then input position. A parent outside the collection is omitted, so a subtree can be imported without an invented parent.
 - Preserve attributes and status. SDK error status maps to `error`; unset and OK map to `ok`. Resources, events and links are not core span fields and are not imported.

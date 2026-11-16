@@ -1,7 +1,6 @@
 import { canonicalCases } from './hash.js';
-import { isPlainObject } from './json.js';
 import { describeValue, errorMessage } from './text.js';
-import type { EvalCase, Metadata } from './types.js';
+import type { EvalCase } from './types.js';
 import { validateCase } from './validate.js';
 
 const CASE_FIELDS: Record<string, true> = {
@@ -83,12 +82,6 @@ export function addCase(
     if (!Object.hasOwn(record, 'input')) {
       throw new TypeError(`dataset.cases[${index}].input is required`);
     }
-    const { metadata } = record;
-    if (metadata != null && !validMetadata(metadata)) {
-      throw new TypeError(
-        `dataset.cases[${index}].metadata must be an object of strings, numbers or booleans, got ${describeValue(metadata)}`,
-      );
-    }
     const { id } = record as { id: string };
     if (ids.has(id)) {
       throw new TypeError(`dataset "${source}" has two cases with id "${id}"`);
@@ -108,20 +101,4 @@ export function addCase(
     }
     throw problem(source, line, errorMessage(error));
   }
-}
-
-function validMetadata(value: unknown): value is Metadata {
-  if (!isPlainObject(value)) return false;
-  for (const name in value) {
-    if (!Object.hasOwn(value, name)) continue;
-    const item = value[name];
-    if (
-      typeof item !== 'string' &&
-      typeof item !== 'boolean' &&
-      !(typeof item === 'number' && Number.isFinite(item))
-    ) {
-      return false;
-    }
-  }
-  return true;
 }

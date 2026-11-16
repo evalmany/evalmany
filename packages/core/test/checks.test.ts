@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { startRun } from '../src/adapter.js';
 import {
   type CasePredicate,
   type EvalDefinition,
@@ -7,7 +8,6 @@ import {
   runEval,
   type ScoreValue,
   type SetCheck,
-  startRun,
   tag,
 } from '../src/index.js';
 import { memoryReporter, type Step, scriptedEval } from './helpers.js';

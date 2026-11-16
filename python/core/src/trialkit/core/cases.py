@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -12,7 +11,6 @@ from typing import Any, TextIO
 from trialkit.core.definitions import Dataset, EvalCase
 from trialkit.core.hashing import canonical_cases
 from trialkit.core.jsonl import Unreadable, content_lines, parse_json_line
-from trialkit.core.jsontext import exceeds_doubles
 from trialkit.core.util import describe_value, is_plain_object, whole_number
 from trialkit.core.validate import check_case_marks, require_text
 
@@ -226,7 +224,7 @@ def _add_case(
         require_text(f"dataset.cases[{index}].id", fields["id"])
         check_case_marks(
             fields.get("tags"),
-            None,
+            fields.get("metadata"),
             fields.get("skip"),
             fields.get("xfail"),
             f"dataset.cases[{index}]",
@@ -236,20 +234,6 @@ def _add_case(
             raise TypeError(f'dataset.cases[{index}] has unknown field "{unknown}"')
         if "input" not in fields:
             raise TypeError(f"dataset.cases[{index}].input is required")
-        metadata = fields.get("metadata")
-        if metadata is not None and (
-            not is_plain_object(metadata)
-            or any(
-                not isinstance(item, str | int | float | bool)
-                or (isinstance(item, int) and exceeds_doubles(item))
-                or (isinstance(item, float) and not math.isfinite(item))
-                for item in metadata.values()
-            )
-        ):
-            raise TypeError(
-                f"dataset.cases[{index}].metadata must be an object of strings, numbers "
-                f"or booleans, got {describe_value(metadata)}"
-            )
         if fields["id"] in ids:
             raise TypeError(f'dataset "{file}" has two cases with id "{fields["id"]}"')
         case = EvalCase(

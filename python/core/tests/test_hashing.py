@@ -276,7 +276,7 @@ def test_config_hash_gives_the_json_that_a_value_writes_one_hash() -> None:
         ({1, 2}, "a set is not a JSON value"),
         (b"ab", "a bytes is not a JSON value"),
         (Ticket("x"), "a Ticket is not a JSON value"),
-        ({1: "a"}, "an object key must be a string, not a int"),
+        ({1: "a"}, "an object key must be a string, not an int"),
     ],
     ids=lambda value: type(value).__name__,
 )

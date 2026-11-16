@@ -91,8 +91,9 @@ def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[
         if getattr(case, field) is not None and (with_input or field != "expected"):
             content[field] = getattr(case, field)
     for field in ("tags", "metadata"):
-        if getattr(case, field):
-            content[field] = getattr(case, field)
+        value = getattr(case, field)
+        if value is not None and not (isinstance(value, dict | list | tuple) and len(value) == 0):
+            content[field] = value
     return content
 
 

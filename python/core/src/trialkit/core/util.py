@@ -31,6 +31,7 @@ from trialkit.core.jsontext import (
     TOO_DEEP,
     describe_value,
     js_number,
+    json_kind,
     number_text,
     utf16_order,
     whole_number,
@@ -143,7 +144,7 @@ def canonical_json(value: Any) -> str:
             _enter_container(item, active, path)
             depth = _open_array(item, depth, out, todo)
         else:
-            raise TypeError(f"canonical_json: a {type(item).__name__} is not a JSON value")
+            raise TypeError(f"canonical_json: {json_kind(item)} is not a JSON value")
     return "".join(out)
 
 

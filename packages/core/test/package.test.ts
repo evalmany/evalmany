@@ -1,11 +1,30 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { infrastructureError, isInfrastructureError, VERSION } from '../src/index.js';
+import * as adapter from '../src/adapter.js';
+import * as aiSdk from '../src/ai-sdk.js';
+import * as core from '../src/index.js';
+import { infrastructureError, isInfrastructureError } from '../src/index.js';
+import * as otel from '../src/otel.js';
+import { VERSION } from '../src/version.js';
 
 describe('package', () => {
   it('records the version from package.json', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(VERSION).toBe(pkg.version);
+  });
+
+  it.each(['startRun', 'VERSION'])('does not expose %s from the root', (name) => {
+    expect(Object.hasOwn(core, name)).toBe(false);
+  });
+
+  it('exports run plumbing for adapter authors', () => {
+    expect(typeof adapter.startRun).toBe('function');
+  });
+
+  it('keeps the two converters under distinct names', () => {
+    expect(typeof aiSdk.spansOfAiSdk).toBe('function');
+    expect(Object.hasOwn(aiSdk, 'spansOf')).toBe(false);
+    expect(typeof otel.spansOf).toBe('function');
   });
 });
 

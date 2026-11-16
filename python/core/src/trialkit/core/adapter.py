@@ -61,7 +61,7 @@ from trialkit.core.report import (
     trial_counts,
 )
 from trialkit.core.results import CaseResult
-from trialkit.core.run import Run, begin_run
+from trialkit.core.run import Run, begin_run, start_run
 from trialkit.core.testform import (
     ASSERT_SCORE,
     ASSERT_VERSION,
@@ -76,7 +76,6 @@ from trialkit.core.validate import (
     RunOptions,
     check_definition,
     check_eval,
-    check_marks,
     require_text,
     resolve_concurrency,
     resolve_options,
@@ -94,6 +93,7 @@ __all__ = [
     "EvalSuite",
     "EvalTest",
     "EvalTestContext",
+    "Run",
     "Suite",
     "SuiteTest",
     "TestReport",
@@ -104,6 +104,7 @@ __all__ = [
     "is_log_entry",
     "misuse",
     "named_cases",
+    "start_run",
     "trial_counts",
 ]
 
@@ -521,8 +522,9 @@ def create_eval_suite(
 
     It checks the cases when you call it: each id is a non-empty string that no other case has (and
     not `set checks` when the eval has set checks), the tags are a list or tuple of strings, the
-    metadata are a dict of JSON values, `skip` and `xfail` are strings, and there is at least one
-    case, because an eval with no case must not pass. It raises a `TypeError` for any of them.
+    metadata map strings to strings, finite numbers or booleans, `skip` and `xfail` are strings,
+    and there is at least one case, because an eval with no case must not pass. It raises a
+    `TypeError` for any of them.
     """
     __tracebackhide__ = True
     declared: list[EvalCase[Any, Any]] = []
@@ -539,7 +541,6 @@ def create_eval_suite(
                 xfail=marks.xfail,
             )
         )
-    check_marks(declared)
     definition = EvalDefinition(
         name=settings.name,
         dataset=InputlessDataset(cases=declared),

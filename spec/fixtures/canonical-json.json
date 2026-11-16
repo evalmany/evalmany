@@ -27,6 +27,11 @@
   ],
   "invalid": [
     {
+      "why": "an object that is not JSON",
+      "value": { "$invalidObject": true },
+      "reason": "an object is not a JSON value"
+    },
+    {
       "why": "a lone surrogate",
       "value": "\ud800",
       "reason": "a string has a lone surrogate"

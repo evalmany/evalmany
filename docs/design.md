@@ -146,7 +146,7 @@ One bounded classifier keeps unavailable infrastructure out of quality rates. An
 
 ### API differences
 
-Both languages give a function the same name, in `camelCase` or `snake_case`. A few names exist in one language only, because of the language: Python has `call_in_thread` (JavaScript has no threads) and `whole_number` (JavaScript has one kind of number), and TypeScript has `fromStream` and `spansOf`.
+Both languages give a function the same name, in `camelCase` or `snake_case`. A few names exist in one language only, because of the language: Python has `call_in_thread` (JavaScript has no threads) and `whole_number` (JavaScript has one kind of number), and TypeScript has `fromStream` and the AI SDK converter `spansOfAiSdk`. Both provide an OpenTelemetry span converter.
 
 ## 7. Trials, outcomes and statistics
 
@@ -331,7 +331,7 @@ Property tests pin properties of trial verdicts and comparisons, not selected ex
 
 ### Shared language contracts
 
-The two cores implement the same contracts, and a behavior found in one core but not the other is a bug. Pin it in a [scenario](../spec/scenarios.md#scenario-files), or in a test in each language when the harness cannot script it (a throwing filter). [Generated parity](../scripts/parity.mjs) asks both cores the same questions, including cases that no fixture lists: its first run found null marks, oversized integers, folder links and filename order differences, and each became a shared fixture. Fake models exercise every label, disagreement and unreadable reply, so fake agreement proves plumbing, not judge accuracy ([recipe reviews](../spec/calibration.md#metric-recipe-calibration)).
+The two cores implement the same contracts, and a behavior found in one core but not the other is a bug. Pin it in a [scenario](../spec/scenarios.md#scenario-files), or in a test in each language when the harness cannot script it (a throwing filter). [Generated parity](../scripts/parity.mjs) asks both cores the same questions, including cases that no fixture lists, and compares each event in full. It replaces only a run id, a timestamp, a duration, the offset of a log line, an error stack and the package name of the core. When concurrency is above 1, it groups events of cases that ran together by case, and it keeps the order of events within a case. A serial run keeps the event order. Its first run found null marks, oversized integers, folder links and filename order differences, and each became a shared fixture. Fake models exercise every label, disagreement and unreadable reply, so fake agreement proves plumbing, not judge accuracy ([recipe reviews](../spec/calibration.md#metric-recipe-calibration)).
 
 ### Release checks
 

@@ -53,6 +53,46 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
+/** Copies plain case input containers without traversing non-plain objects. */
+export function copyInput<I>(value: I): I {
+  if (!copyableInput(value)) return value;
+  const result = emptyInputCopy(value);
+  const copies = new Map<object, object>([[value, result]]);
+  const pending: { source: object; target: object }[] = [{ source: value, target: result }];
+  const copyOf = (item: unknown): unknown => {
+    if (!copyableInput(item)) return item;
+    const prior = copies.get(item);
+    if (prior !== undefined) return prior;
+    const target = emptyInputCopy(item);
+    copies.set(item, target);
+    pending.push({ source: item, target });
+    return target;
+  };
+  while (pending.length > 0) {
+    const { source, target } = pending.pop() as { source: object; target: object };
+    const descriptors = Object.getOwnPropertyDescriptors(source);
+    for (const key of Reflect.ownKeys(descriptors)) {
+      const descriptor = Reflect.get(descriptors, key) as PropertyDescriptor;
+      if ('value' in descriptor) descriptor.value = copyOf(descriptor.value);
+    }
+    Object.defineProperties(target, descriptors);
+  }
+  return result as I;
+}
+
+/** Only ordinary arrays and plain objects are copied. */
+function copyableInput(value: unknown): value is object {
+  if (typeof value !== 'object' || value === null) return false;
+  if (Array.isArray(value)) return Object.getPrototypeOf(value) === Array.prototype;
+  return isPlainObject(value);
+}
+
+function emptyInputCopy(value: object): object {
+  return Array.isArray(value)
+    ? new Array(value.length)
+    : (Object.create(Object.getPrototypeOf(value)) as object);
+}
+
 /**
  * The canonical JSON of a value, as RFC 8785 has it: object keys sorted by UTF-16 code units, and
  * the numbers as ECMAScript writes them. Throws `NotJson` for a value that is not JSON: a number
@@ -257,14 +297,23 @@ function isOmitted(value: unknown): boolean {
   return value === undefined || typeof value === 'function' || typeof value === 'symbol';
 }
 
-/** The kind of a value that is not JSON, as a message shows it: `a Map`, `a Reply`, `a bigint`. */
+/** The kind of a value that is not JSON, with an indefinite article. */
 function kindOf(value: unknown): string {
-  if (typeof value !== 'object' || value === null) return `a ${typeof value}`;
+  if (typeof value !== 'object' || value === null) return withArticle(typeof value);
   try {
     const name: unknown = value.constructor?.name;
-    if (typeof name === 'string' && name !== '') return `a ${name}`;
+    if (typeof name === 'string' && name !== '') {
+      return withArticle(name === 'Object' ? 'object' : name);
+    }
   } catch {
     // A getter or a Proxy trap that throws gives no name.
   }
   return 'an object';
+}
+
+function withArticle(name: string): string {
+  const lower = name.toLowerCase();
+  const vowel = /^[aeiou]/.test(lower);
+  const article = vowel && !/^(uint|uni|user)/.test(lower) ? 'an' : 'a';
+  return `${article} ${name}`;
 }

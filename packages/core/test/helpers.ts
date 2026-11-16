@@ -38,6 +38,8 @@ export function revive(value: unknown): unknown {
       throw new Error(`a fixture has the number tag ${JSON.stringify(data)}`);
     case '$function':
       return () => undefined;
+    case '$invalidObject':
+      return Object.create({});
     case '$nested': {
       const { levels, of } = data as { levels: number; of: 'arrays' | 'objects' };
       return nested(levels, of);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Suite, SuiteOptions, TestReport } from '../src/adapter.js';
 import * as adapter from '../src/adapter.js';
+import { type Suite, type SuiteOptions, startRun, type TestReport } from '../src/adapter.js';
 import {
   defineEval,
   isInfrastructureError,
@@ -8,7 +8,6 @@ import {
   rate,
   type Scorer,
   type StartRunOptions,
-  startRun,
   tag,
 } from '../src/index.js';
 import { refusedForFakeTimers } from '../src/trial.js';
@@ -165,6 +164,7 @@ describe('@trialkit/core/adapter', () => {
       'createSuite',
       'createTestSuite',
       'createTrialHooks',
+      'startRun',
     ]);
   });
 });

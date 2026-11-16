@@ -2,10 +2,10 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
-import { CONFIG_LEVELS, configText, isPlainObject, NotJson } from './json.js';
+import { CONFIG_LEVELS, canonicalAt, configText, isPlainObject, NotJson } from './json.js';
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
-import { describeValue } from './text.js';
+import { describeValue, errorMessage } from './text.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -387,25 +387,46 @@ function validateDataset(evalName: string, dataset: unknown): string {
   return id;
 }
 
-/**
- * A field of a case that is `undefined` or `null` (from JavaScript or JSON) is not given. A `skip`
- * or `xfail` mark is a reason: `false`, `0` or `''` would skip the case or hide its failure.
- */
+/** A field that is `undefined` or `null` is not given. */
 export function validateCase(index: number, evalCase: unknown): void {
   if (!isObject(evalCase)) {
     throw new TypeError(
       `dataset.cases[${index}] must be an EvalCase, got ${describeValue(evalCase)}`,
     );
   }
-  const { id, tags, skip, xfail } = evalCase;
+  const { id } = evalCase;
   requireText(`dataset.cases[${index}].id`, id);
+  validateCaseMarks(evalCase, `dataset.cases[${index}].`);
+}
+
+/** Validates the marks shared by dataset cases, rows, and test-form declarations. */
+export function validateCaseMarks(marks: Record<string, unknown>, prefix: string): void {
+  const { tags, metadata, skip, xfail } = marks;
   if (tags != null && !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))) {
-    throw new TypeError(
-      `dataset.cases[${index}].tags must be an array of strings, got ${describeValue(tags)}`,
-    );
+    throw new TypeError(`${prefix}tags must be an array of strings, got ${describeValue(tags)}`);
   }
-  if (skip != null) requireText(`dataset.cases[${index}].skip`, skip);
-  if (xfail != null) requireText(`dataset.cases[${index}].xfail`, xfail);
+  if (skip != null) requireText(`${prefix}skip`, skip);
+  if (xfail != null) requireText(`${prefix}xfail`, xfail);
+  if (metadata != null) {
+    if (isPlainObject(metadata)) {
+      try {
+        canonicalAt(metadata, 2);
+      } catch (error) {
+        throw new TypeError(`${prefix}metadata must be a JSON value: ${errorMessage(error)}`);
+      }
+    }
+    if (
+      !isPlainObject(metadata) ||
+      Object.values(metadata).some(
+        (value) =>
+          typeof value !== 'string' && typeof value !== 'boolean' && typeof value !== 'number',
+      )
+    ) {
+      throw new TypeError(
+        `${prefix}metadata must be an object of strings, numbers or booleans, got ${describeValue(metadata)}`,
+      );
+    }
+  }
 }
 
 /** Throws when two items have one name: reports key scores and checks by name, so they would merge. */

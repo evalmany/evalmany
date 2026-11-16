@@ -31,7 +31,6 @@ from trialkit.core import (
     TrialContext,
     rate,
     run_eval,
-    start_run,
 )
 from trialkit.core.adapter import (
     Body,
@@ -40,6 +39,7 @@ from trialkit.core.adapter import (
     create_eval_suite,
     create_suite,
     eval_settings,
+    start_run,
 )
 from trialkit.core.validate import RUN_OPTIONS, RunOptions, resolve_options
 

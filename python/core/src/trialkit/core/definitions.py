@@ -39,10 +39,9 @@ Metadata: TypeAlias = Mapping[str, str | int | float | bool]
 class EvalCase(Generic[InputT_co, ExpectedT_co]):
     """One input, an optional expected value, an id, tags and metadata.
 
-    `input`, `expected` and `metadata` must be JSON values: the run hashes the dataset, and it
-    refuses a value that is not JSON (`dataset.cases[2].input must be a JSON value: ...`). `None`
-    for `tags` or `metadata` counts as not given, as `undefined` does in TypeScript, so a case that
-    is made from a row of data may pass `tags=row.get("tags")`.
+    `input` and `expected` must be JSON values. `metadata` maps strings to strings, finite numbers
+    or booleans. `None` for `tags` or `metadata` counts as not given, as `undefined` does in
+    TypeScript, so a case made from a row of data may pass `tags=row.get("tags")`.
     """
 
     # A non-empty string, unique within the dataset.

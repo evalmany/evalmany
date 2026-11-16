@@ -35,7 +35,6 @@ from mlflow_support import (
 )
 
 from trialkit.core import (
-    VERSION,
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -118,7 +117,7 @@ class TestTheMlflowRun:
         self,
     ) -> None:
         fake, reporter = setup()
-        await run_with(reporter)
+        events, _ = await run_with(reporter)
 
         first = calls_to(fake, "POST", LOG)[0]
 
@@ -131,7 +130,10 @@ class TestTheMlflowRun:
                 {"key": "policy.earlyStop", "value": "false"},
                 {"key": "policy.errorRetries", "value": "0"},
                 {"key": "library.name", "value": "trialkit-core"},
-                {"key": "library.version", "value": VERSION},
+                {
+                    "key": "library.version",
+                    "value": event_of(events, "RunStarted")["library"]["version"],
+                },
             ],
         }
         assert [call.path for call in fake.calls[:2]] == [CREATE, LOG]
@@ -515,7 +517,7 @@ class TestTheAssessments:
         assert assessment["assessment_name"] == "trialkit_error"
         assert assessment["source"] == {
             "source_type": "CODE",
-            "source_id": f"trialkit-core@{VERSION}",
+            "source_id": f"trialkit-core@{event_of(events, 'RunStarted')['library']['version']}",
         }
         feedback = assessment["feedback"]
         assert feedback["value"] is None

@@ -39,9 +39,8 @@ from trialkit.core import (
     TrialResult,
     read_runs,
     run_eval,
-    start_run,
 )
-from trialkit.core.adapter import create_suite
+from trialkit.core.adapter import create_suite, start_run
 from trialkit.core.report import TestReport, case_report, checks_report, problems, trial_counts
 from trialkit.core.util import describe_value
 

@@ -1,0 +1,34 @@
+{
+  "description": "Each definition-form trial copies plain objects and ordinary arrays in TypeScript, and exact dicts, lists and tuples in Python. All other values are shared and not traversed: a mutation to a shared value changes what later trials see. A task mutates copied containers before returning or throwing; the next trial and the dataset retain the original containers.",
+  "input": { "messages": ["original"], "nested": { "count": 1 } },
+  "cases": [
+    {
+      "why": "JSON mutation after a successful trial",
+      "trials": 2,
+      "errorRetries": 0,
+      "steps": ["append", "append"],
+      "outcomes": ["pass", "pass"]
+    },
+    {
+      "why": "JSON mutation before a quality failure",
+      "trials": 2,
+      "errorRetries": 0,
+      "steps": ["appendAndThrow", "append"],
+      "outcomes": ["fail", "pass"]
+    },
+    {
+      "why": "a cyclic mutation before a quality failure",
+      "trials": 2,
+      "errorRetries": 0,
+      "steps": ["cycleAndThrow", "append"],
+      "outcomes": ["fail", "pass"]
+    },
+    {
+      "why": "a cyclic mutation before a misuse error and retry",
+      "trials": 1,
+      "errorRetries": 1,
+      "steps": ["cycle", "append"],
+      "outcomes": ["error", "pass"]
+    }
+  ]
+}

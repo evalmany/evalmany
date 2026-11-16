@@ -49,7 +49,7 @@ from trialkit.core.results import (
     TrialResult,
     UsageBy,
 )
-from trialkit.core.run import Run, run_eval, start_run
+from trialkit.core.run import run_eval
 from trialkit.core.spans import ModelCall, Span, SpanAttributes, ToolCall, model_calls, tool_calls
 from trialkit.core.stats import (
     Interval,
@@ -60,12 +60,10 @@ from trialkit.core.stats import (
     rate_difference,
     wilson,
 )
-from trialkit.core.version import VERSION
 from trialkit.core.with_usage import with_usage
 
 __all__ = [
     "SCHEMA_VERSION",
-    "VERSION",
     "AtLeast",
     "Attachment",
     "AttachmentAdded",
@@ -95,7 +93,6 @@ __all__ = [
     "ReadProblem",
     "ReadRun",
     "Reporter",
-    "Run",
     "RunCompleted",
     "RunResult",
     "RunStarted",
@@ -130,7 +127,6 @@ __all__ = [
     "read_runs",
     "run_eval",
     "scorer",
-    "start_run",
     "tag",
     "tool_calls",
     "wilson",

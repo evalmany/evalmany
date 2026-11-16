@@ -30,9 +30,8 @@ from trialkit.core import (
     Event,
     jsonl_file,
     rate,
-    start_run,
 )
-from trialkit.core.adapter import Suite, create_suite
+from trialkit.core.adapter import Suite, create_suite, start_run
 from trialkit.pytest import eval_suite
 
 

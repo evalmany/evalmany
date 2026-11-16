@@ -331,7 +331,7 @@ BAD_CASES: list[tuple[list[Any], str]] = [
     ),
     (
         [("a", wrong(metadata=["x"]))],
-        'dataset.cases[0].metadata must be a dict with string keys, got ["x"]',
+        'dataset.cases[0].metadata must be an object of strings, numbers or booleans, got ["x"]',
     ),
     (
         [("a", wrong(metadata={"k": Missing()}))],

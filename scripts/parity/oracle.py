@@ -230,6 +230,25 @@ def definition_of(
             cost=usage.get("cost"),
         )
 
+    def observe(ctx: TrialContext, step: dict[str, Any]) -> None:
+        """The attachment, metric, log and trace id of a step, before the step runs."""
+        attachment = step.get("attach")
+        if isinstance(attachment, dict):
+            ctx.attach(attachment["name"], attachment["value"])
+        metric = step.get("metric")
+        if isinstance(metric, dict):
+            ctx.metric(metric["name"], metric["value"])
+        logged = step.get("log")
+        if isinstance(logged, dict):
+            data = logged.get("data")
+            if data is None:
+                ctx.log(logged["message"])
+            else:
+                ctx.log(logged["message"], data=data)
+        trace_id = step.get("traceId")
+        if isinstance(trace_id, str):
+            ctx.trace_id = trace_id
+
     @scorer(name="equals", version="1")
     async def scored(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         step = scripts[ctx.case_id][ctx.trial - 1]
@@ -253,6 +272,7 @@ def definition_of(
         usage = step.get("usage")
         if usage:
             add_usage(ctx, usage)
+        observe(ctx, step)
         if step["step"] == "skip":
             ctx.skip(step.get("reason", "scripted skip"))
         if step["step"] == "error":
@@ -317,6 +337,8 @@ async def run_scenario(name: str, scenario: dict[str, Any]) -> dict[str, Any]:
         token_budget=options.get("tokenBudget"),
         run_timeout_ms=options.get("runTimeoutMs"),
         max_errors=options.get("maxErrors"),
+        labels=options.get("labels"),
+        config=options.get("config"),
         partial_checks=options.get("partialChecks", "skip"),
         filter=tag(filter_tag) if filter_tag is not None else None,
         concurrency=options.get("concurrency", 1),
@@ -367,7 +389,7 @@ async def run_scenario(name: str, scenario: dict[str, Any]) -> dict[str, Any]:
             ),
             key=lambda event: (event["caseId"], event["trial"]),
         ),
-        "events": [event["type"] for event in reporter.events],
+        "events": reporter.events,
         "overruns": overruns,
         "calls": calls,
         "reporterErrors": [f"{error.name}: {error.message}" for error in result.reporter_errors],

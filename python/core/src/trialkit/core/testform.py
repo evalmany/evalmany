@@ -49,7 +49,7 @@ class CaseMarks:
     """The marks of one case of the test form, as `EvalCase` has them.
 
     - `tags`: a list or tuple of strings.
-    - `metadata`: a dict of JSON values.
+    - `metadata`: a dict of strings, finite numbers or booleans.
     - `skip`: a reason. The case does not run, its outcome is `skip`, and no set check covers it.
     - `xfail`: a reason. The case is known to fail: a fail becomes `xfail`, a pass `xpass`.
     """

@@ -42,7 +42,7 @@ const PROVIDERS: Readonly<Record<string, string>> = {
 };
 
 /** Convert finished generateText or streamText steps after consuming the stream. Content can be sensitive. */
-export async function spansOf(result: Result): Promise<Span[]> {
+export async function spansOfAiSdk(result: Result): Promise<Span[]> {
   if (typeof result !== 'object' || result === null) {
     throw bad('result', 'an object', result);
   }
@@ -50,7 +50,7 @@ export async function spansOf(result: Result): Promise<Span[]> {
   try {
     steps = await own(result, 'steps');
   } catch (error) {
-    throw spanError('spansOf', 'steps rejected', error);
+    throw spanError('spansOfAiSdk', 'steps rejected', error);
   }
   if (!Array.isArray(steps)) throw bad('steps', 'an array', steps);
   const prefix = crypto.randomUUID();
@@ -73,7 +73,7 @@ export async function spansOf(result: Result): Promise<Span[]> {
     });
     appendToolSpans(spans, step, spanId, prefix);
   }
-  return [...validateSpans(spans, 'spansOf')];
+  return [...validateSpans(spans, 'spansOfAiSdk')];
 }
 
 function chatAttributes(
@@ -320,5 +320,5 @@ function own(record: object, key: string): unknown {
 }
 
 function bad(field: string, expected: string, value: unknown): TypeError {
-  return spanError('spansOf', `${field} must be ${expected}`, value);
+  return spanError('spansOfAiSdk', `${field} must be ${expected}`, value);
 }

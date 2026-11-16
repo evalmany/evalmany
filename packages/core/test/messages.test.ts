@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createSuite, type SuiteOptions } from '../src/adapter.js';
+import { createSuite, type SuiteOptions, startRun } from '../src/adapter.js';
 import {
   type EvalDefinition,
   rate,
   runEval,
   type StartRunOptions,
-  startRun,
   type TrialContext,
   wilson,
 } from '../src/index.js';

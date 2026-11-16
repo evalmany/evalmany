@@ -81,6 +81,8 @@ The exported definitions are frozen dataclasses, except protocols and `TrialCont
 | `rate(name, *, where=None, over="cases").at_least(threshold)`                                                           | `threshold` required, 0–1                                    | `over` is `"cases"` or `"trials"`. Use `early_stop=False` for a fixed trial count. `rate(...)` alone is not a check. `tag(name)` selects cases with that tag.                                                                                                                       |
 | `with_usage(task, usage)`                                                                                               | Both required                                                | Wrap a task and add the `TokenUsage` returned by `usage(output)`, without changing the output.                                                                                                                                                                                      |
 
+Case metadata maps strings to strings, finite numbers or booleans.
+
 | Policy option         | Default | Meaning                                                             |
 | --------------------- | ------- | ------------------------------------------------------------------- |
 | `trials`              | `1`     | Maximum counted pass/fail trials per case; integer ≥ 1.             |
@@ -91,7 +93,9 @@ The exported definitions are frozen dataclasses, except protocols and `TrialCont
 
 ## Running
 
-`await run_eval(definition, ...)` runs the dataset and returns `RunResult`. `await start_run(definition, ...)` returns a `Run` for an adapter to run cases individually. Both validate the definition and options before starting; invalid types raise `TypeError` and out-of-range values raise `ValueError`.
+`await run_eval(definition, ...)` runs the dataset and returns `RunResult`. Adapter authors can import `start_run` and `Run` from `trialkit.core.adapter` to run cases individually. Both entry points validate the definition and options before starting; invalid types raise `TypeError` and out-of-range values raise `ValueError`.
+
+Each definition-form trial receives fresh copies of exact built-in `dict`, `list`, and `tuple` containers in its case input. Other values, including other mappings and container subclasses, are shared by reference and are not traversed. A task or scorer that mutates a shared value changes the dataset and what later trials see. Input must still satisfy Python's JSON rules; Python does not call `toJSON`.
 
 | Keyword option                     | Default   | Meaning                                                                                                                                         |
 | ---------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -176,13 +180,13 @@ The infrastructure walk also follows `BaseExceptionGroup.exceptions`, including 
 
 ## JSON values
 
-Inputs, expected values, metadata, config, attachment values and score data must be JSON: `None`, booleans, finite numbers, strings, lists or tuples, and dicts with string keys. A dataset or config cannot contain lone surrogates; attachments and score data can, and the writer escapes them. Numbers use ECMAScript double semantics, including rounding large integers. Invalid values fail where supplied, rather than cutting off the record.
+Inputs, expected values, config, attachment values and score data must be JSON: `None`, booleans, finite numbers, strings, lists or tuples, and dicts with string keys. Case metadata is a dict of string, finite-number or boolean values. A dataset or config cannot contain lone surrogates; attachments and score data can, and the writer escapes them. Numbers use ECMAScript double semantics, including rounding large integers. Invalid values fail where supplied, rather than cutting off the record.
 
 The shared JSON line limit is 500 nested arrays/objects. A case field permits 498 levels; config, attachment and set-check data permit 499; scorer data permits 497. `canonical_json` itself permits 500.
 
 ## Events and reporters
 
-Events are dicts with the camelCase fields of the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json). Exports: `Event`, `RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, `ScoreEvent`, `ErrorEvent`, `SCHEMA_VERSION` and `VERSION`.
+Events are dicts with the camelCase fields of the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json). Exports: `Event`, `RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, `ScoreEvent`, `ErrorEvent` and `SCHEMA_VERSION`. The library version appears in `RunStarted.library`.
 
 | Export                                           | Options and defaults                  | Meaning                                                                                                                                                                                            |
 | ------------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -249,6 +253,8 @@ Import these from `trialkit.core.util`, not from the package root. Their shared 
 ## Runner adapters
 
 `trialkit.core.adapter` is runner-independent. [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) uses it; the shared behavior matches the [TypeScript runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters).
+
+`start_run(definition, ...)` starts a run for an adapter. Its `Run` exposes `id`, `run_case` and `finish`.
 
 | Export                                                                                                                                                                                                                                                                                                  | Options and defaults                                                                                                      | Meaning                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

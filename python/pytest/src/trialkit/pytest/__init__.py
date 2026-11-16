@@ -155,7 +155,7 @@ def eval_case(
     `EvalCase`, and each may be `None`: that is not given.
 
     - `tags`: a list or tuple of strings. A set check selects cases by tag.
-    - `metadata`: a dict of JSON values.
+    - `metadata`: a dict of string, finite-number or boolean values, checked at collection.
     - `skip`: a reason, a non-empty string. The case does not run: its outcome is `skip`, and no set
       check covers it.
     - `xfail`: a reason, a non-empty string. The case is known to fail. A fail becomes `xfail`, and
@@ -166,10 +166,11 @@ def eval_case(
     On a class or a module the mark applies to each test in it, and the closest mark wins: it
     replaces the marks that are farther away, and does not merge with them. A parameter of the test
     that is an `EvalCase` gives its marks to its case too. A test gets its marks from one of the
-    two, and not from both. The mark checks its arguments when you call it.
+    two, and not from both. The mark checks tags and reasons when called. Metadata is checked at
+    collection, when the error can name the test.
     """
     __tracebackhide__ = True
-    check_case_marks(tags, metadata, skip, xfail, "eval_case")
+    check_case_marks(tags, None, skip, xfail, "eval_case")
     marks = CaseMarks(
         tags=() if tags is None else tags,
         metadata={} if metadata is None else metadata,

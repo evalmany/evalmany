@@ -137,11 +137,11 @@ class TestJsonProblem:
             (Path("results"), "a PosixPath is not a JSON value"),
             ({1, 2}, "a set is not a JSON value"),
             (b"ab", "a bytes is not a JSON value"),
-            pytest.param(object(), "a object is not a JSON value", id="object"),
+            pytest.param(object(), "an object is not a JSON value", id="object"),
             ([1, [2, {"deep": Reply("hi")}]], "a Reply is not a JSON value"),
             (MappingProxyType({"a": 1}), "a mappingproxy is not a JSON value"),
             ({(1, 2): "a"}, "an object key must be a string, not a tuple"),
-            ({1: "a"}, "an object key must be a string, not a int"),
+            ({1: "a"}, "an object key must be a string, not an int"),
             ({None: "a"}, "an object key must be a string, not a NoneType"),
             (nested(MAX_DEPTH + 1, "arrays"), TOO_DEEP),
             (nested(MAX_DEPTH + 1, "objects"), TOO_DEEP),
@@ -412,11 +412,12 @@ class TestJsonText:
             (Reply("hi"), "a Reply is not a JSON value"),
             ({1, 2}, "a set is not a JSON value"),
             (b"ab", "a bytes is not a JSON value"),
+            (object(), "an object is not a JSON value"),
             ([1, [Path("x")]], "a PosixPath is not a JSON value"),
-            ({1: "a"}, "an object key must be a string, not a int"),
+            ({1: "a"}, "an object key must be a string, not an int"),
             ({(1, 2): "a"}, "an object key must be a string, not a tuple"),
         ],
-        ids=["dataclass", "set", "bytes", "path", "int key", "tuple key"],
+        ids=["dataclass", "set", "bytes", "object", "path", "int key", "tuple key"],
     )
     def test_refuses_what_is_not_json_with_the_reason_of_the_check(
         self, value: Any, message: str

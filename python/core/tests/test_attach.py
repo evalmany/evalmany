@@ -419,7 +419,7 @@ class TestAttachRefusesWhatTheWriterWouldChange:
     @pytest.mark.parametrize(
         ("value", "reason"),
         [
-            ({1: "a"}, "an object key must be a string, not a int"),
+            ({1: "a"}, "an object key must be a string, not an int"),
             ({None: "a"}, "an object key must be a string, not a NoneType"),
             ({"a": {True: 1}}, "an object key must be a string, not a bool"),
         ],

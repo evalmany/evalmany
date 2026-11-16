@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type Run, startRun } from '../src/adapter.js';
 import {
   type CasePredicate,
   type EvalDefinition,
   type Reporter,
-  type Run,
   type RunOptions,
   type RunResult,
   rate,
@@ -16,7 +16,6 @@ import {
   type ScoreValue,
   type SetCheck,
   type StartRunOptions,
-  startRun,
   type TrialContext,
   type TrialkitEvent,
 } from '../src/index.js';
@@ -471,7 +470,7 @@ describe('ctx.attach', () => {
     ['a bigint', 1n, 'a bigint is not a JSON value'],
     ['a Map', new Map([['a', 1]]), 'a Map is not a JSON value'],
     ['a Set', new Set([1]), 'a Set is not a JSON value'],
-    ['an Error', new Error('x'), 'a Error is not a JSON value'],
+    ['an Error', new Error('x'), 'an Error is not a JSON value'],
     ['a class instance', new (class Reply {})(), 'a Reply is not a JSON value'],
     ['a function', () => 1, 'a function is not a JSON value'],
     ['a symbol', Symbol('s'), 'a symbol is not a JSON value'],

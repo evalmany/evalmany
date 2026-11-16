@@ -14,4 +14,6 @@
 
 `createSuite` throws when it is called, and `startRun` and `runEval` reject. `createSuite` checks all that `startRun` checks, then the suite name and the reserved set-check test id. The first error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given. This does not make required fields or members such as `labels.a` optional.
 
+Case marks are validated before the dataset is hashed. If both a metadata mark and an input contain invalid JSON, the invalid mark is reported first; direct dataset hashing still reports fields in hash order.
+
 A case mark, `skip` or `xfail`, must be a non-empty string, and a field of a case that is `null` is accepted as not given: `validation.json` has a group for each. The groups for a `config` with two problems and for an integer that is not a double pin the same first problem and the same reason in both languages (see [Values that are not JSON](values.md#values-that-are-not-json)).

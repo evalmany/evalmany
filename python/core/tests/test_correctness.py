@@ -40,10 +40,9 @@ from trialkit.core import (
     read_cases,
     run_eval,
     scorer,
-    start_run,
     wilson,
 )
-from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings
+from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings, start_run
 from trialkit.core.errors import error_class, is_misuse
 from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
@@ -485,7 +484,7 @@ async def test_definition_input_hash_is_taken_before_the_first_trial() -> None:
     completed = next(event for event in reporter.events if event["type"] == "CaseCompleted")
     assert completed["inputHash"] == input_hash(original)
     assert result.cases[0].input_hash == input_hash(original)
-    assert completed["inputHash"] != input_hash(definition.dataset.cases[0].input)
+    assert completed["inputHash"] == input_hash(definition.dataset.cases[0].input)
 
 
 @asynctest

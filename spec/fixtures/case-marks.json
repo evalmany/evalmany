@@ -1,0 +1,39 @@
+{
+  "description": "Verdicts for case marks through a definition, test declaration, and case rows. Null means absent; metadata contains only string, finite-number, or boolean values.",
+  "cases": [
+    { "why": "no marks", "marks": {}, "valid": true },
+    {
+      "why": "null marks",
+      "marks": { "tags": null, "metadata": null, "skip": null, "xfail": null },
+      "valid": true
+    },
+    {
+      "why": "scalar metadata and tags",
+      "marks": { "tags": ["", "regression"], "metadata": { "s": "", "n": 0, "b": false } },
+      "valid": true
+    },
+    { "why": "skip reason", "marks": { "skip": "later" }, "valid": true },
+    { "why": "xfail reason", "marks": { "xfail": "known" }, "valid": true },
+    { "why": "scalar metadata", "marks": { "metadata": 5 }, "valid": false },
+    { "why": "empty string metadata", "marks": { "metadata": "" }, "valid": false },
+    { "why": "array metadata", "marks": { "metadata": [] }, "valid": false },
+    { "why": "nested metadata", "marks": { "metadata": { "a": { "b": 1 } } }, "valid": false },
+    { "why": "metadata array member", "marks": { "metadata": { "a": [1] } }, "valid": false },
+    { "why": "metadata null member", "marks": { "metadata": { "a": null } }, "valid": false },
+    {
+      "why": "nonfinite metadata",
+      "marks": { "metadata": { "a": { "$number": "NaN" } } },
+      "valid": false
+    },
+    { "why": "scalar tags", "marks": { "tags": "x" }, "valid": false },
+    { "why": "nonstring tag", "marks": { "tags": [1] }, "valid": false },
+    { "why": "empty skip", "marks": { "skip": "" }, "valid": false },
+    { "why": "false skip", "marks": { "skip": false }, "valid": false },
+    { "why": "empty xfail", "marks": { "xfail": "" }, "valid": false },
+    { "why": "numeric xfail", "marks": { "xfail": 0 }, "valid": false }
+  ],
+  "invalidMetadataHash": {
+    "dataset": { "cases": [{ "id": "case", "input": 1, "metadata": "" }] },
+    "canonical": "[{\"id\":\"case\",\"input\":1,\"metadata\":\"\"}]"
+  }
+}

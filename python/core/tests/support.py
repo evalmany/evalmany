@@ -106,6 +106,8 @@ def _revived_tag(value: dict[Any, Any]) -> object:
             result = _NUMBERS[tagged]
         elif tag == "$function":
             result = nothing
+        elif tag == "$invalidObject":
+            result = object()
         elif tag == "$nested":
             result = nested(tagged["levels"], tagged["of"])
         elif tag == "$spanList":

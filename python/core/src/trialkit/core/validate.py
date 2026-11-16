@@ -26,7 +26,7 @@ from trialkit.core.definitions import (
 from trialkit.core.events import Reporter
 from trialkit.core.hashing import config_hash, dataset_hash
 from trialkit.core.policy import TrialPolicy, resolve_policy
-from trialkit.core.util import describe_value, is_plain_object, whole_number
+from trialkit.core.util import canonical_json, describe_value, is_plain_object, whole_number
 
 # The longest delay that a timer takes in JavaScript. Python takes more, but one limit keeps the two
 # languages the same.
@@ -179,24 +179,13 @@ def check_eval(name: object, task: object, checks: object) -> bool:
     return task_takes_context
 
 
-def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:
-    """Checks the marks of the cases of the test form: `tags`, `metadata`, `skip` and `xfail`.
-
-    The id of a case is checked with the dataset (`check_definition`).
-    """
-    __tracebackhide__ = True
-    for index, case in enumerate(cases):
-        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, f"dataset.cases[{index}]")
-
-
 def check_case_marks(
     tags: object, metadata: object, skip: object, xfail: object, path: str
 ) -> None:
     """Checks the marks of one case. `path` names the case in the message.
 
-    `tags` is a list or tuple of strings, `metadata` is a dict whose keys are strings and whose
-    values are JSON (the hash of the dataset checks the values), and `skip` and `xfail` are
-    reasons, so non-empty strings. A mark that is `None` is not given.
+    `tags` is a list or tuple of strings, `metadata` maps strings to strings, finite numbers or
+    booleans, and `skip` and `xfail` are non-empty reasons. A mark that is `None` is not given.
     """
     __tracebackhide__ = True
     if tags is not None and not (
@@ -205,11 +194,21 @@ def check_case_marks(
         raise TypeError(
             f"{path}.tags must be a list or tuple of strings, got {describe_value(tags)}"
         )
-    if metadata is not None and not is_plain_object(metadata):
-        raise TypeError(
-            f"{path}.metadata must be a dict with string keys, got {describe_value(metadata)}"
-        )
     _check_reasons(skip, xfail, path)
+    if metadata is not None:
+        if is_plain_object(metadata):
+            try:
+                canonical_json([{"metadata": metadata}])
+            except TypeError as error:
+                reason = str(error).removeprefix("canonical_json: ")
+                raise TypeError(f"{path}.metadata must be a JSON value: {reason}") from error
+        if not is_plain_object(metadata) or any(
+            not isinstance(value, str | int | float | bool) for value in metadata.values()
+        ):
+            raise TypeError(
+                f"{path}.metadata must be an object of strings, numbers or booleans, "
+                f"got {describe_value(metadata)}"
+            )
 
 
 def _check_reasons(skip: object, xfail: object, path: str) -> None:
@@ -433,13 +432,7 @@ def _check_dataset(eval_name: str, dataset: object) -> str:
                 f"dataset.cases[{index}] must be an EvalCase, got {describe_value(case)}"
             )
         require_text(f"dataset.cases[{index}].id", case.id)
-        tags = case.tags
-        if not (isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)):
-            raise TypeError(
-                f"dataset.cases[{index}].tags must be a list or tuple of strings, "
-                f"got {describe_value(tags)}"
-            )
-        _check_reasons(case.skip, case.xfail, f"dataset.cases[{index}]")
+        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, f"dataset.cases[{index}]")
         if case.id in ids:
             raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case.id}"')
         ids.add(case.id)

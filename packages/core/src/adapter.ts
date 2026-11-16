@@ -17,6 +17,7 @@ import { callerFrames, caseReport, type TestReport } from './test-report.js';
 import type { EvalDefinition } from './types.js';
 import { rejectUnknownOptions, requireText, resolveConcurrency, validate } from './validate.js';
 
+export { type Run, startRun } from './run.js';
 export type {
   MatcherContext,
   RefusedFeature,

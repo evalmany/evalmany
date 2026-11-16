@@ -3,7 +3,7 @@
 // reports are those of the definition form (run.ts and test-report.ts); this module adds the
 // declaration: `it`, the marks of a case and the names of the rows of a table.
 import { read } from './brands.js';
-import { canonicalAt, isPlainObject } from './json.js';
+import { isPlainObject } from './json.js';
 import { requiredPasses } from './policy.js';
 import { openRun } from './run.js';
 import {
@@ -15,10 +15,10 @@ import {
 } from './suite.js';
 import { type CaseState, type EvalTestBody, type EvalTestContext, runBody } from './test-body.js';
 import { callerFrames, caseReport, testFormFailure } from './test-report.js';
-import { describeValue, errorMessage } from './text.js';
+import { describeValue } from './text.js';
 import { runTrial } from './trial.js';
 import type { EvalCase, Metadata, SetCheck, Task, TrialPolicy } from './types.js';
-import { requireText, suggestion, validateTestOptions } from './validate.js';
+import { requireText, suggestion, validateCaseMarks, validateTestOptions } from './validate.js';
 
 /**
  * The options of `describeEval`: the options of `evalSuite`, the task, the trial policy fields
@@ -276,32 +276,13 @@ function marksOf(caseName: unknown, marks: unknown): CaseMarks {
  * that is `null` is not given.
  */
 function checkedMarks(caseName: string, { tags, metadata, skip, xfail }: CaseMarks): CaseMarks {
-  const at = `it(${describeValue(caseName)})`;
-  if (tags != null && !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))) {
-    throw new TypeError(`${at}: tags must be an array of strings, got ${describeValue(tags)}`);
-  }
-  if (metadata != null) checkMetadata(at, metadata);
-  if (skip != null) requireText(`${at}: skip`, skip);
-  if (xfail != null) requireText(`${at}: xfail`, xfail);
+  validateCaseMarks({ tags, metadata, skip, xfail }, `it(${describeValue(caseName)}): `);
   return {
     ...(tags != null && { tags }),
     ...(metadata != null && { metadata }),
     ...(skip != null && { skip }),
     ...(xfail != null && { xfail }),
   };
-}
-
-/** Throws unless the metadata is an object that the dataset hash can hold. */
-function checkMetadata(at: string, metadata: unknown): void {
-  if (!isPlainObject(metadata)) {
-    throw new TypeError(`${at}: metadata must be an object, got ${describeValue(metadata)}`);
-  }
-  try {
-    // The text of the dataset hash holds the metadata two levels deep: in the list and the case.
-    canonicalAt(metadata, 2);
-  } catch (error) {
-    throw new TypeError(`${at}: metadata must be a JSON value: ${errorMessage(error)}`);
-  }
 }
 
 /**

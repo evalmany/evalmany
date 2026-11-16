@@ -180,6 +180,23 @@ describe('createTestSuite: declaration', () => {
     expect(reporter.events).toEqual([]);
   });
 
+  it('names the case whose metadata is invalid, including a row name', () => {
+    const direct = thrownBy(() =>
+      suiteOf((evalIt) =>
+        evalIt('refund', { metadata: { bad: new Error('bad') } } as never, () => {}),
+      ),
+    );
+    const row = thrownBy(() =>
+      suiteOf((evalIt) =>
+        evalIt.for([{ id: 'refund', metadata: { bad: new Error('bad') } }])('$id', () => {}),
+      ),
+    );
+    for (const error of [direct, row]) {
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toContain('it("refund"): metadata');
+    }
+  });
+
   it.each([
     [
       'a runner option as a mark, and names trialTimeoutMs for a timeout',
@@ -237,7 +254,7 @@ describe('createTestSuite: declaration', () => {
       'metadata that is not an object',
       (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
         evalIt('a', { metadata: 'text' as never }, () => {}),
-      'it("a"): metadata must be an object, got "text"',
+      'it("a"): metadata must be an object of strings, numbers or booleans, got "text"',
     ],
     [
       'a skip mark that is not a string',

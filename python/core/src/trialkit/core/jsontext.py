@@ -118,7 +118,7 @@ def json_text(value: object) -> str:
             else:
                 _open_array(item, out, todo)
         else:
-            raise TypeError(f"a {type(item).__name__} is not a JSON value")
+            raise TypeError(f"{json_kind(item)} is not a JSON value")
     return escape_lone_surrogates("".join(out))
 
 
@@ -148,34 +148,50 @@ def _open_object(members: dict[object, object], out: list[str], todo: list[objec
             todo.append(_COMMA)
 
 
-def copy_json(value: Any) -> Any:
-    """A copy of a value that `json_problem` accepted: new dicts, lists and tuples all the way down.
+def json_kind(value: object) -> str:
+    """Name a value's type with its indefinite article."""
+    name = type(value).__name__
+    lower = name.lower()
+    vowel = lower.startswith(("a", "e", "i", "o", "u"))
+    article = "an" if vowel and not lower.startswith(("uint", "uni", "user")) else "a"
+    return f"{article} {name}"
 
-    Strings, numbers, booleans and `None` are immutable, so the copy shares them. A dict, a list or
-    a tuple has the same type in the copy (a subclass becomes the plain type), and a dict keeps its
-    key order. The function does not call itself, so a value at the 500-level limit is safe at any
-    stack depth. It does not check the value: a cycle never ends, so check first.
+
+def copy_json(value: Any) -> Any:
+    """Copy a validated JSON value without recursion.
+
+    Dicts and other mappings become new dicts; lists and tuples keep their type. Immutable scalars
+    are shared. Key order and repeated references are preserved. A cycle never ends, so check first.
     """
-    # Each open container: its type, its keys (for a dict), the iterator of its members that the
-    # copy has not met yet and the copies of the members it has met. The first holder gives the
-    # value as its only member.
-    holders: list[tuple[type, list[Any], Iterator[Any], list[Any]]] = [
-        (list, [], iter((value,)), [])
+    # Each open container holds its type, keys, remaining members, completed copies and identity.
+    # The first holder gives the value as its only member.
+    holders: list[tuple[type, list[Any], Iterator[Any], list[Any], int | None]] = [
+        (list, [], iter((value,)), [], None)
     ]
+    completed: dict[int, Any] = {}
     while True:
-        kind, keys, members, copies = holders[-1]
+        kind, keys, members, copies, identity = holders[-1]
         for member in members:
-            if isinstance(member, dict):
+            if isinstance(member, Mapping | list | tuple) and id(member) in completed:
+                copies.append(completed[id(member)])
+                continue
+            if isinstance(member, Mapping):
                 names = list(member)
-                holders.append((dict, names, iter([member[name] for name in names]), []))
+                holders.append(
+                    (dict, names, iter([member[name] for name in names]), [], id(member))
+                )
                 break
             if isinstance(member, list | tuple):
-                holders.append((tuple if isinstance(member, tuple) else list, [], iter(member), []))
+                holders.append(
+                    (tuple if isinstance(member, tuple) else list, [], iter(member), [], id(member))
+                )
                 break
             copies.append(member)
         else:
             holders.pop()
             built = dict(zip(keys, copies, strict=True)) if kind is dict else kind(copies)
+            if identity is not None:
+                completed[identity] = built
             if not holders:
                 return built[0]
             holders[-1][3].append(built)
@@ -233,7 +249,7 @@ def _json_children(value: object) -> Iterable[object] | str:
         if problem is not None:
             return problem
         return [value[key] for key in sorted(value, key=utf16_order)]
-    return f"a {type(value).__name__} is not a JSON value"
+    return f"{json_kind(value)} is not a JSON value"
 
 
 def _number_problem(number: int | float) -> str | None:
@@ -246,7 +262,7 @@ def _key_problem(members: dict[object, object]) -> str | None:
     """Why an object is no JSON value: a key that is not a string, or `None`."""
     for key in members:
         if not isinstance(key, str):
-            return f"an object key must be a string, not a {type(key).__name__}"
+            return f"an object key must be a string, not {json_kind(key)}"
     return None
 
 

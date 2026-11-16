@@ -25,7 +25,9 @@ A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCa
   - `lines` has one positive integer for each row: `<fn>: lines must be one positive integer per row, got <value>`.
   - Each row, in order: `<source>:<line>: <reason>` with `lines`, and `<source>: row <n>: <reason>` without. `n` is the place of the row in `rows`, from 1. The reason is the reason of the case files, so the index in `dataset.cases[<index>]` starts at 0.
 
-Within a row, the checks run in this order: object, id, tags, skip, xfail, unknown fields, required input, scalar metadata values, duplicate id, then JSON/hash validation. Python names an array of tags a “list or tuple of strings”; the rest of the row messages match.
+Within a row, the checks run in this order: object, id, tags, skip, xfail, metadata, unknown fields, required input, duplicate id, then JSON/hash validation. Python names an array of tags a “list or tuple of strings”; the rest of the row messages match.
+
+The definition form, test form and case rows use the same mark validator. Metadata is an object whose values are strings, finite numbers or booleans; nested values are not accepted. `fixtures/case-marks.json` gives the shared acceptance verdicts, including null marks and invalid metadata.
 
 `fixtures/case-rows.json` has `description` and `calls`. A call has `why`, `rows`, `options` (`source`, and `lines` when the call gives them) and either `cases`, what the call returns, or `error`, the whole message of the `TypeError`. `{fn}` in an error stands for the name of the function: `casesFromRows` or `cases_from_rows`. The TypeScript test is `packages/core/test/cases.test.ts`, and the Python test is `python/core/tests/test_case_rows.py`.
 

@@ -1292,7 +1292,7 @@
       }
     },
     {
-      "title": "the first field of a case that is not JSON, in the order id, input, expected, tags, metadata, skip, xfail",
+      "title": "metadata marks are validated before the dataset input is hashed",
       "definition": {
         "dataset": {
           "id": "d",
@@ -1318,7 +1318,7 @@
       },
       "error": {
         "kind": "type",
-        "message": "dataset.cases[1].input must be a JSON value: a string has a lone surrogate"
+        "message": "dataset.cases[1].metadata must be a JSON value: a string has a lone surrogate"
       }
     },
     {

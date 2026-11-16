@@ -26,9 +26,9 @@ from trialkit.core import (
     ScoreValue,
     rate,
     run_eval,
-    start_run,
     tag,
 )
+from trialkit.core.adapter import start_run
 from trialkit.core.checks import RateCheck
 
 

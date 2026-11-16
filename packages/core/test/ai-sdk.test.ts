@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { spansOf } from '../src/ai-sdk.js';
+import { spansOfAiSdk as spansOf } from '../src/ai-sdk.js';
 import { isMisuse } from '../src/errors.js';
 import { modelCalls, toolCalls } from '../src/index.js';
 import { validateSpans } from '../src/spans.js';
@@ -323,31 +323,31 @@ describe('spansOf', () => {
       const steps = Promise.reject(reason);
       steps.catch(() => undefined);
       await expect(misuseOf(spansOf({ steps } as never))).resolves.toBe(
-        `spansOf: steps rejected, got ${describeValue(reason)}`,
+        `spansOfAiSdk: steps rejected, got ${describeValue(reason)}`,
       );
     },
   );
 
   it.each([
-    [null, 'spansOf: result must be an object, got null'],
-    [{ steps: null }, 'spansOf: steps must be an array, got null'],
-    [{ steps: [null] }, 'spansOf: step must be an object, got null'],
+    [null, 'spansOfAiSdk: result must be an object, got null'],
+    [{ steps: null }, 'spansOfAiSdk: steps must be an array, got null'],
+    [{ steps: [null] }, 'spansOfAiSdk: step must be an object, got null'],
     [
       { steps: [{ response: { messages: 1 } }] },
-      'spansOf: response.messages must be an array, got 1',
+      'spansOfAiSdk: response.messages must be an array, got 1',
     ],
-    [{ steps: [{ model: { modelId: 1 } }] }, 'spansOf: model.modelId must be a string, got 1'],
+    [{ steps: [{ model: { modelId: 1 } }] }, 'spansOfAiSdk: model.modelId must be a string, got 1'],
     [
       { steps: [{ usage: { inputTokens: Number.POSITIVE_INFINITY } }] },
-      'spansOf: usage.inputTokens must be a finite number, got Infinity',
+      'spansOfAiSdk: usage.inputTokens must be a finite number, got Infinity',
     ],
     [
       { steps: [{ toolCalls: [{ toolName: 7, toolCallId: 'id' }] }] },
-      'spansOf: toolName must be a string, got 7',
+      'spansOfAiSdk: toolName must be a string, got 7',
     ],
     [
       { steps: [{ toolCalls: [{ toolName: 't', toolCallId: null }] }] },
-      'spansOf: toolCallId must be a string, got null',
+      'spansOfAiSdk: toolCallId must be a string, got null',
     ],
   ])('rejects malformed AI SDK result %j for its specific reason', async (value, reason) => {
     await expect(misuseOf(spansOf(value as never))).resolves.toBe(reason);
@@ -377,16 +377,16 @@ describe('spansOf', () => {
     for (let index = 0; index < 10_000; index++) input = { child: input };
     await expect(
       misuseOf(spansOf({ steps: [{ toolCalls: [{ toolName: 't', toolCallId: 'id', input }] }] })),
-    ).resolves.toBe('spansOf: attributes exceed 500 JSON levels, got 501');
+    ).resolves.toBe('spansOfAiSdk: attributes exceed 500 JSON levels, got 501');
   });
 
   it('rejects a missing steps list, a toolCalls value that is not an array, and a cycle', async () => {
     await expect(misuseOf(spansOf({} as never))).resolves.toBe(
-      'spansOf: steps must be an array, got undefined',
+      'spansOfAiSdk: steps must be an array, got undefined',
     );
     await expect(
       misuseOf(spansOf({ steps: [{ toolCalls: { length: 1 } }] } as never)),
-    ).resolves.toBe('spansOf: toolCalls must be an array, got {"length":1}');
+    ).resolves.toBe('spansOfAiSdk: toolCalls must be an array, got {"length":1}');
     const circular: { self?: unknown } = {};
     circular.self = circular;
     await expect(
@@ -396,12 +396,12 @@ describe('spansOf', () => {
         } as never),
       ),
     ).resolves.toBe(
-      'spansOf: attributes["gen_ai.tool.call.arguments"]["self"] must be a JSON value, got [object Object]',
+      'spansOfAiSdk: attributes["gen_ai.tool.call.arguments"]["self"] must be a JSON value, got [object Object]',
     );
     const result: { steps?: unknown } = {};
     result.steps = result;
     await expect(misuseOf(spansOf(result as never))).resolves.toBe(
-      'spansOf: steps must be an array, got [object Object]',
+      'spansOfAiSdk: steps must be an array, got [object Object]',
     );
   });
 });

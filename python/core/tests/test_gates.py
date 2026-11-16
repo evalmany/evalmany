@@ -21,8 +21,8 @@ from trialkit.core import (
     rate,
     run_eval,
     scorer,
-    start_run,
 )
+from trialkit.core.adapter import start_run
 
 
 @scorer(name="exact", version="1")

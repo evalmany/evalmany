@@ -47,7 +47,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 
 ### Definitions
 
-`defineEval(definition)` returns its argument unchanged so TypeScript infers `I`, `O`, and `E`. It does not validate; `startRun`, `runEval`, and the adapter factories validate before a run starts.
+`defineEval(definition)` returns its argument unchanged so TypeScript infers `I`, `O`, and `E`. It does not validate; `runEval` and the adapter factories validate before a run starts. Adapter authors can import `startRun` and `Run` from `@trialkit/core/adapter`.
 
 | Export                    | Contract                                                                                                                                     |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,6 +70,8 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | `metadata`       | None    | String, finite-number, or boolean labels.                                                  |
 | `skip`           | None    | Non-empty reason; the case does not run.                                                   |
 | `xfail`          | None    | Non-empty reason; a failed verdict becomes `xfail`, and a passing verdict becomes `xpass`. |
+
+Each definition-form trial receives fresh copies of plain objects and arrays whose prototype is exactly `Array.prototype`. Their own property descriptors, including non-enumerable and symbol properties, are preserved; data values are copied recursively, while getters and setters are retained without invoking them. Getter return values are not traversed, so an accessor can expose shared state. Other values, including array subclasses, class instances, `Date`, `URL`, and `Buffer`, are shared by reference and are not traversed. A task or scorer that mutates a shared value changes the dataset and what later trials see.
 
 #### `TrialContext`
 
@@ -103,13 +105,9 @@ Usage fields set to `null` are absent. `addUsage` rejects a non-object and a non
 
 ### Running and options
 
-| Export                           | Contract                                                                                                                                                                |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runEval(definition, options?)`  | Runs every case with `RunOptions`, finishes checks and reporters, and returns `Promise<RunResult>`. Cases can run concurrently; trials of one case stay sequential.     |
-| `startRun(definition, options?)` | Validates, hashes the dataset, emits `RunStarted`, and returns `Promise<Run<I, E>>`.                                                                                    |
-| `Run<I, E>`                      | `id`; `runCase(evalCase, { signal? })`; and idempotent `finish()`. A dataset case id can run once; other ids are rejected. `finish()` runs checks and closes reporters. |
-| `StartRunOptions`                | The options below except `concurrency`.                                                                                                                                 |
-| `RunOptions`                     | `StartRunOptions` plus `concurrency`; only `runEval` uses it.                                                                                                           |
+- `runEval(definition, options?)` runs every case, finishes checks and reporters, and returns `Promise<RunResult>`. Cases can run concurrently; trials of one case stay sequential.
+- `StartRunOptions` contains the options below except `concurrency`.
+- `RunOptions` adds `concurrency`; only `runEval` uses it.
 
 `undefined` and `null` option fields mean “not supplied.” All options are checked before work starts.
 
@@ -223,7 +221,6 @@ Every `TrialkitEvent` has `schemaVersion`, `runId`, and ISO-8601 `time`. Events 
 | `RunCompleted`    | The `RunSummary`.                                                                                                                                                                           |
 | `Reporter`        | `onEvent(event)` and optional `close()`. `close()` runs once per run after its last event unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
 | `SCHEMA_VERSION`  | `1`; bump only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                       |
-| `VERSION`         | Version recorded in `RunStarted.library`.                                                                                                                                                   |
 
 Event times come from a monotonic clock anchored at one wall-time origin (`performance.timeOrigin` plus `performance.now()` in TypeScript), so moving or freezing the calendar clock does not reorder events. The event schema does not require `summary.usage`, so a reader must accept a `RunCompleted` without it, although `RunSummary` always has `usage` in TypeScript.
 
@@ -271,7 +268,7 @@ Each reporter has at most `trialTimeoutMs`, and never less than its 120 s defaul
 
 `ctx.span` snapshots valid input. A trial accepts at most 1000 spans and 1,048,576 UTF-8 bytes; a parent must precede its child. Captured tool arguments, results, and messages can be sensitive.
 
-`spansOf(result)` from `@trialkit/core/ai-sdk` converts completed AI SDK v6/v7 `generateText` or consumed `streamText` steps to spans. Await it, then record each result with `ctx.span`. It has no AI SDK runtime dependency; content capture is opt-in.
+`spansOfAiSdk(result)` from `@trialkit/core/ai-sdk` converts completed AI SDK v6/v7 `generateText` or consumed `streamText` steps to spans. Await it, then record each result with `ctx.span`. It has no AI SDK runtime dependency; content capture is opt-in. Its name distinguishes this async result converter from the synchronous OpenTelemetry `spansOf`.
 
 #### OpenTelemetry import
 
@@ -384,6 +381,8 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 ## Runner adapters
 
 **For adapter authors.** `@trialkit/core/adapter` is runner-neutral. Declare one runner test for every `SuiteTest` in order, call `select()` before a test starts when the runner knows selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. Disable runner retries, runner timeouts, and test reordering; trialkit owns repeats, per-trial timeouts, and the final set-check test.
+
+`startRun(definition, options?)` starts a run for an adapter. Its `Run<I, E>` exposes `id`, `runCase` and idempotent `finish`.
 
 ### `createSuite(definition, options?)`
 

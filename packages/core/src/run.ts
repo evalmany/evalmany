@@ -1,7 +1,7 @@
 import { evaluateCheck, skippedWhileRunning } from './checks.js';
 import { EventBus } from './events.js';
 import { datasetHash, recordedConfig, sha256Hex } from './hash.js';
-import { canonicalText } from './json.js';
+import { canonicalText, copyInput } from './json.js';
 import { LOG_ATTACHMENT, type SkippedLogs } from './logs.js';
 import { DEFAULT_TRIAL_TIMEOUT_MS, type RunOptions, type StartRunOptions } from './options.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
@@ -109,7 +109,11 @@ export async function startDefinitionRun<I, O, E>(
   const { name, dataset, checks } = definition;
   const spec = { name, datasetId, cases: dataset.cases, checks: checks ?? [], policy, inSuite };
   return openRun(spec, options, {
-    trial: (input) => runTrial(input, (frame) => scoreTask(definition, input.evalCase, frame)),
+    trial: (input) =>
+      runTrial(input, (frame) => {
+        const evalCase = { ...input.evalCase, input: copyInput(input.evalCase.input) };
+        return scoreTask(definition, evalCase, frame);
+      }),
     // `startRun` checked that each input is JSON when it hashed the dataset.
     inputText: ({ input }) => (input === undefined ? undefined : canonicalText(input)),
   });

@@ -32,10 +32,10 @@ from trialkit.core import (
     jsonl_file,
     rate,
     run_eval,
-    start_run,
 )
 from trialkit.core import events as events_module
 from trialkit.core import reporters as reporters_module
+from trialkit.core.adapter import start_run
 
 RIGHT = "right"
 

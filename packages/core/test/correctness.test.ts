@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestSuite } from '../src/adapter.js';
+import { createTestSuite, startRun } from '../src/adapter.js';
 import { EventBus } from '../src/events.js';
 import {
   defineEval,
@@ -10,7 +10,6 @@ import {
   type RunResult,
   rate,
   runEval,
-  startRun,
   type TrialContext,
   type TrialkitEvent,
   type UsageInput,

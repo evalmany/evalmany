@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createSuite, createTestSuite, type Suite, type SuiteOptions } from '../src/adapter.js';
+import {
+  createSuite,
+  createTestSuite,
+  type Suite,
+  type SuiteOptions,
+  startRun,
+} from '../src/adapter.js';
 import {
   type CaseCompleted,
   type CheckCompleted,
@@ -11,7 +17,6 @@ import {
   runEval,
   type SetCheck,
   type StartRunOptions,
-  startRun,
   type TrialContext,
   type TrialkitEvent,
 } from '../src/index.js';

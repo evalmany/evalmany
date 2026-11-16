@@ -30,7 +30,6 @@ from python.core.tests.support import (
     single_case_eval,
 )
 from trialkit.core import (
-    VERSION,
     AtLeast,
     Attachment,
     CaseResult,
@@ -44,11 +43,11 @@ from trialkit.core import (
     TrialContext,
     rate,
     run_eval,
-    start_run,
 )
-from trialkit.core.adapter import create_suite
+from trialkit.core.adapter import create_suite, start_run
 from trialkit.core.hashing import config_hash, input_hash
 from trialkit.core.util import canonical_json, sha256_hex
+from trialkit.core.version import VERSION
 
 RIGHT = "right"
 ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
@@ -2342,7 +2341,7 @@ class TestConfig:
             ({"s": {1, 2}}, "a set is not a JSON value"),
             ({"d": datetime(2026, 11, 1)}, "a datetime is not a JSON value"),
             ({"s": Settings("m")}, "a Settings is not a JSON value"),
-            ({"k": {1: "a"}}, "an object key must be a string, not a int"),
+            ({"k": {1: "a"}}, "an object key must be a string, not an int"),
             ({"s": "cut \ud83d"}, "a string has a lone surrogate"),
             ({"\ud83d": 1}, "a string has a lone surrogate"),
             ({"deep": nested(500, "arrays")}, "nested deeper than 500 levels"),

@@ -1,13 +1,15 @@
 // Properties: both cores run the same scenario (spec/fixtures/scenarios: a dataset, a policy,
 // options, set checks, and a script of steps for each case) the same way. They give the same
-// outcome, reason and counts for each case, the same set checks and summary, and the same events.
-// The events of the TypeScript run also match the JSON Schema.
+// outcome, reason and counts for each case, the same set checks and summary, and the same
+// events. An event is compared whole (`comparableEvents` lists what may differ, and why). The
+// events of the TypeScript run also match the JSON Schema.
 import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import fc from 'fast-check';
 import { infrastructureError, rate, runEval, tag } from '../../packages/core/dist/esm/index.js';
 import { expectSame } from './check.mjs';
+import { comparableEvents, eventDifference } from './events.mjs';
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
@@ -31,6 +33,19 @@ function block(milliseconds) {
   while (performance.now() < until) {
     // Starve the trial timer to test the deadline check on settlement.
   }
+}
+
+/** Records the attachment, metric, log and trace id of a step, before the step itself runs. */
+function applyObservations(ctx, scripted) {
+  if (typeof scripted !== 'object') return;
+  if (scripted.attach) ctx.attach(scripted.attach.name, scripted.attach.value);
+  if (scripted.metric) ctx.metric(scripted.metric.name, scripted.metric.value);
+  if (scripted.log) {
+    const { message, data } = scripted.log;
+    if (data != null) ctx.log(message, data);
+    else ctx.log(message);
+  }
+  if (scripted.traceId !== undefined) ctx.traceId = scripted.traceId;
 }
 
 /** The eval of a scenario: its task follows the script of each case, one step for each trial. */
@@ -57,6 +72,7 @@ function definitionOf(name, scenario, record) {
         blockMs = 0,
       } = typeof scripted === 'string' ? { step: scripted } : scripted;
       if (usage) ctx.addUsage(usage);
+      applyObservations(ctx, scripted);
       switch (step) {
         case 'hang':
           return new Promise(() => {});
@@ -158,7 +174,7 @@ async function runScenario(name, scenario) {
           ...(usageBy !== undefined && { usageBy }),
         }))
         .sort((a, b) => a.caseId.localeCompare(b.caseId) || a.trial - b.trial),
-      events: events.map((e) => e.type),
+      events,
       overruns: record.overruns,
       calls: record.calls,
       reporterErrors: result.reporterErrors.map((e) => `${e.name}: ${e.message}`),
@@ -179,6 +195,42 @@ const stepWord = fc.oneof(
   { weight: 2, arbitrary: fc.constant('throw') },
   { weight: 1, arbitrary: fc.constant('skip') },
 );
+const jsonValue = fc.oneof(
+  fc.constantFrom('alpha', '', 'größe', 0, 1, -2, 0.5, true, false, null),
+  fc.constantFrom(['a'], [1, true], []),
+  fc.constantFrom({ a: 'x' }, { a: 1, b: true }, { n: null }),
+);
+
+const labels = fc.constantFrom(
+  { model: 'alpha' },
+  { commit: '3f2a9c1', note: '' },
+  { 'git.branch': 'feature/größe', 'ci:host': '東京' },
+);
+
+const config = fc.constantFrom(
+  { model: 'gpt-5', temperature: 0.5 },
+  { effort: 'low', flags: [true, false], nested: { k: 'v' } },
+);
+
+const observed = {
+  attach: fc.record({
+    name: fc.constantFrom('note', 'raw'),
+    value: jsonValue,
+  }),
+  metric: fc.record({
+    name: fc.constantFrom('latencyMs', 'chunks'),
+    value: fc.constantFrom(0, 1, 2, 0.5, 1.25),
+  }),
+  log: fc.record(
+    {
+      message: fc.constantFrom('started', 'scored', 'note'),
+      data: fc.option(jsonValue, { nil: undefined }),
+    },
+    { requiredKeys: ['message'] },
+  ),
+  traceId: fc.option(fc.constantFrom('trace-a', 'trace-b'), { nil: undefined }),
+};
+
 const step = fc.oneof(
   { weight: 4, arbitrary: stepWord },
   {
@@ -196,6 +248,19 @@ const step = fc.oneof(
         reason: fc.constantFrom('setup failed', 'no key'),
       },
       { requiredKeys: ['step'] },
+    ),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record(
+      {
+        step: stepWord,
+        attach: observed.attach,
+        metric: observed.metric,
+        log: observed.log,
+        traceId: observed.traceId,
+      },
+      { requiredKeys: ['step', 'attach', 'metric', 'log'] },
     ),
   },
 );
@@ -239,6 +304,8 @@ const options = fc
     maxErrors: rarely(fc.integer({ min: 1, max: 5 }), 4),
     partialChecks: rarely(fc.constantFrom('skip', 'fail'), 2),
     filterTag: rarely(fc.constantFrom('a', 'b'), 8),
+    labels: rarely(labels, 4),
+    config: rarely(config, 4),
   })
   .map((chosen) => Object.fromEntries(Object.entries(chosen).filter(([, v]) => v !== undefined)));
 
@@ -333,6 +400,113 @@ const budgeted = fc
     return withUsage;
   });
 
+const recordedStep = fc.record({
+  step: stepWord,
+  attach: observed.attach,
+  metric: observed.metric,
+  log: observed.log,
+  traceId: fc.constantFrom('trace-a', 'trace-b'),
+});
+
+/** A run whose cases overlap, and whose trials record an attachment, a metric and a log. */
+function recordedScenario(chosen, steps) {
+  const length = chosen.trials + chosen.errorRetries + 1;
+  const cases = [];
+  for (let index = 0; index < chosen.caseCount; index++) {
+    const script = steps.slice(index * length, (index + 1) * length);
+    if (index === 0) script[0] = { ...script[0], step: 'pass' };
+    cases.push({
+      id: `c${index + 1}`,
+      input: `c${index + 1}`,
+      expected: 'right',
+      tags: index % 2 === 0 ? ['a'] : ['a', 'b'],
+      script,
+    });
+  }
+  return {
+    dataset: { cases },
+    policy: {
+      trials: chosen.trials,
+      verdict: chosen.verdict,
+      earlyStop: chosen.earlyStop,
+      errorRetries: chosen.errorRetries,
+    },
+    options: {
+      concurrency: chosen.concurrency,
+      labels: structuredClone(chosen.labels),
+      config: structuredClone(chosen.config),
+    },
+    checks: [{ name: 'check1', atLeast: 0.5 }],
+  };
+}
+
+const recorded = fc
+  .record({
+    trials: fc.integer({ min: 1, max: 3 }),
+    verdict: fc.constantFrom('all', 'majority'),
+    earlyStop: fc.boolean(),
+    errorRetries: fc.constantFrom(0, 1),
+    concurrency: fc.integer({ min: 2, max: 4 }),
+    labels,
+    config,
+    caseCount: fc.integer({ min: 2, max: 4 }),
+  })
+  .chain((chosen) => {
+    const count = chosen.caseCount * (chosen.trials + chosen.errorRetries + 1);
+    return fc
+      .array(recordedStep, { minLength: count, maxLength: count })
+      .map((steps) => recordedScenario(chosen, steps));
+  });
+
+/** One hung case, so a trial deadline or a run deadline is part of the event stream. */
+function timeoutScenario(kind, labelSet, configValue, attached) {
+  const cases = [
+    {
+      id: 'c1',
+      input: 'c1',
+      expected: 'right',
+      script: [
+        {
+          step: 'hang',
+          attach: { name: 'note', value: structuredClone(attached) },
+          metric: { name: 'latencyMs', value: 0.5 },
+          log: { message: 'waiting', data: { kind } },
+          traceId: 'trace-timeout',
+        },
+      ],
+    },
+  ];
+  if (kind === 'run') {
+    cases.push({ id: 'c2', input: 'c2', expected: 'right', script: ['pass'] });
+  }
+  const limit = {
+    concurrency: 1,
+    labels: structuredClone(labelSet),
+    config: structuredClone(configValue),
+  };
+  if (kind === 'trial') limit.trialTimeoutMs = 250;
+  else limit.runTimeoutMs = 250;
+  const chosenPolicy = { trials: 1 };
+  if (kind === 'run') chosenPolicy.errorRetries = 2;
+  return {
+    dataset: { cases },
+    policy: chosenPolicy,
+    options: limit,
+    checks: [{ name: 'check1', atLeast: 1 }],
+  };
+}
+
+/** `kind` is `trial` (a 250 ms trial deadline) or `run` (a 250 ms run deadline). */
+function timeouts(kind) {
+  return fc
+    .tuple(labels, config, jsonValue)
+    .map(([labelSet, configValue, attached]) =>
+      timeoutScenario(kind, labelSet, configValue, attached),
+    );
+}
+
+export { recorded, scenarios, timeouts };
+
 export function scenarioProperties(oracle) {
   const same = (arbitrary, name, runs, seed) => ({
     name,
@@ -343,7 +517,16 @@ export function scenarioProperties(oracle) {
       const ts = await runScenario('parity', chosen);
       const py = await oracle.ask({ op: 'scenario', name: 'parity', scenario: chosen });
       if (!('ok' in py)) throw new Error(`Python raised ${py.err}`);
-      expectSame(ts.answer, py.ok, 'the runs differ');
+      const caseIds = chosen.dataset.cases.map((item) => item.id);
+      const concurrency = chosen.options?.concurrency ?? 1;
+      const { events: tsEvents, ...tsRest } = ts.answer;
+      const { events: pyEvents, ...pyRest } = py.ok;
+      expectSame(tsRest, pyRest, 'the runs differ');
+      const difference = eventDifference(
+        comparableEvents(tsEvents, caseIds, '@trialkit/core', concurrency),
+        comparableEvents(pyEvents, caseIds, 'trialkit-core', concurrency),
+      );
+      if (difference !== undefined) throw new Error(`the events differ: ${difference}`);
       if (ts.invalid.length > 0) throw new Error(`invalid events: ${ts.invalid.join('; ')}`);
       if (ts.answer.overruns.length > 0) throw new Error(`overruns: ${ts.answer.overruns}`);
     },
@@ -351,6 +534,9 @@ export function scenarioProperties(oracle) {
   return [
     same(scenarios, 'scenario: the same outcomes, counts, checks, summary and events', 500, 31),
     same(budgeted, 'scenario with a token budget: the same', 300, 57),
+    same(recorded, 'scenario events: attach, metric, log, labels, config and concurrency', 24, 97),
+    same(timeouts('trial'), 'scenario events: a trial timeout', 3, 101),
+    same(timeouts('run'), 'scenario events: a run timeout', 3, 103),
     same(
       fc.constant(
         JSON.parse(

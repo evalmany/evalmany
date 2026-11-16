@@ -36,10 +36,9 @@ from trialkit.core import (
     rate,
     run_eval,
     scorer,
-    start_run,
     wilson,
 )
-from trialkit.core.adapter import create_suite, eval_settings
+from trialkit.core.adapter import create_suite, eval_settings, start_run
 from trialkit.core.policy import TrialPolicy
 from trialkit.core.validate import RUN_OPTIONS
 

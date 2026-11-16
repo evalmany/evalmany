@@ -1116,16 +1116,20 @@ def test_a_module_without_a_test_fails_only_when_describe_eval_marks_it(
     )
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    ['{"key": object()}', "5", '{"nested": {"x": 1}}', '{"key": float("nan")}'],
+)
 def test_metadata_that_is_not_json_fails_the_collection_of_its_test(
-    pytester: pytest.Pytester,
+    pytester: pytest.Pytester, metadata: str
 ) -> None:
-    # The dataset of the eval is hashed, so each case must be JSON. The collection says which test.
+    # The dataset is hashed, so each case must have valid marks. Collection names the test.
     result = run_form(
         pytester,
-        """
+        f"""
         pytestmark = describe_eval("classify", task=classify)
 
-        @eval_case(metadata={"key": object()})
+        @eval_case(metadata={metadata})
         def test_a(run):
             pass
         """,
@@ -1133,6 +1137,41 @@ def test_metadata_that_is_not_json_fails_the_collection_of_its_test(
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     result.stdout.fnmatch_lines(["*test_a: *metadata*"])
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        """
+        pytestmark = [describe_eval("classify", task=classify), eval_case(metadata={"k": object()})]
+        def test_a(run):
+            pass
+        """,
+        """
+        @describe_eval("classify", task=classify)
+        @eval_case(metadata={"k": object()})
+        class TestCases:
+            def test_a(self, run):
+                pass
+        """,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+        @pytest.mark.parametrize(
+            "case", [EvalCase(id="broken", input="x", metadata={"k": object()})]
+        )
+        def test_a(run, case):
+            pass
+        """,
+    ],
+    ids=["module mark", "class mark", "case parameter"],
+)
+def test_invalid_metadata_names_the_collected_test_for_every_mark_source(
+    pytester: pytest.Pytester, source: str
+) -> None:
+    result = run_form(pytester, source)
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(["*test_a*: *metadata*"])
 
 
 def test_an_evalcase_parameter_whose_id_is_no_name_gets_the_id_that_pytest_makes(
@@ -1822,6 +1861,8 @@ def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark()
 
 def test_eval_case_checks_its_arguments_when_it_is_called() -> None:
     assert eval_case(tags=["a"], metadata={"k": 1}, skip=None).name == "trialkit_case"
+    # Metadata needs the test id, which is known when pytest collects the marked test.
+    assert eval_case(metadata={"k": object()}).name == "trialkit_case"  # type: ignore[dict-item]
     with pytest.raises(TypeError, match=r"eval_case\.tags must be a list or tuple of strings"):
         eval_case(tags="a")
     # A reason is a non-empty string: `False`, `0` and `""` are no reasons.

@@ -24,7 +24,7 @@ export {
 export type { RunOptions, StartRunOptions } from './options.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
 export { jsonl, type LineSink } from './reporters/jsonl.js';
-export { defineEval, type Run, runEval, startRun } from './run.js';
+export { defineEval, runEval } from './run.js';
 export {
   type ModelCall,
   modelCalls,
@@ -42,6 +42,33 @@ export {
   wilson,
 } from './stats.js';
 export { fromStream } from './stream.js';
-export type * from './types.js';
-export { VERSION } from './version.js';
+export type {
+  Attachment,
+  CaseOutcome,
+  CasePredicate,
+  CaseResult,
+  CheckOutcome,
+  CheckResult,
+  Dataset,
+  ErrorInfo,
+  EvalCase,
+  EvalDefinition,
+  Metadata,
+  RunResult,
+  RunSummary,
+  Score,
+  ScoreArgs,
+  Scorer,
+  ScoreValue,
+  SetCheck,
+  Task,
+  TokenUsage,
+  TrialContext,
+  TrialOutcome,
+  TrialPolicy,
+  TrialResult,
+  UsageBy,
+  UsageInput,
+  Verdict,
+} from './types.js';
 export { withUsage } from './with-usage.js';

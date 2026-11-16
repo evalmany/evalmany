@@ -29,7 +29,6 @@ from trialkit.core import (
     rate,
     run_eval,
     scorer,
-    start_run,
     tag,
 )
 from trialkit.core import adapter as adapter_module
@@ -40,6 +39,7 @@ from trialkit.core.adapter import (
     SuiteTest,
     TestReport,
     create_suite,
+    start_run,
 )
 from trialkit.core.errors import is_misuse
 from trialkit.core.hashing import config_hash
@@ -190,6 +190,7 @@ class TestModule:
             "EvalTest",
             "EvalTestContext",
             "LOG_ATTACHMENT",
+            "Run",
             "Suite",
             "SuiteTest",
             "TestReport",
@@ -200,6 +201,7 @@ class TestModule:
             "is_log_entry",
             "misuse",
             "named_cases",
+            "start_run",
             "trial_counts",
         ]
 
