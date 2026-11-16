@@ -35,6 +35,9 @@
       "ai-sdk": [
         "./dist/cjs/ai-sdk.d.ts"
       ],
+      "metrics": [
+        "./dist/cjs/metrics.d.ts"
+      ],
       "generate": [
         "./dist/cjs/generate.d.ts"
       ],
@@ -52,6 +55,16 @@
       "require": {
         "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
+      }
+    },
+    "./metrics": {
+      "import": {
+        "types": "./dist/esm/metrics.d.ts",
+        "default": "./dist/esm/metrics.js"
+      },
+      "require": {
+        "types": "./dist/cjs/metrics.d.ts",
+        "default": "./dist/cjs/metrics.js"
       }
     },
     "./openai": {
@@ -107,7 +120,6 @@
   },
   "scripts": {
     "build": "node ../../scripts/build-package.mjs",
-    "generate": "node scripts/generate-templates.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {

@@ -69,7 +69,7 @@
         "judge": {
           "template": "context-sufficiency@2",
           "model": "fake:judge",
-          "promptHash": "sha256:031a3e7be4b078bf8c9073cc2f4ee2dcef886ec069310d123f3818ae265fc281",
+          "promptHash": "sha256:e1917576f4d7aba41917c124478923d1dbf28418111693bc14258348cc34ba17",
           "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b",
           "promptSource": "built-in"
         },
@@ -189,7 +189,7 @@
         "judge": {
           "template": "tool-appropriateness@2",
           "model": "fake:judge",
-          "promptHash": "sha256:781fd9dcdd90ef8413cb974c4bf318510f611cd4bedb668fb61bda115475f574",
+          "promptHash": "sha256:36247d004d67812a15cc75567aa9a80ed485e64f816b4b5db846935d7f386727",
           "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
           "promptSource": "built-in"
         },
@@ -260,7 +260,7 @@
         "judge": {
           "template": "summary-quality@2",
           "model": "fake:judge",
-          "promptHash": "sha256:22cbb52c2ee33e74267c2c836f1896bffa77ceb85e8b42b5ff67dc43e11d3101",
+          "promptHash": "sha256:731c7782ece798b67992acb3f525f87c8412a342747f901016c1a171307823b7",
           "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
           "promptSource": "built-in"
         },

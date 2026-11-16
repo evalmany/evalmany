@@ -13,8 +13,9 @@ import {
 } from '@trialkit/core';
 import { isPlainObject } from '@trialkit/core/util';
 import { metricJudge } from '../src/index.js';
+import * as metrics from '../src/metrics.js';
 import type { JudgeTemplate, Metric } from '../src/template.js';
-import * as shipped from '../src/templates.js';
+import * as templates from '../src/templates.js';
 
 /** A reply as a test writes it: the text alone, or some parts of a `ModelReply`. */
 export type Reply = string | Partial<ModelReply>;
@@ -162,14 +163,14 @@ export function evalOf(
   });
 }
 
-/** Every built-in template: a constant of `src/templates.ts`, a metric through its `template`. */
+/** Every built-in template: a constant of `src/templates.ts`, a metric (`src/metrics.ts`) through its `template`. */
 export function shippedTemplates(): JudgeTemplate[] {
-  return Object.values(shipped).map((item) => ('template' in item ? item.template : item));
+  return [...Object.values(templates), ...shippedMetrics().map((metric) => metric.template)];
 }
 
-/** The built-in metrics: each constant of `src/templates.ts` that is a `{ template }`. */
+/** The built-in metrics: each constant of `src/metrics.ts`. */
 export function shippedMetrics(): Metric<never, string>[] {
-  return Object.values(shipped).flatMap((item) => ('template' in item ? [item] : []));
+  return Object.values(metrics);
 }
 
 /**

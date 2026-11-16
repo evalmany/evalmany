@@ -4,14 +4,14 @@
     "base": {
       "template": "answer-relevance@2",
       "model": "fake:judge",
-      "promptHash": "sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c",
+      "promptHash": "sha256:34319ccec36c4cdef6958035844535f62f170376b1f254bc86408b0b32467503",
       "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
       "promptSource": "built-in"
     },
     "labels": {
       "template": "context-sufficiency@2",
       "model": "fake:judge",
-      "promptHash": "sha256:fc9c7511b34ea6e894ae24d08a8201bc66b2bd19816377be7c5cee5de0953fcc",
+      "promptHash": "sha256:8bdb25732f043224571463c30f29462ca9d6a769c3fb22ddaadb08fc0dedaf9d",
       "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b",
       "promptSource": "built-in"
     },
@@ -324,7 +324,7 @@
         { "id": "c1", "label": true, "reply": true },
         { "id": "c2", "judge": "rubric", "label": false, "reply": false }
       ],
-      "error": "calibrate: the judge changed between cases: promptHash is \"sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c\" for case \"c1\" and \"sha256:f4c29ea21e74208759a12997f38ca76a500971d8edeb139b337144aad4f64b71\" for case \"c2\""
+      "error": "calibrate: the judge changed between cases: promptHash is \"sha256:34319ccec36c4cdef6958035844535f62f170376b1f254bc86408b0b32467503\" for case \"c1\" and \"sha256:66b0e975416157f24d7b440ab6713aa3478fbf1c345ae70f59481e98ad21b798\" for case \"c2\""
     },
     {
       "why": "another temperature: other settings, so another settingsHash",
@@ -448,7 +448,7 @@
         { "id": "c1", "label": true, "reply": true },
         { "id": "c2", "judge": "override", "label": false, "reply": false }
       ],
-      "error": "calibrate: the judge changed between cases: promptHash is \"sha256:5b7225e8f0e01bba99562aa2406b48b632d9e808c7f69ad4b793a66a6c08526c\" for case \"c1\" and \"sha256:51e8d52bf52d444711b57f10c9ef1679597d0182d0072e8c8790cdf4175f0c3c\" for case \"c2\""
+      "error": "calibrate: the judge changed between cases: promptHash is \"sha256:34319ccec36c4cdef6958035844535f62f170376b1f254bc86408b0b32467503\" for case \"c1\" and \"sha256:51e8d52bf52d444711b57f10c9ef1679597d0182d0072e8c8790cdf4175f0c3c\" for case \"c2\""
     },
     {
       "why": "two overrides with the same system prompt and another user text are two judges: the promptHash is the same, the settingsHash is not",

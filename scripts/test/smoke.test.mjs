@@ -154,8 +154,8 @@ describe('the file readers check of the smoke test', () => {
         readTemplate: () => ({ id: 'polite', system: 'Grade politeness. Rubric: {{rubric}}' }),
         readPrompt: () => prompt,
       },
+      metrics: { faithfulnessV2: {} },
       judge: {
-        faithfulnessV2: {},
         // A judge that sends its prompt to the model, with the placeholders filled in.
         metricJudge: (_metric, { model, prompt: given, evidence }) => ({
           score: async (evalCase, output) => {

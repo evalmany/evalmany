@@ -10,9 +10,19 @@ import {
 import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  answerRelevanceV2,
   type Conversation,
   calibrate,
+  type Metric,
+  metricJudge,
+  type ReferencedRetrievalTurn,
+  type RetrievalTurn,
+  retrievalTurns,
+  type Tool,
+  type ToolDecision,
+  toolDecisions,
+} from '../src/index.js';
+import {
+  answerRelevanceV2,
   citationGroundingV2,
   completenessV2,
   contextAlignmentV2,
@@ -23,25 +33,17 @@ import {
   goalAccuracyV2,
   instructionFollowingV2,
   knowledgeRetentionV2,
-  type Metric,
-  metricJudge,
   planAdherenceV2,
   planQualityV2,
-  type ReferencedRetrievalTurn,
-  type RetrievalTurn,
   referenceCoverageV2,
-  retrievalTurns,
   roleAdherenceV2,
   stepEfficiencyV2,
   summaryQualityV2,
-  type Tool,
-  type ToolDecision,
   taskCompletionV2,
   toolAppropriatenessV2,
-  toolDecisions,
   topicAdherenceV2,
   turnRelevanceV2,
-} from '../src/index.js';
+} from '../src/metrics.js';
 import { choiceText, fakeModel, verdictText } from './helpers.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/judge typecheck`): a type error fails

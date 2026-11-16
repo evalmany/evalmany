@@ -6,13 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { defineEval, runEval } from '@trialkit/core';
 import { sha256Hex } from '@trialkit/core/util';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import {
-  calibrate,
-  faithfulnessV2,
-  type MetricJudgeOptions,
-  metricJudge,
-  type PromptText,
-} from '../src/index.js';
+import { calibrate, type MetricJudgeOptions, metricJudge, type PromptText } from '../src/index.js';
+import { faithfulnessV2 } from '../src/metrics.js';
 import { readPrompt } from '../src/node/yaml.js';
 import { aCase, fakeContext, fakeModel, judgeData, promptHashOf, verdictText } from './helpers.js';
 

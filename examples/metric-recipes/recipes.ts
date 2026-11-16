@@ -13,10 +13,23 @@ import {
   trimText,
 } from '@trialkit/core/util';
 import {
-  answerRelevanceV2,
   type CalibrationReport,
   type Conversation,
   calibrate,
+  type JudgeTemplate,
+  type LabeledOutput,
+  type Metric,
+  metricJudge,
+  type References,
+  type RetrievalTurn,
+  retrievalTurns,
+  type Scorer,
+  type Tool,
+  type ToolDecision,
+  toolDecisions,
+} from '@trialkit/judge';
+import {
+  answerRelevanceV2,
   citationGroundingV2,
   completenessV2,
   contextAlignmentV2,
@@ -26,29 +39,18 @@ import {
   faithfulnessV2,
   goalAccuracyV2,
   instructionFollowingV2,
-  type JudgeTemplate,
   knowledgeRetentionV2,
-  type LabeledOutput,
-  type Metric,
-  metricJudge,
   planAdherenceV2,
   planQualityV2,
-  type References,
-  type RetrievalTurn,
   referenceCoverageV2,
-  retrievalTurns,
   roleAdherenceV2,
-  type Scorer,
   stepEfficiencyV2,
   summaryQualityV2,
-  type Tool,
-  type ToolDecision,
   taskCompletionV2,
   toolAppropriatenessV2,
-  toolDecisions,
   topicAdherenceV2,
   turnRelevanceV2,
-} from '@trialkit/judge';
+} from '@trialkit/judge/metrics';
 
 /** The most UTF-8 bytes of one request, as `canonicalJson` writes it. */
 export const MAX_REQUEST_BYTES = 64 * 1024;

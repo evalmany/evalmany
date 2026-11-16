@@ -49,7 +49,8 @@ A metric names one property to grade, such as faithfulness. It fixes the evidenc
 In the test form, the evidence is the output that you give to `score`:
 
 ```python
-from trialkit.judge import faithfulness_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import faithfulness_v2
 
 faithfulness = metric_judge(faithfulness_v2, model=model)
 
@@ -66,7 +67,8 @@ In the definition form, `evidence(case, output)` makes the evidence of each case
 from typing import Any
 
 from trialkit.core import EvalCase
-from trialkit.judge import context_ranking_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import context_ranking_v2
 
 
 def ranking_evidence(case: EvalCase[Any, Any], output: Any) -> dict[str, object]:
@@ -86,7 +88,8 @@ A metric with a `reference` calls your function only for a case that has `expect
 A metric with labels scores the label of the reply. `pass_label` says which labels pass. Without it, a label passes at a score of at least 0.5.
 
 ```python
-from trialkit.judge import context_sufficiency_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import context_sufficiency_v2
 
 # Fail only when the sources contradict each other.
 sufficiency = metric_judge(
@@ -97,7 +100,8 @@ sufficiency = metric_judge(
 A metric of the agent process also grades the spans that the trial recorded. You do not pass them: the task records them with `ctx.span`, and a test body can record them before `score`. The judge reads them from the trial, so a trial without spans ends in `error` before the model call.
 
 ```python
-from trialkit.judge import metric_judge, task_completion_v2, tool_appropriateness_v2
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import task_completion_v2, tool_appropriateness_v2
 
 # Test form: the evidence is the output that you give to `score`.
 task_completion = metric_judge(task_completion_v2, model=model)
@@ -148,6 +152,7 @@ Each field of the evidence has one rule:
 - With `evidence`, a case whose `expected` is absent or `None` is misuse when the metric has a `reference` field, and the function is not called. Without `evidence`, the output holds the `reference`.
 - The prompt and the settings are recorded as for the other judges. `evidence` in the settings is `fields@1`. `rubric` is part of the system prompt, so it changes `promptHash`. `promptSource` is `built-in`, or `override` with a `prompt`, which also records `userTemplateHash`. A model call that fails or an unreadable reply raises `InfrastructureError`.
 - `rubric_judge`, `classifier_judge` and `trajectory_judge` refuse a metric template at creation and name `metric_judge`.
+- The constants are in `trialkit.judge.metrics`, not in `trialkit.judge`: a set that grows has its own module, and the root keeps the judges and the five generic templates. The module is generated from the template files (`pnpm generate:templates`).
 
 | Constant                   | Evidence, in prompt order                 | Passes when                                                                                                                                                                                        |
 | -------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -193,7 +198,8 @@ Rules of the metrics:
 `prompt={"system": ..., "user": ...}` replaces the system and user text of the template of the metric. It is a mapping with these two keys (a `dict` or any other `Mapping`), as in TypeScript, not a class. Use it when the built-in wording does not fit your domain and a `rubric` is not enough. Everything else stays the library's: the evidence fields, their checks and their rendering, the reply schema, the strict reading of the reply, `error` against `fail`, the rubric (a required rubric is still required) and, for a metric with labels, the labels and their scores.
 
 ```python
-from trialkit.judge import faithfulness_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import faithfulness_v2
 
 faithfulness = metric_judge(
     faithfulness_v2,
@@ -237,7 +243,8 @@ user: |-
 ```
 
 ```python
-from trialkit.judge import faithfulness_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import faithfulness_v2
 from trialkit.judge.yaml import read_prompt
 
 faithfulness = metric_judge(
@@ -326,8 +333,8 @@ To keep a built-in metric and change only its text, write a prompt file, which n
 | `read_template(path)` (`trialkit.judge.yaml`)                                                                                             | Required                               | Read a template from a YAML file and check it with `load_template`; needs the `yaml` extra. See [Template files](#template-files).                                                                                                                                                                                                                                                                                |
 | `read_prompt(path)` (`trialkit.judge.yaml`)                                                                                               | Required                               | Read the `system` and `user` text of a prompt from a YAML file, as a `dict[str, str]` for the `prompt` of `metric_judge`; needs the `yaml` extra. See [Replace the prompt](#replace-the-prompt).                                                                                                                                                                                                                  |
 | `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                                                               | Built-in templates                     | Shared specification versions.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `Metric(template)`, the twenty-one `_v2` metric constants, `Tool`                                                                         | `template` required                    | A metric template for `metric_judge`; see [Metric judges](#metric-judges). `Metric(load_template(data))` wraps a template of your own.                                                                                                                                                                                                                                                                            |
 | `Conversation`, `ConversationTurn`                                                                                                        | Types only                             | The wire shape of the evidence of a conversation metric; see [Conversation metrics](#conversation-metrics).                                                                                                                                                                                                                                                                                                       |
+| `Metric(template)`, `Tool`; the twenty-one `_v2` metric constants are in `trialkit.judge.metrics`                                         | `template` required                    | A metric template for `metric_judge`; see [Metric judges](#metric-judges). `Metric(load_template(data))` wraps a template of your own.                                                                                                                                                                                                                                                                            |
 | `retrieval_turns(conversation, references=None)`, `tool_decisions(conversation, spans)`, `RetrievalTurn`, `ToolDecision`                  | `conversation`; `spans` for the second | The evidence of each assistant decision of a conversation, for the metrics that grade one decision; see [Projection helpers](#projection-helpers).                                                                                                                                                                                                                                                                |
 | `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                                                                   | `judge` and `labeled` required         | Async calibration against human labels; cancel the awaiting task to stop it.                                                                                                                                                                                                                                                                                                                                      |
 | `LabeledOutput(eval_case, output, label, spans=None)`                                                                                     | First three required                   | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots.                                                                                                                                                                                                                                                                             |
@@ -351,7 +358,8 @@ Built-in templates and their nested schemas are immutable. `load_template` check
 `Conversation` and `ConversationTurn` are `TypedDict`s with the same wire keys as TypeScript. Every turn has a unique nonblank `id`, a `role` (`"user"`, `"assistant"` or `"tool"`) and string `content`. Assistant decisions can include ordered `retrievedContexts`, `toolCalls` (`id`, `name`, `arguments`) and `availableTools` (`name`, `description`, `inputSchema`). A tool result needs `callId` for an earlier call and `status` (`"ok"` or `"error"`). Any turn can link `spanIds`. Call IDs are unique, apart from turn IDs. Menus and sources are snapshots, also empty lists; nothing pools them. The judge refuses unknown fields, a value that is not JSON (a tuple, a key that is not a string) or that canonical JSON cannot write, an empty transcript, no assistant decision, and an assistant decision without a user turn before it, as misuse that names the cause: `metric_judge: goal-accuracy@2: evidence.conversation must be a valid conversation: turn ids must be unique for case c1, got {"turns":[...`. It shows each turn with its 1-based `number`, `id`, `role`, `content` and the calls and results that it has, and no menu, snapshot or span ID.
 
 ```python
-from trialkit.judge import completeness_v2, knowledge_retention_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import completeness_v2, knowledge_retention_v2
 
 completeness = metric_judge(completeness_v2, model=model)
 retention = metric_judge(knowledge_retention_v2, model=model)
@@ -366,7 +374,8 @@ await score(retention, {"conversation": result["conversation"], "target": "a2"})
 Put the seed prefix in `input["conversation"]` and return the complete transcript in `output["conversation"]`. Without a target, `knowledge_retention_v2`, `role_adherence_v2`, `topic_adherence_v2` and `turn_relevance_v2` grade every assistant reply against its full preceding turns, and a later correction cannot erase an earlier violation. With a target, the conversation ends at that turn and only that reply is graded: every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. A target that no turn has, or that names a user or tool turn, is misuse, and so is a bad turn after the target. `completeness_v2` and `goal_accuracy_v2` judge the conversation through its end and read no target; a `target` key in their evidence is ignored. In the definition form, your function gives the target of each case:
 
 ```python
-from trialkit.judge import knowledge_retention_v2, metric_judge
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import knowledge_retention_v2
 
 retention = metric_judge(
     knowledge_retention_v2,
@@ -397,13 +406,8 @@ The ranking and coverage metrics read `reference`: pass `references` to `retriev
 
 ```python
 from trialkit.core import Dataset, EvalCase, EvalDefinition
-from trialkit.judge import (
-    faithfulness_v2,
-    metric_judge,
-    retrieval_turns,
-    tool_appropriateness_v2,
-    tool_decisions,
-)
+from trialkit.judge import metric_judge, retrieval_turns, tool_decisions
+from trialkit.judge.metrics import faithfulness_v2, tool_appropriateness_v2
 
 # One faithfulness verdict for each retrieval turn: the output of the task is the evidence.
 turn_faithfulness = EvalDefinition(

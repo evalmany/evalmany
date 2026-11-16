@@ -13,27 +13,27 @@ from trialkit.judge import (
     RetrievalTurn,
     Tool,
     ToolDecision,
-    completeness_v2,
-    goal_accuracy_v2,
-    knowledge_retention_v2,
-    plan_adherence_v2,
-    plan_quality_v2,
     retrieval_turns,
-    role_adherence_v2,
-    step_efficiency_v2,
-    task_completion_v2,
-    tool_appropriateness_v2,
     tool_decisions,
-    topic_adherence_v2,
-    turn_relevance_v2,
 )
-from trialkit.judge._templates import (
-    _ConversationOnly,
+from trialkit.judge.metrics import (
+    _Conversation,
     _ConversationTarget,
     _RequestSuccessCriteria,
     _RequestTools,
     _RequestToolsPlan,
     _RequestToolsPlanSpanId,
+    completeness_v2,
+    goal_accuracy_v2,
+    knowledge_retention_v2,
+    plan_adherence_v2,
+    plan_quality_v2,
+    role_adherence_v2,
+    step_efficiency_v2,
+    task_completion_v2,
+    tool_appropriateness_v2,
+    topic_adherence_v2,
+    turn_relevance_v2,
 )
 
 TOOL: Tool = {
@@ -98,8 +98,8 @@ def test_each_conversation_metric_has_the_evidence_type_of_its_fields() -> None:
     assert_type(role_adherence_v2, Metric[_ConversationTarget])
     assert_type(topic_adherence_v2, Metric[_ConversationTarget])
     assert_type(turn_relevance_v2, Metric[_ConversationTarget])
-    assert_type(completeness_v2, Metric[_ConversationOnly])
-    assert_type(goal_accuracy_v2, Metric[_ConversationOnly])
+    assert_type(completeness_v2, Metric[_Conversation])
+    assert_type(goal_accuracy_v2, Metric[_Conversation])
     # A target is optional: leave it out, or give `None`, to grade every assistant reply.
     whole: _ConversationTarget = {"conversation": CONVERSATION}
     none: _ConversationTarget = {"conversation": CONVERSATION, "target": None}
@@ -123,8 +123,8 @@ def test_each_conversation_metric_has_the_evidence_type_of_its_fields() -> None:
         (role_adherence_v2, _ConversationTarget),
         (topic_adherence_v2, _ConversationTarget),
         (turn_relevance_v2, _ConversationTarget),
-        (completeness_v2, _ConversationOnly),
-        (goal_accuracy_v2, _ConversationOnly),
+        (completeness_v2, _Conversation),
+        (goal_accuracy_v2, _Conversation),
     ],
     ids=lambda value: getattr(value, "__name__", None) or value.template.id,
 )

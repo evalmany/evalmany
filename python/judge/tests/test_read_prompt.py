@@ -18,10 +18,10 @@ from trialkit.judge import (
     ModelReply,
     ModelRequest,
     calibrate,
-    faithfulness_v2,
     from_function,
     metric_judge,
 )
+from trialkit.judge.metrics import faithfulness_v2
 from trialkit.judge.yaml import read_prompt
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-prompt-files"

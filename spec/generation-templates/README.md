@@ -5,8 +5,8 @@ Prompts for the model call that drafts eval cases, as data (rationale: [design](
 ## Files
 
 - One file per template version: `<id>.v<version>.json`. Today there is one: `cases.v1.json`.
-- Never change the text of a released version. A changed prompt gives different drafts, and the version is in the provenance of every row (`cases@1`). A change needs a new file (`cases.v2.json`). Keep the old file.
-- A new or changed file also needs a copy in both judge packages. Run `pnpm --filter @trialkit/judge generate` for TypeScript (it writes `src/generation-templates.ts`) and copy the JSON file into `python/judge/src/trialkit/judge/`. Tests compare each copy with this file.
+- Never change the text of a released version. A changed prompt gives different drafts, and the version is in the provenance of every row (`cases@1`). A change needs a new file (`cases.v2.json`). Keep the old file. Nothing is published yet, so until the first publish a change may rewrite the file.
+- A new or changed file also needs a copy in both judge packages. Run `pnpm generate:templates`: it checks the file, writes `src/generation-templates.ts` and copies the JSON file into `python/judge/src/trialkit/judge/`. It refuses a file name that `spec/judge-templates/` also has. Tests compare each copy with this file.
 
 | Field          | Meaning                                                                                                              |
 | -------------- | -------------------------------------------------------------------------------------------------------------------- |

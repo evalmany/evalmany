@@ -3,7 +3,8 @@ import type { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { faithfulnessV2, loadTemplate, type Metric, metricJudge } from '../src/index.js';
+import { loadTemplate, type Metric, metricJudge } from '../src/index.js';
+import { faithfulnessV2 } from '../src/metrics.js';
 import { readTemplate } from '../src/node/yaml.js';
 import { aCase, fakeContext, fakeModel, judgeData, verdictText } from './helpers.js';
 

@@ -10,14 +10,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadTemplate } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
-import {
-  assembleTemplate,
-  assembleTemplates,
-} from '../../packages/judge/scripts/assemble-templates.mjs';
+import { assembleTemplate, assembleTemplates, writeFileAtomic } from '../assemble-templates.mjs';
 import { scratchFolders } from './helpers.mjs';
 
 const SPEC = new URL('../../spec/judge-templates/', import.meta.url);
@@ -67,7 +65,7 @@ describe('the metric templates of spec', () => {
 });
 
 describe('assembleTemplates', () => {
-  it('fails for a changed part without a new version, and rewrites no released file', () => {
+  it('finds a changed part in each metric, and writes the files again only without check', () => {
     const spec = copyOfSpec();
     const before = templateTexts(spec);
     const changed = readYaml(new URL('parts.yaml', spec));
@@ -75,19 +73,41 @@ describe('assembleTemplates', () => {
       new URL('parts.yaml', spec),
       stringify({ ...changed, trust: `${changed.trust} Be strict.` }),
     );
-    for (const check of [true, false]) {
-      const problems = problemsOf(() => assembleTemplates(spec, { check }));
-      // Every metric uses the trust paragraph, so every metric needs a new version.
-      expect(problems).toHaveLength(metricFiles.length);
-      expect(problems).toContain(
-        'faithfulness.v2.json differs from the assembly of parts.yaml and metrics/faithfulness.yaml. A released file never changes: give metrics/faithfulness.yaml a new version',
-      );
-    }
+    // Every metric uses the trust paragraph, so every metric file is out of date.
+    const stale = assembleTemplates(spec, { check: true });
+    expect(stale).toHaveLength(metricFiles.length);
+    expect(stale).toContain('faithfulness.v2.json');
     expect(templateTexts(spec)).toEqual(before);
+    expect(assembleTemplates(spec)).toEqual(stale);
+    expect(readJson(new URL('faithfulness.v2.json', spec)).system).toContain('Be strict.');
+    expect(assembleTemplates(spec, { check: true })).toEqual([]);
   });
 
-  it('writes the file of a new version and keeps the released one', () => {
+  it('writes a changed definition into the newest version, with no new version', () => {
     const spec = copyOfSpec();
+    const before = templateTexts(spec);
+    const metric = readYaml(new URL('metrics/faithfulness.yaml', spec));
+    changeMetric(spec, 'faithfulness', {
+      definition: `${metric.definition} Do not count a repeated claim twice.`,
+    });
+    expect(assembleTemplates(spec, { check: true })).toEqual(['faithfulness.v2.json']);
+    expect(assembleTemplates(spec)).toEqual(['faithfulness.v2.json']);
+    const after = templateTexts(spec);
+    expect(Object.keys(after)).toEqual(Object.keys(before));
+    for (const [file, text] of Object.entries(before)) {
+      if (file !== 'faithfulness.v2.json') expect(after[file]).toBe(text);
+    }
+    expect(readJson(new URL('faithfulness.v2.json', spec)).system).toContain(
+      'Do not count a repeated claim twice.',
+    );
+    expect(assembleTemplates(spec, { check: true })).toEqual([]);
+  });
+
+  it('writes the file of a new version and never touches an older one', () => {
+    const spec = copyOfSpec();
+    const older = new URL('faithfulness.v2.json', spec);
+    // An older file is not the assembly of anything now, and the assembler must leave it alone.
+    writeFileSync(older, '{"id":"faithfulness","version":"2","note":"released"}\n');
     const before = templateTexts(spec);
     const metric = readYaml(new URL('metrics/faithfulness.yaml', spec));
     changeMetric(spec, 'faithfulness', {
@@ -115,14 +135,12 @@ describe('assembleTemplates', () => {
   it('finds a missing file in a check, and writes it otherwise', () => {
     const spec = copyOfSpec();
     const file = new URL('context-sufficiency.v2.json', spec);
-    const released = readJson(file);
+    const made = readJson(file);
     rmSync(file);
-    expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
-      'context-sufficiency.v2.json is missing: run pnpm --filter @trialkit/judge generate',
-    ]);
+    expect(assembleTemplates(spec, { check: true })).toEqual(['context-sufficiency.v2.json']);
     expect(existsSync(file)).toBe(false);
     expect(assembleTemplates(spec)).toEqual(['context-sufficiency.v2.json']);
-    expect(readJson(file)).toEqual(released);
+    expect(readJson(file)).toEqual(made);
   });
 
   it('writes nothing when another metric has a problem', () => {
@@ -225,5 +243,43 @@ describe('assembleTemplates', () => {
     expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
       'metrics/faithfulness.yaml: must be a YAML mapping',
     ]);
+  });
+});
+
+describe('writeFileAtomic', () => {
+  it('replaces a file and leaves no temporary file', () => {
+    const folder = scratch('atomic-');
+    const file = join(folder, 'template.json');
+    writeFileSync(file, 'old');
+    writeFileAtomic(file, 'new');
+    expect(readFileSync(file, 'utf8')).toBe('new');
+    expect(readdirSync(folder)).toEqual(['template.json']);
+  });
+
+  it("leaves another writer's temporary file alone", () => {
+    const folder = scratch('atomic-');
+    const file = join(folder, 'template.json');
+    // The name that a second write from this process would have used when names held only the pid.
+    const other = `${file}.${process.pid}.tmp`;
+    writeFileSync(other, 'other');
+    writeFileAtomic(file, 'new');
+    expect(readFileSync(file, 'utf8')).toBe('new');
+    expect(readFileSync(other, 'utf8')).toBe('other');
+  });
+
+  it('keeps what is there when the rename fails, and removes its temporary file', () => {
+    const folder = scratch('atomic-');
+    // A folder that has the name of the target: the rename cannot replace it.
+    const target = join(folder, 'template.json');
+    mkdirSync(target);
+    expect(() => writeFileAtomic(target, 'new')).toThrow();
+    expect(readdirSync(folder)).toEqual(['template.json']);
+    expect(readdirSync(target)).toEqual([]);
+  });
+
+  it('writes nothing when the folder is missing', () => {
+    const folder = scratch('atomic-');
+    expect(() => writeFileAtomic(join(folder, 'missing', 'template.json'), 'new')).toThrow();
+    expect(readdirSync(folder)).toEqual([]);
   });
 });

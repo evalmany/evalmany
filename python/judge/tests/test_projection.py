@@ -19,14 +19,12 @@ from trialkit.judge import (
     ModelReply,
     ModelRequest,
     calibrate,
-    context_ranking_v2,
-    faithfulness_v2,
     from_function,
     metric_judge,
     retrieval_turns,
-    tool_appropriateness_v2,
     tool_decisions,
 )
+from trialkit.judge.metrics import context_ranking_v2, faithfulness_v2, tool_appropriateness_v2
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/conversation-projection.json").read_text("utf-8"))

@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-import trialkit.judge as trialkit_judge
+import trialkit.judge.metrics as trialkit_metrics
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -49,7 +49,7 @@ ROWS: list[dict[str, Any]] = FIXTURE["rows"]
 def _metric(reference: str) -> Metric[Any]:
     """The built-in metric that a row names: `<id>@<version>` is the constant `<id>_v<version>`."""
     identifier, version = reference.split("@")
-    metric: Metric[Any] = getattr(trialkit_judge, f"{identifier.replace('-', '_')}_v{version}")
+    metric: Metric[Any] = getattr(trialkit_metrics, f"{identifier.replace('-', '_')}_v{version}")
     return metric
 
 

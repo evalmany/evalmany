@@ -4,19 +4,21 @@ import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type Conversation,
-  contextRankingV2,
-  contextRelevanceV2,
-  faithfulnessV2,
   metricJudge,
   type ReferencedRetrievalTurn,
   type References,
   type RetrievalTurn,
-  referenceCoverageV2,
   retrievalTurns,
   type ToolDecision,
-  toolAppropriatenessV2,
   toolDecisions,
 } from '../src/index.js';
+import {
+  contextRankingV2,
+  contextRelevanceV2,
+  faithfulnessV2,
+  referenceCoverageV2,
+  toolAppropriatenessV2,
+} from '../src/metrics.js';
 import { aCase, fakeContext, fakeModel, looseMetricJudge, verdictText } from './helpers.js';
 
 // spec/fixtures/conversation-projection.json pins what retrievalTurns and toolDecisions make of a

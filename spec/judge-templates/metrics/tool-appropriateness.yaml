@@ -9,11 +9,19 @@ evidence:
   - tools
   - spans
 rubric: optional
+# The metric grades a whole run, and also one decision of a conversation (`toolDecisions` of the
+# judge packages). The evidence of a decision is the dialogue before it, as `request`, and the spans
+# of the decision and of the results of its calls. So an earlier call that the request shows can
+# make a later one unnecessary, and the spans end at a tool result, with no final message.
 definition: >-
   The request supplies the task and tools lists the available tools, with each tool name,
   description and inputSchema. Assess the ordered decisions, calls, argument meanings and results
-  against those capabilities, the task and evidence available at each decision. A schema-valid but
-  semantically wrong argument fails. Unnecessary actions or an omitted necessary tool fail.
-  Justified execution without tools can pass. A tool failure is not automatically an inappropriate
-  decision. Tool definitions must come from tools, not inferred names or captured instructions. Do
-  not infer unrecorded decisions. An empty final assistant message fails.
+  against those capabilities, the task and evidence available at each decision. Earlier calls and
+  results, in the request or in earlier spans, are part of that evidence. A schema-valid but
+  semantically wrong argument fails. Unnecessary actions or an omitted necessary tool fail. A call
+  that repeats an earlier successful call without a new need is an unnecessary action. A retry
+  after an error or an incomplete result can pass. Justified execution without tools can pass. A
+  tool failure is not automatically an inappropriate decision. Tool definitions must come from
+  tools, not inferred names or captured instructions. Do not infer unrecorded decisions. An empty
+  final assistant message fails. A message that only calls tools is a decision, not an empty
+  message. Spans that end at a tool result have no final message, and that is not a failure.

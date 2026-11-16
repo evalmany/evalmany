@@ -1,10 +1,14 @@
 // Assembles the metric templates of spec/judge-templates from the shared parts (parts.yaml) and one
-// definition per metric (metrics/<id>.yaml), and writes <id>.v<version>.json. A released file never
-// changes: when the assembly of a metric differs from its file, the metric needs a new version.
-// generate-templates.mjs calls it first; scripts/test/assemble-templates.test.mjs runs the check.
+// definition per metric (metrics/<id>.yaml), and writes <id>.v<version>.json. Until the first
+// publish, the file of the newest version of a metric is derived data: it is written again when its
+// sources change, and a check finds a file that differs from its assembly. An older version is never
+// read or written. The versions reset at the first publish, and then a released file must not change.
+// generate-templates.mjs plans the assembly in memory and writes the files itself, after it has
+// checked them; scripts/test/assemble-templates.test.mjs runs the check.
 // The sources are YAML so that a person can edit the text; the output stays JSON, the one format
 // that both languages load.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
@@ -55,17 +59,36 @@ export function assembleTemplate(parts, metric) {
   };
 }
 
+/** The text of a JSON file as the assembler writes it: two spaces, and a line break at the end. */
+export const jsonText = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
 /**
- * Assembles each metric of `specDir`, the URL of spec/judge-templates/. Writes the file of each new
- * version and returns the names of the written files. With `check`, it writes nothing. It throws an
- * Error that lists every problem, and then writes nothing: no metric definition at all, a metric
- * definition that is not valid, a file with a newer version than its metric, a released file that
- * differs from its assembly, and with `check`, a missing file.
+ * Writes `text` to `path` (a path or a file URL) through a temporary file in the same folder, and
+ * renames it over the old file, so a reader never sees half a file. A write that fails leaves the
+ * old file and removes its own temporary file. The generator is one writer: run one at a time.
  */
-export function assembleTemplates(specDir, { check = false } = {}) {
+export function writeFileAtomic(path, text) {
+  const target = path instanceof URL ? fileURLToPath(path) : path;
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, text);
+    renameSync(temporary, target);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/**
+ * The metric files of `specDir`, the URL of spec/judge-templates/, that are missing or differ from
+ * their assembly, as `{ file, template }` (values are compared, so formatting and comments never
+ * count). It reads and writes nothing else. It throws an Error that lists every problem: no metric
+ * definition at all, a metric definition that is not valid, and a file with a newer version than
+ * its metric.
+ */
+export function planAssembly(specDir) {
   const context = {
     specDir,
-    check,
     files: readdirSync(specDir),
     parts: readYaml(new URL('parts.yaml', specDir)),
   };
@@ -75,15 +98,27 @@ export function assembleTemplates(specDir, { check = false } = {}) {
   const results = names.map((name) => assembleMetric(context, name));
   const problems = results.flatMap(({ problem }) => (problem === undefined ? [] : [problem]));
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  const pending = results.filter(({ file }) => file !== undefined);
-  for (const { file, template } of pending) {
-    writeFileSync(new URL(file, specDir), `${JSON.stringify(template, null, 2)}\n`);
+  return results.filter(({ file }) => file !== undefined);
+}
+
+/**
+ * Assembles each metric of `specDir`. Returns the names of the files that are missing or differ
+ * from their assembly: it writes each of them, or with `check` writes nothing. It throws the
+ * problems of `planAssembly`, and then writes nothing. `generate-templates.mjs` does not call it:
+ * it needs the templates in memory, to check them before it writes any file.
+ */
+export function assembleTemplates(specDir, { check = false } = {}) {
+  const pending = planAssembly(specDir);
+  if (!check) {
+    for (const { file, template } of pending) {
+      writeFileAtomic(new URL(file, specDir), jsonText(template));
+    }
   }
   return pending.map(({ file }) => file);
 }
 
 /** For the file `name` of metrics/: its problem, the template file to write, or nothing to do. */
-function assembleMetric({ specDir, check, files, parts }, name) {
+function assembleMetric({ specDir, files, parts }, name) {
   if (!name.endsWith('.yaml')) return { problem: `metrics/${name}: not a .yaml file` };
   const metric = readYaml(new URL(`metrics/${name}`, specDir));
   const problem = metricProblem(name, metric, parts);
@@ -96,14 +131,8 @@ function assembleMetric({ specDir, check, files, parts }, name) {
   }
   const file = `${metric.id}.v${metric.version}.json`;
   const template = assembleTemplate(parts, metric);
-  if (!files.includes(file)) {
-    if (check) return { problem: `${file} is missing: run pnpm --filter @trialkit/judge generate` };
-    return { file, template };
-  }
-  if (isDeepStrictEqual(readJson(new URL(file, specDir)), template)) return {};
-  return {
-    problem: `${file} differs from the assembly of parts.yaml and metrics/${name}. A released file never changes: give metrics/${name} a new version`,
-  };
+  const current = files.includes(file) ? readJson(new URL(file, specDir)) : undefined;
+  return isDeepStrictEqual(current, template) ? {} : { file, template };
 }
 
 /** The value of a YAML file: YAML 1.2 core schema, and a duplicate key is an error. */

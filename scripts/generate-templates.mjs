@@ -1,0 +1,387 @@
+// Generates everything that is derived from the shared templates of spec/judge-templates and
+// spec/generation-templates:
+//
+//   - the metric templates of spec/judge-templates, assembled from parts.yaml and metrics/*.yaml
+//     (see assemble-templates.mjs);
+//   - packages/judge/src/templates.ts, metrics.ts and generation-templates.ts: the templates as
+//     frozen constants. The package cannot read spec/ once an app installs it, so it ships a copy as
+//     code;
+//   - python/judge/src/trialkit/judge/*.json (the wheel ships the same files) and metrics.py;
+//   - spec/fixtures/judge-template-hashes.json and the made columns of the rows of
+//     spec/fixtures/judge-prompts/metric-recipes.json (see prompt-rows.mjs).
+//
+// Everything is made and checked in memory first: each template goes through `loadTemplate`, and a
+// file name that both template folders use is refused. A problem stops the run before it writes
+// any file, so a broken part never overwrites a template. Each file is then written through a
+// temporary file and renamed, so a failed write leaves the old file; a run that stops between two
+// files leaves some new and some old, and the next run, or `--check`, finds the rest.
+//
+//   node scripts/generate-templates.mjs           # write what is out of date (pnpm generate:templates)
+//   node scripts/generate-templates.mjs --check   # list it, and exit with code 1 when there is some
+//
+// Run `pnpm build` first (the checks and the prompts are those of the built @trialkit/judge), and
+// `pnpm format` afterwards. `scripts/test/generate-templates.test.mjs`, part of `pnpm test`, fails
+// for a file that is out of date.
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { canonicalJson } from '@trialkit/core/util';
+import { loadTemplate } from '@trialkit/judge';
+import { jsonText, planAssembly, writeFileAtomic } from './assemble-templates.mjs';
+import { metricPromptRows, nameOf } from './prompt-rows.mjs';
+
+export const repoRoot = join(import.meta.dirname, '..');
+
+/** Where the sources and the generated files are, under `root`. */
+function layout(root) {
+  return {
+    judgeSpec: join(root, 'spec', 'judge-templates'),
+    generationSpec: join(root, 'spec', 'generation-templates'),
+    hashes: join(root, 'spec', 'fixtures', 'judge-template-hashes.json'),
+    promptRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'metric-recipes.json'),
+    source: join(root, 'packages', 'judge', 'src'),
+    python: join(root, 'python', 'judge', 'src', 'trialkit', 'judge'),
+  };
+}
+
+const GENERATION_KEYS = [
+  'id',
+  'version',
+  'description',
+  'placeholders',
+  'system',
+  'user',
+  'schema',
+];
+
+/**
+ * The TypeScript type of each evidence field of a metric template that the caller supplies. `spans`
+ * has none: a metric that declares it reads the spans that the trial recorded.
+ */
+const EVIDENCE_TYPES = {
+  request: 'string',
+  answer: 'string',
+  sources: 'readonly string[]',
+  reference: 'string',
+  tools: 'readonly Tool[]',
+  successCriteria: 'readonly string[]',
+  plan: 'string',
+  planSpanId: 'string',
+  conversation: 'Conversation',
+  target: 'string | null',
+};
+/** The same for Python: the member of the `TypedDict` of a metric. */
+const PYTHON_TYPES = {
+  request: 'str',
+  answer: 'str',
+  sources: 'Sequence[str]',
+  reference: 'str',
+  tools: 'Sequence[Tool]',
+  successCriteria: 'Sequence[str]',
+  plan: 'str',
+  planSpanId: 'str',
+  conversation: 'Conversation',
+  target: 'NotRequired[str | None]',
+};
+/** The fields that a caller can leave out: the type has `target?: string | null`. */
+const OPTIONAL_FIELDS = ['target'];
+
+/**
+ * Makes everything under `root` that the templates determine, and returns the paths (relative to
+ * `root`, with `/`) of the files that it wrote. With `check` it writes nothing, and returns the
+ * paths of the files that are out of date, the metric templates among them.
+ *
+ * It throws an Error that lists every problem: a metric definition that is not valid, a template
+ * that `loadTemplate` refuses, a wrong file name, a file name in both template folders, a row that
+ * the judge refuses. It writes nothing then.
+ */
+export async function generateTemplates({ root = repoRoot, check = false } = {}) {
+  const where = layout(root);
+  const made = planAssembly(pathToFileURL(`${where.judgeSpec}/`));
+  const judge = readTemplates(where.judgeSpec, made);
+  const generation = readTemplates(where.generationSpec);
+  checkTemplates(judge, generation);
+  const outputs = [
+    ...made.map(({ file, template }) => ({ path: join(where.judgeSpec, file), json: template })),
+    ...sourceOutputs(where, judge, generation),
+    ...pythonOutputs(where, judge, generation),
+    hashesOutput(where, judge),
+    await promptRowsOutput(where, judge),
+    ...orphans(where.python, [...judge, ...generation]).map((path) => ({ path, remove: true })),
+  ];
+  const changed = outputs.filter(differs);
+  if (!check) {
+    for (const output of changed) {
+      if (output.remove) rmSync(output.path);
+      else writeFileAtomic(output.path, output.json ? jsonText(output.json) : output.text);
+    }
+  }
+  return changed.map(({ path }) => displayed(root, path));
+}
+
+const displayed = (root, path) => relative(root, path).replaceAll('\\', '/');
+
+/**
+ * The template files of a folder: each name, text and data, in the order of the names. `made` are
+ * metric templates that are not written yet: each takes the place of the file of its name.
+ */
+function readTemplates(directory, made = []) {
+  const files = new Map(
+    readdirSync(directory)
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => {
+        const text = readFileSync(join(directory, file), 'utf8');
+        return [file, { file, text, data: JSON.parse(text) }];
+      }),
+  );
+  for (const { file, template } of made) {
+    files.set(file, { file, text: jsonText(template), data: template });
+  }
+  return [...files.values()].sort((left, right) => (left.file < right.file ? -1 : 1));
+}
+
+/**
+ * Throws every problem of the templates: a file name that is not `<id>.v<version>.json`, a judge
+ * template that `loadTemplate` refuses, a generation template with a wrong field, and a file name
+ * that both folders use.
+ */
+function checkTemplates(judge, generation) {
+  const problems = [];
+  const check = (folder, templates, problemOf) => {
+    for (const { file, data } of templates) {
+      const expected = `${data.id}.v${data.version}.json`;
+      const problem = file === expected ? problemOf(data) : `must be named ${expected}`;
+      if (problem !== undefined) problems.push(`spec/${folder}/${file}: ${problem}`);
+    }
+  };
+  check('judge-templates', judge, judgeProblem);
+  check('generation-templates', generation, generationProblem);
+  for (const { file } of judge) {
+    if (generation.some((other) => other.file === file)) {
+      problems.push(
+        `${file} is in spec/judge-templates and in spec/generation-templates: the Python package has one folder for both`,
+      );
+    }
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+}
+
+function judgeProblem(data) {
+  try {
+    loadTemplate(data);
+    return undefined;
+  } catch (error) {
+    return error.message;
+  }
+}
+
+/** The first problem of a generation template: its fields, and its placeholders against its prompts. */
+function generationProblem(data) {
+  const unknown = Object.keys(data).find((key) => !GENERATION_KEYS.includes(key));
+  if (unknown !== undefined) return `unknown field ${JSON.stringify(unknown)}`;
+  const missing = GENERATION_KEYS.find((key) => !Object.hasOwn(data, key));
+  if (missing !== undefined) return `missing field ${JSON.stringify(missing)}`;
+  const used = [data.system, data.user].flatMap((text) =>
+    Array.from(String(text).matchAll(/\{\{([^{}]*)\}\}/g), (match) => match[1]),
+  );
+  const names = [...new Set(used)].sort();
+  const listed = Array.isArray(data.placeholders) ? [...data.placeholders].sort() : [];
+  if (!isDeepStrictEqual(names, listed)) {
+    return `"placeholders" must list the ones that its prompts use, ${JSON.stringify(names)}`;
+  }
+  return undefined;
+}
+
+/** Whether an output is out of date: its file is missing or another, or it is an orphan to remove. */
+function differs(output) {
+  if (output.remove || !existsSync(output.path)) return true;
+  const current = readFileSync(output.path, 'utf8');
+  if (output.json === undefined) return current !== output.text;
+  return !isDeepStrictEqual(JSON.parse(current), output.json);
+}
+
+// --- The package: templates.ts, metrics.ts and generation-templates.ts --------------------------
+
+function sourceOutputs({ source }, judge, generation) {
+  const metrics = judge.filter(({ data }) => data.evidence !== undefined);
+  const others = judge.filter(({ data }) => data.evidence === undefined);
+  return [
+    {
+      path: join(source, 'templates.ts'),
+      text: sourceFile('judge-templates', 'JudgeTemplate', others),
+    },
+    { path: join(source, 'metrics.ts'), text: sourceFile('judge-templates', 'Metric', metrics) },
+    {
+      path: join(source, 'generation-templates.ts'),
+      text: sourceFile('generation-templates', 'GenerationTemplate', generation),
+    },
+  ];
+}
+
+/** One TypeScript file of constants. `type` is `Metric` for the metric templates. */
+function sourceFile(folder, type, templates) {
+  const data = templates.map((template) => template.data);
+  // Biome sorts the names of an import without regard to case, and `type` does not count.
+  const imports = ['freezeTemplate', `type ${type}`];
+  if (data.some(({ evidence }) => evidence?.includes('tools'))) imports.push('type Tool');
+  const conversation = data.some(({ evidence }) => evidence?.includes('conversation'))
+    ? "import type { Conversation } from './conversation.js';\n"
+    : '';
+  const header = `// biome-ignore-all format: generated file
+// Generated by scripts/generate-templates.mjs from spec/${folder}/*.json. Do not edit it.
+// After you change a template there, run: pnpm generate:templates
+${conversation}import { ${imports.join(', ')} } from './template.js';
+`;
+  return [header, ...data.map((template) => declaration(type, template))].join('\n');
+}
+
+/** A metric is a frozen `{ template }`, so the compiler knows its evidence; any other is the template. */
+function declaration(type, template) {
+  const name = exportName(template);
+  const data = JSON.stringify(template, null, 2);
+  if (template.evidence === undefined) {
+    return `export const ${name}: ${type} = freezeTemplate(${data});\n`;
+  }
+  return `export const ${name}: ${metricType(template)} = Object.freeze({ template: freezeTemplate(${data}) });\n`;
+}
+
+/** `Metric<{ request: string; sources: readonly string[] }, 'sufficient' | 'insufficient'>`. */
+function metricType({ id, version, output, evidence, labels }) {
+  const fields = evidence
+    .filter((field) => field !== 'spans')
+    .map((field) => {
+      if (!Object.hasOwn(EVIDENCE_TYPES, field)) {
+        throw new Error(
+          `${id}@${version}: the evidence field ${field} has no type in EVIDENCE_TYPES`,
+        );
+      }
+      return `${field}${OPTIONAL_FIELDS.includes(field) ? '?' : ''}: ${EVIDENCE_TYPES[field]}`;
+    });
+  const union = labels.map((label) => JSON.stringify(label)).join(' | ');
+  return `Metric<{ ${fields.join('; ')} }${output === 'choice' ? `, ${union}` : ''}>`;
+}
+
+/** `rubric` version `1` becomes `rubricV1`. */
+function exportName({ id, version }) {
+  const camel = id.replace(/[-_]+(.)/g, (_, char) => char.toUpperCase());
+  const name = `${camel}V${version.replace(/\W/g, '_')}`;
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error(`${id}@${version}: ${name} is not a name`);
+  return name;
+}
+
+// --- The wheel: the same JSON files, and metrics.py ---------------------------------------------
+
+function pythonOutputs({ python }, judge, generation) {
+  const copies = [...judge, ...generation].map(({ file, text }) => ({
+    path: join(python, file),
+    text,
+  }));
+  const metrics = judge.filter(({ data }) => data.evidence !== undefined);
+  return [...copies, { path: join(python, 'metrics.py'), text: pythonMetrics(metrics) }];
+}
+
+/** The template copies in the Python folder that no template of spec has. */
+function orphans(python, templates) {
+  const wanted = new Set(templates.map(({ file }) => file));
+  return readdirSync(python)
+    .filter((file) => file.endsWith('.json') && !wanted.has(file))
+    .map((file) => join(python, file));
+}
+
+/** `faithfulness.v2` becomes `faithfulness_v2`. */
+const pythonName = ({ id, version }) =>
+  `${id.replaceAll('-', '_')}_v${version.replace(/\W/g, '_')}`;
+
+/** `_RequestSourcesAnswer` for the fields `request`, `sources` and `answer`. */
+const shapeName = (fields) =>
+  `_${fields.map((field) => field[0].toUpperCase() + field.slice(1)).join('')}`;
+
+/**
+ * The text of metrics.py: a `TypedDict` for each distinct list of evidence fields, and each metric
+ * as `Metric[Evidence]`. The type checker reads the evidence; the value is the template.
+ */
+function pythonMetrics(metrics) {
+  const data = metrics.map((metric) => metric.data);
+  const fieldsOf = ({ id, version, evidence }) =>
+    evidence
+      .filter((field) => field !== 'spans')
+      .map((field) => {
+        if (!Object.hasOwn(PYTHON_TYPES, field)) {
+          throw new Error(
+            `${id}@${version}: the evidence field ${field} has no type in PYTHON_TYPES`,
+          );
+        }
+        return field;
+      });
+  const shapes = new Map(data.map((metric) => [shapeName(fieldsOf(metric)), fieldsOf(metric)]));
+  const types = [...shapes.values()].flat().map((field) => PYTHON_TYPES[field]);
+  const uses = (name) => types.some((type) => type.includes(name));
+  const lines = [
+    '# fmt: off',
+    '"""The built-in metrics for `metric_judge`: import them from `trialkit.judge.metrics`.',
+    '',
+    'Generated by scripts/generate-templates.mjs from spec/judge-templates/*.json. Do not edit it.',
+    'After you change a template there, run: pnpm generate:templates',
+    '"""',
+    '',
+    'from __future__ import annotations',
+    '',
+    ...(uses('Sequence') ? ['from collections.abc import Sequence'] : []),
+    `from typing import ${uses('NotRequired') ? 'NotRequired, ' : ''}TypedDict`,
+    '',
+    ...(uses('Conversation') ? ['from ._conversation import Conversation'] : []),
+    `from ._templates import Metric, ${uses('Tool') ? 'Tool, ' : ''}_builtin`,
+    '',
+    '__all__ = [',
+    ...data
+      .map(pythonName)
+      .sort()
+      .map((name) => `    "${name}",`),
+    ']',
+    '',
+    '',
+    '# The evidence of each metric, for the type checker: the fields of its template, in prompt',
+    '# order. A metric that grades spans has no key for them: it reads the spans of the trial.',
+  ];
+  for (const [name, fields] of shapes) {
+    lines.push('', '', `class ${name}(TypedDict):`);
+    for (const field of fields) lines.push(`    ${field}: ${PYTHON_TYPES[field]}`);
+  }
+  lines.push('', '');
+  for (const metric of data) {
+    const { id, version } = metric;
+    const shape = shapeName(fieldsOf(metric));
+    lines.push(`${pythonName(metric)}: Metric[${shape}] = Metric(_builtin("${id}.v${version}"))`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// --- The fixtures: the hashes of the templates and the prompts of the metric rows ---------------
+
+/** The `templateHash` of each judge template: the SHA-256 of its canonical JSON. */
+function hashesOutput({ hashes }, judge) {
+  const { description } = JSON.parse(readFileSync(hashes, 'utf8'));
+  const entries = judge.map(({ data }) => [nameOf(data), sha256(canonicalJson(data))]);
+  entries.sort(([left], [right]) => (left < right ? -1 : 1));
+  return { path: hashes, json: { description, hashes: Object.fromEntries(entries) } };
+}
+
+const sha256 = (text) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
+
+async function promptRowsOutput({ promptRows }, judge) {
+  const rows = JSON.parse(readFileSync(promptRows, 'utf8'));
+  const metrics = judge.map(({ data }) => data).filter(({ evidence }) => evidence !== undefined);
+  return { path: promptRows, json: await metricPromptRows(rows, metrics) };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const check = process.argv.includes('--check');
+  const files = await generateTemplates({ check });
+  for (const file of files) process.stdout.write(`${check ? 'Out of date' : 'Wrote'} ${file}\n`);
+  if (check && files.length > 0) {
+    process.stderr.write('Run `pnpm generate:templates`, then `pnpm format`.\n');
+    process.exitCode = 1;
+  }
+}

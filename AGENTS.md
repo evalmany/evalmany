@@ -16,6 +16,7 @@ node scripts/changed-check.mjs   # which test files `vitest run --changed` selec
 pnpm docs:reports      # write the report blocks of the docs (`trialkit report` on the histories of the examples); run it after pnpm build, and after a history changes
 pnpm docs:comparison   # write the README comparison block from docs/comparison.json (the site renders the comparison pages from it at build time); evidence refresh is manual, no network
 pnpm test:comparison   # comparison generator and page tests (also included in pnpm test)
+pnpm generate:templates   # write what the templates of spec/ determine; run pnpm build first, pnpm format after (--check lists stale files)
 ```
 
 ## Areas
@@ -39,7 +40,7 @@ Each area has an `AGENTS.md` with the known pitfalls of its code, and a `CLAUDE.
 - **Runtime-neutral packages.** `core`, `scorers`, `judge` (with its model clients), `replay`, `report-mlflow` and `report-otel` use only ECMAScript and web APIs; Node.js code goes in a `src/node/` subpath. Biome enforces it (`biome.json`).
 - **No global state.** Never read environment variables, patch globals or register providers in a package. The app passes settings in options.
 - **Errors are not failures, and failures are not errors.** A thrown value ends a trial in `error` only when it is about infrastructure or when core made it about a mistake in the use of trialkit. `spec/errors.md` has the exact infrastructure rule for both languages. Every other throw from a task, scorer, set check's `evaluate` or test body is a `fail`, with its message as the reason. For an error of your own that the rule does not recognize (a plain `Error('HTTP 502')`), throw `infrastructureError`. A judge wraps its model call errors in `infrastructureError`.
-- **Version what you compare.** Change a scorer's or judge template's `version` when its logic or text changes.
+- **Version what you compare.** Change a scorer's or judge template's `version` when its logic or text changes. Until the first publish, `pnpm generate:templates` rewrites a metric template in place.
 - **Contracts first.** A change to an event shape, a fixture or a judge template starts in `spec/`; update both implementations in the same change.
 - **Tests:** comprehensive, deterministic and isolated. Cover realistic use, edge cases and the permutations of options that change behavior; each fix gets a test that fails before it. Every behavior that a doc promises has a test that fails when the behavior breaks: break the code once, see the test fail, and say so in the change. No wall-clock sleeps or wall-clock bounds unless the test is about a real timer (say why in a comment). Test behavior a user can see; do not pin incidental text.
 - **Writing:** docs and comments in plain technical English (ASD-STE100 style): short sentences, active voice, the same term for the same thing. Biome formats Markdown; run `pnpm format` after doc edits.

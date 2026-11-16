@@ -22,6 +22,7 @@
     "docs:comparison": "node scripts/comparison.mjs",
     "test:comparison": "vitest run scripts/test/comparison.test.mjs",
     "check:changed": "node scripts/changed-check.mjs",
+    "generate:templates": "node scripts/generate-templates.mjs",
     "site:dev": "pnpm --filter site dev",
     "site:build": "pnpm --filter site build"
   },

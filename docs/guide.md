@@ -434,12 +434,13 @@ Use recorded judge replies in CI. The [judge reference](../packages/judge/README
 Choose a built-in metric when code cannot decide entailment, relevance, observed completion or a conversational obligation. A metric fixes the prompt, and you give typed evidence. Keep each scorer separate; these are trialkit definitions, not DeepEval-compatible numbers.
 
 ```ts
-import { faithfulnessV2, metricJudge } from '@trialkit/judge';
+import { metricJudge } from '@trialkit/judge';
+import { faithfulnessV2 } from '@trialkit/judge/metrics';
 
 export const faithful = metricJudge(faithfulnessV2, { model });
 ```
 
-- Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v2, model=model)`.
+- Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v2, model=model)`, with `faithfulness_v2` from `trialkit.judge.metrics`.
 - The [judge reference](../packages/judge/README.md#metric-judges) lists every metric with its evidence fields and rules. The [template contract](../spec/judge-templates/README.md) defines the prompts.
 - Calibrate a metric on your own labeled data before it gates anything. The [person-run example](../examples/metric-recipes/README.md) has the paid calibration commands for both languages; no command runs in CI.
 

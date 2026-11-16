@@ -15,21 +15,23 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   calibrate,
   classifierJudge,
+  loadTemplate,
+  metricJudge,
+  rubricJudge,
+  rubricV1,
+  type Tool,
+  trajectoryJudge,
+} from '../src/index.js';
+import {
   contextRankingV2,
   contextSufficiencyV2,
   faithfulnessV2,
   instructionFollowingV2,
-  loadTemplate,
-  metricJudge,
   planAdherenceV2,
   planQualityV2,
-  rubricJudge,
-  rubricV1,
-  type Tool,
   taskCompletionV2,
   toolAppropriatenessV2,
-  trajectoryJudge,
-} from '../src/index.js';
+} from '../src/metrics.js';
 import type { EvidenceField, Metric } from '../src/template.js';
 import {
   aCase,

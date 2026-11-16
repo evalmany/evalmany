@@ -44,6 +44,7 @@ const packageLoaders = {
   import: async () => ({
     scorers: await import('@trialkit/scorers'),
     judge: await import('@trialkit/judge'),
+    metrics: await import('@trialkit/judge/metrics'),
     openai: await import('@trialkit/judge/openai'),
     generate: await import('@trialkit/judge/generate'),
     replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
@@ -60,6 +61,7 @@ const packageLoaders = {
   require: () => ({
     scorers: requireModule('@trialkit/scorers'),
     judge: requireModule('@trialkit/judge'),
+    metrics: requireModule('@trialkit/judge/metrics'),
     openai: requireModule('@trialkit/judge/openai'),
     generate: requireModule('@trialkit/judge/generate'),
     replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
@@ -155,7 +157,7 @@ async function main() {
       `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
     );
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
+      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
     );
     console.log(
       `✓ ${runtime} ${version}: @trialkit/cases/yaml, /toml and @trialkit/judge/yaml through ${how}`,
@@ -534,7 +536,7 @@ export async function loadsMlflow({ mlflow }, label) {
  * The prompt that readPrompt reads goes through metricJudge and runEval with a fake model: the model
  * gets the text of the file, and the score records the override.
  */
-export async function readsFiles({ runEval }, { cases, judge, judgeYaml }, label) {
+export async function readsFiles({ runEval }, { cases, judge, judgeYaml, metrics }, label) {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
   try {
     const file = (name, text) => {
@@ -563,7 +565,7 @@ export async function readsFiles({ runEval }, { cases, judge, judgeYaml }, label
 
     const prompt = judgeYaml.readPrompt(file('prompt.yaml', PROMPT_YAML));
     const requests = [];
-    const scorer = judge.metricJudge(judge.faithfulnessV2, {
+    const scorer = judge.metricJudge(metrics.faithfulnessV2, {
       model: fakeJudgeModel(requests),
       prompt,
       evidence: (evalCase, output) => ({

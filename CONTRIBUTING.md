@@ -11,7 +11,7 @@ For changes to trialkit itself. Read [AGENTS.md](AGENTS.md) for the commands, re
 | `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                        |
 | `fixtures/` | Private workspaces that run the runner-adapter contract suite per runner version                                                                                          |
 | `examples/` | Example apps that use trialkit as an app would: focused workflows, `support-triage`, which combines them, and the model and config comparison examples                    |
-| `scripts/`  | Build, package verification, smoke, contract, docs and changed-test scripts                                                                                               |
+| `scripts/`  | Build, package verification, smoke, contract, docs, changed-test and template generation scripts                                                                          |
 | `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                |
 | `site/`     | Astro/Starlight docs site; its pages are generated at build time from the repository Markdown and `docs/comparison.json`, with example HTML reports                       |
 | `.github/`  | CI, secret scan, site, paid-eval and Dependabot workflows, the security policy and the pull-request template                                                              |

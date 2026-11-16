@@ -7,12 +7,11 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
-from typing import TYPE_CHECKING, Any, Generic, Literal, NotRequired, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypedDict, TypeVar
 
 from trialkit.core.jsontext import utf16_order
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
-from ._conversation import Conversation
 from ._evidence import EVIDENCE_FIELDS
 from ._frozen import freeze
 
@@ -483,93 +482,9 @@ classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
 
 
-# The evidence of the built-in metrics, for the type checker (see `Metric`): the fields of the
-# template, in prompt order.
-class _RequestSourcesAnswer(TypedDict):
-    request: str
-    sources: Sequence[str]
-    answer: str
-
-
-class _RequestReferenceSources(TypedDict):
-    request: str
-    reference: str
-    sources: Sequence[str]
-
-
-class _RequestSources(TypedDict):
-    request: str
-    sources: Sequence[str]
-
-
-class _RequestAnswer(TypedDict):
-    request: str
-    answer: str
-
-
-class _RequestSuccessCriteria(TypedDict):
-    request: str
-    successCriteria: Sequence[str]
-
-
 class Tool(TypedDict):
     """A tool that the agent can use. The metrics that read `tools` send these three members."""
 
     name: str
     description: str
     inputSchema: Mapping[str, Any]
-
-
-class _RequestTools(TypedDict):
-    request: str
-    tools: Sequence[Tool]
-
-
-class _RequestToolsPlan(TypedDict):
-    request: str
-    tools: Sequence[Tool]
-    plan: str
-
-
-class _RequestToolsPlanSpanId(TypedDict):
-    request: str
-    tools: Sequence[Tool]
-    planSpanId: str
-
-
-class _ConversationOnly(TypedDict):
-    conversation: Conversation
-
-
-class _ConversationTarget(TypedDict):
-    conversation: Conversation
-    target: NotRequired[str | None]
-
-
-faithfulness_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v2"))
-citation_grounding_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v2"))
-context_alignment_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-alignment.v2"))
-context_relevance_v2: Metric[_RequestSources] = Metric(_builtin("context-relevance.v2"))
-context_ranking_v2: Metric[_RequestReferenceSources] = Metric(_builtin("context-ranking.v2"))
-reference_coverage_v2: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v2"))
-context_sufficiency_v2: Metric[_RequestSources] = Metric(_builtin("context-sufficiency.v2"))
-answer_relevance_v2: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v2"))
-summary_quality_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v2"))
-instruction_following_v2: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v2"))
-
-# A metric of a process also grades the spans that the trial recorded. They are not part of its
-# evidence, so its type has no key for them.
-task_completion_v2: Metric[_RequestSuccessCriteria] = Metric(_builtin("task-completion.v2"))
-tool_appropriateness_v2: Metric[_RequestTools] = Metric(_builtin("tool-appropriateness.v2"))
-step_efficiency_v2: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v2"))
-plan_quality_v2: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v2"))
-plan_adherence_v2: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v2"))
-
-# The metrics of a conversation. A `target` is optional: without it (or with `None`) the metric
-# grades every assistant reply, and with it only that reply.
-knowledge_retention_v2: Metric[_ConversationTarget] = Metric(_builtin("knowledge-retention.v2"))
-role_adherence_v2: Metric[_ConversationTarget] = Metric(_builtin("role-adherence.v2"))
-topic_adherence_v2: Metric[_ConversationTarget] = Metric(_builtin("topic-adherence.v2"))
-turn_relevance_v2: Metric[_ConversationTarget] = Metric(_builtin("turn-relevance.v2"))
-completeness_v2: Metric[_ConversationOnly] = Metric(_builtin("completeness.v2"))
-goal_accuracy_v2: Metric[_ConversationOnly] = Metric(_builtin("goal-accuracy.v2"))

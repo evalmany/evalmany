@@ -3,13 +3,8 @@ import { createTestSuite } from '@trialkit/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { readConversation } from '../src/conversation.js';
 import * as api from '../src/index.js';
-import {
-  type Conversation,
-  completenessV2,
-  goalAccuracyV2,
-  knowledgeRetentionV2,
-  metricJudge,
-} from '../src/index.js';
+import { type Conversation, metricJudge } from '../src/index.js';
+import { completenessV2, goalAccuracyV2, knowledgeRetentionV2 } from '../src/metrics.js';
 import { aCase, fakeContext, fakeModel, looseMetricJudge, verdictText } from './helpers.js';
 
 // spec/fixtures/conversations.json pins what a conversation is, and the text that a judge shows for

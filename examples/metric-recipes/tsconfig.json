@@ -9,7 +9,8 @@
     "paths": {
       "@trialkit/core": ["../../packages/core/src/index.ts"],
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
-      "@trialkit/judge": ["../../packages/judge/src/index.ts"]
+      "@trialkit/judge": ["../../packages/judge/src/index.ts"],
+      "@trialkit/judge/metrics": ["../../packages/judge/src/metrics.ts"]
     }
   },
   "include": ["recipes.ts", "calibrate.ts", "test", "vitest.config.ts"]

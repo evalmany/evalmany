@@ -16,13 +16,11 @@ from trialkit.judge import (
     ConversationTurn,
     ModelReply,
     ModelRequest,
-    completeness_v2,
     from_function,
-    goal_accuracy_v2,
-    knowledge_retention_v2,
     metric_judge,
 )
 from trialkit.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
+from trialkit.judge.metrics import completeness_v2, goal_accuracy_v2, knowledge_retention_v2
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/conversations.json").read_text(

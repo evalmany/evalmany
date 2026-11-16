@@ -2,7 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { Span } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
-import { type Conversation, classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
+import {
+  type Conversation,
+  classifierJudge,
+  type JudgeTemplate,
+  rubricJudge,
+  trajectoryJudge,
+} from '../src/index.js';
 import { EVIDENCE_FIELDS } from '../src/template.js';
 import {
   aCase,
@@ -211,12 +217,12 @@ describe('shared assembled prompts', () => {
 });
 
 it('has a prompt row for each metric template of spec, and none for another id or version', () => {
-  const generic = ['rubric', 'classifier', 'trajectory'];
-  const templates = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url))
+  const specDir = new URL('../../../spec/judge-templates/', import.meta.url);
+  const templates = readdirSync(specDir)
     .filter((file) => file.endsWith('.json'))
-    .map((file) => file.replace(/\.v(\d+)\.json$/, '@$1'))
-    .filter((name) => !generic.includes(name.slice(0, name.lastIndexOf('@'))))
-    .sort();
-  const rows = cases.flatMap(({ id, version }) => (id === undefined ? [] : [`${id}@${version}`]));
-  expect(rows.sort()).toEqual(templates);
+    .map((file) => JSON.parse(readFileSync(new URL(file, specDir), 'utf8')) as JudgeTemplate)
+    .filter((item) => item.evidence !== undefined)
+    .map(({ id, version }) => `${id}@${version}`);
+  const rows = cases.flatMap((row) => (row.kind === 'metric' ? [`${row.id}@${row.version}`] : []));
+  expect(rows.sort()).toEqual(templates.sort());
 });

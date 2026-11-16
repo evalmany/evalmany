@@ -10,6 +10,7 @@ import {
   rubricV1,
   trajectoryJudge,
 } from '../src/index.js';
+import * as metrics from '../src/metrics.js';
 import { type OpenAIChatReply, openaiModel } from '../src/openai.js';
 import { parseChoice, parseVerdict } from '../src/reply.js';
 import * as templates from '../src/templates.js';
@@ -335,7 +336,7 @@ it('rejects empty names at judge creation', () => {
 });
 
 it('freezes built-in templates through nested schema descriptions and required lists', () => {
-  for (const item of Object.values(templates)) {
+  for (const item of [...Object.values(templates), ...Object.values(metrics)]) {
     // A metric constant is a frozen `{ template }`.
     expect(Object.isFrozen(item)).toBe(true);
     const template = 'template' in item ? item.template : item;

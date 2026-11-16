@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pytest
 
-import trialkit.judge as trialkit_judge
+import trialkit.judge.metrics as trialkit_metrics
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -37,21 +37,23 @@ from trialkit.judge import (
     ModelRequest,
     calibrate,
     classifier_judge,
-    context_ranking_v2,
-    context_sufficiency_v2,
-    faithfulness_v2,
     from_function,
-    instruction_following_v2,
     load_template,
     metric_judge,
-    plan_quality_v2,
     rubric_judge,
     rubric_v1,
-    task_completion_v2,
     trajectory_judge,
 )
 from trialkit.judge._evidence import EVIDENCE_FIELDS
 from trialkit.judge._judge import PROMPT_SOURCES
+from trialkit.judge.metrics import (
+    context_ranking_v2,
+    context_sufficiency_v2,
+    faithfulness_v2,
+    instruction_following_v2,
+    plan_quality_v2,
+    task_completion_v2,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/metric-evidence.json").read_text(encoding="utf-8"))
@@ -94,7 +96,7 @@ def _revive(value: Any) -> Any:
 def _metric(reference: str) -> Metric[Any]:
     """The built-in metric that a row names: `<id>@<version>` is the constant `<id>_v<version>`."""
     identifier, version = reference.split("@")
-    metric: Metric[Any] = getattr(trialkit_judge, f"{identifier.replace('-', '_')}_v{version}")
+    metric: Metric[Any] = getattr(trialkit_metrics, f"{identifier.replace('-', '_')}_v{version}")
     return metric
 
 

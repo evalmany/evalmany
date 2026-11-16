@@ -17,11 +17,11 @@ from trialkit.judge import (
     Metric,
     ModelReply,
     ModelRequest,
-    faithfulness_v2,
     from_function,
     load_template,
     metric_judge,
 )
+from trialkit.judge.metrics import faithfulness_v2
 from trialkit.judge.yaml import read_template
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-template-files"
