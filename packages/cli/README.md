@@ -30,8 +30,8 @@ import { classifyEval } from './classify.eval';
 
 await runEval(classifyEval, {
   reporters: [jsonlFile({ dir: 'eval-results' })],
-  labels: { model: 'openai:gpt-5-mini', prompt: 'triage@3', commit: 'abc1234' },
-  config: { model: 'gpt-5-mini', prompt: 'triage@3' },
+  labels: { model: 'openrouter:z-ai/glm-5.3-flash', prompt: 'triage@3', commit: 'abc1234' },
+  config: { model: 'z-ai/glm-5.3-flash', prompt: 'triage@3' },
 });
 ```
 

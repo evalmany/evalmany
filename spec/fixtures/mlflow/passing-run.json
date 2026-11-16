@@ -16,7 +16,11 @@
       },
       "library": { "name": "@trialkit/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
-      "labels": { "model": "openai:gpt-5-mini", "prompt": "triage@3", "git commit": "a1b2c3d" },
+      "labels": {
+        "model": "openrouter:z-ai/glm-5.3-flash",
+        "prompt": "triage@3",
+        "git commit": "a1b2c3d"
+      },
       "config": {},
       "configHash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
     },
@@ -176,7 +180,7 @@
             "key": "trialkit.config_hash",
             "value": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
           },
-          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" },
+          { "key": "trialkit.label.model", "value": "openrouter:z-ai/glm-5.3-flash" },
           { "key": "trialkit.label.prompt", "value": "triage@3" },
           { "key": "trialkit.label.git commit", "value": "a1b2c3d" }
         ]

@@ -9,7 +9,7 @@ function languageModel(provider: string, modelId: string): AiSdkLanguageModel {
 describe('aiSdkModel id', () => {
   it.each([
     ['anthropic.messages', 'claude-haiku-5.5', 'anthropic:claude-haiku-5.5'],
-    ['openai.responses', 'gpt-5-mini', 'openai:gpt-5-mini'],
+    ['openrouter.chat', 'z-ai/glm-5.3-flash', 'openrouter:z-ai/glm-5.3-flash'],
     ['google.vertex.chat', 'gemini-3-flash', 'google:gemini-3-flash'],
     ['amazon-bedrock', 'anthropic.claude-haiku-5-5', 'amazon-bedrock:anthropic.claude-haiku-5-5'],
   ])('is derived from the provider %s and the model id %s: %s', (provider, modelId, id) => {

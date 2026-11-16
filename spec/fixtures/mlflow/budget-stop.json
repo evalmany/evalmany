@@ -16,7 +16,7 @@
       },
       "library": { "name": "@trialkit/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
-      "labels": { "model": "openai:gpt-5-mini" }
+      "labels": { "model": "openrouter:z-ai/glm-5.3-flash" }
     },
     {
       "schemaVersion": 1,
@@ -123,7 +123,7 @@
             "key": "trialkit.dataset.hash",
             "value": "sha256:1c1e359966a86e6939bbb121b19ac1f7e5cee3a66cc1a19710e7879133aebc0f"
           },
-          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" }
+          { "key": "trialkit.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
         ]
       }
     },

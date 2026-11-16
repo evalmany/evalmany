@@ -33,7 +33,7 @@
       }
     },
     {
-      "name": "chat gpt-5-mini",
+      "name": "chat z-ai/glm-5.3-flash",
       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
       "spanId": "00000000000000a1",
       "startNs": "1700000000003000000",
@@ -41,7 +41,7 @@
       "statusCode": 1,
       "attributes": {
         "gen_ai.operation.name": "chat",
-        "gen_ai.request.model": "gpt-5-mini",
+        "gen_ai.request.model": "z-ai/glm-5.3-flash",
         "gen_ai.input.messages": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"Need an order update.\"}]}]",
         "gen_ai.system_instructions": "NaN",
         "opaque.json": "{\"must\":\"stay a string\"}",
@@ -103,11 +103,11 @@
         "status": "ok"
       },
       {
-        "name": "chat gpt-5-mini",
+        "name": "chat z-ai/glm-5.3-flash",
         "spanId": "00000000000000a1",
         "attributes": {
           "gen_ai.operation.name": "chat",
-          "gen_ai.request.model": "gpt-5-mini",
+          "gen_ai.request.model": "z-ai/glm-5.3-flash",
           "gen_ai.input.messages": [
             {
               "role": "user",
@@ -206,13 +206,13 @@
         "status": "ok"
       },
       {
-        "name": "chat gpt-5-mini",
+        "name": "chat z-ai/glm-5.3-flash",
         "spanId": "00000000000000a1",
         "start": 3,
         "end": 8,
         "attributes": {
           "gen_ai.operation.name": "chat",
-          "gen_ai.request.model": "gpt-5-mini",
+          "gen_ai.request.model": "z-ai/glm-5.3-flash",
           "gen_ai.input.messages": [
             {
               "role": "user",

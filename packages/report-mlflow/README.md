@@ -18,7 +18,7 @@ import { mlflowReporter } from '@trialkit/report-mlflow';
 import { triageEval } from './triage.eval';
 
 await runEval(triageEval, {
-  labels: { model: 'openai:gpt-5-mini', prompt: 'triage@3' },
+  labels: { model: 'openrouter:z-ai/glm-5.3-flash', prompt: 'triage@3' },
   reporters: [mlflowReporter({ host: 'http://localhost:5000', experimentName: 'triage-evals' })],
 });
 ```

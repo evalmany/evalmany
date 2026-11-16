@@ -21,7 +21,17 @@
     }
   ],
   "modelCalls": [
-    { "name": "chat gpt-5-mini", "model": "gpt-5-mini", "spanId": "chat-1", "index": 1 },
-    { "name": "chat gpt-5-mini", "model": "gpt-5-mini", "spanId": "chat-2", "index": 4 }
+    {
+      "name": "chat z-ai/glm-5.3-flash",
+      "model": "z-ai/glm-5.3-flash",
+      "spanId": "chat-1",
+      "index": 1
+    },
+    {
+      "name": "chat z-ai/glm-5.3-flash",
+      "model": "z-ai/glm-5.3-flash",
+      "spanId": "chat-2",
+      "index": 4
+    }
   ]
 }

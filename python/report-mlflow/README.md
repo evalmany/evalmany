@@ -26,7 +26,7 @@ reporter = mlflow_reporter(host="http://localhost:5000", experiment_name="triage
 result = asyncio.run(
     run_eval(
         definition,
-        labels={"model": "openai:gpt-5-mini", "prompt": "triage@3"},
+        labels={"model": "openrouter:z-ai/glm-5.3-flash", "prompt": "triage@3"},
         reporters=[reporter],
     )
 )

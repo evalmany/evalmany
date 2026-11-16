@@ -7,7 +7,7 @@ import type { TokenUsage } from './types.js';
  * `@trialkit/judge/ai-sdk`, or `fromFunction`.
  */
 export interface ModelClient {
-  /** `<provider>:<model>`, for example `openai:gpt-5-mini`. Judge scores record it. */
+  /** `<provider>:<model>`, for example `openrouter:z-ai/glm-5.3-flash`. Judge scores record it. */
   readonly id: string;
   generate(request: ModelRequest, signal?: AbortSignal): Promise<ModelReply>;
 }

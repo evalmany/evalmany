@@ -246,7 +246,7 @@ def test_config_hash_does_not_depend_on_the_order_of_the_keys() -> None:
 @pytest.mark.parametrize(
     "changed",
     [
-        {**CONFIG, "model": "openai:gpt-5-mini"},
+        {**CONFIG, "model": "openrouter:z-ai/glm-5.3-flash"},
         {**CONFIG, "extra": None},
         {**CONFIG, "tools": ["calc", "search"]},
         {**CONFIG, "n": "2"},

@@ -17,7 +17,7 @@ Use this when you export an OpenAI Evals dataset and graders. The OpenAI Evals d
 | `label_model` / `score_model`                   | `classifierJudge` or `rubricJudge`                                                 |
 | Dashboard and `report_url`                      | JSON Lines, `trialkit report` and `trialkit compare`                               |
 
-The test calls the application and scores its output (`client` is the OpenAI client of your app):
+The test calls the application and scores its output (`client` is the OpenAI client of your app, here pointed at OpenRouter):
 
 ```ts
 import { classifierJudge } from '@trialkit/judge';
@@ -26,7 +26,7 @@ import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { triageTicket } from '../src/triage.ts';
 
-const judge = openaiModel({ client, model: 'gpt-5-mini' });
+const judge = openaiModel({ client, model: 'z-ai/glm-5.3-flash' });
 const summary = classifierJudge({
   name: 'summary',
   model: judge,
@@ -39,7 +39,7 @@ describeEval(
   'triage',
   {
     task: async (ticket: string, { signal }) =>
-      (await triageTicket(ticket, { client, model: 'gpt-5-mini', signal })).triage,
+      (await triageTicket(ticket, { client, model: 'z-ai/glm-5.3-flash', signal })).triage,
     trials: 3,
     verdict: 'majority',
   },
@@ -119,7 +119,7 @@ Before:
 
 <!-- not type-checked: a fragment that calls the OpenAI SDK -->
 ```ts
-const reply = await client.chat.completions.create({ model: 'gpt-5-mini', messages });
+const reply = await client.chat.completions.create({ model: 'z-ai/glm-5.3-flash', messages });
 const verdict = JSON.parse(reply.choices[0]?.message.content ?? '{}');
 return Boolean(verdict.pass);
 ```
@@ -132,7 +132,7 @@ import { openaiModel } from '@trialkit/judge/openai';
 
 const summaryJudge = rubricJudge({
   name: 'summary',
-  model: openaiModel({ client, model: 'gpt-5-mini' }),
+  model: openaiModel({ client, model: 'z-ai/glm-5.3-flash' }),
   rubric: 'The summary is faithful to the ticket and invents nothing.',
   input: (ticket: { text: string }) => ticket.text,
   output: (triage: { summary: string }) => triage.summary,

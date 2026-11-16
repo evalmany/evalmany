@@ -27,7 +27,7 @@ export function chatCompletion(overrides: Record<string, unknown> = {}): Record<
     id: 'chatcmpl-test',
     object: 'chat.completion',
     created: 0,
-    model: 'gpt-5-mini-2026-10-01',
+    model: 'z-ai/glm-5.3-flash-2026-10-01',
     choices: [
       {
         index: 0,

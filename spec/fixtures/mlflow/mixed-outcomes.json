@@ -21,7 +21,7 @@
         "earlyStop": false,
         "errorRetries": 0
       },
-      "labels": { "model": "openai:gpt-5-mini" }
+      "labels": { "model": "openrouter:z-ai/glm-5.3-flash" }
     },
     {
       "schemaVersion": 1,
@@ -467,7 +467,7 @@
             "key": "trialkit.dataset.hash",
             "value": "sha256:a31c5fb6be12c0cf30dd63a5b41fb195a48fb35152d942c4bd28e6f3f7af16ba"
           },
-          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" }
+          { "key": "trialkit.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
         ]
       }
     },

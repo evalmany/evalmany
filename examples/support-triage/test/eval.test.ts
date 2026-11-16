@@ -115,9 +115,9 @@ describe('TRIALKIT_CASSETTES', () => {
   it('takes the judge model from TRIAGE_JUDGE_MODEL', () => {
     const { judge } = evalSetup('openrouter:z-ai/glm-5.3-flash', {
       TRIALKIT_CASSETTES: 'replay',
-      TRIAGE_JUDGE_MODEL: 'openai:gpt-5-mini',
+      TRIAGE_JUDGE_MODEL: 'openrouter:z-ai/glm-5.3-flash',
     });
-    expect(judge.id).toBe('replay:openai:gpt-5-mini');
+    expect(judge.id).toBe('replay:openrouter:z-ai/glm-5.3-flash');
   });
 
   it('needs the key of the provider for a live run', () => {

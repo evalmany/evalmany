@@ -95,8 +95,8 @@ describeEval(
   {
     task: async (ticket: string, ctx) => {
       const { triage, usage } = await triageTicket(ticket, {
-        client,
-        model: 'gpt-5-mini',
+        client, // the app's OpenAI client, which points at OpenRouter
+        model: 'z-ai/glm-5.3-flash',
         signal: ctx.signal,
       });
       ctx.addUsage(usage);

@@ -70,7 +70,7 @@ export interface OpenAIModelOptions {
    * (`<workspace URL>/ai-gateway/mlflow/v1`), OpenRouter, vLLM or another compatible server.
    */
   client: OpenAIChatClient;
-  /** The model name that the server expects, for example `gpt-5-mini`. */
+  /** The model name that the server expects, for example `z-ai/glm-5.3-flash`. */
   model: string;
   /**
    * The id that judge scores record. Default: `<server>:<model>`, where the server comes from the

@@ -223,8 +223,11 @@ describe('rubricJudge: the score', () => {
   });
 
   it('records the model that answered, as the provider reports it', async () => {
-    const score = await rubricScore({ text: verdictText(true), model: 'gpt-5-mini-2026-01-01' });
-    expect(score.data).toMatchObject({ judge: { replyModel: 'gpt-5-mini-2026-01-01' } });
+    const score = await rubricScore({
+      text: verdictText(true),
+      model: 'z-ai/glm-5.3-flash-2026-01-01',
+    });
+    expect(score.data).toMatchObject({ judge: { replyModel: 'z-ai/glm-5.3-flash-2026-01-01' } });
   });
 });
 

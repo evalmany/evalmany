@@ -68,7 +68,7 @@ const verdictSchema = {
 describe.each(sdks)('openaiModel with %s', (_name, connect) => {
   it('sends a Chat Completions request with the messages, temperature and token limit', async () => {
     const { fetch, requests } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     await model.generate({ messages, temperature: 0.2, maxOutputTokens: 300 });
 
@@ -77,7 +77,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     expect(request.url).toBe('https://api.openai.com/v1/chat/completions');
     expect(request.headers.get('authorization')).toBe('Bearer sk-test');
     expect(request.body).toStrictEqual({
-      model: 'gpt-5-mini',
+      model: 'z-ai/glm-5.3-flash',
       messages,
       temperature: 0.2,
       max_completion_tokens: 300,
@@ -86,16 +86,16 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('sends the model and the messages only when the request sets nothing else', async () => {
     const { fetch, requests } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     await model.generate({ messages });
 
-    expect(onlyRequest(requests).body).toStrictEqual({ model: 'gpt-5-mini', messages });
+    expect(onlyRequest(requests).body).toStrictEqual({ model: 'z-ai/glm-5.3-flash', messages });
   });
 
   it('sends temperature 0, which is a value and not an absent setting', async () => {
     const { fetch, requests } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     await model.generate({ messages, temperature: 0 });
 
@@ -104,7 +104,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('sends role and content of each message and nothing else', async () => {
     const { fetch, requests } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
     const withExtra = { role: 'user', content: 'hi', name: 'extra' } as const;
 
     await model.generate({ messages: [withExtra] });
@@ -118,14 +118,14 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     const { fetch, requests } = fakeFetch();
     const model = openaiModel({
       client: connect({ fetch }),
-      model: 'gpt-5-mini',
+      model: 'z-ai/glm-5.3-flash',
       maxOutputTokensParam: 'max_tokens',
     });
 
     await model.generate({ messages, maxOutputTokens: 300 });
 
     expect(onlyRequest(requests).body).toStrictEqual({
-      model: 'gpt-5-mini',
+      model: 'z-ai/glm-5.3-flash',
       messages,
       max_tokens: 300,
     });
@@ -134,12 +134,12 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
   it('asks for strict structured output and returns the parsed JSON next to the text', async () => {
     const content = '{"pass":true,"reason":"2 + 2 is 4"}';
     const { fetch, requests } = fakeFetch(() => jsonResponse(completionWithContent(content)));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages, jsonSchema: verdictSchema });
 
     expect(onlyRequest(requests).body).toStrictEqual({
-      model: 'gpt-5-mini',
+      model: 'z-ai/glm-5.3-flash',
       messages,
       response_format: {
         type: 'json_schema',
@@ -149,7 +149,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     expect(reply).toStrictEqual({
       text: content,
       json: { pass: true, reason: '2 + 2 is 4' },
-      model: 'gpt-5-mini-2026-10-01',
+      model: 'z-ai/glm-5.3-flash-2026-10-01',
       usage: { inputTokens: 12, outputTokens: 5 },
     });
   });
@@ -157,7 +157,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
   it('keeps the text and leaves json out when the structured reply is not JSON', async () => {
     const content = '```json\n{"pass":true}\n```';
     const { fetch } = fakeFetch(() => jsonResponse(completionWithContent(content)));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages, jsonSchema: verdictSchema });
 
@@ -167,7 +167,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('returns a JSON value that is null as json, because it did parse', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(completionWithContent('null')));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages, jsonSchema: verdictSchema });
 
@@ -176,7 +176,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('does not parse the text when the request has no JSON schema', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(completionWithContent('{"pass":true}')));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages });
 
@@ -186,7 +186,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('rejects an empty reply with a diagnostic instead of returning empty text', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(completionWithContent(null)));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     await expect(model.generate({ messages, jsonSchema: verdictSchema })).rejects.toThrow(
       'the reply has no text content',
@@ -195,18 +195,18 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('reports the model that answered, as the server names it', async () => {
     const { fetch } = fakeFetch(() =>
-      jsonResponse(chatCompletion({ model: 'gpt-5-mini-snapshot' })),
+      jsonResponse(chatCompletion({ model: 'z-ai/glm-5.3-flash-snapshot' })),
     );
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages });
 
-    expect(reply.model).toBe('gpt-5-mini-snapshot');
+    expect(reply.model).toBe('z-ai/glm-5.3-flash-snapshot');
   });
 
   it('maps prompt and completion tokens to input and output tokens', async () => {
     const { fetch } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages });
 
@@ -227,7 +227,10 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
         }),
       ),
     );
-    const reply = await openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' }).generate({
+    const reply = await openaiModel({
+      client: connect({ fetch }),
+      model: 'z-ai/glm-5.3-flash',
+    }).generate({
       messages,
     });
     expect(reply.usage).toEqual({
@@ -243,7 +246,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     const { fetch } = fakeFetch(() =>
       jsonResponse(chatCompletion({ usage: { prompt_tokens: 7 } })),
     );
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages });
 
@@ -252,7 +255,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('leaves usage out when the server sends none', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(chatCompletion({ usage: undefined })));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const reply = await model.generate({ messages });
 
@@ -262,12 +265,12 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
   // Such a reply is no answer of the model: a trial that ends with it is in `error`, not in `fail`.
   it('throws an infrastructure error when the reply has no choices', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(chatCompletion({ choices: [] })));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
 
     expect(isInfrastructureError(error)).toBe(true);
-    expect((error as Error).message).toBe('openai:gpt-5-mini: the reply has no choices');
+    expect((error as Error).message).toBe('openai:z-ai/glm-5.3-flash: the reply has no choices');
   });
 
   it('throws an infrastructure error when a server answers 200 with a body that is not a chat completion', async () => {
@@ -278,7 +281,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
           headers: { 'content-type': 'text/html' },
         }),
     );
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
 
@@ -297,7 +300,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
       const { fetch } = fakeFetch(() =>
         jsonResponse({ error: { message: text, type: 'error' } }, status),
       );
-      const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+      const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
       const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
 
@@ -313,7 +316,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
       }),
     });
     const { fetch } = fakeFetch(() => Promise.reject(down));
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
 
@@ -330,7 +333,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
       );
       return promise;
     });
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
     const controller = new AbortController();
 
     const pending = model.generate({ messages }, controller.signal);
@@ -345,7 +348,7 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
 
   it('sends no request when the signal is already aborted', async () => {
     const { fetch, requests } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+    const model = openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' });
 
     await expect(model.generate({ messages }, AbortSignal.abort())).rejects.toThrow(/aborted/i);
 
@@ -356,8 +359,8 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     it('is openai:<model> for the default server of the SDK', () => {
       const { fetch } = fakeFetch();
 
-      expect(openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' }).id).toBe(
-        'openai:gpt-5-mini',
+      expect(openaiModel({ client: connect({ fetch }), model: 'z-ai/glm-5.3-flash' }).id).toBe(
+        'openai:z-ai/glm-5.3-flash',
       );
     });
 
@@ -387,9 +390,9 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
       const { fetch } = fakeFetch();
       const client = connect({ baseURL: 'https://openrouter.ai/api/v1', fetch });
 
-      expect(openaiModel({ client, model: 'gpt-5-mini', id: 'judge:gpt-5-mini' }).id).toBe(
-        'judge:gpt-5-mini',
-      );
+      expect(
+        openaiModel({ client, model: 'z-ai/glm-5.3-flash', id: 'judge:z-ai/glm-5.3-flash' }).id,
+      ).toBe('judge:z-ai/glm-5.3-flash');
     });
   });
 
@@ -516,8 +519,8 @@ describe('openaiModel options', () => {
     [{ model: '' }, 'model must be a non-empty string, got ""'],
     [{}, 'model must be a non-empty string, got undefined'],
     [{ model: 42 }, 'model must be a non-empty string, got 42'],
-    [{ model: 'gpt-5-mini', id: '' }, 'id must be a non-empty string, got ""'],
-    [{ model: 'gpt-5-mini', id: 7 }, 'id must be a non-empty string, got 7'],
+    [{ model: 'z-ai/glm-5.3-flash', id: '' }, 'id must be a non-empty string, got ""'],
+    [{ model: 'z-ai/glm-5.3-flash', id: 7 }, 'id must be a non-empty string, got 7'],
   ])('rejects the options %j when it makes the model', (options, message) => {
     const make = () => openaiModel({ client, ...(options as object) } as OpenAIModelOptions);
 
