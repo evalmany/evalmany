@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from python.pytest.tests.support import run_module
+from python.pytest.tests.support import assert_case_outcomes, read_run, run_module
 
 # `away` skips while it runs, as a case does when its API key is missing.
 SKIPPING = """
@@ -21,14 +21,14 @@ SKIPPING = """
         case("three"),
         checks=[rate("all pass").at_least(1)],
     )
-    test_skipping = eval_suite(definition{options})
+    test_skipping = eval_suite(definition, reporters=[RECORD]{options})
 """
 
 PASSING = """
     definition = define(
         case("one"), case("two"), case("three"), checks=[rate("all pass").at_least(1)]
     )
-    test_selected = eval_suite(definition)
+    test_selected = eval_suite(definition, reporters=[RECORD])
 """
 
 # What a user can do to run some of the tests: each way leaves `three` out.
@@ -51,13 +51,11 @@ def test_a_case_that_skips_while_it_runs_fails_the_session_and_none_of_the_tests
     # `away` skips, so the check sees two of three cases, and `set checks` skips too.
     result.assert_outcomes(passed=2, skipped=2)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        [
-            "*= trialkit =*",
-            'demo: set checks are partial: 1 of 3 cases skipped while they ran: "away" '
-            "(no account). *",
-        ]
-    )
+    assert_case_outcomes(pytester, {"one": "pass", "away": "skip", "three": "pass"})
+    run = read_run(pytester)
+    assert run.case("away")["reason"] == "no account"
+    (check,) = run.of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("skip", "partial: 2 of 3 cases ran")
 
 
 def test_a_filter_that_drops_a_case_fails_the_session_and_none_of_the_tests(
@@ -67,19 +65,19 @@ def test_a_filter_that_drops_a_case_fails_the_session_and_none_of_the_tests(
         pytester,
         """
         definition = define(case("kept"), case("dropped"), checks=[rate("all pass").at_least(1)])
-        test_filtered = eval_suite(definition, filter=lambda case: case.id == "kept")
+        test_filtered = eval_suite(
+            definition, filter=lambda case: case.id == "kept", reporters=[RECORD]
+        )
         """,
     )
 
     result.assert_outcomes(passed=1, skipped=2)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        [
-            "*= trialkit =*",
-            'demo: set checks are partial: 1 of 2 cases skipped while they ran: "dropped" '
-            "(filtered out). *",
-        ]
-    )
+    assert_case_outcomes(pytester, {"kept": "pass", "dropped": "skip"})
+    run = read_run(pytester)
+    assert run.case("dropped")["reason"] == "filtered out"
+    (check,) = run.of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("skip", "partial: 1 of 2 cases ran")
 
 
 def test_a_case_that_skips_still_fails_the_session_when_the_user_selected_other_cases(
@@ -89,9 +87,10 @@ def test_a_case_that_skips_still_fails_the_session_when_the_user_selected_other_
     result = run_module(pytester, SKIPPING.format(options=""), "-k", "not three")
 
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        ["*= trialkit =*", "demo: set checks are partial: 1 of 2 cases skipped while they ran: *"]
-    )
+    result.assert_outcomes(passed=1, skipped=2, deselected=1)
+    assert_case_outcomes(pytester, {"one": "pass", "away": "skip"})
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("skip", "partial: 1 of 3 cases ran")
 
 
 def test_partial_checks_fail_fails_the_test_of_the_set_checks_and_adds_no_line(
@@ -101,7 +100,9 @@ def test_partial_checks_fail_fails_the_test_of_the_set_checks_and_adds_no_line(
 
     result.assert_outcomes(passed=2, skipped=1, failed=1)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(["*✗ all pass: fail — partial: 2 of 3 cases ran"])
+    assert_case_outcomes(pytester, {"one": "pass", "away": "skip", "three": "pass"})
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("fail", "partial: 2 of 3 cases ran")
     result.stdout.no_fnmatch_line("*= trialkit =*")
 
 
@@ -114,7 +115,9 @@ def test_a_selection_of_the_user_leaves_the_set_check_partial_and_the_session_pa
     # `three` did not run, and the user chose that: `set checks` skips, and nothing fails.
     result.assert_outcomes(passed=2, skipped=1)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.fnmatch_lines(["SKIPPED*: - all pass: skip — partial: 2 of 3 cases ran"])
+    assert_case_outcomes(pytester, {"one": "pass", "two": "pass"})
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("skip", "partial: 2 of 3 cases ran")
     result.stdout.no_fnmatch_line("*= trialkit =*")
 
 
@@ -130,7 +133,9 @@ def test_a_session_in_which_every_case_skipped_fails(pytester: pytest.Pytester) 
     result = run_module(
         pytester,
         """
-        test_nothing = eval_suite(define(case("a"), case("b")), filter=lambda case: False)
+        test_nothing = eval_suite(
+            define(case("a"), case("b")), filter=lambda case: False, reporters=[RECORD]
+        )
         """,
         "-rs",
     )
@@ -138,4 +143,4 @@ def test_a_session_in_which_every_case_skipped_fails(pytester: pytest.Pytester) 
     # pytest passes a session of skipped tests. A run that checked nothing is not a pass.
     result.assert_outcomes(skipped=2)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(["*= trialkit =*", "demo: *"])
+    assert_case_outcomes(pytester, {"a": "skip", "b": "skip"})

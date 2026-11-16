@@ -241,7 +241,8 @@ def _check_unique_keys(root: Any, file: str) -> None:
     """Refuse the first repeated mapping key at the repeated key, before any other node problem.
 
     The TypeScript parser reports a repeated key as a parse error, so it comes first there. ruamel
-    finds it only when it builds the document, after the checks of the nodes.
+    finds it only when it builds the document, after the checks of the nodes. Two keys repeat when
+    they resolve to the same value (`_key_identity`), not when their text is the same.
     """
     from ruamel.yaml.nodes import MappingNode, SequenceNode
 
@@ -260,14 +261,50 @@ def _entries(node: Any, file: str) -> Iterator[Any]:
     """The keys and values of a mapping in order. A key that repeats raises when it is reached."""
     from ruamel.yaml.nodes import ScalarNode
 
-    seen: set[tuple[Any, Any]] = set()
+    seen: set[tuple[str, Any]] = set()
     for key, value in node.value:
-        if isinstance(key, ScalarNode):
-            if (key.tag, key.value) in seen:
+        identity = _key_identity(key) if isinstance(key, ScalarNode) else None
+        if identity is not None:
+            if identity in seen:
                 raise _node_error(file, key, "YAML mapping keys must be unique")
-            seen.add((key.tag, key.value))
+            seen.add(identity)
         yield key
         yield value
+
+
+def _key_identity(key: Any) -> tuple[str, Any] | None:
+    """The kind and the value of a scalar key, as the TypeScript parser compares keys with `===`.
+
+    `1` and `0x1` are one key, as are `true` and `True`, and an escaped and a literal character.
+    A number is a double, so `1` and `1.0` are one key. A boolean is not a number: `1` and `true`
+    are two keys. `.nan` is no key's equal, also not another `.nan`: the result is `None`.
+    """
+    tag, text = key.tag, key.value
+    if tag == _TAG + "str":
+        return "str", _SURROGATE_PAIR.sub(_join_surrogates, text)
+    if tag == _TAG + "bool":
+        return "bool", text.lower() == "true"
+    if tag == _TAG + "null":
+        return "null", None
+    if tag in {_TAG + "int", _TAG + "float"}:
+        number = _double(text)
+        return None if math.isnan(number) else ("number", number)
+    return tag, text
+
+
+def _double(text: str) -> float:
+    """The double that the text of an integer or float scalar of the core schema reads as."""
+    lowered = text.lower()
+    if lowered.endswith(".inf"):
+        return -math.inf if lowered.startswith("-") else math.inf
+    if lowered == ".nan":
+        return math.nan
+    if lowered.startswith(("0x", "0o")):
+        try:
+            return float(int(lowered, 0))
+        except OverflowError:
+            return math.inf
+    return float(lowered)
 
 
 def _check_top_level(root: Any, file: str) -> None:

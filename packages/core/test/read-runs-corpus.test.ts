@@ -1,11 +1,10 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type EvalDefinition, type RunOptions, runEval, type TrialContext } from '../src/index.js';
 import { type FileRuns, jsonlFile, type ReadProblem, readRuns } from '../src/node/index.js';
-import { equals, nested, readSpec, scriptedEval } from './helpers.js';
+import { equals, nested, readSpec, scriptedEval, tempDir } from './helpers.js';
 
 // The files in spec/fixtures/read-runs are odd JSON Lines files. The Python tests read the same
 // folder with `read_runs` and expect the same runs and problems, so the two readers do not disagree.
@@ -109,13 +108,9 @@ describe('the shared corpus of odd files', () => {
 });
 
 describe('the lines of a file', () => {
-  const tempDirs: string[] = [];
-  afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
-
   /** Writes the events of a small run with `jsonlFile`, and returns its lines and its directory. */
   async function record(output = 'wrong'): Promise<{ dir: string; lines: string[] }> {
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-lines-'));
-    tempDirs.push(dir);
+    const dir = await tempDir('trialkit-lines-');
     const definition = scriptedEval({ a: ['fail'] });
     const result = await runEval(
       { ...definition, task: async () => output },
@@ -170,8 +165,7 @@ describe('the lines of a file', () => {
 
   it('counts the levels of a line before it parses the line, and without the parser', async () => {
     // The answer must not depend on how deep a parser can go. The line is not even JSON.
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-lines-'));
-    tempDirs.push(dir);
+    const dir = await tempDir('trialkit-lines-');
     const file = join(dir, 'deep.jsonl');
     await writeFile(file, `${'['.repeat(100_000)}\n`);
     const parse = vi.spyOn(JSON, 'parse').mockImplementation(() => {
@@ -190,9 +184,6 @@ describe('the lines of a file', () => {
 });
 
 describe('the depth of the lines that a run writes', () => {
-  const tempDirs: string[] = [];
-  afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
-
   // A reporter writes a value of the user in an event, and a reader counts the levels of the whole
   // line. The deepest value that a writer takes must be a line that the reader reads, and the line
   // must have the 500 levels that the reader takes, no fewer: a writer that is too strict would
@@ -241,8 +232,7 @@ describe('the depth of the lines that a run writes', () => {
     options: RunOptions,
     type: string,
   ): Promise<void> {
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-depth-'));
-    tempDirs.push(dir);
+    const dir = await tempDir('trialkit-depth-');
     const result = await runEval(definition, { ...options, reporters: [jsonlFile({ dir })] });
     expect(result.reporterErrors).toEqual([]);
 

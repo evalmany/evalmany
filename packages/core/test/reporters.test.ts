@@ -1,18 +1,9 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { consoleReporter, jsonl, rate, runEval, type TrialkitEvent, tag } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
-import { assertValidEvent, memoryReporter, scriptedEval } from './helpers.js';
-
-const tempDirs: string[] = [];
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-'));
-  tempDirs.push(dir);
-  return dir;
-}
-afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+import { assertValidEvent, memoryReporter, scriptedEval, tempDir } from './helpers.js';
 
 async function readEvents(path: string): Promise<{ type: string; runId: string }[]> {
   return (await readFile(path, 'utf8'))

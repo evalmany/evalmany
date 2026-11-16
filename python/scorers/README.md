@@ -15,7 +15,7 @@ from trialkit.core import Dataset, EvalCase, EvalDefinition
 from trialkit.scorers import exact, numeric
 
 
-def answer(question):
+def answer(question: str) -> dict[str, str | int]:
     return {"category": "billing", "priority": 2}
 
 

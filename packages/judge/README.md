@@ -483,7 +483,7 @@ const calibrated = report.judge; // keep it with the labels, and compare it with
 `generateCases(options)` from `@trialkit/judge/generate` asks a model once for new eval cases and returns them as rows for a person to review. It runs in every runtime, like the judges. [`writeCases`](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md#write-a-draft) saves the rows as a draft file; copy the approved rows into the dataset. The references that a model writes are not ground truth.
 
 ```ts
-import { writeCases } from '@trialkit/cases/node';
+import { writeCases } from '@trialkit/cases/write';
 import { readCases } from '@trialkit/core/node';
 import { generateCases } from '@trialkit/judge/generate';
 

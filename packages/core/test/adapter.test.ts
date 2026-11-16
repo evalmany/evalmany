@@ -11,7 +11,7 @@ import {
   tag,
 } from '../src/index.js';
 import { refusedForFakeTimers } from '../src/trial.js';
-import { memoryReporter } from './helpers.js';
+import { memoryReporter, rejectedBy, thrownBy } from './helpers.js';
 
 let createSuite: typeof adapter.createSuite;
 beforeEach(async () => {
@@ -130,24 +130,6 @@ async function executeAll(suite: Suite): Promise<Executed> {
   return last;
 }
 
-/** What the function throws, or undefined. */
-function thrownBy(fn: () => void): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
-
-/** What the promise rejects with, or undefined. */
-function rejectedBy(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(
-    () => undefined,
-    (error: unknown) => error,
-  );
-}
-
 /** The message of an error that a test threw. */
 function messageOf(error: unknown): string {
   return (error as Error).message;
@@ -251,7 +233,7 @@ describe('createSuite: declaration', () => {
     { tokenBudget: Number.NaN },
     { partialChecks: 'maybe' },
   ])('throws what startRun throws for %j, but when the suite is declared', async (options) => {
-    const expected = await rejectedBy(startRun(outcomes, options as StartRunOptions));
+    const expected = await rejectedBy(() => startRun(outcomes, options as StartRunOptions));
     expect(expected).toBeInstanceOf(RangeError);
     expect(thrownBy(() => createSuite(outcomes, options as SuiteOptions))).toMatchObject({
       name: 'RangeError',
@@ -342,7 +324,7 @@ describe('createSuite: declaration', () => {
   ])(
     'throws what startRun throws for %s, but when the suite is declared',
     async (_, definition, options, message) => {
-      const expected = await rejectedBy(
+      const expected = await rejectedBy(() =>
         startRun(definition as typeof outcomes, options as StartRunOptions),
       );
       expect(messageOf(expected)).toBe(message);

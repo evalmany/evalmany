@@ -60,11 +60,7 @@ def test_a_run_without_a_config_has_neither_field(
     assert "configHash" not in started
 
 
-@pytest.mark.parametrize(
-    ("form", "declaration"),
-    [(DEFINITION_FORM, "*test_demo = eval_suite*"), (TEST_FORM, "*pytestmark = describe_eval*")],
-    ids=["definition form", "test form"],
-)
+@FORMS
 @pytest.mark.parametrize(
     ("config", "message"),
     [
@@ -77,13 +73,14 @@ def test_a_run_without_a_config_has_neither_field(
     ],
     ids=["not an object", "a number that JSON cannot write", "a lone surrogate"],
 )
-def test_a_wrong_config_fails_the_test_module_with_the_line_of_the_declaration(
-    pytester: pytest.Pytester, form: str, declaration: str, config: str, message: str
+def test_a_wrong_config_fails_the_test_module_at_collection(
+    pytester: pytest.Pytester, form: str, config: str, message: str
 ) -> None:
     result = run_module(pytester, form.format(options=f", config={config}"), "-q")
 
     result.assert_outcomes(errors=1)
-    result.stdout.fnmatch_lines([declaration, message])
+    # The README requires JSON config and says options are checked at declaration.
+    result.stdout.fnmatch_lines([message])
     for library in ("*adapter.py*", "*validate.py*", "*hashing.py*"):
         result.stdout.no_fnmatch_line(library)
 

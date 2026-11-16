@@ -38,7 +38,7 @@ const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'], 'trialkit-cases': [
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
 /** The subpaths of case generation are dual entries, with ESM and CommonJS types and code. */
-const CASEGEN_SUBPATHS = { '@trialkit/judge': ['./generate'], '@trialkit/cases': ['./node'] };
+const CASEGEN_SUBPATHS = { '@trialkit/judge': ['./generate'], '@trialkit/cases': ['./write'] };
 
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
@@ -63,10 +63,10 @@ const PACKED_FILES = {
     'dist/cjs/generation-templates.js',
   ],
   '@trialkit/cases': [
-    'dist/esm/node.js',
-    'dist/esm/node.d.ts',
-    'dist/cjs/node.js',
-    'dist/cjs/node.d.ts',
+    'dist/esm/write.js',
+    'dist/esm/write.d.ts',
+    'dist/cjs/write.js',
+    'dist/cjs/write.d.ts',
   ],
 };
 
@@ -253,7 +253,7 @@ async function verify(scratchDir) {
   report(
     'case generation entries',
     'load without a peer',
-    ['@trialkit/judge/generate', '@trialkit/cases/node']
+    ['@trialkit/judge/generate', '@trialkit/cases/write']
       .filter((specifier) => needsPeer.has(specifier))
       .map((specifier) => `${specifier} imports a peer, so a project without it cannot load it`),
   );

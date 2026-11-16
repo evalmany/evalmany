@@ -33,12 +33,12 @@ The same eval in pytest:
 
 ```python
 from classify import classify
-from trialkit.pytest import describe_eval
+from trialkit.pytest import RunFixture, describe_eval
 
 pytestmark = describe_eval("classify", task=classify, trials=3, verdict="majority")
 
 
-def test_refund(run):
+def test_refund(run: RunFixture) -> None:
     assert run("How do I get a refund?") == "billing"
 ```
 
@@ -237,7 +237,7 @@ See the [core reference](../packages/core/README.md#cases-from-rows) and the [Py
 Use `generateCases` when you have a few real cases and want more to review. It asks a model once and gives rows that `writeCases` saves as a draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
 
 ```ts
-import { writeCases } from '@trialkit/cases/node';
+import { writeCases } from '@trialkit/cases/write';
 import { readCases } from '@trialkit/core/node';
 import { generateCases } from '@trialkit/judge/generate';
 import { openaiModel } from '@trialkit/judge/openai';

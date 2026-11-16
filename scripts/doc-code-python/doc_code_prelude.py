@@ -7,10 +7,9 @@ module of the app that a doc imports (`classify`, `triage_eval`) is a file of th
 reads these files, and nothing runs them.
 """
 
-from typing import Any, cast
+from typing import Any
 
 from trialkit.core import Span
-from trialkit.core.adapter import EvalTestContext
 from trialkit.judge import Conversation, ModelClient
 from trialkit.judge.generate import GeneratedCases
 
@@ -20,17 +19,10 @@ __all__ = [
     "question",
     "reply",
     "result",
-    "run",
-    "score",
     "seed",
     "spans",
     "task",
 ]
-
-# The body of a test gets `run` and `score` from its context, so they have the types of its methods.
-_test = cast("EvalTestContext", None)
-run = _test.run
-score = _test.score
 
 # The model of a judge: `from_function` or `openai_model` makes one.
 model: ModelClient

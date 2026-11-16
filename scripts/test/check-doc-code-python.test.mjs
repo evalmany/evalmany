@@ -126,23 +126,73 @@ describe('pythonDocCodeProblems', () => {
     );
   });
 
-  it('lets a block await at the top, as the fragment of a test body does', () => {
-    expect(problemsOf({ 'docs/a.md': doc('import asyncio\n\nawait asyncio.sleep(0)') })).toEqual(
-      [],
-    );
+  it('refuses a top-level await, so that a test body is a function that takes the fixtures', () => {
+    const problems = problemsOf({ 'docs/a.md': doc('import asyncio\n\nawait asyncio.sleep(0)') });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^docs\/a\.md:6: top-level-await: /);
   });
 
-  it('lets a block leave a function untyped, as a test with fixtures is, and checks its body', () => {
+  it('refuses a function with no types, also a test that takes fixtures', () => {
+    const code = ['def test_billing(run):', '    assert run("a") == "billing"'].join('\n');
+
+    const problems = problemsOf({ 'docs/a.md': doc(code) });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^docs\/a\.md:4: no-untyped-def: /);
+  });
+
+  it('refuses a function with some types, and checks the body of a typed one', () => {
     const code = [
-      'def test_billing(run):',
+      'def partial(text: str, count) -> str:',
+      '    return text',
+      '',
+      '',
+      'def typed() -> None:',
       '    count: int = "text"',
-      '    assert run("a") == "billing"',
+    ].join('\n');
+
+    const problems = problemsOf({ 'docs/a.md': doc(code) });
+
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/^docs\/a\.md:4: no-untyped-def: /);
+    expect(problems[1]).toMatch(/^docs\/a\.md:9: assignment: /);
+  });
+
+  // Slow when the cache of mypy is cold: it reads pytest, which the other tests do not import.
+  it('type-checks a test that takes the fixtures with the types of trialkit.pytest', {
+    timeout: 180_000,
+  }, () => {
+    const code = [
+      'from trialkit.pytest import AsyncRunFixture, RunFixture',
+      '',
+      '',
+      'def test_sync(run: RunFixture) -> None:',
+      '    assert run("a") == "a"',
+      '',
+      '',
+      'async def test_async(run: AsyncRunFixture) -> None:',
+      '    assert await run("a") == "a"',
+    ].join('\n');
+
+    expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
+  });
+
+  it('reports a call of an async fixture that the test does not await', {
+    timeout: 180_000,
+  }, () => {
+    const code = [
+      'from trialkit.pytest import AsyncRunFixture',
+      '',
+      '',
+      'async def test_async(run: AsyncRunFixture) -> None:',
+      '    assert run("a") == "a"',
     ].join('\n');
 
     const problems = problemsOf({ 'docs/a.md': doc(code) });
 
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^docs\/a\.md:5: assignment: /);
+    expect(problems[0]).toMatch(/^docs\/a\.md:8: comparison-overlap: /);
   });
 
   it('leaves out a block that has its reason above it', () => {

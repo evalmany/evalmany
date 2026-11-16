@@ -27,5 +27,9 @@ export default defineConfig({
     // sets its own, in the option that the limit belongs to (`trialTimeoutMs`).
     testTimeout: 60_000,
     hookTimeout: 120_000,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text'],
+    },
   },
 });

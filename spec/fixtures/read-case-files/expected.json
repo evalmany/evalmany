@@ -14,6 +14,30 @@
     "duplicate-key-before-integer.yaml": {
       "error": { "line": 4, "reason": "YAML mapping keys must be unique" }
     },
+    "duplicate-key-integer-forms.yaml": {
+      "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
+    },
+    "duplicate-key-integer-and-float.yaml": {
+      "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
+    },
+    "duplicate-key-boolean-forms.yaml": {
+      "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
+    },
+    "duplicate-key-null-forms.yaml": {
+      "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
+    },
+    "duplicate-key-escaped-astral.yaml": {
+      "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
+    },
+    "duplicate-key-surrogate-pair-after-timestamp.yaml": {
+      "error": { "line": 6, "reason": "YAML mapping keys must be unique" }
+    },
+    "non-string-keys-number-and-boolean.yaml": {
+      "error": { "line": 4, "reason": "YAML mapping keys must be strings" }
+    },
+    "non-string-keys-nan.yaml": {
+      "error": { "line": 4, "reason": "YAML mapping keys must be strings" }
+    },
     "invalid-code-point.yaml": { "error": { "line": 1, "reason": "invalid YAML document" } },
     "directive-1.1.yaml": { "error": { "line": 1, "reason": "only YAML 1.2 is supported" } },
     "directive-1.3.yaml": { "error": { "line": 1, "reason": "only YAML 1.2 is supported" } },

@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { readRuns } from '../src/node/index.js';
-import { readSpec } from './helpers.js';
+import { readSpec, tempDir } from './helpers.js';
 
 // spec/fixtures/read-folders.json lists folders and what `readRuns` finds in them. The Python
 // tests run the same file with `read_runs`, so the two readers take the same files, in the same
@@ -32,16 +31,12 @@ const cleanRun = readFileSync(
 );
 const CLEAN_RUN_ID = '00000000-0000-4000-8000-000000000001';
 
-const tempDirs: string[] = [];
-afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
-
 /** The error codes of a machine that does not let a test make a symlink. Any other error is a bug. */
 const NO_SYMLINK = ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'];
 
 /** True when this machine lets a test make a symlink: Windows asks for a privilege. */
 async function symlinksWork(): Promise<boolean> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-link-'));
-  tempDirs.push(dir);
+  const dir = await tempDir('trialkit-link-');
   try {
     await symlink(dir, join(dir, 'link'), 'dir');
     return true;
@@ -59,8 +54,7 @@ if (!(canSymlink || ['', '0', 'false'].includes(process.env['CI'] ?? ''))) {
 
 /** Makes the folder of the row, reads it with its paths, and gives what the reader found. */
 async function readFolder(row: Row) {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-folder-'));
-  tempDirs.push(folder);
+  const folder = await tempDir('trialkit-folder-');
   for (const [path, runId] of Object.entries(row.files)) {
     await mkdir(dirname(join(folder, path)), { recursive: true });
     await writeFile(join(folder, path), cleanRun.replaceAll(CLEAN_RUN_ID, runId));

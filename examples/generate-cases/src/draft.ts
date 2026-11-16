@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeCases } from '@trialkit/cases/node';
+import { writeCases } from '@trialkit/cases/write';
 import { fromFunction, type ModelClient } from '@trialkit/core';
 import { readCases } from '@trialkit/core/node';
 import { generateCases } from '@trialkit/judge/generate';

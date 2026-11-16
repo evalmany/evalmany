@@ -11,7 +11,7 @@
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
       "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
       "@trialkit/judge/generate": ["../../packages/judge/src/generate.ts"],
-      "@trialkit/cases/node": ["../../packages/cases/src/node.ts"],
+      "@trialkit/cases/write": ["../../packages/cases/src/write.ts"],
       "@trialkit/cases/yaml": ["../../packages/cases/src/yaml.ts"]
     }
   },

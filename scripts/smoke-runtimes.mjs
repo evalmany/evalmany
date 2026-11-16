@@ -1,7 +1,20 @@
 // The part of smoke.mjs that runs the same file in Bun and in Deno, so that a test can call it with
 // a fake `spawn`.
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 
 // A healthy run takes about a second. Bun 1.3 does not exit while a top-level await waits for a
 // timer that does not keep the process alive: it hangs until this timeout.
@@ -12,43 +25,270 @@ export function inCi(env = process.env) {
   return !['', '0', 'false'].includes(env.CI ?? '');
 }
 
+/** The Bun binary. `BUN_BIN` points at a version other than the one on `PATH`. */
+function bunBinary(env) {
+  return env.BUN_BIN !== undefined && env.BUN_BIN !== '' ? env.BUN_BIN : 'bun';
+}
+
+/** `node_modules` path of a package name, scoped or not. */
+function modulesPath(modules, name) {
+  const parts = name.split('/');
+  return join(modules, ...parts);
+}
+
+/** The package directory that contains `file`. */
+function packageRoot(file) {
+  let dir = dirname(file);
+  for (;;) {
+    if (existsSync(join(dir, 'package.json'))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return dir;
+    dir = parent;
+  }
+}
+
+/**
+ * Copies one installed package and the packages it depends on. `dereference` follows pnpm's
+ * links, so the scratch folder holds the files and does not point back at the repo.
+ */
+function copyClosure(specifier, fromFile, destModules, seen) {
+  const req = createRequire(fromFile);
+  let resolved;
+  try {
+    resolved = req.resolve(specifier);
+  } catch {
+    return;
+  }
+  const root = packageRoot(resolved);
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  if (seen.has(manifest.name)) return;
+  seen.add(manifest.name);
+  const dest = modulesPath(destModules, manifest.name);
+  mkdirSync(dirname(dest), { recursive: true });
+  cpSync(root, dest, { recursive: true, dereference: true });
+  for (const dep of Object.keys(manifest.dependencies ?? {})) {
+    copyClosure(dep, join(root, 'package.json'), destModules, seen);
+  }
+}
+
+/** Quoted names in `text` that are peers. This catches `requireFromModule('smol-toml')`. */
+function peerLiterals(text, peers) {
+  const found = new Set();
+  for (const match of text.matchAll(/['"]([^'"]+)['"]/g)) {
+    if (peers.has(match[1])) found.add(match[1]);
+  }
+  return found;
+}
+
+/**
+ * Peers that the smoke file, or a file it reaches through a relative import, actually names.
+ * A peer that no checked subpath imports is left out: copying it would pull in the runner and
+ * the model SDKs on every run.
+ */
+/** Relative imports of one reached file, and the peers that file names. */
+function followFile(file, peers, used, seenFiles) {
+  let real;
+  try {
+    real = realpathSync.native(file);
+  } catch {
+    return [];
+  }
+  if (seenFiles.has(real)) return [];
+  seenFiles.add(real);
+  let text;
+  try {
+    text = readFileSync(real, 'utf8');
+  } catch {
+    return [];
+  }
+  for (const name of peerLiterals(text, peers)) used.add(name);
+  const next = [];
+  const fromFile = createRequire(real);
+  for (const match of text.matchAll(
+    /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"](\.[^'"]+)['"]/g,
+  )) {
+    try {
+      next.push(fromFile.resolve(match[1]));
+    } catch {
+      // The build names a file this runtime does not load.
+    }
+  }
+  return next;
+}
+
+function resolvedWorkspaceSpecs(entryFile) {
+  const pending = [];
+  const fromEntry = createRequire(entryFile);
+  for (const match of readFileSync(entryFile, 'utf8').matchAll(/@trialkit\/[A-Za-z0-9_./-]+/g)) {
+    try {
+      pending.push(fromEntry.resolve(match[0]));
+    } catch {
+      // A subpath that is not installed is the smoke's own failure, not this copy's.
+    }
+  }
+  return pending;
+}
+
+function peersUsedBy(entryFile, peers) {
+  const used = peerLiterals(readFileSync(entryFile, 'utf8'), peers);
+  const pending = resolvedWorkspaceSpecs(entryFile);
+  const seenFiles = new Set();
+  while (pending.length > 0) pending.push(...followFile(pending.pop(), peers, used, seenFiles));
+  return used;
+}
+
+/** A junction to the real directory. A pnpm link is relative and would break in a scratch folder. */
+function linkReal(src, dest) {
+  if (existsSync(dest)) return;
+  mkdirSync(dirname(dest), { recursive: true });
+  symlinkSync(realpathSync.native(src), dest, 'junction');
+}
+
+/** Links one scoped dependency directory, skipping names in `ownNames`. */
+function linkScope(src, scope, destModules, ownNames) {
+  for (const child of readdirSync(src)) {
+    const name = `${scope}/${child}`;
+    if (ownNames.has(name)) continue;
+    linkReal(join(src, child), modulesPath(destModules, name));
+  }
+}
+
+/**
+ * Links every dependency of the repo except the workspace packages. A name in `ownNames` is
+ * skipped so the caller can put a copy there.
+ */
+function linkDependencies(repoModules, destModules, ownNames) {
+  for (const entry of readdirSync(repoModules, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const src = join(repoModules, entry.name);
+    if (entry.name.startsWith('@')) {
+      linkScope(src, entry.name, destModules, ownNames);
+      continue;
+    }
+    if (ownNames.has(entry.name)) continue;
+    if (!(entry.isDirectory() || entry.isSymbolicLink())) continue;
+    linkReal(src, join(destModules, entry.name));
+  }
+}
+
+/**
+ * A scratch folder whose `node_modules` is the built workspace plus the repo's other packages.
+ *
+ * Bun applies the `paths` of `packages/<name>/tsconfig.json` to files under that package, including
+ * `dist`, so a smoke run from this repo loads the source of the other packages and fails on
+ * `./parser.cjs`, which only the build has. A junction back to `packages/<name>` does not help: Bun
+ * realpaths it and finds that tsconfig. A copy of `package.json` and `dist`, outside the repo, has
+ * no `paths`, so Bun resolves packages as an install does. Nothing is written into `dist`.
+ * `--tsconfig-override` also loads `dist`, and on Bun 1.3 on Windows it prints "Internal error:
+ * directory mismatch" after a run that exits 0.
+ *
+ * Peers the smoke names (`yaml`, `smol-toml`, and the same kind of import) are copied the same
+ * way. A junction is not enough for those: Bun 1.3.14 on this machine resolved `smol-toml` from a
+ * `node_modules` above the scratch folder, which CI does not have, and resolved `yaml` through a
+ * junction back into the repo. Both are outside the scratch folder.
+ *
+ * `cleanup` deletes the scratch folder. A killed run leaves it in the temp directory, not in a
+ * package that `pnpm pack` ships.
+ */
+function copyWorkspacePackages(repoRoot, modules) {
+  const ownNames = new Set();
+  const peers = new Set();
+  const peerFrom = new Map();
+  for (const entry of readdirSync(join(repoRoot, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const src = join(repoRoot, 'packages', entry.name);
+    const manifestPath = join(src, 'package.json');
+    if (!existsSync(manifestPath)) continue;
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    ownNames.add(manifest.name);
+    for (const name of Object.keys(manifest.peerDependencies ?? {})) {
+      peers.add(name);
+      if (!peerFrom.has(name)) peerFrom.set(name, manifestPath);
+    }
+    const dest = modulesPath(modules, manifest.name);
+    mkdirSync(dest, { recursive: true });
+    cpSync(manifestPath, join(dest, 'package.json'));
+    const dist = join(src, 'dist');
+    if (existsSync(dist)) cpSync(dist, join(dest, 'dist'), { recursive: true });
+  }
+  return { ownNames, peers, peerFrom };
+}
+
+function copyUsedPeers(entryFile, modules, ownNames, peers, peerFrom) {
+  const seen = new Set(ownNames);
+  for (const name of peersUsedBy(entryFile, peers)) {
+    if (ownNames.has(name)) continue;
+    const fromFile = peerFrom.get(name);
+    if (fromFile !== undefined) copyClosure(name, fromFile, modules, seen);
+  }
+}
+
+export function bunInstallOutsideRepo(repoRoot, entryFile) {
+  // `tmpdir()` on a Windows runner is an 8.3 name (`RUNNER~1`). `realpathSync` keeps that form
+  // and Bun expands it, so a later check thinks the install resolved outside this folder.
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-bun-')));
+  const modules = join(dir, 'node_modules');
+  mkdirSync(modules, { recursive: true });
+  const { ownNames, peers, peerFrom } = copyWorkspacePackages(repoRoot, modules);
+  copyUsedPeers(entryFile, modules, ownNames, peers, peerFrom);
+  linkDependencies(join(repoRoot, 'node_modules'), modules, ownNames);
+  const script = join(dir, basename(entryFile));
+  cpSync(entryFile, script);
+  const sibling = join(dirname(entryFile), 'smoke-runtimes.mjs');
+  if (existsSync(sibling) && sibling !== script) cpSync(sibling, join(dir, basename(sibling)));
+  return {
+    dir,
+    script,
+    cleanup() {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
 /**
  * Runs `file` in Bun and in Deno, each as a plain script with no test runner that keeps the process
  * alive. Returns true when it passed in both. A runtime that is not installed is skipped on a
  * developer's machine. In CI it fails the check: CI installs both, so a missing one would let the
  * check pass after it ran in fewer runtimes than the docs name.
  *
- * Bun reads the `paths` of the tsconfig.json next to a package (`packages/judge/tsconfig.json` maps
- * `@trialkit/cases/yaml` to its source) also for the files of that package's `dist`, so it ran the
- * source of the other packages, and failed on `./parser.cjs`, which only the build has. An app has
- * no such `paths`. `smoke-tsconfig.json` (empty) replaces every tsconfig.json for Bun, so that it
- * loads the packages as an install does. Bun 1.3 on Windows prints "Internal error: directory
- * mismatch" for the file after the run, with exit code 0.
+ * Bun runs a copy of `file` from {@link bunInstallOutsideRepo}. Deno runs `file` itself.
+ * `BUN_BIN` selects the Bun binary (the CI leg is 1.4.4; a developer machine may have another).
  */
 export function runInOtherRuntimes(
   file,
   { env = process.env, spawn = spawnSync, log = console.log } = {},
 ) {
-  let ok = true;
-  for (const [command, args] of [
-    ['bun', ['--tsconfig-override', join(dirname(file), 'smoke-tsconfig.json'), file]],
-    ['deno', ['run', '-A', file]],
-  ]) {
-    const { error, status } = spawn(command, args, { stdio: 'inherit', timeout: CHILD_TIMEOUT_MS });
-    if (error?.code === 'ENOENT') {
-      const ci = inCi(env);
-      log(
-        ci
-          ? `✗ ${command}: not installed, and the check in CI must run in it`
-          : `- ${command}: not installed, skipped`,
-      );
-      ok &&= !ci;
-    } else if (error?.code === 'ETIMEDOUT') {
-      log(`✗ ${command}: did not finish in ${CHILD_TIMEOUT_MS / 1000} s`);
-      ok = false;
-    } else if (error || status !== 0) {
-      ok = false;
+  const installed = bunInstallOutsideRepo(join(dirname(file), '..'), file);
+  const bun = bunBinary(env);
+  try {
+    let ok = true;
+    const runs = [
+      [bun, [installed.script], installed.dir],
+      ['deno', ['run', '-A', file]],
+    ];
+    for (const [command, args, cwd] of runs) {
+      const { error, status } = spawn(command, args, {
+        stdio: 'inherit',
+        timeout: CHILD_TIMEOUT_MS,
+        ...(cwd === undefined ? {} : { cwd }),
+      });
+      if (error?.code === 'ENOENT') {
+        const ci = inCi(env);
+        log(
+          ci
+            ? `\u2717 ${command}: not installed, and the check in CI must run in it`
+            : `- ${command}: not installed, skipped`,
+        );
+        ok &&= !ci;
+      } else if (error?.code === 'ETIMEDOUT') {
+        log(`\u2717 ${command}: did not finish in ${CHILD_TIMEOUT_MS / 1000} s`);
+        ok = false;
+      } else if (error || status !== 0) {
+        ok = false;
+      }
     }
+    return ok;
+  } finally {
+    installed.cleanup();
   }
-  return ok;
 }

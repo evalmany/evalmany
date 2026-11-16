@@ -142,7 +142,8 @@ def test_a_default_file_that_cannot_be_written_fails_the_session_and_none_of_the
 
     result.assert_outcomes(passed=3)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(["*= trialkit =*", "demo: reporter error: *"])
+    # The README promises that reporter failures appear during the closing step.
+    assert "demo: reporter error: " in result.stdout.str()
 
 
 # A module with the console reporter and the file of the run. `{checks}` is what the test adds to

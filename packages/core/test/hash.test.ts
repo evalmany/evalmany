@@ -4,17 +4,7 @@ import { canonicalCases, datasetHash, hashedCases } from '../src/hash.js';
 import type { Dataset, Metadata } from '../src/index.js';
 import { MAX_JSON_DEPTH } from '../src/json.js';
 import { canonicalJson } from '../src/util.js';
-import { nested, readSpec, revive } from './helpers.js';
-
-/** The error that the function throws, or `undefined`. */
-function thrownBy(fn: () => unknown): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
+import { nested, readSpec, revive, thrownBy } from './helpers.js';
 
 const fixture = readSpec<{
   dataset: Dataset<unknown>;

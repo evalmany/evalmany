@@ -22,9 +22,9 @@ from trialkit.core import EvalCase, read_cases
 from trialkit.core.util import canonical_json, case_row
 
 FIXTURE = json.loads(
-    (
-        Path(__file__).resolve().parents[3] / "spec/fixtures/generate-cases/write-cases.json"
-    ).read_text("utf-8")
+    (Path(__file__).resolve().parents[3] / "spec/fixtures/write-cases/expected.json").read_text(
+        "utf-8"
+    )
 )
 
 
@@ -510,12 +510,25 @@ def test_reads_back_the_number_as_the_same_number(tmp_path: Path, value: float) 
     assert canonical_json(read.expected) == canonical_json([value])
 
 
-def test_writes_a_whole_number_that_no_double_holds_as_a_float(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (2**53 - 1, "9007199254740991"),
+        (2**53, "9007199254740992"),
+        (2**60, "1152921504606846976"),
+        (2**63 - 1, "9.223372036854776e+18"),
+        (float(2**60), "1.152921504606847e+18"),
+    ],
+    ids=["safe", "2^53", "2^60 is a double", "2^63-1 is no double", "a float"],
+)
+def test_writes_an_integer_that_a_double_holds_as_an_integer_and_another_as_a_float(
+    tmp_path: Path, value: float, text: str
+) -> None:
     path = tmp_path / "draft.yaml"
 
-    write_cases(path, [{"id": "a", "input": 2**63 - 1}])
+    write_cases(path, [{"id": "a", "input": value}])
 
-    assert "input: 9.223372036854776e+18" in path.read_text("utf-8")
+    assert f"input: {text}\n" in path.read_text("utf-8")
 
 
 def test_writes_the_deepest_row_that_a_case_file_may_have_and_refuses_one_level_more(

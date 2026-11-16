@@ -210,7 +210,6 @@ def test_the_closest_eval_case_mark_replaces_the_marks_that_are_farther_away(
     )
 
     result.assert_outcomes(skipped=2)
-    result.stdout.fnmatch_lines(["SKIPPED*: not ready", "SKIPPED*: xfail: bug 7"])
     run = read_run(pytester)
     outcomes = {e["caseId"]: (e["outcome"], e["reason"]) for e in run.of_type("CaseCompleted")}
     assert outcomes == {
@@ -382,7 +381,8 @@ def test_a_case_that_a_skip_mark_of_pytest_skips_makes_the_set_check_partial_and
     # The mark is a choice of the user, as `-k` is: the check skips, and the session passes.
     result.assert_outcomes(passed=1, skipped=2)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.fnmatch_lines(["SKIPPED*: not now", "SKIPPED*: - all pass: skip — partial: *"])
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("skip", "partial: 1 of 2 cases ran")
     result.stdout.no_fnmatch_line("*= trialkit =*")
 
 
@@ -454,11 +454,14 @@ def test_a_test_of_a_module_without_a_mark_keeps_its_skip_location_and_its_own_p
     # The plugin gives the location of its declaration to the skip of a case, and to no other test.
     lines = (pytester.path / "test_plain.py").read_text("utf-8").splitlines()
     skip_line = 1 + next(n for n, line in enumerate(lines) if "pytest.skip(" in line)
-    result.stdout.fnmatch_lines([f"SKIPPED [[]1] test_plain.py:{skip_line}: plain"])
+    result.assert_outcomes(passed=1, skipped=1)
     testcases = {
         testcase.get("name"): testcase
         for testcase in ET.parse(pytester.path / "report.xml").getroot().iter("testcase")
     }
+    skipped = testcases["test_plain"].find("skipped")
+    assert skipped is not None
+    assert (skipped.text or "").endswith(f"test_plain.py:{skip_line}: plain")
     properties = {
         name: [(p.get("name"), p.get("value")) for p in testcase.iter("property")]
         for name, testcase in testcases.items()

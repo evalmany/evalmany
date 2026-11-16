@@ -51,14 +51,16 @@ In the test form, the evidence is the output that you give to `score`:
 ```python
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import faithfulness_v2
+from trialkit.pytest import AsyncScoreFixture
 
 faithfulness = metric_judge(faithfulness_v2, model=model)
 
-# In a test body:
-await score(
-    faithfulness,
-    {"request": question, "answer": reply["text"], "sources": reply["passages"]},
-)
+
+async def test_answer_is_faithful(score: AsyncScoreFixture) -> None:
+    await score(
+        faithfulness,
+        {"request": question, "answer": reply["text"], "sources": reply["passages"]},
+    )
 ```
 
 In the definition form, `evidence(case, output)` makes the evidence of each case. This one takes the `reference` from the `expected` of the case:
@@ -102,13 +104,18 @@ A metric of the agent process also grades the spans that the trial recorded. You
 ```python
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import task_completion_v2, tool_appropriateness_v2
+from trialkit.pytest import AsyncScoreFixture
 
 # Test form: the evidence is the output that you give to `score`.
 task_completion = metric_judge(task_completion_v2, model=model)
-await score(
-    task_completion,
-    {"request": task, "successCriteria": ["The booking service confirms room Iris."]},
-)
+
+
+async def test_booking_is_complete(score: AsyncScoreFixture) -> None:
+    await score(
+        task_completion,
+        {"request": task, "successCriteria": ["The booking service confirms room Iris."]},
+    )
+
 
 # Definition form: your function gives the evidence, and the trial gives the spans.
 tool_use = metric_judge(
@@ -360,15 +367,18 @@ Built-in templates and their nested schemas are immutable. `load_template` check
 ```python
 from trialkit.judge import metric_judge
 from trialkit.judge.metrics import completeness_v2, knowledge_retention_v2
+from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture
 
 completeness = metric_judge(completeness_v2, model=model)
 retention = metric_judge(knowledge_retention_v2, model=model)
 
-# In a test body: the conversation that the agent ended is the evidence.
-result = await run({"conversation": seed})
-await score(completeness, {"conversation": result["conversation"]})
-# One reply of it: the conversation ends at the target turn, and only that reply is graded.
-await score(retention, {"conversation": result["conversation"], "target": "a2"})
+
+async def test_agent_conversation(run: AsyncRunFixture, score: AsyncScoreFixture) -> None:
+    # The conversation that the agent ended is the evidence.
+    result = await run({"conversation": seed})
+    await score(completeness, {"conversation": result["conversation"]})
+    # One reply of it: the conversation ends at the target turn, and only that reply is graded.
+    await score(retention, {"conversation": result["conversation"], "target": "a2"})
 ```
 
 Put the seed prefix in `input["conversation"]` and return the complete transcript in `output["conversation"]`. Without a target, `knowledge_retention_v2`, `role_adherence_v2`, `topic_adherence_v2` and `turn_relevance_v2` grade every assistant reply against its full preceding turns, and a later correction cannot erase an earlier violation. With a target, the conversation ends at that turn and only that reply is graded: every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. A target that no turn has, or that names a user or tool turn, is misuse, and so is a bad turn after the target. `completeness_v2` and `goal_accuracy_v2` judge the conversation through its end and read no target; a `target` key in their evidence is ignored. In the definition form, your function gives the target of each case:
@@ -405,8 +415,8 @@ Empty answers fail: an assistant turn that only calls tools is a decision, not a
 The ranking and coverage metrics read `reference`: pass `references` to `retrieval_turns`. `tool_appropriateness_v2` reads `request` and `tools`, and it grades the `spans` of its trial, not the `spans` key of the evidence. Grade each decision in a trial of its own: in one trial, the spans of the other decisions would be graded too. The task records `decision["spans"]` with `ctx.span`, and `calibrate` replays them from `LabeledOutput(..., spans=decision["spans"])`.
 
 ```python
-from trialkit.core import Dataset, EvalCase, EvalDefinition
-from trialkit.judge import metric_judge, retrieval_turns, tool_decisions
+from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
+from trialkit.judge import ToolDecision, metric_judge, retrieval_turns, tool_decisions
 from trialkit.judge.metrics import faithfulness_v2, tool_appropriateness_v2
 
 # One faithfulness verdict for each retrieval turn: the output of the task is the evidence.
@@ -421,7 +431,7 @@ turn_faithfulness = EvalDefinition(
 
 
 # One tool-use verdict for each decision: the task records the spans of its decision.
-async def record_spans(decision, ctx):
+async def record_spans(decision: ToolDecision, ctx: TrialContext) -> ToolDecision:
     for span in decision["spans"]:
         ctx.span(span)
     return decision
@@ -453,12 +463,14 @@ The HTTP client follows no redirects, hides the API key from `repr` and uses `ur
 ## Generate cases
 
 ```python
+import asyncio
+
 from trialkit.cases import write_cases
 from trialkit.core import read_cases
 from trialkit.judge.generate import generate_cases
 
-result = await generate_cases(
-    model=model, source={"cases": read_cases("seeds.jsonl")}, count=12, seed=7
+result = asyncio.run(
+    generate_cases(model=model, source={"cases": read_cases("seeds.jsonl")}, count=12, seed=7)
 )
 write_cases("draft.yaml", result.rows)
 ```

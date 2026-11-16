@@ -29,8 +29,8 @@
       "toml": [
         "./dist/cjs/toml.d.ts"
       ],
-      "node": [
-        "./dist/cjs/node.d.ts"
+      "write": [
+        "./dist/cjs/write.d.ts"
       ]
     }
   },
@@ -55,14 +55,14 @@
         "default": "./dist/cjs/toml.js"
       }
     },
-    "./node": {
+    "./write": {
       "import": {
-        "types": "./dist/esm/node.d.ts",
-        "default": "./dist/esm/node.js"
+        "types": "./dist/esm/write.d.ts",
+        "default": "./dist/esm/write.js"
       },
       "require": {
-        "types": "./dist/cjs/node.d.ts",
-        "default": "./dist/cjs/node.js"
+        "types": "./dist/cjs/write.d.ts",
+        "default": "./dist/cjs/write.js"
       }
     },
     "./package.json": "./package.json"

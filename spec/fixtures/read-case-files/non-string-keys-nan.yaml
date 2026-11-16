@@ -1,0 +1,5 @@
+cases:
+  - id: c
+    input:
+      .nan: one
+      .NaN: two

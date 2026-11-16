@@ -150,7 +150,7 @@ interface Candidate {
 
 /**
  * Asks a model once for `count` new cases, and returns them as rows to review. A person reads and
- * edits the draft (`writeCases` in `@trialkit/cases/node` makes the file), then copies the cases
+ * edits the draft (`writeCases` in `@trialkit/cases/write` makes the file), then copies the cases
  * that they approve into the dataset. The references that the model writes are not ground truth.
  *
  * It calls `model.generate` once: no retries, no cache, no refill of dropped candidates. Options

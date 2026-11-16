@@ -1,7 +1,6 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createSuite, type SuiteOptions } from '../src/adapter.js';
 import { runEval, type TrialkitEvent } from '../src/index.js';
 import {
@@ -10,15 +9,7 @@ import {
   runFileOpener,
   withDefaultReporters,
 } from '../src/node/index.js';
-import { scriptedEval } from './helpers.js';
-
-const tempDirs: string[] = [];
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-files-'));
-  tempDirs.push(dir);
-  return dir;
-}
-afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+import { scriptedEval, tempDir } from './helpers.js';
 
 describe('runFileOpener', () => {
   it.each<[unknown, RegExp]>([

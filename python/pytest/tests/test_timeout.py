@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from python.pytest.tests.support import read_run, write_module
+from python.pytest.tests.support import assert_case_outcomes, read_run, write_module
 
 
 def timeouts_of(items: list[pytest.Item]) -> dict[str, tuple[Any, ...] | None]:
@@ -26,7 +26,7 @@ def timeouts_of(items: list[pytest.Item]) -> dict[str, tuple[Any, ...] | None]:
 
 
 PLAIN = """
-    test_triage = eval_suite(define(case("a")))
+    test_triage = eval_suite(define(case("a")), reporters=[RECORD])
 
     def test_plain():
         pass
@@ -150,11 +150,12 @@ def test_a_blocked_plugin_gets_no_mark_in_a_fresh_process_too(pytester: pytest.P
     # A new process: pytest remembers the marks that earlier sessions of this process saw, so
     # `--strict-markers` in the run above would not notice a `timeout` mark that nobody registered.
     result = pytester.runpytest_subprocess(
-        "-p", "no:timeout", "--strict-markers", "--collect-only", "-q", timeout=120
+        "-p", "no:timeout", "--strict-markers", "-q", timeout=120
     )
 
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.fnmatch_lines(["test_demo.py::test_triage[[]a]", "test_demo.py::test_plain"])
+    result.assert_outcomes(passed=2)
+    assert_case_outcomes(pytester, {"a": "pass"})
 
 
 def test_a_limit_of_the_plugin_that_the_eval_outlasts_does_not_end_the_process(

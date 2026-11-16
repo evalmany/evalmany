@@ -5,6 +5,6 @@
   "description": "A pytest eval of a support router with hand-written fake model replies.",
   "scripts": {
     "test": "uv run --project ../.. pytest -c pyproject.toml",
-    "typecheck": "uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases app.py fake_model.py"
+    "typecheck": "uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases app.py fake_model.py conftest.py test_app.py test_router.py"
   }
 }

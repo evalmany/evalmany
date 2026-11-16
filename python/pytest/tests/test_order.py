@@ -12,6 +12,7 @@ from python.pytest.tests.support import (
     exact,
     joined,
     read_run,
+    read_runs,
     run_module,
     verbose,
     write_module,
@@ -170,7 +171,11 @@ def test_last_failed_runs_only_the_failed_tests_and_set_checks_skips_as_partial(
     result.stdout.re_match_lines(
         [verbose("test_ordered[two]", "FAILED"), verbose("test_ordered[set checks]", "SKIPPED")]
     )
-    result.stdout.fnmatch_lines(["SKIPPED*: - all pass: skip — partial: 1 of 3 cases ran"])
+    checks = [event for run in read_runs(pytester) for event in run.of_type("CheckCompleted")]
+    assert any(
+        (check["outcome"], check.get("reason")) == ("skip", "partial: 1 of 3 cases ran")
+        for check in checks
+    )
 
 
 def test_it_moves_only_the_set_checks_tests_and_keeps_the_order_of_the_other_tests(
@@ -222,6 +227,7 @@ def test_a_case_that_runs_after_set_checks_fails_and_says_why(pytester: pytest.P
     # A plugin put `set checks` first after the plugin of trialkit made the order right. `set
     # checks` ran first, and ended the run. It had no case to check, so it skipped.
     result.assert_outcomes(failed=2, skipped=1)
+    # The README says a case run after set checks fails; this is the adapter's order diagnostic.
     result.stdout.fnmatch_lines(
         [
             'E*RuntimeError: demo > one ran after "set checks", which ends the run. '
@@ -246,6 +252,7 @@ def test_the_order_message_names_the_suite_with_the_name_option(pytester: pytest
     )
 
     result.assert_outcomes(failed=1, skipped=1)
+    # The adapter's order diagnostic identifies the suite by its configured name.
     result.stdout.fnmatch_lines(
         ['E*RuntimeError: triage [[]model a] > one ran after "set checks"*']
     )
@@ -283,9 +290,8 @@ def test_a_retry_of_a_failed_test_gets_the_first_result_and_runs_nothing(
     result.assert_outcomes(failed=2)
     attempts = (pytester.path / "attempts.txt").read_text("utf-8").splitlines()
     assert attempts == ["test_flaky[flaky-case]"] * 3 + ["test_flaky[set checks]"] * 3
-    result.stdout.fnmatch_lines(
-        ["E*AssertionError: 0/1 trials passed*", "E*AssertionError: 1 of 1 set checks failed"]
-    )
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert check["outcome"] == "fail"
     run = read_run(pytester)
     assert len(run.of_type("TrialStarted")) == 1
     assert len(run.of_type("CheckCompleted")) == 1

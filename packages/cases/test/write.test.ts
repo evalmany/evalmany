@@ -7,7 +7,7 @@ import { readCases } from '@trialkit/core/node';
 import { canonicalJson } from '@trialkit/core/util';
 import fc from 'fast-check';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { writeCases } from '../src/node.js';
+import { writeCases } from '../src/write.js';
 import { readYamlCases } from '../src/yaml.js';
 import { tempFolder } from './helpers.js';
 
@@ -20,7 +20,7 @@ vi.mock('../src/parser.cjs', async () => {
 // The fixtures are shared with the Python tests: python/cases/tests/test_write.py.
 const fixture = JSON.parse(
   readFileSync(
-    new URL('../../../spec/fixtures/generate-cases/write-cases.json', import.meta.url),
+    new URL('../../../spec/fixtures/write-cases/expected.json', import.meta.url),
     'utf8',
   ),
 ) as { files: FileRow[]; errors: ErrorRow[]; yamlStyles: StyleRow[] };
@@ -167,7 +167,7 @@ describe('JSON Lines', () => {
         throw Object.assign(new Error("Cannot find module 'yaml'"), { code: 'MODULE_NOT_FOUND' });
       },
     }));
-    const { writeCases: writeWithoutParser } = await import('../src/node.js');
+    const { writeCases: writeWithoutParser } = await import('../src/write.js');
     const path = join(newFolder(), 'draft.jsonl');
 
     await writeWithoutParser(path, [{ id: 'a', input: 'x' }]);
@@ -259,7 +259,7 @@ async function writeCasesOnFullDisk(deleteError?: {
             },
     };
   });
-  return (await import('../src/node.js')).writeCases;
+  return (await import('../src/write.js')).writeCases;
 }
 
 describe('a write that fails', () => {
@@ -540,13 +540,22 @@ describe('YAML', () => {
     expect(read?.expected).toEqual([value]);
   });
 
-  it('writes a whole number above 2^53 as a float: the readers refuse an integer that is not exact', async () => {
-    const path = join(newFolder(), 'draft.yaml');
+  it.each([
+    [2 ** 53 - 1, '9007199254740991'],
+    [-(2 ** 53 - 1), '-9007199254740991'],
+    [2 ** 53, '9.007199254740992e+15'],
+    [2 ** 60, '1.152921504606847e+18'],
+    [123456789012345680000, '1.2345678901234568e+20'],
+  ])(
+    'writes the whole number %s as %s: a number that is no safe integer gets exponent notation',
+    async (value, text) => {
+      const path = join(newFolder(), 'draft.yaml');
 
-    await writeCases(path, [{ id: 'a', input: 123456789012345680000 }]);
+      await writeCases(path, [{ id: 'a', input: value }]);
 
-    expect(readFileSync(path, 'utf8')).toContain('input: 1.2345678901234568e+20');
-  });
+      expect(readFileSync(path, 'utf8')).toContain(`input: ${text}\n`);
+    },
+  );
 
   it('writes the deepest row that a case file may have, and refuses one level more', async () => {
     const folder = newFolder();
@@ -572,7 +581,7 @@ describe('YAML', () => {
         });
       },
     }));
-    const { writeCases: writeWithoutParser } = await import('../src/node.js');
+    const { writeCases: writeWithoutParser } = await import('../src/write.js');
     const path = join(newFolder(), 'draft.yaml');
 
     const error = await failure(writeWithoutParser(path, [{ id: 'a', input: 'x' }]));
@@ -654,7 +663,7 @@ describe('YAML with the oldest supported parser', () => {
       requireFromModule: (name: string) => requireFromTest(name === 'yaml' ? 'yaml-min' : name),
     }));
     try {
-      ({ writeCases: writeWithOldest } = await import('../src/node.js'));
+      ({ writeCases: writeWithOldest } = await import('../src/write.js'));
       ({ readYamlCases: readWithOldest } = await import('../src/yaml.js'));
     } finally {
       vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));

@@ -12,7 +12,7 @@ from fake_model import (
 )
 
 from trialkit.core import rate, tag
-from trialkit.pytest import describe_eval, eval_case
+from trialkit.pytest import RunFixture, describe_eval, eval_case
 
 # One fake for the whole module: each message has its own replies, in their own order.
 MODEL = FakeModel()
@@ -36,28 +36,28 @@ pytestmark = describe_eval(
 )
 
 
-def test_password_reset(run):
-    reply = run(PASSWORD_RESET)
+def test_password_reset(run: RunFixture) -> None:
+    reply: Reply = run(PASSWORD_RESET)
     assert reply["intent"] == "account"
     assert reply["escalate"] is False
     assert "reset" in reply["draft"].lower()
 
 
 @eval_case(tags=["regression"])
-def test_duplicate_charge(run):
-    reply = run(DUPLICATE_CHARGE)
+def test_duplicate_charge(run: RunFixture) -> None:
+    reply: Reply = run(DUPLICATE_CHARGE)
     assert reply["intent"] == "billing"
     assert reply["escalate"] is True, "a duplicate charge needs a person"
 
 
-def test_upload_crash(run):
-    reply = run(UPLOAD_CRASH)
+def test_upload_crash(run: RunFixture) -> None:
+    reply: Reply = run(UPLOAD_CRASH)
     assert reply["intent"] == "bug"
     assert "upload" in reply["draft"].lower()
 
 
-def test_email_change(run):
-    reply = run(EMAIL_CHANGE)
+def test_email_change(run: RunFixture) -> None:
+    reply: Reply = run(EMAIL_CHANGE)
     assert reply["intent"] == "account"
     assert reply["escalate"] is False
     assert "settings" in reply["draft"].lower()

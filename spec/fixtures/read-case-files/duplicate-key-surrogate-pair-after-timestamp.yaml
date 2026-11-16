@@ -1,0 +1,6 @@
+cases:
+  - id: c
+    input: 2024-05-01
+    expected:
+      "\uD83D\uDE00": one
+      "😀": two

@@ -1,12 +1,10 @@
 import type * as fs from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runEval } from '../src/index.js';
 import { type FileRuns, jsonlFile, type ReadRunsOptions, readRuns } from '../src/node/index.js';
-import { scriptedEval } from './helpers.js';
+import { scriptedEval, tempDir } from './helpers.js';
 
 // `readRuns` reads a file with `createReadStream`. These tests replace it, so that the file system
 // refuses a file on every platform (`chmod` does not deny reading on Windows, and root can read
@@ -36,18 +34,10 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-const tempDirs: string[] = [];
-afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
 afterEach(() => {
   reading.refused.clear();
   reading.streams.length = 0;
 });
-
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-read-io-'));
-  tempDirs.push(dir);
-  return dir;
-}
 
 async function record(dir: string, name: string): Promise<{ runId: string; file: string }> {
   const result = await runEval(

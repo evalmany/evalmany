@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { onTestFinished } from 'vitest';
+import { afterAll, onTestFinished } from 'vitest';
 import type { EvalCase, EvalDefinition, Reporter, Scorer, TrialkitEvent } from '../src/index.js';
 import { validateSpans } from '../src/spans.js';
 
@@ -167,4 +170,34 @@ export function scriptedEval(
     value: calls,
     enumerable: false,
   }) as EvalDefinition<string, string, string> & { calls: Map<string, number> };
+}
+
+const tempDirs: string[] = [];
+afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+
+/** A temporary directory, removed after the tests of this file. */
+export async function tempDir(prefix = 'trialkit-'): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+/** What `call` threw, or undefined when it returned. A promise from `call` is not awaited. */
+export function thrownBy(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+/** What `call` rejected or threw, or undefined when it fulfilled. */
+export async function rejectedBy(call: () => unknown): Promise<unknown> {
+  try {
+    await call();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
 }

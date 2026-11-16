@@ -2,9 +2,11 @@
 
 The test form: `describe_eval` marks a module or a class, each test function in it is one case, and
 its body runs as the trials of the case. The tests call the task through the fixture `run` and
-score its output with the fixture `score`. The definition form: `eval_suite` makes one test for each
-case of an `EvalDefinition`, and a last test for its set checks. A suite that gets no `reporters`
-writes one JSON Lines file for each run to `eval-results/`.
+score its output with the fixture `score`. Annotate them with `RunFixture` and `ScoreFixture` in a
+`def` test, and with `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The
+definition form: `eval_suite` makes one test for each case of an `EvalDefinition`, and a last test
+for its set checks. A suite that gets no `reporters` writes one JSON Lines file for each run to
+`eval-results/`.
 """
 
 from __future__ import annotations
@@ -15,7 +17,14 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
-from pytest_trialkit.form import case_mark, eval_mark
+from pytest_trialkit.form import (
+    AsyncRunFixture,
+    AsyncScoreFixture,
+    RunFixture,
+    ScoreFixture,
+    case_mark,
+    eval_mark,
+)
 from pytest_trialkit.runs import (
     DECLARATION_ATTRIBUTE,
     TEST_PARAMETER,
@@ -43,7 +52,15 @@ from trialkit.core.adapter import (
 from trialkit.core.definitions import Metadata
 from trialkit.core.validate import check_case_marks
 
-__all__ = ["describe_eval", "eval_case", "eval_suite"]
+__all__ = [
+    "AsyncRunFixture",
+    "AsyncScoreFixture",
+    "RunFixture",
+    "ScoreFixture",
+    "describe_eval",
+    "eval_case",
+    "eval_suite",
+]
 
 
 def _recorded(reporters: Sequence[Reporter] | None) -> Sequence[Reporter]:

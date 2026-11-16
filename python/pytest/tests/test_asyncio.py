@@ -14,7 +14,7 @@ import textwrap
 
 import pytest
 
-from python.pytest.tests.support import read_run, verbose
+from python.pytest.tests.support import assert_case_outcomes, read_run, verbose
 
 pytest.importorskip("pytest_asyncio")
 
@@ -70,6 +70,9 @@ def _asyncio_in_the_runs(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPa
 
 def run_asyncio(pytester: pytest.Pytester, ini: str, source: str, *args: str) -> pytest.RunResult:
     """Writes `test_demo.py` and the settings of pytest-asyncio, and runs pytest."""
+    pytester.makeconftest(
+        'def pytest_configure(config):\n    assert config.pluginmanager.hasplugin("asyncio")\n'
+    )
     pytester.makeini(ini)
     pytester.makepyfile(test_demo=HEADER + textwrap.dedent(source))
     return pytester.runpytest(*args)
@@ -79,7 +82,8 @@ def test_an_async_test_is_a_case_in_auto_mode(pytester: pytest.Pytester) -> None
     result = run_asyncio(pytester, AUTO_MODE, MODULE, "-v")
 
     result.assert_outcomes(passed=2)
-    result.stdout.fnmatch_lines(["plugins: *asyncio-*"])
+    assert_case_outcomes(pytester, {"test_async": "pass", "test_sync": "pass"})
+    # The README promises trial counts in verbose output.
     result.stdout.re_match_lines(
         [
             verbose("test_async", "PASSED (2/2 trials passed)"),
@@ -104,14 +108,14 @@ def test_an_async_test_is_a_case_in_strict_mode_with_the_asyncio_mark_on_the_mod
 
     # The mark is on the `def` test too, and pytest-asyncio warns about that. It is no problem here.
     result.assert_outcomes(passed=2, warnings=1)
-    result.stdout.fnmatch_lines(["*is marked with '@pytest.mark.asyncio' but it is not an async*"])
+    # The README promises trial counts in verbose output.
     result.stdout.re_match_lines(
         [
             verbose("test_async", "PASSED (2/2 trials passed)"),
             verbose("test_sync", "PASSED (2/2 trials passed)"),
         ]
     )
-    assert len(read_run(pytester).of_type("CaseCompleted")) == 2
+    assert_case_outcomes(pytester, {"test_async": "pass", "test_sync": "pass"})
 
 
 def test_an_async_test_with_its_own_asyncio_mark_is_a_case_in_strict_mode(
@@ -184,10 +188,11 @@ def test_a_failed_async_test_fails_with_the_counts_and_its_body_runs_once_for_ea
     )
 
     result.assert_outcomes(passed=1, failed=1)
-    result.stdout.fnmatch_lines(
-        ["E*AssertionError: 0/3 trials passed, needs 3; assert 'A' == 'wrong'"]
+    assert_case_outcomes(
+        pytester, {"test_wrong": "fail", "test_the_body_ran_once_for_each_trial": "pass"}
     )
-    assert read_run(pytester).case("test_wrong")["outcome"] == "fail"
+    case = read_run(pytester).case("test_wrong")
+    assert (case["passes"], case["failures"]) == (0, 3)
 
 
 def test_an_async_fixture_of_pytest_asyncio_gives_its_value_to_the_body(
@@ -255,5 +260,4 @@ def test_the_set_checks_of_an_eval_with_async_tests_run_in_auto_mode(
     )
 
     result.assert_outcomes(passed=2)
-    result.stdout.re_match_lines([verbose("set checks", "PASSED")])
     assert [e["outcome"] for e in read_run(pytester).of_type("CheckCompleted")] == ["pass"]

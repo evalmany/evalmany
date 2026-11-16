@@ -14,7 +14,7 @@ import contextvars
 import functools
 import inspect
 import types
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Any, NoReturn, cast
 
@@ -28,7 +28,7 @@ from pytest_trialkit.runs import (
     run_of,
     settle,
 )
-from trialkit.core import EvalCase, Reporter
+from trialkit.core import EvalCase, Reporter, Score, Scorer
 from trialkit.core.adapter import (
     CHECKS_TEST,
     Body,
@@ -385,45 +385,71 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
 
 
 # --- the fixtures ----------------------------------------------------------------------------
+#
+# `run` and `score` have one form for a `def` test and one for an `async def` test, so that a type
+# checker knows what a call gives: a value, or a coroutine that gives it. pytest passes a fixture by
+# its name, so the plugin makes the form of the test (`fixture_binding`), and the user writes the
+# same form as the type of the parameter. `trialkit.pytest` exports the four classes.
 
 
 class RunFixture:
-    """The value of the fixture `run`: `run(input)` calls the task of the eval and gives its output.
+    """The fixture `run` in a `def` test: `run(input)` calls the task of the eval and blocks.
 
-    In a test that is a `def` function it blocks and returns the output. In a test that is an
-    `async def` function it returns an awaitable of the output.
+    It returns the output of the task as the task gives it. The type is `Any`: pytest passes the
+    fixture by its name, so no type checker knows the task of the eval. Write the type of the
+    output where you use it: `output: str = run("France")`.
     """
 
-    __slots__ = ("_is_async",)
-
-    def __init__(self, *, is_async: bool) -> None:
-        self._is_async = is_async
+    __slots__ = ()
 
     def __call__(self, input: Any) -> Any:
         __tracebackhide__ = True
-        context = _current("run")
-        return context.run(input) if self._is_async else context.run_from_thread(input)
+        return _current("run").run_from_thread(input)
+
+
+class AsyncRunFixture:
+    """The fixture `run` in an `async def` test: `run(input)` gives a coroutine of the output.
+
+    Await it: `output = await run("France")`. A call that the test does not await ends the trial
+    in `error`.
+    """
+
+    __slots__ = ()
+
+    def __call__(self, input: Any) -> Coroutine[Any, Any, Any]:
+        __tracebackhide__ = True
+        return _current("run").run(input)
 
 
 class ScoreFixture:
-    """The value of the fixture `score`. `score(scorer, output, expected=None)` runs one scorer.
+    """The fixture `score` in a `def` test: `score(scorer, output, expected=None)` runs one scorer.
 
-    In a test that is a `def` function it blocks and returns the score. In a test that is an
-    `async def` function it returns an awaitable of the score. A score that does not pass raises
-    an `AssertionError`, so the trial fails.
+    It blocks and returns the score. A score that does not pass raises an `AssertionError`, so the
+    trial fails.
     """
 
-    __slots__ = ("_is_async",)
+    __slots__ = ()
 
-    def __init__(self, *, is_async: bool) -> None:
-        self._is_async = is_async
-
-    def __call__(self, scorer: Any, output: Any, expected: Any = None) -> Any:
+    def __call__(self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None) -> Score:
         __tracebackhide__ = True
-        context = _current("score")
-        if self._is_async:
-            return context.score(scorer, output, expected)
-        return context.score_from_thread(scorer, output, expected)
+        return _current("score").score_from_thread(scorer, output, expected)
+
+
+class AsyncScoreFixture:
+    """The fixture `score` in an `async def` test: `score(scorer, output, expected=None)`.
+
+    It runs one scorer and gives a coroutine of the score: `await score(exact, output)`. A score
+    that does not pass raises an `AssertionError` when the test awaits it. A call that the test
+    does not await ends the trial in `error`.
+    """
+
+    __slots__ = ()
+
+    def __call__(
+        self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None
+    ) -> Coroutine[Any, Any, Score]:
+        __tracebackhide__ = True
+        return _current("score").score(scorer, output, expected)
 
 
 def _current(call: str) -> EvalTestContext:

@@ -156,7 +156,7 @@ const EMIT_SOURCE = `
 import { classifierJudge, rubricJudge } from '@trialkit/judge';
 import { openaiModel } from '@trialkit/judge/openai';
 import { generateCases } from '@trialkit/judge/generate';
-import { writeCases } from '@trialkit/cases/node';
+import { writeCases } from '@trialkit/cases/write';
 import {
   editDistance,
   exact,
@@ -810,7 +810,7 @@ function casegenLine(flat, problems) {
   const reply = { cases: [{ input: 'a', expected: null }, { input: 'b', expected: 'x' }] };
   const model = { id: 'fake:cases', generate: async () => ({ model: 'fake-1', text: JSON.stringify(reply) }) };
   const { generateCases } = ${load('@trialkit/judge/generate')};
-  const { writeCases } = ${load('@trialkit/cases/node')};
+  const { writeCases } = ${load('@trialkit/cases/write')};
   const { readCases } = ${load('@trialkit/core/node')};
   const { rows, discarded } = await generateCases({ model, source: { description: 'Tickets.' }, count: 2 });
   await writeCases('draft-${kind}.jsonl', rows);

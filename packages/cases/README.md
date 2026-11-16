@@ -62,7 +62,7 @@ TOML 1.0 uses `[[cases]]` tables and supports multi-line strings; CRLF reads as 
 ## Write a draft
 
 ```ts
-import { writeCases } from '@trialkit/cases/node';
+import { writeCases } from '@trialkit/cases/write';
 
 await writeCases('draft.yaml', result.rows); // rows from generateCases in @trialkit/judge/generate
 ```
@@ -71,16 +71,17 @@ await writeCases('draft.yaml', result.rows); // rows from generateCases in @tria
 
 - The rows pass `casesFromRows`, so a problem names `writeCases rows: row <n>`. A YAML draft must also fit in 64 levels. A row has only the fields that have a value: `null` fields, empty `tags` and empty `metadata` are left out.
 - The whole text is made before the file is, and the file is created exclusively: an existing file is never overwritten or extended, and the call throws. A failed write deletes the file that it created, and no other. A draft that is gone already is no failure, and the write error is thrown as it is. When the delete fails for another reason, the call throws an `Error` that names the draft that stays, with the write error as its `cause`. The directory must exist.
-- YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters. Numbers follow ECMAScript doubles; a whole number may use floating-point notation. Both readers recover the same numeric value.
+- YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters.
+- Numbers follow ECMAScript doubles. A whole number that is no safe integer (2^53 or more) is written in exponent notation, for example `1.152921504606847e+18` for 2^60, because the readers refuse an integer that is not exactly a double. The Python writer keeps an integer that a double holds exactly, so the text of a number can differ between the two drafts. Both readers recover the same numeric value.
 - `readYamlCases` and `readCases` read the file back. Review and edit it, then copy the approved rows into your dataset.
 
 ## Reference
 
-| Export                                               | Behavior                                                                                                                                                                                                                                                             |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readYamlCases(path)` from `@trialkit/cases/yaml`    | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
-| `readYamlMapping(path)` from `@trialkit/cases/yaml`  | Synchronously reads one UTF-8 YAML file whose root is a mapping and returns it as plain data, `Record<string, unknown>`, by the YAML rules of the case files. It reports a problem as `TypeError` with path, source line, and reason.                                |
-| `readTomlCases(path)` from `@trialkit/cases/toml`    | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
-| `writeCases(path, rows)` from `@trialkit/cases/node` | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
+| Export                                                | Behavior                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readYamlCases(path)` from `@trialkit/cases/yaml`     | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
+| `readYamlMapping(path)` from `@trialkit/cases/yaml`   | Synchronously reads one UTF-8 YAML file whose root is a mapping and returns it as plain data, `Record<string, unknown>`, by the YAML rules of the case files. It reports a problem as `TypeError` with path, source line, and reason.                                |
+| `readTomlCases(path)` from `@trialkit/cases/toml`     | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
+| `writeCases(path, rows)` from `@trialkit/cases/write` | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
 
-The shared [`read-case-files` corpus](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/read-case-files/) pins both readers.
+The shared [`read-case-files` corpus](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/read-case-files/) pins both readers, and the shared [`write-cases` fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/write-cases/) pins both writers.

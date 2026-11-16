@@ -1,0 +1,5 @@
+cases:
+  - id: c
+    input:
+      1: one
+      0x1: two

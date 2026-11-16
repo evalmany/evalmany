@@ -17,7 +17,7 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';
-import { assertValidEvent, nested, scriptedEval } from './helpers.js';
+import { assertValidEvent, nested, rejectedBy, scriptedEval } from './helpers.js';
 
 // The `config` option: the model, the effort and the prompts that a run was given. The run records
 // a copy as `RunStarted.config` and the hash of its canonical JSON as `RunStarted.configHash`.
@@ -72,16 +72,6 @@ const calls = {
     runSuite(createTestSuite('config', { task, ...options }, (evalIt) => evalIt('a', () => {}))),
 };
 const names = Object.keys(calls) as (keyof typeof calls)[];
-
-/** What the call throws, also when it returns a promise that rejects. */
-async function errorOf(call: () => unknown): Promise<unknown> {
-  try {
-    await call();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
 
 describe('the config of a run', () => {
   const config = {
@@ -268,7 +258,7 @@ describe('a config that is refused', () => {
       for (const name of names) {
         const reporter = rawReporter();
 
-        const thrown = await errorOf(() => calls[name]({ config, reporters: [reporter] }));
+        const thrown = await rejectedBy(() => calls[name]({ config, reporters: [reporter] }));
 
         expect(thrown, name).toBeInstanceOf(TypeError);
         expect((thrown as Error).message, name).toBe(message);

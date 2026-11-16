@@ -1,7 +1,10 @@
 // Type-checks the Python code blocks of the docs with `mypy --strict`, against the packages of this
 // repository, so that an example that a reader copies type-checks. The docs are the guide, the
 // migration notes and the README of each Python package (`pythonDocs`). Each ```python block is one
-// module in a scratch folder. A name that the app of the reader defines (`model`, `conversation`) comes
+// module in a scratch folder, checked as `pnpm typecheck` checks the library: every function has
+// types, and `await` is inside an `async def` function. A test that takes the fixtures `run` and
+// `score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
+// `asyncio.run`. A name that the app of the reader defines (`model`, `conversation`) comes
 // from `doc-code-python/doc_code_prelude.py`, and a module of the app (`from classify import classify`)
 // is a file of that folder: the one place where a doc may use a name that no package exports. A block
 // that cannot type-check (the API of another tool, a fragment) has the line
@@ -10,11 +13,7 @@
 // Python has no ambient names, so the check gives each block the names of the prelude that it uses and
 // does not define. It reads the blocks once with no prelude, and mypy names each undefined name; the
 // blocks then get `from doc_code_prelude import <those names>`, so that a block may define a name of
-// the prelude itself, as a TypeScript block shadows a declared global. Each block file starts with a
-// comment that sets two things for that file only, so that the library keeps the strict settings. A
-// block may `await` at the top, as the fragment of a test body does. A block may leave a function
-// untyped: the fixtures `run` and `score` of the pytest plugin have no public type, so a test that
-// takes them cannot be typed, and the bodies of untyped functions are still checked.
+// the prelude itself, as a TypeScript block shadows a declared global.
 // `doc-code-blocks.mjs` has what this check shares with the check of the TypeScript blocks, and
 // `test/check-doc-code-python.test.mjs` feeds each rule a bad doc.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -44,10 +43,8 @@ const LANGUAGES = ['python', 'py'];
 const PRELUDE_DIR = 'scripts/doc-code-python';
 const PRELUDE = 'doc_code_prelude';
 
-/** The lines that each file has before the code of its block: the comment for mypy, the import. */
-const HEADER_LINES = 2;
-const HEADER_COMMENT =
-  '# mypy: allow-untyped-defs, allow-incomplete-defs, disable-error-code="top-level-await"';
+/** The lines that each file has before the code of its block: the import of its prelude names. */
+const HEADER_LINES = 1;
 
 /**
  * The flags of both runs. The settings of the repository come from `pyproject.toml` (`[tool.mypy]`:
@@ -161,10 +158,10 @@ function locate({ at, line, text, code }, blocks, docs, root) {
   return { where: `${file}:${line}`, rank: Number.MAX_SAFE_INTEGER, text: message };
 }
 
-/** The file for a block: the header (the comment, then the import of its names), and its code. */
+/** The file for a block: the import of its prelude names (a blank line for none), and its code. */
 function fileText({ code }, names) {
   const imports = names.length > 0 ? `from ${PRELUDE} import ${names.join(', ')}` : '';
-  return `${HEADER_COMMENT}\n${imports}\n${code}\n`;
+  return `${imports}\n${code}\n`;
 }
 
 /**

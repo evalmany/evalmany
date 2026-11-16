@@ -195,24 +195,30 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 
 
 @pytest.fixture
-def run(request: pytest.FixtureRequest) -> form.RunFixture:
+def run(request: pytest.FixtureRequest) -> form.RunFixture | form.AsyncRunFixture:
     """`run(input)`: calls the task of the eval with the input, and gives its output.
 
-    It works in a test of a module or class that `describe_eval` marks. In a `def` test it returns
-    the output. In an `async def` test it returns an awaitable of the output.
+    It works in a test of a module or class that `describe_eval` marks. In a `def` test it is a
+    `RunFixture`, which returns the output. In an `async def` test it is an `AsyncRunFixture`,
+    which returns an awaitable of the output.
     """
-    return form.RunFixture(is_async=form.fixture_binding(request, "run").is_async)
+    if form.fixture_binding(request, "run").is_async:
+        return form.AsyncRunFixture()
+    return form.RunFixture()
 
 
 @pytest.fixture
-def score(request: pytest.FixtureRequest) -> form.ScoreFixture:
+def score(request: pytest.FixtureRequest) -> form.ScoreFixture | form.AsyncScoreFixture:
     """`score(scorer, output, expected=None)`: runs one scorer, and records its score.
 
-    It works in a test of a module or class that `describe_eval` marks. In a `def` test it returns
-    the score. In an `async def` test it returns an awaitable of the score. A score that does not
-    pass raises an `AssertionError`, so that the trial fails.
+    It works in a test of a module or class that `describe_eval` marks. In a `def` test it is a
+    `ScoreFixture`, which returns the score. In an `async def` test it is an `AsyncScoreFixture`,
+    which returns an awaitable of the score. A score that does not pass raises an
+    `AssertionError`, so that the trial fails.
     """
-    return form.ScoreFixture(is_async=form.fixture_binding(request, "score").is_async)
+    if form.fixture_binding(request, "score").is_async:
+        return form.AsyncScoreFixture()
+    return form.ScoreFixture()
 
 
 @pytest.hookimpl(trylast=True)

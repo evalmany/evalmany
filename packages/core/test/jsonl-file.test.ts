@@ -1,11 +1,10 @@
 import type * as fsPromises from 'node:fs/promises';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runEval, type TrialkitEvent } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
-import { memoryReporter, scriptedEval } from './helpers.js';
+import { memoryReporter, scriptedEval, tempDir } from './helpers.js';
 
 // `jsonlFile` opens one file for each run. These tests replace `open`, to see the handle of each
 // file (a closed handle has the descriptor -1), and to make the file system fail for a path.
@@ -28,13 +27,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-const tempDirs: string[] = [];
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-jsonl-file-'));
-  tempDirs.push(dir);
-  return dir;
-}
-afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
 afterEach(() => {
   files.handles.length = 0;
   files.failures.clear();

@@ -1,8 +1,7 @@
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { rate, runEval } from '../src/index.js';
 import {
   type FileRuns,
@@ -12,15 +11,7 @@ import {
   readRuns,
 } from '../src/node/index.js';
 import { isSystemError, REQUIRED_FIELDS } from '../src/node/read.js';
-import { readSpec, scriptedEval } from './helpers.js';
-
-const tempDirs: string[] = [];
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-read-'));
-  tempDirs.push(dir);
-  return dir;
-}
-afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+import { readSpec, scriptedEval, tempDir } from './helpers.js';
 
 /** Runs a small eval with `jsonlFile`: the file holds the 7 events of one run, one per line, with the attachment of the task call. */
 async function record(dir: string, name = 'scripted'): Promise<{ runId: string; file: string }> {

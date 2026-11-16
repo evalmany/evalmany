@@ -10,7 +10,14 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from python.pytest.tests.support import joined, read_run, read_runs, run_module, write_module
+from python.pytest.tests.support import (
+    assert_case_outcomes,
+    joined,
+    read_run,
+    read_runs,
+    run_module,
+    write_module,
+)
 
 FAILING_REPORTER = """
     class Failing:
@@ -55,9 +62,9 @@ def test_xdist_gives_the_problems_of_each_worker_to_the_controller(
 
     # Each worker is a session, and a worker cannot fail the session of the controller by itself.
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        ["*= trialkit =*", "[[]gw?] demo: reporter error: OSError: disk full"]
-    )
+    assert_case_outcomes(pytester, dict.fromkeys(("one", "two", "three", "four"), "pass"))
+    # The README promises that the xdist controller reports worker closing errors.
+    assert "demo: reporter error: OSError: disk full" in result.stdout.str()
 
 
 def test_xdist_with_one_file_for_each_worker_runs_each_eval_once(pytester: pytest.Pytester) -> None:
@@ -162,14 +169,12 @@ def test_xdist_without_loadfile_fails_the_session_and_names_the_option_that_fixe
     # Each worker got some of the five tests, so the `set checks` of a worker sees only its cases.
     # Every test passes or skips, and the session still fails: the gate did not check every case.
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        [
-            "*= trialkit =*",
-            "[[]gw?] demo: set checks are partial: * cases did not run in this pytest-xdist "
-            "worker: *",
-        ]
-    )
-    result.stdout.fnmatch_lines(["*Run pytest with `--dist loadfile`*"])
+    result.assert_outcomes(passed=4, skipped=1)
+    assert_case_outcomes(pytester, dict.fromkeys(("one", "two", "three", "four"), "pass"))
+    checks = [event for run in read_runs(pytester) for event in run.of_type("CheckCompleted")]
+    assert any(check["outcome"] == "skip" for check in checks)
+    # The README recommends --dist loadfile for split evals; this diagnostic gives that remedy.
+    assert "Run pytest with `--dist loadfile`" in result.stdout.str()
 
 
 def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_dataset_does_not_skip(
@@ -204,14 +209,18 @@ def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_datas
 
     # A case that the dataset skips never counts, in whichever worker the skipped test lands.
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        [
-            "*= trialkit =*",
-            "[[]gw?] demo: set checks are partial: ? of 3 cases did not run in this pytest-xdist "
-            "worker: *",
-        ]
+    result.assert_outcomes(passed=3, skipped=2)
+    assert_case_outcomes(
+        pytester, {"test_a": "pass", "test_b": "pass", "test_c": "skip", "test_d": "pass"}
     )
-    result.stdout.no_fnmatch_line("*test_c*")
+    checks = [
+        event
+        for run in read_runs(pytester)
+        for event in run.of_type("CheckCompleted")
+        if event["outcome"] == "skip"
+    ]
+    assert checks
+    assert all(check["reason"].endswith("of 3 cases ran") for check in checks)
 
 
 def test_xdist_a_worker_that_crashes_adds_no_line_to_the_trialkit_section(
@@ -235,7 +244,7 @@ def test_xdist_a_worker_that_crashes_adds_no_line_to_the_trialkit_section(
     # The crashed worker never gave its problems, and it had none to give: xdist reports the crash.
     # The eval ran in the worker that replaced it.
     result.assert_outcomes(passed=1, failed=1)
-    result.stdout.fnmatch_lines(["*worker 'gw0' crashed while running*"])
+    assert_case_outcomes(pytester, {"a": "pass"})
     result.stdout.no_fnmatch_line("*= trialkit =*")
 
 

@@ -95,8 +95,10 @@ function jsonLines(cases: readonly Record<string, unknown>[]): string {
  * take NEL for a line break and refuse DEL, so `escapeUnsafe` writes them as escapes. The scalars
  * that the library would leave plain, and that a reader could take for another type or cannot
  * hold, are double-quoted, and so is text with several lines that starts with a space or a line
- * break (`needsIndicator`). A whole number above 2^53 is written as a float: the readers refuse
- * an integer that is not exactly a double.
+ * break (`needsIndicator`). A whole number that is not a safe integer (2^53 or more) is written in
+ * exponent notation: its shortest digits can differ from its exact value (2^60 prints as
+ * 1152921504606847000), and the readers refuse an integer that is not exactly a double. Python
+ * writes an integer that a double holds exactly as an integer; both readers recover the same value.
  */
 function yamlDocument(cases: readonly Record<string, unknown>[]): string {
   const yaml = optionalParser<YamlModule>(WHO, 'yaml', 'npm i yaml');

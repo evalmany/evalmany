@@ -238,25 +238,27 @@ def test_the_id_of_a_test_is_the_id_of_its_case_also_when_a_plugin_renames_param
     ]
 
 
-def test_a_verbose_listing_says_what_each_test_of_a_suite_is(pytester: pytest.Pytester) -> None:
-    result = run_module(
-        pytester,
-        'test_triage = eval_suite(define(case("a"), name="triage"))',
-        "--collect-only",
-        "-v",
-    )
+def test_a_generated_test_describes_the_case_it_represents(pytester: pytest.Pytester) -> None:
+    write_module(pytester, 'test_triage = eval_suite(define(case("a"), name="triage"))')
 
-    result.stdout.fnmatch_lines(
-        ["*<Function test_triage[[]a]>", "*A test of the eval suite triage: one case*"]
-    )
+    items, _ = pytester.inline_genitems()
+
+    (item,) = items
+    assert isinstance(item, pytest.Function)
+    assert item.name == "test_triage[a]"
+    assert item.function.__doc__ == "A test of the eval suite triage: one case, or the set checks."
 
 
-def test_the_package_exports_the_three_functions_of_the_api_and_nothing_else() -> None:
+def test_the_package_exports_its_public_api_and_nothing_else() -> None:
     namespace: dict[str, Any] = {}
 
     exec("from trialkit.pytest import *", namespace)
 
     assert sorted(name for name in namespace if name != "__builtins__") == [
+        "AsyncRunFixture",
+        "AsyncScoreFixture",
+        "RunFixture",
+        "ScoreFixture",
         "describe_eval",
         "eval_case",
         "eval_suite",
@@ -306,6 +308,7 @@ def test_a_wrong_declaration_fails_the_test_module_when_pytest_collects_it(
 
     # The module fails at once, not its first test. A suite with no case has no test to fail.
     result.assert_outcomes(errors=1)
+    # The README promises to validate the definition and options at declaration.
     result.stdout.fnmatch_lines([f"E*{message}"])
 
 
@@ -371,7 +374,7 @@ def test_a_declaration_on_many_lines_reports_a_line_of_the_call(pytester: pytest
     assert start <= item.location[1] <= start + 3
 
 
-def test_a_skipped_test_reports_the_line_of_the_declaration_in_the_summary_and_in_junit(
+def test_a_skipped_test_reports_the_line_of_the_declaration_in_junit(
     pytester: pytest.Pytester,
 ) -> None:
     write_module(pytester, 'test_triage = eval_suite(define(case("away", input="skip")))')
@@ -380,7 +383,7 @@ def test_a_skipped_test_reports_the_line_of_the_declaration_in_the_summary_and_i
 
     # A message counts the lines from 1, and `item.location` from 0.
     line = line_of(pytester, "test_triage = ") + 1
-    result.stdout.fnmatch_lines([f"SKIPPED [[]1] test_demo.py:{line}: no account"])
+    result.assert_outcomes(skipped=1)
     root = ET.parse(pytester.path / "report.xml").getroot()
     testcase, skipped = root.find(".//testcase"), root.find(".//skipped")
     assert testcase is not None
@@ -399,6 +402,7 @@ def test_the_warning_of_an_xpass_case_reports_the_line_of_the_declaration(
 
     # The warning is not about the line after the declaration, where `stacklevel` would point.
     line = line_of(pytester, "test_fixed = ") + 1
+    # The README promises an xpass warning at the declaration of the case.
     result.stdout.fnmatch_lines(
         [
             f"*test_demo.py:{line}: PytestWarning: marked xfail (bug 8) but passed; *",

@@ -8,7 +8,7 @@ import {
   type TrialContext,
   wilson,
 } from '../src/index.js';
-import { scriptedEval } from './helpers.js';
+import { rejectedBy, scriptedEval } from './helpers.js';
 
 // A message that shows a value of the caller must show it with `describeValue`. A template string
 // prints "5" as 5 and {} as [object Object], and it throws for an object without a prototype and
@@ -46,16 +46,6 @@ type Definition = EvalDefinition<string, string, string>;
 
 /** The definition with one field changed. TypeScript forbids the values, so cast. */
 const changed = (fields: Record<string, unknown>) => ({ ...definition, ...fields }) as Definition;
-
-/** What the call throws, also when it returns a promise that rejects. */
-async function errorOf(call: () => unknown): Promise<unknown> {
-  try {
-    await call();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
 
 /** The error that a task got from a call of its context. */
 async function seenByTask(use: (ctx: TrialContext) => void): Promise<unknown> {
@@ -137,7 +127,7 @@ describe('an option that holds a value with no good text', () => {
     it.each(refused(valid))(
       'names it in the error of startRun when it is %s',
       async (_, value, shown) => {
-        const thrown = await errorOf(() => startRun(definition, pass(value) as StartRunOptions));
+        const thrown = await rejectedBy(() => startRun(definition, pass(value) as StartRunOptions));
         expect(thrown).toBeInstanceOf(error);
         expect((thrown as Error).message).toBe(message(shown));
       },
@@ -146,7 +136,7 @@ describe('an option that holds a value with no good text', () => {
     it.each(refused(valid))(
       'names it in the error of createSuite when it is %s',
       (_, value, shown) => {
-        const thrown = errorOf(() => createSuite(definition, pass(value) as SuiteOptions));
+        const thrown = rejectedBy(() => createSuite(definition, pass(value) as SuiteOptions));
         return expect(thrown).resolves.toMatchObject({
           name: error.name,
           message: message(shown),
@@ -156,7 +146,9 @@ describe('an option that holds a value with no good text', () => {
   });
 
   it.each(VALUES)('names the signal of startRun when it is %s', async (_, value, shown) => {
-    const thrown = await errorOf(() => startRun(definition, { signal: value } as StartRunOptions));
+    const thrown = await rejectedBy(() =>
+      startRun(definition, { signal: value } as StartRunOptions),
+    );
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as Error).message).toBe(`signal must be an AbortSignal, got ${shown}`);
   });
@@ -164,13 +156,13 @@ describe('an option that holds a value with no good text', () => {
   it('refuses an AbortController where an AbortSignal belongs, and names it', async () => {
     // The mistake is easy to make, and the controller has no `aborted`: nothing would stop the run.
     const controller = new AbortController();
-    const thrown = await errorOf(() => runEval(definition, { signal: controller as never }));
+    const thrown = await rejectedBy(() => runEval(definition, { signal: controller as never }));
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as Error).message).toBe('signal must be an AbortSignal, got {}');
   });
 
   it.each(VALUES)('names the concurrency of runEval when it is %s', async (_, value, shown) => {
-    const thrown = await errorOf(() => runEval(definition, { concurrency: value } as never));
+    const thrown = await rejectedBy(() => runEval(definition, { concurrency: value } as never));
     expect(thrown).toBeInstanceOf(RangeError);
     expect((thrown as Error).message).toBe(
       `concurrency must be an integer >= 1 or Infinity, got ${shown}`,
@@ -180,7 +172,7 @@ describe('an option that holds a value with no good text', () => {
   it.each(refused(['a string']))(
     'names the suite name of createSuite when it is %s',
     (_, value, shown) => {
-      const thrown = errorOf(() => createSuite(definition, { name: value } as SuiteOptions));
+      const thrown = rejectedBy(() => createSuite(definition, { name: value } as SuiteOptions));
       return expect(thrown).resolves.toMatchObject({
         name: 'TypeError',
         message: `name must be a non-empty string, got ${shown}`,
@@ -307,7 +299,7 @@ describe('a definition that holds a value with no good text', () => {
     it.each(refused(valid))(
       'names it in the error of startRun when it is %s',
       async (_, value, shown) => {
-        const thrown = await errorOf(() => startRun(pass(value) as Definition));
+        const thrown = await rejectedBy(() => startRun(pass(value) as Definition));
         expect(thrown).toBeInstanceOf(error);
         expect((thrown as Error).message).toBe(message(shown));
       },
@@ -316,7 +308,7 @@ describe('a definition that holds a value with no good text', () => {
     it.each(refused(valid))(
       'names it in the error of createSuite when it is %s',
       (_, value, shown) => {
-        const thrown = errorOf(() => createSuite(pass(value) as Definition));
+        const thrown = rejectedBy(() => createSuite(pass(value) as Definition));
         return expect(thrown).resolves.toMatchObject({ name: error.name, message: message(shown) });
       },
     );
@@ -327,7 +319,7 @@ describe('a definition that holds a value with no good text', () => {
       () => startRun(value as Definition),
       () => createSuite(value as Definition),
     ]) {
-      const thrown = await errorOf(call);
+      const thrown = await rejectedBy(call);
       expect(thrown).toBeInstanceOf(TypeError);
       expect((thrown as Error).message).toBe(`definition must be an EvalDefinition, got ${shown}`);
     }

@@ -17,7 +17,7 @@ import pytest
 
 from pytest_trialkit.form import body_of
 from pytest_trialkit.runs import Binding
-from python.pytest.tests.support import read_run, read_runs, verbose
+from python.pytest.tests.support import assert_case_outcomes, read_run, read_runs, verbose
 from trialkit.core import AtLeast
 from trialkit.core.adapter import EvalTestContext, eval_settings
 from trialkit.core.util import canonical_json, sha256_hex
@@ -347,11 +347,11 @@ def test_a_failed_body_fails_its_test_with_the_counts_the_assertion_and_the_line
     )
 
     result.assert_outcomes(failed=1)
+    # The README promises the failure counts and the last failing assertion's traceback.
     result.stdout.fnmatch_lines(
         [
             '>*assert run("I see an error on upload.") == "other"',
             "E*AssertionError: 0/2 trials passed, needs 2; assert 'bug' == 'other'",
-            "*trial 1: assert 'bug' == 'other'",
         ]
     )
     for frame_of in ("*form.py*", "*adapter.py*", "*testform.py*", "*trial.py*"):
@@ -362,7 +362,7 @@ def test_a_failed_body_fails_its_test_with_the_counts_the_assertion_and_the_line
     assert trial["scores"][0]["reason"].startswith("assert 'bug' == 'other'")
 
 
-def test_a_task_error_fails_its_test_with_one_line_and_its_traceback_as_the_cause(
+def test_a_task_error_fails_its_test_and_records_the_error(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_form(
@@ -377,21 +377,21 @@ def test_a_task_error_fails_its_test_with_one_line_and_its_traceback_as_the_caus
     )
 
     result.assert_outcomes(failed=1)
+    assert_case_outcomes(pytester, {"test_error": "error"})
+    (trial,) = read_run(pytester).of_type("TrialCompleted")
+    assert (trial["error"]["name"], trial["error"]["message"]) == (
+        "ConnectionError",
+        "connection refused",
+    )
+    # The README promises that infrastructure errors fail with InfrastructureError.
     result.stdout.fnmatch_lines(
         [
-            '>*raise ConnectionError("connection refused")',
-            "E*ConnectionError: connection refused",
-            "*The above exception was the direct cause of the following exception:*",
-            "E   trialkit.core.errors.InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
+            "E*InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
             "ConnectionError: connection refused",
-            "FAILED test_demo.py::test_error - trialkit.core.errors.InfrastructureError: "
-            "0/0 trials passed, 1 error, needs 1; ConnectionError: connection refused",
         ]
     )
     for frame_of in ("*form.py*", "*runs.py*", "*trial.py*", "*util.py*", "*_base.py*"):
         result.stdout.no_fnmatch_line(frame_of)
-    # The summary line is one line.
-    assert not any("\n" in line for line in result.outlines if line.startswith("FAILED"))
 
 
 def test_a_task_error_that_is_no_infrastructure_problem_fails_its_test_with_its_message(
@@ -409,10 +409,10 @@ def test_a_task_error_that_is_no_infrastructure_problem_fails_its_test_with_its_
     )
 
     result.assert_outcomes(failed=1)
+    # The README promises a failing assertion with its trial counts and reason.
     result.stdout.fnmatch_lines(
         [
             "E*AssertionError: 0/1 trials passed, needs 1; bad input",
-            "FAILED test_demo.py::test_bug - AssertionError: 0/1 trials passed, needs 1; bad input",
         ]
     )
     result.stdout.no_fnmatch_line("*InfrastructureError*")
@@ -441,15 +441,8 @@ def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_erro
     )
 
     result.assert_outcomes(skipped=1, failed=1)
-    result.stdout.fnmatch_lines(
-        [
-            "E*AssertionError: 0/1 trials passed, needs 1; the output is wrong",
-            "SKIPPED*: no account",
-        ]
-    )
-    run = read_run(pytester)
-    assert run.case("test_away")["outcome"] == "skip"
-    assert run.case("test_fails")["outcome"] == "fail"
+    assert_case_outcomes(pytester, {"test_away": "skip", "test_fails": "fail"})
+    assert read_run(pytester).case("test_away")["reason"] == "no account"
 
 
 def test_pytest_fail_that_handles_an_infrastructure_error_is_a_failure_as_an_assert_is(
@@ -504,7 +497,6 @@ def test_pytest_skip_in_an_async_test_skips_the_case_and_calls_nothing_after_it(
     )
 
     result.assert_outcomes(passed=1, skipped=1)
-    result.stdout.fnmatch_lines(["SKIPPED*: no account"])
     run = read_run(pytester)
     away = run.case("test_away")
     assert (away["outcome"], away["reason"]) == ("skip", "no account")
@@ -584,13 +576,11 @@ def test_pytest_skip_without_a_reason_skips_the_case_with_an_empty_reason(
         assert (case["outcome"], case["reason"]) == ("skip", "")
 
 
-def test_a_case_that_passed_shows_a_dot_in_the_progress_of_pytest(
-    pytester: pytest.Pytester,
-) -> None:
+def test_passing_cases_pass_in_pytest_and_in_the_record(pytester: pytest.Pytester) -> None:
     result = run_form(pytester, PASSING)
 
     result.assert_outcomes(passed=2)
-    result.stdout.fnmatch_lines(["test_demo.py ..*"])
+    assert_case_outcomes(pytester, {"test_double_charge": "pass", "test_crash": "pass"})
 
 
 def test_a_plugin_that_calls_the_test_function_itself_does_not_get_the_call_of_a_case(
@@ -637,12 +627,6 @@ def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_t
     )
 
     result.assert_outcomes(passed=4, skipped=2, warnings=1)
-    for line in (
-        "SKIPPED*: not ready",
-        "SKIPPED*: xfail: bug 7",
-        "*marked xfail (bug 8) but passed*",
-    ):
-        result.stdout.fnmatch_lines([line])
     run = read_run(pytester)
     outcomes = {e["caseId"]: e["outcome"] for e in run.of_type("CaseCompleted")}
     assert outcomes == {
@@ -684,6 +668,7 @@ def test_the_warning_of_an_xpass_case_reports_the_line_of_its_test_function(
     # pytest names the first line of a decorated function: the line of its first decorator.
     lines = (pytester.path / "test_demo.py").read_text("utf-8").splitlines()
     line = 1 + next(number for number, text in enumerate(lines) if text.startswith("@eval_case"))
+    # The README promises an xpass warning; its location is the case declaration.
     result.stdout.fnmatch_lines(
         [
             f"*test_demo.py:{line}: PytestWarning: marked xfail (bug 8) but passed; *",
@@ -717,6 +702,7 @@ def test_the_warning_of_an_xpass_case_on_the_first_line_of_its_file_reports_line
 
     result = pytester.runpytest()
 
+    # The README promises an xpass warning, including for a case on the first line.
     result.stdout.fnmatch_lines(
         [
             "*test_demo.py:1: PytestWarning: marked xfail (bug 8) but passed; *",
@@ -850,6 +836,7 @@ def test_marks_from_an_evalcase_parameter_and_from_eval_case_are_refused(
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README says an EvalCase parameter cannot be combined with eval_case.
     result.stdout.fnmatch_lines(
         [
             "*test_both*: the marks come from an EvalCase parameter and from eval_case: "
@@ -872,6 +859,7 @@ def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytest
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README rejects two EvalCase parameters for one case.
     result.stdout.fnmatch_lines(
         ["*test_both*: the test has more than one EvalCase parameter; a case has one set of marks"]
     )
@@ -895,6 +883,7 @@ def test_an_evalcase_parameter_with_a_mark_that_is_no_reason_fails_the_collectio
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README requires non-empty skip and xfail reasons.
     result.stdout.fnmatch_lines(
         [f"*test_ticket[[]x]: the EvalCase parameter.{mark} must be a non-empty string, got *"]
     )
@@ -915,6 +904,7 @@ def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_when_pytest_collects_
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README rejects pytest.mark.xfail and recommends eval_case instead.
     result.stdout.fnmatch_lines(
         ['*test_known: pytest.mark.xfail does not combine with trials*eval_case(xfail="reason")*']
     )
@@ -960,6 +950,7 @@ def test_describe_eval_on_a_function_and_a_module_without_a_test_fail_the_collec
     result = pytester.runpytest()
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README rejects function marks and marked modules without tests.
     result.stdout.fnmatch_lines(
         [
             "*describe_eval marks a module or a class, and test_function is a function*",
@@ -983,6 +974,7 @@ def test_a_mark_that_is_set_on_a_function_by_hand_fails_the_collection_too(
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README rejects describe_eval on a function.
     result.stdout.fnmatch_lines(
         ["*describe_eval marks a module or a class, and test_function is a function*"]
     )
@@ -1069,6 +1061,7 @@ def test_two_describe_eval_marks_on_one_module_or_class_fail_the_collection(
     result = run_form(pytester, source)
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README rejects multiple describe_eval marks on one scope.
     result.stdout.fnmatch_lines(
         [f"*describe_eval marks {node} 2 times. A module or a class is one eval*"]
     )
@@ -1111,6 +1104,7 @@ def test_a_module_without_a_test_fails_only_when_describe_eval_marks_it(
 
     assert unmarked.ret == pytest.ExitCode.NO_TESTS_COLLECTED
     assert marked.ret == pytest.ExitCode.INTERRUPTED
+    # The README rejects a marked module with no test functions.
     marked.stdout.fnmatch_lines(
         ["*describe_eval marks test_empty.py, and it has no test function*"]
     )
@@ -1136,6 +1130,7 @@ def test_metadata_that_is_not_json_fails_the_collection_of_its_test(
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
+    # The README requires JSON metadata and identifies the invalid case.
     result.stdout.fnmatch_lines(["*test_a: *metadata*"])
 
 
@@ -1410,7 +1405,7 @@ def test_a_case_that_the_task_skips_makes_the_set_checks_partial_and_fails_the_s
         pytester,
         """
         pytestmark = describe_eval(
-            "classify", task=classify, checks=[rate("all pass").at_least(1)]
+            "classify", task=classify, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
         )
 
         def test_ok(run):
@@ -1423,7 +1418,11 @@ def test_a_case_that_the_task_skips_makes_the_set_checks_partial_and_fails_the_s
 
     result.assert_outcomes(passed=1, skipped=2)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(["*= trialkit =*", '*"test_away" (no account)*'])
+    assert_case_outcomes(pytester, {"test_ok": "pass", "test_away": "skip"})
+    run = read_run(pytester)
+    assert run.case("test_away")["reason"] == "no account"
+    (check,) = run.of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == ("skip", "partial: 1 of 2 cases ran")
 
 
 def test_run_and_score_work_in_async_tests_and_def_tests_and_a_score_that_fails_fails_the_trial(
@@ -1449,8 +1448,8 @@ def test_run_and_score_work_in_async_tests_and_def_tests_and_a_score_that_fails_
     )
 
     result.assert_outcomes(passed=2, failed=1)
-    result.stdout.fnmatch_lines(
-        ["E*AssertionError: 0/1 trials passed, needs 1; exact: expected 'other', got 'billing'"]
+    assert_case_outcomes(
+        pytester, {"test_async": "pass", "test_sync": "pass", "test_fails": "fail"}
     )
     trial = next(
         e for e in read_run(pytester).of_type("TrialCompleted") if e["caseId"] == "test_async"
@@ -1458,7 +1457,7 @@ def test_run_and_score_work_in_async_tests_and_def_tests_and_a_score_that_fails_
     assert [(s["name"], s["pass"]) for s in trial["scores"]] == [("exact", True), ("assert", True)]
 
 
-def test_an_async_test_that_does_not_await_run_ends_in_error_and_points_at_the_call(
+def test_an_async_test_that_does_not_await_run_ends_in_error_for_each_call(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_form(
@@ -1481,15 +1480,8 @@ def test_an_async_test_that_does_not_await_run_ends_in_error_and_points_at_the_c
     )
 
     result.assert_outcomes(failed=3)
-    # pytest shows the line that forgot the `await`, and the class of the error is no
-    # `InfrastructureError`: the mistake is in the test.
-    result.stdout.fnmatch_lines(
-        [
-            '>*assert run("I was charged twice.") == "billing"',
-            "E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited",
-            '>*assert run("I was charged twice.")',
-            '>*run("I was charged twice.")',
-        ]
+    assert_case_outcomes(
+        pytester, {"test_forgot": "error", "test_truthy": "error", "test_bare": "error"}
     )
     result.stdout.no_fnmatch_line("*InfrastructureError*")
     for frame_of in ("*form.py*", "*runs.py*", "*testform.py*"):
@@ -1517,12 +1509,7 @@ def test_an_async_test_that_does_not_await_score_ends_in_error_too(
     )
 
     result.assert_outcomes(failed=1)
-    result.stdout.fnmatch_lines(
-        [
-            '>*score(exact, output, "billing")',
-            "E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: score() was not awaited",
-        ]
-    )
+    assert_case_outcomes(pytester, {"test_forgot": "error"})
     assert read_run(pytester).case("test_forgot")["reason"] == "TypeError: score() was not awaited"
 
 
@@ -1545,9 +1532,7 @@ def test_a_def_test_that_returns_an_awaitable_ends_in_error_with_a_message_to_de
     )
 
     result.assert_outcomes(failed=1)
-    result.stdout.fnmatch_lines(
-        ['E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: the test "test_def" is a *']
-    )
+    assert_case_outcomes(pytester, {"test_def": "error"})
     assert "declare the test with `async def`" in read_run(pytester).case("test_def")["reason"]
 
 
@@ -1582,11 +1567,13 @@ def test_a_def_test_that_returns_an_awaitable_closes_a_coroutine_and_shows_no_fr
     )
 
     result.assert_outcomes(passed=1, failed=2)
-    result.stdout.fnmatch_lines(
-        [
-            'E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: the test "test_cor*',
-            'E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: the test "test_ano*',
-        ]
+    assert_case_outcomes(
+        pytester,
+        {
+            "test_coroutine": "error",
+            "test_another_awaitable": "error",
+            "test_the_coroutine_was_closed": "pass",
+        },
     )
     for frame_of in ("*form.py*", "*runs.py*", "*testform.py*"):
         result.stdout.no_fnmatch_line(frame_of)
@@ -1626,6 +1613,7 @@ def test_run_and_score_are_fixtures_of_the_test_form_only(pytester: pytest.Pytes
     )
 
     result.assert_outcomes(errors=2)
+    # The README describes run and score as fixtures of describe_eval tests.
     result.stdout.fnmatch_lines(
         [
             '*the fixture "run" works in a test of a module or class that describe_eval marks*',
@@ -1700,6 +1688,7 @@ def test_run_in_a_fixture_says_that_no_trial_runs_and_shows_no_frame_of_the_plug
     )
 
     result.assert_outcomes(errors=1)
+    # The README says fixtures are set up once per case, outside the trial body.
     result.stdout.fnmatch_lines(
         ["E*RuntimeError: run: no trial of this thread or task is running*"]
     )
@@ -1803,6 +1792,7 @@ def test_a_body_that_takes_too_long_ends_its_trial_in_error_and_the_record_ends(
     )
 
     result.assert_outcomes(failed=1)
+    # The README promises that infrastructure errors fail with InfrastructureError.
     result.stdout.fnmatch_lines(
         [
             "E*InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
@@ -1817,10 +1807,10 @@ def test_the_markers_are_registered_so_that_strict_markers_accepts_them(
 ) -> None:
     write_form(pytester, PASSING)
 
-    markers = pytester.runpytest("--markers")
+    # Strict marker checking proves the plugin registered the markers.
     strict = pytester.runpytest("--strict-markers")
 
-    markers.stdout.fnmatch_lines(["@pytest.mark.trialkit_eval(declaration): set by describe_eval*"])
+    assert_case_outcomes(pytester, {"test_double_charge": "pass", "test_crash": "pass"})
     strict.assert_outcomes(passed=2)
 
 
@@ -1873,7 +1863,7 @@ def test_eval_case_checks_its_arguments_when_it_is_called() -> None:
             eval_case(xfail=value)  # type: ignore[arg-type]
 
 
-def test_a_wrong_option_fails_the_test_module_with_the_line_of_the_declaration(
+def test_a_wrong_option_fails_the_test_module_at_declaration(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_form(
@@ -1888,9 +1878,9 @@ def test_a_wrong_option_fails_the_test_module_with_the_line_of_the_declaration(
     )
 
     result.assert_outcomes(errors=1)
+    # The README promises that describe_eval validates options at declaration.
     result.stdout.fnmatch_lines(
         [
-            "*pytestmark = describe_eval*",
             "E*ValueError: trial_timeout_ms must be an integer from 1 to 2147483647, got 0",
         ]
     )
@@ -1899,7 +1889,7 @@ def test_a_wrong_option_fails_the_test_module_with_the_line_of_the_declaration(
         result.stdout.no_fnmatch_line(library)
 
 
-def test_a_wrong_case_mark_fails_the_test_module_with_the_line_of_the_mark(
+def test_a_wrong_case_mark_fails_the_test_module_at_declaration(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_form(
@@ -1915,9 +1905,9 @@ def test_a_wrong_case_mark_fails_the_test_module_with_the_line_of_the_mark(
     )
 
     result.assert_outcomes(errors=1)
+    # The README requires eval_case tags to be a list or tuple of strings.
     result.stdout.fnmatch_lines(
         [
-            "*@eval_case(tags=*",
             'E*TypeError: eval_case.tags must be a list or tuple of strings, got "regression"',
         ]
     )

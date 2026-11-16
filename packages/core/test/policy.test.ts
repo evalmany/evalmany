@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type EvalDefinition, runEval, type TrialPolicy, type Verdict } from '../src/index.js';
-import { memoryReporter, type Step, scriptedEval } from './helpers.js';
+import { memoryReporter, rejectedBy, type Step, scriptedEval } from './helpers.js';
 
 /** Every sequence of `length` steps drawn from `steps`. */
 function* sequences(steps: readonly Step[], length: number): Generator<Step[]> {
@@ -27,14 +27,6 @@ function withFields(fields: Record<string, unknown>): EvalDefinition<string, str
   return scriptedEval(
     { a: ['pass', 'pass'] },
     fields as Partial<EvalDefinition<string, string, string>>,
-  );
-}
-
-/** What the run threw, or `undefined`. */
-async function thrownBy(definition: EvalDefinition<string, string, string>): Promise<unknown> {
-  return runEval(definition).then(
-    () => undefined,
-    (error: unknown) => error,
   );
 }
 
@@ -403,7 +395,7 @@ describe('the fields of a definition', () => {
   ])(
     'refuses policy, whatever its value (%s): the fields are at the top level',
     async (_, policy) => {
-      const thrown = await thrownBy(withFields({ policy }));
+      const thrown = await rejectedBy(() => runEval(withFields({ policy })));
       expect(thrown).toBeInstanceOf(TypeError);
       expect((thrown as Error).message).toBe('policy was removed: put trials at the top level');
     },
@@ -416,7 +408,7 @@ describe('the fields of a definition', () => {
     [{ errorRetry: 1 }, '"errorRetry"', 'errorRetries'],
   ])('refuses a key that is not a field of a definition: %j', async (fields, key, near) => {
     const hint = near === '' ? '' : `; did you mean "${near}"?`;
-    const thrown = await thrownBy(withFields(fields));
+    const thrown = await rejectedBy(() => runEval(withFields(fields)));
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as Error).message).toBe(
       `definition: ${key} is not a field of an eval definition${hint}`,

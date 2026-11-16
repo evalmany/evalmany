@@ -18,7 +18,7 @@ import {
   type TrialContext,
   type TrialkitEvent,
 } from '../src/index.js';
-import { memoryReporter, readSpec } from './helpers.js';
+import { memoryReporter, readSpec, thrownBy } from './helpers.js';
 
 let createTestSuite: typeof adapter.createTestSuite;
 beforeEach(async () => {
@@ -41,16 +41,6 @@ async function classify(text: string, ctx: TrialContext): Promise<string> {
 /** An assertion error, as a runner's `expect` throws one. */
 function assertion(message: string): Error {
   return Object.assign(new Error(message), { name: 'AssertionError' });
-}
-
-/** What the function throws, or undefined. */
-function thrownBy(fn: () => unknown): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
 }
 
 /** Resolves when the signal aborts. */
@@ -81,7 +71,7 @@ async function execute(
 }
 
 /** The error of a report that fails its test. */
-function errorOf(report: TestReport): Error {
+function errorOfReport(report: TestReport): Error {
   if (report.status !== 'fail') throw new Error(`the test did not fail: ${JSON.stringify(report)}`);
   return report.error;
 }
@@ -608,7 +598,7 @@ describe('createTestSuite: the run', () => {
         return body();
       },
     });
-    expect(errorOf(report).message).toBe(
+    expect(errorOfReport(report).message).toBe(
       '0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 20 ms',
     );
     expect(signal?.aborted).toBe(true);
@@ -753,7 +743,7 @@ describe('createTestSuite: the run', () => {
     );
     // A name filter ran `a` only.
     await execute(suite, 'a');
-    expect(errorOf(await execute(suite, 'set checks')).message).toBe(
+    expect(errorOfReport(await execute(suite, 'set checks')).message).toBe(
       '1 of 1 set checks failed\n✗ all pass: fail — partial: 1 of 2 cases ran',
     );
   });
@@ -846,7 +836,7 @@ describe('createTestSuite: the run', () => {
         }),
       { trials: 3, verdict: 'majority', earlyStop: false },
     );
-    expect(errorOf(await execute(suite, 'a')).message).toBe(
+    expect(errorOfReport(await execute(suite, 'a')).message).toBe(
       '1/3 trials passed, needs 2; assertion of trial 2\n  trial 1: assertion of trial 1',
     );
   });
@@ -865,7 +855,7 @@ describe('createTestSuite: the run', () => {
         }),
       { trials: 2, earlyStop: false },
     );
-    expect(errorOf(await execute(suite, 'a')).message).toBe(
+    expect(errorOfReport(await execute(suite, 'a')).message).toBe(
       '0/2 trials passed, needs 2; the real reason 2\n  trial 1: the real reason 1',
     );
   });
@@ -876,7 +866,7 @@ describe('createTestSuite: the run', () => {
         ctx.metric('latency', Number.NaN);
       }),
     );
-    const error = errorOf(await execute(suite, 'a'));
+    const error = errorOfReport(await execute(suite, 'a'));
     expect(error).toBeInstanceOf(RangeError);
     expect(isInfrastructureError(error)).toBe(false);
     expect(error.message).toBe(
@@ -970,7 +960,7 @@ describe('createTestSuite: the test error of a failed case', () => {
       { trials: 2, earlyStop: false },
     );
     const report = await execute(suite, 'crash');
-    const error = errorOf(report);
+    const error = errorOfReport(report);
     expect(error).toBe(thrown[1]);
     expect(error.message).toBe(
       '0/2 trials passed, needs 2; expected billing, got bug (trial 2)\n  trial 1: expected billing, got bug (trial 1)',
@@ -987,7 +977,7 @@ describe('createTestSuite: the test error of a failed case', () => {
         throw Object.freeze(assertion('frozen'));
       });
     });
-    const error = errorOf(await execute(suite, 'frozen'));
+    const error = errorOfReport(await execute(suite, 'frozen'));
     expect(error.message).toBe('0/1 trials passed, needs 1; frozen');
     expect(error.stack?.split('\n')[1]).toContain('test-form.test.ts');
   });
@@ -1003,7 +993,7 @@ describe('createTestSuite: the test error of a failed case', () => {
         await score(exact, await run('crash'));
       });
     });
-    const error = errorOf(await execute(suite, 'scored'));
+    const error = errorOfReport(await execute(suite, 'scored'));
     expect(isInfrastructureError(error)).toBe(false);
     expect(error.message).toBe('0/1 trials passed, needs 1; exact: got bug');
     expect(error.stack?.split('\n')[1]).toMatch(/^\s+at .*test-form\.test\.ts/);
@@ -1025,20 +1015,20 @@ describe('createTestSuite: runner features that do not combine with trials', () 
     const report = await execute(suite, 'soft', { afterTrial });
     // Two trials passed and decided the verdict, but the runner fails the test anyway.
     expect(calls).toBe(3);
-    expect(errorOf(report).message).toBe(
+    expect(errorOfReport(report).message).toBe(
       '2/2 trials passed, 1 error, needs 2; TypeError: expect.soft does not work in an eval test: a soft failure does not end the trial, and the runner fails the test whatever the verdict; use expect',
     );
     expect(report.case?.outcome).toBe('error');
     // A mistake in the use of the runner, not of the infrastructure: the error keeps its class.
-    expect(errorOf(report)).toBeInstanceOf(TypeError);
-    expect(isInfrastructureError(errorOf(report))).toBe(false);
+    expect(errorOfReport(report)).toBeInstanceOf(TypeError);
+    expect(isInfrastructureError(errorOfReport(report))).toBe(false);
   });
 
   it('refuses a snapshot assertion of the runner', async () => {
     const suite = suiteOf((evalIt) => evalIt('snapshot', () => {}));
     const report = await execute(suite, 'snapshot', { afterTrial: () => 'snapshot' });
-    expect(errorOf(report)).toBeInstanceOf(TypeError);
-    expect(errorOf(report).message).toBe(
+    expect(errorOfReport(report)).toBeInstanceOf(TypeError);
+    expect(errorOfReport(report).message).toBe(
       '0/0 trials passed, 1 error, needs 1; TypeError: snapshots do not work in an eval test: each trial asserts on a new output, and the first one that the runner writes becomes the truth; assert on the parts of the output that must hold',
     );
   });
@@ -1046,7 +1036,7 @@ describe('createTestSuite: runner features that do not combine with trials', () 
   it('names the assertion counts of the runner', async () => {
     const suite = suiteOf((evalIt) => evalIt('counted', () => {}));
     const report = await execute(suite, 'counted', { afterTrial: () => 'expect.assertions' });
-    expect(errorOf(report).message).toBe(
+    expect(errorOfReport(report).message).toBe(
       '0/0 trials passed, 1 error, needs 1; TypeError: expect.assertions and expect.hasAssertions do not work in an eval test: the runner counts the assertions of all the trials of the test',
     );
   });
@@ -1063,7 +1053,7 @@ describe('createTestSuite: runner features that do not combine with trials', () 
     const execution = execute(suite, 'hangs', undefined, controller.signal);
     await running.promise;
     controller.abort();
-    expect(errorOf(await execution).message).toMatch(
+    expect(errorOfReport(await execution).message).toMatch(
       /^0\/0 trials passed, 1 error, needs 1; AbortError/,
     );
   });
@@ -1079,7 +1069,7 @@ describe('createTestSuite: a run or score call that the body did not await', () 
     const suite = suiteOf((evalIt) => evalIt('case', body), {
       labels: { body: String(++bodyVariant) },
     });
-    return errorOf(await execute(suite, 'case', hooks));
+    return errorOfReport(await execute(suite, 'case', hooks));
   }
 
   it.each<[string, EvalTestBody<string, string>]>([
@@ -1209,7 +1199,7 @@ describe('createTestSuite: a run or score call that the body did not await', () 
         }),
       { trials: 2 },
     );
-    expect(errorOf(await execute(suite, 'case')).message).toBe(
+    expect(errorOfReport(await execute(suite, 'case')).message).toBe(
       '1/1 trials passed, 1 error, needs 2; TypeError: run() was not awaited',
     );
   });
@@ -1342,8 +1332,10 @@ describe('createTestSuite: fake timers', () => {
       vi.useRealTimers();
     }
     expect(calls).toBe(0);
-    expect(errorOf(report)).toBeInstanceOf(TypeError);
-    expect(errorOf(report).message).toBe(`0/0 trials passed, 1 error, needs 1; ${FAKE_TIMERS}`);
+    expect(errorOfReport(report)).toBeInstanceOf(TypeError);
+    expect(errorOfReport(report).message).toBe(
+      `0/0 trials passed, 1 error, needs 1; ${FAKE_TIMERS}`,
+    );
   });
 
   it('clears the timer of a trial whose body installed fake timers, and refuses the next trial', async () => {
@@ -1388,7 +1380,9 @@ describe('createTestSuite: fake timers', () => {
     expect(cleared).toEqual(started);
     expect(started).toHaveLength(1);
     expect(fakeClears).toBe(0);
-    expect(errorOf(report).message).toBe(`1/1 trials passed, 1 error, needs 2; ${FAKE_TIMERS}`);
+    expect(errorOfReport(report).message).toBe(
+      `1/1 trials passed, 1 error, needs 2; ${FAKE_TIMERS}`,
+    );
   });
 });
 

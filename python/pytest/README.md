@@ -15,7 +15,7 @@ Depends on `trialkit-core` and `pytest>=9.0.3,<10`, nothing else: your installed
 ```python
 # test_capital_cities.py
 from trialkit.core import rate
-from trialkit.pytest import describe_eval, eval_case
+from trialkit.pytest import AsyncRunFixture, RunFixture, describe_eval, eval_case
 
 CAPITALS = {"France": "Paris", "Japan": "Tokyo"}
 
@@ -32,12 +32,12 @@ pytestmark = describe_eval(
 )
 
 
-def test_france(run):
+def test_france(run: RunFixture) -> None:
     assert run("France") == "Paris"
 
 
 @eval_case(tags=["regression"])
-async def test_japan(run):
+async def test_japan(run: AsyncRunFixture) -> None:
     assert await run("Japan") == "Tokyo"
 ```
 
@@ -49,7 +49,7 @@ test_capital_cities.py::test_japan PASSED (3/3 trials passed)
 test_capital_cities.py::set checks PASSED
 ```
 
-- `run` and `score` are fixtures. A `def` test calls them normally; an `async def` test awaits them. No asyncio plugin is required.
+- `run` and `score` are fixtures. A `def` test calls them normally; an `async def` test awaits them. No asyncio plugin is required. [Annotate them](#the-fixtures-run-and-score) with `RunFixture` and `AsyncRunFixture` from `trialkit.pytest`.
 - Without `reporters`, each run writes a JSON Lines file to `eval-results/`. Use `reporters=[]` to record nothing.
 - Requires Python 3.11 or later and pytest 9.0.3 or later in the 9.x series. The package is not yet published. pytest loads its `pytest_trialkit` plugin automatically; if `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, use `-p pytest_trialkit`.
 
@@ -92,6 +92,8 @@ Use `eval_case(xfail="reason")`, not `pytest.mark.xfail`, which is rejected. An 
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `run(input)`                           | Calls the task and returns its output. Input must be JSON. Each call records a `run` attachment; the first input supplies the case's `inputHash` and must match across its trials. Later calls can be other steps. |
 | `score(scorer, output, expected=None)` | Records a named, versioned score and returns it. A failing score raises `AssertionError`; a caught assertion can leave the body passing with a failing score recorded.                                             |
+
+Annotate the fixtures with the types of `trialkit.pytest`: `RunFixture` and `ScoreFixture` in a `def` test, and `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The async forms give coroutines, so `mypy --strict` reports a call that the test did not await. `run` gives `Any`, because pytest passes a fixture by its name and no type checker knows the task of the eval: write the type where you use the output (`output: str = run("France")`). `score` gives a `trialkit.core.Score`.
 
 A body that returns passes; a non-infrastructure exception, including an assertion, fails. An uncaught infrastructure exception is `error`. A body can catch a task exception to test rejection, but a scorer infrastructure error or trialkit misuse remains `error` even if caught. Await every `run` and `score` in an async test: an unawaited or unfinished call is `error`. A sync test that returns an awaitable is also `error`. Each passing or failing trial records the implicit `assert@1` score; `assert` is reserved. The fixtures are available only in a marked eval, and calls after a timeout cannot start work.
 

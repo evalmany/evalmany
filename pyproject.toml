@@ -30,6 +30,7 @@ dev = [
   "hypothesis>=6.170.14",
   "opentelemetry-sdk==1.45.2",
   "uv-build>=0.12,<0.14",
+  "pytest-cov>=7.1.0",
 ]
 
 [tool.pytest.ini_options]
@@ -74,3 +75,9 @@ strict = true
 files = ["python/*/src", "python/*/tests"]
 explicit_package_bases = true
 mypy_path = ["python/core/src", "python/pytest/src", "python/report-mlflow/src", "python/scorers/src", "python/judge/src", "python/cases/src"]
+
+[tool.coverage.run]
+source = ["trialkit", "pytest_trialkit"]
+
+[tool.coverage.report]
+show_missing = false

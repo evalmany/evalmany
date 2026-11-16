@@ -173,6 +173,20 @@ def read_run(pytester: pytest.Pytester, directory: str = "results") -> Events:
     return runs[0]
 
 
+def assert_case_outcomes(
+    pytester: pytest.Pytester, expected: dict[str, str], *, directory: str = "results"
+) -> None:
+    """Compare every recorded case outcome, including cases from separate xdist workers."""
+    runs = read_runs(pytester, directory)
+    assert runs, f"expected a JSONL run in {directory}"
+    cases = [
+        (event["caseId"], event["outcome"])
+        for run in runs
+        for event in run.of_type("CaseCompleted")
+    ]
+    assert sorted(cases) == sorted(expected.items())
+
+
 def declare(definition: EvalDefinition[Any, Any, Any], **options: Any) -> Declaration:
     """The declaration that `eval_suite` records for the eval, as the plugin gets it."""
     declaration = getattr(eval_suite(definition, **options), DECLARATION_ATTRIBUTE)

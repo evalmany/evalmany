@@ -1,0 +1,5 @@
+cases:
+  - id: c
+    input:
+      true: one
+      True: two

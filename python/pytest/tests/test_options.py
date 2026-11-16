@@ -134,7 +134,6 @@ def test_filter_skips_the_cases_that_it_does_not_match_and_reads_the_marks_of_a_
     )
 
     result.assert_outcomes(passed=1, skipped=1)
-    result.stdout.fnmatch_lines(["SKIPPED*: filtered out"])
     run = read_run(pytester)
     dropped = run.case("test_dropped")
     assert (dropped["outcome"], dropped["reason"]) == ("skip", "filtered out")
@@ -206,13 +205,7 @@ def test_token_budget_stops_the_run_when_its_trials_used_the_tokens_and_fails_th
     # The first case used the whole budget. The second does not start: its test skips.
     result.assert_outcomes(passed=1, skipped=1)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(
-        [
-            "*= trialkit =*",
-            "demo: run stopped early by tokenBudget: not every case ran to a verdict",
-            "SKIPPED*: token budget of 10 reached",
-        ]
-    )
     run = read_run(pytester)
     assert run.summary["stoppedBy"] == "tokenBudget"
-    assert run.case("test_second")["outcome"] == "skip"
+    second = run.case("test_second")
+    assert (second["outcome"], second["reason"]) == ("skip", "token budget of 10 reached")

@@ -14,7 +14,7 @@ From this directory, `pnpm test` uses the root Python environment:
 uv run --project ../.. pytest -c pyproject.toml -v
 ```
 
-`pnpm typecheck` checks the app and the fake with `mypy --strict`.
+`pnpm typecheck` checks the app, the fake and the tests with `mypy --strict`. The tests annotate the fixture `run` with `RunFixture` from `trialkit.pytest` and the output with the `Reply` type of the app.
 
 ```text
 test_router.py::test_password_reset PASSED (3/3 trials passed)

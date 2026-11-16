@@ -1,0 +1,5 @@
+cases:
+  - id: c
+    input:
+      "\U0001F600": one
+      "😀": two

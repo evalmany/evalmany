@@ -21,7 +21,7 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { RUN_OPTIONS } from '../src/validate.js';
-import { memoryReporter, scriptedEval } from './helpers.js';
+import { memoryReporter, rejectedBy, scriptedEval } from './helpers.js';
 
 // A key that a call does not take was ignored: `trial: 3` (a typo) ran one trial, and
 // `evalSuite(definition, { trials: 3 })` ran one trial. Each call refuses such a key when it is
@@ -29,16 +29,6 @@ import { memoryReporter, scriptedEval } from './helpers.js';
 
 const definition = scriptedEval({ a: ['pass'] });
 const task = async (input: string) => input;
-
-/** What the call throws, also when it returns a promise that rejects. */
-async function errorOf(call: () => unknown): Promise<unknown> {
-  try {
-    await call();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
 
 /** The options of each call, with keys that TypeScript would refuse: JavaScript or a cast. */
 const calls = {
@@ -122,7 +112,7 @@ describe('a key that the call does not take', () => {
     ],
     ['runEval', { filters: () => true }, '"filters" is not an option; did you mean "filter"?'],
   ] as const)('%s refuses %j', async (call, options, text) => {
-    const thrown = await errorOf(() => calls[call](options));
+    const thrown = await rejectedBy(() => calls[call](options));
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as Error).message).toBe(`${call}: ${text}`);
   });
@@ -130,7 +120,7 @@ describe('a key that the call does not take', () => {
   it.each(Object.keys(calls) as (keyof typeof calls)[])(
     '%s refuses the key also when its value is undefined',
     async (call) => {
-      const thrown = await errorOf(() => calls[call]({ trial: undefined }));
+      const thrown = await rejectedBy(() => calls[call]({ trial: undefined }));
       expect((thrown as Error).message).toMatch(new RegExp(`^${call}: "trial" is not an option`));
     },
   );
@@ -140,7 +130,7 @@ describe('a key that the call does not take', () => {
     ['runEval', () => runEval(definition, null as unknown as RunOptions)],
     ['evalSuite', () => createSuite(definition, 5 as unknown as SuiteOptions)],
   ] as const)('%s refuses options that are not an object', async (_, call) => {
-    const thrown = await errorOf(call);
+    const thrown = await rejectedBy(call);
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as Error).message).toMatch(/^options must be an object, got /);
   });
