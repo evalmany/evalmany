@@ -1,14 +1,12 @@
 # Migrating to trialkit
 
-Move the eval into the test runner that already tests your app. The task calls the production path, every case can run repeated trials, and the run writes JSON Lines instead of platform data.
-
-Start with the [guide](guide.md) for levels, policies, errors, replay and reports. In Python, use [`trialkit-core`](../python/core/README.md) with [`pytest-trialkit`](../python/pytest/README.md): a data row becomes a parametrized test, and an assertion stays an `assert`.
+Move the eval into the test runner that already tests your app: the task calls the production path, each case can run repeated trials, and the run writes JSON Lines instead of platform data. The [guide](guide.md) covers levels, policies, errors, replay and reports. In Python, use [`trialkit-core`](../python/core/README.md) with [`pytest-trialkit`](../python/pytest/README.md): a data row becomes a parametrized test, and an assertion stays an `assert`.
 
 ## From OpenAI Evals
 
 <!-- Date-bound: after 2026-11-30, put the shutdown sentence in the past tense or cut it. This is the one doc that states the date; the others link here. -->
 
-Use this when you export an OpenAI Evals dataset and graders. The OpenAI Evals platform [shuts down on 2026-11-30](https://developers.openai.com/api/docs/deprecations); export what you need first. trialkit does not import old runs, so its history starts with the first trialkit run.
+Use this when you export an OpenAI Evals dataset and graders. The OpenAI Evals dashboard, API and graders are read-only and [shut down on 2026-11-30](https://developers.openai.com/api/docs/deprecations); export what you need first. trialkit does not import old runs: its history starts with the first trialkit run.
 
 | OpenAI Evals                                    | trialkit                                                                           |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -19,21 +17,7 @@ Use this when you export an OpenAI Evals dataset and graders. The OpenAI Evals p
 | `label_model` / `score_model`                   | `classifierJudge` or `rubricJudge`                                                 |
 | Dashboard and `report_url`                      | JSON Lines, `trialkit report` and `trialkit compare`                               |
 
-Before, the platform owns the request and run:
-
-<!-- not type-checked: the OpenAI Evals API, not trialkit -->
-```ts
-await openai.evals.runs.create(evalId, {
-  data_source: {
-    type: 'completions',
-    model: 'gpt-5-mini',
-    input_messages: template,
-    source: { type: 'file_id', id: 'file-abc123' },
-  },
-});
-```
-
-After, the test calls the application and scores its output (`client` is the OpenAI client of your app):
+The test calls the application and scores its output (`client` is the OpenAI client of your app):
 
 ```ts
 import { classifierJudge } from '@trialkit/judge';
@@ -69,7 +53,7 @@ describeEval(
 );
 ```
 
-A trial ends in `error` for an outage or unreadable judge reply; a wrong answer, assertion, parser error or scorer failure is `fail`. See [Errors and failures](guide.md#errors-and-failures). Calibrate a replacement judge on human-labeled outputs and treat its first run as a new baseline.
+A trial ends in `error` for an outage or an unreadable judge reply; a wrong answer, an assertion, a parser error or a scorer failure is `fail` ([Errors and failures](guide.md#errors-and-failures)). Calibrate a replacement judge on human-labeled outputs, and treat its first run as a new baseline.
 
 ## From vitest-evals
 
@@ -116,63 +100,11 @@ Use this when a YAML config holds prompts, providers, tests and assertions. Move
 | `--repeat`                                     | `trials` plus a `verdict`                                                |
 | `promptfoo view`                               | `trialkit report` and `trialkit compare`                                 |
 
-Before:
-
-```yaml
-prompts:
-  - file://triage-prompt.txt
-providers:
-  - openai:gpt-5-mini
-tests:
-  - vars:
-      ticket: I was charged twice for my March invoice.
-    assert:
-      - type: contains
-        value: billing
-      - type: llm-rubric
-        value: The summary is faithful to the ticket.
-```
-
-After:
-
-```ts
-import { rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/judge/openai';
-import { describeEval } from '@trialkit/vitest';
-import { expect } from 'vitest';
-import { triageTicket } from '../src/triage.ts';
-
-const judge = openaiModel({ client, model: 'gpt-5-mini' });
-const summary = rubricJudge({
-  name: 'summary',
-  model: judge,
-  rubric: 'The summary is faithful to the ticket.',
-  output: (triage: { summary: string }) => triage.summary,
-});
-
-describeEval(
-  'triage',
-  {
-    task: async (ticket: string, ctx) =>
-      (await triageTicket(ticket, { client, model: 'gpt-5-mini', signal: ctx.signal })).triage,
-    trials: 3,
-    verdict: 'majority',
-  },
-  (it) => {
-    it('double-charge', async ({ run, score }) => {
-      const triage = await run('I was charged twice for my March invoice.');
-      expect(triage.category).toBe('billing');
-      await score(summary, triage);
-    });
-  },
-);
-```
-
-There are no weighted assertions or response cache. A trial passes only when all assertions and scores pass. Put partial-score thresholds in a scorer; use a [set check](guide.md#set-checks-and-thresholds) for a rate gate. Each trial calls the model again; use a recording, not a cache, for cheap CI replays.
+The test in [From OpenAI Evals](#from-openai-evals) is the model for a promptfoo test: a `contains` assertion becomes an `expect`, and an `llm-rubric` becomes a `rubricJudge` ([an example](#from-a-hand-written-judge)) that `await score` runs. There are no weighted assertions and no response cache. A trial passes only when all assertions and scores pass. Put partial-score thresholds in a scorer, and use a [set check](guide.md#set-checks-and-thresholds) for a rate gate. Each trial calls the model again: use a recording, not a cache, for cheap CI replays.
 
 ## From a hand-written judge
 
-Use this when a prompt, model call and `JSON.parse` decide a score. Replace the parser and retry loop with a versioned, strict judge.
+Use this when a prompt, a model call and `JSON.parse` decide a score. Replace the parser and the retry loop with a versioned, strict judge.
 
 | Hand-written judge              | trialkit                                               |
 | ------------------------------- | ------------------------------------------------------ |
@@ -207,4 +139,4 @@ const summaryJudge = rubricJudge({
 });
 ```
 
-Run it with `await score(summaryJudge, output)`. A malformed reply or failed model call is `error`, never an invented verdict. Label real outputs, run [`calibrate`](../packages/judge/README.md#calibrate), inspect agreement, Cohen's kappa, errors and disagreements, then retain held-out cases. A changed rubric, template or judge model needs a new calibration and baseline.
+Run it with `await score(summaryJudge, output)`. A malformed reply or a failed model call is `error`, never an invented verdict. Label real outputs, run [`calibrate`](../packages/judge/README.md#calibrate), and inspect agreement, Cohen's kappa, errors and disagreements; keep held-out cases. A changed rubric, template or judge model needs a new calibration and baseline.

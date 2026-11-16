@@ -6,17 +6,17 @@ Prompts for the model call that drafts eval cases, as data (rationale: [design](
 
 - One file per template version: `<id>.v<version>.json`. Today there is one: `cases.v1.json`.
 - Never change the text of a released version. A changed prompt gives different drafts, and the version is in the provenance of every row (`cases@1`). A change needs a new file (`cases.v2.json`). Keep the old file. Nothing is published yet, so until the first publish a change may rewrite the file.
-- A new or changed file also needs a copy in both judge packages. Run `pnpm generate:templates`: it checks the file, writes `src/generation-templates.ts` and copies the JSON file into `python/judge/src/trialkit/judge/`. It refuses a file name that `spec/judge-templates/` also has. Tests compare each copy with this file.
+- Each judge package holds a copy. After a new or changed file, run `pnpm build`, `pnpm generate:templates` and `pnpm format`. The generator writes `packages/judge/src/generation-templates.ts` and copies the JSON file into `python/judge/src/trialkit/judge/`. It refuses a file name that is not `<id>.v<version>.json`, a missing or unknown field, a `placeholders` list that differs from the names that the prompts use, and a file name that `spec/judge-templates/` also has. Tests compare each copy with this file, and check the reply schema against the strict-schema rules.
 
-| Field          | Meaning                                                                                                              |
-| -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `id`           | Letters, digits, `_` and `-`. The JSON Schema name that the model API sees.                                          |
-| `version`      | Letters, digits, `.`, `_` and `-`. A string, for example `1`.                                                        |
-| `description`  | What the template does, in one or two sentences.                                                                     |
-| `placeholders` | The names that `system` and `user` use as `{{name}}`. A test fails when the prompts use another name or miss a name. |
-| `system`       | The system prompt. It has no placeholder, so it is the same for every request.                                       |
-| `user`         | The user prompt, with the placeholders.                                                                              |
-| `schema`       | The JSON Schema of the reply. The call sends it as the structured-output schema. It follows the strict-schema rules. |
+| Field          | Meaning                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `id`           | Letters, digits, `_` and `-`. The JSON Schema name that the model API sees.                             |
+| `version`      | Letters, digits, `.`, `_` and `-`. A string, for example `1`.                                           |
+| `description`  | What the template does, in one or two sentences.                                                        |
+| `placeholders` | The names that `system` and `user` use as `{{name}}`, and no others.                                    |
+| `system`       | The system prompt. It has no placeholder, so it is the same for every request.                          |
+| `user`         | The user prompt, with the placeholders.                                                                 |
+| `schema`       | The JSON Schema of the reply. The call sends it as the structured-output schema, in strict-schema form. |
 
 ## Placeholders
 
@@ -33,11 +33,15 @@ A placeholder is `{{name}}`, with no spaces inside the braces. Rendering is one 
 
 ## Request
 
-One call, with two messages (`system`, then `user`), the `schema` as the structured-output schema (its name is the template `id`), `maxOutputTokens` always, and `temperature` only when the caller sets one. The rendered prompts (`system` and `user` together) have at most 65536 bytes of UTF-8; a larger prompt is refused before the call.
+One call, with two messages (`system`, then `user`), the `schema` as the structured-output schema (its name is the template `id`), `maxOutputTokens` always, and `temperature` only when the caller sets one. The rendered prompts (`system` and `user` together) have at most 65536 bytes of UTF-8. A larger prompt is refused before the call.
 
 ## Reply
 
-The reader takes the structured output when it is an object, and else the reply text as JSON, with one surrounding `json` fence removed, as a judge does. The reply text has at most 65536 bytes of UTF-8, and so has the canonical JSON of the structured output, which is the `json` of the reply whatever its kind: an array or a string counts too, although the reader does not take it. A structured output that is not JSON is refused. Each is checked on its own, also when the reader takes the other one. The object has exactly one field, `cases`, an array of exactly `count` objects with exactly the fields `input` and `expected`. `expected: null` means that the case has no reference answer. Any other reply is an infrastructure error (`case generation reply unreadable: ...`), and no case is kept.
+The reader takes the structured output when it is an object, and else the reply text as JSON, with one surrounding `json` fence removed, as a judge does.
+
+- The reply text has at most 65536 bytes of UTF-8, and so has the canonical JSON of the structured output, which is the `json` of the reply whatever its kind: an array or a string counts too, although the reader does not take it. A structured output that is not JSON is refused. Each is checked on its own, also when the reader takes the other.
+- The object has exactly one field, `cases`: an array of exactly `count` objects with exactly the fields `input` and `expected`. `expected: null` means that the case has no reference answer.
+- Any other reply is an infrastructure error (`case generation reply unreadable: ...`), and no case is kept.
 
 The schema allows text, numbers, booleans, null and arrays of these for `input` and `expected`: strict structured output cannot express a free-form object. The reader accepts any JSON value that a case may hold, so a model that does not enforce the schema can write objects.
 

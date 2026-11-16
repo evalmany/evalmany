@@ -32,7 +32,7 @@ Exports: `otelReporter(options?)`, `OtelReporterOptions`, `OtelTracer`, `OtelSpa
 | `tracer` | `trace.getTracer('@trialkit/report-otel')` | Tracer with `startSpan`.                 |
 | `genAi`  | `false`                                    | Add Datadog-compatible GenAI attributes. |
 
-An invalid tracer or non-boolean `genAi` throws `TypeError` at creation.
+At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer without `startSpan` or a non-boolean `genAi` throws `TypeError` at creation.
 
 ## Spans
 

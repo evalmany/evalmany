@@ -11,7 +11,7 @@ npm install --save-dev @trialkit/cases @trialkit/core yaml
 npm install --save-dev @trialkit/cases @trialkit/core smol-toml
 ```
 
-`yaml` `^2.8.3` and `smol-toml` `^1.9.0` are optional peers. No other dependencies: your installed parser is used. CI runs the shared corpus with the floor and current version of each parser. `readYamlCases` names `npm i yaml` when YAML is absent; `readTomlCases` names `npm i smol-toml` when TOML is absent. Node.js 22.23.4+ is required.
+`@trialkit/core` is a peer. `yaml` `^2.8.3` and `smol-toml` `^1.9.0` are optional peers; your installed parser is used. `readYamlCases` names `npm i yaml` when YAML is absent; `readTomlCases` names `npm i smol-toml` when TOML is absent. Node.js 22.23.4+ is required.
 
 Case files allow at most 64 nested arrays and mappings. The top-level mapping is level 1.
 
@@ -47,7 +47,7 @@ import { readYamlMapping } from '@trialkit/cases/yaml';
 const settings = readYamlMapping('evals/settings.yaml');
 ```
 
-`readYamlMapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns the mapping as plain data. It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. Its messages name `readYamlMapping`, and it needs the `yaml` peer as `readYamlCases` does. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) and [`readPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt) of `@trialkit/judge/yaml` read judge templates and prompts with it.
+`readYamlMapping(path)` reads a YAML file whose root is a mapping, by the rules above, and returns plain data. It does not require a `cases` key or apply case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. It needs the `yaml` peer. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) and [`readPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt) of `@trialkit/judge/yaml` use it.
 
 ## TOML
 

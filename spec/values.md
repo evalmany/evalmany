@@ -8,11 +8,11 @@ The reasons are the same in both languages, and `canonical-json.json` pins them:
 
 **The first problem.** A value with more than one problem gives the first one in the order of its text, in both languages. The items of an array come in order. The members of an object come in the order of the sorted keys (UTF-16 code units), also for the value of an event: the order of the keys of a `dict` or of a JavaScript object does not count. A key comes before its value, so a lone surrogate in a key is the problem of its member, found when the walk reaches the member, not before. A level that is too deep is a problem as soon as the walk enters it, before the items inside it. `canonical-json.json` and `event-values.json` pin this order. The dataset hash adds the order of the fields of a case: `id`, `input`, `expected`, `tags`, `metadata`, `skip`, `xfail` (`dataset-hash.json`, block `invalid`).
 
-**Numbers.** A number is a double. A Python `int` has the text of the double that it becomes, in a canonical text, in a hash and in the line of an event (`numbers.json`). An `int` that is not a double has the reason of `Infinity` (`-Infinity` for a negative one): TypeScript reads such an integer literal as `Infinity`, so the two languages refuse the same file with the same reason. No writer fails on an `int`.
+**Numbers.** A number is a double. A Python `int` has the text of the double it becomes in canonical JSON, hashes and event lines (`numbers.json`). At those write sites, an integer outside the finite double range is rejected with `Infinity is not valid JSON`, or `-Infinity is not valid JSON` for a negative value.
 
 The `config` of a run is checked the same way, where the user gives it: `config must be a JSON object, got <value>` for a value that is not a plain object (a list, a string, a `Date`), and `config must be JSON: <reason>` for a value inside it that is not JSON. A null config is not given. A config is canonical JSON, because its hash needs that text, so a lone surrogate is refused there, unlike in `ctx.attach`. `validation.json` pins the messages.
 
-The Python `json` module raises a `RecursionError` at a depth that depends on the version and on the stack of the caller (about 1000 levels of arrays and objects in Python 3.11, and later versions go deeper), and JavaScript parses far more. One limit, the same in both languages, keeps the two readers and the two writers equal: **a JSON text has at most 500 levels of arrays and objects.** A scalar has no level, `[]` has one level, and `[[]]` has two.
+JSON text has at most 500 levels of arrays and objects. A scalar has no level, `[]` has one, and `[[]]` has two.
 
 - A reader counts the levels of a line before it parses the line. It counts the brackets and the braces that are outside of strings, so the answer does not depend on the parser, and a line that is not valid JSON gets the same answer. See [The corpus of odd files](run-files.md#the-corpus-of-odd-files).
 - A writer refuses a value with more levels, using `nested deeper than 500 levels`. A cycle has the distinct reason `a value contains a cycle`; a repeated reference without a cycle is valid.
@@ -20,11 +20,11 @@ The Python `json` module raises a `RecursionError` at a depth that depends on th
 
 ## Values in events
 
-`fixtures/event-values.json` says what a value in an event may be. Core checks such a value where the user gives it, so that no reporter meets a value that it cannot write. The rules are the ones of canonical JSON, with one difference: a lone surrogate is fine, because the writer of an event writes it as an escape (`"\ud83d"`), as `JSON.stringify` does. The file has these lists:
+Core validates event values at the call site. They follow canonical JSON rules except that lone surrogates are allowed and escaped by the event writer. `fixtures/event-values.json` pins the results:
 
-- `metric` and `skip`: `why`, the invalid `name` or `reason`, and `error`, the whole `TypeError` message. A non-string argument is misuse, not a coerced value or a quality failure. The run must still end with `RunCompleted`.
-- `attach`: `why`, `name` (default `reply`), `value` and, when the call must fail, `error`. A test runs a task that calls `ctx.attach(name, value)`. When the row has an `error`, the call throws a `TypeError` with this message, the trial ends in `error`, and the reason of the case is `TypeError: ` and the message. A row without `error` is a call that works, and the trial records the attachment. The `name` must be a string, and the call checks it first: `ctx.attach: name must be a string, got <value>`. The message shows the name as `describeValue` does, so a name with a quote or a new line shows as JSON text.
-- `data`: `why`, `data` and, when the score is not valid, `problem`. A test runs an eval with a scorer named `rich` that returns the score `{ value: 1, pass: true, data }`, and a second eval with a set check named `rich` that returns the same score. A row without `problem` is a score that works. With a `problem`, the trial of the scorer ends in `error`, and the reason of the case is `TypeError: scorer "rich" returned <problem>`. The set check ends in `error`, and its reason is `check "rich" returned <problem>`. The `problem` starts with the data as `describeValue` shows it, and ends with `it must be JSON: <reason>`. No row has data that is nested deep, because `describeValue` writes such a value in another way in each language. Each implementation tests the depth of `data` in its own tests.
+- `metric` and `skip`: a non-string name or reason is misuse, not a coerced value or quality failure.
+- `attach`: the name must be a string, checked first. An invalid value throws `TypeError`; if uncaught, it ends the trial in `error` and gives the case reason `TypeError: <message>`. The default fixture name is `reply`.
+- `data`: invalid scorer data ends the trial in `error` with `TypeError: scorer "rich" returned <problem>`; invalid set-check data ends the check in `error` with `check "rich" returned <problem>`. The problem includes the described value and the JSON reason.
 
 Optional score `reason` and `data` treat `null`, `undefined` and Python `None` as not given and are omitted from events. Python `ScoreValue` has no separate spelling for a recorded null `data` field.
 
@@ -38,7 +38,7 @@ A number is a double in every implementation. An integer literal that no double 
 
 ## Fixtures
 
-- `canonical-json.json`: canonical JSON of strings and objects (escapes, key order by UTF-16 code units), the values that must be rejected with the reason for each (a lone surrogate, a number that JSON cannot write, an integer that is not a double, a value nested deeper than the limit), which of two problems comes first, and the limit.
-- `numbers.json`: canonical JSON number formatting (ECMAScript `Number::toString`). An integer that no double holds exactly has the text of the double that it rounds to, in both languages.
-- `describe-value.json`: the text of a value in a message: `describeValue` in TypeScript and `describe_value` in Python. It is the JSON text of the value, with the numbers as ECMAScript writes them (`NaN` and `Infinity` too, also inside a value), clipped to 200 characters. The keys that are array indices come first, as in JavaScript. A value of any depth gives the same text: the rows of 500 and of 100000 levels give the first 200 characters of the JSON text, and neither language overflows its stack. Each case has `why`, `value` and `text`. See [Values in fixtures](#values-in-fixtures).
-- `core-messages.json`: metric, rate and Wilson errors whose names and user values need `describeValue` / `describe_value`. Each row has a `call`, its arguments and the complete range-error message in `error`.
+- `canonical-json.json`: canonical text, invalid values, first-problem order and depth limits.
+- `numbers.json`: ECMAScript number formatting, including rounded integers.
+- `describe-value.json`: `describeValue` / `describe_value` text, clipped to 200 characters, with array-index keys first. Deep values do not overflow the stack.
+- `core-messages.json`: metric, rate and Wilson errors that include described values.

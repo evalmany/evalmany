@@ -84,7 +84,7 @@ const requiredResult = toolCalls({
 
 `toolPolicy` requires at least one active restriction and snapshots allowed and forbidden names. A name cannot be both allowed and forbidden. A call outside `allowed` fails and the reason names the first such call. Repetition distinguishes missing arguments from `null` and `{}`; named error spans count. Missing/empty spans or an unnamed tool operation are errors; a model-only trajectory has zero tool calls and can pass.
 
-A missing, null or undefined case expectation, or one rejected by a scorer's expected-value check, ends the trial in `error`. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters. Numeric inputs follow ECMAScript doubles in both languages; similarity reasons use ECMAScript `toFixed(3)` rounding.
+When a scorer uses the case expectation, a missing or null value, or one rejected by its expected-value check, ends the trial in `error`. A fixed `expected` does not require a case expectation. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters. Numeric inputs follow ECMAScript doubles in both languages; similarity reasons use ECMAScript `toFixed(3)` rounding.
 
 ## Whole-string and JSON checks
 

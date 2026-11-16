@@ -107,7 +107,9 @@ Give exactly one of `alias` and `version`. The function requests the registry's 
 
 ## Errors and limits
 
-A non-2xx response, failed `fetch`, timeout, malformed JSON response, or missing expected server field is an infrastructure error with method and path; it never includes the token. Requests do not retry. The timeout uses a ref'd timer and also applies when a custom `fetch` ignores its abort signal.
+A non-2xx response, failed `fetch`, timeout, malformed JSON response, or missing expected server field is an infrastructure error with method and path. An error message never includes the token: the client replaces it with `[redacted]` in server text and `fetch` errors. Other server text is shown as it is. Token callback errors propagate. Requests do not retry. The timeout uses a ref'd timer and also applies when a custom `fetch` ignores its abort signal.
+
+A named experiment that MLflow reports as deleted is refused with an `Error`: restore it or use another name. A new run cannot go into it.
 
 `runs/log-batch` requests contain at most 1000 metrics, 100 params, 100 tags, and 1000 entries total; the reporter splits batches in order. `runs/create` receives the first 100 tags. It does not upload the JSON Lines file as an artifact, log datasets or expected values, create traces, or check whether MLflow already has a run.
 

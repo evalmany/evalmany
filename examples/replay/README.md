@@ -1,6 +1,6 @@
 # Example: replay
 
-Copy this to record the HTTP calls of the OpenAI client and replay them with the server closed. `pnpm test` and `pnpm replay` stay on this machine. A local server writes the replies. No hosted model and no API key.
+Record the HTTP calls of the OpenAI client once, then replay them with the server closed. A local server writes the replies, so no command uses a hosted model or an API key.
 
 Run these in this directory. Node.js 22.23.4 or later.
 
@@ -15,11 +15,12 @@ Run these in this directory. Node.js 22.23.4 or later.
 ```text
 cycle: recorded-cycle-1 | recorded-cycle-2 | recorded-cycle-1
 other: recorded-other-1 | recorded-other-2 | recorded-other-1
+missing: 404 No recording matches POST https://replay.invalid/v1/chat/completions with the body {"model":"local-reply","messages":[{"role":"user","content":"missing"}]}. The cassette has 2 recordings for this method and URL, and none has the same body. The request changed since the recording. If that is on purpose, record the cassette again. Run `pnpm record` in examples/replay. It records the local server in src/backend.ts, not a hosted model.
 ```
 
-- The client always uses `https://replay.invalid/v1`. During a recording, `fetchLocal` sends that call to the local server. The cassette keeps the placeholder URL, so the port is not part of the request. Replay uses `replayFetch` and does not use the network.
-- Each prompt and each new `replayFetch` keeps its own count. A missing prompt gets HTTP 404 `{ "error": { "message" } }`. The client throws `NotFoundError`, and `runEval` ends that case in `error`. The message names the request and ends with the hint. `maxRetries` is 0: a retry would get the same 404.
-- The assistant text is the fixed strings in `src/replies.ts`, served once each. A further call is an HTTP error, and the cassette does not keep it. `pnpm record` writes that JSON to `cassettes/chat.json`. That file is not in the repository until the command runs.
+- The client always uses `https://replay.invalid/v1`. During a recording, `fetchLocal` sends that call to the local server, and the cassette keeps the placeholder URL, so the port is not part of the request. Replay uses `replayFetch` and no network.
+- The server gives each fixed string of `src/replies.ts` once, in order. A further call is an HTTP error, and the cassette does not keep it. `cassettes/chat.json` does not exist until `pnpm record` writes it.
+- Replay answers the recorded replies of a prompt in order, then starts again. Each prompt and each new `replayFetch` keeps its own count. A missing prompt gets HTTP 404 `{ "error": { "message" } }`: the message names the request and ends with the hint. The client throws `NotFoundError`, and `runEval` ends that case in `error`. `maxRetries` is 0, because a retry would get the same 404.
 
 ## Files
 

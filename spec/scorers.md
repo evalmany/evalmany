@@ -4,11 +4,24 @@ Shared scorer values, verdicts and reasons for both languages, and the scorers t
 
 ## Trajectory scoring
 
-Required calls and their order use the existing `toolCalls` / `tool_calls` scorer. `toolPolicy` / `tool_policy` adds forbidden names, a maximum call count and a ban on repeated identical calls. It requires an active restriction. Repeated calls have the same name and canonical JSON arguments; missing arguments differ from explicit `null`. Failed tool calls still count.
+`toolPolicy` / `tool_policy` restricts allowed and forbidden names, call count and repeated identical calls. It requires an active restriction and returns a binary score, version `2`. Repeated calls have the same name and canonical JSON arguments; missing arguments differ from explicit `null`. Failed calls count. Use the `toolCalls` / `tool_calls` scorer for required calls and their order.
 
-A missing span list is a misuse error, not evidence of zero tool calls. A non-empty list with no tool operations does prove zero recorded calls. A tool operation without a valid name is invalid evidence. The policy returns a binary score; version `1`.
+A missing or empty span list is misuse, not evidence of zero calls. A non-empty list without tool operations proves zero recorded calls. A tool operation without a valid name is invalid evidence.
 
-`trajectoryJudge` / `trajectory_judge` sends the ordered span transcript through `trajectory.v1` by default. An explicit verdict `template` can replace it; a template with context is rejected because this judge has no context picker, and a metric template is rejected because `metricJudge` reads it. The transcript includes span names, ids, parents, status and selected GenAI model/message/tool attributes, not timing or unrelated attributes. It rejects missing spans before a model call. Input and reference defaults, strict reply parsing, error classification and usage attribution match the rubric judge. Order alone does not prove that a model used a tool result.
+`trajectoryJudge` / `trajectory_judge` sends the ordered span transcript through `trajectory.v1` by default. An explicit verdict `template` can replace it; templates with context or metrics are rejected. The transcript includes span names, ids, parents, status and selected GenAI model, message and tool attributes, but not timing or unrelated attributes. The judge rejects missing or empty spans before a model call. Its input and reference defaults, reply parsing, error classification and usage attribution match the rubric judge. Order alone does not prove that a model used a tool result.
+
+The transcript keeps only these span attributes:
+
+- `gen_ai.operation.name`
+- `gen_ai.request.model`
+- `gen_ai.response.model`
+- `gen_ai.system_instructions`
+- `gen_ai.input.messages`
+- `gen_ai.output.messages`
+- `gen_ai.tool.name`
+- `gen_ai.tool.call.id`
+- `gen_ai.tool.call.arguments`
+- `gen_ai.tool.call.result`
 
 ## Fixtures
 

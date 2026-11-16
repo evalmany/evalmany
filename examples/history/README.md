@@ -1,6 +1,6 @@
 # Example: history and PR gates
 
-Copy this to generate real JSON Lines from a deterministic ticket router, then run `trialkit report` and `trialkit compare`. No model, API key, or network call.
+Generate real JSON Lines from a deterministic ticket router, then run `trialkit report` and `trialkit compare` on them, as a pull-request gate does. No model, API key, or network call.
 
 Run these in this directory after the repository build. Node.js 22.23.4 or later.
 
@@ -10,19 +10,31 @@ pnpm history       # regression: exits 1
 pnpm history:pass  # unchanged behavior: exits 0
 ```
 
-`pnpm history` fails for:
+`pnpm history` writes two baseline runs of the `priority` rule and one run of the `first-match` candidate, prints the report, then compares the candidate with the baseline and exits 1. The excerpt cuts the report, the tables, and the `Source JSONL` lines. The run ids and times change in each run:
 
 ```text
-2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login)
-1 set check changed from pass to fail or error (regression-cases)
-the trial pass rate changed by -33.3 pp (95% CI -56.3 to -8.8)
+## trialkit compare
+
+1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+### history-triage · local:rule-router
+
+Regression: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases); the trial pass rate changed by -33.3 pp (95% CI -56.3 to -8.8).
+
+- Base: run 0c8d8e89-e353-4d4c-a2d7-50c13c5770c7, started 2026-11-16 19:56 UTC, the latest completed of 2 runs
+- Head: run 1cdbf863-751c-4474-8ad3-f7349e1beec7, started 2026-11-16 19:56 UTC
+- Config that differs: revision: priority → first-match
+
+…
+trialkit: regression in 1 eval:
+- history-triage · local:rule-router: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases); the trial pass rate changed by -33.3 pp (95% CI -56.3 to -8.8)
 ```
 
-`pnpm history:pass` keeps the priority rule and reports `No regression.`.
+`pnpm history:pass` keeps the `priority` rule, prints `No regression.`, and exits 0.
 
-- `priority` checks categories in the order billing, account, bug, other. `first-match` takes the keyword that appears first. That candidate routes `crash-and-charge` and `feature-and-login` to the wrong category.
-- The eval runs three trials and does not stop early. The command writes two baseline runs and one candidate run to a temporary directory, records the routing rule as `config.revision`, and deletes the directory when it ends. These runs never enter the repository's `eval-results/` or the pull-request gate.
-- [check.yml](../../.github/workflows/check.yml) compares replayed evals from the pull request and its base. Failed baseline preparation fails the gate. Unmatched head series are `notCompared`, and at least one series must compare. [evals.yml](../../.github/workflows/evals.yml) runs manually, saves histories on the `eval-history` branch, and its live model calls cost money. See [History and reports](../../docs/guide.md#history-and-reports) and the [regression rule](../../packages/cli/README.md#the-regression-rule).
+- `priority` checks categories in the order billing, account, bug, other. `first-match` takes the keyword that appears first, so it routes `crash-and-charge` and `feature-and-login` to the wrong category.
+- The eval runs three trials and does not stop early. Each run records the routing rule as `config.revision`. The command writes to a temporary folder and deletes it when it ends: these runs never enter `eval-results/` or the pull-request gate.
+- [check.yml](../../.github/workflows/check.yml) makes the same comparison for each pull request: the replayed evals of the pull request against those of its base. [evals.yml](../../.github/workflows/evals.yml) runs manually, saves live histories on the `eval-history` branch, and costs money. See [History and reports](../../docs/guide.md#history-and-reports) and the [regression rule](../../packages/cli/README.md#the-regression-rule).
 
 ## Files
 

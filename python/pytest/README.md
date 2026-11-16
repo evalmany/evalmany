@@ -8,7 +8,7 @@ Write LLM evals as ordinary pytest tests. Each case runs repeated trials and pas
 pip install pytest-trialkit
 ```
 
-Depends on `trialkit-core` and `pytest>=9.0.3,<10`, nothing else: your installed pytest 9 is used. Python 3.11 or later.
+Depends on `trialkit-core` and `pytest>=9.0.3,<10` only; your installed pytest is used. Python 3.11 or later. pytest loads the `pytest_trialkit` plugin itself. If `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, pass `-p pytest_trialkit`.
 
 ## Example
 
@@ -49,79 +49,51 @@ test_capital_cities.py::test_japan PASSED (3/3 trials passed)
 test_capital_cities.py::set checks PASSED
 ```
 
-- `run` and `score` are fixtures. A `def` test calls them normally; an `async def` test awaits them. No asyncio plugin is required. [Annotate them](#the-fixtures-run-and-score) with `RunFixture` and `AsyncRunFixture` from `trialkit.pytest`.
-- Without `reporters`, each run writes a JSON Lines file to `eval-results/`. Use `reporters=[]` to record nothing.
-- Requires Python 3.11 or later and pytest 9.0.3 or later in the 9.x series. The package is not yet published. pytest loads its `pytest_trialkit` plugin automatically; if `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, use `-p pytest_trialkit`.
+- `run` and `score` are fixtures; no asyncio plugin is needed. [Annotate them](#the-fixtures-run-and-score) with `RunFixture` and `AsyncRunFixture`.
+- Each run writes a JSON Lines file to `eval-results/`: the default of `reporters`.
+- Coming from TypeScript? See [Differences from TypeScript](#differences-from-typescript).
 
 ## The test form: `describe_eval`
 
-`describe_eval(name, *, task, ...)` marks a module via `pytestmark` or a class via a decorator. Each marked module or class is one eval and one run. Options are checked when the mark is made. A nested class with its own mark is a separate eval; the closest class or module mark wins. A function mark, two marks on one scope, or a marked scope with no tests fails collection.
+`describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. A marked module or class is one eval with one run; each test function in it is a case. The closest mark wins, so a nested class with its own mark is a separate eval. A mark on a function, two marks on one scope, or a marked scope with no test fails collection. Two evals in one file need different names or labels, in both forms (`config` and the `name` option of `eval_suite` do not count).
 
-| Option             | Default   | Meaning                                                                                                         |
-| ------------------ | --------- | --------------------------------------------------------------------------------------------------------------- |
-| `name`             | Required  | Eval name and dataset id.                                                                                       |
-| `task`             | Required  | Plain or async function accepting `(input)` or `(input, ctx)`.                                                  |
-| `trials`           | `1`       | Maximum counted pass/fail trials per case.                                                                      |
-| `verdict`          | `"all"`   | `"all"`, `"majority"` or `AtLeast(n)`.                                                                          |
-| `early_stop`       | `True`    | Stop once remaining trials cannot change the verdict.                                                           |
-| `error_retries`    | `0`       | Extra trials only for errors; error trials do not count toward `trials`.                                        |
-| `checks`           | `()`      | Set checks. Their names must be unique; they add a `set checks` test.                                           |
-| `reporters`        | `None`    | JSON Lines file per run in `eval-results/`. A supplied sequence replaces this default; `[]` disables recording. |
-| `trial_timeout_ms` | `120_000` | Trial deadline, in milliseconds, 1–2,147,483,647; timeout is `error`.                                           |
-| `run_timeout_ms`   | `None`    | Optional whole-run case-execution deadline, 1–2,147,483,647 ms.                                                 |
-| `max_errors`       | `None`    | Optional positive limit on error trials, including retries.                                                     |
-| `labels`           | `None`    | String-to-string run labels.                                                                                    |
-| `config`           | `None`    | JSON settings recorded with a hash; do not include secrets.                                                     |
-| `filter`           | `None`    | Case predicate; non-matching cases skip. In the test form a case has its id and marks, not an input.            |
-| `partial_checks`   | `"skip"`  | `"skip"` or `"fail"` for a check with cases that did not run.                                                   |
-| `token_budget`     | `None`    | Optional positive token limit; report tokens with `ctx.add_usage`.                                              |
+- `name` is the eval name and the dataset id. `task` is a plain or async function of `(input)` or `(input, ctx)`.
+- Policy, as in [`EvalDefinition`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#definitions): `trials=1`, `verdict="all"` (`"majority"`, or `AtLeast(n)` from `trialkit.core`), `early_stop=True`, `error_retries=0`, `checks=()`. Check names must be unique, and checks add a `set checks` test.
+- `reporters=None` writes the JSON Lines file. A sequence of reporters replaces it, and `[]` records nothing.
+- Run options, as in [`run_eval`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running): `trial_timeout_ms=120_000`, `run_timeout_ms=None`, `max_errors=None`, `labels=None`, `config=None`, `filter=None`, `partial_checks="skip"`, `token_budget=None`. In this form `filter` gets a case with its id and marks, and no input.
 
-All options except `name` and `task` are keyword-only and accept `None` as their default. There is no per-case policy or `concurrency` in this form. For different policies, use distinct marked classes or modules. Shared policy and run semantics match [`trialkit-core`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running).
+`name` is the only positional parameter, and each option after `task` accepts `None` for its default. The mark checks its options when you make it, so a wrong option fails the module at import. For a different policy, mark another class or module. `concurrency` exists only in the definition form.
 
 ### Cases
 
-Each collected test function is a case. Its id is its node id relative to the marked module or class. The dataset hash covers ids and marks, not test bodies or parameter values. A parameter that is an `EvalCase` supplies its `id`, `tags`, `metadata`, `skip` and `xfail`; explicit pytest `ids=` or `pytest.param(..., id=...)` wins. Use the parameter's `input` and `expected` in the body. pytest escapes ids by its own rules.
+Each test function is a case. Its id is its node id relative to the marked module or class. The dataset hash covers ids and marks, not test bodies or parameter values.
 
-`eval_case(*, tags=None, metadata=None, skip=None, xfail=None)` marks a test, class or module. `tags` is a list or tuple of strings, and `metadata` maps strings to strings, finite numbers or booleans. `skip` and `xfail` are non-empty reason strings. Tags and reasons are checked when the mark is made; metadata is checked when pytest collects each test, so its error names that test. The closest mark replaces, rather than merges with, a more distant mark. A test cannot combine an `EvalCase` parameter with `eval_case`, or take two `EvalCase` parameters. Duplicate eval name and value-equal labels in a test file are rejected across both forms; a different display name or config does not distinguish them.
+A parameter that is an `EvalCase` supplies the `id`, `tags`, `metadata`, `skip` and `xfail` of its case; read its `input` and `expected` in the body. An explicit `ids=` or `pytest.param(..., id=...)` wins, and pytest escapes ids by its own rules.
 
-Use `eval_case(xfail="reason")`, not `pytest.mark.xfail`, which is rejected. An expected failure skips; an unexpected pass passes with `pytest.PytestWarning` (`-W error` makes it fail). pytest `skip` and `skipif` marks work normally. Function-scoped fixtures and mocks are set up once per case, not per trial; create per-trial state in the body.
+`eval_case(*, tags=None, metadata=None, skip=None, xfail=None)` marks a test, class or module. `tags` is a list or tuple of strings, `metadata` maps strings to strings, finite numbers or booleans, and `skip` and `xfail` are non-empty reasons. The closest mark replaces a more distant one; marks do not merge. A test cannot take `eval_case` together with an `EvalCase` parameter, or take two `EvalCase` parameters. The mark checks tags and reasons when you make it, and metadata when pytest collects the test, so the error names the test.
+
+Mark a known failure with `eval_case(xfail="reason")`; `pytest.mark.xfail` is rejected. An expected failure skips, and an unexpected pass passes with a `pytest.PytestWarning` (`-W error` makes it fail). pytest `skip` and `skipif` marks work as usual. Function-scoped fixtures and mocks are set up once per case, not per trial: create per-trial state in the body.
 
 ### The fixtures `run` and `score`
 
-| Fixture                                | Meaning                                                                                                                                                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run(input)`                           | Calls the task and returns its output. Input must be JSON. Each call records a `run` attachment; the first input supplies the case's `inputHash` and must match across its trials. Later calls can be other steps. |
-| `score(scorer, output, expected=None)` | Records a named, versioned score and returns it. A failing score raises `AssertionError`; a caught assertion can leave the body passing with a failing score recorded.                                             |
+- `run(input)` calls the task and returns its output. The input must be JSON. Each call records a `run` attachment. The first input of a case is its input and must be the same in every trial; later calls can be other steps.
+- `score(scorer, output, expected=None)` runs the scorer, records its named, versioned score and returns the `trialkit.core.Score`. A failing score raises `AssertionError`; a body that catches it passes, and the failing score stays recorded.
 
-Annotate the fixtures with the types of `trialkit.pytest`: `RunFixture` and `ScoreFixture` in a `def` test, and `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The async forms give coroutines, so `mypy --strict` reports a call that the test did not await. `run` gives `Any`, because pytest passes a fixture by its name and no type checker knows the task of the eval: write the type where you use the output (`output: str = run("France")`). `score` gives a `trialkit.core.Score`.
+The fixtures work only in a marked eval. Annotate them with the types of `trialkit.pytest`: `RunFixture` and `ScoreFixture` in a `def` test, `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The async forms return coroutines, so `mypy --strict` reports a call that the test does not await. `run` returns `Any`, because no type checker knows the task: write the type where you use the output (`output: str = run("France")`).
 
-A body that returns passes; a non-infrastructure exception, including an assertion, fails. An uncaught infrastructure exception is `error`. A body can catch a task exception to test rejection, but a scorer infrastructure error or trialkit misuse remains `error` even if caught. Await every `run` and `score` in an async test: an unawaited or unfinished call is `error`. A sync test that returns an awaitable is also `error`. Each passing or failing trial records the implicit `assert@1` score; `assert` is reserved. The fixtures are available only in a marked eval, and calls after a timeout cannot start work.
+A body that returns passes. An assertion, `pytest.fail()` or any other exception that is not about infrastructure fails the trial; an infrastructure exception ends it in `error`. A body can catch a task exception to test a rejection, but an infrastructure error from a scorer, or a misuse of trialkit, stays `error` even if caught. Await every `run` and `score` in an async test: a call that is not awaited or not finished is `error`, as is a `def` test that returns an awaitable. `pytest.skip()` skips the case unless the verdict is already decided. Each pass or fail records the implicit score `assert@1` (`assert` is reserved). After a timeout, calls start no new work.
 
-A sync body runs in a worker thread; an async body runs on the eval's loop. A thread you start must propagate context, for example with `contextvars.copy_context().run(...)` or `asyncio.to_thread`. The same fixture values are used for each trial.
+A `def` body runs in a worker thread, and an `async def` body runs on the eval's loop. A thread that your test starts must carry the context: use `contextvars.copy_context().run(...)` or `asyncio.to_thread`.
 
 ## The definition form: `eval_suite`
 
-Use `eval_suite` when a script shares an `EvalDefinition`. Assign its result to a top-level test name:
+Use `eval_suite` when a script shares an `EvalDefinition`. Assign its result to a top-level test name. This example takes `exact` from [`trialkit-scorers`](https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md), so install it too (`pip install trialkit-scorers`):
 
 ```python
 # test_capital_cities.py
-from trialkit.core import (
-    Dataset,
-    EvalCase,
-    EvalDefinition,
-    ScoreValue,
-    TrialContext,
-    rate,
-    scorer,
-)
+from trialkit.core import Dataset, EvalCase, EvalDefinition, rate
 from trialkit.pytest import eval_suite
-
-
-@scorer(name="exact", version="1")
-def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    passed = output == case.expected
-    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
-
+from trialkit.scorers import exact
 
 definition = EvalDefinition(
     name="capital-cities",
@@ -133,25 +105,20 @@ definition = EvalDefinition(
         ],
     ),
     task=lambda country: {"France": "Paris", "Japan": "Tokyo"}.get(country, ""),
-    scorers=[exact],
+    scorers=[exact()],
     checks=[rate("pass rate").at_least(0.9)],
 )
 
 test_capital_cities = eval_suite(definition)
 ```
 
-`eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a pytest test function. All keywords are optional and accept `None` as their default. Their meanings match the table above, except:
+`eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a pytest test function. Each keyword accepts `None` for its default and means what it means above. `name` is the suite name in adapter messages (default: the eval name). `concurrency` is the number of concurrent cases, an integer ≥ 1 or `math.inf`.
 
-| Option        | Default | Meaning                                                                               |
-| ------------- | ------- | ------------------------------------------------------------------------------------- |
-| `name`        | `None`  | Suite display name in adapter messages; defaults to the eval name.                    |
-| `concurrency` | `1`     | Concurrent cases, an integer ≥ 1 or `math.inf`; only the definition form supports it. |
-
-pytest collects a test per case id and, when checks exist, a final `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, options and case ids at declaration. Each pytest session creates a fresh run when its first selected test runs. Selected cases can start ahead up to `concurrency`; they cannot use setup from a future test. Results remain in dataset order, and concurrent token use can overshoot the budget.
+pytest collects one test per case id and, with checks, a last `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, the options and the case ids at declaration. Each session starts a fresh run when its first selected test runs. With `concurrency` above 1, cases start ahead of their tests, so they cannot use the setup of their own test. Results stay in dataset order, and concurrent token use can overshoot the budget.
 
 ## Record and replay
 
-Python has no `@trialkit/replay`: [VCR.py](https://vcrpy.readthedocs.io) and [pytest-recording](https://github.com/kiwicom/pytest-recording) (`pip install vcrpy pytest-recording`) record the HTTP replies of your model client once and replay them in CI with no key. A request that is not in the cassette raises `vcr.errors.CannotOverwriteExistingCassetteException`, which is a `fail`. Raise `InfrastructureError` for it, so the trial ends in `error`: record again.
+Python has no `@trialkit/replay`. [VCR.py](https://vcrpy.readthedocs.io) and [pytest-recording](https://github.com/kiwicom/pytest-recording) (`pip install vcrpy pytest-recording`) record the HTTP replies of your model client once and replay them in CI with no key. A request that is not in the cassette raises `vcr.errors.CannotOverwriteExistingCassetteException`, a `fail`. Raise `InfrastructureError` for it, so the trial ends in `error`: record again.
 
 <!-- not type-checked: uses the OpenAI SDK, VCR.py and pytest-recording, which this repository does not install -->
 ```python
@@ -187,11 +154,11 @@ def triage(ticket: str) -> str:
 pytestmark = [describe_eval("triage", task=triage, trials=2), pytest.mark.vcr]
 ```
 
-- A person records with `pytest --record-mode=once`; commit `cassettes/` next to the test file. CI uses the default mode, `none`, and needs no key. To record a changed case again, delete its cassette file first.
-- VCR.py ignores the body by default, so a changed prompt would replay the old reply; `match_on` adds it. Without `filter_headers`, the cassette held `Authorization: Bearer <key>`.
-- A cassette plays each reply once per recording, so a replay with more `trials` than were recorded also raises the exception.
+- Record with `pytest --record-mode=once` and commit `cassettes/` next to the test file. CI uses the default mode, `none`, and needs no key. Delete a cassette file to record its case again.
+- VCR.py ignores the body by default, so a changed prompt would replay the old reply: `match_on` adds it. Without `filter_headers`, the cassette holds `Authorization: Bearer <key>`.
+- A cassette plays each reply once per recording, so a replay with more `trials` than were recorded raises the exception too.
 
-Verified with vcrpy 9.4.2, pytest-recording 0.14.1, openai 3.46.0 and pytest 9.2.0 against a local OpenAI-compatible server. The VCR.py facts above come from that run. Other versions or HTTP clients can wrap the exception; catch what your client raises.
+Verified with vcrpy 9.4.2, pytest-recording 0.14.1, openai 3.46.0 and pytest 9.2.0 against a local OpenAI-compatible server. Other versions or HTTP clients can wrap the exception: catch what your client raises.
 
 ## Results and selection
 
@@ -204,28 +171,35 @@ Verified with vcrpy 9.4.2, pytest-recording 0.14.1, openai 3.46.0 and pytest 9.2
 | `xfail` | Skip with `xfail: <reason>`.                                         |
 | `xpass` | Pass with a warning.                                                 |
 
-Verbose output and the JUnit `trials` property show counted passes/trials and any errors. The last failing test-form assertion retains its traceback. A set-check test fails if a check fails or errors, skips if all checks skip, and otherwise passes; a mix of passing and skipped checks warns.
+Verbose output and the JUnit `trials` property show the counted passes and trials, and any errors. The last failing assertion of the test form keeps its traceback. A failed or errored case adds bounded trial logs to a `trialkit logs` section; passing cases keep theirs in the reporters. `set checks` fails if a check fails or errors, skips if every check skips, and passes otherwise; a mix of passed and skipped checks warns.
 
-Failed or errored cases include bounded trial logs in a `trialkit logs` report section. Passing-case logs stay in reporters and the history report.
+Select tests with `-k`, node ids, `--deselect` or `--lf`. A deselected case can leave a check partial; that does not fail the session, and `partial_checks="fail"` fails the check. A case that skips while it runs, or that `filter` drops, is no pytest selection: its partial check fails the session when the run closes. A `skip` in `eval_case` or in an `EvalCase` leaves the case out of the checks on purpose. To run only the set checks, use `-k checks` or the node id; `-k "set checks"` is a usage error of pytest.
 
-Use `-k`, node ids, `--deselect` or `--lf` to select tests. Deselected cases can make checks partial; this intentional selection does not by itself fail the session. `partial_checks="fail"` makes a partial check fail. A case that skips while running or is dropped by `filter` is not a pytest selection: a partial check then fails the session at closing. A dataset or `eval_case` skip mark intentionally excludes the case from checks. To select only the set checks, use `-k checks` or its node id; `-k "set checks"` is a pytest usage error.
-
-The plugin moves `set checks` after the last case of its eval, including with random-order plugins and `--ff` or `--lf`. A case still run after it fails. A runner retry reports the first case result without rerunning trials. `unittest.TestCase` tests in a marked module remain ordinary tests.
+The plugin moves `set checks` after the last case of its eval, also with random-order plugins, `--ff` and `--lf`; a case that still runs after it fails. A runner retry reports the first result and does not rerun trials. `unittest.TestCase` tests in a marked module stay ordinary tests.
 
 ## The closing step
 
-A session hook finishes every started run, even after `-x`, Ctrl+C or deselection of the `set checks` test. It runs remaining checks, emits `RunCompleted`, closes reporters and reports unreported check failures. It fails an otherwise successful session for a reporter or close error, a run stopped by a guard, a run where cases ran but none reached a verdict, unexpected partial checks, or a token budget with no reported usage. It does not fail an intentional selection of only `set checks` or a suite with no selected tests. Existing nonzero exit statuses remain unchanged.
+A session hook finishes every started run, also after `-x`, Ctrl+C or a deselected `set checks` test. It runs the checks that did not run, emits `RunCompleted`, closes the reporters and reports check failures that no test reported. It fails an otherwise passing session for a reporter or close error, a run stopped by a guard, cases that ran with no verdict, unexpected partial checks, or a token budget with no reported usage. It does not fail a selection of only `set checks` or a suite with no selected test, and it keeps other nonzero exit statuses. The exact lines are in the [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
-A reporter you provide replaces the default JSON Lines file. To keep both console and file output, pass `reporters=[console_reporter(), jsonl_file(dir="eval-results")]`. pytest captures console output from `set checks`; use `-s` or `-rP` to see it.
+To keep console and file output, pass `reporters=[console_reporter(), jsonl_file(dir="eval-results")]`. pytest captures the console output of `set checks`: use `-s` or `-rP`.
 
 ## The event loop
 
-Each eval has its own asyncio loop, closed at session end. Async tests need no asyncio plugin. With pytest-asyncio, an async fixture may belong to a different loop from the eval body; create loop-bound objects in the test or task. Ctrl+C cancels the running case, and closing records the run as stopped by `signal`.
+Each eval has its own asyncio loop, closed at the end of the session. With pytest-asyncio, an async fixture can belong to another loop than the eval body: create loop-bound objects in the test or task. Ctrl+C cancels the running case, and the run closes as stopped by `signal`.
 
 ## pytest-xdist
 
-Each worker has its own run and file. Use `--dist loadfile` so a module's eval and its set checks stay together and definition-form look-ahead can use `concurrency`. Other xdist distributions run each worker's cases sequentially: a worker cannot know which cases xdist assigned elsewhere. `--dist loadscope` also keeps a class eval together. A split eval with partial set checks fails the session. The controller reports worker closing errors.
+Each worker has its own run and file. Use `--dist loadfile` so that a module's eval and its set checks stay together and `concurrency` can look ahead. With another distribution, each worker runs its cases one at a time, because it cannot know which cases xdist gave to others; `--dist loadscope` also keeps a class eval together. A split eval with partial set checks fails the session. The controller reports the closing errors of its workers.
 
 ## pytest-timeout
 
-The plugin adds `timeout(0)` to eval tests so `pytest-timeout` cannot end a case mid-trial. Core still applies `trial_timeout_ms`. An explicit timeout mark remains in force and can end the process before the run closes, especially with the plugin's thread method on Windows.
+The plugin adds `timeout(0)` to eval tests, so `pytest-timeout` cannot end a case in the middle of a trial; `trial_timeout_ms` still applies. A `timeout` mark that you set stays in force, and it can end the process before the run closes, especially with the thread method on Windows.
+
+## Differences from TypeScript
+
+The twin is [`@trialkit/vitest`](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md) (Jest and `node:test` share its test form). The [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md) pins what a trial and a case report in both. In Python:
+
+- `describe_eval` marks a module or class, and each plain test function is a case. TypeScript passes a callback with `it`. `eval_case` and `EvalCase` parameters replace the marks of `it` and `it.for(rows)`.
+- A `def` test works: `run` and `score` block its worker thread.
+- In an `async def` test, `run(input)` returns a coroutine, and the task starts when the test awaits it. TypeScript starts the task at the call. `score` starts at the call in both.
+- There is no `toPass` matcher, and no `@trialkit/replay`: [use VCR.py](#record-and-replay).

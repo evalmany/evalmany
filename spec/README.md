@@ -1,6 +1,6 @@
 # spec
 
-Language-neutral contracts that the TypeScript and Python packages share. Each implementation tests against these files, so the two languages give the same results. Change a contract here first, then update each implementation in the same commit.
+Language-neutral contracts for the packages. Each implementation tests the contracts it implements. Change a contract here first, then update its implementations in the same commit.
 
 | Contract                                 | What it fixes                                                                                 |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -25,6 +25,6 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
 
 ## Folders
 
-- `schemas/`: JSON Schemas. `events.schema.json` describes the event stream and the JSON Lines record. Its description also gives the order of the events in a run, and its `$defs.span` is in the same file, so event validators need no second schema or external reference. Core and the contract tests validate every event they produce against it. [Agent spans](agent-spans.md) has the span rules that JSON Schema cannot express. The other three schemas are described in [Cases](cases.md), [Trial logs](trial-logs.md) and [Studio protocol](studio-protocol.md).
-- `fixtures/`: inputs and expected outputs that every implementation must reproduce. Tests in `packages/*/test` and `python/*/tests` read them. The contract file of each fixture names and describes it. A fixture holds no path of a local machine, such as the frame of a stack (`E:/...`, `/home/<user>/...`): `pnpm check:docs` fails for one. Write relative frames.
-- `judge-templates/` and `generation-templates/`: prompts as versioned data. Each README is the contract: the [judge templates](judge-templates/README.md) (the file format, the placeholders, how to render a prompt, how to read a reply, and what a judge records) and the [generation templates](generation-templates/README.md) (the same for the model call that drafts cases, with the request and what a row records).
+- `schemas/`: JSON Schemas for events, cases, trial logs and the Studio protocol. `events.schema.json` contains the event order and span shape; [Agent spans](agent-spans.md) adds rules a schema cannot express. Tests validate produced events against the schema.
+- `fixtures/`: inputs and expected results for the implementations. The contract files name their fixtures. Use relative stack frames, not local machine paths; `pnpm check:docs` checks this.
+- `judge-templates/` and `generation-templates/`: versioned prompt data. Their READMEs specify the [judge](judge-templates/README.md) and [generation](generation-templates/README.md) contracts.

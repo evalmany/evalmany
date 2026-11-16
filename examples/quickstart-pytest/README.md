@@ -1,6 +1,6 @@
 # Example: quickstart for pytest
 
-Copy this for a pytest eval of a support-message router: each case repeats, the verdict is a majority, and hand-written replies keep the run offline. No API key and no network call.
+A pytest eval of a support-message router. Each case repeats, the verdict is a majority, and hand-written replies keep the run offline. No API key and no network call.
 
 From the repository root, after `uv sync`:
 
@@ -8,25 +8,19 @@ From the repository root, after `uv sync`:
 uv run pytest examples/quickstart-pytest -v
 ```
 
-From this directory, `pnpm test` uses the root Python environment:
-
-```sh
-uv run --project ../.. pytest -c pyproject.toml -v
-```
-
-`pnpm typecheck` checks the app, the fake and the tests with `mypy --strict`. The tests annotate the fixture `run` with `RunFixture` from `trialkit.pytest` and the output with the `Reply` type of the app.
+From this directory, `pnpm test -v` runs the same tests with the root Python environment (`uv run --project ../.. pytest -c pyproject.toml -v`). `pnpm typecheck` checks the app, the fake and the tests with `mypy --strict`. The router tests print:
 
 ```text
-test_router.py::test_password_reset PASSED (3/3 trials passed)
-test_router.py::test_duplicate_charge PASSED (3/4 trials passed)
-test_router.py::test_upload_crash PASSED (3/4 trials passed)
-test_router.py::test_email_change PASSED (3/4 trials passed)
-test_router.py::set checks PASSED
+test_router.py::test_password_reset PASSED (3/3 trials passed)           [ 60%]
+test_router.py::test_duplicate_charge PASSED (3/4 trials passed)         [ 70%]
+test_router.py::test_upload_crash PASSED (3/4 trials passed)             [ 80%]
+test_router.py::test_email_change PASSED (3/4 trials passed)             [ 90%]
+test_router.py::set checks PASSED                                        [100%]
 ```
 
 - `trials=5` and `verdict="majority"`. Early stop ends a case at three passes or three failures. A wrong answer or invalid model JSON fails a trial. Infrastructure errors stay separate.
-- The set check requires every case tagged `regression` to pass. `-k duplicate` leaves out other cases, so a set check that needs them does not pass.
-- The replies are written by hand, not recorded. They show trial counts. For a comparison of trial rates, set `early_stop=False` and use the same trial policy on both sides. The adapter writes JSON Lines to `eval-results/` in the working directory.
+- The set checks require a pass rate of at least 0.75, and every case tagged `regression` to pass. With `-k duplicate`, the check `pass rate` needs cases that did not run, so it is skipped (`partial_checks="skip"`), not passed.
+- The replies are written by hand, not recorded. They show trial counts. To compare trial rates, set `early_stop=False` and use the same trial policy on both sides. The adapter writes JSON Lines to `eval-results/` in the working directory. The tests annotate the fixture `run` with `RunFixture` from `trialkit.pytest` and the output with the `Reply` type of the app.
 
 ## Files
 

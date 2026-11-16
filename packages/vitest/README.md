@@ -60,7 +60,7 @@ Invalid options, unknown keys, duplicate eval name and value-equal labels in one
 
 ### One trial policy for each block
 
-Each block has its own policy, run, and report series. Use a separately named block for a different policy. Errors do not count toward `trials`; only `errorRetries` adds attempts. An `atLeast` greater than `trials` is invalid. With early stop, 16 of 20 stops at 16 passes or 5 failures; `earlyStop: false` runs all 20 counted trials.
+Each block has its own policy, run and report series. Errors do not count toward `trials`; `errorRetries` adds attempts. `atLeast` cannot exceed `trials`. Early stop ends the case when the remaining trials cannot change its verdict.
 
 ## The tests
 

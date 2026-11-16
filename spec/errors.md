@@ -6,11 +6,13 @@ The rule checks the value and its linked errors breadth-first, at most three lin
 
 Python also follows the entries of a list or tuple `errors`, then the `exceptions` tuple of a `BaseExceptionGroup` (including `ExceptionGroup` from `asyncio.TaskGroup`). They use the same link depth and 64-value bound. Python-only fixture shapes with `exceptions` construct a real exception group, so a grouped outage agrees with TypeScript `AggregateError`.
 
-The signals are the infrastructure brand; a whole-number `status` or `statusCode` (`status_code` in Python) from 400 to 599 on the value or its `response`; a network error code or Python network type or `errno`; the Node.js `TypeError` with message `fetch failed`; or a name in this fixed list. Both implementations match an error's own `name` and its constructor or class name, without importing SDKs. Python also matches the names of base classes:
+Infrastructure signals are the infrastructure brand; a whole-number `status` or `statusCode` (`status_code` in Python) from 400 to 599 on the value or its `response`; a network signal listed below; the Node.js `TypeError` with message `fetch failed`; or a name in this fixed list. Both implementations match an error's own `name` and its constructor or class name without importing SDKs. Python also matches base class names:
 
 - `AbortError`, `TimeoutError`;
 - `APIConnectionTimeoutError`, `APIConnectionError`, `APIUserAbortError`, `APITimeoutError`;
 - `TimeoutException`, `ReadTimeout`, `ConnectTimeout`, `WriteTimeout`, `PoolTimeout`, `ConnectError`, `RemoteProtocolError`;
 - `ServerDisconnectedError`, `ClientConnectorError`.
 
-`RetryError` and `AI_RetryError` count by name only when `reason` is `maxRetriesExceeded`. Their linked errors count by the same rule regardless of `reason`. A status such as `503.0` counts as the integer in both languages. The trial records only the `cause` chain, not `lastError` or `errors`. Every other thrown value is a `fail`, with its message as the reason; a trial whose signal aborted is an `error` regardless of the value.
+TypeScript network codes are `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`. Python recognizes `asyncio.CancelledError`, `ConnectionError`, `TimeoutError`, `socket.gaierror`, `socket.herror` and `ssl.SSLError`, including subclasses. It also recognizes an `OSError` with an available `errno` or Windows `WSA` counterpart for `ECONNABORTED`, `ECONNREFUSED`, `ECONNRESET`, `EHOSTDOWN`, `EHOSTUNREACH`, `ENETDOWN`, `ENETRESET`, `ENETUNREACH`, `EPIPE` or `ETIMEDOUT`.
+
+`RetryError` and `AI_RetryError` count by name only when `reason` is `maxRetriesExceeded`; their linked errors count regardless of `reason`. A status such as `503.0` counts as an integer. The trial records only the `cause` chain, not `lastError` or `errors`. Core-branded misuse also ends in `error`, while `ctx.skip` ends the case in `skip`. Every other thrown value is a `fail`, with its message as the reason; an aborted trial is an `error` regardless of the value.

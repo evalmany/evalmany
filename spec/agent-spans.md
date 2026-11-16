@@ -15,13 +15,13 @@ The schema checks the shape, field types, non-negative times, id lengths, status
 
 For `toolCalls` / `tool_calls`, select spans whose `gen_ai.operation.name` is `execute_tool`. Return `{ name, arguments, hasArguments, result, hasResult, spanId, index, error? }` in record order; `index` is zero-based in the original span list. Take `name`, `arguments` and `result` from `gen_ai.tool.name`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`. An absent value, or a tool name that is not a string, becomes `null`. `hasArguments` and `hasResult` are `true` when the span has that attribute, also with the value `null`, so that a reader tells an absent attribute from a `null` one. Add `error: true` only for `status: "error"`. For `modelCalls` / `model_calls`, select `chat` and `generate_content` spans and return `{ name, model, spanId, index }`, where `name` is the span name and `model` is `gen_ai.request.model`, or `null` when it is absent or not a string. Other details, including parent and messages, remain available at `spans[index]`. Both projections are pure and do not sort.
 
-`fixtures/spans/valid.json` is a span array. `projections.json` is its two expected projections. Each row of `invalid.json` has `value`, a span list, and `problem`, the complete message from the first invalid `ctx.span` call. Append its spans in order to an empty trial. A list that exceeds the count limit fails on its 1001st append. In addition to the tags in [Values in fixtures](values.md#values-in-fixtures), these rows use three compact tags:
+`fixtures/spans/valid.json` is a span array; `projections.json` gives its projections. Each `invalid.json` row has a span list and the first invalid `ctx.span` message when appended in order. These rows also use:
 
 - `{ "$spanList": { "count": n } }` makes `n` otherwise valid spans with names `chat`, ids `s-0` through `s-(n-1)`, empty attributes and status `ok`.
 - `{ "$repeatString": { "text": s, "count": n } }` makes `s` repeated `n` times.
 - `{ "$instance": "empty" }` makes a non-plain empty class instance. Its JSON description is `{}`: in Python its `repr` returns `"{}"`.
 
-`problem` reports a depth of `501`, the first level beyond the limit, rather than describing the entire deeply nested value. The size row has exactly 1,048,577 bytes after its tags expand. The too-many row has unique ids, so its count is its first problem.
+For an over-deep value, `problem` reports level 501, not the entire value.
 
 ## OpenTelemetry imports
 
@@ -29,7 +29,7 @@ For `toolCalls` / `tool_calls`, select spans whose `gen_ai.operation.name` is `e
 
 The TypeScript-only AI SDK converter is `spansOfAiSdk` from `@trialkit/core/ai-sdk`. Its distinct name identifies an asynchronous AI SDK result conversion rather than an OpenTelemetry span import.
 
-- One collection belongs to one trace. Reject mixed trace ids, duplicate span ids, cycles, invalid contexts and unfinished spans.
+- One collection belongs to one trace. Trace and span ids must be nonzero, respectively 128-bit and 64-bit; TypeScript reads lowercase hexadecimal strings and Python reads integers. Reject mixed trace ids, duplicate span ids, cycles, invalid contexts and unfinished spans.
 - Emit included parents before children. Among eligible spans, use source start time, then input position. A parent outside the collection is omitted, so a subtree can be imported without an invented parent.
 - Preserve attributes and status. SDK error status maps to `error`; unset and OK map to `ok`. Resources, events and links are not core span fields and are not imported.
 - Decode JSON strings only for `gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`. Keep malformed JSON and all other strings unchanged. TypeScript omits top-level `undefined` attributes; Python converts mappings and tuples to JSON objects and arrays.

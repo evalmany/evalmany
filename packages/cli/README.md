@@ -18,7 +18,7 @@ trialkit compare eval-history eval-results --fail-on-regression
 ```
 
 - Record one JSON Lines file per run with [`jsonlFile`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files), labels, and case tags.
-- The default series is one `model` and `prompt` pair. Tag cases that must not get worse with `regression`.
+- Report groups by `model,prompt` by default; compare pairs by `model`. Tag cases that must not get worse with `regression`.
 - Give files or directories, not a shell glob. Directories are scanned recursively for `.jsonl` files.
 
 ## Record runs
@@ -61,7 +61,7 @@ HTML previews recorded values at 300 characters and includes at most 4 KiB per v
 | `-h`, `--help`      | —                                                   | Print usage and exit 0.                                                                                       |
 | `--version`         | —                                                   | Print the version and exit 0.                                                                                 |
 
-`config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exit codes are 0 when written, 1 for no matching runs or an error, and 2 for invalid arguments.
+`config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exits 0 when written, 1 for no matching runs or an operational error, and 2 for invalid arguments or a missing input path.
 
 ## Compare
 
@@ -87,13 +87,13 @@ A case in both runs whose outcome differs is a `regression` (a gated case from p
 | `--gate-flips <tags>`   | `regression`  | Repeatable, comma-separated case tags for the flip gate; `all` and `none` stand alone.                                    |
 | `--no-gate-rate`        | Off           | Disable the trial-pass-rate condition in the regression rule.                                                             |
 | `--max-cost <usd>`      | No cost gate  | Finite non-negative USD limit for the latest completed head run; unknown cost fails it.                                   |
-| `--allow-missing-base`  | Off           | Treat a missing base path or a base with no run as the first run, with a stderr notice.                                   |
+| `--allow-missing-base`  | Off           | Allow a missing base path or no base run of the selected eval; report the first run on stderr.                            |
 | `-h`, `--help`          | —             | Print usage and exit 0.                                                                                                   |
 | `--version`             | —             | Print the version and exit 0.                                                                                             |
 
 A selector's field value is JSON when valid JSON, otherwise a string. Repeat selectors require every match. A config selector removes whole `config` from pairing because the sides intentionally differ; `config.<path>` still pairs. Ambiguous hash prefixes and malformed selectors exit 2.
 
-Exit code 0 means the comparison was written and, with `--fail-on-regression`, no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` applies only to the base; a missing head still fails, and an enabled cost gate still runs.
+Exit code 0 means the comparison was written and, with `--fail-on-regression`, no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments or a missing input path. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
 
 ### The regression rule
 

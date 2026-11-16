@@ -8,6 +8,8 @@ Send trialkit runs to an MLflow tracking server or Databricks, or load a prompt 
 pip install trialkit-report-mlflow
 ```
 
+Requires Python 3.11 or later and `trialkit-core`. HTTP uses the standard library; the `mlflow` package is not needed.
+
 ## Example
 
 Start a tracking server with `mlflow server`, then give the reporter to `run_eval`:
@@ -30,73 +32,69 @@ result = asyncio.run(
 )
 ```
 
-- Add `jsonl_file(dir="eval-results")` to the reporters to keep the canonical JSON Lines record. Check `result.reporter_errors`; a reporter error does not change the eval verdict.
-- The reporter makes one MLflow run per eval run. It does not create traces, upload the JSON Lines file as an artifact, log datasets or retry requests.
-- Requires Python 3.11 or later and `trialkit-core`. HTTP uses the standard library; the `mlflow` package is not required. The package is not yet published.
-
-The reporter ignores trial log attachments. Keep JSON Lines to retain them locally.
+- Add `jsonl_file(dir="eval-results")` to the reporters to keep the canonical JSON Lines record. Check `result.reporter_errors`: a reporter error does not change the verdict.
+- One eval run becomes one MLflow run. The reporter creates no traces, uploads no JSON Lines file as an artifact, logs no datasets and retries no request.
+- In Python, `transport` replaces `fetch`, and `upload_jsonl` and `load_prompt` are coroutine functions of the same module (TypeScript has `uploadJsonl` in `@trialkit/report-mlflow/node`).
 
 ## Options
 
-`mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` use these keyword options. `None` selects the default where one exists.
+`mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` take these keyword options. `None` selects the default where there is one.
 
-| Option               | Default  | Meaning                                                                                                                                           |
-| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`               | Required | Tracking server or Databricks workspace URL; no query or fragment.                                                                                |
-| `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                                     |
-| `experiment_name`    | `None`   | Look up or create this experiment. On Databricks, use a workspace path whose folder exists.                                                       |
-| `token`              | `None`   | Bearer token string, or plain or async function returning one. The function is called before every request and its result is not cached.          |
-| `run_name`           | `None`   | Defaults to `<eval name> <RunStarted time>`.                                                                                                      |
-| `request_timeout_ms` | `30_000` | Per-request deadline, including token lookup, transport and response body, in milliseconds from 1 to 2,147,483,647. Integral floats are accepted. |
-| `transport`          | `None`   | Custom `Transport`; default uses `urllib.request`.                                                                                                |
+| Option               | Default  | Meaning                                                                                                                             |
+| -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace; no query or fragment, optional path.                                    |
+| `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                       |
+| `experiment_name`    | `None`   | Look up this experiment, or create it.                                                                                              |
+| `token`              | `None`   | A non-empty bearer token, or a plain or async function that returns one. The reporter calls the function before every request.      |
+| `run_name`           | `None`   | Name of each MLflow run. Default: `<eval name> <RunStarted time>`.                                                                  |
+| `request_timeout_ms` | `30_000` | Deadline for one request, token lookup, transport and response body included: 1 to 2,147,483,647 ms. An integral float is accepted. |
+| `transport`          | `None`   | A custom [`Transport`](#transport). Default: `urllib.request`.                                                                      |
 
-Invalid types and incompatible or missing experiment options raise `TypeError` at declaration; an out-of-range timeout raises `ValueError`. One reporter can serve concurrent runs. It finds or creates the experiment, creates an MLflow run at `RunStarted`, and logs metrics, marks it `FINISHED`, and sends assessments at `RunCompleted`. A stopped eval can still be `FINISHED`; inspect the `trialkit.ok` and `trialkit.stopped_by` tags.
+The options are checked when you call the function. One reporter can serve concurrent runs. At `RunStarted` it finds or creates the experiment and creates the MLflow run. At `RunCompleted` it logs the metrics, marks the run `FINISHED` and sends the assessments. A stopped eval is still `FINISHED`: read the `trialkit.ok` and `trialkit.stopped_by` tags.
 
 ## Transport
 
-`Transport` is a plain or async callable from `HttpRequest` to `HttpResponse`. A plain callable runs in a daemon thread. It must stop its own request at the supplied timeout; cancellation cannot stop a blocked Python thread.
+`Transport` is a plain or async function from `HttpRequest` to `HttpResponse`. A plain function runs in a daemon thread, so it must stop its own request at the supplied timeout: cancellation cannot stop a blocked Python thread.
 
-| Type           | Fields                                        | Meaning                                                                                                                                     |
-| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HttpRequest`  | `method`, `url`, `headers`, `body`, `timeout` | `GET` or `POST`; lowercase headers; UTF-8 JSON bytes or `None` body; timeout in seconds. `repr` hides headers, which can contain the token. |
-| `HttpResponse` | `status`, `body=b""`                          | Return the complete response for any HTTP status. Raise if there is no response.                                                            |
+- `HttpRequest(method, url, headers, body, timeout)`: `method` is `GET` or `POST`, header names are lowercase, `body` is UTF-8 JSON bytes or `None`, and `timeout` is in seconds. Its `repr` hides the headers, which can hold the token.
+- `HttpResponse(status, body=b"")`: return the complete response for any HTTP status. Raise if there is no response.
 
-The default transport follows `urllib` proxy settings, creates one connection per request and follows no redirect. Supply a transport for retries, another proxy policy, a session or client certificates. A request deadline cancels async work or stops waiting for a plain function; the daemon thread may continue.
+The default transport follows the proxy settings of `urllib`, makes one connection per request and follows no redirect. Supply a transport for retries, another proxy policy, a session or client certificates.
 
 ## What it sends
 
-The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md) defines the shared MLflow tags, params, metrics, names and assessments. Python emits the same requests for the same events. In particular, errors and skipped or expected-failure cases do not enter pass rates; zero-denominator rates are omitted. The reporter does not log expected values, which events do not contain. User-derived keys are sanitized and shortened to MLflow's 250-character limit, with stable suffixes to distinguish colliding label and scorer names. Log batches respect the 1,000-metric, 100-param, 100-tag and 1,000-total limits.
+The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md) defines the tags, params, metrics, names and assessments, and the fixtures of [`spec/mlflow.md`](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md) pin them: the same events give the same requests. Errors, skipped cases and expected-failure cases stay out of the pass rates, and a rate with a zero denominator is omitted.
 
-The reporter sends values unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on server settings and version, it truncates a longer value or rejects the whole batch. Not built: config contents and trial metrics. Keep JSON Lines for these facts.
+Values go out unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on the server and its version, it truncates a longer value or rejects the whole batch. The reporter sends no trial log attachments, expected values, config contents or trial metrics: keep JSON Lines for these.
 
 ## Traces
 
-The application creates and exports its own MLflow trace. Set `ctx.trace_id` to its string id and return a scorer reason to add a rationale. The reporter sends assessments after the run ends; flush the tracing exporter before the task returns, or upload the JSON Lines file after the trace arrives. A trial without a trace id still counts in metrics but has no assessment. Error trials receive an error assessment, not a failing score. Unity Catalog trace ids beginning `trace:/` are not supported.
-
-If an assessment gets an HTTP error, the reporter attempts the others and raises one `InfrastructureError` with an `ExceptionGroup` of failures. If there is no response or a timeout, it stops after the first such failure. The MLflow run stays `FINISHED` with its metrics; some assessments are missing.
+The application creates and exports its own MLflow trace. Set `ctx.trace_id` to its string id, and the reporter sends one assessment for each score after the run ends; the reason of a scorer is the rationale. Flush the tracing exporter before the task returns, or upload the JSON Lines file after the trace arrives. A trial without a trace id still counts in the metrics and has no assessment. An error trial gets an error assessment, not a failing score. Unity Catalog trace ids (`trace:/…`) are not supported.
 
 ## `upload_jsonl(paths, ...)`
 
-`await upload_jsonl(paths, *, host, token=None, experiment_id=None, experiment_name=None, run_name=None, request_timeout_ms=30_000, transport=None)` sends completed runs using the reporter mapping. `paths` is a list or tuple of file or directory paths; directories are searched recursively for `.jsonl`. The shared [`read_runs`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#reading-json-lines-files) reader sorts paths and reads each file once.
+`await upload_jsonl(paths, *, host, token=None, experiment_id=None, experiment_name=None, run_name=None, request_timeout_ms=30_000, transport=None)` sends completed runs with the mapping of the reporter. `paths` is a list or tuple of files and directories (strings or path-like objects). [`read_runs`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#reading-json-lines-files) searches directories recursively for `.jsonl` files, sorts the paths and reads each file once. A given `run_name` names every uploaded run.
 
-`UploadResult.runs` is a tuple of `UploadedRun(run_id, mlflow_run_id)`; `UploadResult.skipped` is a tuple of `Skipped(file, reason)`. Incomplete runs and unusable files are skipped. A file with a bad line is skipped in full. A missing path, invalid option or failed request raises; earlier uploads remain. The uploader does not check for existing MLflow runs, so uploading twice creates duplicates. A given `run_name` applies to every uploaded run.
+`UploadResult.runs` is a tuple of `UploadedRun(run_id, mlflow_run_id)`, and `UploadResult.skipped` is a tuple of `Skipped(file, reason)`. The upload skips an incomplete run, a run that an earlier file already sent, an empty or unusable file, and a whole file that has a bad line (a run could miss that line). It does not look for existing MLflow runs, so uploading a file twice makes two runs.
 
 ## `load_prompt(...)`
 
-`await load_prompt(*, host, name, alias=None, version=None, token=None, request_timeout_ms=30_000, transport=None)` reads an open-source MLflow Prompt Registry prompt. Put the returned `Prompt` in the run's `config` to record what was tested.
+`await load_prompt(*, host, name, alias=None, version=None, token=None, request_timeout_ms=30_000, transport=None)` reads a prompt from an open-source MLflow Prompt Registry. Put the returned `Prompt` in the `config` of a run to record what you tested.
 
-| Option                                     | Default       | Meaning                                                                                                 |
-| ------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------- |
-| `host`, `name`                             | Required      | Tracking server URL and registered prompt name.                                                         |
-| `alias`, `version`                         | `None`        | Give exactly one. `version` is an integer from 1 to 2^53−1; `alias` resolves to a version at call time. |
-| `token`, `request_timeout_ms`, `transport` | As in Options | Connection options shared with the reporter.                                                            |
+- `host` and `name` are required: the tracking server URL and the registered prompt name. `token`, `request_timeout_ms` and `transport` are the options above.
+- Give exactly one of `alias` and `version`. `version` is an integer from 1 to 2^53−1. An alias, such as `production`, resolves to a version at call time; MLflow reserves `latest` for the highest version.
 
-`Prompt` is a dict with `template` (text or a list of chat messages), `version` (int) and `uri` (`prompts:/<name>/<version>`). Placeholders are not filled. Invalid options raise `TypeError` or `ValueError`; request, timeout and malformed-response failures raise `InfrastructureError`; a registered model that is not a prompt or a missing/invalid template raises `RuntimeError`. No request is retried. Requests and prompt limits match [`loadPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
+`Prompt` is a dict with `template` (text, or a list of chat messages), `version` (int) and `uri` (`prompts:/<name>/<version>`); placeholders are not filled. Requests and limits match [`loadPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
 
 ## Databricks
 
-Use the workspace host without a UI path or `?o=` query, a personal access token or service-principal OAuth token, and an experiment id or a workspace path such as `/Shared/trialkit-evals`. For a short-lived OAuth token, pass a token function that caches and refreshes it; trialkit calls the function for every request. `load_prompt` reads the open-source registry, not Unity Catalog prompts.
+Use the workspace URL as `host`, without a UI path or an `?o=` query. Authenticate with a personal access token or a service-principal OAuth token. Give an experiment id, or a workspace path such as `/Shared/trialkit-evals` as `experiment_name`; its folder must exist. A short-lived OAuth token needs a token function that caches and refreshes it, because the reporter calls the function for every request. `load_prompt` reads the open-source registry, not Unity Catalog prompts.
 
 ## Errors
 
-Request failures, non-2xx replies and unreadable required responses raise `InfrastructureError`. A failed live reporter is recorded in `RunResult.reporter_errors` and receives no more events for that run. A failure before run creation leaves no MLflow run; one after creation but before metric logging marks it `FAILED`; assessment failures leave it `FINISHED`. Request messages omit tokens. Experiment lookup is retried on the next run after a failure, but individual requests have no automatic retry.
+- A wrong option raises `TypeError` (a wrong type, or a missing or doubled `experiment_id` and `experiment_name`, or `alias` and `version`) or `ValueError` (a `request_timeout_ms` or `version` that is not an integer in range), before any request.
+- Request failures, non-2xx replies and unreadable required responses raise `InfrastructureError`. The message never includes the token, and it shows the start of the reply of the server. Nothing is retried.
+- A failed live reporter is recorded in `RunResult.reporter_errors` and gets no more events of that run. A failure before the MLflow run exists leaves no run; one after it exists and before it is marked `FINISHED` marks it `FAILED`. The next run tries a failed experiment lookup again. A deleted experiment that `experiment_name` finds raises `RuntimeError`: restore it or use another name.
+- Assessments go last. When the server answers one with an HTTP error, the reporter still sends the others, then raises one `InfrastructureError` whose `__cause__` is an `ExceptionGroup` of the failures. With no response or a timeout, it stops at the first such failure. The run stays `FINISHED` with its metrics.
+- `upload_jsonl` raises `FileNotFoundError` for a missing path. A failed request raises `RuntimeError` (`upload_jsonl: <file>: …`) with the `InfrastructureError` as its `__cause__`; earlier uploads stay in MLflow.
+- `load_prompt` raises `RuntimeError` for a registered model that is not a prompt, and for a missing or invalid template.

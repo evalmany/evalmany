@@ -28,9 +28,8 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test. Shared validation, marks, and policy are in the [Vitest reference](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval); outcomes and closing rules are in [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). The eval name and equal labels must be unique per file; invalid or unknown options, empty cases, and async declarations throw.
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test. The [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) applies; `evalSuite` takes its task, policy and checks from the definition. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcomes and closing rules. Each eval-name and labels combination must be unique per file; invalid options, empty cases and async declarations throw.
 
-The [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) applies to Jest. `evalSuite` takes its task, trial policy and checks from the definition.
 
 ### Optional `toPass` matcher
 

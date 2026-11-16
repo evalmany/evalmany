@@ -25,7 +25,7 @@ await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
 
 ## Reference
 
-`junitFile(options)` returns a `Reporter` and writes at run completion. It keeps state per run and can serve concurrent runs. Exactly one non-empty option is required; both, neither, or an empty value throws `TypeError`.
+`junitFile(options)` returns a `Reporter` and writes at run completion. It keeps state per run and can serve concurrent runs. Supply exactly one of `dir` or `path` as a non-empty string; otherwise it throws `TypeError`. An existing output file is a reporter error and remains unchanged.
 
 | Option | Default | Meaning                                                                                                                                                                                 |
 | ------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,6 +47,4 @@ A `<testsuite>` is named for the eval, has summary counts and start `timestamp`,
 
 Case time is the sum of trial durations, in seconds to three decimals; checks have no time. XML text and attributes are escaped, and XML 1.0-forbidden characters are removed.
 
-Each case with recorded logs has bounded, escaped per-trial log text in `<system-out>`, including passing and skipped cases. Keep JSONL for the full evidence.
-
-Not built: config contents, run usage and cost, and trial metrics. Keep JSONL for these facts. No XML file is created until the run completes.
+Each case with recorded logs has bounded, escaped per-trial text in `<system-out>`. Keep JSONL for full logs, config contents, usage, cost and trial metrics. No XML file is created until the run completes.
