@@ -4,13 +4,14 @@ Core uses these functions itself. Other trialkit packages and your own scorers c
 of private copies, so no package needs its own. They use only the standard library. `trialkit.core`
 does not export them: import them from `trialkit.core.util`. This module is the twin of
 `@trialkit/core/util` in TypeScript, and `canonical_json` gives the same bytes in both languages.
-`call_in_thread`, `case_row`, `check_paths` and `whole_number` have no twin: JavaScript has no
-threads and one kind of number, a case there is a row already, and the TypeScript packages check
-their paths where they read them.
+`call_in_thread`, `case_row`, `check_paths`, `retrieve_exception`, `utf16_order` and `whole_number`
+have no twin: JavaScript has no threads, no futures that log an error nobody read, and compares
+strings by UTF-16 code units, it has one kind of number, a case there is a row already, and the
+TypeScript packages check their paths where they read them.
 
-`describe_value`, `js_number` and `whole_number` live in `jsontext`, and `validate_spans` lives in
-`spans`: this module exports them. They cannot live here, because `spans` and `errors` use them and
-this module imports `spans`.
+`describe_value`, `js_number`, `utf16_order` and `whole_number` live in `jsontext`, and
+`validate_spans` lives in `spans`: this module exports them. They cannot live here, because `spans`
+and `errors` use them and this module imports `spans`.
 """
 
 from __future__ import annotations
@@ -53,8 +54,10 @@ __all__ = [
     "is_plain_object",
     "js_number",
     "json_levels",
+    "retrieve_exception",
     "sha256_hex",
     "trim_text",
+    "utf16_order",
     "validate_spans",
     "whole_number",
 ]
@@ -71,6 +74,16 @@ _TEXT_WHITESPACE = (
 def trim_text(value: str) -> str:
     """Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C-U+001F."""
     return value.strip(_TEXT_WHITESPACE)
+
+
+def retrieve_exception(future: asyncio.Future[Any]) -> None:
+    """Marks the error of a finished future as read, so that asyncio does not log it.
+
+    Use it as the done callback of a future or task whose result nobody awaits: asyncio logs
+    `Future exception was never retrieved` for a failed one otherwise.
+    """
+    if not future.cancelled():
+        future.exception()
 
 
 _T = TypeVar("_T")

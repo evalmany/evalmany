@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 
+from python.core.tests.support import assert_wheel_license
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -67,4 +69,4 @@ def test_wheel_contents_and_requirements(
         assert requirements[0].name == "trialkit-core"
         assert {str(specifier) for specifier in requirements[0].specifier} == {">=0.1.0", "<0.2"}
         assert metadata["Requires-Python"] == ">=3.11"
-        assert metadata["License-Expression"] == "MIT"
+        assert_wheel_license(archive, metadata)

@@ -186,8 +186,9 @@ class Setup:
     prompt: `render` makes the system and user text of one case from the case, the task output and
     the spans that the trial recorded. `evidence_rule` names how the evidence text comes about, as
     `settings` records it. `prompt_source` is `override` when the caller replaced the text of the
-    template: the score records it, and `settingsHash` does not cover it, because `promptHash`
-    covers the text.
+    template: the score records it, and `settingsHash` does not hash the field itself. `promptHash`
+    covers only the system text, so for an override the settings hold `userTemplateHash`, the hash
+    of the user text, and `settingsHash` covers that.
     """
 
     name: str

@@ -1,4 +1,4 @@
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, MAX_TIMER_MS } from '@trialkit/core/util';
 import type { Fetch, Token } from './client.js';
 
 /** How to reach the server. `mlflowReporter`, `uploadJsonl` and `loadPrompt` take these options. */
@@ -33,8 +33,6 @@ export interface ConnectionSettings {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-/** The longest delay that `setTimeout` takes. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Checks the connection options of a function when it is called, so that a mistake never waits for

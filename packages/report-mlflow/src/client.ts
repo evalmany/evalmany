@@ -57,7 +57,7 @@ const MAX_BODY_SHOWN = 300;
 /**
  * The part of the MLflow REST API that the reporter and `loadPrompt` use, over `fetch`. A reply
  * that is not 2xx throws an `InfrastructureError` with the method, the path, the status and the
- * start of the body.
+ * start of the body. No error text holds the token of the request: it reads `[redacted]` there.
  */
 export class MlflowApi {
   readonly #base: string;
@@ -125,7 +125,8 @@ export class MlflowApi {
    */
   async modelVersion(name: string, version: number): Promise<ModelVersion> {
     const path = `/api/2.0/mlflow/model-versions/get?name=${encodeURIComponent(name)}&version=${version}`;
-    return modelVersionOf(await this.#send('GET', path), `GET ${path}`);
+    const { reply, token } = await this.#call('GET', path);
+    return modelVersionOf(reply, `GET ${path}`, token);
   }
 
   /**
@@ -134,7 +135,8 @@ export class MlflowApi {
    */
   async modelVersionByAlias(name: string, alias: string): Promise<ModelVersion> {
     const path = `/api/2.0/mlflow/registered-models/alias?name=${encodeURIComponent(name)}&alias=${encodeURIComponent(alias)}`;
-    return modelVersionOf(await this.#send('GET', path), `GET ${path}`);
+    const { reply, token } = await this.#call('GET', path);
+    return modelVersionOf(reply, `GET ${path}`, token);
   }
 
   /**
@@ -185,24 +187,41 @@ export class MlflowApi {
     return required(reply, ['experiment', 'experiment_id'], `GET ${path}`);
   }
 
+  /** The JSON of the reply to one request. */
   async #send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    const authorization = await this.#authorization();
+    return (await this.#call(method, path, body)).reply;
+  }
+
+  /**
+   * One request. Every text of an error that comes from the server or from `fetch` goes through
+   * `redact` with the token of this request, so no message, `cause` or error code holds the token.
+   * The token goes back too, for the errors that the caller makes from the reply.
+   */
+  async #call(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<{ reply: unknown; token: string | undefined }> {
+    const token = await this.#tokenValue();
     const headers: Record<string, string> = {
       accept: 'application/json',
-      ...(authorization !== undefined && { authorization }),
+      ...(token !== undefined && { authorization: `Bearer ${token}` }),
       ...(body !== undefined && { 'content-type': 'application/json' }),
     };
 
     let reply: { ok: boolean; status: number; text: string };
     try {
       reply = await this.#exchange(method, path, headers, body);
-    } catch (cause) {
+    } catch (error) {
+      // With a token, the cause is a redacted copy: the original can hold the token in its message,
+      // its stack or its own fields, and a log prints the cause too.
+      const cause = token === undefined ? error : redactedCause(error, token);
       throw infrastructureError(`mlflow: ${method} ${path} failed: ${errorMessage(cause)}`, {
         cause,
       });
     }
-    if (!reply.ok) throw httpFailure(method, path, reply.status, reply.text);
-    return parseReply(method, path, reply.text);
+    if (!reply.ok) throw httpFailure(method, path, reply.status, reply.text, token);
+    return { reply: parseReply(method, path, reply.text, token), token };
   }
 
   /**
@@ -238,7 +257,8 @@ export class MlflowApi {
     }
   }
 
-  async #authorization(): Promise<string | undefined> {
+  /** The token of one request: the value of the function for this request, or the literal token. */
+  async #tokenValue(): Promise<string | undefined> {
     const token = typeof this.#token === 'function' ? await this.#token() : this.#token;
     if (token === undefined) return undefined;
     if (typeof token !== 'string' || token.trim() === '') {
@@ -246,7 +266,7 @@ export class MlflowApi {
         `mlflow: the token must be a non-empty string, got ${describeValue(token)}`,
       );
     }
-    return `Bearer ${token}`;
+    return token;
   }
 }
 
@@ -277,18 +297,36 @@ interface HttpFailure extends Error {
   errorCode: string | undefined;
 }
 
-function httpFailure(method: string, path: string, status: number, text: string): HttpFailure {
-  const flat = text.replace(/\s+/g, ' ').trim();
+/**
+ * The `error_code` that the server sent, by failure. The decisions of the client (create an
+ * experiment that is missing) read this one. The `errorCode` that the failure shows is redacted.
+ */
+const sentCodes = new WeakMap<object, string>();
+
+/** `text` is the body as the server sent it; the message and `errorCode` have the token redacted. */
+function httpFailure(
+  method: string,
+  path: string,
+  status: number,
+  text: string,
+  token: string | undefined,
+): HttpFailure {
+  const flat = redact(text, token).replace(/\s+/g, ' ').trim();
   const shown = flat.length > MAX_BODY_SHOWN ? `${flat.slice(0, MAX_BODY_SHOWN)}…` : flat;
   const message = `mlflow: ${method} ${path} returned ${status}: ${shown === '' ? '(no body)' : shown}`;
-  let errorCode: string | undefined;
+  let sent: string | undefined;
   try {
     const code = pick(JSON.parse(text), ['error_code']);
-    if (typeof code === 'string') errorCode = code;
+    if (typeof code === 'string') sent = code;
   } catch {
     // The body is not JSON, for example the page of a proxy. There is no error code.
   }
-  return Object.assign(infrastructureError(message), { status, errorCode });
+  const failure = Object.assign(infrastructureError(message), {
+    status,
+    errorCode: sent === undefined ? undefined : redact(sent, token),
+  });
+  if (sent !== undefined) sentCodes.set(failure, sent);
+  return failure;
 }
 
 /** True for the failure of a request that got an answer from the server, with any HTTP status. */
@@ -300,23 +338,57 @@ function hasStatus(error: unknown): boolean {
   );
 }
 
-/** The `error_code` of an HTTP failure, or undefined for any other thrown value. */
+/** The `error_code` of an HTTP failure as the server sent it, or undefined for any other value. */
 function errorCodeOf(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null) return undefined;
-  const { errorCode } = error as Partial<HttpFailure>;
-  return typeof errorCode === 'string' ? errorCode : undefined;
+  return typeof error === 'object' && error !== null ? sentCodes.get(error) : undefined;
 }
 
-function parseReply(method: string, path: string, text: string): unknown {
+function parseReply(
+  method: string,
+  path: string,
+  text: string,
+  token: string | undefined,
+): unknown {
   if (text.trim() === '') return {};
   try {
     return JSON.parse(text);
   } catch {
-    const shown = text.length > MAX_BODY_SHOWN ? `${text.slice(0, MAX_BODY_SHOWN)}…` : text;
+    const safe = redact(text, token);
+    const shown = safe.length > MAX_BODY_SHOWN ? `${safe.slice(0, MAX_BODY_SHOWN)}…` : safe;
     throw infrastructureError(
       `mlflow: ${method} ${path} replied with text that is not JSON: ${shown}`,
     );
   }
+}
+
+/**
+ * The text with each occurrence of the token (and of the token without the white space around it)
+ * replaced by `[redacted]`. A server or a `fetch` can echo the header that it got. Call it before
+ * any cut of the text, so that a cut cannot leave the start of a token.
+ */
+function redact(text: string, token: string | undefined): string {
+  if (token === undefined) return text;
+  const trimmed = token.trim();
+  return text.replaceAll(token, '[redacted]').replaceAll(trimmed, '[redacted]');
+}
+
+/**
+ * A copy of a thrown value and of its chain of causes (the first 3 levels, as core records them)
+ * as new errors with redacted messages. The original can hold the token in its message, its stack
+ * or its own fields, and a log prints all of them. The copy keeps what a reader needs: the texts.
+ */
+function redactedCause(value: unknown, token: string, depth = 0): Error {
+  const message = redact(errorMessage(value), token);
+  if (
+    depth < 3 &&
+    typeof value === 'object' &&
+    value !== null &&
+    'cause' in value &&
+    value.cause !== undefined
+  ) {
+    return new Error(message, { cause: redactedCause(value.cause, token, depth + 1) });
+  }
+  return new Error(message);
 }
 
 /** The value at the path in a JSON reply, or undefined. */
@@ -334,12 +406,13 @@ function required(reply: unknown, path: readonly string[], call: string): string
 }
 
 /** The number and the tags of the `model_version` in a reply. Throws when it has no valid number. */
-function modelVersionOf(reply: unknown, call: string): ModelVersion {
+function modelVersionOf(reply: unknown, call: string, token: string | undefined): ModelVersion {
   const text = required(reply, ['model_version', 'version'], call);
   const version = /^[1-9]\d*$/.test(text) ? Number(text) : Number.NaN;
   if (!Number.isSafeInteger(version)) {
+    // The version is text of the server, so it goes through `redact` before `describeValue` cuts it.
     throw infrastructureError(
-      `mlflow: the reply of ${call} has the version ${describeValue(text)}, which is no version number`,
+      `mlflow: the reply of ${call} has the version ${describeValue(redact(text, token))}, which is no version number`,
     );
   }
   const listed = pick(reply, ['model_version', 'tags']);

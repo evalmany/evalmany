@@ -9,6 +9,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+from python.core.tests.support import assert_wheel_license
+
 ROOT = Path(__file__).resolve().parents[3]
 _MODULES = {
     "__init__.py",
@@ -74,3 +76,4 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
         assert metadata["Name"] == "trialkit-core"
         assert metadata.get_all("Requires-Dist", []) == []
         assert metadata["Requires-Python"] == ">=3.11"
+        assert_wheel_license(archive, metadata)

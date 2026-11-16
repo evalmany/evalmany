@@ -1,14 +1,5 @@
-import { describeValue } from '@trialkit/core/util';
-import {
-  caseText,
-  evalText,
-  percent,
-  plural,
-  shortCommit,
-  shortHashes,
-  signedPoints,
-  timeText,
-} from '../format.js';
+import { describeValue, percent, plural } from '@trialkit/core/util';
+import { caseText, evalText, shortCommit, shortHashes, signedPoints, timeText } from '../format.js';
 import { byText } from '../model/config.js';
 import { trialRateFell, unpairedRegression } from '../model/gate.js';
 import type {

@@ -12,6 +12,8 @@ from pathlib import Path
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
+from python.core.tests.support import assert_wheel_license
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -64,4 +66,4 @@ def test_judge_wheel_contents_and_requirements(tmp_path: Path) -> None:
         assert {str(specifier) for specifier in cases.specifier} == {">=0.1.0", "<0.2"}
         assert str(cases.marker) == 'extra == "yaml"'
         assert metadata["Requires-Python"] == ">=3.11"
-        assert metadata["License-Expression"] == "MIT"
+        assert_wheel_license(archive, metadata)

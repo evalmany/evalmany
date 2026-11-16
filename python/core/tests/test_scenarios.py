@@ -38,6 +38,42 @@ class ScriptedError(InfrastructureError):
     infrastructure error, so the trial ends in `error`."""
 
 
+STEP_KINDS = ("pass", "fail", "error", "throw", "skip", "hang", "block")
+STEP_FIELDS = ("step", "reason", "usage", "blockMs", "at")
+
+
+def _read_step(value: Any, where: str) -> dict[str, Any]:
+    """A step has one shape: a word (`"hang"`) is the object `{"step": "hang"}`.
+
+    The word is one of `STEP_KINDS`, and the object has no other field than `STEP_FIELDS`, so a
+    typo in a fixture fails here instead of passing as another step. `where` says which step it is.
+    """
+    step = {"step": value} if isinstance(value, str) else value
+    if not isinstance(step, dict):
+        raise TypeError(f"{where}: a step is a word or an object, got {json.dumps(value)}")
+    for key in step:
+        if key not in STEP_FIELDS:
+            raise TypeError(f'{where}: a step has no field "{key}"')
+    if step.get("step") not in STEP_KINDS:
+        raise TypeError(f"{where}: unknown step {json.dumps(step.get('step'))}")
+    return step
+
+
+def _read_script(case: dict[str, Any]) -> list[dict[str, Any]]:
+    """The steps of a case, each read by `_read_step`."""
+    return [
+        _read_step(step, f"case {case['id']} trial {number}")
+        for number, step in enumerate(case["script"], start=1)
+    ]
+
+
+def _busy_wait(milliseconds: float) -> None:
+    """This scenario tests a real trial timer blocked by synchronous work."""
+    until = time.perf_counter() + milliseconds / 1000
+    while time.perf_counter() < until:
+        pass
+
+
 def _policy(spec: dict[str, Any] | None) -> dict[str, Any]:
     """The four fields of the policy that the scenario gives, as the arguments of a definition."""
     if spec is None:
@@ -72,7 +108,7 @@ async def run_scenario(
     name: str, scenario: dict[str, Any]
 ) -> tuple[dict[str, Any], list[str], RunResult]:
     """Runs a scenario. Returns what it observed, the trials without a step, and the result."""
-    scripts = {case["id"]: case["script"] for case in scenario["dataset"]["cases"]}
+    scripts = {case["id"]: _read_script(case) for case in scenario["dataset"]["cases"]}
     cases = [
         EvalCase(
             id=case["id"],
@@ -94,7 +130,6 @@ async def run_scenario(
             overruns.append(f"{ctx.case_id} trial {ctx.trial}")
             raise RuntimeError(f"the script of {ctx.case_id} has no step {ctx.trial}")
         step = steps[ctx.trial - 1]
-        step = {"step": step} if isinstance(step, str) else step
         usage = step.get("usage")
         if usage:
             ctx.add_usage(usage.get("inputTokens", 0), usage.get("outputTokens", 0))
@@ -106,9 +141,7 @@ async def run_scenario(
             raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
         if step["step"] == "block":
             if step.get("at", "task") == "task":
-                until = time.perf_counter() + step["blockMs"] / 1000
-                while time.perf_counter() < until:
-                    pass
+                _busy_wait(step.get("blockMs", 0))
             return "right"
         return "right" if step["step"] == "pass" else "wrong"
 
@@ -120,7 +153,7 @@ async def run_scenario(
             # One yield before the step: the trials of cases that run together overlap.
             await asyncio.sleep(0)
             steps = scripts[ctx.case_id]
-            if ctx.trial <= len(steps) and steps[ctx.trial - 1] == "hang":
+            if ctx.trial <= len(steps) and steps[ctx.trial - 1]["step"] == "hang":
                 await asyncio.Event().wait()
             return act(ctx)
         finally:
@@ -129,10 +162,8 @@ async def run_scenario(
     @scorer(name="equals", version="1")
     async def scored(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         step = scripts[ctx.case_id][ctx.trial - 1]
-        if isinstance(step, dict) and step.get("at") == "scorer":
-            until = time.perf_counter() + step["blockMs"] / 1000
-            while time.perf_counter() < until:
-                pass
+        if step["step"] == "block" and step.get("at") == "scorer":
+            _busy_wait(step.get("blockMs", 0))
         result = equals.score(case, output, ctx)
         return result if isinstance(result, ScoreValue) else await result
 
@@ -236,3 +267,56 @@ def test_scenario(path: Path) -> None:
     # expects none, and no `peak` expects one trial at a time.
     expected = {"datasetId": scenario["dataset"].get("id"), "labels": {}, "peak": 1, **expected}
     assert observed == expected
+
+
+class TestAStepOfAScript:
+    def test_a_word_and_its_object_give_the_same_step(self) -> None:
+        for kind in STEP_KINDS:
+            assert _read_step(kind, "x") == _read_step({"step": kind}, "x")
+
+    def test_hangs_as_the_object_it_hangs_as_the_word(self) -> None:
+        path = next(path for path in SCENARIOS if path.stem == "run-timeout")
+        text = path.read_text("utf-8")
+        assert '"hang"' in text
+        word = json.loads(text)
+        object_form = json.loads(text.replace('"hang"', '{"step": "hang"}'))
+
+        observed_word, _, _ = asyncio.run(run_scenario("run-timeout", word))
+        observed_object, _, _ = asyncio.run(run_scenario("run-timeout", object_form))
+
+        assert (
+            observed_object["cases"][0]["reason"] == "run timed out after 20 ms before the verdict"
+        )
+        assert observed_object == observed_word
+
+    @pytest.mark.parametrize(
+        ("step", "message"),
+        [
+            pytest.param("hung", 'case a trial 1: unknown step "hung"', id="an unknown word"),
+            pytest.param(
+                {"step": "hung"},
+                'case a trial 1: unknown step "hung"',
+                id="an unknown word in an object",
+            ),
+            pytest.param({"reason": "x"}, "case a trial 1: unknown step null", id="no step"),
+            pytest.param(
+                {"step": "skip", "reson": "x"},
+                'case a trial 1: a step has no field "reson"',
+                id="a misspelled field",
+            ),
+            pytest.param(7, "case a trial 1: a step is a word or an object, got 7", id="a number"),
+            pytest.param(
+                None, "case a trial 1: a step is a word or an object, got null", id="null"
+            ),
+            pytest.param(
+                ["hang"],
+                'case a trial 1: a step is a word or an object, got ["hang"]',
+                id="a list",
+            ),
+        ],
+    )
+    def test_refuses_what_is_not_a_step(self, step: Any, message: str) -> None:
+        with pytest.raises(TypeError) as caught:
+            _read_script({"id": "a", "script": [step]})
+
+        assert str(caught.value) == message

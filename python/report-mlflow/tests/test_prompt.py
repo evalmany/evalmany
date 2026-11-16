@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+import traceback
 import urllib.request
 from collections.abc import Iterator
 from typing import Any
@@ -446,6 +447,140 @@ class TestAServerThatSaysNo:
             await load(intercepting(reply), version=4)
 
         assert str(error.value) == 'mlflow: "triage" is registered as a model, not as a prompt'
+
+
+TOKEN = "xxxx-redact-me-xxxx"
+TOKEN_PATH = f"{BY_VERSION}?name=triage&version=1"
+
+
+def printed(error: BaseException) -> list[str]:
+    """Every text that a log can print for the error, with its causes."""
+    return [str(error), repr(error), "".join(traceback.format_exception(error))]
+
+
+def chain_texts(error: BaseException | None) -> list[str]:
+    """The message of the error and of each error in its `__cause__` and `__context__` chains."""
+    texts: list[str] = []
+    seen: set[int] = set()
+    pending = [error]
+    while pending:
+        item = pending.pop()
+        if item is None or id(item) in seen:
+            continue
+        seen.add(id(item))
+        texts.append(str(item))
+        pending += [item.__cause__, item.__context__]
+    return texts
+
+
+async def load_with(transport: Any, token: Any = TOKEN) -> Prompt:
+    return await load_prompt(host=HOST, name="triage", version=1, token=token, transport=transport)
+
+
+class TestTheTokenInAnError:
+    @asynctest
+    async def test_is_replaced_in_the_body_of_a_failed_reply(self) -> None:
+        body = json.dumps({"error_code": f"BAD_{TOKEN}", "message": f"echo Bearer {TOKEN}"})
+
+        with pytest.raises(InfrastructureError) as error:
+            await load_with(lambda request: HttpResponse(500, body.encode()))
+
+        assert str(error.value) == (
+            f"mlflow: GET {TOKEN_PATH} returned 500: "
+            '{"error_code": "BAD_[redacted]", "message": "echo Bearer [redacted]"}'
+        )
+        assert all(TOKEN not in text for text in printed(error.value))
+
+    @asynctest
+    async def test_is_replaced_in_a_transport_error_and_in_its_causes_which_are_copies(
+        self,
+    ) -> None:
+        original = ConnectionRefusedError(f"refused for Bearer {TOKEN}")
+        original.__cause__ = OSError(f"connect ECONNREFUSED, header Bearer {TOKEN}")
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            raise original
+
+        with pytest.raises(InfrastructureError) as error:
+            await load_with(transport)
+
+        assert str(error.value) == f"mlflow: GET {TOKEN_PATH} failed: refused for Bearer [redacted]"
+        cause = error.value.__cause__
+        assert cause is not None
+        assert cause is not original
+        assert str(cause) == "refused for Bearer [redacted]"
+        assert str(cause.__cause__) == "connect ECONNREFUSED, header Bearer [redacted]"
+        assert all(TOKEN not in text for text in printed(error.value))
+
+    @asynctest
+    async def test_leaves_the_original_error_in_no_cause_and_no_context(self) -> None:
+        def transport(request: HttpRequest) -> HttpResponse:
+            try:
+                raise OSError(f"inner, header Bearer {TOKEN}")
+            except OSError:
+                raise ConnectionRefusedError(f"refused for Bearer {TOKEN}") from None
+
+        with pytest.raises(InfrastructureError) as error:
+            await load_with(transport)
+
+        assert error.value.__context__ is None
+        texts = chain_texts(error.value)
+        assert len(texts) >= 2
+        assert all(TOKEN not in text for text in texts)
+
+    @asynctest
+    async def test_is_replaced_in_the_text_of_a_valid_reply_that_the_client_refuses(self) -> None:
+        body = json.dumps({"model_version": {"version": f"v{TOKEN}", "tags": []}})
+
+        with pytest.raises(InfrastructureError) as error:
+            await load_with(lambda request: HttpResponse(200, body.encode()))
+
+        assert str(error.value) == (
+            f'mlflow: the reply of GET {TOKEN_PATH} has the version "v[redacted]", '
+            "which is no version number"
+        )
+        assert all(TOKEN not in text for text in printed(error.value))
+
+    @asynctest
+    async def test_is_replaced_in_a_reply_that_is_not_json_before_the_text_is_cut(self) -> None:
+        text = "x" * 290 + TOKEN
+
+        with pytest.raises(InfrastructureError) as error:
+            await load_with(lambda request: HttpResponse(200, text.encode()))
+
+        assert str(error.value) == (
+            f"mlflow: GET {TOKEN_PATH} replied with text that is not JSON: {'x' * 290}[redacted]"
+        )
+        assert all("redact-me" not in shown for shown in printed(error.value))
+
+    @asynctest
+    async def test_is_replaced_in_what_a_transport_returned_that_is_no_reply(self) -> None:
+        with pytest.raises(TypeError) as error:
+            await load_with(lambda request: f"Bearer {TOKEN}")
+
+        assert "[redacted]" in str(error.value)
+        assert all(TOKEN not in text for text in printed(error.value))
+
+    @asynctest
+    async def test_is_the_value_that_the_token_function_gave_for_that_request(self) -> None:
+        calls: list[int] = []
+
+        def token() -> str:
+            calls.append(1)
+            return f"renewed-{len(calls)}"
+
+        def echo(request: HttpRequest) -> HttpResponse:
+            return HttpResponse(502, f"you sent {request.headers['authorization']}".encode())
+
+        messages = []
+        for _ in range(2):
+            with pytest.raises(InfrastructureError) as error:
+                await load_with(echo, token)
+            messages.append(str(error.value))
+
+        assert (
+            messages == [f"mlflow: GET {TOKEN_PATH} returned 502: you sent Bearer [redacted]"] * 2
+        )
 
 
 class TestTheRequest:

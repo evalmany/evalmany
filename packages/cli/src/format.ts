@@ -1,14 +1,11 @@
 import { createHash } from 'node:crypto';
+import { percent, plural } from '@trialkit/core/util';
 import type { CaseRecord, JudgeFields, RateEstimate, RunPolicy } from './read/types.js';
 import { label, SEPARATOR } from './util.js';
 
 /** A policy value as text; the verdict `{ atLeast: 2 }` is `at least 2`. */
 export function policyValueText(value: RunPolicy[keyof RunPolicy]): string {
   return typeof value === 'object' ? `at least ${value.atLeast}` : String(value);
-}
-
-export function percent(fraction: number): string {
-  return `${(fraction * 100).toFixed(1)}%`;
 }
 
 /** `85.0% (78.1–90.2%)`: the rate and its 95% interval, or `–` without a rate. */
@@ -77,10 +74,6 @@ export function signedPoints(fraction: number): string {
 export function caseText({ outcome, passes, failures, errors }: CaseRecord): string {
   const errorText = errors > 0 ? `, ${plural(errors, 'error')}` : '';
   return `${outcome} (${passes}/${passes + failures}${errorText})`;
-}
-
-export function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 /** `classify · openai:gpt-5.2`: an eval and the values of the `by` labels of its series. Just the eval when `by` is empty. */

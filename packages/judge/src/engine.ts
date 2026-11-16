@@ -43,8 +43,9 @@ export interface Engine<I, O, E> {
   template: JudgeTemplate;
   /**
    * `override` when the caller replaced the text of the template, else `built-in`. The score
-   * records it. `settingsHash` does not cover it: `promptHash` covers the text, and the settings of
-   * a history from before this field keep their hash.
+   * records it. `settingsHash` does not hash the field itself. `promptHash` covers only the system
+   * text, so for an override the settings hold `userTemplateHash`, the hash of the user text, and
+   * `settingsHash` covers that. The settings of a history from before this field keep their hash.
    */
   promptSource: PromptSource;
   model: ModelClient;

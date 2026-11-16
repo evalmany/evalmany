@@ -24,8 +24,7 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.core.jsontext import utf16_order
-from trialkit.core.util import call_in_thread, describe_value
+from trialkit.core.util import call_in_thread, describe_value, utf16_order
 
 from ._judge import PromptSource, is_prompt_source
 

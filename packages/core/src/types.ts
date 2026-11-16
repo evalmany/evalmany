@@ -68,7 +68,7 @@ export interface TrialContext {
    * Snapshots a named value on the trial, for example the raw response. The value must be JSON: an
    * object made by `{}`, an array, a string, a finite number, a boolean, `null` or `undefined`
    * (recorded as `null`), or an object with `toJSON`, such as a `Date`. A `Map`, a class instance, a
-   * `bigint`, a `NaN` and a value with more than 500 levels of arrays and objects make the call throw
+   * `bigint`, a `NaN` and a value with more than 499 levels of arrays and objects make the call throw
    * a `TypeError`, so that the line of the task is in the stack. `name` must be a string.
    */
   attach(name: string, value: unknown): void;

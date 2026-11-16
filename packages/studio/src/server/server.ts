@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readRuns } from '@trialkit/core/node';
-import { canonicalJson, describeValue, errorMessage, html } from '@trialkit/core/util';
+import {
+  canonicalJson,
+  describeValue,
+  errorMessage,
+  html,
+  MAX_TIMER_MS,
+} from '@trialkit/core/util';
 import { type HistoryRun, readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
 import { selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
@@ -20,7 +26,7 @@ import {
   workspaceUpdates,
 } from '../page/page.js';
 import { PANEL_BYTES } from '../page/trajectory.js';
-import { DEFAULT_RUN_TIMEOUT_MS, MAX_TIMER_MS, RUN_GRACE_MS } from '../process.js';
+import { DEFAULT_RUN_TIMEOUT_MS, RUN_GRACE_MS } from '../process.js';
 import type {
   ChildLine,
   JsonObject,

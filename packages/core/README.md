@@ -296,7 +296,7 @@ Each reporter has at most `trialTimeoutMs`, and never less than its 120 s defaul
 
 ### JSON values
 
-Dataset fields, config, attachments, and score/check data must be JSON. Plain objects, arrays, strings, finite numbers, booleans, `null`, and `toJSON` values such as `Date` work. Classes, `Map`, `bigint`, non-finite numbers, cycles, and values over 500 levels do not. Dataset and config hashes also reject lone surrogates; attachments and score data serialize them. `canonicalJson` describes the shared canonical form.
+Dataset fields, config, attachments, and score/check data must be JSON. Plain objects, arrays, strings, finite numbers, booleans, `null`, and `toJSON` values such as `Date` work. Classes, `Map`, `bigint`, non-finite numbers, cycles, and values over the depth limit do not. A JSON line has at most 500 nested arrays and objects, so config, attachment and set-check data permit 499 levels, and scorer data permits 497. Dataset and config hashes also reject lone surrogates; attachments and score data serialize them. `canonicalJson` describes the shared canonical form.
 
 ### Cases from rows
 
@@ -378,6 +378,11 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)` | The v1 log attachment name, payload type and payload validator.                                                               |
 | `formatLogs(attachments)`                         | Format valid log attachments as bounded diagnostic lines.                                                                     |
 | `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum per-trial log entries and their combined JSON payload bytes: 1,000 and 262,144 UTF-8 bytes.                           |
+| `MAX_TIMER_MS`                                    | The longest delay that `setTimeout` takes: 2,147,483,647 ms.                                                                  |
+| `percent(fraction)`                               | A fraction as a percentage with one decimal: `0.855` is `85.5%`.                                                              |
+| `plural(count, noun)`                             | The count and the noun, with an `s` unless the count is 1: `1 case`, `2 cases`.                                               |
+| `requireText(path, value)`                        | Throws a `TypeError` `<path> must be a non-empty string, got <value>` unless the value is a non-empty string.                 |
+| `validateLabels(labels)`                          | Throws a `TypeError` unless the labels are absent or an object of strings.                                                    |
 
 ## Runner adapters
 

@@ -31,6 +31,7 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 
+from python.core.tests.support import assert_wheel_license
 from python.pytest.tests.environment import lacking
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,6 +51,8 @@ class Wheel:
     files: list[str]
     metadata: Message
     entry_points: configparser.ConfigParser
+    # The wheel file, for a test that reads a file in it.
+    path: Path
 
 
 def build_wheel(out: Path) -> Path:
@@ -85,6 +88,7 @@ def wheel(tmp_path_factory: pytest.TempPathFactory) -> Wheel:
             files=[row[0] for row in csv.reader(read("RECORD").splitlines())],
             metadata=email.message_from_string(read("METADATA")),
             entry_points=entry_points,
+            path=path,
         )
 
 
@@ -173,3 +177,8 @@ def test_the_description_has_no_relative_link_because_pypi_cannot_follow_one(
     assert wheel.metadata["Description-Content-Type"] == "text/markdown"
 
     assert relative_links(description) == []
+
+
+def test_the_wheel_holds_the_mit_license_of_the_repository(wheel: Wheel) -> None:
+    with zipfile.ZipFile(wheel.path) as archive:
+        assert_wheel_license(archive, wheel.metadata)

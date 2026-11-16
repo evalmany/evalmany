@@ -10,9 +10,10 @@ import { checkPromptText, type JudgeTemplate, loadTemplate, type PromptText } fr
  * (`version: "1"`): YAML reads `1` as a number, and `loadTemplate` refuses it.
  *
  * The file follows the YAML rules of the case files, which `readYamlMapping` of `@trialkit/cases`
- * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs
- * Node.js. A YAML problem is a `TypeError` with `<path>:<line>: <reason>`. A template that
- * `loadTemplate` refuses is a `TypeError` with `<path>: ` before its message.
+ * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs a
+ * runtime with `node:fs`, such as Node.js, Bun or Deno. A YAML problem is a `TypeError` with
+ * `<path>:<line>: <reason>`. A template that `loadTemplate` refuses is a `TypeError` with
+ * `<path>: ` before its message.
  */
 export function readTemplate(path: string): JudgeTemplate {
   return readChecked(path, loadTemplate);
@@ -27,9 +28,10 @@ export function readTemplate(path: string): JudgeTemplate {
  * `metricJudge` checks them when it makes the judge.
  *
  * The file follows the YAML rules of the case files, which `readYamlMapping` of `@trialkit/cases`
- * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs
- * Node.js. A YAML problem is a `TypeError` with `<path>:<line>: <reason>`. A prompt that is not
- * valid is a `TypeError` with `<path>: ` before its message.
+ * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs a
+ * runtime with `node:fs`, such as Node.js, Bun or Deno. A YAML problem is a `TypeError` with
+ * `<path>:<line>: <reason>`. A prompt that is not valid is a `TypeError` with `<path>: ` before its
+ * message.
  */
 export function readPrompt(path: string): PromptText {
   return readChecked(path, (data) => checkPromptText('prompt', data));

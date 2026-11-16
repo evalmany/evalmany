@@ -13,9 +13,11 @@ import json
 import math
 import re
 import traceback
+import zipfile
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
+from email.message import Message
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, cast
 
@@ -33,6 +35,15 @@ from trialkit.core import (
 )
 
 SPEC = Path(__file__).resolve().parents[3] / "spec"
+
+
+def assert_wheel_license(archive: zipfile.ZipFile, metadata: Message) -> None:
+    """A wheel names the MIT license and holds the `LICENSE` file of the repository."""
+    assert metadata["License-Expression"] == "MIT"
+    assert metadata.get_all("License-File") == ["LICENSE"]
+    (name,) = [item for item in archive.namelist() if item.endswith(".dist-info/licenses/LICENSE")]
+    assert archive.read(name) == (SPEC.parent / "LICENSE").read_bytes()
+
 
 _NUMBERS = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
 _UNTAGGED = object()

@@ -11,9 +11,14 @@ import {
   isPlainObject,
   jsonLevels,
   MAX_CASE_FILE_DEPTH,
+  MAX_TIMER_MS,
   misuseError,
+  percent,
+  plural,
+  requireText,
   sha256Hex,
   trimText,
+  validateLabels,
 } from '../src/util.js';
 
 /**
@@ -30,6 +35,7 @@ describe('@trialkit/core/util', () => {
       'MAX_CASE_FILE_DEPTH',
       'MAX_LOGS',
       'MAX_LOG_BYTES',
+      'MAX_TIMER_MS',
       'canonicalJson',
       'caseRowTooDeep',
       'describeValue',
@@ -40,9 +46,13 @@ describe('@trialkit/core/util', () => {
       'isPlainObject',
       'jsonLevels',
       'misuseError',
+      'percent',
+      'plural',
       'raw',
+      'requireText',
       'sha256Hex',
       'trimText',
+      'validateLabels',
       'validateSpans',
     ]);
   });
@@ -55,6 +65,51 @@ describe('trimText', () => {
     ['\u001fanswer\u001f', '\u001fanswer\u001f'],
   ])('uses ECMAScript whitespace for %j', (value, expected) => {
     expect(trimText(value)).toBe(expected);
+  });
+});
+
+describe('percent and plural', () => {
+  it.each([
+    [0, '0.0%'],
+    [0.855, '85.5%'],
+    [1, '100.0%'],
+  ])('writes the fraction %j as %j', (fraction, expected) => {
+    expect(percent(fraction)).toBe(expected);
+  });
+
+  it.each([
+    [0, '0 cases'],
+    [1, '1 case'],
+    [2, '2 cases'],
+  ])('writes the count %j as %j', (count, expected) => {
+    expect(plural(count, 'case')).toBe(expected);
+  });
+});
+
+describe('requireText and validateLabels', () => {
+  it('name the option and show the value of a text that is not valid', () => {
+    expect(() => requireText('generateCases: name', '')).toThrow(
+      new TypeError('generateCases: name must be a non-empty string, got ""'),
+    );
+    expect(() => requireText('name', 5)).toThrow(
+      new TypeError('name must be a non-empty string, got 5'),
+    );
+    expect(() => requireText('name', 'x')).not.toThrow();
+  });
+
+  it('accept no labels, and an object of strings, and refuse the rest', () => {
+    expect(() => validateLabels(undefined)).not.toThrow();
+    expect(() => validateLabels({ a: 'b' })).not.toThrow();
+    expect(() => validateLabels([])).toThrow(
+      new TypeError('labels must be an object of strings, got []'),
+    );
+    expect(() => validateLabels({ a: 1 })).toThrow(
+      new TypeError('labels.a must be a string, got 1'),
+    );
+  });
+
+  it('give the longest delay that a timer takes', () => {
+    expect(MAX_TIMER_MS).toBe(2_147_483_647);
   });
 });
 

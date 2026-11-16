@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
+import { inspect } from 'node:util';
 import { isInfrastructureError } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Fetch } from '../src/client.js';
 import { type LoadPromptOptions, loadPrompt, type Prompt } from '../src/index.js';
 import { errorReply, type FakeOptions, fakeMlflow, promptVersion } from './fake-mlflow.js';
 import { eventOf, host, recorder, runWith } from './helpers.js';
@@ -416,6 +418,84 @@ describe('the request', () => {
       'Bearer secret',
     ]);
     expect(token).toHaveBeenCalledTimes(2);
+  });
+
+  describe('the token in an error', () => {
+    const TOKEN = 'xxxx-redact-me-xxxx';
+    const PATH = `${BY_VERSION}?name=triage&version=1`;
+
+    const load = (fetch: Fetch, token: LoadPromptOptions['token'] = TOKEN) =>
+      loadPrompt({ host, name: 'triage', version: 1, token, fetch });
+
+    /** Every text that a log can print for the error, with its causes. */
+    const printed = (error: Error) => [error.message, String(error), inspect(error, { depth: 8 })];
+
+    it('is replaced in the body of a failed reply, and in the error code', async () => {
+      const body = JSON.stringify({ error_code: `BAD_${TOKEN}`, message: `echo Bearer ${TOKEN}` });
+
+      const error = await failure(load(async () => new Response(body, { status: 500 })));
+
+      expect(error.message).toBe(
+        `mlflow: GET ${PATH} returned 500: {"error_code":"BAD_[redacted]","message":"echo Bearer [redacted]"}`,
+      );
+      expect(error).toMatchObject({ status: 500, errorCode: 'BAD_[redacted]' });
+      for (const text of printed(error)) expect(text).not.toContain(TOKEN);
+    });
+
+    it('is replaced in a fetch error and in its causes, which are copies that keep the texts', async () => {
+      const original = Object.assign(
+        new TypeError(`fetch failed for Bearer ${TOKEN}`, {
+          cause: new Error(`connect ECONNREFUSED, header Bearer ${TOKEN}`),
+        }),
+        { request: { headers: { authorization: `Bearer ${TOKEN}` } } },
+      );
+
+      const error = await failure(load(() => Promise.reject(original)));
+
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toBe(`mlflow: GET ${PATH} failed: fetch failed for Bearer [redacted]`);
+      expect(error.cause).not.toBe(original);
+      expect(error.cause).toMatchObject({
+        message: 'fetch failed for Bearer [redacted]',
+        cause: { message: 'connect ECONNREFUSED, header Bearer [redacted]' },
+      });
+      for (const text of printed(error)) expect(text).not.toContain(TOKEN);
+    });
+
+    it('is replaced in a reply that is not JSON, before the text is cut', async () => {
+      const text = `${'x'.repeat(290)}${TOKEN}`;
+
+      const error = await failure(load(async () => new Response(text)));
+
+      expect(error.message).toBe(
+        `mlflow: GET ${PATH} replied with text that is not JSON: ${'x'.repeat(290)}[redacted]`,
+      );
+      for (const shown of printed(error)) expect(shown).not.toContain('redact-me');
+    });
+
+    it('is replaced in the text of a valid reply that the client refuses', async () => {
+      const body = JSON.stringify({ model_version: { version: `v${TOKEN}`, tags: [] } });
+
+      const error = await failure(load(async () => new Response(body)));
+
+      expect(error.message).toBe(
+        `mlflow: the reply of GET ${PATH} has the version "v[redacted]", which is no version number`,
+      );
+      for (const text of printed(error)) expect(text).not.toContain(TOKEN);
+    });
+
+    it('is the value that the token function gave for that request', async () => {
+      let calls = 0;
+      const token = () => `renewed-${++calls}`;
+      const echo: Fetch = async (_url, { headers: { authorization } }) =>
+        new Response(`you sent ${authorization}`, { status: 502 });
+
+      const first = await failure(load(echo, token));
+      const second = await failure(load(echo, token));
+
+      expect(first.message).toBe(`mlflow: GET ${PATH} returned 502: you sent Bearer [redacted]`);
+      expect(second.message).toBe(`mlflow: GET ${PATH} returned 502: you sent Bearer [redacted]`);
+    });
   });
 
   it('sends no Authorization header without a token, and the server then says 401', async () => {

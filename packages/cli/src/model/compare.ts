@@ -1,5 +1,6 @@
 import { rateDifference } from '@trialkit/core';
-import { plural, policyValueText } from '../format.js';
+import { plural } from '@trialkit/core/util';
+import { policyValueText } from '../format.js';
 import { estimates } from '../rates.js';
 import {
   type CaseRecord,

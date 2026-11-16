@@ -27,7 +27,7 @@ from trialkit.core import (
     pass_rates,
     wilson,
 )
-from trialkit.core.util import is_plain_object, js_number
+from trialkit.core.util import is_plain_object, js_number, utf16_order
 
 # The name of the assessment of a trial that ended in `error`: no scorer made it.
 _ERROR_ASSESSMENT = "trialkit_error"
@@ -92,11 +92,6 @@ def safe_key(text: str) -> str:
 def utf16_length(text: str) -> int:
     """The length of the text in UTF-16 code units: what `String.length` of JavaScript counts."""
     return len(text) + sum(1 for char in text if ord(char) > 0xFFFF)
-
-
-def utf16_order(text: str) -> bytes:
-    """A sort key that orders strings by UTF-16 code units, as JavaScript compares them."""
-    return text.encode("utf-16-be", "surrogatepass")
 
 
 def _cut(text: str, units: int) -> str:

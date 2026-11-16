@@ -15,8 +15,10 @@ from ._common import UNSET, expected_from, pick
 _SPAN_ERROR = object()
 # The most calls in each list. With `any`, the scorer searches for the best assignment of the calls
 # of the output to the expected calls: one call may match several, and the work grows with the
-# cube of the lists. The other orders compare every pair of calls, and the scorer blocks until the
-# matching ends: about 0.5 s in TypeScript and 2 s in Python for two lists of 2000 calls.
+# cube of the lists. The other orders compare every pair of calls, and the trial waits until the
+# matching ends: about 0.5 s in TypeScript and 2 s in Python for two lists of 2000 calls. In Python
+# the plain scorer runs in a worker thread, so the event loop keeps running; in TypeScript the
+# matching blocks the event loop.
 _MAX_CALLS = 2_000
 _MAX_ANY_CALLS = 256
 

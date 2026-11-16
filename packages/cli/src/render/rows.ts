@@ -1,5 +1,6 @@
 import { sep } from 'node:path';
-import { caseText, commitText, plural, policyValueText, rateText, timeText } from '../format.js';
+import { plural } from '@trialkit/core/util';
+import { caseText, commitText, policyValueText, rateText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type {
   EvalSummary,

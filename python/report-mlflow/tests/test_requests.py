@@ -78,6 +78,23 @@ class TestTheExperiment:
         assert experiment.name == "new evals"
         assert only_run(fake).experiment_id == experiment.id
 
+    @asynctest
+    async def test_is_created_when_the_token_is_a_part_of_the_error_code_that_says_it_is_missing(
+        self,
+    ) -> None:
+        # The client decides from the code that the server sent. Only the text of an error is
+        # redacted.
+        fake = FakeMlflow(token="RESOURCE")
+        reporter = reporter_for(
+            fake, experiment_id=None, experiment_name="new evals", token="RESOURCE"
+        )
+
+        await run_with(reporter, tiny())
+
+        assert [call.body for call in calls_to(fake, "POST", CREATE_EXPERIMENT)] == [
+            {"name": "new evals"}
+        ]
+
     @pytest.mark.parametrize("code", ["RESOURCE_ALREADY_EXISTS", "ALREADY_EXISTS"])
     @asynctest
     async def test_is_the_one_that_another_process_created_between_the_lookup_and_the_create(

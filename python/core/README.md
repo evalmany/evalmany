@@ -250,6 +250,8 @@ Import these from `trialkit.core.util`, not from the package root. Their shared 
 | `check_paths(who, paths)`                       | Validate a list or tuple of non-empty string or path values.                                                          |
 | `validate_spans(value, label="ctx.span")`       | Validate a span list and return immutable snapshots, or raise a misuse error that starts with `label`.                |
 | `await call_in_thread(function)`                | Run a plain function in a daemon thread without blocking the event loop.                                              |
+| `utf16_order(text)`                             | Sort key that orders strings by UTF-16 code units, as JavaScript does. No TypeScript twin.                            |
+| `retrieve_exception(future)`                    | Done callback that marks the error of a future nobody awaits as read, so asyncio logs nothing. No TypeScript twin.    |
 
 ## Runner adapters
 

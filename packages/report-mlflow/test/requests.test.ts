@@ -83,6 +83,24 @@ describe('the experiment', () => {
     expect(onlyRun(server).experimentId).toBe(experiment?.id);
   });
 
+  it('is created when the token is a part of the error code that says it is missing', async () => {
+    // The client decides from the code that the server sent. Only the text of an error is redacted.
+    const server = fakeMlflow({ token: 'RESOURCE' });
+    const reporter = mlflowReporter({
+      host,
+      experimentName: 'new evals',
+      token: 'RESOURCE',
+      fetch: server.fetch,
+    });
+
+    const { result } = await runWith(reporter, tiny());
+
+    expect(result.reporterErrors).toEqual([]);
+    expect(callsTo(server, 'POST', CREATE_EXPERIMENT).map((call) => call.body)).toEqual([
+      { name: 'new evals' },
+    ]);
+  });
+
   it.each(['RESOURCE_ALREADY_EXISTS', 'ALREADY_EXISTS'])(
     'is the one that another process created between the lookup and the create (%s)',
     async (code) => {

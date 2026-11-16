@@ -1,5 +1,5 @@
-import { type Html, html } from '@trialkit/core/util';
-import { caseText, judgeTemplateText, plural, shortHashes } from '../format.js';
+import { type Html, html, plural } from '@trialkit/core/util';
+import { caseText, judgeTemplateText, shortHashes } from '../format.js';
 import {
   type CaseRecord,
   JUDGE_FIELDS,

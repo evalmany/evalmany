@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Send trialkit eval runs to MLflow (open source or Databricks) with the standard library only."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["trialkit-core>=0.1.0,<0.2"]
 keywords = ["eval", "evals", "llm", "mlflow", "databricks", "trialkit"]
 classifiers = [

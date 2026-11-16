@@ -15,6 +15,8 @@ import {
   errorMessage,
   isPlainObject,
   MAX_CASE_FILE_DEPTH,
+  MAX_TIMER_MS,
+  requireText,
   sha256Hex,
 } from '@trialkit/core/util';
 import { casesV1 } from './generation-templates.js';
@@ -107,8 +109,6 @@ const MAX_SEED = 2 ** 32 - 1;
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 const MAX_OUTPUT_TOKENS = 32_768;
 const DEFAULT_TIMEOUT_MS = 120_000;
-// The longest delay that `setTimeout` takes: a longer one fires at once.
-const MAX_TIMER_MS = 2 ** 31 - 1;
 // The most bytes of the rendered prompts together. The reply text and the structured output each
 // have at most as many.
 const MAX_BYTES = 64 * 1024;
@@ -204,7 +204,7 @@ function readSource(source: unknown): { shown: Record<string, unknown>; seeds: R
       return { shown: { documents: readDocuments(documents) }, seeds: [] };
     }
     if (Object.hasOwn(source, 'description')) {
-      requireText('source.description', description);
+      requireText(`${WHO}: source.description`, description);
       return { shown: { description }, seeds: [] };
     }
   }
@@ -228,18 +228,12 @@ function readDocuments(documents: unknown): SourceDocument[] {
     const problem = fieldsProblem(document, ['id', 'text']);
     if (problem !== undefined) throw new TypeError(`${WHO}: ${path}: ${problem}`);
     const { id, text } = document;
-    requireText(`${path}.id`, id);
-    requireText(`${path}.text`, text);
+    requireText(`${WHO}: ${path}.id`, id);
+    requireText(`${WHO}: ${path}.text`, text);
     if (ids.has(id)) throw new TypeError(`${WHO}: two documents have the id ${describeValue(id)}`);
     ids.add(id);
     return { id, text };
   });
-}
-
-function requireText(name: string, value: unknown): asserts value is string {
-  if (typeof value !== 'string' || value === '') {
-    throw new TypeError(`${WHO}: ${name} must be a non-empty string, got ${describeValue(value)}`);
-  }
 }
 
 function existingCases(existing: unknown): Row[] {

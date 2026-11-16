@@ -44,8 +44,10 @@ from trialkit.core.util import (
     is_plain_object,
     js_number,
     json_levels,
+    retrieve_exception,
     sha256_hex,
     trim_text,
+    utf16_order,
     whole_number,
 )
 
@@ -64,8 +66,10 @@ class TestModule:
             "is_plain_object",
             "js_number",
             "json_levels",
+            "retrieve_exception",
             "sha256_hex",
             "trim_text",
+            "utf16_order",
             "validate_spans",
             "whole_number",
         ]
@@ -78,6 +82,53 @@ class TestModule:
         # The root has the API of core. The helpers are in the submodule, as in TypeScript.
         for name in util.__all__:
             assert name not in trialkit.core.__all__
+
+
+class TestRetrieveException:
+    @staticmethod
+    def failed_future(*, callback: bool) -> list[dict[str, Any]]:
+        """The reports that asyncio makes for a future that failed and that nobody awaits."""
+
+        async def run() -> list[dict[str, Any]]:
+            loop = asyncio.get_running_loop()
+            reports: list[dict[str, Any]] = []
+            loop.set_exception_handler(lambda _loop, context: reports.append(context))
+            future: asyncio.Future[None] = loop.create_future()
+            if callback:
+                future.add_done_callback(retrieve_exception)
+            future.set_exception(RuntimeError("failed"))
+            await asyncio.sleep(0)
+            del future
+            gc.collect()
+            return reports
+
+        return asyncio.run(run())
+
+    def test_marks_the_error_of_a_future_as_read(self) -> None:
+        assert self.failed_future(callback=True) == []
+
+    def test_is_what_keeps_asyncio_from_reporting_the_error(self) -> None:
+        (report,) = self.failed_future(callback=False)
+
+        assert "never retrieved" in report["message"]
+
+    def test_leaves_a_cancelled_future_alone(self) -> None:
+        async def run() -> None:
+            future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            future.add_done_callback(retrieve_exception)
+            future.cancel()
+            await asyncio.sleep(0)
+
+        asyncio.run(run())
+
+
+class TestUtf16Order:
+    def test_orders_by_code_units_as_javascript_does(self) -> None:
+        assert sorted(["\uff5e", "\U00010000", "a"], key=utf16_order) == [
+            "a",
+            "\U00010000",
+            "\uff5e",
+        ]
 
 
 class TestTrimText:

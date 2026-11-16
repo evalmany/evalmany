@@ -33,7 +33,7 @@ from trialkit.core.results import Score
 from trialkit.core.score import parse_score
 from trialkit.core.spans import Span
 from trialkit.core.trial import Executed, call_function, call_task
-from trialkit.core.util import describe_value, error_message, js_number
+from trialkit.core.util import describe_value, error_message, js_number, retrieve_exception
 
 # The implicit score of each trial that passes or fails: 1 when the body passed, 0 when it failed.
 ASSERT_SCORE = "assert"
@@ -281,7 +281,7 @@ class EvalTestContext:
             metadata=declared.metadata,
         )
         future = asyncio.ensure_future(self._score(scorer, case, output, len(self._score_names)))
-        future.add_done_callback(_retrieve)
+        future.add_done_callback(retrieve_exception)
         self._scoring.append(future)
         call = self._awaited(future)
         self._calls.append(_Call("score", call, _call_site()))
@@ -567,12 +567,6 @@ def _is_hidden(frame: types.FrameType) -> bool:
     except Exception:
         return False
     return bool(hidden)
-
-
-def _retrieve(future: asyncio.Future[Any]) -> None:
-    """Marks the error of a score as read: it reaches the body when the body awaits the score."""
-    if not future.cancelled():
-        future.exception()
 
 
 __all__ = [

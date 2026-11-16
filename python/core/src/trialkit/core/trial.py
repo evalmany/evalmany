@@ -17,7 +17,7 @@ from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
 from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult, UsageBy
 from trialkit.core.score import parse_score
-from trialkit.core.util import call_in_thread, error_message
+from trialkit.core.util import call_in_thread, error_message, retrieve_exception
 from trialkit.core.validate import CheckedDefinition
 
 
@@ -112,7 +112,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
             settled_at = time.perf_counter()
 
     task: asyncio.Task[Executed] = asyncio.create_task(execute())
-    task.add_done_callback(_retrieve)
+    task.add_done_callback(retrieve_exception)
     try:
         waiting: set[asyncio.Future[Any]] = {task}
         if stop is not None:
@@ -289,7 +289,7 @@ async def _score_all(
     scorer_ctx = ctx._scorer_context()
     tasks = [asyncio.ensure_future(_score(scorer, case, output, scorer_ctx)) for scorer in scorers]
     for task in tasks:
-        task.add_done_callback(_retrieve)
+        task.add_done_callback(retrieve_exception)
     try:
         await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
         for task in tasks:
@@ -341,12 +341,6 @@ async def _score(
         reason=parsed.reason,
         data=parsed.data,
     )
-
-
-def _retrieve(task: asyncio.Future[Any]) -> None:
-    """Marks the error of a task as read, so that an abandoned task logs nothing."""
-    if not task.cancelled():
-        task.exception()
 
 
 async def _cancel_task(task: asyncio.Task[Any]) -> None:

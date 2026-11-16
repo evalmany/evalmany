@@ -20,7 +20,9 @@ import { assertValidEvent, equals, memoryReporter } from './helpers.js';
 // The scenarios in spec/fixtures/scenarios pin the behavior of the runner. The Python tests run the
 // same files, so the two implementations stay equal. See spec/scenarios.md for the file format.
 
-type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip' | 'hang' | 'block';
+const STEP_KINDS = ['pass', 'fail', 'error', 'throw', 'skip', 'hang', 'block'] as const;
+type StepKind = (typeof STEP_KINDS)[number];
+const STEP_FIELDS = ['step', 'reason', 'usage', 'blockMs', 'at'];
 interface StepObject {
   step: StepKind;
   /** For `skip`: the reason that the task gives to `ctx.skip`. */
@@ -29,11 +31,34 @@ interface StepObject {
   blockMs?: number;
   at?: 'task' | 'scorer';
 }
-type Step = StepKind | StepObject;
+
+/**
+ * A step has one shape: a word (`'hang'`) is the object `{ step: 'hang' }`. The word is one of
+ * `STEP_KINDS`, and the object has no other field than `STEP_FIELDS`, so a typo in a fixture fails
+ * here instead of passing as another step. `where` says which step it is.
+ */
+function readStep(value: unknown, where: string): StepObject {
+  const object = typeof value === 'string' ? { step: value } : value;
+  if (typeof object !== 'object' || object === null || Array.isArray(object)) {
+    throw new Error(`${where}: a step is a word or an object, got ${JSON.stringify(value)}`);
+  }
+  const typo = Object.keys(object).find((key) => !STEP_FIELDS.includes(key));
+  if (typo !== undefined) throw new Error(`${where}: a step has no field "${typo}"`);
+  const { step } = object as { step?: unknown };
+  if (!STEP_KINDS.includes(step as StepKind)) {
+    throw new Error(`${where}: unknown step ${JSON.stringify(step)}`);
+  }
+  return object as StepObject;
+}
 
 interface ScenarioCase extends EvalCase<string, string> {
-  /** Trial n takes step n. A step is a word, or an object when it has a reason or usage. */
-  script: Step[];
+  /** Trial n takes step n. Each step is read by `readStep`. */
+  script: unknown[];
+}
+
+/** The steps of a case, each read by `readStep`. */
+function readScript({ id, script }: ScenarioCase): StepObject[] {
+  return script.map((step, index) => readStep(step, `case ${id} trial ${index + 1}`));
 }
 
 interface Observed {
@@ -139,7 +164,7 @@ function groupedByCase(events: TrialkitEvent[], caseIds: string[]): TrialkitEven
 }
 
 async function runScenario(name: string, scenario: Scenario) {
-  const scripts = new Map(scenario.dataset.cases.map((c) => [c.id, c.script]));
+  const scripts = new Map(scenario.dataset.cases.map((c) => [c.id, readScript(c)]));
   const cases: EvalCase<string, string>[] = scenario.dataset.cases.map(
     ({ script: _script, ...evalCase }) => evalCase,
   );
@@ -161,13 +186,7 @@ async function runScenario(name: string, scenario: Scenario) {
           overruns.push(`${ctx.caseId} trial ${ctx.trial}`);
           throw new Error(`the script of ${ctx.caseId} has no step ${ctx.trial}`);
         }
-        const {
-          step,
-          reason = 'scripted skip',
-          usage,
-          blockMs = 0,
-          at = 'task',
-        } = typeof scripted === 'string' ? ({ step: scripted } as StepObject) : scripted;
+        const { step, reason = 'scripted skip', usage, blockMs = 0, at = 'task' } = scripted;
         if (usage) ctx.addUsage(usage);
         switch (step) {
           case 'hang':
@@ -195,9 +214,7 @@ async function runScenario(name: string, scenario: Scenario) {
         ...equals,
         score: (args) => {
           const step = scripts.get(args.ctx.caseId)?.[args.ctx.trial - 1];
-          if (typeof step === 'object' && step.step === 'block' && step.at === 'scorer') {
-            block(step.blockMs ?? 0);
-          }
+          if (step?.step === 'block' && step.at === 'scorer') block(step.blockMs ?? 0);
           return equals.score(args);
         },
       },
@@ -292,6 +309,47 @@ describe('shared scenarios', () => {
       ...expected,
       events: events.flatMap((line) => line.split(' ')),
     });
+  });
+});
+
+describe('a step of a script', () => {
+  it('is a word or the object of that word: both give the same step', () => {
+    for (const kind of STEP_KINDS) {
+      expect(readStep(kind, 'x')).toEqual(readStep({ step: kind }, 'x'));
+    }
+  });
+
+  it('hangs as the object { step: "hang" } as it does as the word "hang"', async () => {
+    const found = scenarios.find((item) => item.name === 'run-timeout');
+    if (found === undefined) throw new Error('run-timeout.json is missing');
+    const objectForm = JSON.parse(
+      JSON.stringify(found.scenario).replaceAll('"hang"', '{"step":"hang"}'),
+    ) as Scenario;
+
+    const word = await runScenario('run-timeout', found.scenario);
+    const object = await runScenario('run-timeout', objectForm);
+
+    expect(JSON.stringify(objectForm)).toContain('{"step":"hang"}');
+    expect(object.observed.cases[0]?.reason).toBe('run timed out after 20 ms before the verdict');
+    expect(object.observed).toEqual(word.observed);
+  });
+
+  it.each([
+    ['an unknown word', 'hung', 'case a trial 1: unknown step "hung"'],
+    ['an object with an unknown word', { step: 'hung' }, 'case a trial 1: unknown step "hung"'],
+    ['an object without step', { reason: 'x' }, 'case a trial 1: unknown step undefined'],
+    [
+      'a misspelled field',
+      { step: 'skip', reson: 'x' },
+      'case a trial 1: a step has no field "reson"',
+    ],
+    ['a number', 7, 'case a trial 1: a step is a word or an object, got 7'],
+    ['null', null, 'case a trial 1: a step is a word or an object, got null'],
+    ['a list', ['hang'], 'case a trial 1: a step is a word or an object, got ["hang"]'],
+  ])('refuses %s', (_name, step, message) => {
+    const evalCase = { id: 'a', input: 'a', script: [step] };
+
+    expect(() => readScript(evalCase)).toThrow(new Error(message));
   });
 });
 

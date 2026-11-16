@@ -1,9 +1,7 @@
 import { spawn } from 'node:child_process';
+import { MAX_TIMER_MS } from '@trialkit/core/util';
 
 export const DEFAULT_RUN_TIMEOUT_MS = 600_000;
-
-/** The longest delay that `setTimeout` takes: a longer one fires at once. */
-export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The time that a test runner gets to stop after its run limit, counted from `RunStarted`. */
 export const RUNNER_CLEANUP_MS = 1_000;

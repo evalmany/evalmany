@@ -9,8 +9,7 @@ from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypedDict, TypeVar
 
-from trialkit.core.jsontext import utf16_order
-from trialkit.core.util import canonical_json, describe_value, trim_text
+from trialkit.core.util import canonical_json, describe_value, trim_text, utf16_order
 
 from ._evidence import EVIDENCE_FIELDS
 from ._frozen import freeze

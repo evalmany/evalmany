@@ -1,7 +1,7 @@
 import { failureReason, isFailure, toErrorInfo } from './errors.js';
 import { parseScore } from './score.js';
 import { passRates, wilson } from './stats.js';
-import { describeValue } from './text.js';
+import { describeValue, percent } from './text.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
 
 /** Selects the cases that have the tag. */
@@ -151,8 +151,4 @@ function checkResult(check: SetCheck, result: unknown): Omit<CheckResult, 'name'
   }
   const { pass, ...score } = parsed.score;
   return { outcome: pass ? 'pass' : 'fail', ...score };
-}
-
-function percent(fraction: number): string {
-  return `${(fraction * 100).toFixed(1)}%`;
 }

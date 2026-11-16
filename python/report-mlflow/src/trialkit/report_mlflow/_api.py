@@ -12,7 +12,7 @@ import json
 import re
 import urllib.parse
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, TypeAlias
 
 from trialkit.core import InfrastructureError
@@ -30,6 +30,10 @@ MAX_METRICS = 1000
 MAX_PARAMS = 100
 MAX_TAGS = 100
 MAX_TOTAL = 1000
+
+_REDACTED = "[redacted]"
+# How many causes of an error that carried the token are copied with redacted messages.
+_CAUSE_DEPTH = 3
 
 _MAX_BODY_SHOWN = 300
 # The characters that `encodeURIComponent` of JavaScript leaves as they are, besides letters,
@@ -59,14 +63,23 @@ class ModelVersion:
 
 @dataclass(frozen=True, slots=True)
 class _Reply:
-    """The answer of the server: its status and its body as text."""
+    """The answer of the server: its status and its body as text.
+
+    `token` is the token of the request. A text that goes into an error is `safe`.
+    """
 
     status: int
     text: str
+    token: str | None = field(default=None, repr=False)
 
     @property
     def ok(self) -> bool:
         return 200 <= self.status < 300
+
+    @property
+    def safe(self) -> str:
+        """The body without the token."""
+        return _redact(self.text, self.token)
 
 
 class MlflowApi:
@@ -74,6 +87,7 @@ class MlflowApi:
 
     A request that gets no answer, and an answer with a status that is not 2xx, raise an
     `InfrastructureError` with the method, the path, and the status and the start of the body.
+    No error text holds the token of the request: it reads `[redacted]` there.
     """
 
     def __init__(
@@ -92,9 +106,7 @@ class MlflowApi:
         path = "/api/2.0/mlflow/experiments/create"
         reply = await self._request("POST", path, {"name": name})
         if reply.ok:
-            return _required(
-                _parse_reply("POST", path, reply.text), ("experiment_id",), f"POST {path}"
-            )
+            return _required(_parse_reply("POST", path, reply), ("experiment_id",), f"POST {path}")
         # Another process can create the experiment between our lookup and our create. Databricks
         # may report this as ALREADY_EXISTS:
         # https://docs.databricks.com/api/experiments/v1/create-experiment
@@ -148,14 +160,16 @@ class MlflowApi:
         https://mlflow.org/docs/latest/api_reference/rest-api.html#get-modelversion
         """
         path = f"/api/2.0/mlflow/model-versions/get?name={quote(name)}&version={version}"
-        return _model_version(await self._send("GET", path), f"GET {path}")
+        found, token = await self._call("GET", path)
+        return _model_version(found, f"GET {path}", token)
 
     async def model_version_by_alias(self, name: str, alias: str) -> ModelVersion:
         """The version of a registered model that an alias points to:
         https://mlflow.org/docs/latest/api_reference/rest-api.html#get-model-version-by-alias
         """
         path = f"/api/2.0/mlflow/registered-models/alias?name={quote(name)}&alias={quote(alias)}"
-        return _model_version(await self._send("GET", path), f"GET {path}")
+        found, token = await self._call("GET", path)
+        return _model_version(found, f"GET {path}", token)
 
     async def create_assessments(self, items: Sequence[PendingAssessment]) -> None:
         """Sends the assessments one after the other.
@@ -173,7 +187,7 @@ class MlflowApi:
                 reply = await self._request("POST", path, item.body)
                 if reply.ok:
                     # A reply that is no JSON is no answer of MLflow.
-                    _parse_reply("POST", path, reply.text)
+                    _parse_reply("POST", path, reply)
             except Exception as error:
                 failures.append(error)
                 unsent = len(items) - index - 1
@@ -196,7 +210,7 @@ class MlflowApi:
             if _error_code(reply.text) == "RESOURCE_DOES_NOT_EXIST":
                 return None
             raise _failure("GET", path, reply)
-        found = _parse_reply("GET", path, reply.text)
+        found = _parse_reply("GET", path, reply)
         # The endpoint also returns an experiment that was deleted, and a new run cannot go into it.
         if _pick(found, ("experiment", "lifecycle_stage")) == "deleted":
             raise RuntimeError(
@@ -207,10 +221,18 @@ class MlflowApi:
 
     async def _send(self, method: Literal["GET", "POST"], path: str, body: Any = None) -> Any:
         """Sends the request and returns the JSON of the reply. A status that is not 2xx raises."""
+        return (await self._call(method, path, body))[0]
+
+    async def _call(
+        self, method: Literal["GET", "POST"], path: str, body: Any = None
+    ) -> tuple[Any, str | None]:
+        """Like `_send`, and gives the token of the request too, for the errors that the caller
+        makes from the reply.
+        """
         reply = await self._request(method, path, body)
         if not reply.ok:
             raise _failure(method, path, reply)
-        return _parse_reply(method, path, reply.text)
+        return _parse_reply(method, path, reply), reply.token
 
     async def _request(self, method: Literal["GET", "POST"], path: str, body: Any = None) -> _Reply:
         """Sends the request and returns the answer, with any status. No answer raises."""
@@ -223,22 +245,28 @@ class MlflowApi:
             data = json.dumps(body, allow_nan=False, separators=(",", ":")).encode("ascii")
 
         timeout = self._timeout_ms / 1000
+        token: str | None = None
         try:
             # The token function and the transport share the time limit. An error of the token
             # function is its own error, so it is not wrapped.
             async with asyncio.timeout(timeout) as limit:
-                authorization = await self._authorization()
-                if authorization is not None:
-                    headers["authorization"] = authorization
+                token = await self._token_value()
+                if token is not None:
+                    headers["authorization"] = f"Bearer {token}"
                 request = HttpRequest(method, self._base + path, headers, data, timeout)
+                failure: tuple[str, BaseException] | None = None
                 try:
                     reply = await call_in_thread(lambda: self._transport(request))
                     if inspect.isawaitable(reply):
                         reply = await reply
-                except Exception as cause:
-                    raise InfrastructureError(
-                        f"mlflow: {method} {path} failed: {error_message(cause)}"
-                    ) from cause
+                except Exception as error:
+                    # With a token, the cause is a redacted copy: the original can hold the token.
+                    cause = error if token is None else _redacted_cause(error, token)
+                    failure = (f"mlflow: {method} {path} failed: {error_message(cause)}", cause)
+                if failure is not None:
+                    # Raised after the `except` block, so that the error has no `__context__`: the
+                    # original error is in no chain of the new one.
+                    raise InfrastructureError(failure[0]) from failure[1]
         except TimeoutError:
             if not limit.expired():
                 raise
@@ -246,10 +274,14 @@ class MlflowApi:
                 f"mlflow: {method} {path} failed: no reply within {self._timeout_ms} ms"
             ) from None
         if not isinstance(reply, HttpResponse):
-            raise TypeError(f"the transport returned {describe_value(reply)}, not an HttpResponse")
-        return _Reply(reply.status, reply.body.decode("utf-8", errors="replace"))
+            raise TypeError(
+                f"the transport returned {_redact(describe_value(reply), token)}, "
+                "not an HttpResponse"
+            )
+        return _Reply(reply.status, reply.body.decode("utf-8", errors="replace"), token)
 
-    async def _authorization(self) -> str | None:
+    async def _token_value(self) -> str | None:
+        """The token of one request: the value of the function for this request, or the token."""
         token = self._token
         if callable(token):
             # A function may block (it may fetch a new token), so it runs in a worker thread. A
@@ -265,7 +297,7 @@ class MlflowApi:
             raise TypeError(
                 f"mlflow: the token must be a non-empty string, got {describe_value(value)}"
             )
-        return f"Bearer {value}"
+        return value
 
 
 def batches(
@@ -295,7 +327,7 @@ def batches(
 
 
 def _failure(method: str, path: str, reply: _Reply) -> InfrastructureError:
-    flat = " ".join(reply.text.split())
+    flat = " ".join(reply.safe.split())
     shown = flat[:_MAX_BODY_SHOWN] + "…" if len(flat) > _MAX_BODY_SHOWN else flat
     return InfrastructureError(
         f"mlflow: {method} {path} returned {reply.status}: {shown or '(no body)'}"
@@ -303,7 +335,11 @@ def _failure(method: str, path: str, reply: _Reply) -> InfrastructureError:
 
 
 def _error_code(text: str) -> str | None:
-    """The `error_code` of a JSON body, for example `RESOURCE_DOES_NOT_EXIST`, or `None`."""
+    """The `error_code` of a JSON body, for example `RESOURCE_DOES_NOT_EXIST`, or `None`.
+
+    Give it the body as the server sent it: the client decides from this code, and the token
+    redacts only the text of an error.
+    """
     # A body that is not JSON, for example the page of a proxy, has no error code.
     with contextlib.suppress(ValueError):
         code = _pick(json.loads(text), ("error_code",))
@@ -312,16 +348,40 @@ def _error_code(text: str) -> str | None:
     return None
 
 
-def _parse_reply(method: str, path: str, text: str) -> Any:
-    if text.strip() == "":
+def _parse_reply(method: str, path: str, reply: _Reply) -> Any:
+    if reply.text.strip() == "":
         return {}
     try:
-        return json.loads(text)
+        return json.loads(reply.text)
     except ValueError:
+        text = reply.safe
         shown = text[:_MAX_BODY_SHOWN] + "…" if len(text) > _MAX_BODY_SHOWN else text
         raise InfrastructureError(
             f"mlflow: {method} {path} replied with text that is not JSON: {shown}"
         ) from None
+
+
+def _redact(text: str, token: str | None) -> str:
+    """The text with each occurrence of the token, and of the token without the white space
+    around it, replaced by `[redacted]`. A server or a transport can echo the header that it got.
+    Call it before any cut of the text, so that a cut cannot leave the start of a token.
+    """
+    if token is None:
+        return text
+    return text.replace(token, _REDACTED).replace(token.strip(), _REDACTED)
+
+
+def _redacted_cause(value: BaseException, token: str, depth: int = 0) -> Exception:
+    """A copy of an error and of its chain of causes (the first 3 levels) with redacted messages.
+
+    The original can hold the token in its message or its arguments, and a traceback prints the
+    chain. The copy keeps what a reader needs: the texts.
+    """
+    copy = Exception(_redact(error_message(value), token))
+    cause = value.__cause__ or value.__context__
+    if depth < _CAUSE_DEPTH and cause is not None:
+        copy.__cause__ = _redacted_cause(cause, token, depth + 1)
+    return copy
 
 
 def _pick(reply: Any, path: Sequence[str]) -> Any:
@@ -340,12 +400,13 @@ def _required(reply: Any, path: Sequence[str], call: str) -> str:
     raise InfrastructureError(f'mlflow: the reply of {call} has no "{".".join(path)}"')
 
 
-def _model_version(reply: Any, call: str) -> ModelVersion:
+def _model_version(reply: Any, call: str, token: str | None) -> ModelVersion:
     """The number and the tags of the `model_version` in a reply. Raises without a valid number."""
     text = _required(reply, ("model_version", "version"), call)
     if _VERSION.fullmatch(text) is None or int(text) > MAX_VERSION:
+        # The version is text of the server, so it goes through `_redact` before it is cut.
         raise InfrastructureError(
-            f"mlflow: the reply of {call} has the version {describe_value(text)}, "
+            f"mlflow: the reply of {call} has the version {describe_value(_redact(text, token))}, "
             "which is no version number"
         )
     listed = _pick(reply, ("model_version", "tags"))

@@ -12,6 +12,7 @@ from typing import Any, cast
 import pytest
 
 from trialkit.core import CaseResult, RunCompleted, RunStarted, ScoreEvent, TrialCompleted
+from trialkit.core.util import utf16_order
 from trialkit.report_mlflow._mapping import (
     _cut,
     _short_hash,
@@ -26,7 +27,6 @@ from trialkit.report_mlflow._mapping import (
     run_tags,
     safe_key,
     utf16_length,
-    utf16_order,
 )
 
 BASE: dict[str, Any] = {"schemaVersion": 1, "runId": "run-a", "time": "2026-01-01T00:00:00.000Z"}

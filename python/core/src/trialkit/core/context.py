@@ -163,7 +163,7 @@ class TrialContext:
         """Records a named value on the trial, for example the raw response.
 
         The value must be JSON: a `dict` with string keys, a list, a tuple, a string, a finite
-        number, a `bool` or `None`, with at most 500 levels of lists and dicts. Any other value (a
+        number, a `bool` or `None`, with at most 499 levels of lists and dicts. Any other value (a
         dataclass, a `datetime`, a `Path`, a `set`, `bytes`, a `NaN`, a value that holds itself)
         raises a `TypeError` where you call `attach`, so that the line of your code is in the
         traceback. Convert the value first, for example with `dataclasses.asdict` or

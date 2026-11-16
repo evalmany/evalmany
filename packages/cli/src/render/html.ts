@@ -1,5 +1,5 @@
-import { type Html, html, raw } from '@trialkit/core/util';
-import { commitText, intervalText, percent, plural, timeText } from '../format.js';
+import { type Html, html, percent, plural, raw } from '@trialkit/core/util';
+import { commitText, intervalText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';
 import { usageText } from '../model/usage.js';

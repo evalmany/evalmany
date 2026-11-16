@@ -37,6 +37,16 @@ export function trimText(value: string): string {
   return value.trim();
 }
 
+/** A fraction as a percentage with one decimal: `0.855` is `85.5%`. */
+export function percent(fraction: number): string {
+  return `${(fraction * 100).toFixed(1)}%`;
+}
+
+/** The count and the noun, with an `s` unless the count is 1: `1 case`, `2 cases`. */
+export function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
 function jsonText(value: unknown): string {
   try {
     if (typeof value === 'bigint') return `${value}n`;

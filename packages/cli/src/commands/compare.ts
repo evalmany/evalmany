@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { evalText, plural } from '../format.js';
+import { plural } from '@trialkit/core/util';
+import { evalText } from '../format.js';
 import { compareRuns } from '../model/compare.js';
 import { type ConfigSelector, matchesConfig } from '../model/config.js';
 import { gateFailure, headStopped, unpairedRegression } from '../model/gate.js';

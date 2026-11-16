@@ -21,6 +21,7 @@ from trialkit.core.util import (
     describe_value,
     error_message,
     js_number,
+    retrieve_exception,
     sha256_hex,
     whole_number,
 )
@@ -321,7 +322,7 @@ async def _ask(model: ModelClient, request: ModelRequest, timeout_ms: float) -> 
         return await model.generate(request)
 
     task = asyncio.ensure_future(call())
-    task.add_done_callback(_retrieve)
+    task.add_done_callback(retrieve_exception)
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
         if not done:
@@ -335,12 +336,6 @@ async def _ask(model: ModelClient, request: ModelRequest, timeout_ms: float) -> 
         ) from error
     finally:
         await _cancel(task)
-
-
-def _retrieve(task: asyncio.Future[Any]) -> None:
-    """Marks the error of a task as read, so that a call that nobody awaits logs nothing."""
-    if not task.cancelled():
-        task.exception()
 
 
 async def _cancel(task: asyncio.Task[Any]) -> None:

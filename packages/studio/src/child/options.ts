@@ -1,4 +1,4 @@
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, isPlainObject, validateLabels } from '@trialkit/core/util';
 import type { StudioRunOptions } from '../index.js';
 import { DEFAULT_RUN_TIMEOUT_MS } from '../process.js';
 
@@ -31,16 +31,4 @@ export function resolveRunOptions(
     ...(tokenBudget != null && { tokenBudget }),
     ...(concurrency != null && { concurrency }),
   };
-}
-
-function validateLabels(labels: unknown): void {
-  if (labels == null) return;
-  if (!isPlainObject(labels)) {
-    throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
-  }
-  for (const [key, label] of Object.entries(labels)) {
-    if (typeof label !== 'string') {
-      throw new TypeError(`labels.${key} must be a string, got ${describeValue(label)}`);
-    }
-  }
 }

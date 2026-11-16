@@ -8,7 +8,8 @@ import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import { describeValue, errorMessage } from './text.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
 
-const MAX_TIMER_MS = 2 ** 31 - 1;
+/** The longest delay that `setTimeout` takes: a longer one fires at once. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The calls whose options `rejectUnknownOptions` checks. `evalSuite` is `createSuite`. */
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
@@ -302,7 +303,8 @@ function validateReporters(reporters: unknown): void {
   }
 }
 
-function validateLabels(labels: unknown): void {
+/** Throws unless the labels are absent or an object of strings. */
+export function validateLabels(labels: unknown): void {
   if (labels == null) return;
   if (!isPlainObject(labels)) {
     throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
