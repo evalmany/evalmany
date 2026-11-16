@@ -8,7 +8,7 @@ Model-graded scorers for rubrics, fixed labels, and recorded agent trajectories.
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.214 || ^7.0.4`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. Node.js 22.23.4+. The package runs where `crypto.subtle` is available. `readTemplate` of `@trialkit/judge/yaml` also needs the optional peer `@trialkit/cases` (and its parser `yaml`): see [Template files](#template-files).
+`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.214 || ^7.0.4`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. Node.js 22.23.4+. The package runs where `crypto.subtle` is available. `readTemplate` and `readPrompt` of `@trialkit/judge/yaml` also need the optional peer `@trialkit/cases` (and its parser `yaml`): see [Template files](#template-files) and [Replace the prompt](#replace-the-prompt).
 
 ## Example
 
@@ -33,13 +33,13 @@ const refundPolicy = rubricJudge({
 
 ## API
 
-| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `metricJudge`, `calibrate`, `loadTemplate`, `retrievalTurns`, `toolDecisions`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`; the [metric constants](#metric-judges) `faithfulnessV2`, `citationGroundingV2`, `contextAlignmentV2`, `contextRelevanceV2`, `contextRankingV2`, `referenceCoverageV2`, `contextSufficiencyV2`, `answerRelevanceV2`, `summaryQualityV2`, `instructionFollowingV2`, `taskCompletionV2`, `toolAppropriatenessV2`, `stepEfficiencyV2`, `planQualityV2`, `planAdherenceV2`, `knowledgeRetentionV2`, `roleAdherenceV2`, `topicAdherenceV2`, `turnRelevanceV2`, `completenessV2`, `goalAccuracyV2`; types `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`, `Scorer`, `Span`, `Interval`, `JudgeTemplate`, `TemplateOutput`, `Metric`, `Tool`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `MetricJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`. |
-| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `@trialkit/judge/yaml`     | `readTemplate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `metricJudge`, `calibrate`, `loadTemplate`, `retrievalTurns`, `toolDecisions`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`; the [metric constants](#metric-judges) `faithfulnessV2`, `citationGroundingV2`, `contextAlignmentV2`, `contextRelevanceV2`, `contextRankingV2`, `referenceCoverageV2`, `contextSufficiencyV2`, `answerRelevanceV2`, `summaryQualityV2`, `instructionFollowingV2`, `taskCompletionV2`, `toolAppropriatenessV2`, `stepEfficiencyV2`, `planQualityV2`, `planAdherenceV2`, `knowledgeRetentionV2`, `roleAdherenceV2`, `topicAdherenceV2`, `turnRelevanceV2`, `completenessV2`, `goalAccuracyV2`; types `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`, `Scorer`, `Span`, `Interval`, `JudgeTemplate`, `TemplateOutput`, `Metric`, `PromptText`, `Tool`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `MetricJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`. |
+| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `@trialkit/judge/yaml`     | `readTemplate`, `readPrompt`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## Judges
 
@@ -96,7 +96,15 @@ describeEval('support', { task: ask }, (it) => {
 // Definition form: `evidence` builds the evidence from the case and the output of the task.
 export default defineEval({
   name: 'support',
-  dataset,
+  dataset: {
+    cases: [
+      {
+        id: 'phone-support',
+        input: { question: 'Which plan includes phone support?' },
+        expected: { referenceAnswer: 'The Plus plan includes phone support.' },
+      },
+    ],
+  },
   task: ask,
   scorers: [
     metricJudge(contextRankingV2, {
@@ -178,10 +186,27 @@ interface Job {
   successCriteria: string[];
 }
 
+const bookRoom: Tool = {
+  name: 'book_room',
+  description: 'Books a meeting room.',
+  inputSchema: { type: 'object', properties: { room: { type: 'string' } } },
+};
+
 // The task records its spans with `ctx.span`, for example from the result of the AI SDK (`spansOf`).
 export default defineEval({
   name: 'agent',
-  dataset,
+  dataset: {
+    cases: [
+      {
+        id: 'book-iris',
+        input: {
+          task: 'Book room Iris.',
+          tools: [bookRoom],
+          successCriteria: ['The booking service confirms room Iris.'],
+        },
+      },
+    ],
+  },
   task: runAgent,
   scorers: [
     metricJudge(toolAppropriatenessV2, {
@@ -235,10 +260,49 @@ The judge checks `prompt` when it is made, with the placeholder rule that `loadT
 - `system` and `user` are strings that are not blank, and the object has no other key. `null` and `undefined` mean no prompt.
 - A bad prompt throws a `TypeError` that names the function, the metric and the problem, for example `metricJudge: faithfulness@2: prompt.user has no {{sources}} placeholder`. The [metric evidence contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md#prompt-override) lists every message.
 
+For a long prompt, write the text in a YAML file and read it with `readPrompt(path)` of `@trialkit/judge/yaml`. It returns `PromptText`, the type that `prompt` takes, so the call needs no cast. This file, `evals/faithfulness-prompt.yaml`, holds the prompt of the example above:
+
+```yaml
+system: |-
+  You grade whether a support answer follows from its sources.
+
+  Rubric:
+  {{rubric}}
+user: |-
+  <question>
+  {{request}}
+  </question>
+
+  <sources>
+  {{sources}}
+  </sources>
+
+  <answer>
+  {{answer}}
+  </answer>
+
+  Reply with the JSON object only.
+```
+
+```ts
+import { faithfulnessV2, metricJudge } from '@trialkit/judge';
+import { readPrompt } from '@trialkit/judge/yaml';
+
+export const faithfulness = metricJudge(faithfulnessV2, {
+  model,
+  rubric: 'Treat a price as a factual claim.',
+  prompt: readPrompt('evals/faithfulness-prompt.yaml'),
+});
+```
+
+- Write each text as a block scalar and use `|-`: the text ends at its last character. `|` adds a line break at the end, and the prompt hash changes with it. Indent with spaces: a tab character anywhere in the file is a YAML problem.
+- The file has the keys `system` and `user`, and no other. Both are strings that are not blank. A key that is neither is a `TypeError` that names it (the first one in UTF-16 order), so a misspelled `usr` is an error, and so is a whole [template file](#template-files). `readPrompt` does not check the placeholders, because they depend on the metric: `metricJudge` checks them when it makes the judge.
+- A prompt that is not valid is a `TypeError` with `<path>: ` before its message, for example `evals/faithfulness-prompt.yaml: prompt.user must be a nonblank string, got undefined`. A YAML problem is a `TypeError` with `<path>:<line>: <reason>`, by the rules of the [template files](#template-files). `readPrompt` reads the file with `readYamlMapping` of `@trialkit/cases`, so install both: `npm install --save-dev @trialkit/cases yaml`.
+
 The prompt is a new measurement:
 
 - `data.judge.template` and the scorer `version` stay the metric (`faithfulness@2`), and `data.judge.promptSource` is `'override'`. `data.judge.promptHash` is the hash of the system prompt that was sent, as for every judge. It does not cover `user`, so an override also records `data.judge.userTemplateHash`, the hash of its `user` text, as one of the settings: `settingsHash` covers it, and two prompts that differ in `user` alone are two judges. A built-in judge records none. `settingsHash` does not cover the source. A prompt that has the text of the template has the hash of the built-in judge, and another source and settings hash.
-- `calibrate` refuses a mix of built-in and override judges. Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it.
+- Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it. `calibrate` reports `judge.promptSource` (`'override'` for your prompt), and it refuses a mix of built-in and override judges.
 - `trialkit compare` warns when the source differs (`judge faithfulness prompt source: built-in → override`), and `trialkit report` shows the judge as `faithfulness@2 · override sha256:…`. A history from before `promptSource` is `built-in`.
 
 ### Template files
@@ -298,16 +362,7 @@ const polite: Metric<{ request: string; answer: string }> = {
 export const politeness = metricJudge(polite, { model });
 ```
 
-A built-in metric with the prompt from a file: write a template file with the `evidence` of the metric (`faithfulnessV2` reads `request`, `sources` and `answer`), put the text that you want in its `system` and `user`, and give both to [`prompt`](#replace-the-prompt). The judge keeps the evidence checks, the reply schema and the verdict rules of the metric, and `data.judge.template` stays `faithfulness@2`.
-
-```ts
-import { faithfulnessV2, metricJudge } from '@trialkit/judge';
-import { readTemplate } from '@trialkit/judge/yaml';
-
-const { system, user } = readTemplate('evals/faithfulness-strict.yaml');
-
-export const faithfulness = metricJudge(faithfulnessV2, { model, prompt: { system, user } });
-```
+To keep a built-in metric and change only its text, write a prompt file, which needs none of the template fields, and read it with `readPrompt`: [Replace the prompt](#replace-the-prompt).
 
 - A YAML problem is a `TypeError` with `<path>:<line>: <reason>`: the rules are those of the case files (the 1.2 core schema, one document, unique keys, no aliases, tags or timestamps, at most 64 levels). A template that `loadTemplate` refuses is a `TypeError` with `<path>: ` before its message. That includes a key that is not a template field, such as a misspelled `lables`.
 - Write `version: "1"` in quotes. YAML reads `1` as a number and `2025-11-15` as a timestamp, and both fail. Use `|-` for text that ends at its last character: `|` adds a line break at the end, and the prompt hash changes with it.
@@ -328,15 +383,20 @@ The built-ins are deeply frozen, versioned prompt data. Do not change released p
 
 ```ts
 import { completenessV2, knowledgeRetentionV2, metricJudge } from '@trialkit/judge';
+import { describeEval } from '@trialkit/vitest';
 
 const completeness = metricJudge(completenessV2, { model });
 const retention = metricJudge(knowledgeRetentionV2, { model });
 
-// In a test body: the conversation that the agent ended is the evidence.
-const result = await run({ conversation: seed });
-await score(completeness, { conversation: result.conversation });
-// One reply of it: the conversation ends at the target turn, and only that reply is graded.
-await score(retention, { conversation: result.conversation, target: 'a2' });
+describeEval('agent', { task: converse }, (it) => {
+  it('books a room', async ({ run, score }) => {
+    // The conversation that the agent ended is the evidence.
+    const result = await run({ conversation: seed });
+    await score(completeness, { conversation: result.conversation });
+    // One reply of it: the conversation ends at the target turn, and only that reply is graded.
+    await score(retention, { conversation: result.conversation, target: 'a2' });
+  });
+});
 ```
 
 Put the seed prefix in `input.conversation`, return the complete transcript in `output.conversation`, and preserve the prefix exactly. Without a target, `knowledgeRetentionV2`, `roleAdherenceV2`, `topicAdherenceV2` and `turnRelevanceV2` grade every assistant reply against its full preceding prefix, and a later correction cannot erase an earlier violation. With a target, the conversation ends at that turn and only that reply is graded: every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. A target that no turn has, or that names a user or tool turn, is misuse, and so is a bad turn after the target. `completenessV2` and `goalAccuracyV2` judge the conversation through its end and read no target; a `target` key in their evidence is ignored.
@@ -365,10 +425,15 @@ import {
   toolAppropriatenessV2,
   toolDecisions,
 } from '@trialkit/judge';
+import { describeEval } from '@trialkit/vitest';
 
 // One faithfulness verdict for each retrieval turn, in a test body.
 const faithful = metricJudge(faithfulnessV2, { model });
-for (const turn of retrievalTurns(conversation)) await score(faithful, turn);
+describeEval('retrieval', { task: converse }, (it) => {
+  it('grades each retrieval turn', async ({ score }) => {
+    for (const turn of retrievalTurns(conversation)) await score(faithful, turn);
+  });
+});
 
 // One calibration item for each decision: the output is the evidence, and `calibrate` replays its spans.
 const labeled = toolDecisions(conversation, spans).map((decision) => ({
@@ -401,6 +466,10 @@ The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/m
 `judge` is `{ template, model, promptHash, settingsHash, promptSource }` (`JudgeIdentity`), as the scores of the `n` verdicts record it in `data.judge`. `promptSource` is `built-in`, or `override` for a `metricJudge` with a `prompt`. A change of the rubric, label rule, temperature, template, prompt or model changes it. The model that replied does not. Compare it with `data.judge` of the scores of an eval to check that they come from the calibrated configuration. `judge` is `null` when `n` is 0, and when the scorer records no judge. A scorer of your own gets the four string fields reported when it puts them in `data.judge`; its `promptSource` is `built-in` unless it records `override`.
 
 ```ts
+import { calibrate } from '@trialkit/judge';
+import { expect } from 'vitest';
+import { summary } from './judges.ts';
+
 const report = await calibrate(summary, labeledOutputs);
 expect(report.errors).toEqual([]);
 expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
@@ -458,6 +527,7 @@ An OpenAI-compatible reply must name its model and have text content. Empty repl
 
 A judge can call a governed model service, so judge calls get the gateway's permissions, rate limits, guardrails and usage tracking. The gateway speaks the OpenAI-compatible Chat Completions API, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway:
 
+<!-- not type-checked: a fragment that calls the OpenAI SDK with the host and the token of a Databricks workspace -->
 ```ts
 const client = new OpenAI({ apiKey: token, baseURL: `${host}/ai-gateway/mlflow/v1` });
 const judgeModel = openaiModel({

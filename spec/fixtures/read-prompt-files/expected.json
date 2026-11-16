@@ -1,0 +1,59 @@
+{
+  "description": "Prompt files for readPrompt (@trialkit/judge/yaml) and read_prompt (trialkit.judge.yaml). A file gives either `prompt`, the exact `system` and `user` text that the reader returns, or the first `error`: `{ line, reason }` for a problem of the YAML file, and `{ reason }` for a prompt that the reader refuses. The message of the first is `<file>:<line>: <reason>`, and of the second `<file>: <reason>`. A reader does not check placeholders: the metric judge does.",
+  "files": {
+    "faithfulness.yaml": {
+      "prompt": {
+        "system": "You grade whether a support answer follows from its sources.\n\nRubric:\n{{rubric}}",
+        "user": "<question>\n{{request}}\n</question>\n\n<sources>\n{{sources}}\n</sources>\n\n<answer>\n{{answer}}\n</answer>\n\nReply with the JSON object only."
+      }
+    },
+    "keep-final-newline.yaml": {
+      "prompt": {
+        "system": "You grade whether a support answer follows from its sources.\n\nRubric:\n{{rubric}}\n",
+        "user": "<question>\n{{request}}\n</question>\n\n<sources>\n{{sources}}\n</sources>\n\n<answer>\n{{answer}}\n</answer>\n\nReply with the JSON object only.\n"
+      }
+    },
+    "other-metric.yaml": {
+      "prompt": {
+        "system": "Grade the output of a support bot.\n\nRubric:\n{{rubric}}",
+        "user": "<input>\n{{input}}\n</input>\n\n<output>\n{{output}}\n</output>"
+      }
+    },
+    "missing-user.yaml": {
+      "error": { "reason": "prompt.user must be a nonblank string, got undefined" }
+    },
+    "extra-key.yaml": {
+      "error": {
+        "reason": "prompt must have only the keys system and user, got the key \"description\""
+      }
+    },
+    "misspelled-key.yaml": {
+      "error": { "reason": "prompt must have only the keys system and user, got the key \"usr\"" }
+    },
+    "unknown-keys-first-sorted.yaml": {
+      "error": { "reason": "prompt must have only the keys system and user, got the key \"alpha\"" }
+    },
+    "unknown-key-utf16-order.yaml": {
+      "error": {
+        "reason": "prompt must have only the keys system and user, got the key \"\ud83d\ude00\""
+      }
+    },
+    "blank-user.yaml": {
+      "error": { "reason": "prompt.user must be a nonblank string, got \"  \"" }
+    },
+    "not-a-string.yaml": {
+      "error": { "reason": "prompt.system must be a nonblank string, got 5" }
+    },
+    "not-a-mapping.yaml": { "error": { "line": 1, "reason": "the document must be a mapping" } },
+    "empty.yaml": { "error": { "line": 1, "reason": "the document must be a mapping" } },
+    "duplicate-key.yaml": {
+      "error": { "line": 10, "reason": "YAML mapping keys must be unique" }
+    },
+    "tab-in-text.yaml": {
+      "error": {
+        "line": 5,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    }
+  }
+}

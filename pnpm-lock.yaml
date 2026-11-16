@@ -340,6 +340,9 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.4
         version: 2.6.4
+      '@trialkit/cases':
+        specifier: workspace:*
+        version: link:packages/cases
       '@trialkit/core':
         specifier: workspace:*
         version: link:packages/core

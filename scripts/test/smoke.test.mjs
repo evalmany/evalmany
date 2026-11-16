@@ -3,6 +3,7 @@ import {
   generatesCases,
   importsOtel,
   loadsMlflow,
+  readsFiles,
   replaysCalls,
   runsModelAdapter,
   runsScorersAndJudges,
@@ -125,6 +126,159 @@ describe('the checks of the smoke test', () => {
 
     await expect(writesJsonLines(core, LABEL)).rejects.toThrow(
       'node import: unexpected result {"ok":false}',
+    );
+  });
+});
+
+describe('the file readers check of the smoke test', () => {
+  const row = { id: 'refund', input: 'Where is my refund?', expected: 'It takes 5 days.' };
+  const prompt = {
+    system: 'You grade faithfulness.\n\nRubric: {{rubric}}',
+    user: 'Question: {{request}}\n\nSources: {{sources}}\n\nAnswer: {{answer}}',
+  };
+
+  /** The packages of the check with fakes that read as the real ones do; `change` breaks one. */
+  function fileReaders(change = () => {}) {
+    const packages = {
+      cases: {
+        yaml: {
+          readYamlCases: () => [row],
+          readYamlMapping: (path) => {
+            if (path.endsWith('bad.yaml')) throw new TypeError(`${path}:2: duplicate key`);
+            return { name: 'smoke', list: ['a', 'b'] };
+          },
+        },
+        toml: { readTomlCases: () => [row] },
+      },
+      judgeYaml: {
+        readTemplate: () => ({ id: 'polite', system: 'Grade politeness. Rubric: {{rubric}}' }),
+        readPrompt: () => prompt,
+      },
+      judge: {
+        faithfulnessV2: {},
+        // A judge that sends its prompt to the model, with the placeholders filled in.
+        metricJudge: (_metric, { model, prompt: given, evidence }) => ({
+          score: async (evalCase, output) => {
+            if (given === undefined) return {};
+            const { request, sources, answer } = evidence(evalCase, output);
+            await model.generate({
+              messages: [
+                { role: 'system', content: given.system.replace('{{rubric}}', '(none)') },
+                {
+                  role: 'user',
+                  content: given.user
+                    .replace('{{request}}', request)
+                    .replace('{{sources}}', sources.join())
+                    .replace('{{answer}}', answer),
+                },
+              ],
+            });
+            return { data: { judge: { promptSource: 'override' } } };
+          },
+        }),
+      },
+    };
+    change(packages);
+    const core = {
+      runEval: async ({ dataset, task, scorers }) => {
+        const output = await task();
+        const score = await scorers[0].score(dataset.cases[0], output);
+        return { summary: { ok: true }, cases: [{ trials: [{ scores: [score] }] }] };
+      },
+    };
+    return [core, packages];
+  }
+
+  it('passes for packages that read the files as the real ones do', async () => {
+    await expect(readsFiles(...fileReaders(), LABEL)).resolves.toBeUndefined();
+  });
+
+  it('sees YAML and TOML case files that give other cases', async () => {
+    const readers = fileReaders((packages) => {
+      packages.cases.toml.readTomlCases = () => [{ ...row, id: 'other' }];
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      /^node import: the case files gave /,
+    );
+  });
+
+  it('sees a mapping that is not the one in the file', async () => {
+    const readers = fileReaders((packages) => {
+      packages.cases.yaml.readYamlMapping = () => ({});
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      'node import: readYamlMapping gave {}',
+    );
+  });
+
+  it('sees a file with a duplicate key that is read without an error', async () => {
+    const readers = fileReaders((packages) => {
+      packages.cases.yaml.readYamlMapping = () => ({ name: 'smoke', list: ['a', 'b'] });
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      'node import: a file with a duplicate key was read',
+    );
+  });
+
+  it('sees a problem that does not name the file and the line', async () => {
+    const readers = fileReaders((packages) => {
+      const read = packages.cases.yaml.readYamlMapping;
+      packages.cases.yaml.readYamlMapping = (path) => {
+        try {
+          return read(path);
+        } catch {
+          throw new TypeError('invalid YAML document');
+        }
+      };
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      /^node import: expected a TypeError that starts ".*bad\.yaml:2: ", got TypeError: invalid YAML/,
+    );
+  });
+
+  it('sees a template that is not the template of the file', async () => {
+    const readers = fileReaders((packages) => {
+      packages.judgeYaml.readTemplate = () => ({ id: 'other' });
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      'node import: readTemplate gave {"id":"other"}',
+    );
+  });
+
+  it('sees a prompt that loses its line breaks on the way to the model', async () => {
+    const readers = fileReaders((packages) => {
+      packages.judgeYaml.readPrompt = () => ({
+        system: prompt.system.replaceAll('\n', ' '),
+        user: prompt.user,
+      });
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      /^node import: the judge with the prompt file gave /,
+    );
+  });
+
+  it('sees a score that does not record the override', async () => {
+    const readers = fileReaders((packages) => {
+      const make = packages.judge.metricJudge;
+      packages.judge.metricJudge = (...args) => {
+        const scorer = make(...args);
+        return {
+          score: async (...scoreArgs) => {
+            const scored = await scorer.score(...scoreArgs);
+            return scored.data ? { data: { judge: { promptSource: 'built-in' } } } : scored;
+          },
+        };
+      };
+    });
+
+    await expect(readsFiles(...readers, LABEL)).rejects.toThrow(
+      /^node import: the judge with the prompt file gave /,
     );
   });
 });

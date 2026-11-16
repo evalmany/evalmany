@@ -63,7 +63,7 @@ from trialkit.cases import read_yaml_mapping
 settings = read_yaml_mapping("evals/settings.yaml")
 ```
 
-`read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the YAML rules above, and returns the mapping as plain data (`dict[str, Any]`). It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, raise `TypeError` with `<path>:1: the document must be a mapping`. Its messages name `read_yaml_mapping`, it needs `ruamel.yaml` as `read_yaml_cases` does, and the path can be a string or a path-like object. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) of `trialkit.judge.yaml` reads judge templates with it.
+`read_yaml_mapping(path)` reads any YAML file whose root is a mapping, by the YAML rules above, and returns the mapping as plain data (`dict[str, Any]`). It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, raise `TypeError` with `<path>:1: the document must be a mapping`. Its messages name `read_yaml_mapping`, it needs `ruamel.yaml` as `read_yaml_cases` does, and the path can be a string or a path-like object. [`read_template`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#template-files) and [`read_prompt`](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#replace-the-prompt) of `trialkit.judge.yaml` read judge templates and prompts with it.
 
 ## Write a draft
 

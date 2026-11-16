@@ -7,8 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from trialkit.core import EvalCase, Scorer, Span
-from trialkit.core.jsontext import utf16_order
-from trialkit.core.util import describe_value, trim_text
+from trialkit.core.util import describe_value
 
 from ._evidence import EVIDENCE_RULE, read_evidence, reference_needed
 from ._judge import PromptSource, Setup, judge_scorer
@@ -23,21 +22,18 @@ from ._judge_options import (
 from ._model import ModelClient
 from ._reply import check_temperature
 from ._templates import (
+    PROMPT_PARTS,
     JudgeTemplate,
     Metric,
     load_template,
     placeholder_list,
     placeholder_problem,
+    prompt_texts,
     render,
 )
 
 _JUDGE = "metric_judge"
 _NO_RUBRIC = "(none)"
-# The keys of the `prompt` option, in the order that the judge checks them.
-_PROMPT_PARTS = ("system", "user")
-# What `prompt.get` gives for a key that is not there; a message shows it as `undefined`, as in
-# TypeScript.
-_MISSING: Any = object()
 
 
 def _read_metric(metric: object) -> tuple[JudgeTemplate, tuple[str, ...]]:
@@ -63,44 +59,24 @@ def _check_rubric(template: JudgeTemplate, rubric: str | None) -> None:
         raise TypeError(f"{_JUDGE}: {template.id}@{template.version} requires a rubric")
 
 
-def _prompt_texts(where: str, prompt: object) -> dict[str, str]:
-    """The `system` and `user` text of a prompt: a mapping with no other key, both nonblank."""
-    if not isinstance(prompt, Mapping):
-        raise TypeError(
-            f"{where} must be an object with system and user, got {describe_value(prompt)}"
-        )
-    unknown = sorted(
-        (key for key in prompt if key not in _PROMPT_PARTS), key=lambda key: utf16_order(str(key))
-    )
-    if unknown:
-        raise TypeError(
-            f"{where} must have only the keys system and user, "
-            f"got the key {describe_value(unknown[0])}"
-        )
-    texts: dict[str, str] = {}
-    for part in _PROMPT_PARTS:
-        value = prompt.get(part, _MISSING)
-        if not isinstance(value, str) or not trim_text(value):
-            shown = "undefined" if value is _MISSING else describe_value(value)
-            raise TypeError(f"{where}.{part} must be a nonblank string, got {shown}")
-        texts[part] = value
-    return texts
-
-
 def _check_prompt(
     template: JudgeTemplate, fields: tuple[str, ...], prompt: object
 ) -> dict[str, str] | None:
     """The `system` and `user` text that replaces the template, or None when `prompt` is None.
 
-    The first problem is a `TypeError` that names the metric: the prompt is a mapping with no other
-    key than `system` and `user`, both are nonblank strings, and they have the placeholders that
-    `load_template` asks of a metric template. The words are the same in TypeScript.
+    The first problem is a `TypeError` that names the metric: the prompt is a mapping that
+    `prompt_texts` accepts, and its `system` and `user` have the placeholders that `load_template`
+    asks of a metric template. The words are the same in TypeScript.
     """
     if prompt is None:
         return None
     where = f"{_JUDGE}: {template.id}@{template.version}: prompt"
-    texts = _prompt_texts(where, prompt)
-    for part in _PROMPT_PARTS:
+    if not isinstance(prompt, Mapping):
+        raise TypeError(
+            f"{where} must be an object with system and user, got {describe_value(prompt)}"
+        )
+    texts = prompt_texts(where, prompt)
+    for part in PROMPT_PARTS:
         problem = placeholder_problem(texts[part], template.output, part, fields)
         if problem is None:
             continue

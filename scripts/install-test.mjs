@@ -9,8 +9,8 @@
 //
 // In the flat project, `tsc` checks every entry and the types of `describeEval` and `studio` with
 // each TypeScript version and module resolution below. Node.js loads the entries, starts the CLIs,
-// generates and writes cases, and reads a template file (a copy of the `yaml` parser stands in for
-// the one that an app installs). Separate npm
+// generates and writes cases, and reads a template file and a prompt file (a copy of the `yaml`
+// parser stands in for the one that an app installs). Separate npm
 // and pnpm consumer projects then install packed adapters with strict peer resolution and run real
 // node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
 // offline, in scratch node_modules that do not link back into the workspace.
@@ -247,6 +247,7 @@ export function installTest(root, tarballs, needsPeer) {
       studioBinLine(flat, manifests, problems),
       casegenLine(flat, problems),
       templateLine(flat, problems),
+      promptLine(flat, problems),
       ...installConsumers(root, tarballs, manifests, problems),
     ];
     return { problems, report: [...table(rows, compilers), ...lines] };
@@ -843,34 +844,29 @@ function casegenLine(flat, problems) {
 }
 
 /**
- * The packed template reader works through `import` and through `require`: it reads the template
- * file of the corpus (`spec/fixtures/read-template-files`) with the YAML parser of the project,
- * and refuses a file with a YAML problem, with its path and line.
+ * Copies two files of a corpus (a folder of `spec/fixtures`) into the scratch project, and returns
+ * the `files` that the `expected.json` of the corpus pins.
  */
-function templateLine(flat, problems) {
-  const corpus = join(import.meta.dirname, '..', 'spec', 'fixtures', 'read-template-files');
-  const { files } = JSON.parse(readFileSync(join(corpus, 'expected.json'), 'utf8'));
-  const valid = 'metric.yaml';
-  const invalid = 'version-date.yaml';
-  for (const name of [valid, invalid]) copyFileSync(join(corpus, name), join(flat, name));
-  const { id, evidence } = files[valid].template;
-  const { line, reason } = files[invalid].error;
-  const wanted = { id, evidence, refused: `${invalid}:${line}: ${reason}` };
+function copyCorpusFiles(flat, folder, names) {
+  const corpus = join(import.meta.dirname, '..', 'spec', 'fixtures', folder);
+  for (const name of names) copyFileSync(join(corpus, name), join(flat, name));
+  return JSON.parse(readFileSync(join(corpus, 'expected.json'), 'utf8')).files;
+}
+
+/**
+ * A packed reader of `@trialkit/judge/yaml` works through `import` and through `require`, with the
+ * YAML parser of the project. `body` runs in a script that has loaded the subpath as `judgeYaml`,
+ * and the last line that it prints must be `wanted` as JSON. `reader` names the check.
+ */
+function yamlReaderLine(flat, problems, reader, body, wanted) {
   const results = [];
   for (const kind of ['import', 'require']) {
     const load =
       kind === 'import'
         ? "await import('@trialkit/judge/yaml')"
         : "require('@trialkit/judge/yaml')";
-    const source = `(async () => {
-  const { readTemplate } = ${load};
-  const template = readTemplate('${valid}');
-  let refused;
-  try { readTemplate('${invalid}'); } catch (error) { refused = error.message; }
-  console.log(JSON.stringify({ id: template.id, evidence: template.evidence, refused }));
-})();
-`;
-    const file = kind === 'import' ? 'template.mjs' : 'template.cjs';
+    const source = `(async () => {\n  const judgeYaml = ${load};\n${body}\n})();\n`;
+    const file = `${reader}.${kind === 'import' ? 'mjs' : 'cjs'}`;
     writeFiles(flat, { [file]: source });
     try {
       const stdout = execFile(process.execPath, [join(flat, file)], {
@@ -879,14 +875,54 @@ function templateLine(flat, problems) {
         stdio: 'pipe',
       });
       const ok = stdout.trim().split('\n').at(-1) === JSON.stringify(wanted);
-      if (!ok) problems.push(`readTemplate through ${kind} gave ${stdout.trim()}`);
+      if (!ok) problems.push(`${reader} through ${kind} gave ${stdout.trim()}`);
       results.push(`${kind} ${ok ? '✓' : '✗'}`);
     } catch (error) {
-      problems.push(`readTemplate through ${kind} failed:\n${output(error)}`);
+      problems.push(`${reader} through ${kind} failed:\n${output(error)}`);
       results.push(`${kind} ✗`);
     }
   }
-  return `readTemplate of the packed packages, with the YAML parser of the project: ${results.join(', ')}`;
+  return `${reader} of the packed packages, with the YAML parser of the project: ${results.join(', ')}`;
+}
+
+/**
+ * The packed template reader reads the template file of the corpus
+ * (`spec/fixtures/read-template-files`), and refuses a file with a YAML problem, with its path and
+ * line.
+ */
+function templateLine(flat, problems) {
+  const valid = 'metric.yaml';
+  const invalid = 'version-date.yaml';
+  const files = copyCorpusFiles(flat, 'read-template-files', [valid, invalid]);
+  const { id, evidence } = files[valid].template;
+  const { line, reason } = files[invalid].error;
+  const body = `  const { readTemplate } = judgeYaml;
+  const template = readTemplate('${valid}');
+  let refused;
+  try { readTemplate('${invalid}'); } catch (error) { refused = error.message; }
+  console.log(JSON.stringify({ id: template.id, evidence: template.evidence, refused }));`;
+  const wanted = { id, evidence, refused: `${invalid}:${line}: ${reason}` };
+  return yamlReaderLine(flat, problems, 'readTemplate', body, wanted);
+}
+
+/**
+ * The packed prompt reader reads the prompt file of the corpus (`spec/fixtures/read-prompt-files`)
+ * and gives the exact text that the corpus pins, and it refuses a file with a YAML problem, with
+ * its path and line.
+ */
+function promptLine(flat, problems) {
+  const valid = 'faithfulness.yaml';
+  const invalid = 'duplicate-key.yaml';
+  const files = copyCorpusFiles(flat, 'read-prompt-files', [valid, invalid]);
+  const { system, user } = files[valid].prompt;
+  const { line, reason } = files[invalid].error;
+  const body = `  const { readPrompt } = judgeYaml;
+  const prompt = readPrompt('${valid}');
+  let refused;
+  try { readPrompt('${invalid}'); } catch (error) { refused = error.message; }
+  console.log(JSON.stringify({ prompt, refused }));`;
+  const wanted = { prompt: { system, user }, refused: `${invalid}:${line}: ${reason}` };
+  return yamlReaderLine(flat, problems, 'readPrompt', body, wanted);
 }
 
 /** The packed Studio bin starts and prints its usage. */

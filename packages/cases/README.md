@@ -47,7 +47,7 @@ import { readYamlMapping } from '@trialkit/cases/yaml';
 const settings = readYamlMapping('evals/settings.yaml');
 ```
 
-`readYamlMapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns the mapping as plain data. It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. Its messages name `readYamlMapping`, and it needs the `yaml` peer as `readYamlCases` does. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) of `@trialkit/judge/yaml` reads judge templates with it.
+`readYamlMapping(path)` reads any YAML file whose root is a mapping, by the rules above, and returns the mapping as plain data. It has no `cases` key and no case rules. A root that is not a mapping, and an empty file, fail with `<path>:1: the document must be a mapping`. Its messages name `readYamlMapping`, and it needs the `yaml` peer as `readYamlCases` does. [`readTemplate`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#template-files) and [`readPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt) of `@trialkit/judge/yaml` read judge templates and prompts with it.
 
 ## TOML
 

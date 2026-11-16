@@ -1,0 +1,20 @@
+# The prompt of the override example in the judge READMEs. `|-` ends each text at its last character.
+system: |-
+  You grade whether a support answer follows from its sources.
+
+  Rubric:
+  {{rubric}}
+user: |-
+  <question>
+  {{request}}
+  </question>
+
+  <sources>
+  {{sources}}
+  </sources>
+
+  <answer>
+  {{answer}}
+  </answer>
+
+  Reply with the JSON object only.

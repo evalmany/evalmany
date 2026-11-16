@@ -1,4 +1,4 @@
-import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 
 /** What the model replies. `verdict`: `{ reason, pass }`. `choice`: `{ reason, label }`. */
 export type TemplateOutput = 'verdict' | 'choice';
@@ -96,6 +96,15 @@ export interface GenerationTemplate {
   readonly schema: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * The text of a prompt: its `system` and `user` message, with their `{{placeholders}}`. The
+ * `prompt` option of `metricJudge` takes it, and `readPrompt` of `@trialkit/judge/yaml` returns it.
+ */
+export interface PromptText {
+  readonly system: string;
+  readonly user: string;
+}
+
 /** The values for the placeholders of a template. */
 export type TemplateVars = Readonly<Record<string, string>>;
 
@@ -178,6 +187,36 @@ function checkKeys(data: Record<string, unknown>): void {
   throw new TypeError(
     `judge template must have only the keys ${list}, got the key ${describeValue(unknown)}`,
   );
+}
+
+/** The keys of a prompt, in the order that the checks of its text run. */
+export const PROMPT_PARTS = ['system', 'user'] as const;
+
+/**
+ * The text of a prompt as a copy, or its first problem as a TypeError that begins with `where`: the
+ * prompt has no key but `system` and `user`, and both are strings that are not blank. The message
+ * names the first other key in UTF-16 order, as `loadTemplate` does for a template. The caller
+ * checks that `prompt` is an object, and the placeholders, which depend on the metric.
+ */
+export function checkPromptText(where: string, prompt: object): PromptText {
+  const [unknown] = Object.keys(prompt)
+    .filter((key) => !(PROMPT_PARTS as readonly string[]).includes(key))
+    .sort();
+  if (unknown !== undefined) {
+    throw new TypeError(
+      `${where} must have only the keys system and user, got the key ${describeValue(unknown)}`,
+    );
+  }
+  return { system: promptPart(where, prompt, 'system'), user: promptPart(where, prompt, 'user') };
+}
+
+/** One part of a prompt: a string that is not blank. */
+function promptPart(where: string, prompt: object, part: (typeof PROMPT_PARTS)[number]): string {
+  const value: unknown = Reflect.get(prompt, part);
+  if (typeof value !== 'string' || trimText(value) === '') {
+    throw new TypeError(`${where}.${part} must be a nonblank string, got ${describeValue(value)}`);
+  }
+  return value;
 }
 
 /** Fills in the placeholders of both prompts. */

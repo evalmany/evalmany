@@ -9,7 +9,7 @@ pip install trialkit-judge
 ```
 
 ```sh
-pip install 'trialkit-judge[yaml]'  # also install trialkit-cases and its YAML parser, for read_template
+pip install 'trialkit-judge[yaml]'  # also install trialkit-cases and its YAML parser, for read_template and read_prompt
 ```
 
 ## Example
@@ -46,15 +46,14 @@ Rubric, trajectory and metric replies must contain exactly `reason` and boolean 
 
 A metric names one property to grade, such as faithfulness. It fixes the evidence fields, how each field is rendered, and the reply. You give the evidence. You write no prompt slots, no wire format and no filler rubric.
 
+In the test form, the evidence is the output that you give to `score`:
+
 ```python
 from trialkit.judge import faithfulness_v2, metric_judge
 
 faithfulness = metric_judge(faithfulness_v2, model=model)
-```
 
-In the test form, the evidence is the output that you give to `score`:
-
-```python
+# In a test body:
 await score(
     faithfulness,
     {"request": question, "answer": reply["text"], "sources": reply["passages"]},
@@ -64,20 +63,25 @@ await score(
 In the definition form, `evidence(case, output)` makes the evidence of each case. This one takes the `reference` from the `expected` of the case:
 
 ```python
+from typing import Any
+
+from trialkit.core import EvalCase
 from trialkit.judge import context_ranking_v2, metric_judge
 
-ranking = metric_judge(
-    context_ranking_v2,
-    model=model,
-    evidence=lambda case, output: {
+
+def ranking_evidence(case: EvalCase[Any, Any], output: Any) -> dict[str, object]:
+    assert case.expected is not None  # the judge calls this function only for a case that has one
+    return {
         "request": case.input["question"],
         "sources": output["passages"],
         "reference": case.expected["referenceAnswer"],
-    },
-)
+    }
+
+
+ranking = metric_judge(context_ranking_v2, model=model, evidence=ranking_evidence)
 ```
 
-A metric with a `reference` calls your function only for a case that has `expected`. A type checker still sees `case.expected` as optional, so in typed code write a `def` with `assert case.expected is not None`.
+A metric with a `reference` calls your function only for a case that has `expected`. A type checker still sees `case.expected` as optional, so a typed `def` asserts that it is there, as above.
 
 A metric with labels scores the label of the reply. `pass_label` says which labels pass. Without it, a label passes at a score of at least 0.5.
 
@@ -208,10 +212,50 @@ The judge checks `prompt` when it is made, with the placeholder rule that `load_
 - `system` and `user` are strings that are not blank, and the mapping has no other key. `None` means no prompt.
 - A bad prompt raises `TypeError` with a message that names the function, the metric and the problem, for example `metric_judge: faithfulness@2: prompt.user has no {{sources}} placeholder`. The [metric evidence contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md#prompt-override) lists every message.
 
+For a long prompt, write the text in a YAML file and read it with `read_prompt(path)` of `trialkit.judge.yaml`. It returns a `dict[str, str]`, which `prompt` takes as it is, so a type checker needs no cast. The path can be a string or a path-like object. This file, `evals/faithfulness-prompt.yaml`, holds the prompt of the example above:
+
+```yaml
+system: |-
+  You grade whether a support answer follows from its sources.
+
+  Rubric:
+  {{rubric}}
+user: |-
+  <question>
+  {{request}}
+  </question>
+
+  <sources>
+  {{sources}}
+  </sources>
+
+  <answer>
+  {{answer}}
+  </answer>
+
+  Reply with the JSON object only.
+```
+
+```python
+from trialkit.judge import faithfulness_v2, metric_judge
+from trialkit.judge.yaml import read_prompt
+
+faithfulness = metric_judge(
+    faithfulness_v2,
+    model=model,
+    rubric="Treat a price as a factual claim.",
+    prompt=read_prompt("evals/faithfulness-prompt.yaml"),
+)
+```
+
+- Write each text as a block scalar and use `|-`: the text ends at its last character. `|` adds a line break at the end, and the prompt hash changes with it. Indent with spaces: a tab character anywhere in the file is a YAML problem.
+- The file has the keys `system` and `user`, and no other. Both are strings that are not blank. A key that is neither raises `TypeError` that names it (the first one in UTF-16 order), so a misspelled `usr` is an error, and so is a whole [template file](#template-files). `read_prompt` does not check the placeholders, because they depend on the metric: `metric_judge` checks them when it makes the judge.
+- A prompt that is not valid raises `TypeError` with `<path>: ` before its message, for example `evals/faithfulness-prompt.yaml: prompt.user must be a nonblank string, got undefined`. A YAML problem raises `TypeError` with `<path>:<line>: <reason>`, by the rules of the [template files](#template-files). `read_prompt` reads the file with `read_yaml_mapping` of `trialkit-cases`, so install the extra: `pip install 'trialkit-judge[yaml]'`. A missing package raises `ImportError` with the install command.
+
 The prompt is a new measurement:
 
 - `data["judge"]["template"]` and the scorer `version` stay the metric (`faithfulness@2`), and `data["judge"]["promptSource"]` is `"override"`. `data["judge"]["promptHash"]` is the hash of the system prompt that was sent, as for every judge. It does not cover `user`, so an override also records `data["judge"]["userTemplateHash"]`, the hash of its `user` text, as one of the settings: `settingsHash` covers it, and two prompts that differ in `user` alone are two judges. A built-in judge records none. `settingsHash` does not cover the source. A prompt that has the text of the template has the hash of the built-in judge, and another source and settings hash.
-- `calibrate` refuses a mix of built-in and override judges. Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it.
+- Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it. `calibrate` reports `judge.prompt_source` (`"override"` for your prompt), and it raises `TypeError` for a mix of built-in and override judges.
 - `trialkit compare` warns when the source differs (`judge faithfulness prompt source: built-in → override`), and `trialkit report` shows the judge as `faithfulness@2 · override sha256:…`. A history from before `promptSource` is `built-in`.
 
 ### Template files
@@ -268,17 +312,7 @@ polite = Metric(read_template("evals/polite-answer.yaml"))
 politeness = metric_judge(polite, model=model)
 ```
 
-A built-in metric with the prompt from a file: write a template file with the `evidence` of the metric (`faithfulness_v2` reads `request`, `sources` and `answer`), put the text that you want in its `system` and `user`, and give both to [`prompt`](#replace-the-prompt). The judge keeps the evidence checks, the reply schema and the verdict rules of the metric, and `data["judge"]["template"]` stays `faithfulness@2`.
-
-```python
-from trialkit.judge import faithfulness_v2, metric_judge
-from trialkit.judge.yaml import read_template
-
-mine = read_template("evals/faithfulness-strict.yaml")
-faithfulness = metric_judge(
-    faithfulness_v2, model=model, prompt={"system": mine.system, "user": mine.user}
-)
-```
+To keep a built-in metric and change only its text, write a prompt file, which needs none of the template fields, and read it with `read_prompt`: [Replace the prompt](#replace-the-prompt).
 
 - A YAML problem raises `TypeError` with `<path>:<line>: <reason>`: the rules are those of the case files (the 1.2 core schema, one document, unique keys, no aliases, tags or timestamps, at most 64 levels). A template that `load_template` refuses raises `TypeError` with `<path>: ` before its message. That includes a key that is not a template field, such as a misspelled `lables`.
 - Write `version: "1"` in quotes. YAML reads `1` as a number and `2025-11-15` as a timestamp, and both fail. Use `|-` for text that ends at its last character: `|` adds a line break at the end, and the prompt hash changes with it.
@@ -290,6 +324,7 @@ faithfulness = metric_judge(
 | `JudgeTemplate(id, version, description, system, user, output, schema, requires=(), labels=(), evidence=None, rubric=None, choices=None)` | First seven required                   | A versioned template; optional `requires=("expected",)` requires a nonblank reference, and `labels` fixes classifier labels and order. A metric template also has `evidence` (its fields), `rubric` (`"optional"` or `"required"`) and, for choice output, `choices` (label scores); see the [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates). |
 | `load_template(data)`                                                                                                                     | Required                               | Validate a template mapping or `JudgeTemplate`. A key that is not a field of the template, such as a misspelled `lables`, is refused.                                                                                                                                                                                                                                                                             |
 | `read_template(path)` (`trialkit.judge.yaml`)                                                                                             | Required                               | Read a template from a YAML file and check it with `load_template`; needs the `yaml` extra. See [Template files](#template-files).                                                                                                                                                                                                                                                                                |
+| `read_prompt(path)` (`trialkit.judge.yaml`)                                                                                               | Required                               | Read the `system` and `user` text of a prompt from a YAML file, as a `dict[str, str]` for the `prompt` of `metric_judge`; needs the `yaml` extra. See [Replace the prompt](#replace-the-prompt).                                                                                                                                                                                                                  |
 | `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                                                               | Built-in templates                     | Shared specification versions.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `Metric(template)`, the twenty-one `_v2` metric constants, `Tool`                                                                         | `template` required                    | A metric template for `metric_judge`; see [Metric judges](#metric-judges). `Metric(load_template(data))` wraps a template of your own.                                                                                                                                                                                                                                                                            |
 | `Conversation`, `ConversationTurn`                                                                                                        | Types only                             | The wire shape of the evidence of a conversation metric; see [Conversation metrics](#conversation-metrics).                                                                                                                                                                                                                                                                                                       |
@@ -331,6 +366,8 @@ await score(retention, {"conversation": result["conversation"], "target": "a2"})
 Put the seed prefix in `input["conversation"]` and return the complete transcript in `output["conversation"]`. Without a target, `knowledge_retention_v2`, `role_adherence_v2`, `topic_adherence_v2` and `turn_relevance_v2` grade every assistant reply against its full preceding turns, and a later correction cannot erase an earlier violation. With a target, the conversation ends at that turn and only that reply is graded: every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. A target that no turn has, or that names a user or tool turn, is misuse, and so is a bad turn after the target. `completeness_v2` and `goal_accuracy_v2` judge the conversation through its end and read no target; a `target` key in their evidence is ignored. In the definition form, your function gives the target of each case:
 
 ```python
+from trialkit.judge import knowledge_retention_v2, metric_judge
+
 retention = metric_judge(
     knowledge_retention_v2,
     model=model,

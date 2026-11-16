@@ -1,4 +1,4 @@
-# A built-in metric with another prompt: the judge READMEs give its system and user text to `prompt`.
+# A copy of the faithfulness template with another prompt. Its system and user text is valid for the `prompt` option.
 id: faithfulness
 version: "2"
 description: Checks that every claim of the answer follows from the sources.

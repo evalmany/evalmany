@@ -1,6 +1,6 @@
 import { readYamlMapping } from '@trialkit/cases/yaml';
 import { errorMessage } from '@trialkit/core/util';
-import { type JudgeTemplate, loadTemplate } from '../template.js';
+import { checkPromptText, type JudgeTemplate, loadTemplate, type PromptText } from '../template.js';
 
 /**
  * Reads a template from a YAML file and checks it with `loadTemplate`. The file has the fields of a
@@ -15,9 +15,31 @@ import { type JudgeTemplate, loadTemplate } from '../template.js';
  * `loadTemplate` refuses is a `TypeError` with `<path>: ` before its message.
  */
 export function readTemplate(path: string): JudgeTemplate {
+  return readChecked(path, loadTemplate);
+}
+
+/**
+ * Reads the text of a prompt from a YAML file, for the `prompt` option of `metricJudge`. The file
+ * has the keys `system` and `user`, and no other: both are strings that are not blank, and a key
+ * that is neither is refused, so a misspelled `usr` is an error. Write each text as a block scalar:
+ * `|-` ends the text at its last character, and `|` adds a line break at the end, which changes the
+ * prompt hash. The placeholders are not checked here, because they depend on the metric:
+ * `metricJudge` checks them when it makes the judge.
+ *
+ * The file follows the YAML rules of the case files, which `readYamlMapping` of `@trialkit/cases`
+ * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs
+ * Node.js. A YAML problem is a `TypeError` with `<path>:<line>: <reason>`. A prompt that is not
+ * valid is a `TypeError` with `<path>: ` before its message.
+ */
+export function readPrompt(path: string): PromptText {
+  return readChecked(path, (data) => checkPromptText('prompt', data));
+}
+
+/** Reads the mapping of a YAML file and checks it; a refusal names the file and keeps its cause. */
+function readChecked<T>(path: string, check: (data: Record<string, unknown>) => T): T {
   const data = readYamlMapping(path);
   try {
-    return loadTemplate(data);
+    return check(data);
   } catch (error) {
     throw new TypeError(`${path}: ${errorMessage(error)}`, { cause: error });
   }

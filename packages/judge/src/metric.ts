@@ -20,10 +20,13 @@ import {
 } from './engine.js';
 import { temperatureOption } from './reply.js';
 import {
+  checkPromptText,
   type EvidenceField,
   type JudgeTemplate,
   loadTemplate,
   type Metric,
+  PROMPT_PARTS,
+  type PromptText,
   placeholderList,
   placeholderProblem,
   renderTemplate,
@@ -74,9 +77,10 @@ export interface MetricJudgeOptions<Label extends string = never> {
    * metric, and no other placeholder may appear, as for a metric template. Both texts must be
    * nonblank, and no other key is allowed. The judge refuses a prompt that breaks a rule when it is
    * made. The score records `promptSource: 'override'`, and `promptHash` is the hash of the system
-   * prompt that was sent. Default: the text of the template.
+   * prompt that was sent. `readPrompt` of `@trialkit/judge/yaml` reads the text from a YAML file.
+   * Default: the text of the template.
    */
-  prompt?: { readonly system: string; readonly user: string };
+  prompt?: PromptText;
 }
 
 /** A metric of any evidence and any labels, as the implementation reads it. */
@@ -211,20 +215,17 @@ function metricRubric(template: JudgeTemplate, rubric: unknown): string {
   return NO_RUBRIC;
 }
 
-/** The keys of the `prompt` option, in the order that the judge checks them. */
-const PROMPT_PARTS = ['system', 'user'] as const;
-
 /**
  * The prompt that replaces the text of the template, or undefined when the option is not given
  * (`undefined` and `null` both mean that). The first problem is a `TypeError` that names the
- * metric: the prompt is an object with no other key than `system` and `user`, both are nonblank
- * strings, and they have the placeholders that `loadTemplate` asks of a metric template.
+ * metric: the prompt is an object that `checkPromptText` accepts, and its `system` and `user` have
+ * the placeholders that `loadTemplate` asks of a metric template.
  */
 function promptOverride(
   template: JudgeTemplate,
   fields: readonly EvidenceField[],
   prompt: unknown,
-): Pick<JudgeTemplate, 'system' | 'user'> | undefined {
+): PromptText | undefined {
   if (prompt === undefined || prompt === null) return undefined;
   const where = `${JUDGE}: ${template.id}@${template.version}: prompt`;
   if (!isObject(prompt)) {
@@ -232,18 +233,7 @@ function promptOverride(
       `${where} must be an object with system and user, got ${describeValue(prompt)}`,
     );
   }
-  const [unknown] = Object.keys(prompt)
-    .filter((key) => !(PROMPT_PARTS as readonly string[]).includes(key))
-    .sort();
-  if (unknown !== undefined) {
-    throw new TypeError(
-      `${where} must have only the keys system and user, got the key ${describeValue(unknown)}`,
-    );
-  }
-  const text = {
-    system: promptText(where, prompt, 'system'),
-    user: promptText(where, prompt, 'user'),
-  };
+  const text = checkPromptText(where, prompt);
   for (const part of PROMPT_PARTS) {
     const problem = placeholderProblem({ output: template.output, ...text }, part, fields);
     if (problem === undefined) continue;
@@ -254,15 +244,6 @@ function promptOverride(
     throw new TypeError(`${where}.${part} ${message}`);
   }
   return text;
-}
-
-/** The text of one part of the prompt: a nonblank string. */
-function promptText(where: string, prompt: object, part: (typeof PROMPT_PARTS)[number]): string {
-  const value: unknown = Reflect.get(prompt, part);
-  if (typeof value !== 'string' || trimText(value) === '') {
-    throw new TypeError(`${where}.${part} must be a nonblank string, got ${describeValue(value)}`);
-  }
-  return value;
 }
 
 /** What is wrong with a part of the evidence. */

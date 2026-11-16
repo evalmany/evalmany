@@ -1,0 +1,15 @@
+# A valid prompt file: the reader does not check placeholders. The metric judge of faithfulness
+# refuses it when it is made, because the user text has no {{request}}, {{sources}} or {{answer}}.
+system: |-
+  Grade the output of a support bot.
+
+  Rubric:
+  {{rubric}}
+user: |-
+  <input>
+  {{input}}
+  </input>
+
+  <output>
+  {{output}}
+  </output>

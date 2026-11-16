@@ -92,14 +92,14 @@ The adapter does not augment types. Include a consumer declaration in `tsconfig.
 import type { Scorer } from '@trialkit/core';
 import 'vitest';
 declare module 'vitest' {
-  // Vitest 4:
-  interface Matchers<T = any> {
+  // Vitest 5:
+  interface Matchers<R extends void | Promise<void>, T = unknown> {
     toPass<I, E>(scorer: Scorer<I, T, E>, expected?: E): Promise<void>;
   }
 }
 ```
 
-For Vitest 5 replace `interface Matchers<T = any>` with `interface Matchers<R extends void | Promise<void>, T = unknown>`.
+For Vitest 4 replace `interface Matchers<R extends void | Promise<void>, T = unknown>` with `interface Matchers<T = any>`.
 
 `await expect(output).toPass(scorer, expected?)` records the same score as `score`. It is valid only inside an active `describeEval` trial; `.not`, outside-trial calls, and calls after the trial ends are errors. Always await it: Vitest consumes discarded matcher promises, so use `score` for strict await checks.
 

@@ -5,10 +5,14 @@
 // that does not depend on the runner), and runs an eval whose task never answers, which
 // trialTimeoutMs must end in `error`. It does the same with the other packages that run in every
 // runtime: it runs the scorers and the judges in an eval, a model adapter, a record and a replay
-// of a call, and loads the MLflow reporter. `pnpm smoke` runs this file in Node.js, and also in Bun
-// and Deno, each as a plain script with no test runner that keeps the process alive. A runtime
-// that is not installed is skipped, except in CI (the variable `CI`), where it fails the check.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+// of a call, and loads the MLflow reporter. It also reads a case file (YAML and TOML), a template
+// file and a prompt file from a temp folder with @trialkit/cases/yaml, @trialkit/cases/toml and
+// @trialkit/judge/yaml, and runs an eval with the judge that the prompt file makes: the parsers
+// `yaml` and `smol-toml` must resolve in each runtime as they do in an app. `pnpm smoke` runs this
+// file in Node.js, and also in Bun and Deno, each as a plain script with no test runner that keeps
+// the process alive. A runtime that is not installed is skipped, except in CI (the variable `CI`),
+// where it fails the check.
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,7 +38,8 @@ const loaders = {
 };
 // The runtime-neutral packages besides core that the root package depends on. The others need a
 // runner (the adapters), the file system (report-junit, cli), or a peer that the root does not
-// install (the ai-sdk subpath of judge, report-otel).
+// install (the ai-sdk subpath of judge, report-otel). The readers of files load their parser from
+// the folder of @trialkit/cases, as in an app that installs `yaml` next to it.
 const packageLoaders = {
   import: async () => ({
     scorers: await import('@trialkit/scorers'),
@@ -46,6 +51,11 @@ const packageLoaders = {
       ...(await import('@trialkit/report-mlflow')),
       ...(await import('@trialkit/report-mlflow/node')),
     },
+    cases: {
+      yaml: await import('@trialkit/cases/yaml'),
+      toml: await import('@trialkit/cases/toml'),
+    },
+    judgeYaml: await import('@trialkit/judge/yaml'),
   }),
   require: () => ({
     scorers: requireModule('@trialkit/scorers'),
@@ -57,8 +67,53 @@ const packageLoaders = {
       ...requireModule('@trialkit/report-mlflow'),
       ...requireModule('@trialkit/report-mlflow/node'),
     },
+    cases: {
+      yaml: requireModule('@trialkit/cases/yaml'),
+      toml: requireModule('@trialkit/cases/toml'),
+    },
+    judgeYaml: requireModule('@trialkit/judge/yaml'),
   }),
 };
+const CASES_YAML =
+  'cases:\n  - id: refund\n    input: Where is my refund?\n    expected: It takes 5 days.\n';
+const CASES_TOML =
+  '[[cases]]\nid = "refund"\ninput = "Where is my refund?"\nexpected = "It takes 5 days."\n';
+// The `|-` text has line breaks. `{{rubric}}`, `{{request}}`, `{{sources}}` and `{{answer}}` are
+// the placeholders that metricJudge requires for faithfulnessV2.
+const PROMPT_YAML = [
+  'system: |-',
+  '  You grade faithfulness.',
+  '',
+  '  Rubric: {{rubric}}',
+  'user: |-',
+  '  Question: {{request}}',
+  '',
+  '  Sources: {{sources}}',
+  '',
+  '  Answer: {{answer}}',
+  '',
+].join('\n');
+const TEMPLATE_YAML = [
+  'id: polite',
+  'version: "1"',
+  'description: Checks politeness.',
+  'output: verdict',
+  'evidence: [answer]',
+  'rubric: optional',
+  'system: |-',
+  '  Grade politeness. Rubric: {{rubric}}',
+  'user: |-',
+  '  Answer: {{answer}}',
+  'schema:',
+  '  type: object',
+  '  properties:',
+  '    reason: { type: string }',
+  '    pass: { type: boolean }',
+  '  required: [reason, pass]',
+  '  additionalProperties: false',
+  '',
+].join('\n');
+
 // The version is in the log of each leg of CI, which installs an exact version of each runtime.
 const { runtime, version } = runningRuntime();
 
@@ -94,12 +149,16 @@ async function main() {
     await generatesCases(packages, running);
     await replaysCalls(packages, running);
     await loadsMlflow(packages, running);
+    await readsFiles(trialkit, packages, running);
     running = undefined;
     console.log(
       `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
     );
     console.log(
       `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
+    );
+    console.log(
+      `✓ ${runtime} ${version}: @trialkit/cases/yaml, /toml and @trialkit/judge/yaml through ${how}`,
     );
   }
   process.exitCode = 0;
@@ -468,4 +527,92 @@ export async function loadsMlflow({ mlflow }, label) {
   if (JSON.stringify(prompt) !== JSON.stringify(expected)) {
     throw new Error(`${label}: loadPrompt gave ${JSON.stringify(prompt)}`);
   }
+}
+
+/**
+ * The file readers find `yaml` and `smol-toml` in the runtime, and refuse a bad file with its line.
+ * The prompt that readPrompt reads goes through metricJudge and runEval with a fake model: the model
+ * gets the text of the file, and the score records the override.
+ */
+export async function readsFiles({ runEval }, { cases, judge, judgeYaml }, label) {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
+  try {
+    const file = (name, text) => {
+      const path = join(dir, name);
+      writeFileSync(path, text);
+      return path;
+    };
+    const yamlCases = cases.yaml.readYamlCases(file('cases.yaml', CASES_YAML));
+    const tomlCases = cases.toml.readTomlCases(file('cases.toml', CASES_TOML));
+    if (JSON.stringify(yamlCases) !== JSON.stringify(tomlCases) || yamlCases[0]?.id !== 'refund') {
+      throw new Error(`${label}: the case files gave ${JSON.stringify({ yamlCases, tomlCases })}`);
+    }
+    const mapping = cases.yaml.readYamlMapping(
+      file('settings.yaml', 'name: smoke\nlist: [a, b]\n'),
+    );
+    if (JSON.stringify(mapping) !== '{"name":"smoke","list":["a","b"]}') {
+      throw new Error(`${label}: readYamlMapping gave ${JSON.stringify(mapping)}`);
+    }
+    const bad = file('bad.yaml', 'a: 1\na: 2\n');
+    expectsProblem(label, () => cases.yaml.readYamlMapping(bad), `${bad}:2: `);
+    const template = judgeYaml.readTemplate(file('template.yaml', TEMPLATE_YAML));
+    if (template.id !== 'polite' || template.system !== 'Grade politeness. Rubric: {{rubric}}') {
+      throw new Error(`${label}: readTemplate gave ${JSON.stringify(template)}`);
+    }
+    judge.metricJudge({ template }, { model: fakeJudgeModel([]) });
+
+    const prompt = judgeYaml.readPrompt(file('prompt.yaml', PROMPT_YAML));
+    const requests = [];
+    const scorer = judge.metricJudge(judge.faithfulnessV2, {
+      model: fakeJudgeModel(requests),
+      prompt,
+      evidence: (evalCase, output) => ({
+        request: evalCase.input,
+        sources: [evalCase.expected],
+        answer: output,
+      }),
+    });
+    const result = await runEval({
+      name: 'read-prompt',
+      dataset: { id: 'read-prompt', cases: yamlCases },
+      task: async () => 'It takes 5 days.',
+      scorers: [scorer],
+    });
+    const [system, user] = (requests[0]?.messages ?? []).map((message) => message.content);
+    const judged = result.cases[0]?.trials[0]?.scores[0]?.data?.judge;
+    const sent =
+      requests.length === 1 &&
+      system?.startsWith('You grade faithfulness.\n\nRubric: ') &&
+      user?.startsWith('Question: Where is my refund?\n\nSources: ') &&
+      user.endsWith('\n\nAnswer: It takes 5 days.') &&
+      !`${system}${user}`.includes('{{');
+    if (!(result.summary.ok && sent) || judged?.promptSource !== 'override') {
+      const seen = { summary: result.summary, system, user, judged };
+      throw new Error(`${label}: the judge with the prompt file gave ${JSON.stringify(seen)}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A judge model that records each request and always answers with a pass. */
+function fakeJudgeModel(requests) {
+  return {
+    id: 'smoke:judge',
+    generate: async (request) => {
+      requests.push(request);
+      return { model: 'smoke', text: '{"reason":"right","pass":true}' };
+    },
+  };
+}
+
+/** `read()` must throw a TypeError whose message starts with `prefix`: the file and its line. */
+function expectsProblem(label, read, prefix) {
+  try {
+    read();
+  } catch (error) {
+    if (error instanceof TypeError && error.message.startsWith(prefix)) return;
+    throw new Error(`${label}: expected a TypeError that starts "${prefix}", got ${error}`);
+  }
+  throw new Error(`${label}: a file with a duplicate key was read`);
 }

@@ -1,0 +1,13 @@
+# Two unknown keys, U+FF5E and U+1F600. UTF-16 order puts U+1F600 first (D83D comes before FF5E),
+# and code point order puts U+FF5E first. The message names U+1F600.
+"\uFF5E": 1
+"\U0001F600": 2
+system: |-
+  You grade whether a support answer follows from its sources.
+
+  Rubric:
+  {{rubric}}
+user: |-
+  <question>
+  {{request}}
+  </question>

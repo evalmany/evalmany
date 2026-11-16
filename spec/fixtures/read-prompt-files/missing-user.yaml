@@ -1,0 +1,5 @@
+system: |-
+  You grade whether a support answer follows from its sources.
+
+  Rubric:
+  {{rubric}}

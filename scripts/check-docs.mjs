@@ -1,8 +1,9 @@
 // Checks that the docs name what the repository contains. It catches a new package, fixture, event,
 // top-level directory or check step that nobody documented, a link or a heading in the Markdown
 // that the site cannot follow, a README that the home page cannot read, a report block (see
-// reports.mjs) that nobody refreshed after its history changed, a TypeScript block of the user docs
-// that does not compile (see check-doc-code.mjs), and an AGENTS.md that a tool would cut or never
+// reports.mjs) that nobody refreshed after its history changed, a TypeScript block of the docs that
+// does not compile (see check-doc-code.mjs), a Python block that does not type-check (see
+// check-doc-code-python.mjs), and an AGENTS.md that a tool would cut or never
 // read (see `agentsProblems`). It also fails for a data file of `examples/` or `spec/` that holds a
 // path of a local machine (see local-paths.mjs). It does not check prose; AGENTS.md lists which
 // docs to update when a file changes. The rules are functions of the root of a repository, and
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { docCodeProblems } from './check-doc-code.mjs';
+import { pythonDocCodeProblems } from './check-doc-code-python.mjs';
 import { comparisonProblems } from './comparison.mjs';
 import { localPathProblems } from './local-paths.mjs';
 import { reportProblems } from './reports.mjs';
@@ -265,8 +267,12 @@ async function main() {
     // Each report block that a doc shows: the text that `trialkit report` writes now (needs `pnpm build`).
     ...reportProblems(),
     ...comparisonProblems(),
-    // Each TypeScript block of the README, the guide and the migration notes compiles (needs `pnpm build`).
+    // Each TypeScript block of the README, the guide, the migration notes, the design and the READMEs
+    // of the packages compiles (needs `pnpm build`).
     ...docCodeProblems(),
+    // Each Python block of the guide, the migration notes and the READMEs of the Python packages
+    // type-checks with `mypy --strict` (needs `uv sync`).
+    ...pythonDocCodeProblems(),
     // Each JSON and JSON Lines file of examples/ and spec/: no path of the machine that made it.
     ...localPathProblems(),
     ...(await siteLinkProblems()),
@@ -279,7 +285,8 @@ async function main() {
     );
     console.log('✓ every report block is current');
     console.log('✓ the README comparison block is current');
-    console.log('✓ every TypeScript block of the README, guide and migration notes type-checks');
+    console.log('✓ every TypeScript block of the docs and package READMEs compiles');
+    console.log('✓ every Python block of the docs and package READMEs type-checks');
     console.log('✓ no data file of the examples and the spec names a local path');
     console.log('✓ every link and heading in the Markdown of the site resolves');
   }

@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { inCi, runInOtherRuntimes } from '../smoke-runtimes.mjs';
 
-const FILE = '/repo/scripts/smoke.mjs';
+// The real folder, so that the tsconfig file that Bun gets exists.
+const FILE = join(dirname(dirname(fileURLToPath(import.meta.url))), 'smoke.mjs');
 const CI = { CI: 'true' };
 
 const notInstalled = { error: Object.assign(new Error('spawnSync ENOENT'), { code: 'ENOENT' }) };
@@ -30,11 +34,18 @@ describe('runInOtherRuntimes', () => {
     const { ok, lines, calls } = run({});
 
     expect(calls).toEqual([
-      ['bun', FILE],
+      ['bun', '--tsconfig-override', join(dirname(FILE), 'smoke-tsconfig.json'), FILE],
       ['deno', 'run', '-A', FILE],
     ]);
     expect(ok).toBe(true);
     expect(lines).toEqual([]);
+  });
+
+  it('gives Bun a tsconfig without `paths`, so that it loads the build of every package', () => {
+    const [, , override] = run({}).calls[0] ?? [];
+    const config = JSON.parse(readFileSync(override ?? '', 'utf8'));
+
+    expect(config.compilerOptions?.paths).toBeUndefined();
   });
 
   it('skips a runtime that is not installed when CI is not set, and says so', () => {

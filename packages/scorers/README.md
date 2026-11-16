@@ -73,6 +73,8 @@ Each factory returns version `'2'`, except `toolCalls` at `'3'`. All except `too
 With `results: 'equal'` or `'subset'`, every expected call needs a JSON `result`; `null` is valid. A missing expected result is a dataset error. The scorer reads `gen_ai.tool.call.result` from spans, or `result` from output calls. A missing result or an error-status span never matches. Strings compare as recorded, without JSON parsing. Subsets use the same rules as `args`: object fields may have extras at every depth, but arrays must have the same length and order.
 
 ```ts
+import { toolCalls } from '@trialkit/scorers';
+
 const requiredResult = toolCalls({
   args: 'ignore',
   results: 'subset',

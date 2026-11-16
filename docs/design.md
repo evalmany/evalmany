@@ -87,7 +87,7 @@ Packages declare integrations without bringing a second copy of an app's technol
 - TypeScript packages have no runtime, optional or bundled dependencies: SDKs, test frameworks and other integrations are peers. Python has no peers: a requirement or an extra names a trialkit distribution or its integration, with bounds. **Why:** peer-only integrations avoid duplicate packages.
 - A peer range lists every tested major, with no exact pin and no open range such as `>=4`. It starts at the lowest version in its major with the APIs we use and no known security advisory.
 - An adapter imports no other adapter and re-exports no peer, except a core type that its API returns (scorers and judge export `Scorer`). **Why:** pnpm links core only into the package that lists it, so an app emits declarations for a returned core type only through that package.
-- The one import of an adapter by another is `@trialkit/judge/yaml`, which reads a template file through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: the extra `trialkit-judge[yaml]`). An app that reads no template file loads neither. **Why:** the YAML rules stay in one reader that the case files and the template files share, and core cannot hold the parser, because core has no peers.
+- The one import of an adapter by another is `@trialkit/judge/yaml`, which reads a template file or a prompt file through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: the extra `trialkit-judge[yaml]`). An app that reads neither loads neither. **Why:** the YAML rules stay in one reader that the case files, the template files and the prompt files share, and core cannot hold the parser, because core has no peers.
 - Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@trialkit/studio`, an opt-in development tool that no other package imports.
 
 ### Package format and resolution
@@ -191,7 +191,7 @@ Each judge is a core `Scorer`. It calls the model once, returns one verdict or l
 
 A prompt is versioned data that both languages load ([template contract](../spec/judge-templates/README.md)). A released version never changes. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable. Both packages ship copies of the files, and a test fails when a copy differs from `spec/`. Not built: a template that matches promptfoo's llm-rubric prompt, for teams that leave promptfoo. It waits for the license question ([§14](#14-open-questions)), because a template that copies another tool's prompt keeps the source's license notice.
 
-An app writes its own template as a YAML file, and `readTemplate` (`read_template`) reads it and checks it with `loadTemplate`. A template file and a case file refuse the same things: both go through `readYamlMapping` (`read_yaml_mapping`), so a copy of the YAML rules cannot drift. [Template files](../packages/judge/README.md#template-files) in the judge reference has the examples.
+An app writes its own template as a YAML file, and `readTemplate` (`read_template`) reads it and checks it with `loadTemplate`. To change only the text of a built-in metric, the app writes a file with the keys `system` and `user`, and `readPrompt` (`read_prompt`) reads it for the `prompt` option. A template file, a prompt file and a case file refuse the same things: all go through `readYamlMapping` (`read_yaml_mapping`), so a copy of the YAML rules cannot drift. [Template files](../packages/judge/README.md#template-files) and [Replace the prompt](../packages/judge/README.md#replace-the-prompt) in the judge reference have the examples.
 
 ### What a judge sends
 
@@ -323,7 +323,7 @@ The [guide](guide.md) has the practice with code, and [migrating.md](migrating.m
 
 ## 13. Testing the library
 
-Tests cover core logic, integrations, shared language contracts, package consumers and example apps. No library or CI test calls a model or another paid API, and live checks are a release task. [CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists the gate, and its [test layers](../CONTRIBUTING.md#test-layers) map each layer to its files. The TypeScript examples of the README, the guide and the migration notes compile against the built packages ([`scripts/check-doc-code.mjs`](../scripts/check-doc-code.mjs)).
+Tests cover core logic, integrations, shared language contracts, package consumers and example apps. No library or CI test calls a model or another paid API, and live checks are a release task. [CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists the gate, and its [test layers](../CONTRIBUTING.md#test-layers) map each layer to its files. The TypeScript blocks of the READMEs and docs compile against the built packages ([`scripts/check-doc-code.mjs`](../scripts/check-doc-code.mjs)), and the Python blocks pass `mypy --strict` against the local packages ([`scripts/check-doc-code-python.mjs`](../scripts/check-doc-code-python.mjs)). **Why:** a README snippet that nobody compiled kept a type error (`unknown` is not `string` for the `prompt` option) while its behavior was right.
 
 ### Exhaustive and generated tests
 

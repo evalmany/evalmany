@@ -34,6 +34,7 @@ export {
   type JudgeTemplate,
   loadTemplate,
   type Metric,
+  type PromptText,
   type TemplateOutput,
   type Tool,
 } from './template.js';

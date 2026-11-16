@@ -151,6 +151,7 @@ pytest collects a test per case id and, when checks exist, a final `set checks` 
 
 Python has no `@trialkit/replay`: [VCR.py](https://vcrpy.readthedocs.io) and [pytest-recording](https://github.com/kiwicom/pytest-recording) (`pip install vcrpy pytest-recording`) record the HTTP replies of your model client once and replay them in CI with no key. A request that is not in the cassette raises `vcr.errors.CannotOverwriteExistingCassetteException`, which is a `fail`. Raise `InfrastructureError` for it, so the trial ends in `error`: record again.
 
+<!-- not type-checked: uses the OpenAI SDK, VCR.py and pytest-recording, which this repository does not install -->
 ```python
 # test_triage.py
 import os

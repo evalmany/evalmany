@@ -109,21 +109,31 @@ Use `test` in place of `eval` to run an existing `describeEval` test file in you
 
 ```ts
 // evals/triage.studio.ts
+import { studio } from '@trialkit/studio';
+import { queryTickets, readConfig, writeCandidate, writeTickets } from '../src/db.ts';
+
 export default studio({
   test: { runner: 'vitest', file: './triage.eval.test.ts', args: ['--project', 'evals'] },
   config: {
     load: () => readConfig('candidate'),
-    save: (next, { loaded }) => writeConfig('candidate', next, loaded),
+    save: (next, { loaded }) => writeCandidate(next, { expect: loaded }),
   },
-  cases: { load: () => loadTickets(), save: (next, { loaded }) => storeTickets(next, loaded) },
+  cases: {
+    load: async () => (await queryTickets()).rows,
+    save: (next, { loaded }) => writeTickets(next, { expect: loaded }),
+  },
 });
 ```
 
 ```ts
 // evals/triage.eval.test.ts
 import { studioDraft } from '@trialkit/studio/draft';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+import { type Config, readConfigSync, readTicketsSync } from '../src/db.ts';
+import { triage } from '../src/triage.ts';
 
-const studioRun = studioDraft(process.env.TRIALKIT_STUDIO_DRAFT); // undefined outside the studio
+const studioRun = studioDraft<Config, string, string>(process.env['TRIALKIT_STUDIO_DRAFT']); // undefined outside the studio
 const config = studioRun?.config ?? readConfigSync('production');
 const cases = studioRun?.cases ?? readTicketsSync();
 describeEval(

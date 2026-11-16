@@ -1,0 +1,12 @@
+# Two unknown keys. The message names alpha, the first in sorted order, and not zeta, the first in the file.
+zeta: 1
+alpha: 2
+system: |-
+  You grade whether a support answer follows from its sources.
+
+  Rubric:
+  {{rubric}}
+user: |-
+  <question>
+  {{request}}
+  </question>

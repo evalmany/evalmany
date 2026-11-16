@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { docCodeProblems, typeScriptBlocks } from '../check-doc-code.mjs';
+import { docCodeProblems, typeScriptDocs } from '../check-doc-code.mjs';
 import { findCompilers } from '../install-test.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
@@ -22,47 +22,27 @@ const lowest = findCompilers().filter((compiler) => compiler.name === 'typescrip
 const problemsOf = (sources, options = {}) =>
   docCodeProblems({ sources, compilers: native, ...options });
 
-describe('typeScriptBlocks', () => {
-  const text = [
-    '# Doc',
-    '',
-    '```ts',
-    'const a = 1;',
-    '```',
-    '',
-    '```python',
-    'a = 1',
-    '```',
-    '',
-    '```typescript',
-    'const b = 2;',
-    '```',
-    '',
-    '- A list item:',
-    '',
-    '  ```ts',
-    '  const c = 3;',
-    '  ```',
-    '',
-    '<!-- not type-checked: the API of another tool -->',
-    '```ts',
-    'another.tool();',
-    '```',
-    '',
-    '<!-- a comment with no reason -->',
-    '```ts',
-    'const d = 4;',
-    '```',
-  ].join('\n');
+describe('typeScriptDocs', () => {
+  it('lists the README, the guide, the migration notes and the design, then the README of each package', () => {
+    const root = scratch('check-doc-code-docs-');
+    writeFiles(root, {
+      'packages/vitest/README.md': '# @trialkit/vitest\n',
+      'packages/core/README.md': '# @trialkit/core\n',
+      'packages/AGENTS.md': 'Rules.\n',
+    });
 
-  it('gives the line of the fence, the code and the reason to leave a block out', () => {
-    expect(typeScriptBlocks(text)).toEqual([
-      { line: 3, code: 'const a = 1;', reason: undefined },
-      { line: 11, code: 'const b = 2;', reason: undefined },
-      { line: 17, code: 'const c = 3;', reason: undefined },
-      { line: 22, code: 'another.tool();', reason: 'the API of another tool' },
-      { line: 27, code: 'const d = 4;', reason: undefined },
+    expect(typeScriptDocs(root)).toEqual([
+      'README.md',
+      'docs/guide.md',
+      'docs/migrating.md',
+      'docs/design.md',
+      'packages/core/README.md',
+      'packages/vitest/README.md',
     ]);
+  });
+
+  it('lists the docs of this repository, with the README of the core package', () => {
+    expect(typeScriptDocs()).toContain('packages/core/README.md');
   });
 });
 
@@ -166,6 +146,37 @@ describe('docCodeProblems', () => {
     ]);
   });
 
+  it('fails for the README of a package with no TypeScript block', () => {
+    expect(problemsOf({ 'packages/a/README.md': '# a\n\nNo code.\n' })).toEqual([
+      'packages/a/README.md: found no TypeScript block to check',
+    ]);
+  });
+
+  it('compiles the blocks of the README of a package, and names it by its path', () => {
+    const code = "const wrong: number = 'text';";
+
+    expect(problemsOf({ 'packages/a/README.md': doc(code) })).toEqual([
+      "packages/a/README.md:4: TS2322: Type 'string' is not assignable to type 'number'.",
+    ]);
+  });
+
+  it('lets the design have no block or leave its blocks out, and compiles the blocks that it keeps', () => {
+    const optedOut = [
+      '# Design',
+      '',
+      '<!-- not type-checked: pseudo-code -->',
+      '```ts',
+      'another.tool();',
+      '```',
+    ].join('\n');
+
+    expect(problemsOf({ 'docs/design.md': '# Design\n\nNo code.\n' })).toEqual([]);
+    expect(problemsOf({ 'docs/design.md': optedOut })).toEqual([]);
+    expect(problemsOf({ 'docs/design.md': doc("const wrong: number = 'text';") })).toEqual([
+      "docs/design.md:4: TS2322: Type 'string' is not assignable to type 'number'.",
+    ]);
+  });
+
   it('asks for the build when a package has no declaration file', () => {
     const root = scratch('check-doc-code-');
     writeFiles(root, {
@@ -175,9 +186,86 @@ describe('docCodeProblems', () => {
       }),
     });
 
-    expect(problemsOf({ 'docs/a.md': doc('const a = 1;') }, { root })).toEqual([
+    expect(problemsOf({ 'docs/a.md': doc('const a = 1;') }, { root })).toContain(
       'packages/core/dist/esm/index.d.ts is missing: run pnpm build',
+    );
+  });
+
+  it('asks for the install when the tool that an adapter wraps is not installed', () => {
+    const root = scratch('check-doc-code-');
+    writeFiles(root, { 'packages/jest/package.json': JSON.stringify({ name: '@trialkit/jest' }) });
+
+    expect(problemsOf({ 'docs/a.md': doc('const a = 1;') }, { root })).toEqual([
+      '@jest/globals is not installed for packages/jest: run pnpm install',
+      'expect is not installed for @jest/globals: run pnpm install',
     ]);
+  });
+
+  it('resolves the modules that the README of an adapter imports from its tool', () => {
+    const code = [
+      "import { expect } from '@jest/globals';",
+      "import type { Scorer } from '@trialkit/core';",
+      '',
+      "declare module 'expect' {",
+      '  interface Matchers<R extends void | Promise<void>, T = unknown> {',
+      '    toPass<I, O, E>(scorer: Scorer<I, O, E>, expected?: E): Promise<void>;',
+      '  }',
+      '}',
+      '',
+      'export const check = expect(1).toBe(1);',
+    ].join('\n');
+
+    expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
+  });
+
+  it('tells ./src/classify.ts, which takes the client, from ../src/classify.ts, which takes the text', () => {
+    const imports = [
+      "import { classify as withClient } from './src/classify.ts';",
+      "import { classify as withText } from '../src/classify.ts';",
+      '',
+    ];
+    const right = [
+      ...imports,
+      "export const a = withClient(client, 'model', 'ticket');",
+      "export const b = withText('ticket');",
+    ];
+    const swapped = [
+      ...imports,
+      "export const a = withClient('ticket');",
+      "export const b = withText(client, 'model', 'ticket');",
+    ];
+
+    expect(problemsOf({ 'docs/a.md': doc(right.join('\n')) })).toEqual([]);
+    const problems = problemsOf({ 'docs/a.md': doc(swapped.join('\n')) });
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/^docs\/a\.md:7: TS2554: /);
+    expect(problems[1]).toMatch(/^docs\/a\.md:8: TS2554: /);
+  });
+
+  it('checks that the cases of a dataset and the task of an eval agree', () => {
+    const block = (input) =>
+      [
+        "import { defineEval } from '@trialkit/core';",
+        '',
+        'export default defineEval({',
+        "  name: 'support',",
+        `  dataset: { cases: [{ id: 'a', input: ${input} }] },`,
+        '  task: ask,',
+        '  scorers: [],',
+        '});',
+      ].join('\n');
+
+    expect(problemsOf({ 'docs/a.md': doc(block("{ question: 'Which plan?' }")) })).toEqual([]);
+    const problems = problemsOf({ 'docs/a.md': doc(block('{ question: 42 }')) });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^docs\/a\.md:\d+: TS2\d+: /);
+  });
+
+  it('has no dataset that fits every eval: a block that needs one makes its own', () => {
+    const problems = problemsOf({ 'docs/a.md': doc('export const cases = dataset;') });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^docs\/a\.md:4: TS2(304|552): .*dataset/);
   });
 });
 

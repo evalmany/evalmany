@@ -10,7 +10,7 @@ from importlib.resources import files
 from typing import TYPE_CHECKING, Any, Generic, Literal, NotRequired, TypedDict, TypeVar
 
 from trialkit.core.jsontext import utf16_order
-from trialkit.core.util import canonical_json, describe_value
+from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._conversation import Conversation
 from ._evidence import EVIDENCE_FIELDS
@@ -105,6 +105,35 @@ def _check_keys(data: Mapping[str, Any]) -> None:
             f"judge template must have only the keys {names}, got the key "
             f"{describe_value(unknown[0])}"
         )
+
+
+# The keys of a prompt, in the order that the checks of its text run.
+PROMPT_PARTS = ("system", "user")
+
+
+def prompt_texts(where: str, prompt: Mapping[Any, Any]) -> dict[str, str]:
+    """The `system` and `user` text of a prompt as a copy, or its first problem as a `TypeError`
+    that begins with `where`: the prompt has no key but `system` and `user`, and both are strings
+    that are not blank. The message names the first other key in UTF-16 order, as `load_template`
+    does for a template. The caller checks that `prompt` is a mapping, and the placeholders, which
+    depend on the metric. The words are the same in TypeScript.
+    """
+    unknown = sorted(
+        (key for key in prompt if key not in PROMPT_PARTS), key=lambda key: utf16_order(str(key))
+    )
+    if unknown:
+        raise TypeError(
+            f"{where} must have only the keys system and user, "
+            f"got the key {describe_value(unknown[0])}"
+        )
+    texts: dict[str, str] = {}
+    for part in PROMPT_PARTS:
+        value = prompt.get(part, _MISSING)
+        if not isinstance(value, str) or not trim_text(value):
+            shown = "undefined" if value is _MISSING else describe_value(value)
+            raise TypeError(f"{where}.{part} must be a nonblank string, got {shown}")
+        texts[part] = value
+    return texts
 
 
 def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
