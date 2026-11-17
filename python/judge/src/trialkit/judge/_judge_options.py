@@ -11,7 +11,13 @@ from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._model import ModelClient
 from ._reply import check_temperature, is_model_client
-from ._templates import JudgeTemplate, check_label, has_placeholder
+from ._templates import (
+    JudgeTemplate,
+    check_label,
+    compares_two_responses,
+    has_placeholder,
+    use_pairwise,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -75,6 +81,8 @@ def check_options(options: Options) -> None:
 def check_contract(options: Options, template: JudgeTemplate) -> None:
     name = options.judge
     version = f"{template.id}@{template.version}"
+    if compares_two_responses(template):
+        raise use_pairwise(name, template)
     if template.evidence is not None:
         raise TypeError(f"{name}: template {version} is a metric template, so use metric_judge")
     kind = "verdict" if options.choices is None else "choice"
@@ -127,7 +135,7 @@ def read_choices(choices: Mapping[str, float]) -> dict[str, float]:
 
 
 def resolve_pass_by_label(
-    judge: str, choices: Mapping[str, float] | None, pass_label: Callable[[str], bool] | None
+    judge: str, choices: Mapping[str, float] | None, pass_label: Callable[[Any], bool] | None
 ) -> dict[str, bool] | None:
     """Ask `pass_label` about every label once. Without it, a label passes at a score of 0.5."""
     if choices is None:

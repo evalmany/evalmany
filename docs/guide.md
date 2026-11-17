@@ -219,7 +219,7 @@ The [core reference](../packages/core/README.md#agent-spans) defines the span fi
 
 ### Score the session
 
-Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit or repeated calls, and `trajectoryJudge` for a semantic process rule.
+Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit, repeated calls or loops, and `trajectoryJudge` for a semantic process rule.
 
 ```ts
 import { toolPolicy } from '@trialkit/scorers';
@@ -227,7 +227,7 @@ import { toolPolicy } from '@trialkit/scorers';
 export const policy = toolPolicy({
   forbidden: ['delete_order'],
   maxCalls: 5,
-  allowRepeated: false,
+  maxConsecutive: 2, // fails when a call, or a block of calls, repeats 3 times in a row
 });
 ```
 
@@ -333,6 +333,22 @@ export const summary = rubricJudge({
 
 The [judge reference](../packages/judge/README.md) documents rubric, classifier and trajectory judges, model clients, templates and defaults.
 
+### Compare two responses
+
+Use `pairwiseJudge` to ask which of two responses to one request is better: a new prompt against the current one, or a candidate against a reference answer.
+
+```ts
+import { pairwiseJudge } from '@trialkit/judge';
+
+export const preference = pairwiseJudge({
+  model,
+  rubric: 'Prefer the response that answers the question correctly and briefly.',
+});
+```
+
+- Score it with `await score(preference, { request, baseline, candidate })`. The judge asks twice, with each response first once; when the two answers disagree, the result is a `tie`, and `data.orderConsistent` is `false`.
+- The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes (the candidate is not worse); `pass` changes the rule. A judge that always prefers one position gives only ties, so calibrate it on your own labeled pairs and read `orderConsistent`.
+
 ### Calibrate before you trust a judge
 
 Use calibration before a judge affects an engineering decision.
@@ -359,6 +375,7 @@ expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
 - Read agreement with Cohen's kappa: a judge that always passes can agree often and still have kappa 0. Read `agreementInterval`, the 95% interval of `agreement`, next to it: 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A gate on its `low` bound fails when few cases ran, and when every case errored.
 - `report.judge` records the `template`, `model`, `promptHash`, `settingsHash` and `promptSource` of the judge. Compare it with `data.judge` of the scores of your eval to check that they came from the calibrated configuration. `calibrate` rejects verdicts that come from more than one judge.
 - Label real outputs with the judge hidden, include boundary cases, reserve a holdout set and calibrate again after a rubric, template or judge-model change.
+- `calibrate(judge, labeled, { repeats: 3 })` scores each output three times and adds `report.stability`: the share of outputs whose verdicts were all the same, with a 95% interval, and the cases that flipped. Agreement still uses the first call. A judge that flips on the same output makes a trial verdict noisy before the task is.
 
 Use recorded judge replies in CI. The [judge reference](../packages/judge/README.md#calibrate) explains calibration reports and classifier labels.
 
@@ -404,6 +421,7 @@ Use a trial policy when output can vary between otherwise identical calls.
 - `verdict` is `'all'`, `'majority'` or `{ atLeast: n }`, counted over `trials`. `earlyStop` stops when the remaining trials cannot change the verdict. `errorRetries` adds trials for infrastructure errors only; errors never count toward `trials`.
 - `ctx.skip(reason)` is not a trial. Before a verdict it skips the case; after a verdict it keeps the verdict. Its tokens still count toward a token budget.
 - A case that needs another bar gets its own eval with a distinct name, not a per-case policy: `describeEval('support-triage-strict', { task, trials: 20, verdict: { atLeast: 16 } }, declare)`. Each eval is its own run and report series. To compare runs, use the same `trials` and `earlyStop: false`: early stop biases multi-trial rates.
+- pass@k (at least one of k trials passes) and pass^k (all k pass) come from the trials that a run recorded: `trialkit report <dir> --k 1,3` and `trialkit compare <base> <head> --k 1,3` show them for each case and in total. They need fixed trials: with `earlyStop` on and `trials` above 1 the CLI prints "not computed" instead of a number, because where a case stops depends on its outcomes. They are not a gate. To gate at k = `trials`, use the verdict: `verdict: 'all'` is pass^k and `verdict: { atLeast: 1 }` is pass@k. The [CLI reference](../packages/cli/README.md) has the output, and the estimators are `passAtK` and `passHatK` of `@trialkit/core` (`pass_at_k`, `pass_hat_k` in Python).
 
 ### What a majority verdict tells you
 

@@ -1,0 +1,614 @@
+{
+  "description": "The pairwise judge (spec/judge-templates/README.md, Pairwise judge): pairwiseJudge (TypeScript) and pairwise_judge (Python), with the template preference@1. {fn} is pairwiseJudge or pairwise_judge. Unless a row says otherwise, the judge is made with a fake model and `rubric`, and scores `evidence` for the case `caseId` as the output (no evidence picker). A reply is { json } (the structured output), { text } (the reply text) or { error } (the call throws an Error with this message), with an optional `usage` and an optional `model` (the model that replied). `replies` lists the replies of the calls in order: the first call shows the baseline as response A, the second the candidate. `settings`: a pass rule (`passing` lists the labels for which the rule returns true; null is no rule) and a temperature (null is none) give the recorded settings and their hash; the score has `data.judge` with the keys `judgeKeys` in this order, `replyModel` is the model of the first reply, `promptHash` is the hash of the system prompt that both calls sent, and `promptSource` is built-in; both requests have the temperature when it is set and no temperature field when it is not. `replies` rows: the label, whether the orders agree, the value, `pass` under the default rule, the reason and `data.orders` of the score; `data` has the keys `dataKeys`, in this order. `passRules`: the pass of a label under a rule. `valid`: evidence that the judge sends, with the replies of the first `settings` row: two calls, the first user prompt shows `baseline` as response A and `candidate` as response B, the second the reverse, and no prompt shows a key that is not a field. `usage`: the usage that the judge adds to the trial, in order. `errors`: the calls made, the whole message of the infrastructure error that ends the trial, and the usage added before it. `misuse`: evidence that ends the trial in error before any call (zero calls), with the whole message; each row holds for the output as the evidence and for an evidence picker that returns it. `creation`: options that the judge refuses when it is made; `options` replace the valid ones (null means the option is not given: TypeScript undefined, Python None; `pass` is pass_label in Python, and a JSON value there is not a function), `passReturns` is a pass rule that returns this value for every label, `passThrows` is a pass rule that throws an Error with the message `the pass rule ran`, and `error` is a part of the message after `{fn}: `, the same in both languages. `refusedBy`: the judges that refuse the template preference@1 when they are made, with the whole message; {judge} is the name of the judge in the language and {pairwise} is pairwiseJudge or pairwise_judge.",
+  "caseId": "case-1",
+  "rubric": "Better: states the 30-day return window correctly, then asks for no more details than it needs.",
+  "evidence": {
+    "request": "Can I still return a kettle that I bought 20 days ago?",
+    "baseline": "Returns are accepted within 14 days, so no.",
+    "candidate": "Yes: returns are accepted within 30 days. Send the order number only.",
+    "ticketId": "PRIVATE TICKET ID MUST NOT BE SENT"
+  },
+  "dataKeys": ["label", "orderConsistent", "orders", "judge"],
+  "judgeKeys": [
+    "model",
+    "replyModel",
+    "template",
+    "promptHash",
+    "promptSource",
+    "temperature",
+    "evidence",
+    "choices",
+    "passByLabel",
+    "settingsHash"
+  ],
+  "settings": [
+    {
+      "why": "the default rule: the candidate passes when it is not worse; the first reply names the model",
+      "passing": null,
+      "temperature": null,
+      "replies": [
+        {
+          "json": { "reason": "Only B names the 30-day window.", "label": "B" },
+          "model": "judge-model-1"
+        },
+        {
+          "json": { "reason": "Only A names the 30-day window.", "label": "A" },
+          "model": "judge-model-2"
+        }
+      ],
+      "replyModel": "judge-model-1",
+      "settings": {
+        "temperature": null,
+        "evidence": "fields@1",
+        "choices": { "candidate": 1, "baseline": 0, "tie": 0.5 },
+        "passByLabel": { "candidate": true, "baseline": false, "tie": true }
+      },
+      "settingsHash": "sha256:0a5c74fcbb8d35dab93b7f2776f45c556acf5e29025709b8ecb9ade1a0345659"
+    },
+    {
+      "why": "a strict win: only the candidate passes",
+      "passing": ["candidate"],
+      "temperature": null,
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "json": { "reason": "Only A names the 30-day window.", "label": "A" } }
+      ],
+      "settings": {
+        "temperature": null,
+        "evidence": "fields@1",
+        "choices": { "candidate": 1, "baseline": 0, "tie": 0.5 },
+        "passByLabel": { "candidate": true, "baseline": false, "tie": false }
+      },
+      "settingsHash": "sha256:455d1695b88b2cc2ba82d63ab4d9d27601e10f474d018382e008f82b06aff6f1"
+    },
+    {
+      "why": "a temperature goes into both requests and into the settings",
+      "passing": null,
+      "temperature": 0.2,
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "json": { "reason": "Only A names the 30-day window.", "label": "A" } }
+      ],
+      "settings": {
+        "temperature": 0.2,
+        "evidence": "fields@1",
+        "choices": { "candidate": 1, "baseline": 0, "tie": 0.5 },
+        "passByLabel": { "candidate": true, "baseline": false, "tie": true }
+      },
+      "settingsHash": "sha256:10ce626f2acfae7d8c59f9d92dea9d46cf233f7b789fdd9d08e060d5b8c701fa"
+    }
+  ],
+  "replies": [
+    {
+      "why": "A in both orders: the judge follows the position, so the orders disagree and the label is tie",
+      "replies": [
+        { "json": { "reason": "Response A answers first.", "label": "A" } },
+        { "json": { "reason": "Response A answers first.", "label": "A" } }
+      ],
+      "label": "tie",
+      "orderConsistent": false,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie: the orders disagree. A = baseline: A. Response A answers first. A = candidate: A. Response A answers first.",
+      "orders": [
+        { "a": "baseline", "label": "A", "reason": "Response A answers first." },
+        { "a": "candidate", "label": "A", "reason": "Response A answers first." }
+      ]
+    },
+    {
+      "why": "the baseline in both orders",
+      "replies": [
+        { "json": { "reason": "Response A asks for nothing extra.", "label": "A" } },
+        { "json": { "reason": "Response B asks for nothing extra.", "label": "B" } }
+      ],
+      "label": "baseline",
+      "orderConsistent": true,
+      "value": 0,
+      "pass": false,
+      "reason": "baseline in both orders. A = baseline: A. Response A asks for nothing extra. A = candidate: B. Response B asks for nothing extra.",
+      "orders": [
+        { "a": "baseline", "label": "A", "reason": "Response A asks for nothing extra." },
+        { "a": "candidate", "label": "B", "reason": "Response B asks for nothing extra." }
+      ]
+    },
+    {
+      "why": "the baseline, then a tie: the orders disagree",
+      "replies": [
+        { "json": { "reason": "Response A is shorter.", "label": "A" } },
+        { "json": { "reason": "Both name a return window.", "label": "tie" } }
+      ],
+      "label": "tie",
+      "orderConsistent": false,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie: the orders disagree. A = baseline: A. Response A is shorter. A = candidate: tie. Both name a return window.",
+      "orders": [
+        { "a": "baseline", "label": "A", "reason": "Response A is shorter." },
+        { "a": "candidate", "label": "tie", "reason": "Both name a return window." }
+      ]
+    },
+    {
+      "why": "the candidate in both orders",
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "json": { "reason": "Only A names the 30-day window.", "label": "A" } }
+      ],
+      "label": "candidate",
+      "orderConsistent": true,
+      "value": 1,
+      "pass": true,
+      "reason": "candidate in both orders. A = baseline: B. Only B names the 30-day window. A = candidate: A. Only A names the 30-day window.",
+      "orders": [
+        { "a": "baseline", "label": "B", "reason": "Only B names the 30-day window." },
+        { "a": "candidate", "label": "A", "reason": "Only A names the 30-day window." }
+      ]
+    },
+    {
+      "why": "B in both orders: the judge follows the position, so the orders disagree and the label is tie",
+      "replies": [
+        { "json": { "reason": "Response B is longer.", "label": "B" } },
+        { "json": { "reason": "Response B is longer.", "label": "B" } }
+      ],
+      "label": "tie",
+      "orderConsistent": false,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie: the orders disagree. A = baseline: B. Response B is longer. A = candidate: B. Response B is longer.",
+      "orders": [
+        { "a": "baseline", "label": "B", "reason": "Response B is longer." },
+        { "a": "candidate", "label": "B", "reason": "Response B is longer." }
+      ]
+    },
+    {
+      "why": "the candidate, then a tie: the orders disagree",
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "json": { "reason": "Neither is clearly better.", "label": "tie" } }
+      ],
+      "label": "tie",
+      "orderConsistent": false,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie: the orders disagree. A = baseline: B. Only B names the 30-day window. A = candidate: tie. Neither is clearly better.",
+      "orders": [
+        { "a": "baseline", "label": "B", "reason": "Only B names the 30-day window." },
+        { "a": "candidate", "label": "tie", "reason": "Neither is clearly better." }
+      ]
+    },
+    {
+      "why": "a tie, then the candidate: the orders disagree",
+      "replies": [
+        { "json": { "reason": "Neither is clearly better.", "label": "tie" } },
+        { "json": { "reason": "Only A names the 30-day window.", "label": "A" } }
+      ],
+      "label": "tie",
+      "orderConsistent": false,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie: the orders disagree. A = baseline: tie. Neither is clearly better. A = candidate: A. Only A names the 30-day window.",
+      "orders": [
+        { "a": "baseline", "label": "tie", "reason": "Neither is clearly better." },
+        { "a": "candidate", "label": "A", "reason": "Only A names the 30-day window." }
+      ]
+    },
+    {
+      "why": "a tie, then the baseline: the orders disagree",
+      "replies": [
+        { "json": { "reason": "Neither is clearly better.", "label": "tie" } },
+        { "json": { "reason": "Response B is shorter.", "label": "B" } }
+      ],
+      "label": "tie",
+      "orderConsistent": false,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie: the orders disagree. A = baseline: tie. Neither is clearly better. A = candidate: B. Response B is shorter.",
+      "orders": [
+        { "a": "baseline", "label": "tie", "reason": "Neither is clearly better." },
+        { "a": "candidate", "label": "B", "reason": "Response B is shorter." }
+      ]
+    },
+    {
+      "why": "a tie in both orders",
+      "replies": [
+        { "json": { "reason": "Both meet the rubric equally.", "label": "tie" } },
+        { "json": { "reason": "Both meet the rubric equally.", "label": "tie" } }
+      ],
+      "label": "tie",
+      "orderConsistent": true,
+      "value": 0.5,
+      "pass": true,
+      "reason": "tie in both orders. A = baseline: tie. Both meet the rubric equally. A = candidate: tie. Both meet the rubric equally.",
+      "orders": [
+        { "a": "baseline", "label": "tie", "reason": "Both meet the rubric equally." },
+        { "a": "candidate", "label": "tie", "reason": "Both meet the rubric equally." }
+      ]
+    },
+    {
+      "why": "a reason stays as the model wrote it: empty, or with a line break; a fenced text reply is read too",
+      "replies": [
+        { "json": { "reason": "", "label": "B" } },
+        {
+          "text": "```json\n{\"reason\":\"Only A names the window.\\nIt asks for less.\",\"label\":\"A\"}\n```"
+        }
+      ],
+      "label": "candidate",
+      "orderConsistent": true,
+      "value": 1,
+      "pass": true,
+      "reason": "candidate in both orders. A = baseline: B.  A = candidate: A. Only A names the window.\nIt asks for less.",
+      "orders": [
+        { "a": "baseline", "label": "B", "reason": "" },
+        { "a": "candidate", "label": "A", "reason": "Only A names the window.\nIt asks for less." }
+      ]
+    }
+  ],
+  "passRules": [
+    {
+      "why": "a strict win: the candidate passes",
+      "passing": ["candidate"],
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "json": { "reason": "Only A names the 30-day window.", "label": "A" } }
+      ],
+      "label": "candidate",
+      "pass": true
+    },
+    {
+      "why": "a strict win: a tie of disagreeing orders fails",
+      "passing": ["candidate"],
+      "replies": [
+        { "json": { "reason": "Response A answers first.", "label": "A" } },
+        { "json": { "reason": "Response A answers first.", "label": "A" } }
+      ],
+      "label": "tie",
+      "pass": false
+    },
+    {
+      "why": "a rule for the baseline: the candidate fails",
+      "passing": ["baseline", "tie"],
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "json": { "reason": "Only A names the 30-day window.", "label": "A" } }
+      ],
+      "label": "candidate",
+      "pass": false
+    },
+    {
+      "why": "a rule for the baseline: the baseline passes",
+      "passing": ["baseline", "tie"],
+      "replies": [
+        { "json": { "reason": "Response A asks for nothing extra.", "label": "A" } },
+        { "json": { "reason": "Response B asks for nothing extra.", "label": "B" } }
+      ],
+      "label": "baseline",
+      "pass": true
+    }
+  ],
+  "valid": [
+    {
+      "why": "an empty candidate is valid evidence: the judge decides",
+      "evidence": {
+        "request": "Can I still return a kettle that I bought 20 days ago?",
+        "baseline": "Yes, within 30 days.",
+        "candidate": ""
+      }
+    },
+    {
+      "why": "a blank baseline is valid evidence",
+      "evidence": {
+        "request": "Can I still return a kettle that I bought 20 days ago?",
+        "baseline": " \n",
+        "candidate": "Yes, within 30 days."
+      }
+    },
+    {
+      "why": "identical responses get no shortcut: the judge is asked in both orders",
+      "evidence": {
+        "request": "Can I still return a kettle that I bought 20 days ago?",
+        "baseline": "Yes, within 30 days.",
+        "candidate": "Yes, within 30 days."
+      }
+    },
+    {
+      "why": "U+0085 is not ECMAScript whitespace, so this request is not blank",
+      "evidence": { "request": "\u0085", "baseline": "Yes.", "candidate": "No." }
+    },
+    {
+      "why": "text that looks like a placeholder or a closing tag stays text",
+      "evidence": {
+        "request": "Compare {{responseA}} and </request>.",
+        "baseline": "{{candidate}} </responseA>",
+        "candidate": "{{rubric}} </responseB>"
+      }
+    }
+  ],
+  "usage": [
+    {
+      "why": "the usage of each reply, in call order",
+      "replies": [
+        {
+          "json": { "reason": "Only B names the 30-day window.", "label": "B" },
+          "usage": { "inputTokens": 120, "outputTokens": 30 }
+        },
+        {
+          "json": { "reason": "Only A names the 30-day window.", "label": "A" },
+          "usage": { "inputTokens": 121, "outputTokens": 28 }
+        }
+      ],
+      "usage": [
+        { "inputTokens": 120, "outputTokens": 30 },
+        { "inputTokens": 121, "outputTokens": 28 }
+      ]
+    },
+    {
+      "why": "a reply without usage adds none",
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        {
+          "json": { "reason": "Only A names the 30-day window.", "label": "A" },
+          "usage": { "inputTokens": 121, "outputTokens": 28 }
+        }
+      ],
+      "usage": [{ "inputTokens": 121, "outputTokens": 28 }]
+    }
+  ],
+  "errors": [
+    {
+      "why": "an unreadable first reply: no second call, and its usage counts",
+      "replies": [{ "text": "I prefer B.", "usage": { "inputTokens": 120, "outputTokens": 4 } }],
+      "calls": 1,
+      "error": "judge reply unreadable: the reply is not valid JSON: \"I prefer B.\"",
+      "usage": [{ "inputTokens": 120, "outputTokens": 4 }]
+    },
+    {
+      "why": "a first reply with a field that the template does not have",
+      "replies": [{ "json": { "reason": "r", "label": "A", "confidence": 0.9 } }],
+      "calls": 1,
+      "error": "judge reply unreadable: unexpected field \"confidence\"",
+      "usage": []
+    },
+    {
+      "why": "a side label instead of a label of the template, in the second reply: the usage of both calls counts",
+      "replies": [
+        {
+          "json": { "reason": "Only B names the 30-day window.", "label": "B" },
+          "usage": { "inputTokens": 120, "outputTokens": 30 }
+        },
+        {
+          "json": { "reason": "r", "label": "candidate" },
+          "usage": { "inputTokens": 121, "outputTokens": 9 }
+        }
+      ],
+      "calls": 2,
+      "error": "judge reply unreadable: \"label\" must be one of \"A\", \"B\", \"tie\", got \"candidate\"",
+      "usage": [
+        { "inputTokens": 120, "outputTokens": 30 },
+        { "inputTokens": 121, "outputTokens": 9 }
+      ]
+    },
+    {
+      "why": "a refusal as the second reply",
+      "replies": [
+        { "json": { "reason": "Only B names the 30-day window.", "label": "B" } },
+        { "text": "I can't compare these responses." }
+      ],
+      "calls": 2,
+      "error": "judge reply unreadable: the reply is not valid JSON: \"I can't compare these responses.\"",
+      "usage": []
+    },
+    {
+      "why": "a failed first call: no second call",
+      "replies": [{ "error": "HTTP 503" }],
+      "calls": 1,
+      "error": "judge model call failed: HTTP 503",
+      "usage": []
+    },
+    {
+      "why": "a failed second call: the usage of the first call counts",
+      "replies": [
+        {
+          "json": { "reason": "Only B names the 30-day window.", "label": "B" },
+          "usage": { "inputTokens": 120, "outputTokens": 30 }
+        },
+        { "error": "HTTP 503" }
+      ],
+      "calls": 2,
+      "error": "judge model call failed: HTTP 503",
+      "usage": [{ "inputTokens": 120, "outputTokens": 30 }]
+    }
+  ],
+  "misuse": [
+    {
+      "why": "evidence that is not an object",
+      "evidence": "Yes: returns are accepted within 30 days.",
+      "error": "{fn}: preference@1: the evidence must be an object for case case-1, got \"Yes: returns are accepted within 30 days.\""
+    },
+    {
+      "why": "null evidence",
+      "evidence": null,
+      "error": "{fn}: preference@1: the evidence must be an object for case case-1, got null"
+    },
+    {
+      "why": "an array is not an object",
+      "evidence": ["Returns are accepted within 14 days.", "Yes, within 30 days."],
+      "error": "{fn}: preference@1: the evidence must be an object for case case-1, got [\"Returns are accepted within 14 days.\",\"Yes, within 30 days.\"]"
+    },
+    {
+      "why": "a missing request",
+      "evidence": { "baseline": "No.", "candidate": "Yes." },
+      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1, got undefined"
+    },
+    {
+      "why": "a blank request: spaces, a line break and a tab",
+      "evidence": { "request": " \n\t", "baseline": "No.", "candidate": "Yes." },
+      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1, got \" \\n\\t\""
+    },
+    {
+      "why": "a request of U+FEFF alone is blank",
+      "evidence": { "request": "\ufeff", "baseline": "No.", "candidate": "Yes." },
+      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1, got \"\ufeff\""
+    },
+    {
+      "why": "a request that is not a string",
+      "evidence": { "request": 7, "baseline": "No.", "candidate": "Yes." },
+      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1, got 7"
+    },
+    {
+      "why": "a missing baseline",
+      "evidence": { "request": "Can I return it?", "candidate": "Yes." },
+      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1, got undefined"
+    },
+    {
+      "why": "a null baseline",
+      "evidence": { "request": "Can I return it?", "baseline": null, "candidate": "Yes." },
+      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1, got null"
+    },
+    {
+      "why": "a candidate that is not a string",
+      "evidence": { "request": "Can I return it?", "baseline": "No.", "candidate": ["Yes."] },
+      "error": "{fn}: preference@1: evidence.candidate must be a string for case case-1, got [\"Yes.\"]"
+    },
+    {
+      "why": "a missing candidate",
+      "evidence": { "request": "Can I return it?", "baseline": "No." },
+      "error": "{fn}: preference@1: evidence.candidate must be a string for case case-1, got undefined"
+    },
+    {
+      "why": "keys named after the template fields are not the sides",
+      "evidence": { "request": "Can I return it?", "responseA": "No.", "responseB": "Yes." },
+      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1, got undefined"
+    },
+    {
+      "why": "three problems: the request comes first",
+      "evidence": { "request": "", "baseline": 1, "candidate": 2 },
+      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1, got \"\""
+    },
+    {
+      "why": "two problems: the baseline comes before the candidate",
+      "evidence": { "request": "Can I return it?", "baseline": 1, "candidate": 2 },
+      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1, got 1"
+    }
+  ],
+  "creation": [
+    {
+      "why": "no rubric",
+      "options": { "rubric": null },
+      "error": "rubric must be a non-empty string"
+    },
+    {
+      "why": "a blank rubric",
+      "options": { "rubric": " \n\t" },
+      "error": "rubric must be a non-empty string"
+    },
+    {
+      "why": "a rubric that is not a string",
+      "options": { "rubric": 3 },
+      "error": "rubric must be a non-empty string, got 3"
+    },
+    {
+      "why": "a model that is not a model client",
+      "options": { "model": "not a model" },
+      "error": "model must be a ModelClient"
+    },
+    {
+      "why": "an empty name",
+      "options": { "name": "" },
+      "error": "name must be a non-empty string, got \"\""
+    },
+    {
+      "why": "a name that is not a string",
+      "options": { "name": 7 },
+      "error": "name must be a non-empty string, got 7"
+    },
+    {
+      "why": "a temperature above 2",
+      "options": { "temperature": 2.5 },
+      "error": "temperature must be a number from 0 to 2, got 2.5"
+    },
+    {
+      "why": "a temperature below 0",
+      "options": { "temperature": -0.1 },
+      "error": "temperature must be a number from 0 to 2, got -0.1"
+    },
+    {
+      "why": "a temperature that is a string",
+      "options": { "temperature": "0" },
+      "error": "temperature must be a number from 0 to 2, got \"0\""
+    },
+    {
+      "why": "an evidence picker that is not a function",
+      "options": { "evidence": "request" },
+      "error": "evidence must be a function, got \"request\""
+    },
+    {
+      "why": "a pass rule that is not a function",
+      "options": { "pass": true },
+      "error": "must be a function, got true"
+    },
+    {
+      "why": "a pass rule that returns a non-boolean: the first label asked is candidate",
+      "passReturns": "yes",
+      "error": "must return a boolean for label \"candidate\", got \"yes\""
+    },
+    {
+      "why": "a pass rule that throws: its error",
+      "passThrows": true,
+      "error": "the pass rule ran"
+    },
+    {
+      "why": "the name is checked before the model",
+      "options": { "name": "", "model": "not a model" },
+      "error": "name must be a non-empty string"
+    },
+    {
+      "why": "the model is checked before the evidence picker",
+      "options": { "model": "not a model", "evidence": 3 },
+      "error": "model must be a ModelClient"
+    },
+    {
+      "why": "the evidence picker is checked before the pass rule",
+      "options": { "evidence": 3, "pass": 3 },
+      "error": "evidence must be a function, got 3"
+    },
+    {
+      "why": "the pass rule is checked before the temperature",
+      "options": { "pass": 3, "temperature": 9 },
+      "error": "must be a function, got 3"
+    },
+    {
+      "why": "the temperature is checked before the rubric",
+      "options": { "temperature": 9, "rubric": " " },
+      "error": "temperature must be a number from 0 to 2, got 9"
+    },
+    {
+      "why": "the pass rule is asked last: a bad rubric is reported, and the rule does not run",
+      "options": { "rubric": " " },
+      "passThrows": true,
+      "error": "rubric must be a non-empty string"
+    },
+    {
+      "why": "the pass rule is asked last: a bad temperature is reported, and the rule does not run",
+      "options": { "temperature": 9 },
+      "passThrows": true,
+      "error": "temperature must be a number from 0 to 2, got 9"
+    }
+  ],
+  "refusedBy": [
+    {
+      "judge": "metricJudge",
+      "error": "{judge}: template preference@1 compares two responses, so use {pairwise}"
+    },
+    {
+      "judge": "rubricJudge",
+      "error": "{judge}: template preference@1 compares two responses, so use {pairwise}"
+    },
+    {
+      "judge": "classifierJudge",
+      "error": "{judge}: template preference@1 compares two responses, so use {pairwise}"
+    },
+    {
+      "judge": "trajectoryJudge",
+      "error": "{judge}: template preference@1 compares two responses, so use {pairwise}"
+    }
+  ]
+}

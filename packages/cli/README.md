@@ -43,6 +43,7 @@ await runEval(classifyEval, {
 trialkit report eval-history
 trialkit report eval-history --by model --last 30
 trialkit report eval-history --format markdown --out summary.md
+trialkit report eval-history --k 1,3
 ```
 
 A report groups runs by eval and series, shows pass-rate trends, score and consistency distributions, usage and cost totals, recorded metric means, changes, the latest run, and recorded spans and logs when available. HTML and Markdown show the same tables from one model: the latest completed run of each series, usage totals (one table per eval, without columns that are unknown for every series), metric means, flips and incomplete runs. HTML adds charts, a list of every run, and a page per run with its usage, cases and trials. A trial lists the judge of each score: its template, model, prompt hash and settings hash. The template is `faithfulness@2` for the built-in prompt of a metric, and `faithfulness@2 · override sha256:0123456789ab…` when the judge has a `prompt` that replaced it (the hash is the prompt hash, cut to 12 hex digits). A shown unknown value is `unknown`, not zero. It warns and skips unusable lines or evidence; incomplete runs are shown but do not contribute to trends, distributions, or flips.
@@ -56,6 +57,7 @@ HTML previews recorded values at 300 characters and includes at most 4 KiB per v
 | `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                |
 | `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date or date-time. A date is UTC; a zone-less date-time is local time.      |
 | `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`; `n` is an integer at least 1.                            |
+| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k of the latest completed run.                          |
 | `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                |
 | `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                               |
 | `-h`, `--help`      | —                                                   | Print usage and exit 0.                                                                                       |
@@ -63,12 +65,33 @@ HTML previews recorded values at 300 characters and includes at most 4 KiB per v
 
 `config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exits 0 when written, 1 for no matching runs or an operational error, and 2 for invalid arguments or a missing input path.
 
+With `--k`, report shows each estimate's mean over `pass` and `fail` cases with at least `k`
+counted trials, and the number left out for having fewer. Markdown, the HTML latest run page, and
+JSON show the per-case values. Both estimates say `not computed: earlyStop is enabled
+with trials > 1; stopping depends on the outcomes` when the run has that policy. An empty eligible
+set also says why it was not computed. No estimate has an interval.
+
+### Pairwise verdicts
+
+The latest completed run shows each pairwise scorer's candidate, baseline and tie counts over
+recorded trial scores, including a score recorded before a later scorer errors. The win rate is
+`(candidate + tie / 2) / trials`. The separate not-worse rate is `(candidate + tie) / trials`;
+its 95% Wilson interval is for that binary rate, not for the fractional win rate: Wilson's
+binomial interval does not treat half a tie as a binary success. Repeated trials can be correlated,
+and early stop can bias pooled trial rates.
+
+A score is pairwise when its version or recorded judge template starts with `preference@`.
+Unknown labels do not count. The order-flip count is shown over scores with a recorded boolean
+`orderConsistent`, so missing order metadata does not count as agreement. JSON includes the
+counts and rates in `SeriesSummary.pairwise` and each `HistoryRun.pairwise`.
+
 ## Compare
 
 ```sh
 trialkit compare main-results pr-results
 trialkit compare main-results pr-results --format markdown --out comparison.md
 trialkit compare main-results pr-results --by= --fail-on-regression
+trialkit compare main-results pr-results --k 1,3
 ```
 
 Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed run on each side. It compares only shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. A config change is reported but is not itself a comparability warning.
@@ -81,6 +104,7 @@ A case in both runs whose outcome differs is a `regression` (a gated case from p
 | `--base-config <match>` | All base runs | Repeatable base selector: a `sha256:` hash prefix or `<field>=<value>`.                                                   |
 | `--head-config <match>` | All head runs | Repeatable head selector, with the same syntax.                                                                           |
 | `--eval <name>`         | All evals     | Keep one eval.                                                                                                            |
+| `--k <list>`            | Off           | Compare pass@k and pass^k over the same eligible cases; no gate.                                                          |
 | `--format <format>`     | `text`        | `text`, `markdown`, or `json`.                                                                                            |
 | `--out <file>`          | stdout        | Output file, or `-` for stdout.                                                                                           |
 | `--fail-on-regression`  | Off           | Exit 1 when a series meets the regression rule below.                                                                     |
@@ -92,6 +116,17 @@ A case in both runs whose outcome differs is a `regression` (a gated case from p
 | `--version`             | —             | Print the version and exit 0.                                                                                             |
 
 A selector's field value is JSON when valid JSON, otherwise a string. Repeat selectors require every match. A config selector removes whole `config` from pairing because the sides intentionally differ; `config.<path>` still pairs. Ambiguous hash prefixes and malformed selectors exit 2.
+
+For `--k`, both sides use only shared cases that passed or failed on both sides and have at least
+`k` counted trials on each side. The output gives per-case values, the mean, the number included
+and left out, and the change in percentage points. If either policy has early stop and more than one trial, both
+sides and the change are `not computed: earlyStop is enabled with trials > 1; stopping depends on
+the outcomes`. The estimates have no interval and do not affect the regression gate.
+
+Pairwise comparisons match the scorer's name and version, then use cases scored on both sides
+with the same input. They show each side's counts, win and not-worse rates, order flips, and the
+change. They count cases left out. If no scored case matches, they show each available full-run
+summary with no change. Pairwise results do not affect the gate.
 
 Exit code 0 means the comparison was written and, with `--fail-on-regression`, no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments or a missing input path. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
 
@@ -116,12 +151,18 @@ The package root exports these functions:
 | Export                                    | Contract                                                                                                                                                                          |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `readHistory(paths)`                      | Reads files without attachments and returns `{ runs, warnings }`; warnings cover invalid lines and spans.                                                                         |
-| `summarizeHistory(runs, options?)`        | Builds the report model. `SummaryOptions`: `by` (`['model', 'prompt']`), `mark` (prompt when appropriate), `evalName`, `since`, and `last`.                                       |
+| `summarizeHistory(runs, options?)`        | Builds the report model. `SummaryOptions`: `by` (`['model', 'prompt']`), `mark` (prompt when appropriate), `evalName`, `since`, `last`, and `k` (off).                            |
 | `readTrials(runs, onWarning?)`            | Reads the task attachments, validated spans and logs of runs (`{ runId, file }`, such as the runs of a summary's series). Calls `onWarning` for malformed logs and sequence gaps. |
 | `renderReport(summary, format?, trials?)` | Renders `html` (default) or `markdown`; trials add trace and log evidence.                                                                                                        |
-| `compareRuns(base, head, options?)`       | Builds a comparison. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), and `maxCost` (off).                                              |
+| `compareRuns(base, head, options?)`       | Builds a comparison. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), `maxCost`, and `k` (both off).                                    |
 | `renderComparison(comparison, format?)`   | Renders `text` (default) or `markdown`; serialize the returned models with `JSON.stringify` for JSON.                                                                             |
 
 `compareRuns` validates gate options and rejects an ambiguous series. It does not select configs; filter the `HistoryRun[]` first. `Comparison` has `by`, resolved `gate`, `evals`, `notCompared`, and `regressed`. A compared eval exposes runs, differences, rates, tags, flips, checks, optional usage and metric changes, and `regression`. A `notCompared` series can carry a failed `cost` limit, `headStoppedBy`, or `headPartial`; `regressed` includes these and incomplete head series.
 
-Exported types: `RunPolicy`, `StoppedBy`, `RateEstimate`, `CaseRecord`, `CheckRecord`, `JudgeField`, `JudgeFields`, `TrialScore`, `TrialRecord`, `Trials`, `ScorerRecord`, `HistoryRun`, `History`, `SummaryOptions`, `HistorySummary`, `EvalSummary`, `SeriesSummary`, `SeriesRun`, `PolicyChange`, `LabelChange`, `HistogramBin`, `ScoreDistribution`, `Flips`, `Flip`, `SideState`, `CompareOptions`, `GateRule`, `RunRef`, `DifferenceKind`, `Difference`, `RateChange`, `PassRates`, `TagRates`, `FlipKind`, `CaseFlip`, `CheckFlip`, `Regression`, `EvalComparison`, `NotCompared`, and `Comparison`.
+Exported types: `RunPolicy`, `StoppedBy`, `RateEstimate`, `CaseRecord`, `CheckRecord`, `JudgeField`, `JudgeFields`, `TrialScore`, `TrialRecord`, `Trials`, `ScorerRecord`, `PairwiseCounts`, `PairwiseCase`, `PairwiseSummary`, `PairwiseComparison`, `HistoryRun`, `History`, `SummaryOptions`, `HistorySummary`, `EvalSummary`, `SeriesSummary`, `SeriesRun`, `PolicyChange`, `LabelChange`, `HistogramBin`, `ScoreDistribution`, `Flips`, `Flip`, `PassKValues`, `PassKCase`, `PassKSummary`, `PassKCaseComparison`, `PassKComparison`, `SideState`, `CompareOptions`, `GateRule`, `RunRef`, `DifferenceKind`, `Difference`, `RateChange`, `PassRates`, `TagRates`, `FlipKind`, `CaseFlip`, `CheckFlip`, `Regression`, `EvalComparison`, `NotCompared`, and `Comparison`.
+
+With `k`, `SeriesSummary.passK` includes aggregate `passAtK` and `passHatK`, `included` and
+`excluded` counts, and per-case values for the latest completed run. `EvalComparison.passK`
+includes `base`, `head`, `change`, and per-case values for shared cases. An unavailable estimate
+has `status: "not computed"` and a `reason`; its values are null. Early-stop refusal also sets the
+included and excluded counts to null. With no `k` option these fields are absent.

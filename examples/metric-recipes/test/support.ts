@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fromFunction, type ModelClient, type ModelReply, type ModelRequest } from '@trialkit/core';
 import { isPlainObject } from '@trialkit/core/util';
-import type { RecipeCase, RecipeFixture, Split } from '../recipes.ts';
+import type { Recipe, RecipeCase, RecipeFixture, Split } from '../recipes.ts';
 
 export function readSpec<T>(name: string): T {
   const url = new URL(`../../../spec/fixtures/${name}`, import.meta.url);
@@ -55,6 +55,21 @@ export function replyFor(label: boolean | string): Partial<ModelReply> {
         : { reason: 'Recorded evidence.', label },
     usage: { inputTokens: 3, outputTokens: 2, cost: 0.25 },
   };
+}
+
+/** The replies of the pairwise judge that give each side: the baseline is response A first. */
+const SIDE_REPLIES: Record<string, readonly [string, string]> = {
+  candidate: ['B', 'A'],
+  baseline: ['A', 'B'],
+  tie: ['tie', 'tie'],
+};
+
+/** The replies, in call order, of a judge of `recipe` that agrees with the human label `label`. */
+export function repliesFor(recipe: Recipe, label: boolean | string): Partial<ModelReply>[] {
+  if (recipe.calls === 1) return [replyFor(label)];
+  const sides = SIDE_REPLIES[String(label)];
+  if (sides === undefined) throw new Error(`no replies for the side ${String(label)}`);
+  return sides.map(replyFor);
 }
 
 /** The labels of a fixture as `spec/fixtures/metric-recipes/expected.json` writes them. */

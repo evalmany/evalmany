@@ -12,6 +12,7 @@ import {
   checkName,
   choicesText,
   type ResolvedClassifier,
+  refusePairwise,
   resolvePassByLabel,
   rubricText,
   runJudge,
@@ -344,8 +345,8 @@ function checkContextPlaceholder(judge: string, template: JudgeTemplate, context
 
 /**
  * Loads the template again, so that a template object that someone wrote by hand gets checked. A
- * metric template is for `metricJudge`: its prompts have the fields of its evidence, which none of
- * these judges fills.
+ * metric template is for `metricJudge`, and a template that compares two responses for
+ * `pairwiseJudge`: their prompts have the fields of their evidence, which none of these judges fills.
  */
 function templateFor(
   judge: string,
@@ -354,6 +355,7 @@ function templateFor(
 ): JudgeTemplate {
   const loaded = loadTemplate(template);
   const id = `${loaded.id}@${loaded.version}`;
+  refusePairwise(judge, loaded);
   if (loaded.evidence !== undefined) {
     throw new TypeError(`${judge}: template ${id} is a metric template, so use metricJudge`);
   }

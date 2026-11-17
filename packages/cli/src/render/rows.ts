@@ -1,5 +1,5 @@
 import { sep } from 'node:path';
-import { plural } from '@trialkit/core/util';
+import { percent, plural } from '@trialkit/core/util';
 import { caseText, commitText, policyValueText, rateText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type {
@@ -16,6 +16,7 @@ import type { CaseRecord, HistoryRun, RateEstimate } from '../read/types.js';
 import { label } from '../util.js';
 import type { Align, Inline, Span, Table } from './document.js';
 import { MAX_FLIP_ROWS, shortText } from './limits.js';
+import { PAIRWISE_HEADERS, pairwiseCells } from './pairwise.js';
 
 const BLOCKS = '▁▂▃▄▅▆▇█';
 
@@ -35,27 +36,38 @@ export interface EvalRows {
   usage: Table | undefined;
   /** The metric means of each series that recorded a metric. */
   metrics: Table | undefined;
+  /** Pairwise verdicts of the latest completed run of each series. */
+  pairwise: Table | undefined;
   /** The flips of each series since its previous completed run, or why there is no flip. */
   flips: Table | string;
   /** The runs that did not complete. */
   incomplete: Table | undefined;
 }
 
-export function evalRows({ series }: EvalSummary, mark: readonly string[]): EvalRows {
+export function evalRows(
+  { series }: EvalSummary,
+  mark: readonly string[],
+  k: readonly number[] = [],
+): EvalRows {
   return {
-    latest: latestTable(series, mark),
+    latest: latestTable(series, mark, k),
     warnings: series.flatMap(({ name, runs }) => {
       const warning = seriesEarlyStopWarning(runs);
       return warning ? [`${name}: ${warning}`] : [];
     }),
     usage: usageTable(series),
     metrics: metricTable(series),
+    pairwise: pairwiseTable(series),
     flips: flipsTable(series),
     incomplete: incompleteTable(series),
   };
 }
 
-function latestTable(series: readonly SeriesSummary[], mark: readonly string[]): Table {
+function latestTable(
+  series: readonly SeriesSummary[],
+  mark: readonly string[],
+  k: readonly number[],
+): Table {
   const changes = series.map(({ runs }) => changesText(runs.filter((run) => run.completed)));
   // The column is there when a series of the eval has a change in the window.
   const changeColumn = changes.some((text) => text !== '');
@@ -69,6 +81,7 @@ function latestTable(series: readonly SeriesSummary[], mark: readonly string[]):
       'Cases',
       'Case pass rate (95% CI)',
       'Trial pass rate (95% CI)',
+      ...k.flatMap((value) => [`pass@${value}`, `pass^${value}`]),
       'Trend',
       'Error trials',
       'Mean trial',
@@ -81,25 +94,39 @@ function latestTable(series: readonly SeriesSummary[], mark: readonly string[]):
       'left',
       'right',
       'right',
+      ...k.flatMap((): Align[] => ['right', 'right']),
       'left',
       'right',
       'right',
       ...left(changeColumn ? 2 : 1),
     ],
     rows: series.map((item, index) => [
-      ...latestCells(item, mark),
+      ...latestCells(item, mark, k),
       ...(changeColumn ? [changes[index] || '–'] : []),
     ]),
   };
 }
 
-function latestCells({ name, runs }: SeriesSummary, mark: readonly string[]): Inline[] {
+function latestCells(
+  { name, runs, passK }: SeriesSummary,
+  mark: readonly string[],
+  k: readonly number[],
+): Inline[] {
   const completed = runs.filter((run) => run.completed);
   const incomplete = runs.length - completed.length;
   const count = `${completed.length}${incomplete > 0 ? ` (+${incomplete} incomplete)` : ''}`;
   const latest = completed.at(-1);
   if (!latest) {
-    const empty = ['–', '–', '–', '', '–', '–', 'no completed run'];
+    const empty = [
+      '–',
+      '–',
+      '–',
+      ...k.flatMap(() => ['not computed: no completed run', 'not computed: no completed run']),
+      '',
+      '–',
+      '–',
+      'no completed run',
+    ];
     return [seriesSpan(name), ...mark.map(() => '–'), count, ...empty];
   }
   return [
@@ -109,6 +136,19 @@ function latestCells({ name, runs }: SeriesSummary, mark: readonly string[]): In
     outcomesText(latest),
     rateSpan(latest.casePassRate, 'cases'),
     rateSpan(latest.trialPassRate, 'trials'),
+    ...k.flatMap((_, index) => {
+      const estimate = passK?.[index];
+      if (!estimate || estimate.passAtK === null || estimate.passHatK === null) {
+        const reason = estimate?.reason ?? 'no completed run';
+        const counts =
+          estimate?.included != null && estimate.excluded !== null
+            ? ` (${estimate.included} cases; ${estimate.excluded} left out)`
+            : '';
+        return [`not computed: ${reason}${counts}`, `not computed: ${reason}${counts}`];
+      }
+      const counts = ` (${estimate.included} cases; ${estimate.excluded} left out)`;
+      return [`${percent(estimate.passAtK)}${counts}`, `${percent(estimate.passHatK)}${counts}`];
+    }),
     { text: sparkline(completed), mark: 'code' },
     String(latest.errors),
     durationText(latest.meanTrialMs),
@@ -203,6 +243,23 @@ function metricTable(series: readonly SeriesSummary[]): Table | undefined {
   });
   if (rows.length === 0) return undefined;
   return { type: 'table', header: ['Series', 'Metric means'], align: ['left', 'left'], rows };
+}
+
+function pairwiseTable(series: readonly SeriesSummary[]): Table | undefined {
+  const rows = series.flatMap(({ name, pairwise }) => {
+    return (pairwise ?? []).map((item) => [
+      seriesSpan(name),
+      `${item.name}@${item.version}`,
+      ...pairwiseCells(item),
+    ]);
+  });
+  if (rows.length === 0) return undefined;
+  return {
+    type: 'table',
+    header: ['Series', 'Scorer', ...PAIRWISE_HEADERS],
+    align: ['left', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
+    rows,
+  };
 }
 
 /** At most 20 flips of each series, and one more row that counts the rest. */

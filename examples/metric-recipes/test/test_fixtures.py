@@ -111,7 +111,7 @@ def test_a_fixture_has_twelve_unique_cases_six_in_each_split_with_balanced_label
 ) -> None:
     assert len(fixture["cases"]) == 12
     assert len({row["evalCase"]["id"] for row in fixture["cases"]}) == 12
-    labels = recipe_of(fixture["id"]).template.labels
+    labels = recipe_of(fixture["id"]).labels
     balanced = dict.fromkeys(labels, 2) if labels else {True: 3, False: 3}
     for split in ("development", "holdout"):
         rows = [row for row in fixture["cases"] if row["split"] == split]
@@ -140,7 +140,7 @@ def test_a_fixture_has_the_labels_that_the_shared_fixture_pins(fixture: dict[str
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])
 def test_a_fixture_passes_its_own_check(fixture: dict[str, Any]) -> None:
-    assert len(asyncio.run(check_fixture(fixture))) == 12
+    assert len(asyncio.run(check_fixture(fixture))) == 12 * recipe_of(fixture["id"]).calls
 
 
 @pytest.mark.parametrize("recipe", RECIPES, ids=lambda recipe: recipe.id)
@@ -151,6 +151,24 @@ def test_a_recipe_sends_its_rubric_and_the_pinned_evidence_of_its_first_case(
     first = asyncio.run(check_fixture(fixture))[0]
     assert fixture["rubric"] in first["messages"][0]["content"]
     assert first["messages"][1]["content"] == EXPECTED["users"][recipe.id]
+
+
+def test_the_pairwise_recipe_asks_twice_for_each_case_with_the_responses_swapped() -> None:
+    recipe = recipe_of("preference")
+    # The labels of the template name a position, and the human labels name a side.
+    assert list(recipe.template.labels) == ["A", "B", "tie"]
+    assert (recipe.labels, recipe.calls) == (("candidate", "baseline", "tie"), 2)
+    fixture = fixture_of("preference")
+    wires = asyncio.run(check_fixture(fixture))
+    assert len(wires) == 2 * len(fixture["cases"])
+    for index, row in enumerate(fixture["cases"]):
+        baseline, candidate = row["output"]["baseline"], row["output"]["candidate"]
+        pair = wires[2 * index : 2 * index + 2]
+        first, second = (wire["messages"][1]["content"] for wire in pair)
+        assert f"<responseA>\n{baseline}\n</responseA>" in first
+        assert f"<responseB>\n{candidate}\n</responseB>" in first
+        assert f"<responseA>\n{candidate}\n</responseA>" in second
+        assert f"<responseB>\n{baseline}\n</responseB>" in second
 
 
 @pytest.mark.parametrize(

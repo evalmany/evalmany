@@ -1,4 +1,4 @@
-"""The evidence of a metric template: what each field must be, and the text that it becomes."""
+"""The evidence of the judges that read fields: what each field must be, and the text it becomes."""
 
 from __future__ import annotations
 
@@ -116,10 +116,14 @@ def _text_member(
 
 # How each field of a metric template that the caller gives is read (spec/judge-templates/
 # README.md), except `conversation` and `target`, which `_dialogue` reads together. The keys are in
-# the order of the specification.
+# the order of the specification. `responseA` and `responseB` are the two responses of a pairwise
+# template, which has no metric judge: `pairwise_judge` reads `baseline` and `candidate` with
+# `read_pair`.
 _READERS: Mapping[str, _Read] = {
     "request": _nonblank,
     "answer": _string,
+    "responseA": _string,
+    "responseB": _string,
     "sources": _sources,
     "reference": _nonblank,
     "tools": _tools,
@@ -159,6 +163,20 @@ def _dialogue(evidence: Mapping[Any, Any], refuse: _Refuse, *, with_target: bool
     }
 
 
+def _refusal(prefix: str, case_id: str) -> _Refuse:
+    """Makes the misuse error of one case: `<prefix>: <place> must be <rule> for case <id>, got
+    <value>`. The trial ends in `error` before the model call.
+    """
+
+    def refuse(place: str, rule: str, value: object) -> TypeError:
+        shown = "undefined" if value is _MISSING else describe_value(value)
+        return misuse(
+            TypeError(f"{prefix}: {place} must be {rule} for case {case_id}, got {shown}")
+        )
+
+    return refuse
+
+
 def read_evidence(
     version: str, fields: Sequence[str], evidence: object, case_id: str, spans: Sequence[Span]
 ) -> dict[str, str]:
@@ -170,15 +188,7 @@ def read_evidence(
     metric `version`, the place, the case and the value, so that the trial ends in `error` before
     the model call.
     """
-
-    def refuse(place: str, rule: str, value: object) -> TypeError:
-        shown = "undefined" if value is _MISSING else describe_value(value)
-        return misuse(
-            TypeError(
-                f"{_JUDGE}: {version}: {place} must be {rule} for case {case_id}, got {shown}"
-            )
-        )
-
+    refuse = _refusal(f"{_JUDGE}: {version}", case_id)
     if not isinstance(evidence, Mapping):
         raise refuse("the evidence", "an object", evidence)
     texts: dict[str, str] = {}
@@ -192,6 +202,26 @@ def read_evidence(
                 f"evidence.{field}", evidence.get(field, _MISSING), refuse
             )
     return texts
+
+
+# What `pairwise_judge` reads: the request and the two responses, in the order of its checks.
+_PAIR: Mapping[str, _Read] = {"request": _nonblank, "baseline": _string, "candidate": _string}
+
+
+def read_pair(prefix: str, evidence: object, case_id: str) -> dict[str, str]:
+    """The `request`, `baseline` and `candidate` of the evidence of a pairwise judge.
+
+    `evidence` must be a mapping, and another key is ignored. A response may be empty or blank,
+    and the two may be equal. The first problem raises a misuse error that begins with `prefix`
+    (the judge and the template) and names the place, the case and the value.
+    """
+    refuse = _refusal(prefix, case_id)
+    if not isinstance(evidence, Mapping):
+        raise refuse("the evidence", "an object", evidence)
+    return {
+        field: read(f"evidence.{field}", evidence.get(field, _MISSING), refuse)
+        for field, read in _PAIR.items()
+    }
 
 
 def reference_needed(version: str, case_id: str) -> TypeError:

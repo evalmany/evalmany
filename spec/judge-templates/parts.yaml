@@ -8,6 +8,10 @@ evidence:
     before the assessed reply.
   answer: >-
     the answer, summary or response to assess, including any citation markers.
+  responseA: >-
+    one of two responses to the request. Its position carries no meaning.
+  responseB: >-
+    the other response to the request. Its position carries no meaning.
   sources: >-
     the sources, such as retrieved passages, curated ideal contexts or source text, as an ordered
     JSON array of objects with 1-based id and text fields.

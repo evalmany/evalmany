@@ -59,16 +59,26 @@ def _reply_text(reply: Any) -> str:
         return json.dumps({"reason": "because", "pass": reply})
     if isinstance(reply, str):
         return json.dumps({"reason": "because", "label": reply})
+    if "text" not in reply:
+        raise AssertionError("only a scorer without a metric throws")
     return str(reply["text"])
 
 
-def _scorer_of(spec: Mapping[str, Any], replies: Mapping[str, Any]) -> Scorer[Any, Any, Any]:
-    """The scorer of a named judge. A model finds the reply of its case by the case id."""
+def _scorer_of(spec: Mapping[str, Any], current: Mapping[str, Any]) -> Scorer[Any, Any, Any]:
+    """The scorer of a named judge. A model finds the case of a call by the case id in the prompt,
+    and the reply of the call in `current`."""
     if "metric" not in spec:
 
         @scorer(name="plain", version="1")
         def plain(case: EvalCase[Any, Any], _output: Any, _ctx: TrialContext) -> ScoreValue:
-            passed = replies[case.id] is True
+            reply = current[case.id]
+            if isinstance(reply, dict) and "throw" in reply:
+                raise RuntimeError(reply["throw"])
+            if isinstance(reply, dict) and "orderConsistent" in reply:
+                # A judge of labels that records whether its two orders agreed, as pairwise does.
+                flips = {"label": reply["label"], "orderConsistent": reply["orderConsistent"]}
+                return ScoreValue(0.5, passed=True, reason="plain", data=flips)
+            passed = reply is True
             data = {"judge": spec["record"]} if "record" in spec else None
             return ScoreValue(1 if passed else 0, passed=passed, reason="plain", data=data)
 
@@ -76,7 +86,7 @@ def _scorer_of(spec: Mapping[str, Any], replies: Mapping[str, Any]) -> Scorer[An
 
     def generate(request: ModelRequest) -> ModelReply:
         prompt = request.messages[1].content
-        reply = next(item for key, item in replies.items() if f"[{key}]" in prompt)
+        reply = next(item for key, item in current.items() if f"[{key}]" in prompt)
         return ModelReply(text=_reply_text(reply), model=spec.get("replyModel", "fake-model-1"))
 
     options = {key: spec[key] for key in ("rubric", "temperature", "prompt") if key in spec}
@@ -84,13 +94,42 @@ def _scorer_of(spec: Mapping[str, Any], replies: Mapping[str, Any]) -> Scorer[An
     return metric_judge(_metric(spec["metric"]), model=model, **options)
 
 
-def _router(row: Mapping[str, Any]) -> Scorer[Any, Any, Any]:
-    """One scorer that gives each case to the judge that the row names for it."""
-    replies = {case["id"]: case["reply"] for case in row["cases"]}
-    scorers = {name: _scorer_of(spec, replies) for name, spec in FIXTURE["judges"].items()}
-    return _route(
-        scorers, {case["id"]: case.get("judge", row.get("judge")) for case in row["cases"]}
-    )
+def _calls_of(case: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The calls of a case: its `calls` (a reply, or a reply with the judge of the call), or its
+    one `reply`."""
+    if "calls" not in case:
+        return [{"reply": case["reply"]}]
+    return [
+        call if isinstance(call, dict) and "reply" in call else {"reply": call}
+        for call in case["calls"]
+    ]
+
+
+class _Router:
+    """One scorer that gives each call of each case to the judge that the row names for it, with
+    the reply of that call. `calls` is the number of calls that it got. A call that the row has no
+    reply for raises, and the count shows it."""
+
+    def __init__(self, row: Mapping[str, Any]) -> None:
+        plans = {case["id"]: _calls_of(case) for case in row["cases"]}
+        current: dict[str, Any] = {}
+        scorers = {name: _scorer_of(spec, current) for name, spec in FIXTURE["judges"].items()}
+        judge_of = {case["id"]: case.get("judge", row.get("judge")) for case in row["cases"]}
+        made: dict[str, int] = {}
+        self.calls = 0
+
+        @scorer(name="router", version="1")
+        async def router(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+            self.calls += 1
+            made[case.id] = call = made.get(case.id, 0) + 1
+            if call > len(plans[case.id]):
+                raise AssertionError(f"the row has no call {call} for {case.id}")
+            planned = plans[case.id][call - 1]
+            current[case.id] = planned["reply"]
+            result = scorers[planned.get("judge", judge_of[case.id])].score(case, output, ctx)
+            return await result if inspect.isawaitable(result) else result
+
+        self.scorer: Scorer[Any, Any, Any] = router
 
 
 def _route(
@@ -125,15 +164,25 @@ def test_the_fixture_has_rows_that_report_and_rows_that_refuse() -> None:
     assert len(FIXTURE["identities"]) > 1
 
 
+def test_the_fixture_has_rows_with_repeats() -> None:
+    repeated = [row for row in ROWS if row.get("repeats", 1) > 1]
+    assert sum("stability" in row.get("report", {}) for row in repeated) > 5
+    assert sum("error" in row for row in repeated) > 3
+    assert any(row.get("repeats") == 20 for row in ROWS)
+    assert len(FIXTURE["refusals"]) > 6
+
+
 @pytest.mark.parametrize("row", ROWS, ids=[row["why"] for row in ROWS])
 def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None:
+    router = _Router(row)
+    options: dict[str, Any] = {"repeats": row["repeats"]} if "repeats" in row else {}
     if "error" in row:
         with pytest.raises(TypeError) as raised:
-            asyncio.run(calibrate(_router(row), _labeled(row)))
+            asyncio.run(calibrate(router.scorer, _labeled(row), **options))
         assert str(raised.value) == row["error"]
         return
     expected = row["report"]
-    report = asyncio.run(calibrate(_router(row), _labeled(row)))
+    report = asyncio.run(calibrate(router.scorer, _labeled(row), **options))
     identity = None if expected["judge"] is None else FIXTURE["identities"][expected["judge"]]
     assert report.judge == (
         None
@@ -150,6 +199,44 @@ def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None
     assert (None if math.isnan(report.agreement) else report.agreement) == expected["agreement"]
     assert report.agreement_interval == Interval(**expected["agreementInterval"])
     assert [error.case_id for error in report.errors] == expected["errors"]
+    assert list(report.order_flips) == expected.get("orderFlips", [])
+    if "calls" in expected:
+        assert router.calls == expected["calls"]
+    stability = report.stability
+    if "stability" not in expected:
+        assert stability is None
+        return
+    assert stability is not None
+    wanted = expected["stability"]
+    assert stability.repeats == wanted["repeats"]
+    assert stability.n == wanted["n"]
+    assert stability.stable == wanted["stable"]
+    assert (None if math.isnan(stability.rate) else stability.rate) == wanted["rate"]
+    assert stability.interval == Interval(**wanted["interval"])
+    assert [
+        {"caseId": case.case_id, "human": case.human, "judge": case.judge}
+        for case in stability.unstable
+    ] == wanted["unstable"]
+    assert [{"caseId": e.case_id, "call": e.call} for e in stability.errors] == wanted["errors"]
+    assert all(isinstance(e.message, str) and e.message for e in stability.errors)
+
+
+def _value_of(value: Any) -> Any:
+    """A value of the fixture: `{"number": "NaN"}` stands for a number that JSON cannot hold."""
+    return float(value["number"]) if isinstance(value, dict) and "number" in value else value
+
+
+@pytest.mark.parametrize(
+    "refusal", FIXTURE["refusals"], ids=[r["why"] for r in FIXTURE["refusals"]]
+)
+def test_the_repeats_that_calibrate_refuses_before_any_call(refusal: dict[str, Any]) -> None:
+    router = _Router(ROWS[0])
+    with pytest.raises(ValueError, match="repeats must be") as raised:
+        asyncio.run(
+            calibrate(router.scorer, _labeled(ROWS[0]), repeats=_value_of(refusal["repeats"]))
+        )
+    assert str(raised.value) == refusal["message"]
+    assert router.calls == 0
 
 
 def _passing_model(name: str, calls: list[str]) -> ModelClient:

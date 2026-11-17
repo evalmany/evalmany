@@ -71,6 +71,43 @@ def _double_count(value: object) -> float | None:
     return float(count)
 
 
+def pass_at_k(passes: int, n: int, k: int) -> float:
+    """Estimate the chance that at least one of k trials passes, without replacement."""
+    successes, total, draws = _pass_k_counts("pass_at_k", passes, n, k)
+    return 1 - _all_pass(total - successes, total, draws)
+
+
+def pass_hat_k(passes: int, n: int, k: int) -> float:
+    """Estimate the chance that all k trials pass, without replacement."""
+    successes, total, draws = _pass_k_counts("pass_hat_k", passes, n, k)
+    return _all_pass(successes, total, draws)
+
+
+def _pass_k_counts(name: str, passes: int, n: int, k: int) -> tuple[float, float, int]:
+    successes, total, draws = _double_count(passes), _double_count(n), _double_count(k)
+    if (
+        successes is None
+        or total is None
+        or draws is None
+        or not 0 <= successes <= total
+        or not 1 <= draws <= total
+    ):
+        raise ValueError(
+            f"{name}: need integers 0 <= passes <= n and 1 <= k <= n, "
+            f"got passes={describe_value(passes)}, n={describe_value(n)}, k={describe_value(k)}"
+        )
+    return successes, total, int(draws)
+
+
+def _all_pass(good: float, n: float, k: int) -> float:
+    if good < k:
+        return 0.0
+    product = 1.0
+    for i in range(k):
+        product *= (good - i) / (n - i)
+    return product
+
+
 def _hypot(x: float, y: float) -> float:
     """`sqrt(x² + y²)`. `math.hypot` and `Math.hypot` of JavaScript round differently in the last
     bit; this takes basic operations only, so both languages give the same bits for an interval."""

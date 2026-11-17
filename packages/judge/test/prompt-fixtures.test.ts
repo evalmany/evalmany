@@ -6,6 +6,8 @@ import {
   type Conversation,
   classifierJudge,
   type JudgeTemplate,
+  pairwiseJudge,
+  preferenceV1,
   rubricJudge,
   trajectoryJudge,
 } from '../src/index.js';
@@ -60,6 +62,23 @@ interface MetricRow {
   promptHash: string;
 }
 
+/**
+ * The row of the pairwise template. `evidence` is the output that the judge reads, with a key that
+ * no prompt may show; `users` are the user prompts of the two calls, in call order.
+ */
+interface PairwiseRow {
+  id: string;
+  kind: 'pairwise';
+  version: string;
+  rubric: string;
+  evidence: { request: string; baseline: string; candidate: string; private: string };
+  choices: Record<string, number>;
+  system: string;
+  users: string[];
+  schema: Record<string, unknown>;
+  promptHash: string;
+}
+
 const cases = ['cases.json', 'metric-recipes.json'].flatMap(
   (file) =>
     JSON.parse(
@@ -67,7 +86,7 @@ const cases = ['cases.json', 'metric-recipes.json'].flatMap(
         new URL(`../../../spec/fixtures/judge-prompts/${file}`, import.meta.url),
         'utf8',
       ),
-    ) as (GenericRow | MetricRow)[],
+    ) as (GenericRow | MetricRow | PairwiseRow)[],
 );
 
 function expectSchemaAndPrivacy(row: GenericRow, model: FakeModel) {
@@ -176,10 +195,52 @@ async function expectMetricPrompt(row: MetricRow) {
   );
 }
 
+/**
+ * The pairwise row: the judge sends the system prompt of the row in both calls and the user prompt
+ * of each call, the baseline as response A first. The user prompts are also derived here from the
+ * template, one pass of replacement, so that the generator is not the only witness.
+ */
+async function expectPairwisePrompt(row: PairwiseRow) {
+  const model = fakeModel([
+    JSON.stringify({ reason: 'r', label: 'B' }),
+    JSON.stringify({ reason: 'r', label: 'A' }),
+  ]);
+  const judge = pairwiseJudge({ model, rubric: row.rubric });
+  const score = await judge.score({
+    evalCase: aCase('case', 'input'),
+    output: row.evidence,
+    ctx: fakeContext(),
+  });
+  expect(judge.version).toBe(`${row.id}@${row.version}`);
+  expect(row.choices).toEqual(preferenceV1.choices);
+  const { request, baseline, candidate } = row.evidence;
+  const derived = [
+    [baseline, candidate],
+    [candidate, baseline],
+  ].map(([responseA, responseB]) => {
+    const texts: Record<string, string | undefined> = { request, responseA, responseB };
+    return preferenceV1.user.replace(/\{\{(\w+)\}\}/g, (_, name: string) => texts[name] ?? '');
+  });
+  expect(row.users).toEqual(derived);
+  expect(model.requests.map(({ messages }) => messages.map(({ content }) => content))).toEqual(
+    row.users.map((user) => [row.system, user]),
+  );
+  expect(promptHashOf(score)).toBe(row.promptHash);
+  for (const sent of model.requests) {
+    expect(sent.jsonSchema).toEqual({ name: row.id, schema: row.schema });
+    expect(sent).not.toHaveProperty('temperature');
+    expect(JSON.stringify(sent.messages)).not.toContain(row.evidence.private);
+  }
+}
+
 describe('shared assembled prompts', () => {
   it.each(cases)('$id $kind version $version', async (row) => {
     if (row.kind === 'metric') {
       await expectMetricPrompt(row);
+      return;
+    }
+    if (row.kind === 'pairwise') {
+      await expectPairwisePrompt(row);
       return;
     }
     const reply =
@@ -216,13 +277,15 @@ describe('shared assembled prompts', () => {
   });
 });
 
-it('has a prompt row for each metric template of spec, and none for another id or version', () => {
+it('has a prompt row for each metric template and the pairwise template of spec, and none for another', () => {
   const specDir = new URL('../../../spec/judge-templates/', import.meta.url);
   const templates = readdirSync(specDir)
     .filter((file) => file.endsWith('.json'))
     .map((file) => JSON.parse(readFileSync(new URL(file, specDir), 'utf8')) as JudgeTemplate)
     .filter((item) => item.evidence !== undefined)
     .map(({ id, version }) => `${id}@${version}`);
-  const rows = cases.flatMap((row) => (row.kind === 'metric' ? [`${row.id}@${row.version}`] : []));
+  const rows = cases.flatMap((row) =>
+    row.kind === 'metric' || row.kind === 'pairwise' ? [`${row.id}@${row.version}`] : [],
+  );
   expect(rows.sort()).toEqual(templates.sort());
 });

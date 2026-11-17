@@ -12,6 +12,7 @@ import {
   calibrate,
   classifierJudge,
   type JudgeIdentity,
+  pairwiseJudge,
   rubricJudge,
   trajectoryJudge,
 } from '../src/index.js';
@@ -235,6 +236,61 @@ describe('judges in defineEval, without generic arguments', () => {
   it('reject a judge whose picker returns something other than a string', () => {
     // @ts-expect-error The judge shows text, and the picker returns a number.
     rubricJudge({ model, rubric: RUBRIC, output: (output: Triage) => output.summary.length });
+  });
+});
+
+describe('the pairwise judge, without generic arguments', () => {
+  interface Replies {
+    baseline: string;
+    candidate: string;
+  }
+  /** A judge that sees a tie in both orders. */
+  const even = fakeModel(() => choiceText('tie'));
+
+  it('takes the types of its evidence picker, with the case and the output annotated', async () => {
+    const definition = defineEval({
+      name: 'reply-preference',
+      dataset: tickets,
+      task: async (ticket): Promise<Replies> => ({ baseline: ticket.text, candidate: ticket.text }),
+      scorers: [
+        pairwiseJudge({
+          model: even,
+          rubric: RUBRIC,
+          evidence: ({ input }: EvalCase<Ticket, Expected>, output: Replies) => ({
+            request: input.text,
+            ...output,
+          }),
+        }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Ticket, Replies, Expected>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('scores evidence directly, where a saved baseline may be missing', async () => {
+    const judge = pairwiseJudge({ model: even, rubric: RUBRIC, pass: (label) => label === 'tie' });
+    const saved: Record<string, string> = { 'double-charge': 'We refund you in 5 days.' };
+    const result = await judge.score({
+      evalCase: { id: 'double-charge', input: 'I was charged twice' },
+      output: {
+        request: 'I was charged twice',
+        baseline: saved['double-charge'],
+        candidate: 'OK.',
+      },
+      ctx: fakeContext(),
+    });
+    expect(result.pass).toBe(true);
+  });
+
+  it('rejects a picker that leaves out a side', () => {
+    const picker = (evalCase: EvalCase<Ticket, Expected>) => ({ request: evalCase.input.text });
+    // @ts-expect-error The evidence needs a baseline and a candidate.
+    pairwiseJudge({ model: even, rubric: RUBRIC, evidence: picker });
+  });
+
+  it('rejects a pass rule about a label that the judge does not have', () => {
+    // @ts-expect-error A pairwise label is candidate, baseline or tie.
+    pairwiseJudge({ model: even, rubric: RUBRIC, pass: (label) => label === 'win' });
   });
 });
 

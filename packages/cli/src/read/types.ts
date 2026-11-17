@@ -82,6 +82,9 @@ export interface TrialScore {
   pass: boolean;
   reason?: string;
   judge: JudgeFields;
+  /** Pairwise label and order agreement, when recorded by a preference scorer. */
+  label?: string;
+  orderConsistent?: boolean;
 }
 
 /** A completed trial, or a started trial with logs and no completion. */
@@ -123,6 +126,32 @@ export interface ScorerRecord {
     settingsHash?: string[];
     promptSource?: string[];
   };
+}
+
+/** Pairwise verdict counts for one case or for all counted trials of a scorer. */
+export interface PairwiseCounts {
+  candidate: number;
+  baseline: number;
+  tie: number;
+  orderFlips: number;
+  orderReported: number;
+}
+
+export interface PairwiseCase extends PairwiseCounts {
+  caseId: string;
+}
+
+export interface PairwiseSummary extends PairwiseCounts {
+  name: string;
+  version: string;
+  n: number;
+  /** (candidate + tie / 2) / n; not a binomial rate. */
+  candidateShare: number;
+  /** (candidate + tie) / n. */
+  notWorseRate: number;
+  /** 95% Wilson interval for notWorseRate, not candidateShare. */
+  notWorseInterval: { low: number; high: number };
+  cases: PairwiseCase[];
 }
 
 /** One run, read from its events. */
@@ -181,6 +210,8 @@ export interface HistoryRun {
   scores: Record<string, number[]>;
   /** The scorers of the run, sorted by name. */
   scorers: ScorerRecord[];
+  /** Pairwise scorer summaries, absent when the run has no recognized pairwise verdicts. */
+  pairwise?: PairwiseSummary[];
 }
 
 /** The runs read from JSON Lines files. */

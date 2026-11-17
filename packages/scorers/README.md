@@ -32,29 +32,30 @@ const evaluation = defineEval({
 
 Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `editDistance`, `schema`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`.
 
-Each factory returns version `'2'`, except `toolCalls` at `'3'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
+Each factory returns version `'2'`, except `toolCalls` and `toolPolicy` at `'3'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
 
-| Option                           | Default            | Meaning                                                                                                          |
-| -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                            |
-| `exact.ignoreCase`, `exact.trim` | `false`, `false`   | Apply to every string value at any depth; object keys compare as written.                                        |
-| `includes.mode`                  | `'all'`            | `'all'` requires all expected strings; `'any'` requires one.                                                     |
-| `includes.ignoreCase`            | `false`            | Compare without case.                                                                                            |
-| `regex.pattern`                  | Required           | `RegExp` to match; a copy resets global/sticky state on each call.                                               |
-| `numeric.tolerance`              | `0`                | Maximum absolute difference; finite and >= 0.                                                                    |
-| `numeric.scale`                  | None               | Finite positive number for partial credit `max(0, 1 - difference / scale)`; otherwise value is 0 or 1.           |
-| `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                                  |
-| `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                                |
-| `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).                   |
-| `toolCalls.args`                 | `'equal'`          | `ToolCallMatch`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                        |
-| `toolCalls.results`              | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `args`; `'ignore'` skips results. |
-| `toolPolicy.allowed`             | No allowlist       | Case-sensitive non-empty names that may be called; `[]` permits no calls.                                        |
-| `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                          |
-| `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                           |
-| `toolPolicy.allowRepeated`       | `true`             | Allow repeated tool names with identical canonical JSON arguments.                                               |
-| `editDistance.threshold`         | `0.8`              | Minimum similarity, from 0 through 1.                                                                            |
-| `editDistance.ignoreCase`        | `false`            | Compare without case.                                                                                            |
-| `schema.schema`                  | Required           | A `StandardSchemaV1` validator, including async validators.                                                      |
+| Option                           | Default            | Meaning                                                                                                                               |
+| -------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                                                 |
+| `exact.ignoreCase`, `exact.trim` | `false`, `false`   | Apply to every string value at any depth; object keys compare as written.                                                             |
+| `includes.mode`                  | `'all'`            | `'all'` requires all expected strings; `'any'` requires one.                                                                          |
+| `includes.ignoreCase`            | `false`            | Compare without case.                                                                                                                 |
+| `regex.pattern`                  | Required           | `RegExp` to match; a copy resets global/sticky state on each call.                                                                    |
+| `numeric.tolerance`              | `0`                | Maximum absolute difference; finite and >= 0.                                                                                         |
+| `numeric.scale`                  | None               | Finite positive number for partial credit `max(0, 1 - difference / scale)`; otherwise value is 0 or 1.                                |
+| `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                                                       |
+| `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                                                     |
+| `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).                                        |
+| `toolCalls.args`                 | `'equal'`          | `ToolCallMatch`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                                             |
+| `toolCalls.results`              | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `args`; `'ignore'` skips results.                      |
+| `toolPolicy.allowed`             | No allowlist       | Case-sensitive non-empty names that may be called; `[]` permits no calls.                                                             |
+| `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                                               |
+| `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                                                |
+| `toolPolicy.allowRepeated`       | `true`             | Allow repeated tool names with identical canonical JSON arguments.                                                                    |
+| `toolPolicy.maxConsecutive`      | No limit           | Most times in a row a block of one or more tool calls may occur, an integer of 1 or more. `2` fails `A, A, A` and `A, B, A, B, A, B`. |
+| `editDistance.threshold`         | `0.8`              | Minimum similarity, from 0 through 1.                                                                                                 |
+| `editDistance.ignoreCase`        | `false`            | Compare without case.                                                                                                                 |
+| `schema.schema`                  | Required           | A `StandardSchemaV1` validator, including async validators.                                                                           |
 
 | Scorer (default name)              | Result and limits                                                                                                                                                                                                                                                                                                                                                                                   |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,6 +84,8 @@ const requiredResult = toolCalls({
 ```
 
 `toolPolicy` requires at least one active restriction and snapshots allowed and forbidden names. A name cannot be both allowed and forbidden. A call outside `allowed` fails and the reason names the first such call. Repetition distinguishes missing arguments from `null` and `{}`; named error spans count. Missing/empty spans or an unnamed tool operation are errors; a model-only trajectory has zero tool calls and can pass.
+
+`maxConsecutive` finds a loop: a block of one or more tool calls (a call is the same by name and canonical JSON arguments, whatever its status, so failed retries count) that occurs more than that many times in a row, whatever the block length. Model spans between calls do not break a run, but another call does: `maxConsecutive: 2` passes `A, x1, A, x2, A` and `A, B, A, B, A`, and fails `A, A, A` with `calls 1-3 repeat tool "A" with identical arguments 3 times in a row (maximum 2)`. A longer block is named by the calls of its first occurrence. Check order is the allowlist, `maxCalls`, then call by call a forbidden name, a repeat (`allowRepeated: false`) and a loop; the first violation is the reason. The option is unset by default; for polling, leave it unset or raise it. Version `'3'` added it; stored scores of version `'2'` have no loop rule.
 
 When a scorer uses the case expectation, a missing or null value, or one rejected by its expected-value check, ends the trial in `error`. A fixed `expected` does not require a case expectation. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters. Numeric inputs follow ECMAScript doubles in both languages; similarity reasons use ECMAScript `toFixed(3)` rounding.
 

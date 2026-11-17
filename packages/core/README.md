@@ -265,16 +265,22 @@ After the run finishes, a reporter gets `trialTimeoutMs` (120 s when that is sho
 
 ### Statistics
 
-| Export                 | Contract                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| `Interval`             | `{ low, high }`.                                                                        |
-| `Rate`                 | `{ passes, n }`.                                                                        |
-| `RateDifference`       | An `Interval` plus `difference` (`a - b`).                                              |
-| `wilson(passes, n)`    | The 95% Wilson interval; `n = 0` gives `{ low: 0, high: 1 }`.                           |
-| `rateDifference(a, b)` | The 95% Newcombe hybrid interval for independent rates; each `n` must be positive.      |
-| `passRates(results)`   | `{ cases, trials }` for decided `pass` and `fail` cases only. `rate()` counts the same. |
+| Export                   | Contract                                                                                |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `Interval`               | `{ low, high }`.                                                                        |
+| `Rate`                   | `{ passes, n }`.                                                                        |
+| `RateDifference`         | An `Interval` plus `difference` (`a - b`).                                              |
+| `wilson(passes, n)`      | The 95% Wilson interval; `n = 0` gives `{ low: 0, high: 1 }`.                           |
+| `rateDifference(a, b)`   | The 95% Newcombe hybrid interval for independent rates; each `n` must be positive.      |
+| `passAtK(passes, n, k)`  | Estimate the chance that at least one of `k` trials passes.                             |
+| `passHatK(passes, n, k)` | Estimate the chance that all `k` trials pass.                                           |
+| `passRates(results)`     | `{ cases, trials }` for decided `pass` and `fail` cases only. `rate()` counts the same. |
 
 `wilson` and `rateDifference` throw a `RangeError` (Python: `ValueError`) for counts that are not whole numbers with `0 <= passes <= n`. `passRates` counts the passing trials out of the counted trials of the decided cases; a case that ended in `error`, `skip`, `xfail` or `xpass` is in neither count, and neither are its trials.
+
+`passAtK` and `passHatK` sample without replacement. They require whole numbers `0 <= passes <= n`
+and `1 <= k <= n`, and throw `RangeError` otherwise. Do not apply them to multi-trial cases with
+early stop: the stopping rule biases the sample. The CLI `--k` option refuses those estimates.
 
 ### JSON values
 

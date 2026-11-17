@@ -280,6 +280,12 @@ def _evidence(data: Mapping[str, Any]) -> tuple[str, ...]:
                 'judge template "evidence" must name conversation right before target, '
                 f"got {describe_value(list(fields))}"
             )
+    # A pairwise template shows both responses: it names responseA and responseB, or neither.
+    if ("responseA" in fields) != ("responseB" in fields):
+        raise TypeError(
+            'judge template "evidence" must name responseA and responseB together, '
+            f"got {describe_value(list(fields))}"
+        )
     return fields
 
 
@@ -346,6 +352,19 @@ def render(
 
 def has_placeholder(template: JudgeTemplate, name: str) -> bool:
     return any(name in _PLACEHOLDER.findall(part) for part in (template.system, template.user))
+
+
+def compares_two_responses(template: JudgeTemplate) -> bool:
+    """True for a template that shows `responseA` and `responseB`: `pairwise_judge` takes it."""
+    return "responseA" in (template.evidence or ())
+
+
+def use_pairwise(judge: str, template: JudgeTemplate) -> TypeError:
+    """The error of a judge that got a template that compares two responses. Raise it."""
+    return TypeError(
+        f"{judge}: template {template.id}@{template.version} compares two responses, "
+        "so use pairwise_judge"
+    )
 
 
 def _builtin(name: str) -> JudgeTemplate:
@@ -479,6 +498,8 @@ rubric_v2 = _builtin("rubric.v2")
 classifier_v1 = _builtin("classifier.v1")
 classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
+# The template of `pairwise_judge`. It reads two responses, so it is no constant of `metrics`.
+preference_v1 = _builtin("preference.v1")
 
 
 class Tool(TypedDict):

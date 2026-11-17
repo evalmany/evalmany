@@ -1,0 +1,56 @@
+{
+  "cases": [
+    { "passes": 0, "n": 1, "k": 1, "passAtK": 0, "passHatK": 0 },
+    { "passes": 1, "n": 1, "k": 1, "passAtK": 1, "passHatK": 1 },
+    { "passes": 0, "n": 5, "k": 2, "passAtK": 0, "passHatK": 0 },
+    { "passes": 5, "n": 5, "k": 2, "passAtK": 1, "passHatK": 1 },
+    { "passes": 3, "n": 5, "k": 1, "passAtK": 0.6, "passHatK": 0.6 },
+    { "passes": 3, "n": 5, "k": 2, "passAtK": 0.9, "passHatK": 0.3 },
+    { "passes": 3, "n": 5, "k": 5, "passAtK": 1, "passHatK": 0 },
+    { "passes": 1, "n": 5, "k": 3, "passAtK": 0.6, "passHatK": 0 },
+    { "passes": 4, "n": 5, "k": 2, "passAtK": 1, "passHatK": 0.6000000000000001 },
+    {
+      "passes": 373,
+      "n": 1000,
+      "k": 10,
+      "passAtK": 0.9908598618566974,
+      "passHatK": 0.000048289023304176024
+    },
+    {
+      "passes": 999,
+      "n": 1000,
+      "k": 999,
+      "passAtK": 1,
+      "passHatK": 0.0009999999999999961
+    },
+    { "passes": 1, "n": 1000, "k": 1, "passAtK": 0.0010000000000000009, "passHatK": 0.001 }
+  ],
+  "invalid": [
+    { "passes": -1, "n": 5, "k": 2 },
+    { "passes": 6, "n": 5, "k": 2 },
+    { "passes": 1.5, "n": 5, "k": 2 },
+    { "passes": 1, "n": -1, "k": 1 },
+    { "passes": 0, "n": 0, "k": 1 },
+    { "passes": 1, "n": 5.5, "k": 1 },
+    { "passes": 1, "n": 5, "k": 0 },
+    { "passes": 1, "n": 5, "k": 6 },
+    { "passes": 1, "n": 5, "k": 1.5 },
+    { "passes": true, "n": 5, "k": 1 },
+    { "passes": 1, "n": null, "k": 1 }
+  ],
+  "aggregate": {
+    "k": 2,
+    "cases": [
+      { "outcome": "pass", "passes": 3, "failures": 2 },
+      { "outcome": "pass", "passes": 2, "failures": 0 },
+      { "outcome": "fail", "passes": 0, "failures": 2 },
+      { "outcome": "pass", "passes": 1, "failures": 0 },
+      { "outcome": "error", "passes": 2, "failures": 0 },
+      { "outcome": "xfail", "passes": 2, "failures": 0 }
+    ],
+    "included": 3,
+    "excluded": 1,
+    "passAtK": 0.6333333333333333,
+    "passHatK": 0.43333333333333335
+  }
+}

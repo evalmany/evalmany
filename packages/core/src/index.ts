@@ -35,6 +35,8 @@ export {
 } from './spans.js';
 export {
   type Interval,
+  passAtK,
+  passHatK,
   passRates,
   type Rate,
   type RateDifference,

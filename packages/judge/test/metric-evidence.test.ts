@@ -209,7 +209,11 @@ function thrownBy(make: () => unknown): Error {
 
 it('has a block for each evidence field, and rows of each kind', () => {
   // The recorded spans are no field of the evidence: the rows of `misuse` and `metrics` pin them.
-  const suppliedFields = EVIDENCE_FIELDS.filter((field) => field !== 'spans');
+  // No metric reads `responseA` and `responseB`: the pairwise judge fills them from `baseline` and
+  // `candidate`, whose rules spec/fixtures/pairwise.json pins.
+  const suppliedFields = EVIDENCE_FIELDS.filter(
+    (field) => field !== 'spans' && field !== 'responseA' && field !== 'responseB',
+  );
   expect(fixture.fields.map(({ field }) => field).sort()).toEqual([...suppliedFields].sort());
   for (const { field, valid, invalid } of fixture.fields) {
     expect(valid.length, `valid rows of ${field}`).toBeGreaterThan(0);

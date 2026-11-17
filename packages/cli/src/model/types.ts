@@ -3,6 +3,7 @@ import type {
   CaseRecord,
   CheckRecord,
   HistoryRun,
+  PairwiseSummary,
   RateEstimate,
   RunPolicy,
   StoppedBy,
@@ -26,6 +27,8 @@ export interface SummaryOptions {
   since?: Date;
   /** Per series, keep only the latest n runs (an integer >= 1). Applied after `since`. */
   last?: number;
+  /** Estimate pass@k and pass^k for each positive integer, using the latest completed run. */
+  k?: readonly number[];
 }
 
 export interface HistorySummary {
@@ -37,6 +40,8 @@ export interface HistorySummary {
   since: string | null;
   /** The `last` option, or null. */
   last: number | null;
+  /** Requested k values; absent when no estimates were requested. */
+  k?: number[];
   /** Sorted by name. */
   evals: EvalSummary[];
 }
@@ -73,6 +78,10 @@ export interface SeriesSummary {
    * in the window. The previous run can be outside the window. Null when there are not two runs.
    */
   flips: Flips | null;
+  /** Estimates of the latest completed run, present only when `k` was requested. */
+  passK?: PassKSummary[];
+  /** Pairwise summaries of the latest completed run, when recorded. */
+  pairwise?: PairwiseSummary[];
 }
 
 export interface SeriesRun extends HistoryRun {
@@ -140,6 +149,48 @@ export interface Flip {
   latest: CaseRecord;
 }
 
+export interface PassKValues {
+  passAtK: number | null;
+  passHatK: number | null;
+  /** Present when the estimates are unavailable. */
+  status?: 'not computed';
+  /** Why neither estimate was computed. */
+  reason?: string;
+}
+
+export interface PassKCase extends PassKValues {
+  caseId: string;
+}
+
+export interface PassKSummary extends PassKValues {
+  k: number;
+  /** Verdict cases with enough counted trials, or null when early stop prevents computation. */
+  included: number | null;
+  /** Verdict cases with too few counted trials, or null when early stop prevents computation. */
+  excluded: number | null;
+  cases: PassKCase[];
+}
+
+export interface PassKCaseComparison {
+  caseId: string;
+  base: PassKValues;
+  head: PassKValues;
+  change: PassKValues;
+}
+
+export interface PassKComparison {
+  k: number;
+  included: number | null;
+  excluded: number | null;
+  base: PassKValues | null;
+  head: PassKValues | null;
+  /** Head minus base, without an interval or a gate. */
+  change: PassKValues | null;
+  cases: PassKCaseComparison[];
+  status?: 'not computed';
+  reason?: string;
+}
+
 /** What one side has of a series of an eval: a completed run, only runs that did not complete, or no run. */
 export type SideState = 'completed' | 'incomplete' | 'none';
 
@@ -167,6 +218,8 @@ export interface CompareOptions {
   gateRate?: boolean;
   /** Fail the head cost gate above this USD amount. Default: no cost gate. */
   maxCost?: number;
+  /** Estimate pass@k and pass^k over cases eligible on both sides. */
+  k?: readonly number[];
 }
 
 /** The rule that decided which evals regressed: `gateFlips` and `gateRate` of `compareRuns`, with their defaults. */
@@ -225,6 +278,27 @@ export interface RateChange {
   head: RateEstimate | null;
   /** `head - base`, with its 95% interval. Null when a side has no counted case or trial. */
   change: RateDifference | null;
+}
+
+/** Pairwise distributions over shared cases; differences are head minus base and never gate. */
+export interface PairwiseComparison {
+  name: string;
+  version: string;
+  base: PairwiseSummary | null;
+  head: PairwiseSummary | null;
+  comparedCases: number;
+  baseExcluded: number;
+  headExcluded: number;
+  change: {
+    candidate: number;
+    baseline: number;
+    tie: number;
+    candidateShare: number;
+    notWorseRate: number;
+    orderFlips: number;
+    orderReported: number;
+  } | null;
+  reason?: string;
 }
 
 export interface PassRates {
@@ -321,6 +395,10 @@ export interface EvalComparison {
   };
   /** The pass rates over the cases in both runs that passed or failed in both. */
   rates: PassRates;
+  /** Estimates and their changes, present only when `k` was requested. */
+  passK?: PassKComparison[];
+  /** Pairwise verdicts over cases with the same input on both sides. */
+  pairwise?: PairwiseComparison[];
   usage?: Record<string, { base: number | null; head: number | null; change: number | null }>;
   metrics?: Record<string, { base: number | null; head: number | null; change: number | null }>;
   /** The same pass rates per tag, sorted by tag. */
@@ -354,6 +432,9 @@ export interface NotCompared {
    * the cases that only one run has. Each list is sorted.
    */
   cases?: { uncounted: string[]; inputChanged: string[]; onlyBase: string[]; onlyHead: string[] };
+  /** Unavailable estimates and their reason, when `k` was requested. */
+  passK?: PassKComparison[];
+  pairwise?: PairwiseComparison[];
   checksOnlyBase?: string[];
   checksOnlyHead?: string[];
   /** Why a completed head stopped early, including a series with no base. */

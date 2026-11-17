@@ -27,9 +27,11 @@
     "conversation-turn-context-relevance": "TTTFFFTTTFFF",
     "conversation-tool-use": "TTTFFFTTTFFF",
     "summary-quality": "TTTFFFTTTFFF",
-    "instruction-following": "TTTFFFTTTFFF"
+    "instruction-following": "TTTFFFTTTFFF",
+    "preference": "CCBBTTCCBBTT"
   },
   "users": {
+    "preference": "<request>\nPolicy: Vela day passes cost 3 credits, and entry is free on Fridays. Customer: How much is a Vela day pass on a Friday?\n</request>\n\n<responseA>\nA Vela day pass costs 3 credits.\n</responseA>\n\n<responseB>\nEntry is free on Fridays, so you need no pass that day.\n</responseB>\n\nAssess the evidence. Reply with the JSON object only.",
     "faithfulness": "<request>\nWhen does the fictional Neri archive open?\n</request>\n\n<sources>\n[{\"id\":1,\"text\":\"The Neri archive opens at 09:00.\"}]\n</sources>\n\n<answer>\nIt opens at nine.\n</answer>\n\nAssess the evidence. Reply with the JSON object only.",
     "answer-relevance": "<request>\nWhat color is the fictional Runi tram?\n</request>\n\n<answer>\nThe Runi tram is violet.\n</answer>\n\nAssess the evidence. Reply with the JSON object only.",
     "context-sufficiency": "<request>\nWhat time does the Neri archive open?\n</request>\n\n<sources>\n[{\"id\":1,\"text\":\"The Neri archive opens at 09:00.\"}]\n</sources>\n\nAssess the evidence. Reply with the JSON object only.",
@@ -121,6 +123,7 @@
             "judge": "conflicting"
           }
         ],
+        "orderFlips": [],
         "disagreements": [
           {
             "caseId": "context-sufficiency-01",
@@ -234,6 +237,7 @@
             "judge": false
           }
         ],
+        "orderFlips": [],
         "disagreements": [
           {
             "caseId": "conversation-tool-use-01::a3",
@@ -305,6 +309,7 @@
             "judge": false
           }
         ],
+        "orderFlips": [],
         "disagreements": [
           {
             "caseId": "summary-quality-01",

@@ -10,6 +10,8 @@ from trialkit.core import (
     Interval,
     PassRates,
     Rate,
+    pass_at_k,
+    pass_hat_k,
     pass_rates,
     rate,
     rate_difference,
@@ -40,6 +42,48 @@ class DifferenceCase(TypedDict):
 _WILSON: list[WilsonCase] = read_spec("fixtures/wilson.json")["cases"]
 _DIFFERENCE: list[DifferenceCase] = read_spec("fixtures/rate-difference.json")["cases"]
 _EXACT: list[DifferenceCase] = read_spec("fixtures/rate-difference.json")["exact"]
+
+
+class PassKCase(TypedDict):
+    passes: int
+    n: int
+    k: int
+    passAtK: float
+    passHatK: float
+
+
+_PASS_K = read_spec("fixtures/pass-at-k.json")
+
+
+@pytest.mark.parametrize("case", _PASS_K["cases"])
+def test_pass_k_matches_exact_shared_product(case: PassKCase) -> None:
+    args = (case["passes"], case["n"], case["k"])
+    assert pass_at_k(*args) == case["passAtK"]
+    assert pass_hat_k(*args) == case["passHatK"]
+
+
+_PASS_K_RULE = r": need integers 0 <= passes <= n and 1 <= k <= n, got passes="
+
+
+@pytest.mark.parametrize("case", _PASS_K["invalid"])
+def test_pass_k_rejects_invalid_counts(case: dict[str, Any]) -> None:
+    for name, estimate in (("pass_at_k", pass_at_k), ("pass_hat_k", pass_hat_k)):
+        with pytest.raises(ValueError, match=f"^{name}{_PASS_K_RULE}"):
+            estimate(case["passes"], case["n"], case["k"])
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_pass_k_rejects_nonfinite_counts(value: float) -> None:
+    for args in ((value, 5, 1), (1, value, 1), (1, 5, value)):
+        with pytest.raises(ValueError, match=f"^pass_at_k{_PASS_K_RULE}"):
+            pass_at_k(*args)
+        with pytest.raises(ValueError, match=f"^pass_hat_k{_PASS_K_RULE}"):
+            pass_hat_k(*args)
+
+
+def test_pass_k_accepts_integral_floats_like_wilson() -> None:
+    assert pass_at_k(3.0, 5.0, 2.0) == 0.9  # type: ignore[arg-type]
+    assert pass_hat_k(3.0, 5.0, 2.0) == 0.3  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("case", _WILSON, ids=lambda c: f"{c['passes']}of{c['n']}")

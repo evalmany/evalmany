@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from recipes import Recipe
+
 from trialkit.judge import ModelClient, ModelReply, ModelRequest, from_function
 
 SPEC = Path(__file__).resolve().parents[3] / "spec/fixtures"
@@ -53,6 +55,24 @@ def reply_for(*, label: bool | str) -> ModelReply:
         json=verdict,
         usage={"input_tokens": 3, "output_tokens": 2, "cost": 0.25},
     )
+
+
+# The replies of the pairwise judge that give each side: the baseline is response A first.
+_SIDE_REPLIES: Mapping[str, tuple[str, str]] = {
+    "candidate": ("B", "A"),
+    "baseline": ("A", "B"),
+    "tie": ("tie", "tie"),
+}
+
+
+def replies_for(recipe: Recipe, *, label: bool | str) -> list[ModelReply]:
+    """The replies, in call order, of a judge of `recipe` that agrees with the human label."""
+    if recipe.calls == 1:
+        return [reply_for(label=label)]
+    sides = _SIDE_REPLIES.get(str(label))
+    if sides is None:
+        raise ValueError(f"no replies for the side {label!r}")
+    return [reply_for(label=side) for side in sides]
 
 
 def label_digest(fixture: Mapping[str, Any]) -> str:

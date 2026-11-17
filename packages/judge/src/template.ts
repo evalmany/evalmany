@@ -38,11 +38,15 @@ export interface JudgeTemplate {
 /**
  * The evidence fields that a metric template can name (spec/judge-templates/README.md). A caller
  * supplies each one except `spans`: a metric that names it grades the spans that the trial recorded.
- * `target` is optional, and a template that names it names `conversation` right before it.
+ * `target` is optional, and a template that names it names `conversation` right before it. A
+ * template that names `responseA` and `responseB` (always both) compares two responses: it is for
+ * `pairwiseJudge`, not for a metric judge.
  */
 export const EVIDENCE_FIELDS = [
   'request',
   'answer',
+  'responseA',
+  'responseB',
   'sources',
   'reference',
   'tools',
@@ -354,6 +358,12 @@ function checkEvidence(value: unknown): readonly EvidenceField[] {
   if (target !== -1 && fields[target - 1] !== 'conversation') {
     throw new TypeError(
       `judge template "evidence" must name conversation right before target, got ${describeValue(fields)}`,
+    );
+  }
+  // The two responses of a pairwise template go together: one without the other leaves a hole.
+  if (fields.includes('responseA') !== fields.includes('responseB')) {
+    throw new TypeError(
+      `judge template "evidence" must name responseA and responseB together, got ${describeValue(fields)}`,
     );
   }
   return fields as EvidenceField[];

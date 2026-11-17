@@ -249,13 +249,22 @@ function trialScore(item: unknown): TrialScore {
   const score = object(item, 'score');
   const reason = optionalText(score, 'reason', 'score reason');
   const { data } = score;
+  const name = field(score, 'name', isString, 'score name');
+  const version = field(score, 'version', isString, 'score version');
+  const judge = judgeFields(data);
+  const preference =
+    version.startsWith('preference@') || judge.template?.startsWith('preference@') === true;
+  const fields = preference && isPlainObject(data) ? data : undefined;
+  const { label, orderConsistent } = fields ?? {};
   return {
-    name: field(score, 'name', isString, 'score name'),
-    version: field(score, 'version', isString, 'score version'),
+    name,
+    version,
     value: field(score, 'value', isUnit, 'score value'),
     pass: field(score, 'pass', isBoolean, 'score pass'),
     ...(reason !== undefined && { reason }),
-    judge: judgeFields(data),
+    judge,
+    ...(typeof label === 'string' && { label }),
+    ...(typeof orderConsistent === 'boolean' && { orderConsistent }),
   };
 }
 

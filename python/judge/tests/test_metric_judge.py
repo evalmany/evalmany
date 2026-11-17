@@ -103,7 +103,10 @@ def _metric(reference: str) -> Metric[Any]:
 def test_the_fixture_has_a_block_for_each_evidence_field_and_rows_of_each_kind() -> None:
     # `spans` is no key of the evidence: a metric that names it grades the spans of the trial.
     assert EVIDENCE_FIELDS[-1] == "spans"
-    assert sorted(block["field"] for block in FIXTURE["fields"]) == sorted(EVIDENCE_FIELDS[:-1])
+    # `responseA` and `responseB` belong to the pairwise template, which no metric judge takes:
+    # `pairwise.json` pins how `pairwise_judge` reads the two responses.
+    read = [field for field in EVIDENCE_FIELDS[:-1] if field not in ("responseA", "responseB")]
+    assert sorted(block["field"] for block in FIXTURE["fields"]) == sorted(read)
     for block in FIXTURE["fields"]:
         assert block["valid"], f"valid rows of {block['field']}"
         assert block["invalid"], f"invalid rows of {block['field']}"
@@ -470,7 +473,10 @@ def test_every_metric_of_spec_has_a_metric_constant_with_its_template() -> None:
         json.loads(path.read_text(encoding="utf-8"))
         for path in sorted((ROOT / "spec/judge-templates").glob("*.v*.json"))
     ]
-    metrics = [data for data in templates if "evidence" in data]
+    # The template that compares two responses is no metric: it has no constant of `metrics`.
+    metrics = [
+        data for data in templates if "evidence" in data and "responseA" not in data["evidence"]
+    ]
     assert metrics
     for data in metrics:
         metric = _metric(f"{data['id']}@{data['version']}")

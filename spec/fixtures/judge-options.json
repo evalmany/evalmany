@@ -284,13 +284,13 @@
       "id": "evidence-unknown-before-rubric",
       "base": "verdict",
       "patch": { "evidence": ["input"], "user": "{{input}}" },
-      "error": "judge template \"evidence\" can only name request, answer, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
+      "error": "judge template \"evidence\" can only name request, answer, responseA, responseB, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
     },
     {
       "id": "evidence-unknown-before-target",
       "base": "verdict",
       "patch": { "evidence": ["target", "input"], "user": "{{target}} {{input}}" },
-      "error": "judge template \"evidence\" can only name request, answer, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
+      "error": "judge template \"evidence\" can only name request, answer, responseA, responseB, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
     },
     {
       "id": "evidence-target-without-conversation",
@@ -312,6 +312,24 @@
         "user": "{{conversation}} {{request}} {{target}}"
       },
       "error": "judge template \"evidence\" must name conversation right before target, got [\"conversation\",\"request\",\"target\"]"
+    },
+    {
+      "id": "evidence-response-a-alone",
+      "base": "verdict",
+      "patch": { "evidence": ["request", "responseA"], "user": "{{request}} {{responseA}}" },
+      "error": "judge template \"evidence\" must name responseA and responseB together, got [\"request\",\"responseA\"]"
+    },
+    {
+      "id": "evidence-response-b-alone",
+      "base": "verdict",
+      "patch": { "evidence": ["responseB"], "user": "{{responseB}}" },
+      "error": "judge template \"evidence\" must name responseA and responseB together, got [\"responseB\"]"
+    },
+    {
+      "id": "evidence-target-before-response-pair",
+      "base": "verdict",
+      "patch": { "evidence": ["responseA", "target"], "user": "{{responseA}} {{target}}" },
+      "error": "judge template \"evidence\" must name conversation right before target, got [\"responseA\",\"target\"]"
     },
     {
       "id": "evidence-placeholder-before-rubric",

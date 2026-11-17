@@ -33,7 +33,7 @@ const refundPolicy = rubricJudge({
 
 ## API
 
-- `@trialkit/judge`: `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `metricJudge`, `calibrate`, `loadTemplate`, `retrievalTurns`, `toolDecisions`, the templates `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2` and `trajectoryV1`, and the types `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `MetricJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`, `JudgeTemplate`, `TemplateOutput`, `Metric`, `PromptText`, `Tool`, `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`, and `Scorer`, `Span` and `Interval` re-exported from core.
+- `@trialkit/judge`: `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `metricJudge`, `pairwiseJudge`, `calibrate`, `loadTemplate`, `retrievalTurns`, `toolDecisions`, the templates `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1` and `preferenceV1`, and the types `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `MetricJudgeOptions`, `PairwiseJudgeOptions`, `PairwiseEvidence`, `PairwiseLabel`, `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`, `Stability`, `StabilityError`, `UnstableCase`, `JudgeTemplate`, `TemplateOutput`, `Metric`, `PromptText`, `Tool`, `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`, and `Scorer`, `Span` and `Interval` re-exported from core.
 - `@trialkit/judge/metrics`: the 21 [metric constants](#metric-judges), the first argument of `metricJudge`.
 - `@trialkit/judge/openai`: `openaiModel` and the types `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions` and `MaxOutputTokensParam`.
 - `@trialkit/judge/ai-sdk`: `aiSdkModel` and the types `AiSdkModelOptions` and `AiSdkLanguageModel`.
@@ -275,6 +275,58 @@ export const faithfulness = metricJudge(faithfulnessV2, {
 
 The prompt is a new measurement. `data.judge.template` and the scorer `version` stay the metric (`faithfulness@2`), and `promptSource` is `'override'`. Because `promptHash` covers the system prompt only, an override also records `userTemplateHash`, the hash of its `user` text: two prompts that differ in `user` alone have different settings hashes. Calibrate the judge that has your prompt: the calibration of the built-in prompt says nothing about it. `trialkit compare` warns when the prompt source differs.
 
+## Pairwise judge
+
+`pairwiseJudge(options)` asks which of two responses to one request better meets your rubric: a candidate, such as the reply of a new prompt, against a baseline, such as the reply of the current one. It asks twice, the baseline as response A and then the candidate, so the position of a response cannot decide. The score has `version` `preference@1`.
+
+```ts
+import { defineEval, type EvalCase } from '@trialkit/core';
+import { pairwiseJudge } from '@trialkit/judge';
+
+interface Ticket {
+  text: string;
+}
+interface Replies {
+  baseline: string;
+  candidate: string;
+}
+// The current and the new version of your reply function.
+declare function replyV1(ticket: Ticket): Promise<string>;
+declare function replyV2(ticket: Ticket): Promise<string>;
+
+export default defineEval({
+  name: 'reply-preference',
+  dataset: { cases: [{ id: 'kettle', input: { text: 'Can I return my kettle after 20 days?' } }] },
+  task: async (ticket: Ticket): Promise<Replies> => ({
+    baseline: await replyV1(ticket),
+    candidate: await replyV2(ticket),
+  }),
+  scorers: [
+    pairwiseJudge({
+      model,
+      rubric: 'Better: states the 30-day return window correctly, then asks for fewer details.',
+      evidence: ({ input }: EvalCase<Ticket>, output: Replies) => ({
+        request: input.text,
+        ...output,
+      }),
+    }),
+  ],
+});
+```
+
+| Option        | Default                    | Meaning                                                                                              |
+| ------------- | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `model`       | Required                   | A core `ModelClient`.                                                                                |
+| `rubric`      | Required                   | What "better" means: nonblank criteria in the system prompt, so a change shows in `promptHash`.      |
+| `evidence`    | The output is the evidence | `(evalCase, output) => ({ request, baseline, candidate })`. In a test, pass the evidence to `score`. |
+| `name`        | `preference`               | Scorer name. Names within one eval must differ.                                                      |
+| `temperature` | None                       | A number from 0 to 2. Unset sends no request field.                                                  |
+| `pass`        | `candidate` and `tie` pass | `(label) => boolean`, asked once for each label when the judge is made, after every other check.     |
+
+- **Labels.** When both calls prefer the same side, the label is `candidate` (value 1), `baseline` (0) or `tie` (0.5). When the orders disagree, the label is `tie` and `data.orderConsistent` is `false`, so a judge that follows the position cannot make a candidate win. By default the candidate passes when it is not worse.
+- **Record.** The score has `data.label`, `data.orderConsistent`, `data.orders` (for each call: the side shown as response A, and the label and reason of the reply) and `data.judge`, with one `promptHash` (both calls send the same system prompt), the `replyModel` of the first reply, and `choices` and `passByLabel` by side. `calibrate` compares `data.label` with a human label `candidate`, `baseline` or `tie`.
+- **Errors.** `request` must be a nonblank string, and `baseline` and `candidate` strings (empty ones too); bad evidence ends the trial in `error` before the first call, for example `pairwiseJudge: preference@1: evidence.baseline must be a string for case kettle, got undefined`. Identical responses get no shortcut. A failed call or an unreadable reply in either order ends the trial in `error`, with no second call after a failed first one; the usage of each reply counts. The other judges refuse the template `preferenceV1`, and it is not in `@trialkit/judge/metrics`. [Pairwise judge](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#pairwise-judge) has the contract.
+
 ## Templates
 
 `JudgeTemplate` is a prompt as data: `id`, `version`, `description`, `system`, `user`, `output` (`'verdict'` or `'choice'`), a reply `schema` and the optional `requires` and `labels`. `requires: ['expected']` demands a nonblank reference, and `labels` fixes the classifier labels and their order; both default to no constraint. A metric template also has `evidence`, `rubric` and, for choice output, `choices`. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md) defines each field and each placeholder.
@@ -415,8 +467,9 @@ The ranking and coverage metrics read `reference`: pass `references` to `retriev
 | `concurrency`             | `4`      | Integer at least 1, or `Infinity`.                                                            |
 | `signal`                  | None     | Aborts running calls, prevents new calls, and rejects calibration.                            |
 | `trialTimeoutMs`          | `120000` | Per-call integer millisecond limit from 1 through 2147483647. Timed-out calls enter `errors`. |
+| `repeats`                 | `1`      | Integer from 1 through 20: judge calls for each output. Above 1 the report has `stability`.   |
 
-`CalibrationReport` has `judge`, `n`, `agreement`, `agreementInterval`, Cohen's `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage` (the total of all calls). `results` lists every scored case, in the order of `labeled`, as a `CalibrationResult`: `caseId` and the `human` and `judge` labels (the `judge` of a result is a label, not the `judge` of the report). A `Disagreement` is a result with different labels, plus the `reason` of the judge when it has one. A `CalibrationError` has `caseId` and `message`: a case where the judge threw, timed out or skipped. It is in neither `n` nor the agreement. `agreement` is `NaN` for no scored case, and `kappa` is `NaN` when it is undefined.
+`CalibrationReport` has `judge`, `n`, `agreement`, `agreementInterval`, Cohen's `kappa`, `confusion`, `results`, `disagreements`, `orderFlips`, `errors`, `usage` (the total of all calls) and, with `repeats` above 1, `stability`. `results` lists every scored case, in the order of `labeled`, as a `CalibrationResult`: `caseId` and the `human` and `judge` labels (the `judge` of a result is a label, not the `judge` of the report). A `Disagreement` is a result with different labels, plus the `reason` of the judge when it has one. `orderFlips` lists the scored cases whose first score has `data.orderConsistent: false`: the pairwise judge preferred a position there, so its `tie` is no real tie; it is empty for every other judge. A `CalibrationError` has `caseId` and `message`: a case where the judge threw, timed out or skipped. It is in neither `n` nor the agreement. `agreement` is `NaN` for no scored case, and `kappa` is `NaN` when it is undefined.
 
 `agreementInterval` is `{ low, high }`: the 95% Wilson interval of `agreement` over the `n` scored cases (`wilson` of `@trialkit/core`). 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. With no scored case it is 0 to 1, so a gate on `agreementInterval.low` fails when every case errored.
 
@@ -434,6 +487,28 @@ const calibrated = report.judge; // keep it with the labels, and compare it with
 ```
 
 `calibrate` refuses a mix of judges. After its calls it rejects with a `TypeError` when two verdicts differ in `template`, `model`, `promptHash`, `settingsHash` or `promptSource`, or when only some of their scores record `data.judge`. The message names the first field that differs and the two cases, and a rejected calibration has used the model. [Calibration report](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#calibration-report) pins the report.
+
+### Judge stability
+
+A judge that is right on average can still change its answer on the same output. `calibrate(judge, labeled, { repeats: 5 })` scores each output five times, with no cache and no seed, and the report gets `stability`:
+
+```ts
+import { calibrate } from '@trialkit/judge';
+import { expect } from 'vitest';
+import { summary } from './judges.ts';
+
+const report = await calibrate(summary, labeledOutputs, { repeats: 5 });
+expect(report.stability?.interval.low).toBeGreaterThanOrEqual(0.9);
+report.stability?.unstable; // [{ caseId, human, judge: [true, false, true, true, true] }]
+```
+
+- `agreement`, `kappa`, `confusion`, `results` and `disagreements` come from the first call of each output, so the agreement interval does not count one output five times. `usage` and the check of the judge cover every call.
+- `stability` is `{ repeats, n, stable, rate, interval, unstable, errors }`. `n` is the number of outputs where every call gave a verdict, `stable` the number of those where every call gave the same label, `rate` is `stable / n` (`NaN` when `n` is 0), and `interval` is the 95% Wilson interval of `rate` (`wilson(stable, n)`; 0 to 1 when `n` is 0). Gate on `interval.low`. `unstable` lists each flip with its labels in call order (an `UnstableCase`).
+- A call that gives no verdict (it threw, timed out, skipped, or gave a score with no label) ends the calls for its case, and the judge is not called again for it. When it is the first call, the case is in `errors`, as without `repeats`. When it is a later call, the case is in `stability.errors` (a `StabilityError`: `caseId`, `message` and `call`, from 2) and leaves `n`: an outage is not a flip. Errored calls are not retried.
+- `repeats` is an integer from 1 through 20. The cap keeps a mistyped value from spending the budget: the interval narrows with the number of outputs, not with the repeats. Any other value rejects with a `RangeError` before any call.
+- When the judge changes between calls, `calibrate` rejects with a `TypeError` that names the call: `calibrate: the judge changed between calls: settingsHash is … for case "c1" and … for case "c1" call 2`.
+
+Evals do not repeat a judge, so a stability measured here is the judge's variance on fixed outputs. [Stability](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability) pins the rules.
 
 Keep calibration data apart from the cases that tuned the rubric, and calibrate on data that your application holds out before you gate on a judge. Send only the stated text fields of the evidence, and redact sources, history and spans before they reach a model. A report can hold judge reasons: review it before you share it. The [person-run example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has opt-in paid calibration commands for TypeScript and Python. Its tiny fictional corpus is a smoke test, not a measure of accuracy.
 

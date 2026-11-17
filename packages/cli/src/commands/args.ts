@@ -59,6 +59,7 @@ trialkit report <paths...> [options]
   --eval <name>      Report only this eval.
   --since <date>     Use only the runs that started at or after this ISO 8601 date or time.
   --last <n>         Per series, use only the latest n runs.
+  --k <list>         Comma-separated positive integers for pass@k and pass^k.
   --format <format>  html (default), markdown or json.
   --out <file>       The output file, or - for stdout.
                      Default: ${DEFAULT_HTML_FILE} for html, stdout for markdown and json.
@@ -93,6 +94,7 @@ trialkit compare <base> <head> [options]
                          one history, give the history as <base> and <head>. With either option,
                          --by ignores config: the two sides differ in config on purpose.
   --eval <name>          Compare only this eval.
+  --k <list>             Comma-separated positive integers for pass@k and pass^k.
   --format <format>      text (default), markdown or json.
   --out <file>           The output file, or - for stdout. Default: stdout.
   --fail-on-regression   Exit with code 1 when an eval regressed. The output says why. An eval
@@ -136,6 +138,7 @@ interface Values {
   eval?: string | undefined;
   since?: string | undefined;
   last?: string | undefined;
+  k?: string | undefined;
   format?: string | undefined;
   out?: string | undefined;
   'fail-on-regression'?: boolean | undefined;
@@ -161,6 +164,7 @@ export function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help
       eval: { type: 'string' },
       since: { type: 'string' },
       last: { type: 'string' },
+      k: { type: 'string' },
       format: { type: 'string' },
       out: { type: 'string' },
       'fail-on-regression': { type: 'boolean' },
@@ -209,6 +213,7 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
       ...(values.eval !== undefined && { evalName: values.eval }),
       ...(values.since !== undefined && { since: parseSince(values.since) }),
       ...(values.last !== undefined && { last: parseLast(values.last) }),
+      ...(values.k !== undefined && { k: parseK(values.k) }),
     },
   };
 }
@@ -231,7 +236,11 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
     command: 'compare',
     base,
     head,
-    options: { ...byOption(values, configChosen ? [CONFIG] : []), ...gateOptions(values) },
+    options: {
+      ...byOption(values, configChosen ? [CONFIG] : []),
+      ...gateOptions(values),
+      ...(values.k !== undefined && { k: parseK(values.k) }),
+    },
     baseConfig,
     headConfig,
     evalName: values.eval,
@@ -366,6 +375,20 @@ function parseSince(text: string): Date {
 function rollsOver(text: string): boolean {
   const day = text.slice(0, 10);
   return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day;
+}
+
+function parseK(text: string): number[] {
+  const parts = text.split(',').map((part) => part.trim());
+  const values = parts.map(Number);
+  if (
+    parts.some(
+      (part, index) =>
+        !(/^\d+$/.test(part) && Number.isSafeInteger(values[index])) || (values[index] ?? 0) < 1,
+    )
+  ) {
+    throw new UsageError(`--k must be a comma-separated list of positive integers, got "${text}"`);
+  }
+  return [...new Set(values)];
 }
 
 function parseLast(text: string): number {

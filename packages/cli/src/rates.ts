@@ -1,4 +1,12 @@
-import { passRates, type Rate, wilson } from '@trialkit/core';
+import { passAtK, passHatK, passRates, type Rate, wilson } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
+import type {
+  PassKCase,
+  PassKCaseComparison,
+  PassKComparison,
+  PassKSummary,
+  PassKValues,
+} from './model/types.js';
 import type { CaseRecord, HistoryRun, RateEstimate, RunPolicy } from './read/types.js';
 
 /**
@@ -33,4 +41,176 @@ export function seriesEarlyStopWarning(runs: readonly HistoryRun[]): string | un
     if (warning) return warning;
   }
   return undefined;
+}
+
+export const EARLY_STOP = 'earlyStop is enabled with trials > 1; stopping depends on the outcomes';
+
+/** Validate programmatic options as well as the command-line parser. */
+export function passKs(values: readonly number[], caller: string): number[] {
+  if (
+    !Array.isArray(values) ||
+    values.length === 0 ||
+    values.some((k) => !Number.isSafeInteger(k) || k < 1)
+  ) {
+    throw new RangeError(
+      `${caller}: k must be a non-empty list of positive safe integers, got ${describeValue(values)}`,
+    );
+  }
+  return [...new Set(values)];
+}
+
+function unavailable(reason: string): PassKValues {
+  return { passAtK: null, passHatK: null, status: 'not computed', reason };
+}
+
+function unavailablePair(caseId: string, reason: string): PassKCaseComparison {
+  return {
+    caseId,
+    base: unavailable(reason),
+    head: unavailable(reason),
+    change: unavailable(reason),
+  };
+}
+
+function isVerdict(record: CaseRecord): boolean {
+  return record.outcome === 'pass' || record.outcome === 'fail';
+}
+
+function enoughTrials(record: CaseRecord, k: number): boolean {
+  return record.passes + record.failures >= k;
+}
+
+function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
+  if (early) return { caseId: record.caseId, ...unavailable(EARLY_STOP) };
+  if (!isVerdict(record)) {
+    return { caseId: record.caseId, ...unavailable(`case outcome is ${record.outcome}`) };
+  }
+  if (!enoughTrials(record, k)) {
+    return { caseId: record.caseId, ...unavailable('fewer than k counted trials') };
+  }
+  const n = record.passes + record.failures;
+  return {
+    caseId: record.caseId,
+    passAtK: passAtK(record.passes, n, k),
+    passHatK: passHatK(record.passes, n, k),
+  };
+}
+
+/** The latest completed run's per-case estimates and their case-ordered mean. */
+export function summarizePassK(run: HistoryRun, k: number): PassKSummary {
+  const early = run.policy.earlyStop && run.policy.trials > 1;
+  const cases = run.cases.map((record) => casePassK(record, k, early));
+  if (early) return { k, included: null, excluded: null, ...unavailable(EARLY_STOP), cases };
+  let included = 0;
+  let excluded = 0;
+  let at = 0;
+  let hat = 0;
+  for (const [i, result] of cases.entries()) {
+    const record = run.cases[i];
+    if (!(record && isVerdict(record))) continue;
+    if (result.passAtK === null || result.passHatK === null) {
+      excluded++;
+      continue;
+    }
+    included++;
+    at += result.passAtK;
+    hat += result.passHatK;
+  }
+  const values =
+    included === 0
+      ? unavailable('no verdict cases have at least k counted trials')
+      : { passAtK: at / included, passHatK: hat / included };
+  return { k, included, excluded, ...values, cases };
+}
+
+/** Compare means over the same verdict cases, leaving out a pair when either side has too few trials. */
+export function comparePassK(
+  pairs: readonly { base: CaseRecord; head: CaseRecord }[],
+  basePolicy: RunPolicy,
+  headPolicy: RunPolicy,
+  k: number,
+): PassKComparison {
+  const early =
+    (basePolicy.earlyStop && basePolicy.trials > 1) ||
+    (headPolicy.earlyStop && headPolicy.trials > 1);
+  const cases: PassKCaseComparison[] = [];
+  let included = 0;
+  let excluded = 0;
+  let baseAt = 0;
+  let baseHat = 0;
+  let headAt = 0;
+  let headHat = 0;
+  for (const { base, head } of pairs) {
+    const caseId = base.caseId;
+    if (early) {
+      cases.push(unavailablePair(caseId, EARLY_STOP));
+      continue;
+    }
+    if (!(isVerdict(base) && isVerdict(head))) {
+      const reason = `case outcome is ${base.outcome} in base and ${head.outcome} in head`;
+      cases.push(unavailablePair(caseId, reason));
+      continue;
+    }
+    if (!(enoughTrials(base, k) && enoughTrials(head, k))) {
+      excluded++;
+      const reason = 'fewer than k counted trials on at least one side';
+      cases.push(unavailablePair(caseId, reason));
+      continue;
+    }
+    const before = {
+      passAtK: passAtK(base.passes, base.passes + base.failures, k),
+      passHatK: passHatK(base.passes, base.passes + base.failures, k),
+    };
+    const after = {
+      passAtK: passAtK(head.passes, head.passes + head.failures, k),
+      passHatK: passHatK(head.passes, head.passes + head.failures, k),
+    };
+    cases.push({
+      caseId,
+      base: before,
+      head: after,
+      change: {
+        passAtK: after.passAtK - before.passAtK,
+        passHatK: after.passHatK - before.passHatK,
+      },
+    });
+    included++;
+    baseAt += before.passAtK;
+    baseHat += before.passHatK;
+    headAt += after.passAtK;
+    headHat += after.passHatK;
+  }
+  if (early) {
+    return {
+      k,
+      included: null,
+      excluded: null,
+      base: null,
+      head: null,
+      change: null,
+      cases,
+      status: 'not computed',
+      reason: EARLY_STOP,
+    };
+  }
+  if (included === 0) {
+    return {
+      k,
+      included,
+      excluded,
+      base: null,
+      head: null,
+      change: null,
+      cases,
+      status: 'not computed',
+      reason: 'no shared verdict cases have at least k counted trials on both sides',
+    };
+  }
+  const base = { passAtK: baseAt / included, passHatK: baseHat / included };
+  const head = { passAtK: headAt / included, passHatK: headHat / included };
+  const change = {
+    passAtK: head.passAtK - base.passAtK,
+    passHatK: head.passHatK - base.passHatK,
+  };
+  return { k, included, excluded, base, head, change, cases };
 }

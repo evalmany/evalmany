@@ -102,7 +102,7 @@ describe('the fixtures', () => {
     ({ fixture }) => {
       expect(fixture.cases).toHaveLength(12);
       expect(new Set(fixture.cases.map(({ evalCase }) => evalCase.id)).size).toBe(12);
-      const labels = recipeOf(fixture.id).template.labels ?? [];
+      const { labels } = recipeOf(fixture.id);
       for (const split of ['development', 'holdout']) {
         const cases = fixture.cases.filter((item) => item.split === split);
         expect(cases).toHaveLength(6);
@@ -139,7 +139,7 @@ describe('the fixtures', () => {
   });
 
   it.each(loaded)('$fixture.id passes its own check', async ({ fixture }) => {
-    await expect(checkFixture(fixture)).resolves.toHaveLength(12);
+    await expect(checkFixture(fixture)).resolves.toHaveLength(12 * recipeOf(fixture.id).calls);
   });
 
   it.each(RECIPES)(

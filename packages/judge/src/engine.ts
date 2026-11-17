@@ -1,7 +1,16 @@
 // What every judge shares: the model call, the strict reading of the reply and the record that a
 // score keeps of the judge. Each kind of judge (rubric, classifier, trajectory, metric) checks its
-// options, and gives the engine a `render` function that makes the two prompts of a case.
-import type { EvalCase, ModelClient, ModelReply, ModelRequest, Scorer, Span } from '@trialkit/core';
+// options, and gives the engine a `render` function that makes the two prompts of a case. The
+// pairwise judge, which asks twice, uses the call and the record without `runJudge`.
+import type {
+  EvalCase,
+  ModelClient,
+  ModelReply,
+  ModelRequest,
+  Scorer,
+  Span,
+  TrialContext,
+} from '@trialkit/core';
 import { canonicalJson, describeValue, sha256Hex, trimText } from '@trialkit/core/util';
 import { isModelClient, modelCallFailed, parseChoice, parseVerdict } from './reply.js';
 import type { JudgeTemplate } from './template.js';
@@ -65,13 +74,72 @@ export interface Engine<I, O, E> {
   render(evalCase: EvalCase<I, E>, output: O, spans: readonly Span[] | undefined): Prompt;
 }
 
+/** What a judge records of itself in `data.judge`, as the fields of `Engine` describe it. */
+export type JudgeSetup = Pick<
+  Engine<unknown, unknown, unknown>,
+  'template' | 'promptSource' | 'model' | 'temperature' | 'evidenceRule' | 'classifier'
+>;
+
 /**
  * A scorer that asks the model once for each case, with the prompts that `render` makes. The score
  * is the verdict, or the label with its score, and records the judge in `data.judge`.
  */
 export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
-  const { name, template, model, temperature, evidenceRule, classifier, promptSource, render } =
-    engine;
+  const { name, template, classifier, render } = engine;
+  const recordOf = judgeRecorder(engine);
+  return {
+    name,
+    version: `${template.id}@${template.version}`,
+    async score({ evalCase, output, ctx, spans }) {
+      const prompt = render(evalCase, output, spans);
+      const reply = await askJudge(engine, prompt, ctx);
+      const { label, ...score } = readReply(reply, classifier);
+      return {
+        ...score,
+        data: {
+          judge: await recordOf(prompt.system, reply.model),
+          ...(label !== undefined && { label }),
+        },
+      };
+    },
+  };
+}
+
+/**
+ * Asks the model once, with the two prompts and the reply schema of the template, and adds the
+ * usage of the reply to the trial before anything reads the reply: an unreadable reply cost its
+ * tokens too. A failed call throws an infrastructure error.
+ */
+export async function askJudge(
+  { model, template, temperature }: Pick<JudgeSetup, 'model' | 'template' | 'temperature'>,
+  prompt: Prompt,
+  ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
+): Promise<ModelReply> {
+  const reply = await askModel(
+    model,
+    {
+      messages: [
+        { role: 'system', content: prompt.system },
+        { role: 'user', content: prompt.user },
+      ],
+      jsonSchema: { name: template.id, schema: template.schema },
+      ...(temperature !== undefined && { temperature }),
+    },
+    ctx.signal,
+  );
+  if (reply.usage) ctx.addUsage(reply.usage);
+  return reply;
+}
+
+/**
+ * Makes the `data.judge` record of a score from the system prompt that the judge sent and the model
+ * that replied. The settings are hashed once, at the first record, so a reply that is unreadable
+ * never costs a hash.
+ */
+export function judgeRecorder(
+  setup: JudgeSetup,
+): (system: string, replyModel: string) => Promise<Record<string, unknown>> {
+  const { template, model, temperature, evidenceRule, classifier, promptSource } = setup;
   const settings = {
     temperature: temperature ?? null,
     evidence: evidenceRule,
@@ -93,47 +161,18 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
     lastHash = hash;
     return hash;
   };
-  return {
-    name,
-    version: templateName,
-    async score({ evalCase, output, ctx, spans }) {
-      const prompt = render(evalCase, output, spans);
-      const reply = await askModel(
-        model,
-        {
-          messages: [
-            { role: 'system', content: prompt.system },
-            { role: 'user', content: prompt.user },
-          ],
-          jsonSchema: { name: template.id, schema: template.schema },
-          ...(temperature !== undefined && { temperature }),
-        },
-        ctx.signal,
-      );
-      // Count the tokens first: an unreadable reply cost them too.
-      if (reply.usage) ctx.addUsage(reply.usage);
-      const { label, ...score } = readReply(reply, classifier);
-      recorded ??= recordSettings(
-        settings,
-        promptSource === 'override' ? template.user : undefined,
-      );
-      const { settings: shown, hash } = await recorded;
-      return {
-        ...score,
-        data: {
-          judge: {
-            model: model.id,
-            replyModel: reply.model,
-            template: templateName,
-            promptHash: await hashOf(prompt.system),
-            promptSource,
-            ...shown,
-            settingsHash: hash,
-          },
-          ...(label !== undefined && { label }),
-        },
-      };
-    },
+  return async (system, replyModel) => {
+    recorded ??= recordSettings(settings, promptSource === 'override' ? template.user : undefined);
+    const { settings: shown, hash } = await recorded;
+    return {
+      model: model.id,
+      replyModel,
+      template: templateName,
+      promptHash: await hashOf(system),
+      promptSource,
+      ...shown,
+      settingsHash: hash,
+    };
   };
 }
 
@@ -207,6 +246,18 @@ export function checkModel(judge: string, model: unknown): void {
   }
 }
 
+/**
+ * A template that compares two responses (its evidence names `responseA` and `responseB`) is for
+ * `pairwiseJudge`: no other judge fills both slots, or asks in both orders.
+ */
+export function refusePairwise(judge: string, template: JudgeTemplate): void {
+  if (template.evidence?.includes('responseA')) {
+    throw new TypeError(
+      `${judge}: template ${template.id}@${template.version} compares two responses, so use pairwiseJudge`,
+    );
+  }
+}
+
 export function rubricText(judge: string, rubric: unknown): string {
   if (typeof rubric !== 'string' || trimText(rubric) === '') {
     throw new TypeError(
@@ -225,12 +276,12 @@ export function choicesText(scores: ReadonlyMap<string, number>): string {
  * Asks the `pass` rule about every label once. Without a rule, a label passes at a score of 0.5.
  * `judge` is the name of the public function, for the message.
  */
-export function resolvePassByLabel(
+export function resolvePassByLabel<Label extends string>(
   judge: string,
-  scores: ReadonlyMap<string, number>,
-  pass: ((label: string) => boolean) | undefined,
-): Readonly<Record<string, boolean>> {
-  const passed: Record<string, boolean> = Object.create(null);
+  scores: ReadonlyMap<Label, number>,
+  pass: ((label: Label) => boolean) | undefined,
+): Readonly<Record<Label, boolean>> {
+  const passed: Record<Label, boolean> = Object.create(null);
   for (const [label, score] of scores) {
     const value = pass === undefined ? score >= PASS_THRESHOLD : pass(label);
     if (typeof value !== 'boolean') {

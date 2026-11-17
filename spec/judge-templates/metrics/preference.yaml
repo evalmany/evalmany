@@ -1,0 +1,21 @@
+id: preference
+version: "1"
+description: >-
+  Picks the better of two responses to one request under an application rubric, or a tie.
+output: choice
+evidence:
+  - request
+  - responseA
+  - responseB
+rubric: required
+# The share of the preference that goes to response A. The pairwise judge asks in both orders and
+# scores the candidate: 1 when it wins, 0 when it loses, 0.5 for a tie.
+choices:
+  A: 1
+  B: 0
+  tie: 0.5
+definition: >-
+  Decide which response better meets the application rubric for the request. Choose A when
+  response A is better, B when response B is better, and tie when neither is better: equally good,
+  equally bad or identical. Judge only what the rubric names. Position, length, style and confidence
+  are not merits unless the rubric names them.

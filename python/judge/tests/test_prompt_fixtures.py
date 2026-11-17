@@ -23,6 +23,7 @@ from trialkit.judge import (
     classifier_judge,
     from_function,
     metric_judge,
+    pairwise_judge,
     rubric_judge,
     trajectory_judge,
 )
@@ -41,10 +42,12 @@ ROWS = [
 def _template(path: Path) -> JudgeTemplate:
     """The built-in template of a file of spec, found by its name: a file with no constant is an
     error. A metric (a template with `evidence`) is a constant of `trialkit.judge.metrics` and holds
-    its template; any other template is a constant of `trialkit.judge`.
+    its template. Any other template is a constant of `trialkit.judge`, and so is the template that
+    compares two responses (it has `responseA`): it has no metric judge.
     """
     name = path.name.removesuffix(".json").replace("-", "_").replace(".v", "_v")
-    metric = "evidence" in json.loads(path.read_text(encoding="utf-8"))
+    evidence = json.loads(path.read_text(encoding="utf-8")).get("evidence")
+    metric = evidence is not None and "responseA" not in evidence
     constant = getattr(trialkit_metrics if metric else trialkit_judge, name)
     template: JudgeTemplate = constant.template if isinstance(constant, Metric) else constant
     return template
@@ -61,7 +64,9 @@ def test_every_metric_template_has_a_prompt_row_and_no_row_has_another_id_or_ver
         for template in TEMPLATES
         if template.evidence is not None
     }
-    rows = {f"{row['id']}@{row['version']}" for row in ROWS if row["kind"] == "metric"}
+    rows = {
+        f"{row['id']}@{row['version']}" for row in ROWS if row["kind"] in ("metric", "pairwise")
+    }
     assert rows == templates
 
 
@@ -158,10 +163,56 @@ def _check_metric_prompt(row: dict[str, Any]) -> None:
     assert row["user"] == filled
 
 
+def _filled(text: str, texts: dict[str, str]) -> str:
+    """The text with each `{{name}}` replaced by its value, in one pass: a value stays as it is."""
+    return re.sub(r"\{\{(\w+)\}\}", lambda match: texts.get(match[1], ""), text)
+
+
+def _check_pairwise_prompt(row: dict[str, Any]) -> None:
+    """A row of the pairwise judge: `evidence` is the output, and a key that the judge does not
+    read is in it too. The two calls send `system` twice and `users` in order, each with the schema
+    of the template and no temperature, and no prompt shows the value of that key.
+    """
+    template = trialkit_judge.preference_v1
+    requests: list[ModelRequest] = []
+
+    def reply(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return ModelReply(text="", model="fake", json={"reason": "r", "label": "tie"})
+
+    judge: Any = pairwise_judge(model=from_function("fake:judge", reply), rubric=row["rubric"])
+    ctx = TrialContext("case", 1, lambda *_: None)
+    result = asyncio.run(judge.score(EvalCase("case", "input"), row["evidence"], ctx))
+    assert judge.version == f"{row['id']}@{row['version']}"
+    assert [request.messages[0].content for request in requests] == [row["system"]] * 2
+    assert [request.messages[1].content for request in requests] == row["users"]
+    for request in requests:
+        assert request.json_schema == {"name": row["id"], "schema": row["schema"]}
+        assert request.temperature is None
+    assert result.data["judge"]["promptHash"] == row["promptHash"]
+    assert row["choices"] == dict(template.choices or {})
+    evidence = row["evidence"]
+    read = ("request", "baseline", "candidate")
+    undeclared = [value for key, value in evidence.items() if key not in read]
+    assert undeclared, "the row has a key that the judge does not read"
+    for value in undeclared:
+        assert value not in row["system"] + "".join(row["users"])
+    # A value that looks like a placeholder or a closing tag stays data: each prompt is the template
+    # with each value in its slot, in one pass. The baseline is response A in the first call.
+    for user, (a, b) in zip(
+        row["users"], (("baseline", "candidate"), ("candidate", "baseline")), strict=True
+    ):
+        texts = {"request": evidence["request"], "responseA": evidence[a], "responseB": evidence[b]}
+        assert user == _filled(template.user, texts)
+
+
 @pytest.mark.parametrize("row", ROWS, ids=lambda row: f"{row['kind']}@{row['version']}")
 def test_assembled_prompt(row: dict[str, Any]) -> None:
     if row["kind"] == "metric":
         _check_metric_prompt(row)
+        return
+    if row["kind"] == "pairwise":
+        _check_pairwise_prompt(row)
         return
     requests: list[ModelRequest] = []
 

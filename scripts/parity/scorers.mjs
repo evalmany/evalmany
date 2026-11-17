@@ -58,6 +58,70 @@ const spans = calls.map((items) => [
     status: 'ok',
   })),
 ]);
+
+// Loop-heavy trajectories: a small alphabet, so that repeats are common, and blocks that repeat on
+// purpose. Arguments are missing, null or an object; a call may fail, and a model span may come
+// before it.
+const loopCall = fc.record({
+  name: fc.constantFrom('a', 'b'),
+  args: fc.constantFrom(undefined, null, { n: 1 }),
+  failed: fc.constantFrom(false, false, false, true),
+  model: fc.constantFrom(false, false, false, true),
+});
+const loopCalls = fc.oneof(
+  fc.array(loopCall, { minLength: 1, maxLength: 14 }),
+  fc
+    .tuple(
+      fc.array(loopCall, { maxLength: 2 }),
+      fc.array(loopCall, { minLength: 1, maxLength: 3 }),
+      fc.integer({ min: 1, max: 5 }),
+      fc.array(loopCall, { maxLength: 2 }),
+    )
+    .map(([before, block, times, after]) => [
+      ...before,
+      ...Array.from({ length: times }, () => block).flat(),
+      ...after,
+    ]),
+);
+const loopSpans = loopCalls.map((items) =>
+  items.flatMap((call, index) => [
+    ...(call.model
+      ? [
+          {
+            name: 'chat',
+            spanId: `model-${index}`,
+            attributes: { 'gen_ai.operation.name': 'chat' },
+            status: 'ok',
+          },
+        ]
+      : []),
+    {
+      name: call.name,
+      spanId: `tool-${index}`,
+      attributes: {
+        'gen_ai.operation.name': 'execute_tool',
+        'gen_ai.tool.name': call.name,
+        ...(call.args !== undefined && { 'gen_ai.tool.call.arguments': call.args }),
+      },
+      status: call.failed ? 'error' : 'ok',
+    },
+  ]),
+);
+const loopRow = fc.record({
+  scorer: fc.constant('toolPolicy'),
+  spans: loopSpans,
+  // The other restrictions are mostly slack, so that a loop is the verdict more often than they are.
+  options: fc.record(
+    {
+      maxConsecutive: fc.integer({ min: 1, max: 4 }),
+      allowed: fc.constantFrom(['a', 'b'], ['a', 'b'], ['a', 'b'], ['a', 'b'], ['a', 'b'], ['a']),
+      forbidden: fc.constantFrom([], [], [], [], [], [], [], ['b'], ['delete']),
+      maxCalls: fc.constantFrom(2, 25, 25, 25, 25, 25, 25, 25),
+      allowRepeated: fc.constantFrom(true, true, true, true, true, false),
+    },
+    { requiredKeys: ['maxConsecutive'] },
+  ),
+});
 const generated = fc.oneof(
   fc.record({
     scorer: fc.constant('exact'),
@@ -96,13 +160,18 @@ const generated = fc.oneof(
   fc.record({
     scorer: fc.constant('toolPolicy'),
     spans,
-    options: fc.record({
-      allowed: fc.array(fc.constantFrom('lookup', 'fetch'), { maxLength: 2 }),
-      forbidden: fc.constant(['delete']),
-      maxCalls: fc.integer({ min: 0, max: 5 }),
-      allowRepeated: fc.boolean(),
-    }),
+    options: fc.record(
+      {
+        allowed: fc.array(fc.constantFrom('lookup', 'fetch'), { maxLength: 2 }),
+        forbidden: fc.constant(['delete']),
+        maxCalls: fc.integer({ min: 0, max: 5 }),
+        allowRepeated: fc.boolean(),
+        maxConsecutive: fc.integer({ min: 1, max: 4 }),
+      },
+      { requiredKeys: ['allowed', 'forbidden', 'maxCalls', 'allowRepeated'] },
+    ),
   }),
+  loopRow,
   fc.record({
     scorer: fc.constant('regex'),
     output: text,
@@ -203,6 +272,29 @@ export function scorerProperties(oracle) {
       arbitrary: fc.constant(null),
       async predicate() {
         for (const row of limitRows) await compare(row);
+      },
+    },
+    {
+      // Loops must fire and must not fire in many of the generated trajectories, or the rows above
+      // would agree on a rule that they never reach.
+      name: 'scorers: generated loop-heavy tool policies fire and pass',
+      runs: 1,
+      seed: 96,
+      arbitrary: fc.constant(null),
+      async predicate() {
+        let fired = 0;
+        let passed = 0;
+        for (const row of fc.sample(loopRow, { numRuns: 300, seed: 96 })) {
+          const answer = await scorerAnswer(row);
+          await compare(row);
+          if (answer.ok?.reason.includes('times in a row')) fired += 1;
+          else if (answer.ok?.pass) passed += 1;
+        }
+        if (fired < 40 || passed < 40) {
+          throw new Error(
+            `loop rows fired ${fired} and passed ${passed} times in 300; need 40 each`,
+          );
+        }
       },
     },
   ];

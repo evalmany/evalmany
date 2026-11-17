@@ -167,6 +167,8 @@ A decided verdict stands, whatever ends the case later, except that a runner fea
 
 `wilson`, `rateDifference` (Newcombe) and `passRates` give a set check, the CLI and the MLflow reporter the same numbers ([reference](../packages/core/README.md#statistics)). `rateDifference` computes `sqrt(x*x + y*y)` itself and does not call `Math.hypot`. **Why:** `Math.hypot` and Python's `math.hypot` round differently in the last bit, and plain operations give both languages the same bits.
 
+`passAtK` and `passHatK` estimate pass@k and pass^k from the n trials and c passes of a case, with the unbiased product forms of `1 - C(n-c, k)/C(n, k)` and `C(c, k)/C(n, k)`; a parity property pins them bit for bit. The CLI shows them only for fixed trials. **Why:** with early stop, where a case stops depends on its outcomes, so the trials that remain are a biased sample (at a true pass rate of 0.7 with 5 trials and `verdict: 'all'`, pass^3 comes out 0.454 instead of 0.343). They are not a gate: at k = `trials` the verdicts `'all'` and `{ atLeast: 1 }` already are pass^k and pass@k, and a set check gates their rates.
+
 ### Set checks
 
 A set check turns the cases of a slice into one outcome, and it never passes or fails over a subset: a filtered, sharded or stopped run would pass on the cases that happened to run. A check that covers no case is an `error` (it is misconfigured). A covered case that did not run makes the check `skip`, or `fail` with `partialChecks: 'fail'` for a CI job that requires every check. A covered case in `error` makes it `error`, because its quality is unknown ([table](../packages/core/README.md#set-checks)). Set a threshold from the low bound of a baseline, not from one run.
@@ -203,6 +205,10 @@ A `metricJudge` with a `prompt` records `promptSource: 'override'`, and `templat
 
 The trajectory judge grades the spans that a trial recorded, not the task's output. It sends canonical JSON in record order (span names, ids and status, and selected GenAI attributes; no times) and treats the transcript as untrusted data. Missing spans are misuse: the trial ends in `error` before any model call. **Privacy:** captured messages and tool results go to the judge model, so redact before recording spans.
 
+### Pairwise judge
+
+`pairwiseJudge` compares a baseline and a candidate response to one request with the template `preference@1` ([contract](../spec/judge-templates/README.md#pairwise-judge)). It asks twice, with each response in the first position once, and records both answers. When they disagree the result is a tie, and `data.orderConsistent` says so. **Why:** judge models show position bias ([MT-Bench, §3.3](https://arxiv.org/abs/2306.05685)); asking in both orders cancels a fixed bias, and the flag makes the disagreement visible in reports and calibration. The owner chose a tie over a separate `inconsistent` label, so by default a candidate that is not worse passes; calibrate a pairwise judge on labeled pairs before a gate trusts its ties.
+
 ### Case generation
 
 `generateCases` asks a model once for new cases and returns rows; a person reviews a draft file before the cases join a dataset ([options](../packages/judge/README.md#generate-cases)). It makes one call, with no retry, batch, cache or critic, and it drops a candidate that repeats an existing case. **Why:** a refill loop hides how much the model repeats, and a retry spends money again. One invalid candidate rejects the whole reply. **Why:** a repaired reply would put text in a dataset that nobody wrote. Each row has the tag `generated` and metadata that record its origin, not its approval, and `writeCases` never overwrites a file. A generated reference is not ground truth. Not built: evolutions, critic loops, embeddings or chunking, PDF parsing, conversation simulation, red-team inputs and hosted datasets.
@@ -213,7 +219,7 @@ The grounding, output-quality, agent-process and conversation metrics are versio
 
 ### Calibration
 
-Calibration measures how well a judge agrees with people; treat a judge with no calibration result as advisory ([reference](../packages/judge/README.md#calibrate), [guide](guide.md#calibrate-before-you-trust-a-judge)). `agreementInterval` is the 95% Wilson interval of `agreement`: 6 of 6 agree gives 0.61 to 1. **Why:** 6 of 6 is a small-sample result, and a gate on the interval's low bound passes only when enough cases ran. The report's `judge` identity comes from the scores of the verdicts. **Why:** `calibrate` takes any scorer, and the scores are the only record of the configuration that gave the verdicts. `calibrate` rejects a mix of configurations, because a report over two of them calibrates neither. A judge that threw gave no verdict: it is in `errors`, not in `n`.
+`repeats` scores each labeled output several times and reports stability (the share with identical verdicts, with a Wilson interval); agreement stays on the first call, so a run with repeats agrees with one without. Calibration measures how well a judge agrees with people; treat a judge with no calibration result as advisory ([reference](../packages/judge/README.md#calibrate), [guide](guide.md#calibrate-before-you-trust-a-judge)). `agreementInterval` is the 95% Wilson interval of `agreement`: 6 of 6 agree gives 0.61 to 1. **Why:** 6 of 6 is a small-sample result, and a gate on the interval's low bound passes only when enough cases ran. The report's `judge` identity comes from the scores of the verdicts. **Why:** `calibrate` takes any scorer, and the scores are the only record of the configuration that gave the verdicts. `calibrate` rejects a mix of configurations, because a report over two of them calibrates neither. A judge that threw gave no verdict: it is in `errors`, not in `n`.
 
 ## 9. Model port
 

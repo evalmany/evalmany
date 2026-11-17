@@ -14,7 +14,8 @@
         "conversation-turn-faithfulness",
         "conversation-tool-use",
         "summary-quality",
-        "instruction-following"
+        "instruction-following",
+        "preference"
       ],
       "split": "holdout",
       "edits": [
@@ -38,7 +39,8 @@
         "conversation-turn-faithfulness",
         "conversation-tool-use",
         "summary-quality",
-        "instruction-following"
+        "instruction-following",
+        "preference"
       ],
       "split": "holdout",
       "edits": [
@@ -517,7 +519,7 @@
     },
     {
       "why": "a request of 65,536 bytes",
-      "recipes": ["summary-quality", "instruction-following"],
+      "recipes": ["summary-quality", "instruction-following", "preference"],
       "split": "holdout",
       "edits": [
         {
@@ -637,7 +639,7 @@
     },
     {
       "why": "a boolean label for a classifier",
-      "recipes": ["context-sufficiency"],
+      "recipes": ["context-sufficiency", "preference"],
       "split": "holdout",
       "edits": [
         {
@@ -649,7 +651,7 @@
     },
     {
       "why": "a label that the classifier does not have",
-      "recipes": ["context-sufficiency"],
+      "recipes": ["context-sufficiency", "preference"],
       "split": "holdout",
       "edits": [
         {
@@ -1414,6 +1416,213 @@
         }
       ],
       "error": "span \"t1-call\" must be the execute_tool span of tool call \"c1\" of assistant turn \"a1\""
+    },
+    {
+      "why": "a missing request of a comparison",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "delete": true
+        }
+      ],
+      "error": "evidence.request must be a nonblank string"
+    },
+    {
+      "why": "a blank request of a comparison",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "set": "  "
+        }
+      ],
+      "error": "evidence.request must be a nonblank string"
+    },
+    {
+      "why": "a request of a comparison that is blank for ECMAScript",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "set": "\ufeff"
+        }
+      ],
+      "error": "evidence.request must be a nonblank string"
+    },
+    {
+      "why": "a request of a comparison that is not a string",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["evalCase", "input", "request"],
+          "set": 7
+        }
+      ],
+      "error": "evidence.request must be a nonblank string"
+    },
+    {
+      "why": "a missing baseline",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "baseline"],
+          "delete": true
+        }
+      ],
+      "error": "evidence.baseline must be a string"
+    },
+    {
+      "why": "a null baseline",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "baseline"],
+          "set": null
+        }
+      ],
+      "error": "evidence.baseline must be a string"
+    },
+    {
+      "why": "a baseline that is not a string",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "baseline"],
+          "set": 42
+        }
+      ],
+      "error": "evidence.baseline must be a string"
+    },
+    {
+      "why": "a missing candidate",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "candidate"],
+          "delete": true
+        }
+      ],
+      "error": "evidence.candidate must be a string"
+    },
+    {
+      "why": "a null candidate",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "candidate"],
+          "set": null
+        }
+      ],
+      "error": "evidence.candidate must be a string"
+    },
+    {
+      "why": "a candidate that is not a string",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "candidate"],
+          "set": 42
+        }
+      ],
+      "error": "evidence.candidate must be a string"
+    },
+    {
+      "why": "an empty baseline and a blank candidate, which are valid evidence",
+      "recipes": ["preference"],
+      "edits": [
+        {
+          "path": ["output", "baseline"],
+          "set": ""
+        },
+        {
+          "path": ["output", "candidate"],
+          "set": "   "
+        }
+      ],
+      "error": null
+    },
+    {
+      "why": "a baseline of 65,536 bytes",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["output", "baseline"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "UTF-8 bytes (limit 65536)"
+    },
+    {
+      "why": "a candidate of 65,536 bytes in a later case: the message names the case that the two calls belong to",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "index": 3,
+      "edits": [
+        {
+          "path": ["output", "candidate"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        }
+      ],
+      "error": "preference-10 request has"
+    },
+    {
+      "why": "an annotation and unselected fields of a comparison, which no request may carry",
+      "recipes": ["preference"],
+      "edits": [
+        {
+          "path": ["rationale"],
+          "set": {
+            "repeat": "é",
+            "times": 32768
+          }
+        },
+        {
+          "path": ["evalCase", "input", "private"],
+          "set": "PRIVATE INPUT"
+        },
+        {
+          "path": ["evalCase", "expected"],
+          "set": {
+            "private": "PRIVATE EXPECTED"
+          }
+        },
+        {
+          "path": ["output", "private"],
+          "set": "PRIVATE OUTPUT"
+        }
+      ],
+      "error": null,
+      "notSent": "PRIVATE"
+    },
+    {
+      "why": "a label of the reply, not a side: the human labels are candidate, baseline and tie",
+      "recipes": ["preference"],
+      "split": "holdout",
+      "edits": [
+        {
+          "path": ["label"],
+          "set": "A"
+        }
+      ],
+      "error": "needs a label from [\"candidate\",\"baseline\",\"tie\"], got \"A\""
     }
   ]
 }

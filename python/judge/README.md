@@ -30,7 +30,7 @@ judge = rubric_judge(model=model, rubric="The answer says refunds are possible w
 
 ## Judges
 
-`rubric_judge` passes when the rubric is met. `classifier_judge` asks for one label of `choices`, and its score is the value of that label. `trajectory_judge` grades the recorded spans ([below](#trajectory-judge)). [`metric_judge`](#metric-judges) grades one built-in metric and has its own options. Each judge returns a `Scorer` (from `trialkit.core`) with the `version` `<template id>@<template version>`. All options are keyword-only, except the `metric` of `metric_judge`, which may be positional.
+`rubric_judge` passes when the rubric is met. `classifier_judge` asks for one label of `choices`, and its score is the value of that label. `trajectory_judge` grades the recorded spans ([below](#trajectory-judge)). [`metric_judge`](#metric-judges) grades one built-in metric and has its own options. [`pairwise_judge`](#pairwise-judge) compares two responses and has its own options. Each judge returns a `Scorer` (from `trialkit.core`) with the `version` `<template id>@<template version>`. All options are keyword-only, except the `metric` of `metric_judge`, which may be positional.
 
 | Option        | Default                                                                                       | Meaning                                                                                                                                                                                                                                                                |
 | ------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -248,8 +248,8 @@ politeness = metric_judge(polite, model=model)
 
 `JudgeTemplate(id, version, description, system, user, output, schema, requires=[], labels=[], evidence=None, rubric=None, choices=None)` is a versioned prompt. `output` is `"verdict"` or `"choice"`. `requires=["expected"]` requires a nonblank reference, and `labels` fixes the classifier labels and their order. A metric template also has `evidence` (its fields in prompt order), `rubric` (`"optional"` or `"required"`) and, for the output `"choice"`, `choices` (the score of each label). The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files) defines each field.
 
-- `load_template(data)` validates a mapping or a `JudgeTemplate`: its keys (a key that is no field, such as a misspelled `lables`, raises `TypeError` that names it), its placeholders and its reply `schema`, which must describe exactly the reply fields of the output kind.
-- `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2` and `trajectory_v1` are the built-in generic templates. The built-in templates and their schemas are immutable.
+- `load_template(data)` validates a mapping or a `JudgeTemplate`: its keys (a key that is no field, such as a misspelled `lables`, raises `TypeError` that names it), its placeholders and its reply `schema`, which must describe exactly the reply fields of the output kind. A template that names `responseA` in its `evidence` names `responseB` too.
+- `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2` and `trajectory_v1` are the built-in generic templates. `preference_v1` is the template of [`pairwise_judge`](#pairwise-judge): its `evidence` names `responseA` and `responseB`, so no other judge takes it. The built-in templates and their schemas are immutable.
 - Compare verdicts only when the scorer version, `template`, `promptHash`, `settingsHash`, `promptSource` and `model` agree.
 
 ## Conversation metrics
@@ -343,9 +343,81 @@ tool_use = EvalDefinition(
 
 The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has paid commands that a person starts, for TypeScript and Python. Send a metric only the text fields that it reads, redact conversations, sources and spans before they reach a model, and review a report before you share it: it holds judge reasons.
 
+## Pairwise judge
+
+`pairwise_judge` decides whether a candidate response is better than a baseline response to the same request, for example the reply of a new prompt against the reply of the current one. A model often prefers the response in one position, so the judge asks twice, once with each response first. It uses the template `preference_v1` and has no `template` or `prompt` option.
+
+The evidence is a mapping with `request` (a nonblank `str`), `baseline` and `candidate` (each a `str`). In the test form, it is the output that you give to `score`:
+
+```python
+from trialkit.judge import pairwise_judge
+from trialkit.pytest import AsyncScoreFixture
+
+preference = pairwise_judge(
+    model=model,
+    rubric="Better: states the refund window correctly, then asks for fewer details.",
+)
+
+
+async def test_the_new_reply_is_not_worse(score: AsyncScoreFixture) -> None:
+    saved = "Refunds are possible within 30 days. Please send your order number and address."
+    await score(preference, {"request": question, "baseline": saved, "candidate": reply["text"]})
+```
+
+In the definition form, `evidence(case, output)` makes the evidence of each case. This task returns both replies of a ticket, which a real task gets by running both versions of the app:
+
+```python
+from typing import Any
+
+from trialkit.core import Dataset, EvalCase, EvalDefinition
+from trialkit.judge import PairwiseEvidence, pairwise_judge
+
+
+def both_replies(case: EvalCase[Any, Any], output: dict[str, str]) -> PairwiseEvidence:
+    return {
+        "request": case.input["text"],
+        "baseline": output["baseline"],
+        "candidate": output["candidate"],
+    }
+
+
+tickets = [
+    EvalCase("refund", {"text": "Can I get a refund?", "old": "No.", "new": "Yes, within 30 days."})
+]
+reply_preference = EvalDefinition(
+    name="reply-preference",
+    dataset=Dataset(cases=tickets),
+    task=lambda ticket: {"baseline": ticket["old"], "candidate": ticket["new"]},
+    scorers=[
+        pairwise_judge(
+            model=model,
+            rubric="Better: states the refund window correctly.",
+            evidence=both_replies,
+        )
+    ],
+)
+```
+
+| Option        | Default                    | Meaning                                                                                                                                                                                                                     |
+| ------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | Required                   | A `ModelClient`.                                                                                                                                                                                                            |
+| `rubric`      | Required                   | What "better" means: nonblank criteria in the system prompt. A missing, blank or non-`str` rubric raises `TypeError`.                                                                                                       |
+| `evidence`    | `None`                     | `(case, output) -> Mapping` with `request`, `baseline` and `candidate`. Without it, the task output is that mapping. A function that raises is a `fail`, as for the other judges.                                           |
+| `name`        | `"preference"`             | The scorer name. Scorer names in one eval must differ.                                                                                                                                                                      |
+| `temperature` | `None`                     | `None` sends no temperature. A number must be from 0 to 2.                                                                                                                                                                  |
+| `pass_label`  | `candidate` and `tie` pass | `(label) -> bool` for `"candidate"`, `"baseline"` and `"tie"` (`PairwiseLabel`), asked once for each label in that order when the judge is made, after every other check. A result that is not a `bool` raises `TypeError`. |
+
+- **Both orders.** The first call shows the baseline as response A and the candidate as B, and the second call shows the reverse. Both send the same system prompt and need the reply `{"reason", "label"}` with the label `A`, `B` or `tie`. When both orders name the same side, that is the label. Otherwise the label is `tie`, and `data["orderConsistent"]` is `False`.
+- **Score.** The value is 1 for `candidate`, 0 for `baseline` and 0.5 for `tie`. The default rule passes the candidate when it is not worse (`candidate` or `tie`). A judge that always answers `A` ties every case, and that passes: calibrate the judge, watch `orderConsistent`, and gate on a win with `pass_label=lambda label: label == "candidate"` when a tie is not enough. `pass_label` changes `settingsHash`.
+- **Record.** The score has `version` `preference@1` and `data["label"]` (`candidate`, `baseline` or `tie`, so `calibrate` works unchanged), `data["orderConsistent"]`, `data["orders"]` (for each call, `a` (the response shown as A), the raw `label` and the `reason`) and `data["judge"]` (the record of every judge, with the labels `candidate`, `baseline` and `tie` in `choices` and `passByLabel`). `reason` has the summary and both reasons: `candidate in both orders. A = baseline: B. <reason> A = candidate: A. <reason>`.
+- **Misuse and errors.** Evidence that is not a mapping, a `request` that is not a nonblank `str`, and a `baseline` or `candidate` that is not a `str` are misuse before the first call: the trial ends in `error`. An empty response is valid evidence, and two equal responses get both calls, because the judge decides: there is no shortcut. A failed call, or a reply that is not valid in either order, raises `InfrastructureError` and gives no verdict. The second call never starts after the first one failed, and the usage of every reply counts.
+- **Calibration.** `calibrate` takes the evidence as the output of a `LabeledOutput` and `"candidate"`, `"baseline"` or `"tie"` as the human `label`. Each output costs two calls.
+
+The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#pairwise-judge) holds the messages, and `spec/fixtures/pairwise.json` pins them.
+
 ## Calibrate
 
-`calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)` is a coroutine. It runs a scorer over human-labeled outputs. `labeled` needs at least one item and unique case ids, or `calibrate` raises `TypeError`. `concurrency` is an integer from 1, or `math.inf`. `trial_timeout_ms` limits each judge call, from 1 to 2,147,483,647 ms, and a call that times out is in `errors`. Cancel the awaiting task to stop it.
+`calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000, repeats=1)` is a coroutine. It runs a scorer over human-labeled outputs. `labeled` needs at least one item and unique case ids, or `calibrate` raises `TypeError`. `concurrency` is an integer from 1, or `math.inf`. `trial_timeout_ms` limits each judge call, from 1 to 2,147,483,647 ms, and a call that times out is in `errors`. `repeats` is the number of judge calls for each output, an integer from 1 to 20 (see [Judge stability](#judge-stability)). Cancel the awaiting task to stop it.
 
 ```python
 import asyncio
@@ -366,11 +438,42 @@ print(report.agreement, report.agreement_interval)
 ```
 
 - `LabeledOutput(eval_case, output, label, spans=None)`: `label` is a `bool` for a rubric score or a `str` for a classifier label. A `Sequence[Span]` in `spans` is replayed through `ctx.span` in record order before scoring, with the validation and the snapshots of core.
-- `CalibrationReport` has `judge`, `n`, `agreement`, `agreement_interval`, `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage`. A case that the judge did not score is a `CalibrationError(case_id, message)` in `errors`, and in no other count. `agreement` is `math.nan` when no case was scored, and `kappa` is `math.nan` when it is undefined.
+- `CalibrationReport` has `judge`, `n`, `agreement`, `agreement_interval`, `kappa`, `confusion`, `results`, `disagreements`, `order_flips`, `errors`, `usage` and `stability` (`None` unless `repeats` is above 1). `order_flips` is a tuple of the scored cases whose first score has `data["orderConsistent"]` `False`: the pairwise judge preferred a position there, so its `tie` is no real tie; it is empty for every other judge. A case that the judge did not score is a `CalibrationError(case_id, message)` in `errors`, and in no other count. `agreement` is `math.nan` when no case was scored, and `kappa` is `math.nan` when it is undefined.
 - `results` has a `CalibrationResult(case_id, human, judge)` for each scored case, in the order of `labeled`. A `Disagreement(case_id, human, judge, reason=None)` is a result where the labels differ, with the reason of the judge. The `judge` of a result is a label, not the `judge` of the report.
 - `agreement_interval` is an `Interval(low, high)`: the 95% Wilson interval of `agreement` over the `n` scored cases (`wilson` of `trialkit.core`). 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. With no scored case it is 0 to 1, so a gate on `report.agreement_interval.low` fails when every case errored.
 - `judge` is a `JudgeIdentity(template, model, prompt_hash, settings_hash, prompt_source)`: the judge that gave the `n` verdicts, as their scores record it in `data["judge"]`. `prompt_source` is `"built-in"`, or `"override"` for a `metric_judge` with a `prompt`. The model that replied is not part of it. Compare it with `data["judge"]` of the scores of an eval to check that they come from the calibrated configuration. It is `None` when `n` is 0 or when the scorer records no judge. A scorer of your own gets it reported when it puts `template`, `model`, `promptHash` and `settingsHash` (strings) in `data["judge"]`.
 - A mix of judges raises `TypeError` after the calls, because the report would calibrate none of them: the scores of the verdicts differ in `template`, `model`, `promptHash`, `settingsHash` or `promptSource`, or only some of them record `data["judge"]`. The message names the first field that differs and the two cases. [Calibration report](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#calibration-report).
+
+### Judge stability
+
+A judge that is right on average can still change its answer on the same output. `calibrate(judge, labeled, repeats=5)` scores each output five times, with no cache and no seed, and `report.stability` is a `Stability` (`None` for `repeats=1`):
+
+```python
+import asyncio
+
+from trialkit.core import EvalCase
+from trialkit.judge import LabeledOutput, calibrate, rubric_judge
+
+judge = rubric_judge(model=model, rubric="The answer says refunds are possible within 30 days.")
+labeled = [
+    LabeledOutput(EvalCase("c1", "Can I get a refund?"), "Yes, within 30 days.", label=True),
+    LabeledOutput(EvalCase("c2", "Can I get a refund?"), "Refunds are not possible.", label=False),
+]
+
+report = asyncio.run(calibrate(judge, labeled, repeats=5))
+assert report.stability is not None
+assert report.stability.interval.low >= 0.9
+for flip in report.stability.unstable:  # UnstableCase(case_id, human, judge=[True, False, ...])
+    print(flip.case_id, flip.judge)
+```
+
+- `agreement`, `kappa`, `confusion`, `results` and `disagreements` come from the first call of each output, so the agreement interval does not count one output five times. `usage` and the check of the judge cover every call.
+- `Stability(repeats, n, stable, rate, interval, unstable, errors)`: `n` is the number of outputs where every call gave a verdict, `stable` the number of those where every call gave the same label, `rate` is `stable / n` (`math.nan` when `n` is 0), and `interval` is the 95% Wilson interval of `rate` (`wilson(stable, n)`; 0 to 1 when `n` is 0). Gate on `interval.low`. `unstable` lists each flip with its labels in call order.
+- A call that gives no verdict (it raised, timed out, skipped, or gave a score with no label) ends the calls for its case, and the judge is not called again for it. When it is the first call, the case is in `errors`, as without `repeats`. When it is a later call, the case is in `stability.errors` (a `StabilityError(case_id, message, call)`, `call` from 2) and leaves `n`: an outage is not a flip. Errored calls are not retried.
+- `repeats` is an integer from 1 to 20 (a whole `float` such as `3.0` counts). The cap keeps a mistyped value from spending the budget: the interval narrows with the number of outputs, not with the repeats. Any other value raises `ValueError` before any call.
+- When the judge changes between calls, `calibrate` raises a `TypeError` that names the call: `calibrate: the judge changed between calls: settingsHash is … for case "c1" and … for case "c1" call 2`.
+
+Evals do not repeat a judge, so a stability measured here is the judge's variance on fixed outputs. [Stability](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability) pins the rules.
 
 ## Generate cases
 

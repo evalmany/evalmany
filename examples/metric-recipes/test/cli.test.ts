@@ -12,8 +12,9 @@ import { RECIPES, recipeOf } from '../recipes.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = fileURLToPath(new URL('../calibrate.ts', import.meta.url));
-// Each recipe has six cases in a split, and a development run asks the model once for each.
-const CALLS = RECIPES.length * 6;
+// Each recipe has six cases in a split, and a development run asks the model once for each, or
+// twice for the pairwise judge.
+const CALLS = RECIPES.reduce((total, recipe) => total + 6 * recipe.calls, 0);
 
 type Mode = 'normal' | 'reserved' | 'unreadable' | 'later-error';
 
@@ -67,6 +68,7 @@ ${reservation}
     // Mutating the module's object must not change the validated metadata.
     if (${mode === 'unreadable'}) settings.providerSetting = new Set([1]);
     let json = { reason: 'Fake CLI evidence.', pass: true };
+    if (request.jsonSchema.name === 'preference') json = { reason: 'Fake CLI evidence.', label: 'tie' };
     if (request.jsonSchema.name === 'context-sufficiency')
       json = { reason: 'Fake CLI evidence.', label: 'sufficient' };
     if (${mode === 'unreadable'}) json = { reason: 'Unreadable fake reply.', pass: 'yes' };

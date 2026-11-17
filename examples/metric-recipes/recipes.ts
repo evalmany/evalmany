@@ -20,6 +20,9 @@ import {
   type LabeledOutput,
   type Metric,
   metricJudge,
+  type PairwiseEvidence,
+  pairwiseJudge,
+  preferenceV1,
   type References,
   type RetrievalTurn,
   retrievalTurns,
@@ -85,6 +88,8 @@ interface RecipeOutput {
   plan?: string;
   summary?: string;
   conversation?: Conversation;
+  baseline?: string;
+  candidate?: string;
 }
 
 export interface RecipeFixture {
@@ -117,6 +122,13 @@ export interface Recipe {
   /** The id of the fixture file, and the name of the judge. */
   readonly id: string;
   readonly template: JudgeTemplate;
+  /**
+   * The human labels of the fixture, in order: the labels of the template, or the sides of the
+   * pairwise judge. Empty for a verdict, whose human labels are booleans.
+   */
+  readonly labels: readonly string[];
+  /** The model calls of the judge for one case: 2 for the pairwise judge, which asks twice. */
+  readonly calls: number;
   /** Makes the judge: the metric with the evidence that the recipe selects. */
   readonly judge: (setup: JudgeSetup) => Scorer<unknown, unknown>;
   /** Only a turn recipe has it: the item that grades the decision that `input.targetTurnId` names. */
@@ -151,6 +163,8 @@ const picks = <Ev, Label extends string>(
 ): Recipe => ({
   id,
   template: metric.template,
+  labels: metric.template.labels ?? [],
+  calls: 1,
   judge: (setup) =>
     metricJudge(metric, {
       ...setup,
@@ -170,9 +184,33 @@ const decides = <Ev, Label extends string>(
 ): Recipe => ({
   id,
   template: metric.template,
+  labels: metric.template.labels ?? [],
+  calls: 1,
   judge: (setup) => metricJudge(metric, setup),
   project,
   check: turnTarget,
+});
+
+/**
+ * The pairwise recipe: the judge compares a baseline and a candidate response to one request, in
+ * both orders. Its human labels are the sides that it reports, not the labels of its template.
+ */
+const compares = (
+  id: string,
+  evidence: (evalCase: Case, output: RecipeOutput) => Evidence<PairwiseEvidence>,
+): Recipe => ({
+  id,
+  template: preferenceV1,
+  labels: ['candidate', 'baseline', 'tie'],
+  calls: 2,
+  judge: (setup) =>
+    pairwiseJudge({
+      ...setup,
+      evidence: (evalCase: Case, output: RecipeOutput) => {
+        fieldsOf(evalCase.input);
+        return evidence(evalCase, output);
+      },
+    }),
 });
 
 // --- The pickers that several recipes share ----------------------------------------------------
@@ -344,6 +382,12 @@ export const RECIPES: readonly Recipe[] = [
     request: input.request,
     answer: output.answer,
   })),
+  // The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
+  compares('preference', ({ input }, output) => ({
+    request: input.request,
+    baseline: output.baseline,
+    candidate: output.candidate,
+  })),
 ];
 
 export function recipeOf(id: string): Recipe {
@@ -409,8 +453,8 @@ function checkCase(recipe: Recipe, item: RecipeCase): void {
   fieldsOf(evalCase.input);
   // A case has its spans as an array, or none: `null` and a missing field both mean none.
   if (spans != null && !Array.isArray(spans)) throw new TypeError('spans must be an array');
-  const { output, labels = [] } = recipe.template;
-  if (output === 'verdict') {
+  const { labels } = recipe;
+  if (labels.length === 0) {
     if (typeof label !== 'boolean') throw new TypeError('needs a boolean label');
   } else if (!(typeof label === 'string' && labels.includes(label))) {
     throw new TypeError(`needs a label from ${describeValue(labels)}, got ${describeValue(label)}`);
@@ -474,16 +518,17 @@ async function dryRun(
   });
   const [first] = errors;
   if (first) throw new Error(`${fixture.id}: ${first.caseId}: ${first.message}`);
-  // Without an error, each case made one request, in the order of the cases (concurrency 1).
-  if (requests.length !== labeled.length) {
-    throw new Error(`${fixture.id}: expected one request for each case`);
+  // Without an error, each case made the calls of its judge, in the order of the cases
+  // (concurrency 1).
+  if (requests.length !== labeled.length * recipe.calls) {
+    throw new Error(`${fixture.id}: expected ${recipe.calls} request(s) for each case`);
   }
   const encoder = new TextEncoder();
   for (const [index, request] of requests.entries()) {
     const bytes = encoder.encode(canonicalJson(request)).byteLength;
     if (bytes > MAX_REQUEST_BYTES) {
       throw new RangeError(
-        `${fixture.id}: ${labeled[index]?.evalCase.id} request has ${bytes} UTF-8 bytes (limit ${MAX_REQUEST_BYTES})`,
+        `${fixture.id}: ${labeled[Math.floor(index / recipe.calls)]?.evalCase.id} request has ${bytes} UTF-8 bytes (limit ${MAX_REQUEST_BYTES})`,
       );
     }
   }

@@ -14,6 +14,7 @@ import {
   checkName,
   choicesText,
   type ResolvedClassifier,
+  refusePairwise,
   resolvePassByLabel,
   rubricText,
   runJudge,
@@ -35,7 +36,7 @@ import { trajectoryText } from './trajectory.js';
 
 const JUDGE = 'metricJudge';
 /** The rule that turns evidence into prompt text. The score records it, so `settingsHash` covers it. */
-const EVIDENCE_RULE = 'fields@1';
+export const EVIDENCE_RULE = 'fields@1';
 /** What the prompt shows when the judge has no rubric. */
 const NO_RUBRIC = '(none)';
 
@@ -43,7 +44,7 @@ const NO_RUBRIC = '(none)';
  * The evidence that a metric judge reads. A field that is `undefined` is misuse at run time (the
  * trial ends in `error`), not a type error, so that a picker can pass on what a case lacks.
  */
-type Loose<Ev> = { [K in keyof Ev]: Ev[K] | undefined };
+export type Loose<Ev> = { [K in keyof Ev]: Ev[K] | undefined };
 
 export interface MetricJudgeOptions<Label extends string = never> {
   /** The model that judges. Each score records its `id`. */
@@ -173,12 +174,7 @@ export function metricJudge(
       }
       const evidence = pick === undefined ? output : pick(evalCase, output);
       const read = readEvidence(fields, evidence, spans, prefix);
-      if ('problem' in read) {
-        const { place, rule, value } = read.problem;
-        throw misuseError(
-          `${prefix}: ${place} must be ${rule} for case ${evalCase.id}, got ${describeValue(value)}`,
-        );
-      }
+      if ('problem' in read) throw evidenceMisuse(prefix, read.problem, evalCase.id);
       return renderTemplate(used, { ...vars, ...read.vars });
     },
   });
@@ -186,7 +182,8 @@ export function metricJudge(
 
 /**
  * The template of a metric and its evidence fields. The template is loaded again, so that a
- * template that someone wrote by hand gets checked.
+ * template that someone wrote by hand gets checked. A template that compares two responses is for
+ * `pairwiseJudge`.
  */
 function metricTemplate(metric: unknown): {
   template: JudgeTemplate;
@@ -203,6 +200,7 @@ function metricTemplate(metric: unknown): {
       `${JUDGE}: template ${template.id}@${template.version} is not a metric template: it declares no evidence`,
     );
   }
+  refusePairwise(JUDGE, template);
   return { template, fields: template.evidence };
 }
 
@@ -247,10 +245,20 @@ function promptOverride(
 }
 
 /** What is wrong with a part of the evidence. */
-interface Problem {
+export interface Problem {
   place: string;
   rule: string;
   value: unknown;
+}
+
+/**
+ * The misuse error of a problem of the evidence of a case: the trial ends in `error` before the
+ * model call. `prefix` names the function and the template, `pairwiseJudge: preference@1`.
+ */
+export function evidenceMisuse(prefix: string, { place, rule, value }: Problem, caseId: string) {
+  return misuseError(
+    `${prefix}: ${place} must be ${rule} for case ${caseId}, got ${describeValue(value)}`,
+  );
 }
 
 /**
@@ -318,8 +326,20 @@ function readDialogue(
 }
 
 /** An object that is not an array, also an instance of a class. */
-function isObject(value: unknown): value is object {
+export function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The text at `place` when it is a string that is not blank (ECMAScript whitespace), or its problem. */
+export function nonblankText(place: string, value: unknown): string | Problem {
+  return typeof value === 'string' && trimText(value) !== ''
+    ? value
+    : { place, rule: 'a nonblank string', value };
+}
+
+/** The text at `place` when it is a string, blank or not, or its problem. */
+export function anyText(place: string, value: unknown): string | Problem {
+  return typeof value === 'string' ? value : { place, rule: 'a string', value };
 }
 
 /** The text of a valid field value, or its problem. */
@@ -331,14 +351,12 @@ function readField(
     case 'request':
     case 'reference':
     case 'planSpanId':
-      return typeof value === 'string' && trimText(value) !== ''
-        ? value
-        : { place: `evidence.${field}`, rule: 'a nonblank string', value };
+      return nonblankText(`evidence.${field}`, value);
     case 'answer':
+    case 'responseA':
+    case 'responseB':
     case 'plan':
-      return typeof value === 'string'
-        ? value
-        : { place: `evidence.${field}`, rule: 'a string', value };
+      return anyText(`evidence.${field}`, value);
     case 'sources':
       return readSources(value);
     case 'tools':

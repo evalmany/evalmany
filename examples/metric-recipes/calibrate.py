@@ -179,6 +179,12 @@ async def main() -> None:
         stream.flush()
         if failure is not None:
             raise RuntimeError("Calibration failed; inspect the saved failure record") from failure
+    # Where the two orders of the pairwise judge disagreed, its tie is position bias.
+    for done in completed:
+        if recipe_of(done["id"]).calls > 1:
+            flips = done["orderFlips"]
+            ids = f": {', '.join(flips)}" if flips else ""
+            print(f"{done['id']}: {len(flips)} order flips{ids}")
     print(
         f"Saved {report_name}. Inspect every disagreement. "
         "This is smoke calibration, not accuracy validation."

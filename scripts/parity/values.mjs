@@ -1,7 +1,7 @@
 // Properties over values: canonical JSON, the description of a value, the check of a value in an
 // event, the nesting check, the text of a number, and the statistics.
 import fc from 'fast-check';
-import { rateDifference, wilson } from '../../packages/core/dist/esm/index.js';
+import { passAtK, passHatK, rateDifference, wilson } from '../../packages/core/dist/esm/index.js';
 import { eventProblem, nestsTooDeep } from '../../packages/core/dist/esm/json.js';
 import { canonicalJson, describeValue } from '../../packages/core/dist/esm/util.js';
 import { attempt, expectSame, reasonOf } from './check.mjs';
@@ -31,6 +31,20 @@ const counts = fc
     fc.double({ min: 0, max: 1, noNaN: true }),
   )
   .map(([n, fraction]) => ({ n, passes: Math.min(n, Math.floor(fraction * (n + 1))) }));
+
+/** Valid `passes`, `n` and `k` for pass@k: mostly up to 200 trials, sometimes 1000, and the edges. */
+const passK = fc
+  .oneof(fc.integer({ min: 1, max: 200 }), fc.integer({ min: 1, max: 1000 }))
+  .chain((n) =>
+    fc.record({
+      n: fc.constant(n),
+      passes: fc.oneof(fc.integer({ min: 0, max: n }), fc.constantFrom(0, 1, n - 1, n)),
+      k: fc.oneof(
+        fc.integer({ min: 1, max: n }),
+        fc.constantFrom(1, 2, n - 1, n).filter((k) => k >= 1 && k <= n),
+      ),
+    }),
+  );
 
 export function valueProperties(oracle) {
   const canonical = (floats) => ({
@@ -102,6 +116,20 @@ export function valueProperties(oracle) {
         const { low, high } = wilson(passes, n);
         const py = await oracle.ask({ op: 'wilson', passes, n });
         expectSame({ ok: [low, high] }, py, `${passes} of ${n}`);
+      },
+    },
+    {
+      name: 'pass@k and pass^k: the same values, bit for bit',
+      runs: 1500,
+      seed: 19,
+      arbitrary: passK,
+      async predicate({ passes, n, k }) {
+        const py = await oracle.ask({ op: 'passK', passes, n, k });
+        expectSame(
+          { ok: [passAtK(passes, n, k), passHatK(passes, n, k)] },
+          py,
+          `${passes} of ${n}, k ${k}`,
+        );
       },
     },
     {

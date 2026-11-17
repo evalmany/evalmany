@@ -11,6 +11,9 @@ export {
   type Disagreement,
   type JudgeIdentity,
   type LabeledOutput,
+  type Stability,
+  type StabilityError,
+  type UnstableCase,
 } from './calibrate.js';
 export type { Conversation, ConversationTurn } from './conversation.js';
 export {
@@ -22,6 +25,12 @@ export {
   trajectoryJudge,
 } from './judge.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
+export {
+  type PairwiseEvidence,
+  type PairwiseJudgeOptions,
+  type PairwiseLabel,
+  pairwiseJudge,
+} from './pairwise.js';
 export {
   type ReferencedRetrievalTurn,
   type References,

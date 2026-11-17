@@ -1,5 +1,5 @@
 {
-  "description": "The `judge` and the `agreementInterval` (`agreement_interval` in Python) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric`, `temperature` and `prompt`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. A record without `promptSource` has a built-in prompt, so its identity has `promptSource` `built-in`. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `errors` are case IDs), or the `error`: the message of the TypeError that the call rejects with.",
+  "description": "The `judge`, the `agreementInterval` (`agreement_interval` in Python) and the `orderFlips` (`order_flips`) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric`, `temperature` and `prompt`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. A reply { label, orderConsistent } makes it a judge of labels like the pairwise judge: the data of its score is { label, orderConsistent }. A record without `promptSource` has a built-in prompt, so its identity has `promptSource` `built-in`. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `errors` are case IDs; `orderFlips`, default [], are the case IDs whose first score has `orderConsistent` false), or the `error`: the message of the TypeError that the call rejects with. A row may have `repeats` (default 1), the option of `calibrate`. A case then has `calls` instead of `reply`: one entry for each call of the judge, in order, each a reply (as `reply`) or `{ judge, reply }` that names the judge of that call (else the judge of the case). A reply `{ throw: <message> }` makes a scorer without `metric` throw an error that is not about infrastructure. The report of a row has `calls`, the number of times the judge was called in all, which pins that an error ends the calls of its case, and `stability`, which is absent when the row has none (repeats of 1). Its `rate` is `null` for NaN, and its `errors` list `caseId` and `call`. `refusals` lists values of `repeats` that `calibrate` refuses, with the whole message of the `RangeError` (`ValueError` in Python), before any call: `{ number: \"NaN\" }` and `{ number: \"Infinity\" }` stand for numbers that JSON cannot hold.",
   "identities": {
     "base": {
       "template": "answer-relevance@2",
@@ -485,6 +485,516 @@
         { "id": "c2", "judge": "own-override-settings", "label": false, "reply": false }
       ],
       "error": "calibrate: the judge changed between cases: settingsHash is \"sha256:b\" for case \"c1\" and \"sha256:c\" for case \"c2\""
+    },
+    {
+      "why": "repeats of 3, and every call of every case gives the same label: all stable, the interval of 4 of 4",
+      "judge": "base",
+      "repeats": 3,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true, true] },
+        { "id": "c2", "label": true, "calls": [true, true, true] },
+        { "id": "c3", "label": false, "calls": [false, false, false] },
+        { "id": "c4", "label": false, "calls": [false, false, false] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 4,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.5101091635454027, "high": 1 },
+        "errors": [],
+        "calls": 12,
+        "stability": {
+          "repeats": 3,
+          "n": 4,
+          "stable": 4,
+          "rate": 1,
+          "interval": { "low": 0.5101091635454027, "high": 1 },
+          "unstable": [],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "flips: agreement and its interval come from the first call only, stability counts the cases where all three calls agree, and each flip lists its labels in call order",
+      "judge": "base",
+      "repeats": 3,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true, true] },
+        { "id": "c2", "label": true, "calls": [true, false, true] },
+        { "id": "c3", "label": false, "calls": [false, false, false] },
+        { "id": "c4", "label": true, "calls": [false, true, true] },
+        { "id": "c5", "label": false, "calls": [false, false, false] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 5,
+        "agreement": 0.8,
+        "agreementInterval": { "low": 0.37553462976252533, "high": 0.9637758913675698 },
+        "errors": [],
+        "calls": 15,
+        "stability": {
+          "repeats": 3,
+          "n": 5,
+          "stable": 3,
+          "rate": 0.6,
+          "interval": { "low": 0.2307242812760128, "high": 0.882379225767352 },
+          "unstable": [
+            { "caseId": "c2", "human": true, "judge": [true, false, true] },
+            { "caseId": "c4", "human": true, "judge": [false, true, true] }
+          ],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "a judge that is stable and wrong: stability is high and agreement is low, so the two are independent",
+      "judge": "base",
+      "repeats": 2,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [false, false] },
+        { "id": "c2", "label": true, "calls": [false, false] },
+        { "id": "c3", "label": false, "calls": [false, false] },
+        { "id": "c4", "label": false, "calls": [false, false] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 4,
+        "agreement": 0.5,
+        "agreementInterval": { "low": 0.15003898915214947, "high": 0.8499610108478506 },
+        "errors": [],
+        "calls": 8,
+        "stability": {
+          "repeats": 2,
+          "n": 4,
+          "stable": 4,
+          "rate": 1,
+          "interval": { "low": 0.5101091635454027, "high": 1 },
+          "unstable": [],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "class labels flip too: the flip lists string labels",
+      "judge": "labels",
+      "repeats": 2,
+      "cases": [
+        { "id": "c1", "label": "sufficient", "calls": ["sufficient", "insufficient"] },
+        { "id": "c2", "label": "insufficient", "calls": ["insufficient", "insufficient"] },
+        { "id": "c3", "label": "conflicting", "calls": ["conflicting", "conflicting"] }
+      ],
+      "report": {
+        "judge": "labels",
+        "n": 3,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "errors": [],
+        "calls": 6,
+        "stability": {
+          "repeats": 2,
+          "n": 3,
+          "stable": 2,
+          "rate": 0.6666666666666666,
+          "interval": { "low": 0.2076596008020477, "high": 0.9385080552796037 },
+          "unstable": [
+            { "caseId": "c1", "human": "sufficient", "judge": ["sufficient", "insufficient"] }
+          ],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "an unreadable reply on a later call: the case leaves the stability (n counts the cases where every call gave a verdict) and is a stability error with its call number, its calls end, and its first call still counts for agreement; the top-level errors stay empty",
+      "judge": "base",
+      "repeats": 3,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true, true] },
+        { "id": "c2", "label": true, "calls": [true, { "text": "not json" }] },
+        { "id": "c3", "label": false, "calls": [false, false, false] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 3,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "errors": [],
+        "calls": 8,
+        "stability": {
+          "repeats": 3,
+          "n": 2,
+          "stable": 2,
+          "rate": 1,
+          "interval": { "low": 0.34238022750665303, "high": 1 },
+          "unstable": [],
+          "errors": [{ "caseId": "c2", "call": 2 }]
+        }
+      }
+    },
+    {
+      "why": "an unreadable reply on the first call is an error of the report, as without repeats: the judge is not called again for that case, and the stability does not list it",
+      "judge": "base",
+      "repeats": 3,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true, true] },
+        { "id": "c2", "label": true, "calls": [{ "text": "not json" }] },
+        { "id": "c3", "label": false, "calls": [false, false, false] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": ["c2"],
+        "calls": 7,
+        "stability": {
+          "repeats": 3,
+          "n": 2,
+          "stable": 2,
+          "rate": 1,
+          "interval": { "low": 0.34238022750665303, "high": 1 },
+          "unstable": [],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "a judge that throws on a later call (an error that is not about infrastructure, which core counts as a failing score): not a verdict and not a flip but a stability error, and the third call is not made",
+      "judge": "unrecorded",
+      "repeats": 3,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true, true] },
+        { "id": "c2", "label": true, "calls": [true, { "throw": "boom" }] },
+        { "id": "c3", "label": false, "calls": [false, false, false] }
+      ],
+      "report": {
+        "judge": null,
+        "n": 3,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.4385029682449546, "high": 1 },
+        "errors": [],
+        "calls": 8,
+        "stability": {
+          "repeats": 3,
+          "n": 2,
+          "stable": 2,
+          "rate": 1,
+          "interval": { "low": 0.34238022750665303, "high": 1 },
+          "unstable": [],
+          "errors": [{ "caseId": "c2", "call": 2 }]
+        }
+      }
+    },
+    {
+      "why": "a judge that throws on the first call is an error of the report and ends the calls of its case",
+      "judge": "unrecorded",
+      "repeats": 3,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true, true] },
+        { "id": "c2", "label": true, "calls": [{ "throw": "boom" }] },
+        { "id": "c3", "label": false, "calls": [false, false, false] }
+      ],
+      "report": {
+        "judge": null,
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": ["c2"],
+        "calls": 7,
+        "stability": {
+          "repeats": 3,
+          "n": 2,
+          "stable": 2,
+          "rate": 1,
+          "interval": { "low": 0.34238022750665303, "high": 1 },
+          "unstable": [],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "every case has an unreadable later call: no case counts, so the stability has n of 0, a rate of null (NaN) and the interval of 0 to 1, so a gate on its low bound fails",
+      "judge": "base",
+      "repeats": 2,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, { "text": "not json" }] },
+        { "id": "c2", "label": false, "calls": [false, { "text": "not json" }] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": [],
+        "calls": 4,
+        "stability": {
+          "repeats": 2,
+          "n": 0,
+          "stable": 0,
+          "rate": null,
+          "interval": { "low": 0, "high": 1 },
+          "unstable": [],
+          "errors": [{ "caseId": "c1", "call": 2 }, { "caseId": "c2", "call": 2 }]
+        }
+      }
+    },
+    {
+      "why": "repeats of 1 is the default: no stability block, and one call for each case",
+      "judge": "base",
+      "repeats": 1,
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true] },
+        { "id": "c2", "label": false, "calls": [false] }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": [],
+        "calls": 2
+      }
+    },
+    {
+      "why": "repeats at the cap of 20: every call is made",
+      "judge": "base",
+      "repeats": 20,
+      "cases": [
+        {
+          "id": "c1",
+          "label": true,
+          "calls": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        {
+          "id": "c2",
+          "label": false,
+          "calls": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": [],
+        "calls": 40,
+        "stability": {
+          "repeats": 20,
+          "n": 2,
+          "stable": 2,
+          "rate": 1,
+          "interval": { "low": 0.34238022750665303, "high": 1 },
+          "unstable": [],
+          "errors": []
+        }
+      }
+    },
+    {
+      "why": "the judge changes between the calls of one case: refused, and the message names the call",
+      "judge": "base",
+      "repeats": 2,
+      "error": "calibrate: the judge changed between calls: settingsHash is \"sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d\" for case \"c1\" and \"sha256:6b36fe326a5f7eb250334ae9b61469a034868b5be9b0276f4689c8cfade10d7d\" for case \"c1\" call 2",
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, { "judge": "temperature", "reply": true }] },
+        { "id": "c2", "label": false, "calls": [false, false] }
+      ]
+    },
+    {
+      "why": "the judge changes on a later call of another case: the message names the first verdict that differs from the first verdict, in the order of the cases and then of the calls",
+      "judge": "base",
+      "repeats": 2,
+      "error": "calibrate: the judge changed between calls: model is \"fake:judge\" for case \"c1\" and \"fake:other\" for case \"c2\" call 2",
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true] },
+        { "id": "c2", "label": false, "calls": [false, { "judge": "other-model", "reply": false }] }
+      ]
+    },
+    {
+      "why": "a later call of a case whose first call is the first verdict that differs: calls of one case run before the next case",
+      "judge": "base",
+      "repeats": 2,
+      "error": "calibrate: the judge changed between calls: model is \"fake:judge\" for case \"c1\" and \"fake:other\" for case \"c1\" call 2",
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, { "judge": "other-model", "reply": true }] },
+        {
+          "id": "c2",
+          "label": false,
+          "calls": [{ "judge": "other-template", "reply": false }, false]
+        }
+      ]
+    },
+    {
+      "why": "a later call that records no judge, after calls that record one",
+      "judge": "base",
+      "repeats": 2,
+      "error": "calibrate: the judge changed between calls: data.judge is recorded for case \"c1\" and missing for case \"c1\" call 2",
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, { "judge": "unrecorded", "reply": true }] }
+      ]
+    },
+    {
+      "why": "the first call of a later case differs: the message says cases, as without repeats",
+      "judge": "base",
+      "repeats": 2,
+      "error": "calibrate: the judge changed between cases: model is \"fake:judge\" for case \"c1\" and \"fake:other\" for case \"c2\"",
+      "cases": [
+        { "id": "c1", "label": true, "calls": [true, true] },
+        {
+          "id": "c2",
+          "label": false,
+          "calls": [
+            { "judge": "other-model", "reply": false },
+            { "judge": "other-model", "reply": false }
+          ]
+        }
+      ]
+    },
+    {
+      "why": "a judge that records orderConsistent: the cases where its two orders disagreed, in the order of labeled",
+      "judge": "unrecorded",
+      "cases": [
+        {
+          "id": "c1",
+          "label": "candidate",
+          "reply": { "label": "candidate", "orderConsistent": true }
+        },
+        { "id": "c2", "label": "tie", "reply": { "label": "tie", "orderConsistent": false } },
+        { "id": "c3", "label": "tie", "reply": { "label": "tie", "orderConsistent": true } },
+        { "id": "c4", "label": "baseline", "reply": { "label": "tie", "orderConsistent": false } }
+      ],
+      "report": {
+        "judge": null,
+        "n": 4,
+        "agreement": 0.75,
+        "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "errors": [],
+        "orderFlips": ["c2", "c4"]
+      }
+    },
+    {
+      "why": "with repeats, only the first call of a case decides its order flip, as for the agreement",
+      "judge": "unrecorded",
+      "repeats": 2,
+      "cases": [
+        {
+          "id": "c1",
+          "label": "tie",
+          "calls": [
+            { "label": "tie", "orderConsistent": false },
+            { "label": "tie", "orderConsistent": true }
+          ]
+        },
+        {
+          "id": "c2",
+          "label": "tie",
+          "calls": [
+            { "label": "tie", "orderConsistent": true },
+            { "label": "tie", "orderConsistent": false }
+          ]
+        }
+      ],
+      "report": {
+        "judge": null,
+        "n": 2,
+        "agreement": 1,
+        "agreementInterval": { "low": 0.34238022750665303, "high": 1 },
+        "errors": [],
+        "calls": 4,
+        "orderFlips": ["c1"],
+        "stability": {
+          "repeats": 2,
+          "n": 2,
+          "stable": 2,
+          "rate": 1,
+          "interval": { "low": 0.34238022750665303, "high": 1 },
+          "unstable": [],
+          "errors": []
+        }
+      }
+    }
+  ],
+  "refusals": [
+    { "why": "zero", "repeats": 0, "message": "repeats must be an integer from 1 to 20, got 0" },
+    {
+      "why": "negative",
+      "repeats": -1,
+      "message": "repeats must be an integer from 1 to 20, got -1"
+    },
+    {
+      "why": "a fraction",
+      "repeats": 1.5,
+      "message": "repeats must be an integer from 1 to 20, got 1.5"
+    },
+    {
+      "why": "one above the cap",
+      "repeats": 21,
+      "message": "repeats must be an integer from 1 to 20, got 21"
+    },
+    {
+      "why": "text that looks like a number",
+      "repeats": "3",
+      "message": "repeats must be an integer from 1 to 20, got \"3\""
+    },
+    {
+      "why": "a boolean",
+      "repeats": true,
+      "message": "repeats must be an integer from 1 to 20, got true"
+    },
+    {
+      "why": "null",
+      "repeats": null,
+      "message": "repeats must be an integer from 1 to 20, got null"
+    },
+    {
+      "why": "NaN",
+      "repeats": { "number": "NaN" },
+      "message": "repeats must be an integer from 1 to 20, got NaN"
+    },
+    {
+      "why": "Infinity",
+      "repeats": { "number": "Infinity" },
+      "message": "repeats must be an integer from 1 to 20, got Infinity"
     }
   ]
 }

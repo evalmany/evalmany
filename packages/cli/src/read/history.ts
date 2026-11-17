@@ -7,6 +7,7 @@ import {
   MAX_LOG_BYTES,
   validateSpans,
 } from '@trialkit/core/util';
+import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates } from '../rates.js';
 import { compareNames, sum } from '../util.js';
 import {
@@ -26,6 +27,7 @@ import {
   type History,
   type HistoryRun,
   JUDGE_FIELDS,
+  type PairwiseCase,
   type ScorerRecord,
   type TrialRecord,
   type TrialScore,
@@ -58,6 +60,7 @@ interface RunBuilder {
   metrics: Map<string, number[]>;
   scores: Map<string, number[]>;
   scorers: Map<string, ScorerRecord>;
+  pairwise?: Map<string, { name: string; version: string; cases: Map<string, PairwiseCase> }>;
 }
 
 /**
@@ -322,7 +325,7 @@ function addEvent(run: RunBuilder, event: DecodedEvent): void {
 
 function addTrial(
   run: RunBuilder,
-  { durationMs, usage, scorerUsage, metrics, scores }: TrialEvent,
+  { caseId, durationMs, usage, scorerUsage, metrics, scores }: TrialEvent,
 ): void {
   run.trials++;
   run.durationMs += durationMs;
@@ -337,7 +340,31 @@ function addTrial(
     const values = run.scores.get(key);
     if (values) values.push(score.value);
     else run.scores.set(key, [score.value]);
+    addPairwise(run, caseId, score);
     addScorer(run, score);
+  }
+}
+
+/** Count only recognized preference verdicts; missing order metadata stays unknown. */
+function addPairwise(run: RunBuilder, caseId: string, score: TrialScore): void {
+  const { name, version, label, orderConsistent } = score;
+  if (label !== 'candidate' && label !== 'baseline' && label !== 'tie') return;
+  run.pairwise ??= new Map();
+  const key = JSON.stringify([name, version]);
+  let scorer = run.pairwise.get(key);
+  if (!scorer) {
+    scorer = { name, version, cases: new Map() };
+    run.pairwise.set(key, scorer);
+  }
+  let item = scorer.cases.get(caseId);
+  if (!item) {
+    item = { caseId, candidate: 0, baseline: 0, tie: 0, orderFlips: 0, orderReported: 0 };
+    scorer.cases.set(caseId, item);
+  }
+  item[label]++;
+  if (orderConsistent !== undefined) {
+    item.orderReported++;
+    if (!orderConsistent) item.orderFlips++;
   }
 }
 
@@ -424,6 +451,13 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     metrics: Object.fromEntries(builder.metrics),
     meanTrialMs: builder.trials === 0 ? null : builder.durationMs / builder.trials,
     scores: Object.fromEntries(builder.scores),
+    ...(builder.pairwise && {
+      pairwise: [...builder.pairwise.values()]
+        .map(({ name, version, cases: perCase }) =>
+          pairwiseSummary(name, version, [...perCase.values()]),
+        )
+        .sort((a, b) => compareNames(a.name, b.name) || compareNames(a.version, b.version)),
+    }),
     scorers: [...builder.scorers.values()]
       .map(sortedScorer)
       .sort((a, b) => compareNames(a.name, b.name)),

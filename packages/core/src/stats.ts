@@ -40,6 +40,39 @@ export function wilson(passes: number, n: number): Interval {
   };
 }
 
+/** The probability that at least one of k trials passes, estimated without replacement. */
+export function passAtK(passes: number, n: number, k: number): number {
+  validatePassK('passAtK', passes, n, k);
+  return 1 - allPass(n - passes, n, k);
+}
+
+/** The probability that all k trials pass, estimated without replacement. */
+export function passHatK(passes: number, n: number, k: number): number {
+  validatePassK('passHatK', passes, n, k);
+  return allPass(passes, n, k);
+}
+
+function validatePassK(name: string, passes: number, n: number, k: number): void {
+  if (
+    !(Number.isInteger(passes) && Number.isInteger(n) && Number.isInteger(k)) ||
+    passes < 0 ||
+    passes > n ||
+    k < 1 ||
+    k > n
+  ) {
+    throw new RangeError(
+      `${name}: need integers 0 <= passes <= n and 1 <= k <= n, got passes=${describeValue(passes)}, n=${describeValue(n)}, k=${describeValue(k)}`,
+    );
+  }
+}
+
+function allPass(good: number, n: number, k: number): number {
+  if (good < k) return 0;
+  let product = 1;
+  for (let i = 0; i < k; i++) product *= (good - i) / (n - i);
+  return product;
+}
+
 /**
  * `sqrt(x² + y²)`. `Math.hypot` and `math.hypot` of Python round differently in the last bit; this
  * takes basic operations only, so both languages give the same bits for an interval.

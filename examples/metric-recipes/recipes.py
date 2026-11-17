@@ -1,6 +1,6 @@
-"""The metric recipes: for each fixture of spec/fixtures/metric-recipes, the metric that grades
-it and the picker that selects its evidence. This module takes no argv and writes no file:
-`calibrate.py` is the command that uses it, and the tests import it.
+"""The metric recipes: for each fixture of spec/fixtures/metric-recipes, the judge that grades it
+(a metric, or the pairwise judge) and the picker that selects its evidence. This module takes no
+argv and writes no file: `calibrate.py` is the command that uses it, and the tests import it.
 """
 
 from __future__ import annotations
@@ -34,6 +34,8 @@ from trialkit.judge import (
     calibrate,
     from_function,
     metric_judge,
+    pairwise_judge,
+    preference_v1,
     retrieval_turns,
     tool_decisions,
 )
@@ -85,6 +87,11 @@ class Recipe:
     id: str
     """The id of the fixture file, and the name of the judge."""
     template: JudgeTemplate
+    labels: tuple[str, ...]
+    """The human labels of the fixture, in order: the labels of the template, or the sides that
+    the pairwise judge reports. Empty for a verdict, whose human labels are booleans."""
+    calls: int
+    """The model calls of the judge for one case: 2 for the pairwise judge, which asks twice."""
     judge: Callable[[Setup], Judge]
     """Makes the judge: the metric with the evidence that the recipe selects."""
     project: Callable[[Row], dict[str, Any]] | None = None
@@ -107,6 +114,16 @@ def _fields_of(value: object) -> Mapping[str, Any]:
     return value
 
 
+def _checked(evidence: Evidence) -> Evidence:
+    """The picker, after a check of the input: an input that is no object is misuse."""
+
+    def pick(case: EvalCase[Any, Any], output: Any) -> Mapping[str, object]:
+        _fields_of(case.input)
+        return evidence(case, output)
+
+    return pick
+
+
 def _picks(
     recipe_id: str,
     metric: Metric[Any],
@@ -117,14 +134,12 @@ def _picks(
 
     An input that is no object is misuse, whatever the picker reads.
     """
-
-    def pick(case: EvalCase[Any, Any], output: Any) -> Mapping[str, object]:
-        _fields_of(case.input)
-        return evidence(case, output)
-
+    pick = _checked(evidence)
     return Recipe(
         recipe_id,
         metric.template,
+        tuple(metric.template.labels),
+        1,
         lambda setup: metric_judge(metric, **setup, evidence=pick),
         check=check,
     )
@@ -137,9 +152,27 @@ def _decides(
     return Recipe(
         recipe_id,
         metric.template,
+        tuple(metric.template.labels),
+        1,
         lambda setup: metric_judge(metric, **setup),
         project=project,
         check=_turn_target,
+    )
+
+
+def _compares(recipe_id: str, evidence: Evidence) -> Recipe:
+    """The pairwise recipe: the judge compares a baseline and a candidate response to one request.
+
+    It asks twice for each case, once in each order. Its human labels are the sides that it
+    reports, not the labels of its template, which name a position.
+    """
+    pick = _checked(evidence)
+    return Recipe(
+        recipe_id,
+        preference_v1,
+        ("candidate", "baseline", "tie"),
+        2,
+        lambda setup: pairwise_judge(**setup, evidence=pick),
     )
 
 
@@ -358,6 +391,15 @@ RECIPES: tuple[Recipe, ...] = (
             "answer": output.get("answer"),
         },
     ),
+    # The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
+    _compares(
+        "preference",
+        lambda case, output: {
+            "request": case.input.get("request"),
+            "baseline": output.get("baseline"),
+            "candidate": output.get("candidate"),
+        },
+    ),
 )
 
 
@@ -434,12 +476,12 @@ def _check_case(recipe: Recipe, row: Row) -> None:
     if row.get("spans") is not None and not isinstance(row["spans"], list):
         raise TypeError("spans must be an array")
     label = row["label"]
-    if recipe.template.output == "verdict":
+    if not recipe.labels:
         if not isinstance(label, bool):
             raise TypeError("needs a boolean label")
-    elif not isinstance(label, str) or label not in recipe.template.labels:
-        labels = list(recipe.template.labels)
-        raise TypeError(f"needs a label from {describe_value(labels)}, got {describe_value(label)}")
+    elif not isinstance(label, str) or label not in recipe.labels:
+        labels = describe_value(list(recipe.labels))
+        raise TypeError(f"needs a label from {labels}, got {describe_value(label)}")
     if recipe.check is not None:
         recipe.check(row)
 
@@ -472,9 +514,9 @@ async def check_fixture(
 
     It checks the counts of the two splits, each case (its input, spans, label and what the judge
     never reads), and every item that the judge grades, sent to a local fake model. It returns the
-    requests that the judge made for them, as JSON (`messages`, `jsonSchema`, `temperature`), so
-    that a caller can hash what the judge sends. No request may have more than `MAX_REQUEST_BYTES`;
-    that is the one size rule.
+    requests that the judge made for them, in order (two for each case of the pairwise judge), as
+    JSON (`messages`, `jsonSchema`, `temperature`), so that a caller can hash what the judge
+    sends. No request may have more than `MAX_REQUEST_BYTES`; that is the one size rule.
     """
     recipe = recipe_of(fixture["id"])
     _check_counts(fixture)
@@ -510,13 +552,16 @@ async def _dry_run(
     if report.errors:
         first = report.errors[0]
         raise ValueError(f"{fixture['id']}: {first.case_id}: {first.message}")
-    if len(wires) != len(labeled):
-        raise ValueError(f"{fixture['id']}: expected one request for each case")
-    for wire, row in zip(wires, labeled, strict=True):
+    # Without an error, each case made the calls of its judge, in the order of the cases
+    # (concurrency 1).
+    if len(wires) != len(labeled) * recipe.calls:
+        raise ValueError(f"{fixture['id']}: expected {recipe.calls} request(s) for each case")
+    for index, wire in enumerate(wires):
         size = len(canonical_json(wire).encode("utf-8"))
         if size > MAX_REQUEST_BYTES:
+            case_id = labeled[index // recipe.calls]["evalCase"]["id"]
             raise ValueError(
-                f"{fixture['id']}: {row['evalCase']['id']} request has {size} UTF-8 bytes "
+                f"{fixture['id']}: {case_id} request has {size} UTF-8 bytes "
                 f"(limit {MAX_REQUEST_BYTES})"
             )
     return wires
@@ -584,6 +629,7 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
             }
             for item in report.disagreements
         ],
+        "orderFlips": list(report.order_flips),
         "errors": [{"caseId": item.case_id, "message": item.message} for item in report.errors],
         "usage": _usage(report),
     }

@@ -21,8 +21,9 @@ from trialkit.core import wilson
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
-# Each recipe has six cases in a split, and a development run asks the model once for each.
-CALLS = len(RECIPES) * 6
+# Each recipe has six cases in a split, and a development run asks the model once for each, or
+# twice for the pairwise judge.
+CALLS = sum(6 * recipe.calls for recipe in RECIPES)
 
 
 def write_fake_model(directory: Path, mode: str = "normal") -> Path:
@@ -78,6 +79,8 @@ class FakeModel:
         if {mode == "unreadable"}:
             settings["providerSetting"] = {{1}}
         verdict = {{"reason": "Fake CLI evidence.", "pass": True}}
+        if request.json_schema["name"] == "preference":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "tie"}}
         if request.json_schema["name"] == "context-sufficiency":
             verdict = {{"reason": "Fake CLI evidence.", "label": "sufficient"}}
         if {mode == "unreadable"}:
@@ -146,7 +149,7 @@ def assert_nothing_written(directory: Path, module_path: Path) -> None:
     assert calls_of(module_path) == 0
 
 
-def test_a_complete_report_is_saved_with_settings_coverage_and_one_call_for_each_case(
+def test_a_complete_report_is_saved_with_settings_coverage_and_the_calls_of_each_case(
     tmp_path: Path,
 ) -> None:
     module_path = write_fake_model(tmp_path)

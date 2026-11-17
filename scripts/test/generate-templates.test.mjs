@@ -93,6 +93,33 @@ describe('generateTemplates', () => {
     expect(Object.keys(snapshot(root)).filter((path) => path.endsWith('.tmp'))).toEqual([]);
   });
 
+  it('writes the pairwise template to templates.ts, not to the metrics, with its row, in one run', async () => {
+    const root = copyOfRepository();
+    const parts = 'spec/judge-templates/parts.yaml';
+    const changed = parse(read(root, parts));
+    const responseA = `${changed.evidence.responseA} Read it whole.`;
+    write(root, parts, stringify({ ...changed, evidence: { ...changed.evidence, responseA } }));
+    // The rows of the pairwise template come from the template, not from the built judge, which
+    // knows only the old text: one run writes them.
+    expect(await generateTemplates({ root })).toEqual([
+      'spec/judge-templates/preference.v1.json',
+      'packages/judge/src/templates.ts',
+      `${PYTHON}/preference.v1.json`,
+      'spec/fixtures/judge-template-hashes.json',
+      ROWS,
+    ]);
+    expect(await generateTemplates({ root, check: true })).toEqual([]);
+    const [row] = JSON.parse(read(root, ROWS)).filter(({ id }) => id === 'preference');
+    expect(row).toMatchObject({ kind: 'pairwise', version: '1' });
+    expect(row.system).toContain('Read it whole.');
+    expect(row.users).toHaveLength(2);
+    expect(read(root, 'packages/judge/src/templates.ts')).toContain(
+      'export const preferenceV1: JudgeTemplate',
+    );
+    expect(read(root, 'packages/judge/src/metrics.ts')).not.toContain('preferenceV1');
+    expect(read(root, `${PYTHON}/metrics.py`)).not.toContain('preference_v1');
+  });
+
   it('leaves every file as it was when a part breaks the templates', async () => {
     const root = copyOfRepository();
     const parts = 'spec/judge-templates/parts.yaml';
@@ -100,10 +127,11 @@ describe('generateTemplates', () => {
     write(root, parts, stringify({ ...changed, trust: `${changed.trust} {{typo}}` }));
     const before = snapshot(root);
     const problems = await problemsOf(generateTemplates({ root }));
-    // Every metric template is refused, and none of the files is written.
+    // Every template assembled from the parts (each metric and the pairwise template) is refused,
+    // and none of the files is written.
     expect(problems).toHaveLength(readdirSync(join(root, 'spec/judge-templates/metrics')).length);
     for (const problem of problems) {
-      expect(problem).toMatch(/^spec\/judge-templates\/[\w-]+\.v2\.json: .*\{\{typo\}\}/);
+      expect(problem).toMatch(/^spec\/judge-templates\/[\w-]+\.v\d+\.json: .*\{\{typo\}\}/);
     }
     expect(snapshot(root)).toEqual(before);
   });

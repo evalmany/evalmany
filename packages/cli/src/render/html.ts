@@ -8,6 +8,7 @@ import { compareNames, label } from '../util.js';
 import { type ChartSeries, histogram, maxShare, seriesKey, trendChart } from './charts.js';
 import { type Inline, type Span, spans, type Table } from './document.js';
 import { HTML_BYTES } from './limits.js';
+import { PAIRWISE_NOTE } from './pairwise.js';
 import {
   breakTexts,
   type EvalRows,
@@ -58,7 +59,7 @@ export function renderHtml(summary: HistorySummary, trials?: Trials): string {
   const evals = summary.evals.map(
     (evalSummary): EvalPart => ({
       evalSummary,
-      rows: evalRows(evalSummary, summary.mark),
+      rows: evalRows(evalSummary, summary.mark, summary.k),
       items: evalSummary.series.map((series) => ({
         series,
         colorIndex: colors.get(series.name) ?? 0,
@@ -141,7 +142,7 @@ ${
   html`<h3>Usage and metric means</h3>
 ${rows.usage && tableHtml(rows.usage, context)}
 ${rows.metrics && tableHtml(rows.metrics, context)}`
-}
+}${rows.pairwise && html`<h3>Pairwise verdicts</h3><p class="muted">${PAIRWISE_NOTE}</p>${tableHtml(rows.pairwise, context)}`}
 <h3>Case consistency</h3>
 <p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
 ${consistencyPanels(items)}
@@ -209,8 +210,10 @@ function runPages(
   trials: Trials,
   budget: TraceBudget,
 ): Html {
-  return html`${items.flatMap((item) =>
-    item.series.runs.map((run) => {
+  return html`${items.flatMap((item) => {
+    const latest =
+      item.series.passK && item.series.runs.findLast((candidate) => candidate.completed);
+    return item.series.runs.map((run) => {
       const anchor = context.anchors.get(run.runId);
       return (
         anchor !== undefined &&
@@ -218,11 +221,11 @@ function runPages(
 <p><a href="#eval-${evalIndex}">← Back to the report</a></p>
 ${runHeader(evalName, item, run, budget, context)}
 <h3>Cases</h3>
-${caseList(run.cases, trials.get(run.runId), budget)}
+${caseList(run.cases, trials.get(run.runId), budget, run.runId === latest?.runId ? item.series.passK : undefined)}
 </section>`
       );
-    }),
-  )}`;
+    });
+  })}`;
 }
 
 /** What the page says about the run: eval, series, start, id, outcomes, usage, flags, labels and config. */

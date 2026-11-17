@@ -1,4 +1,5 @@
 import { describeValue } from '@trialkit/core/util';
+import { passKs, summarizePassK } from '../rates.js';
 import type { HistoryRun } from '../read/types.js';
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
@@ -20,6 +21,7 @@ interface Settings {
   mark: readonly string[];
   since: Date | undefined;
   last: number | undefined;
+  k: number[] | undefined;
 }
 
 const DEFAULT_BY = ['model', 'prompt'];
@@ -55,6 +57,7 @@ export function summarizeHistory(
     mark: [...settings.mark],
     since: settings.since?.toISOString() ?? null,
     last: settings.last ?? null,
+    ...(settings.k !== undefined && { k: settings.k }),
     evals: [...evals]
       .map(([name, evalRuns]) => ({ name, series: summarizeEval(evalRuns, settings) }))
       .filter(({ series }) => series.length > 0)
@@ -62,7 +65,7 @@ export function summarizeHistory(
   };
 }
 
-function resolveOptions({ by = DEFAULT_BY, mark, since, last }: SummaryOptions): Settings {
+function resolveOptions({ by = DEFAULT_BY, mark, since, last, k }: SummaryOptions): Settings {
   if (last !== undefined && !(Number.isInteger(last) && last >= 1)) {
     throw new RangeError(
       `summarizeHistory: last must be an integer >= 1, got ${describeValue(last)}`,
@@ -71,7 +74,13 @@ function resolveOptions({ by = DEFAULT_BY, mark, since, last }: SummaryOptions):
   if (since !== undefined && Number.isNaN(since.getTime())) {
     throw new RangeError('summarizeHistory: since is an invalid date');
   }
-  return { by, mark: mark ?? (by.includes('prompt') ? [] : ['prompt']), since, last };
+  return {
+    by,
+    mark: mark ?? (by.includes('prompt') ? [] : ['prompt']),
+    since,
+    last,
+    k: k === undefined ? undefined : passKs(k, 'summarizeHistory'),
+  };
 }
 
 function summarizeEval(runs: readonly HistoryRun[], settings: Settings): SeriesSummary[] {
@@ -84,20 +93,26 @@ function summarizeEval(runs: readonly HistoryRun[], settings: Settings): SeriesS
 function summarizeSeries(
   key: string[],
   runs: readonly HistoryRun[],
-  { mark, since, last }: Settings,
+  { mark, since, last, k }: Settings,
 ): SeriesSummary {
   const all = markChanges([...runs].sort(byStartTime), mark);
   const recent =
     since === undefined ? all : all.filter((run) => Date.parse(run.time) >= since.getTime());
   const window = last === undefined ? recent : recent.slice(-last);
   const completed = window.filter((run) => run.completed);
+  const latest = completed.at(-1);
   return {
     key,
     name: key.length === 0 ? 'all' : key.join(SEPARATOR),
     runs: window,
     caseConsistency: caseConsistency(completed),
     scoreDistributions: scoreDistributions(completed),
-    flips: flips(all, completed.at(-1)),
+    flips: flips(all, latest),
+    ...(latest?.pairwise && { pairwise: latest.pairwise }),
+    ...(k !== undefined &&
+      latest !== undefined && {
+        passK: k.map((value) => summarizePassK(latest, value)),
+      }),
   };
 }
 

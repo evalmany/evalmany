@@ -1,7 +1,7 @@
 import { rateDifference } from '@trialkit/core';
 import { plural } from '@trialkit/core/util';
 import { policyValueText } from '../format.js';
-import { estimates } from '../rates.js';
+import { comparePassK, EARLY_STOP, estimates, passKs } from '../rates.js';
 import {
   type CaseRecord,
   type HistoryRun,
@@ -25,6 +25,7 @@ import {
   resolveGate,
   unpairedRegression,
 } from './gate.js';
+import { comparePairwise } from './pairwise.js';
 import { groupSeries } from './series.js';
 import type {
   CaseFlip,
@@ -139,13 +140,14 @@ export function compareRuns(
   options: CompareOptions = {},
 ): Comparison {
   const { by = DEFAULT_BY } = options;
+  const k = options.k === undefined ? undefined : passKs(options.k, 'compareRuns');
   const gate = resolveGate(options);
   const pairings = pairRuns(base, head, by);
   rejectAmbiguousRuns(pairings, by);
   const evals: EvalComparison[] = [];
   const notCompared: NotCompared[] = [];
   for (const pairing of pairings) {
-    const result = compareSeries(pairing, gate);
+    const result = compareSeries(pairing, gate, k);
     if ('regression' in result) evals.push(result);
     else notCompared.push(result);
   }
@@ -231,31 +233,21 @@ function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly stri
 
 /** The comparison of one series, or why it cannot be compared. */
 function compareSeries(
-  { name, key, base, head }: Pairing,
+  pairing: Pairing,
   gate: GateRule,
+  k: readonly number[] | undefined,
 ): EvalComparison | NotCompared {
+  const { name, key, base, head } = pairing;
   const baseLatest = latestCompleted(base);
   const headLatest = latestCompleted(head);
-  if (!(baseLatest && headLatest)) {
-    const cost = unpairedCost(head, headLatest, gate.maxCost);
-    const headPartial = headLatest && partialRun(headLatest.run);
-    return {
-      name,
-      key,
-      base: sideState(base, baseLatest),
-      head: sideState(head, headLatest),
-      ...(cost && { cost }),
-      ...(headLatest?.run.stoppedBy !== undefined && { headStoppedBy: headLatest.run.stoppedBy }),
-      ...(headPartial && { headPartial }),
-    };
-  }
+  if (!(baseLatest && headLatest)) return unpairedSeries(pairing, baseLatest, headLatest, gate, k);
   if (baseLatest.run.runId === headLatest.run.runId) {
     throw new Error(
       `cannot compare eval "${name}": base and head chose the same run id ${baseLatest.run.runId}; choose two different runs`,
     );
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
-  const result = compareEval(name, key, baseLatest, headLatest, cases, gate);
+  const result = compareEval(name, key, baseLatest, headLatest, cases, gate, k);
   if (cases.counted.length === 0 && result.regression === null) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
@@ -264,11 +256,59 @@ function compareSeries(
       base: 'completed',
       head: 'completed',
       cases: { uncounted, inputChanged, onlyBase, onlyHead },
+      ...(result.passK && { passK: result.passK }),
+      ...(result.pairwise && { pairwise: result.pairwise }),
       ...(result.checksOnlyBase && { checksOnlyBase: result.checksOnlyBase }),
       ...(result.checksOnlyHead && { checksOnlyHead: result.checksOnlyHead }),
     };
   }
   return result;
+}
+/** A series that lacks a completed run on one side: nothing is compared, but the head cost and stop still count. */
+function unpairedSeries(
+  { name, key, base, head }: Pairing,
+  baseLatest: Latest | undefined,
+  headLatest: Latest | undefined,
+  gate: GateRule,
+  k: readonly number[] | undefined,
+): NotCompared {
+  const cost = unpairedCost(head, headLatest, gate.maxCost);
+  const headPartial = headLatest && partialRun(headLatest.run);
+  const policy = (baseLatest ?? headLatest)?.run.policy;
+  const reason =
+    policy?.earlyStop && policy.trials > 1 ? EARLY_STOP : 'a completed run is missing on one side';
+  return {
+    name,
+    key,
+    base: sideState(base, baseLatest),
+    head: sideState(head, headLatest),
+    ...(k !== undefined && { passK: k.map((value) => notComputed(value, reason)) }),
+    ...((baseLatest?.run.pairwise || headLatest?.run.pairwise) && {
+      pairwise: comparePairwise(
+        baseLatest?.run.pairwise ?? [],
+        headLatest?.run.pairwise ?? [],
+        new Set(),
+      ),
+    }),
+    ...(cost && { cost }),
+    ...(headLatest?.run.stoppedBy !== undefined && { headStoppedBy: headLatest.run.stoppedBy }),
+    ...(headPartial && { headPartial }),
+  };
+}
+
+/** A pass@k row that has no estimate, with the reason. */
+function notComputed(k: number, reason: string) {
+  return {
+    k,
+    included: null,
+    excluded: null,
+    base: null,
+    head: null,
+    change: null,
+    cases: [],
+    status: 'not computed' as const,
+    reason,
+  };
 }
 
 /** An unmatched head still has to satisfy an enabled cost limit. */
@@ -338,6 +378,7 @@ function compareEval(
   head: Latest,
   { pairs, counted, uncounted, inputChanged, onlyBase, onlyHead }: CasePairs,
   gate: GateRule,
+  k: readonly number[] | undefined,
 ): EvalComparison {
   const rates = rateChanges(
     counted.map((pair) => pair.base),
@@ -363,6 +404,16 @@ function compareEval(
     differences: differences(base.run, head.run),
     cases: { compared: pairs.length, uncounted, inputChanged, onlyBase, onlyHead },
     rates,
+    ...(k !== undefined && {
+      passK: k.map((value) => comparePassK(pairs, base.run.policy, head.run.policy, value)),
+    }),
+    ...((base.run.pairwise || head.run.pairwise) && {
+      pairwise: comparePairwise(
+        base.run.pairwise ?? [],
+        head.run.pairwise ?? [],
+        new Set(pairs.map(({ base: record }) => record.caseId)),
+      ),
+    }),
     ...((base.run.tokens || head.run.tokens || base.run.cost != null || head.run.cost != null) && {
       usage: changes(usageValues(base.run), usageValues(head.run)),
     }),

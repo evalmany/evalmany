@@ -25,11 +25,13 @@ from ._templates import (
     PROMPT_PARTS,
     JudgeTemplate,
     Metric,
+    compares_two_responses,
     load_template,
     placeholder_list,
     placeholder_problem,
     prompt_texts,
     render,
+    use_pairwise,
 )
 
 _JUDGE = "metric_judge"
@@ -49,6 +51,8 @@ def _read_metric(metric: object) -> tuple[JudgeTemplate, tuple[str, ...]]:
             f"{_JUDGE}: template {template.id}@{template.version} is not a metric template: "
             "it declares no evidence"
         )
+    if compares_two_responses(template):
+        raise use_pairwise(_JUDGE, template)
     return template, tuple(template.evidence)
 
 
@@ -174,6 +178,6 @@ def metric_judge(  # noqa: PLR0913 - documented options
             evidence_rule=EVIDENCE_RULE,
             choices=template.choices,
             pass_by_label=resolve_pass_by_label(_JUDGE, template.choices, pass_label),
-            render=_renderer(used, fields, evidence, rubric),
-        )
+        ),
+        _renderer(used, fields, evidence, rubric),
     )

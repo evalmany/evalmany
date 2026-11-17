@@ -3,8 +3,13 @@
 // `version`, `rubric`, `evidence`, and for a metric that grades spans `spans` with the `transcript`
 // that its prompt shows). Every other column comes from the template and the judge, so that a change
 // of a template is one command, not an edit of `system`, `user` and a SHA-256 by hand. Both judge
-// test suites read the rows and check them against their own judge.
+// test suites read the rows and check them against their own judge. The pairwise template has a row
+// of the kind `pairwise`, with the user prompt of each of its two calls.
+import { createHash } from 'node:crypto';
 import { metricJudge } from '@trialkit/judge';
+
+/** A template that compares two responses (it names `responseA`): the template of the pairwise judge. */
+export const isPairwise = (template) => template.evidence?.includes('responseA') ?? false;
 
 /** The columns that a person writes. The rest is made. */
 const INPUT_COLUMNS = ['id', 'version', 'rubric', 'evidence', 'spans', 'transcript'];
@@ -71,21 +76,22 @@ function withNewVersions(rows, templates) {
 }
 
 /**
- * The rows for `rows` (the current content of the file) and the metric `templates` (those with
- * `evidence`): the rows in the order of the file, each with its made columns, and a row that
- * `withNewVersions` adds. It throws an Error that lists every problem: a template without a row, a
- * row without a template, a row that is listed twice, a row that the judge refuses, and a
- * `transcript` that its prompt does not show.
+ * The rows for `rows` (the current content of the file) and the `templates` that have `evidence`
+ * (the metric templates and the pairwise template): the rows in the order of the file, each with
+ * its made columns, and a row that `withNewVersions` adds. It throws an Error that lists every
+ * problem: a template without a row, a row without a template, a row that is listed twice, a row
+ * that the judge refuses, and a `transcript` that its prompt does not show.
  */
 export async function metricPromptRows(current, templates) {
   const rows = withNewVersions(current, templates);
   const byName = new Map(templates.map((template) => [nameOf(template), template]));
   const problems = [];
   const named = rows.map((row) => nameOf(row));
-  for (const name of byName.keys()) {
+  for (const [name, template] of byName) {
     if (!named.includes(name)) {
+      const kind = isPairwise(template) ? 'pairwise' : 'metric';
       problems.push(
-        `no row for ${name}: add { "id", "version", "kind": "metric", "rubric", "evidence" } (and "spans" with its "transcript" for a metric that grades spans) to the rows, then run again`,
+        `no row for ${name}: add { "id", "version", "kind": "${kind}", "rubric", "evidence" } (and "spans" with its "transcript" for a metric that grades spans) to the rows, then run again`,
       );
     }
   }
@@ -99,9 +105,10 @@ export async function metricPromptRows(current, templates) {
 
 async function madeRow(row, template) {
   const input = inputOf(row);
+  const pairwise = isPairwise(template);
   let prompt;
   try {
-    prompt = await renderPrompt(template, input);
+    prompt = pairwise ? pairwisePrompts(template, input) : await renderPrompt(template, input);
   } catch (cause) {
     throw new Error(`${nameOf(row)}: the judge refuses the row: ${cause.message}`, { cause });
   }
@@ -112,17 +119,41 @@ async function madeRow(row, template) {
     throw new Error(`${nameOf(row)}: the prompt does not show the transcript of the row`);
   }
   const { id, version, rubric, evidence, spans, transcript } = input;
+  const { system, user, users, schema, promptHash } = prompt;
   return {
     id,
-    kind: 'metric',
+    kind: pairwise ? 'pairwise' : 'metric',
     version,
     rubric,
     evidence,
     ...(spans !== undefined && { spans, transcript }),
     choices: template.choices ?? null,
-    system: prompt.system,
-    user: prompt.user,
-    schema: prompt.schema,
-    promptHash: prompt.promptHash,
+    system,
+    ...(pairwise ? { users } : { user }),
+    schema,
+    promptHash,
   };
+}
+
+/**
+ * The prompts of the two calls of the pairwise judge for `rubric` and `evidence`: the baseline as
+ * response A, then the candidate. They follow from the template by the rules of
+ * spec/judge-templates/README.md (one pass of replacement; `{{choices}}` lists the labels), not
+ * from the judge, which always uses its built-in template: so one run writes the template and its
+ * row. Both judge suites check that their judge sends these prompts.
+ */
+function pairwisePrompts(template, { rubric, evidence }) {
+  const { request, baseline, candidate } = evidence ?? {};
+  if (![rubric, request, baseline, candidate].every((text) => typeof text === 'string')) {
+    throw new Error('a pairwise row needs a rubric and evidence with request, baseline, candidate');
+  }
+  const fill = (text, values) => text.replace(/\{\{([^{}]*)\}\}/g, (_, name) => values[name]);
+  const choices = template.labels.map((label) => `- ${JSON.stringify(label)}`).join('\n');
+  const system = fill(template.system, { rubric, choices });
+  const users = [
+    [baseline, candidate],
+    [candidate, baseline],
+  ].map(([responseA, responseB]) => fill(template.user, { request, responseA, responseB }));
+  const promptHash = `sha256:${createHash('sha256').update(system, 'utf8').digest('hex')}`;
+  return { system, users, promptHash, schema: template.schema };
 }

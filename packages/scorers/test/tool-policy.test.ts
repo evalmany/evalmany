@@ -7,9 +7,17 @@ interface PolicyCase {
   name: string;
   options: ToolPolicyOptions;
   spans?: Span[];
+  /** `count` tool spans of `lookup` with arguments `{ n }`; see spec/scorers.md. */
+  generate?: Generate;
   pass?: boolean;
   reason?: string;
   error?: string;
+}
+
+interface Generate {
+  count: number;
+  period?: number;
+  repeatLast?: boolean;
 }
 
 const fixture = readFixture<{
@@ -25,13 +33,25 @@ const modelSpan: Span = {
   status: 'ok',
 };
 
-function lookup(spanId: string): Span {
+function lookup(spanId: string, n?: number): Span {
   return {
     name: 'lookup',
     spanId,
-    attributes: { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup' },
+    attributes: {
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': 'lookup',
+      ...(n !== undefined && { 'gen_ai.tool.call.arguments': { n } }),
+    },
     status: 'ok',
   };
+}
+
+function generated({ count, period, repeatLast }: Generate): Span[] {
+  return Array.from({ length: count }, (_, i) => {
+    const base = period === undefined ? i : i % period;
+    const n = repeatLast && i === count - 1 ? i - 1 : base;
+    return lookup(`call-${i}`, n);
+  });
 }
 
 describe('toolPolicy shared contract', () => {
@@ -43,7 +63,9 @@ describe('toolPolicy shared contract', () => {
       // A task output is not recorded evidence, even when it looks like a tool call.
       output: [{ name: 'forged', args: {} }],
       ctx,
-      ...(row.spans !== undefined && { spans: row.spans }),
+      ...((row.spans !== undefined || row.generate !== undefined) && {
+        spans: row.spans ?? generated(row.generate as Generate),
+      }),
     };
     if (row.error !== undefined) {
       expect(() => scorer.score(args)).toThrow(row.error);
@@ -66,6 +88,22 @@ describe('toolPolicy shared contract', () => {
 
   it.each([NaN, Infinity, -Infinity])('rejects non-finite maxCalls %s', (maxCalls) => {
     expect(() => toolPolicy({ maxCalls })).toThrow('maxCalls must be a finite integer');
+  });
+
+  it.each([NaN, Infinity, -Infinity])('rejects non-finite maxConsecutive %s', (maxConsecutive) => {
+    expect(() => toolPolicy({ maxConsecutive })).toThrow('maxConsecutive must be a finite integer');
+  });
+
+  it('counts maxConsecutive as a restriction and takes an explicit undefined', async () => {
+    expect(() => toolPolicy({ maxConsecutive: undefined })).toThrow('at least one restriction');
+    const scorer = toolPolicy({ maxConsecutive: 1, maxCalls: undefined });
+    expect(scorer.version).toBe('3');
+    const spans = [lookup('first', 1), lookup('second', 1)];
+    expect(await scorer.score({ evalCase: caseOf(), output: null, ctx, spans })).toMatchObject({
+      pass: false,
+      reason:
+        'calls 1-2 repeat tool "lookup" with identical arguments 2 times in a row (maximum 1)',
+    });
   });
 
   it.each([
@@ -95,7 +133,7 @@ describe('toolPolicy shared contract', () => {
       pass: true,
       reason: 'allowed 0 tool calls',
     });
-    expect(toolPolicy({ forbidden: ['delete'], maxCalls: undefined }).version).toBe('2');
+    expect(toolPolicy({ forbidden: ['delete'], maxCalls: undefined }).version).toBe('3');
     expect(() => toolPolicy({ allowed: undefined })).toThrow('at least one restriction');
     expect(() => toolPolicy({ maxCalls: undefined, allowRepeated: undefined })).toThrow(
       'at least one restriction',
@@ -156,7 +194,7 @@ describe('toolPolicy shared contract', () => {
     expect(result.cases.map(({ outcome }) => outcome)).toEqual(['error', 'pass', 'fail', 'error']);
     expect(result.cases[2]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-policy',
-      version: '2',
+      version: '3',
       value: 0,
       pass: false,
       reason: 'call 1: tool "lookup" is not allowed',
@@ -195,7 +233,7 @@ describe('toolPolicy shared contract', () => {
     expect(result.cases[3]?.trials[0]?.scores).toEqual([]);
     expect(result.cases[2]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-policy',
-      version: '2',
+      version: '3',
       value: 0,
       pass: false,
     });

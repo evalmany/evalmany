@@ -70,6 +70,22 @@ def _fields(reply: ModelReply, names: tuple[str, str]) -> dict[str, Any]:
     return data
 
 
+def read_choice(reply: ModelReply, choices: Mapping[str, object]) -> tuple[str, str]:
+    """The label and the reason of a strict `{ reason, label }` reply.
+
+    `choices` is keyed by the labels that the reply may name. Raises `InfrastructureError` for any
+    other reply, and for a label that `choices` does not name.
+    """
+    data = _fields(reply, ("reason", "label"))
+    label = data["label"]
+    if not isinstance(label, str) or label not in choices:
+        labels = ", ".join(describe_value(key) for key in choices)
+        raise InfrastructureError(
+            f'judge reply unreadable: "label" must be one of {labels}, got {describe_value(label)}'
+        )
+    return label, data["reason"]
+
+
 def _read(
     reply: ModelReply,
     choices: Mapping[str, float] | None,
@@ -83,16 +99,10 @@ def _read(
                 f'judge reply unreadable: "pass" must be a boolean, got {describe_value(passed)}'
             )
         return int(passed), passed, data["reason"], None
-    data = _fields(reply, ("reason", "label"))
-    label = data["label"]
-    if not isinstance(label, str) or label not in choices:
-        labels = ", ".join(describe_value(key) for key in choices)
-        raise InfrastructureError(
-            f'judge reply unreadable: "label" must be one of {labels}, got {describe_value(label)}'
-        )
+    label, reason = read_choice(reply, choices)
     value = choices[label]
     passed = pass_by_label[label] if pass_by_label is not None else value >= 0.5
-    return value, passed, data["reason"], label
+    return value, passed, reason, label
 
 
 def _default_text(name: str, key: str, value: Any, case_id: str) -> str:
@@ -183,12 +193,13 @@ class Setup:
     """What a judge gives to `judge_scorer`: the model call and what the score records.
 
     Judges differ in the checks that they make when they are created and in how they make a
-    prompt: `render` makes the system and user text of one case from the case, the task output and
-    the spans that the trial recorded. `evidence_rule` names how the evidence text comes about, as
-    `settings` records it. `prompt_source` is `override` when the caller replaced the text of the
-    template: the score records it, and `settingsHash` does not hash the field itself. `promptHash`
-    covers only the system text, so for an override the settings hold `userTemplateHash`, the hash
-    of the user text, and `settingsHash` covers that.
+    prompt, so `judge_scorer` also takes a `render` function. `evidence_rule` names how the
+    evidence text comes about, as `settings` records it. `choices` and `pass_by_label` are the
+    labels of the score and whether each passes: the settings record them. `prompt_source` is
+    `override` when the caller replaced the text of the template: the score records it, and
+    `settingsHash` does not hash the field itself. `promptHash` covers only the system text, so for
+    an override the settings hold `userTemplateHash`, the hash of the user text, and
+    `settingsHash` covers that.
     """
 
     name: str
@@ -199,7 +210,6 @@ class Setup:
     evidence_rule: str
     choices: Mapping[str, float] | None
     pass_by_label: Mapping[str, bool] | None
-    render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]
 
 
 def _settings(setup: Setup) -> dict[str, Any]:
@@ -215,44 +225,70 @@ def _settings(setup: Setup) -> dict[str, Any]:
     return freeze(settings)
 
 
-def judge_scorer(setup: Setup) -> Scorer[Any, Any, Any]:
-    """The scorer of every judge: make the prompt, ask the model, read the reply strictly."""
-    template = setup.template
+async def ask_judge(setup: Setup, system: str, user: str, ctx: TrialContext) -> ModelReply:
+    """One model call of a judge. The usage of the reply is counted before the caller reads it:
+    an unreadable reply cost tokens too.
+    """
+    reply = await _ask(
+        setup.model,
+        ModelRequest(
+            messages=(ModelMessage("system", system), ModelMessage("user", user)),
+            json_schema={"name": setup.template.id, "schema": setup.template.schema},
+            temperature=setup.temperature,
+        ),
+    )
+    if reply.usage is not None:
+        ctx.add_usage(**reply.usage)
+    return reply
+
+
+def recorder(setup: Setup) -> Callable[[str, str], dict[str, Any]]:
+    """The `judge` record of a score, made by `record(reply_model, system)`.
+
+    The keys are in the order of the TypeScript record: the model and the prompt, then the
+    settings, then their hash. The settings and their hash are the same for every score of a judge.
+    A judge grades many cases with one system prompt, so the hash of the last one is kept.
+    """
     settings = _settings(setup)
     settings_hash = "sha256:" + sha256_hex(canonical_json(settings))
-    version = f"{template.id}@{template.version}"
+    version = f"{setup.template.id}@{setup.template.version}"
     last_system: str | None = None
     last_hash = ""
 
-    @scorer(name=setup.name, version=version)
-    async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
+    def record(reply_model: str, system: str) -> dict[str, Any]:
         nonlocal last_system, last_hash
-        system, user = setup.render(case, raw, ctx.spans)
-        reply = await _ask(
-            setup.model,
-            ModelRequest(
-                messages=(ModelMessage("system", system), ModelMessage("user", user)),
-                json_schema={"name": template.id, "schema": template.schema},
-                temperature=setup.temperature,
-            ),
-        )
-        if reply.usage is not None:
-            ctx.add_usage(**reply.usage)
-        value, passed, reason, label = _read(reply, setup.choices, setup.pass_by_label)
         if system != last_system:
             last_hash = "sha256:" + sha256_hex(system)
             last_system = system
-        data: dict[str, Any] = {
-            "judge": {
-                **settings,
-                "model": setup.model.id,
-                "replyModel": reply.model,
-                "template": version,
-                "promptHash": last_hash,
-                "promptSource": setup.prompt_source,
-                "settingsHash": settings_hash,
-            }
+        return {
+            "model": setup.model.id,
+            "replyModel": reply_model,
+            "template": version,
+            "promptHash": last_hash,
+            "promptSource": setup.prompt_source,
+            **settings,
+            "settingsHash": settings_hash,
         }
+
+    return record
+
+
+def judge_scorer(
+    setup: Setup, render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]
+) -> Scorer[Any, Any, Any]:
+    """The scorer of every judge: make the prompt, ask the model, read the reply strictly.
+
+    `render` makes the system and user text of one case from the case, the task output and the
+    spans that the trial recorded.
+    """
+    record = recorder(setup)
+
+    @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}")
+    async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
+        system, user = render(case, raw, ctx.spans)
+        reply = await ask_judge(setup, system, user, ctx)
+        value, passed, reason, label = _read(reply, setup.choices, setup.pass_by_label)
+        data: dict[str, Any] = {"judge": record(reply.model, system)}
         if label is not None:
             data["label"] = label
         return ScoreValue(value, passed, reason, data)
@@ -274,8 +310,8 @@ def _make(options: Options) -> Scorer[Any, Any, Any]:
             evidence_rule=_EVIDENCE,
             choices=options.choices,
             pass_by_label=resolve_pass_by_label(options.judge, options.choices, options.pass_label),
-            render=lambda case, raw, _spans: _prompt(options, template, case, raw),
-        )
+        ),
+        lambda case, raw, _spans: _prompt(options, template, case, raw),
     )
 
 

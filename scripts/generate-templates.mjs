@@ -5,8 +5,10 @@
 //     (see assemble-templates.mjs);
 //   - packages/judge/src/templates.ts, metrics.ts and generation-templates.ts: the templates as
 //     frozen constants. The package cannot read spec/ once an app installs it, so it ships a copy as
-//     code;
-//   - python/judge/src/trialkit/judge/*.json (the wheel ships the same files) and metrics.py;
+//     code. metrics.ts has the metric templates; the pairwise template (`preference`), which is
+//     assembled like a metric but is the template of `pairwiseJudge`, goes to templates.ts;
+//   - python/judge/src/trialkit/judge/*.json (the wheel ships the same files) and metrics.py, which
+//     leaves the pairwise template out too;
 //   - spec/fixtures/judge-template-hashes.json and the made columns of the rows of
 //     spec/fixtures/judge-prompts/metric-recipes.json (see prompt-rows.mjs).
 //
@@ -30,7 +32,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonicalJson } from '@trialkit/core/util';
 import { loadTemplate } from '@trialkit/judge';
 import { jsonText, planAssembly, writeFileAtomic } from './assemble-templates.mjs';
-import { metricPromptRows, nameOf } from './prompt-rows.mjs';
+import { isPairwise, metricPromptRows, nameOf } from './prompt-rows.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
 
@@ -204,9 +206,12 @@ function differs(output) {
 
 // --- The package: templates.ts, metrics.ts and generation-templates.ts --------------------------
 
+/** A metric template: it has evidence, and it is not the pairwise template. */
+const isMetric = ({ data }) => data.evidence !== undefined && !isPairwise(data);
+
 function sourceOutputs({ source }, judge, generation) {
-  const metrics = judge.filter(({ data }) => data.evidence !== undefined);
-  const others = judge.filter(({ data }) => data.evidence === undefined);
+  const metrics = judge.filter(isMetric);
+  const others = judge.filter((template) => !isMetric(template));
   return [
     {
       path: join(source, 'templates.ts'),
@@ -241,7 +246,7 @@ ${conversation}import { ${imports.join(', ')} } from './template.js';
 function declaration(type, template) {
   const name = exportName(template);
   const data = JSON.stringify(template, null, 2);
-  if (template.evidence === undefined) {
+  if (type !== 'Metric') {
     return `export const ${name}: ${type} = freezeTemplate(${data});\n`;
   }
   return `export const ${name}: ${metricType(template)} = Object.freeze({ template: freezeTemplate(${data}) });\n`;
@@ -278,7 +283,7 @@ function pythonOutputs({ python }, judge, generation) {
     path: join(python, file),
     text,
   }));
-  const metrics = judge.filter(({ data }) => data.evidence !== undefined);
+  const metrics = judge.filter(isMetric);
   return [...copies, { path: join(python, 'metrics.py'), text: pythonMetrics(metrics) }];
 }
 

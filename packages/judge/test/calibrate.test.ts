@@ -1,4 +1,4 @@
-import { runEval, type Scorer, type Span } from '@trialkit/core';
+import { runEval, type Scorer, type Span, wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { calibrate, classifierJudge, type LabeledOutput, rubricJudge } from '../src/index.js';
 import {
@@ -773,5 +773,285 @@ describe('calibrate: the judge of the report', () => {
     const error = await rejection(calibrate(router, labeled('c1', 'c2', 'c3')));
     expect(error).toBeInstanceOf(TypeError);
     expect([first.requests.length, second.requests.length]).toEqual([1, 2]);
+  });
+});
+
+describe('calibrate: repeats', () => {
+  const span = (spanId: string): Span => ({ name: spanId, spanId, status: 'ok', attributes: {} });
+
+  /** A judge that gives the labels of a case in call order, and counts its calls. */
+  function scripted(labels: Record<string, readonly boolean[]>) {
+    const calls: [string, number][] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'scripted',
+      version: '1',
+      score({ evalCase, ctx }) {
+        calls.push([evalCase.id, ctx.trial]);
+        const pass = labels[evalCase.id]?.[ctx.trial - 1];
+        if (pass === undefined) throw new Error(`no call ${ctx.trial} for ${evalCase.id}`);
+        return { value: pass ? 1 : 0, pass, reason: `call ${ctx.trial}` };
+      },
+    };
+    return { judge, calls };
+  }
+
+  it('has no stability for repeats of 1 or an omitted repeats, and one call for each case', async () => {
+    const { judge, calls } = scripted({ c1: [true], c2: [false] });
+    const { labeled } = fromTable([[true, true, 2]]);
+    for (const options of [{}, { repeats: 1 }]) {
+      const report = await calibrate(judge, labeled, options);
+      expect(report.stability).toBeUndefined();
+      expect('stability' in report).toBe(false);
+    }
+    expect(calls).toHaveLength(4);
+  });
+
+  it('takes agreement, kappa, the matrix and the disagreements from the first call only', async () => {
+    // c1: the first call agrees with the human, the later ones do not. c2: the first call
+    // disagrees, the later ones agree.
+    const { judge } = scripted({ c1: [true, false, false], c2: [false, true, true] });
+    const { labeled } = fromTable([[true, true, 2]]);
+    const report = await calibrate(judge, labeled, { repeats: 3 });
+    expect(report.n).toBe(2);
+    expect(report.agreement).toBe(0.5);
+    expect(report.results).toEqual([
+      { caseId: 'c1', human: true, judge: true },
+      { caseId: 'c2', human: true, judge: false },
+    ]);
+    expect(report.disagreements).toEqual([
+      { caseId: 'c2', human: true, judge: false, reason: 'call 1' },
+    ]);
+    expect(report.confusion).toEqual({ false: { false: 0, true: 0 }, true: { false: 1, true: 1 } });
+    expect(report.stability).toMatchObject({ repeats: 3, n: 2, stable: 0, rate: 0 });
+    expect(report.stability?.unstable).toEqual([
+      { caseId: 'c1', human: true, judge: [true, false, false] },
+      { caseId: 'c2', human: true, judge: [false, true, true] },
+    ]);
+  });
+
+  it('makes every call: a decided verdict does not stop the calls, and the trial numbers run from 1', async () => {
+    const { judge, calls } = scripted({
+      c1: [false, false, false, false],
+      c2: [true, true, true, true],
+    });
+    const { labeled } = fromTable([[true, true, 2]]);
+    const report = await calibrate(judge, labeled, { repeats: 4, concurrency: 1 });
+    expect(calls.map(([id, trial]) => `${id}:${trial}`)).toEqual([
+      'c1:1',
+      'c1:2',
+      'c1:3',
+      'c1:4',
+      'c2:1',
+      'c2:2',
+      'c2:3',
+      'c2:4',
+    ]);
+    expect(report.stability).toMatchObject({ n: 2, stable: 2, rate: 1 });
+  });
+
+  it('sets the interval with wilson of the stable cases over the cases with a verdict for every call', async () => {
+    const { judge } = scripted({
+      c1: [true, true],
+      c2: [true, true],
+      c3: [true, false],
+      c4: [true, true],
+    });
+    const { labeled } = fromTable([[true, true, 4]]);
+    const report = await calibrate(judge, labeled, { repeats: 2 });
+    expect(report.stability?.interval).toEqual(wilson(3, 4));
+    expect(report.stability?.rate).toBe(0.75);
+  });
+
+  it('replays the spans for every call and adds up the usage of every call', async () => {
+    const seen: string[][] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'costly',
+      version: '1',
+      score({ ctx }) {
+        ctx.addUsage({ inputTokens: 100, outputTokens: 10 });
+        seen.push(ctx.spans.map(({ spanId }) => spanId));
+        return { value: 1, pass: true };
+      },
+    };
+    const labeled: Labeled[] = [
+      {
+        evalCase: aCase('a', 'in a'),
+        output: 'out a',
+        label: true,
+        spans: [span('s1'), span('s2')],
+      },
+    ];
+    const report = await calibrate(judge, labeled, { repeats: 3 });
+    expect(seen).toEqual([
+      ['s1', 's2'],
+      ['s1', 's2'],
+      ['s1', 's2'],
+    ]);
+    expect(report.usage).toEqual({ inputTokens: 300, outputTokens: 30 });
+  });
+
+  it('lists a later call that skips, with its reason, and makes no further call', async () => {
+    const calls: number[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'tired',
+      version: '1',
+      score({ ctx }) {
+        calls.push(ctx.trial);
+        if (ctx.trial === 2) ctx.skip('out of quota');
+        return { value: 1, pass: true };
+      },
+    };
+    const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled, { repeats: 4 });
+    expect(calls).toEqual([1, 2]);
+    expect(report.n).toBe(1);
+    expect(report.errors).toEqual([]);
+    expect(report.stability?.n).toBe(0);
+    expect(report.stability?.errors).toEqual([{ caseId: 'c1', message: 'out of quota', call: 2 }]);
+  });
+
+  it('lists a later call that times out, with the timeout, and makes no further call', async () => {
+    const calls: number[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'hanging',
+      version: '1',
+      async score({ ctx }) {
+        calls.push(ctx.trial);
+        if (ctx.trial === 2) return Promise.withResolvers<never>().promise;
+        return { value: 1, pass: true };
+      },
+    };
+    const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled, {
+      repeats: 3,
+      trialTimeoutMs: 20,
+    });
+    expect(calls).toEqual([1, 2]);
+    expect(report.n).toBe(1);
+    expect(report.stability?.errors).toHaveLength(1);
+    expect(report.stability?.errors[0]).toMatchObject({ caseId: 'c1', call: 2 });
+    expect(report.stability?.errors[0]?.message).toMatch(/timed out/);
+  });
+
+  it('lists a later call that throws an error that is not about infrastructure, not as a flip', async () => {
+    const { judge, calls } = scripted({ c1: [true] });
+    const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled, { repeats: 3 });
+    // The second call throws (the script has no label), and the third call is not made.
+    expect(calls).toEqual([
+      ['c1', 1],
+      ['c1', 2],
+    ]);
+    expect(report.stability?.unstable).toEqual([]);
+    expect(report.stability?.errors).toEqual([
+      { caseId: 'c1', message: 'no call 2 for c1', call: 2 },
+    ]);
+  });
+
+  it('calls a judge once for a case whose score cannot give a label, and lists the case once', async () => {
+    const calls: number[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'unlabeled',
+      version: '1',
+      score({ ctx }) {
+        calls.push(ctx.trial);
+        return { value: 1, pass: true };
+      },
+    };
+    const { labeled } = fromTable([['polite', 'polite', 1]]);
+    const report = await calibrate(judge, labeled, { repeats: 3 });
+    expect(calls).toEqual([1]);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]?.message).toContain('data.label');
+    expect(report.stability).toMatchObject({ n: 0, stable: 0, errors: [] });
+  });
+
+  it.each([0, -1, 1.5, 21, Number.NaN, Number.POSITIVE_INFINITY, '3', true, null])(
+    'rejects repeats of %s before any call',
+    async (repeats) => {
+      const { judge, calls } = scripted({ c1: [true] });
+      const error = await rejection(
+        calibrate(judge, fromTable([[true, true, 1]]).labeled, { repeats: repeats as number }),
+      );
+      expect(error).toBeInstanceOf(RangeError);
+      expect(error.message).toContain('repeats must be an integer from 1 to 20');
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('accepts the cap', async () => {
+    const { judge, calls } = scripted({ c1: Array(20).fill(true) });
+    const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled, { repeats: 20 });
+    expect(calls).toHaveLength(20);
+    expect(report.stability).toMatchObject({ repeats: 20, n: 1, stable: 1 });
+  });
+
+  it('stops the calls of a case whose score is a class instance without data.label, as core records it', async () => {
+    // Core reads the fields of any object, so this score is valid, and it records plain data.
+    class ClassScore {
+      value = 1;
+      pass = true;
+      data = { note: 'no label' };
+    }
+    const calls: number[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'class-score',
+      version: '1',
+      score({ ctx }) {
+        calls.push(ctx.trial);
+        return new ClassScore();
+      },
+    };
+    const { labeled } = fromTable([['polite', 'polite', 1]]);
+    const report = await calibrate(judge, labeled, { repeats: 5 });
+    expect(calls).toEqual([1]);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]?.message).toContain('data.label');
+  });
+
+  it('keeps calling for a case whose class-instance score has a label', async () => {
+    class ClassScore {
+      value = 1;
+      pass = true;
+      data = { label: 'polite' };
+    }
+    const calls: number[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'class-score',
+      version: '1',
+      score({ ctx }) {
+        calls.push(ctx.trial);
+        return new ClassScore();
+      },
+    };
+    const { labeled } = fromTable([['polite', 'polite', 1]]);
+    const report = await calibrate(judge, labeled, { repeats: 3 });
+    expect(calls).toEqual([1, 2, 3]);
+    expect(report.errors).toEqual([]);
+    expect(report.stability).toMatchObject({ n: 1, stable: 1, errors: [] });
+  });
+
+  it('reads the fields of a returned score once, so a getter that gives its label once still counts', async () => {
+    class OnceScore {
+      value = 1;
+      pass = true;
+      reads = 0;
+      get data() {
+        this.reads += 1;
+        return this.reads === 1 ? { label: 'polite' } : { note: 'read again' };
+      }
+    }
+    const calls: number[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'once',
+      version: '1',
+      score({ ctx }) {
+        calls.push(ctx.trial);
+        return new OnceScore();
+      },
+    };
+    const { labeled } = fromTable([['polite', 'polite', 1]]);
+    const report = await calibrate(judge, labeled, { repeats: 3 });
+    expect(calls).toEqual([1, 2, 3]);
+    expect(report.errors).toEqual([]);
+    expect(report.results).toEqual([{ caseId: 'c1', human: 'polite', judge: 'polite' }]);
+    expect(report.stability).toMatchObject({ n: 1, stable: 1, errors: [] });
   });
 });

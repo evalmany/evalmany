@@ -40,6 +40,8 @@ from trialkit.core import (
     InfrastructureError,
     ScoreValue,
     TrialContext,
+    pass_at_k,
+    pass_hat_k,
     rate,
     read_cases,
     read_runs,
@@ -91,6 +93,11 @@ def to_float(number: int) -> float:
 def op_wilson(request: dict[str, Any]) -> list[float]:
     interval = wilson(request["passes"], request["n"])
     return [interval.low, interval.high]
+
+
+def op_pass_k(request: dict[str, Any]) -> list[float]:
+    passes, n, k = request["passes"], request["n"], request["k"]
+    return [pass_at_k(passes, n, k), pass_hat_k(passes, n, k)]
 
 
 def op_rate_difference(request: dict[str, Any]) -> list[float]:
@@ -411,6 +418,7 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "jsNumber": value_op(js_number),
     "nestsTooDeep": lambda request: nests_too_deep(request["text"]),
     "wilson": op_wilson,
+    "passK": op_pass_k,
     "rateDifference": op_rate_difference,
     "classify": op_classify,
     "dataset": op_dataset,

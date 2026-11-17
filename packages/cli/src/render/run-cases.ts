@@ -1,5 +1,6 @@
-import { type Html, html, plural } from '@trialkit/core/util';
+import { type Html, html, percent, plural } from '@trialkit/core/util';
 import { caseText, judgeTemplateText, shortHashes } from '../format.js';
+import type { PassKCase, PassKSummary } from '../model/types.js';
 import {
   type CaseRecord,
   JUDGE_FIELDS,
@@ -21,22 +22,35 @@ export function caseList(
   cases: readonly CaseRecord[],
   trials: ReadonlyMap<string, readonly TrialRecord[]> | undefined,
   budget: TraceBudget = traceBudget(),
+  passK?: readonly PassKSummary[],
 ): Html {
   const sorted = [...cases].sort((a, b) => compareNames(a.caseId, b.caseId));
   const completed = new Set(cases.map((record) => record.caseId));
   const incomplete = [...(trials ?? [])].filter(([id]) => !completed.has(id));
+  let estimates: Map<string, { k: number; value: PassKCase }[]> | undefined;
+  if (passK) {
+    estimates = new Map();
+    for (const result of passK) {
+      for (const value of result.cases) {
+        const list = estimates.get(value.caseId) ?? [];
+        list.push({ k: result.k, value });
+        estimates.set(value.caseId, list);
+      }
+    }
+  }
   if (sorted.length === 0 && incomplete.length === 0)
     return html`<p class="muted">No case completed.</p>`;
-  return html`${sorted.map((record) => caseSection(record, trials?.get(record.caseId) ?? [], budget))}${incomplete.map(([id, records]) => html`<article class="case"><h4><code>${id}</code></h4><div class="panels">${records.map((record) => trialPanel(record, budget))}</div></article>`)}`;
+  return html`${sorted.map((record) => caseSection(record, trials?.get(record.caseId) ?? [], budget, estimates?.get(record.caseId)))}${incomplete.map(([id, records]) => html`<article class="case"><h4><code>${id}</code></h4><div class="panels">${records.map((record) => trialPanel(record, budget))}</div></article>`)}`;
 }
 
 function caseSection(
   record: CaseRecord,
   trials: readonly TrialRecord[],
   budget: TraceBudget,
+  passK?: readonly { k: number; value: PassKCase }[],
 ): Html {
   return html`<article class="case">
-<h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>
+<h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>${passK?.map(({ k, value }) => html`<p class="muted">pass@${k}: ${value.passAtK === null ? `not computed: ${value.reason}` : percent(value.passAtK)} · pass^${k}: ${value.passHatK === null ? `not computed: ${value.reason}` : percent(value.passHatK)}</p>`)}
 ${record.tags.length > 0 && html`<p class="muted">Tags: ${record.tags.map((tag) => html`<code>${tag}</code> `)}</p>`}
 ${record.reason !== undefined && html`<div class="muted">${clipped(record.reason, budget)}</div>`}
 ${

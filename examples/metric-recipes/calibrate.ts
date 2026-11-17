@@ -183,6 +183,11 @@ async function main() {
     }
     await stream.writeFile(`${text}\n`);
     if (failure) throw failure;
+    // Where the two orders of the pairwise judge disagreed, its tie is position bias.
+    for (const done of completed.filter(({ id }) => recipeOf(id).calls > 1)) {
+      const ids = done.orderFlips.length > 0 ? `: ${done.orderFlips.join(', ')}` : '';
+      process.stdout.write(`${done.id}: ${done.orderFlips.length} order flips${ids}\n`);
+    }
     process.stdout.write(
       `Saved ${reportPath}. Inspect every disagreement. This is smoke calibration, not accuracy validation.\n`,
     );

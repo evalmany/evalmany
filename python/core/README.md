@@ -191,6 +191,12 @@ Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wal
 
 `wilson(passes, n)` returns an `Interval(low, high)`; `rate_difference(a, b)` takes `Rate(passes, n)` values and returns `RateDifference(difference, low, high)`; `pass_rates(results)` returns `PassRates(cases, trials)`. They match TypeScript and validate their counts. `dataset_hash(dataset)` returns `sha256:<hex>` of the canonical case JSON, omitting absent optional fields and empty tags or metadata, so equivalent Python and TypeScript datasets hash alike.
 
+`pass_at_k(passes, n, k)` estimates the chance that at least one of `k` trials passes;
+`pass_hat_k(passes, n, k)` estimates the chance that all pass. Both sample without replacement,
+require whole numbers `0 <= passes <= n` and `1 <= k <= n`, and raise `ValueError` otherwise.
+Do not apply them to multi-trial cases with early stop: the stopping rule biases the sample.
+The CLI `--k` option refuses those estimates.
+
 ## Cases from a file
 
 `read_cases(path)` reads a UTF-8 `.jsonl` or `.csv` file into ordered `EvalCase` values. JSON Lines needs `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV needs the columns `id` and `input`; `expected` and semicolon-separated `tags` are optional, an empty cell is absent, and other columns become string metadata. An invalid or empty file, a duplicate id or an empty id raises `TypeError` with the path and the physical line; an unreadable file raises `OSError` that names the path ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-a-file)).

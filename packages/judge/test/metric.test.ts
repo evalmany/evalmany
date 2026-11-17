@@ -946,8 +946,11 @@ describe('a metric of the agent process', () => {
 });
 
 describe('every built-in metric', () => {
-  /** A value for each field that the caller supplies; `spans` are the ones of the trial. */
-  const samples: Record<Exclude<EvidenceField, 'spans'>, unknown> = {
+  /**
+   * A value for each field that the caller supplies; `spans` are the ones of the trial. No metric
+   * reads the two responses of the pairwise template.
+   */
+  const samples: Record<Exclude<EvidenceField, 'spans' | 'responseA' | 'responseB'>, unknown> = {
     request: 'Which plan includes phone support?',
     answer: 'The Pro plan includes phone support [1].',
     sources: ['Pro includes phone support.', 'Basic has email support only.'],

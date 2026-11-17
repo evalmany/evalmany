@@ -22,7 +22,7 @@ import {
   readFixtures,
   recipeOf,
 } from '../recipes.ts';
-import { fakeModel, readSpec, replyFor } from './support.ts';
+import { fakeModel, readSpec, repliesFor, replyFor } from './support.ts';
 
 const loaded = await readFixtures();
 const expected = readSpec<{
@@ -44,7 +44,7 @@ const SHA256 = /^sha256:[a-f0-9]{64}$/;
 function pinnedLabels(split: string): (boolean | string)[][] {
   return loaded.map(({ fixture }) => {
     const digest = expected.labels[fixture.id] ?? '';
-    const choices = recipeOf(fixture.id).template.labels ?? [];
+    const choices = recipeOf(fixture.id).labels;
     return fixture.cases.flatMap((item, index): (boolean | string)[] => {
       if (item.split !== split) return [];
       const letter = digest.charAt(index);
@@ -54,15 +54,17 @@ function pinnedLabels(split: string): (boolean | string)[][] {
   });
 }
 
-/** Replies with the pinned label of the case that is next, one recipe after the other. */
+/** Replies with the pinned label of each case, one recipe after the other, in call order. */
 function modelFor(split: string) {
-  const labels = pinnedLabels(split);
+  const replies = pinnedLabels(split).flatMap((labels, index) =>
+    labels.flatMap((label) => repliesFor(recipeOf(loaded[index]?.fixture.id ?? ''), label)),
+  );
   let calls = 0;
   return fakeModel(() => {
-    const label = labels[Math.floor(calls / 6)]?.[calls % 6];
+    const reply = replies[calls];
     calls += 1;
-    if (label === undefined) throw new Error('Missing pinned label');
-    return replyFor(label);
+    if (reply === undefined) throw new Error('Missing pinned label');
+    return reply;
   });
 }
 

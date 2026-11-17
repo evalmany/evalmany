@@ -40,6 +40,7 @@ async def score_request(row: dict[str, Any]) -> dict[str, Any]:
                 "ignoreCase": "ignore_case",
                 "maxCalls": "max_calls",
                 "allowRepeated": "allow_repeated",
+                "maxConsecutive": "max_consecutive",
             }.get(key, key): value
             for key, value in row.get("options", {}).items()
         }

@@ -10,6 +10,8 @@ import type {
   EvalComparison,
   GateRule,
   NotCompared,
+  PassKComparison,
+  PassKValues,
   PassRates,
   RunRef,
 } from '../model/types.js';
@@ -18,6 +20,7 @@ import { earlyStopWarning } from '../rates.js';
 import type { RateEstimate } from '../read/types.js';
 import { type Block, writeMarkdown, writeText } from './document.js';
 import { MAX_FLIP_ROWS } from './limits.js';
+import { PAIRWISE_HEADERS, PAIRWISE_NOTE, pairwiseCells } from './pairwise.js';
 
 /** The case ids that a sentence lists; one more word counts the rest. */
 const MAX_LISTED_IDS = 5;
@@ -93,8 +96,127 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
     ...checkFlipBlocks(checkFlips),
     ...checkSidesBlocks(comparison.checksOnlyBase, comparison.checksOnlyHead),
     ...rateBlocks(comparison),
+    ...passKBlocks(comparison.passK),
+    ...pairwiseBlocks(comparison.pairwise),
     ...valueBlocks('Usage', comparison.usage),
     ...valueBlocks('Trial metric means', comparison.metrics),
+  ];
+}
+
+function pairwiseBlocks(results: EvalComparison['pairwise']): Block[] {
+  if (!results?.length) return [];
+  const missing = PAIRWISE_HEADERS.map(() => '–');
+  const rows = results.flatMap(({ name, version, base, head, change }) => {
+    const scorer = `${name}@${version}`;
+    const before = [scorer, 'Base', ...(base ? pairwiseCells(base) : missing)];
+    const after = [scorer, 'Head', ...(head ? pairwiseCells(head) : missing)];
+    if (!change) return [before, after];
+    const signed = (value: number) => `${value > 0 ? '+' : ''}${value}`;
+    return [
+      before,
+      after,
+      [
+        scorer,
+        'Change',
+        signed(change.candidate),
+        signed(change.baseline),
+        signed(change.tie),
+        signed(change.candidate + change.baseline + change.tie),
+        `${signedPoints(change.candidateShare)} pp`,
+        `${signedPoints(change.notWorseRate)} pp`,
+        `${signed(change.orderFlips)} / ${signed(change.orderReported)}`,
+      ],
+    ];
+  });
+  return [
+    { type: 'paragraph', text: `Pairwise verdicts (informational; no gate). ${PAIRWISE_NOTE}` },
+    {
+      type: 'table',
+      header: ['Scorer', 'Side', ...PAIRWISE_HEADERS],
+      align: ['left', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
+      rows,
+    },
+    ...results.map(
+      ({ name, version, comparedCases, baseExcluded, headExcluded, reason }): Block => ({
+        type: 'paragraph',
+        text: `${name}@${version}: ${comparedCases} shared scored cases, ${baseExcluded} base and ${headExcluded} head cases left out.${reason ? ` Not compared: ${reason}; each side shows its full run.` : ''}`,
+      }),
+    ),
+  ];
+}
+
+function passKBlocks(estimates: EvalComparison['passK']): Block[] {
+  if (estimates === undefined) return [];
+  const rows = estimates.flatMap(({ k, included, excluded, base, head, change, reason }) => {
+    const cases =
+      included === null || excluded === null ? '–' : `${included} included; ${excluded} left out`;
+    if (
+      !(base && head && change) ||
+      base.passAtK === null ||
+      base.passHatK === null ||
+      head.passAtK === null ||
+      head.passHatK === null ||
+      change.passAtK === null ||
+      change.passHatK === null
+    ) {
+      const message = `not computed: ${reason ?? 'no eligible cases'}`;
+      return [
+        [`pass@${k}`, message, message, message, cases],
+        [`pass^${k}`, message, message, message, cases],
+      ];
+    }
+    return [
+      [
+        `pass@${k}`,
+        percent(base.passAtK),
+        percent(head.passAtK),
+        `${signedPoints(change.passAtK)} pp`,
+        cases,
+      ],
+      [
+        `pass^${k}`,
+        percent(base.passHatK),
+        percent(head.passHatK),
+        `${signedPoints(change.passHatK)} pp`,
+        cases,
+      ],
+    ];
+  });
+  return [
+    { type: 'paragraph', text: 'pass@k and pass^k (head minus base; no interval or gate):' },
+    {
+      type: 'table',
+      header: ['Estimate', 'Base', 'Head', 'Change', 'Cases'],
+      align: ['left', 'right', 'right', 'right', 'left'],
+      rows,
+    },
+    ...estimates.flatMap(casePassKBlocks),
+  ];
+}
+
+function casePassKBlocks({ k, cases }: PassKComparison): Block[] {
+  if (cases.length === 0) return [];
+  const cell = (values: PassKValues, measure: 'passAtK' | 'passHatK', change: boolean) => {
+    const value = values[measure];
+    if (value === null) return `not computed: ${values.reason}`;
+    return change ? `${signedPoints(value)} pp` : percent(value);
+  };
+  return [
+    { type: 'paragraph', text: `Per-case estimates for k=${k}:` },
+    {
+      type: 'table',
+      header: ['Case', 'Estimate', 'Base', 'Head', 'Change'],
+      align: ['left', 'left', 'right', 'right', 'right'],
+      rows: cases.flatMap(({ caseId, base, head, change }) =>
+        (['passAtK', 'passHatK'] as const).map((measure) => [
+          caseId,
+          measure === 'passAtK' ? `pass@${k}` : `pass^${k}`,
+          cell(base, measure, false),
+          cell(head, measure, false),
+          cell(change, measure, true),
+        ]),
+      ),
+    },
   ];
 }
 
@@ -373,6 +495,15 @@ function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
   return [
     { type: 'heading', level: 2, text: 'Not compared' },
     { type: 'list', items: notCompared.map(notComparedText) },
+    ...notCompared.flatMap((series): Block[] =>
+      series.passK || series.pairwise
+        ? [
+            { type: 'paragraph', text: evalText(series.name, series.key) },
+            ...passKBlocks(series.passK),
+            ...pairwiseBlocks(series.pairwise),
+          ]
+        : [],
+    ),
   ];
 }
 

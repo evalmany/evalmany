@@ -20,7 +20,7 @@ from recipes import (
     recipe_of,
     request_json,
 )
-from support import FakeModel, fake_model, read_spec, reply_for
+from support import FakeModel, fake_model, read_spec, replies_for, reply_for
 
 from trialkit.core import wilson
 from trialkit.core.util import canonical_json, describe_value
@@ -41,7 +41,7 @@ def pinned_labels(split: str) -> list[list[bool | str]]:
     for item in LOADED:
         fixture = item["fixture"]
         digest = EXPECTED["labels"][fixture["id"]]
-        choices = list(recipe_of(fixture["id"]).template.labels)
+        choices = list(recipe_of(fixture["id"]).labels)
         row: list[bool | str] = []
         for index, case in enumerate(fixture["cases"]):
             if case["split"] != split:
@@ -56,15 +56,21 @@ def pinned_labels(split: str) -> list[list[bool | str]]:
 
 
 def model_for(split: str) -> FakeModel:
-    """Replies with the pinned label of the case that is next, one recipe after the other."""
-    labels = pinned_labels(split)
+    """Replies with the pinned label of each case, one recipe after the other, in call order."""
+    replies = [
+        answer
+        for item, labels in zip(LOADED, pinned_labels(split), strict=True)
+        for label in labels
+        for answer in replies_for(recipe_of(item["fixture"]["id"]), label=label)
+    ]
     calls = 0
 
     def reply(_request: ModelRequest) -> ModelReply:
         nonlocal calls
-        label = labels[calls // 6][calls % 6]
+        if calls >= len(replies):
+            raise RuntimeError("Missing pinned label")
         calls += 1
-        return reply_for(label=label)
+        return replies[calls - 1]
 
     return fake_model(reply)
 
@@ -379,6 +385,25 @@ def test_the_verdict_of_each_target_is_reported_apart_without_averaging_decision
             assert item["coverage"]["expected"] == item["coverage"]["scored"] == 6
             assert all(target["verdict"] is False for target in item["coverage"]["targets"])
             assert len(item["disagreements"]) == 3
+
+
+def test_a_judge_that_always_picks_response_a_ties_each_case_of_the_pairwise_recipe() -> None:
+    # The pairwise judge swaps the responses in its second call, so the position decides nothing:
+    # a model that follows the position disagrees with itself, and each case is a tie.
+    model = fake_model(lambda _request: reply_for(label="A"))
+    loaded = [item for item in LOADED if item["fixture"]["id"] == "preference"]
+    shot = snapshot(loaded, model)
+    report = asyncio.run(calibrate_recipes(loaded, model.model, shot, "development"))
+    (item,) = report["reports"]
+    humans = [
+        row["label"] for row in loaded[0]["fixture"]["cases"] if row["split"] == "development"
+    ]
+    assert report["complete"]
+    assert len(model.requests) == 2 * len(humans)
+    assert [(result["human"], result["judge"]) for result in item["results"]] == [
+        (human, "tie") for human in humans
+    ]
+    assert item["agreement"] == pytest.approx(humans.count("tie") / len(humans))
 
 
 def test_the_report_has_the_shape_that_the_shared_fixture_pins() -> None:

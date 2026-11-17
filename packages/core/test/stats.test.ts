@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   type CaseOutcome,
+  passAtK,
+  passHatK,
   passRates,
   type Rate,
   rate,
@@ -29,6 +31,40 @@ interface DifferenceCase {
   low: number;
   high: number;
 }
+
+interface PassKCase {
+  passes: number;
+  n: number;
+  k: number;
+  passAtK: number;
+  passHatK: number;
+}
+
+const passKFixture = readSpec<{
+  cases: PassKCase[];
+  invalid: { passes: number; n: number; k: number }[];
+}>('fixtures/pass-at-k.json');
+
+describe('pass@k and pass^k', () => {
+  it.each(passKFixture.cases)('matches the exact shared product for $passes/$n, k=$k', (row) => {
+    expect(passAtK(row.passes, row.n, row.k)).toBe(row.passAtK);
+    expect(passHatK(row.passes, row.n, row.k)).toBe(row.passHatK);
+  });
+
+  it.each(passKFixture.invalid)('rejects invalid counts $passes/$n, k=$k', (row) => {
+    expect(() => passAtK(row.passes, row.n, row.k)).toThrow(RangeError);
+    expect(() => passHatK(row.passes, row.n, row.k)).toThrow(RangeError);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'rejects non-finite values',
+    (value) => {
+      expect(() => passAtK(value, 5, 1)).toThrow(RangeError);
+      expect(() => passHatK(1, value, 1)).toThrow(RangeError);
+      expect(() => passAtK(1, 5, value)).toThrow(RangeError);
+    },
+  );
+});
 
 describe('wilson', () => {
   it.each(readSpec<{ cases: WilsonCase[] }>('fixtures/wilson.json').cases)(

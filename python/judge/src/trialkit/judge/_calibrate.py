@@ -24,11 +24,16 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.core.util import call_in_thread, describe_value, utf16_order
+from trialkit.core.util import call_in_thread, describe_value, utf16_order, whole_number
 
 from ._judge import PromptSource, is_prompt_source
 
 Label = bool | str
+
+# The most calls for each output. The interval of `stability` narrows with the number of outputs,
+# not with the repeats, so a larger count only multiplies the cost, and a mistyped one must not
+# spend it.
+MAX_REPEATS = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +67,44 @@ class CalibrationError:
 
 
 @dataclass(frozen=True, slots=True)
+class UnstableCase:
+    """A case whose judge calls gave more than one label: the labels in call order."""
+
+    case_id: str
+    human: Label
+    judge: list[Label]
+
+
+@dataclass(frozen=True, slots=True)
+class StabilityError(CalibrationError):
+    """A case where a call after the first gave no verdict: it raised, timed out, skipped or gave
+    an unusable score. `call` is its number, from 2. The calls before it gave verdicts."""
+
+    call: int
+
+
+@dataclass(frozen=True, slots=True)
+class Stability:
+    """How much the judge repeats itself on the same outputs.
+
+    `n` is the number of cases where every one of the `repeats` calls gave a verdict, and `stable`
+    the number of those where every call gave the same label. `rate` is `stable / n`, `math.nan`
+    when `n` is 0. `interval` is the 95% Wilson interval of `rate` over the `n` cases, the
+    statistic of `agreement_interval`: 0 to 1 when `n` is 0. Gate on `interval.low`. `unstable`
+    lists the flips, in the order of `labeled`. `errors` lists the cases where a later call gave
+    no verdict.
+    """
+
+    repeats: int
+    n: int
+    stable: int
+    rate: float
+    interval: Interval
+    unstable: list[UnstableCase]
+    errors: list[StabilityError]
+
+
+@dataclass(frozen=True, slots=True)
 class JudgeIdentity:
     """The judge that gave the verdicts, as each score records it in `data["judge"]`.
 
@@ -81,11 +124,25 @@ class JudgeIdentity:
 
 
 @dataclass(frozen=True, slots=True)
+class _Verdict:
+    """One verdict of the judge: its label, and the judge that its score records."""
+
+    label: Label
+    identity: JudgeIdentity | None
+
+
+@dataclass(frozen=True, slots=True)
 class _Scored:
-    """A case that the judge scored: the labels, and the judge that its verdict score records."""
+    """A case whose first call gave a verdict.
+
+    `calls` holds the verdicts of the calls in order, the first one included, up to the first call
+    that gave none. That call is `missing`.
+    """
 
     pair: Disagreement
-    identity: JudgeIdentity | None
+    calls: tuple[_Verdict, ...]
+    missing: StabilityError | None
+    flipped: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +154,11 @@ class CalibrationReport:
     0, or when the scorer records no judge. (The `judge` of a result is a label, not this.)
     `agreement_interval` is the 95% Wilson interval of `agreement` over the `n` cases, so 6 of 6
     gives about 0.61 to 1. It is 0 to 1 when `n` is 0: no case was scored, so any rate is possible.
+    `stability` is set only when `calibrate` ran with `repeats` above 1: the report above comes from
+    the first call of each output, and `stability` tells how much the later calls agree with it.
+    `order_flips` are the scored cases, in the order of `labeled`, whose first score has
+    `data["orderConsistent"]` `False`: the two orders of a pairwise judge disagreed, so its `tie`
+    comes from position bias. It is empty for a judge that records no `orderConsistent`.
     """
 
     judge: JudgeIdentity | None
@@ -107,8 +169,10 @@ class CalibrationReport:
     confusion: dict[str, dict[str, int]]
     results: list[CalibrationResult]
     disagreements: list[Disagreement]
+    order_flips: tuple[str, ...]
     errors: list[CalibrationError]
     usage: TokenUsage
+    stability: Stability | None = None
 
 
 def _key(label: Label) -> str:
@@ -121,21 +185,49 @@ async def calibrate(
     *,
     concurrency: int | float = 4,
     trial_timeout_ms: int = 120_000,
+    repeats: int | float = 1,
 ) -> CalibrationReport:
+    """Runs the judge on outputs that people labeled, and tells how well the two agree.
+
+    With `repeats` above 1 the judge scores each output that many times, and the report has a
+    `stability` block. Everything else in the report comes from the first call, so the agreement
+    interval does not count the same output twice. The judge check and `usage` cover every call.
+    A call that gives no verdict ends the calls for its case: the judge is not called again for it.
+    Raises `ValueError` before any call when `repeats` is not an integer from 1 to `MAX_REPEATS`
+    (20); a whole `float` such as `3.0` counts as `3`.
+    """
+    count = whole_number(repeats)
+    if count is None or not 1 <= count <= MAX_REPEATS:
+        raise ValueError(
+            f"repeats must be an integer from 1 to {MAX_REPEATS}, got {describe_value(repeats)}"
+        )
     outputs = {item.eval_case.id: item for item in labeled}
-    threw: set[str] = set()
+    # The trial where the judge threw, by case.
+    threw_at: dict[str, int] = {}
+    # The cases where a call gave no verdict. A later call would cost tokens for a case that is
+    # already an error, so the trial skips it before it calls the judge.
+    halted: set[str] = set()
 
     @scorer(name=judge.name, version=judge.version)
     async def watched(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        if case.id in halted:
+            ctx.skip("an earlier call of the judge gave no verdict")
         try:
             result: ScoreValue | Awaitable[ScoreValue]
             if inspect.iscoroutinefunction(judge.score):
                 result = judge.score(case, output, ctx)
             else:
                 result = await call_in_thread(lambda: judge.score(case, output, ctx))
-            return await result if inspect.isawaitable(result) else result
+            score = await result if inspect.isawaitable(result) else result
+            if (
+                isinstance(score, ScoreValue)
+                and _judge_label(score, outputs[case.id].label) is None
+            ):
+                halted.add(case.id)
+            return score
         except BaseException:
-            threw.add(case.id)
+            threw_at[case.id] = ctx.trial
+            halted.add(case.id)
             raise
 
     async def task(_input: Any, ctx: TrialContext) -> Any:
@@ -150,13 +242,18 @@ async def calibrate(
         dataset=Dataset(id="calibration", cases=[item.eval_case for item in labeled]),
         task=task,
         scorers=[watched],
+        # Every call runs: an early stop would end the repeats of a case whose verdict is decided.
+        # An error ends the calls of its case (`error_retries` is 0).
+        trials=count,
+        early_stop=False,
     )
     run = await run_eval(definition, concurrency=concurrency, trial_timeout_ms=trial_timeout_ms)
     results = {result.case_id: result for result in run.cases}
     scored: list[_Scored] = []
     errors: list[CalibrationError] = []
     for item in labeled:
-        compared = _compare(item, results.get(item.eval_case.id), threw=item.eval_case.id in threw)
+        case_id = item.eval_case.id
+        compared = _compare(item, results.get(case_id), threw_at.get(case_id), count)
         if isinstance(compared, CalibrationError):
             errors.append(compared)
         else:
@@ -172,41 +269,93 @@ async def calibrate(
         confusion=confusion,
         results=[CalibrationResult(pair.case_id, pair.human, pair.judge) for pair in pairs],
         disagreements=[pair for pair in pairs if pair.human != pair.judge],
+        order_flips=tuple(entry.pair.case_id for entry in scored if entry.flipped),
         errors=errors,
         usage=run.summary.usage,
+        stability=_stability(scored, count) if count > 1 else None,
     )
 
 
 def _compare(
-    item: LabeledOutput, result: CaseResult | None, *, threw: bool
+    item: LabeledOutput, result: CaseResult | None, threw_at: int | None, repeats: int
 ) -> _Scored | CalibrationError:
-    """Puts the score of the judge next to the human label, with the judge that the score records.
+    """Puts the scores of the judge next to the human label, with the judge that each records.
 
     The verdict of a case is the first score of its first trial, and this is the one place that
-    says so. A case where the judge gave no score, or threw, is an error.
+    says so. A case where the first call gave no score, or threw, is an error. A later call that
+    gave none ends the verdicts of the case, and is its `missing` call.
     """
-    trial = result.trials[0] if result and result.trials else None
+    case_id = item.eval_case.id
+    first = _call(item, result, 1, threw_at)
+    if isinstance(first, str):
+        return CalibrationError(case_id, first)
+    score, label = first
+    calls = [_Verdict(label, _recorded_judge(score))]
+    missing: StabilityError | None = None
+    for call in range(2, repeats + 1):
+        later = _call(item, result, call, threw_at)
+        if isinstance(later, str):
+            missing = StabilityError(case_id, later, call)
+            break
+        calls.append(_Verdict(later[1], _recorded_judge(later[0])))
+    pair = Disagreement(case_id, item.label, label, score.reason)
+    return _Scored(pair, tuple(calls), missing, _order_flipped(score))
+
+
+def _order_flipped(score: Score) -> bool:
+    """Whether the score says that the two orders of a pairwise judge disagreed."""
+    data = score.data
+    return isinstance(data, dict) and data.get("orderConsistent") is False
+
+
+def _call(
+    item: LabeledOutput, result: CaseResult | None, call: int, threw_at: int | None
+) -> tuple[Score, Label] | str:
+    """The score and label of one call (the trial with that number), or why it gave no verdict."""
+    trial = result.trials[call - 1] if result and len(result.trials) >= call else None
     score = trial.scores[0] if trial and trial.scores else None
+    threw = threw_at == call
     if score is None or threw:
-        message = (
+        return (
             (score.reason if score and threw else None)
             or (trial.error.message if trial and trial.error else None)
             or (result.reason if result else None)
             or "the judge gave no score"
         )
-        return CalibrationError(item.eval_case.id, message)
     label = _judge_label(score, item.label)
     if label is None:
-        return CalibrationError(
-            item.eval_case.id,
+        return (
             "the score has no data.label, but the human label is a string: "
-            f"{describe_value(item.label)}. Use a classifier judge for string labels",
+            f"{describe_value(item.label)}. Use a classifier judge for string labels"
         )
-    pair = Disagreement(item.eval_case.id, item.label, label, score.reason)
-    return _Scored(pair, _recorded_judge(score))
+    return score, label
 
 
-def _judge_label(score: Score, human: Label) -> Label | None:
+def _stability(scored: Sequence[_Scored], repeats: int) -> Stability:
+    """Of the cases where every call gave a verdict, the share where every call gave one label.
+
+    The statistic of `agreement_interval`: `wilson` of core.
+    """
+    complete = [entry for entry in scored if entry.missing is None]
+    unstable = [
+        UnstableCase(entry.pair.case_id, entry.pair.human, [call.label for call in entry.calls])
+        for entry in complete
+        if any(call.label != entry.calls[0].label for call in entry.calls)
+    ]
+    n = len(complete)
+    stable = n - len(unstable)
+    return Stability(
+        repeats=repeats,
+        n=n,
+        stable=stable,
+        rate=stable / n if n else math.nan,
+        interval=wilson(stable, n),
+        unstable=unstable,
+        errors=[entry.missing for entry in scored if entry.missing is not None],
+    )
+
+
+def _judge_label(score: Score | ScoreValue, human: Label) -> Label | None:
     if isinstance(human, bool):
         return score.passed
     label = score.data.get("label") if isinstance(score.data, dict) else None
@@ -238,32 +387,50 @@ def _recorded_judge(score: Score) -> JudgeIdentity | None:
     return None
 
 
-def _shared_judge(verdicts: Sequence[_Scored]) -> JudgeIdentity | None:
+@dataclass(frozen=True, slots=True)
+class _Located:
+    """A verdict with the case and the call that gave it."""
+
+    case_id: str
+    call: int
+    identity: JudgeIdentity | None
+
+
+def _shared_judge(scored: Sequence[_Scored]) -> JudgeIdentity | None:
     """The judge that gave all the verdicts, or None when no score records one.
 
     Raises `TypeError` when two verdicts come from different judges, or when only some of their
     scores record one: the calibration of a mix of judges is the calibration of none of them. The
-    message names the first verdict that differs from the first one.
+    verdicts run in the order of `labeled`, and the calls of a case in call order. The message
+    names the first verdict that differs from the first one.
     """
+    verdicts = [
+        _Located(entry.pair.case_id, index, verdict.identity)
+        for entry in scored
+        for index, verdict in enumerate(entry.calls, start=1)
+    ]
     if not verdicts:
         return None
     first = verdicts[0]
     for other in verdicts[1:]:
         change = _first_change(first, other)
         if change is not None:
-            raise TypeError(f"calibrate: the judge changed between cases: {change}")
+            between = "cases" if other.call == 1 else "calls"
+            raise TypeError(f"calibrate: the judge changed between {between}: {change}")
     return first.identity
 
 
-def _first_change(a: _Scored, b: _Scored) -> str | None:
+def _first_change(a: _Located, b: _Located) -> str | None:
     """The first difference between the judges of two verdicts, or None when there is none."""
     left, right = a.identity, b.identity
 
+    def where(verdict: _Located) -> str:
+        # A first call is named by its case, a later call also by its number.
+        call = f" call {verdict.call}" if verdict.call > 1 else ""
+        return f"case {describe_value(verdict.case_id)}{call}"
+
     def show(field: str, first: str, second: str) -> str:
-        return (
-            f"{field} is {first} for case {describe_value(a.pair.case_id)} "
-            f"and {second} for case {describe_value(b.pair.case_id)}"
-        )
+        return f"{field} is {first} for {where(a)} and {second} for {where(b)}"
 
     if left is None or right is None:
         if left is right:

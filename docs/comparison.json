@@ -1122,8 +1122,7 @@
       "pairwise": {
         "feature": "Pairwise judging (Arena G-Eval)",
         "group": "Judge types and custom metrics",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/56",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: `ArenaGEval` compares contestants, which are test cases from competing versions of your app, with a blinded, randomized-position, pairwise judge. It returns a winner and a reason, with no score and no threshold",
           "source": "https://deepeval.com/docs/metrics-arena-g-eval",
@@ -1133,11 +1132,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No pairwise judge. `classifierJudge` can pick A, B or tie from two texts that you put in the output, but nothing blinds the contestants or balances their order. `trialkit compare` compares the results of two separate runs; it is not a pairwise judgment",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and packages/cli/README.md; documented behavior, not a live run",
+          "value": "`pairwiseJudge` (`pairwise_judge` in Python) compares a baseline and a candidate response to one request with the versioned template `preference@1`. It asks twice with the positions swapped; disagreeing orders give a tie and `orderConsistent: false`. The score is 1, 0.5 or 0 with a pass rule (default: not worse), and it calibrates on labeled pairs like the other judges",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#pairwise-judge",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#pairwise-judge",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#pairwise-judge"
+          ],
+          "retrieved": "2026-11-17",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and python/judge/README.md; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1655,7 +1657,6 @@
         "feature": "Agent loop detection",
         "group": "Agents",
         "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/59",
         "tool": {
           "value": "Python, as a community metric: a deterministic score from a recorded trace. It weights repeated identical tool calls (0.40), stagnant consecutive LLM outputs (0.35) and recursive span cycles (0.25), and rebalances the weights of the checks that you enable",
           "source": "https://deepeval.com/docs/metrics-agent-loop-detection",
@@ -1665,16 +1666,17 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`toolPolicy` with `allowRepeated: false` rejects repeated identical tool calls, which is one of the three checks. Nothing detects stagnant outputs or recursive span cycles",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "`toolPolicy({ maxConsecutive })` fails when a tool call, or a block of calls (A,B,A,B), repeats more than the limit in a row, failed retries included: the repeated-call check of DeepEval's three, as pass/fail rather than a weighted score. Stagnant model outputs and span cycles other than tool calls are not checked",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#loops",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "retrieved": "2026-11-17",
+          "method": "Read the cited sections of spec/scorers.md and both scorer READMEs; documented behavior, not a live run",
           "verified": true
-        }
+        },
+        "plan": "https://github.com/lzehrung/trialkit/issues/59"
       },
       "toolPermission": {
         "feature": "Tool permission",
@@ -2675,13 +2677,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ROUGE, BLEU, normalized-membership or pass@k scorer. `includes` is a substring check, not normalized membership. The `atLeast` and `majority` verdicts over trials are not the pass@k estimator",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "pass@k and pass^k: `passAtK` and `passHatK` of `@trialkit/core` (`pass_at_k`, `pass_hat_k` in Python) estimate them from a case's trials, and `trialkit report` and `compare` show them with `--k` for fixed-trial runs. No ROUGE, BLEU or normalized-membership scorer: `includes` is a substring check",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "retrieved": "2026-11-17",
+          "method": "Read the cited sections of packages/cli/README.md, spec/usage-and-rates.md and packages/scorers/README.md; documented behavior, not a live run",
           "verified": true
         }
       },

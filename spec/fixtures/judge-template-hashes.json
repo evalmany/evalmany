@@ -16,6 +16,7 @@
     "knowledge-retention@2": "sha256:474f781ce161cff7f841a40b862ff6a729eed3204be3769289b8c6ebd5d7ab53",
     "plan-adherence@2": "sha256:1037cdff38388d00fa9e51685f6d12ff63a5aa35cf371bc23a546b861b0fecd4",
     "plan-quality@2": "sha256:2e005cb080e3d0d16cdf8b9d5c0dcc5da4e9192d26ef02b0ca3515e27115c5a6",
+    "preference@1": "sha256:a09ad2db0dfadbfc56763ac13c0d03c638287698faea4c4efe56d50f155a123c",
     "reference-coverage@2": "sha256:ed8775f1c4cd5f45dff8d17bbb3c338421fa54c99393cac8e8c51fa1f791c179",
     "role-adherence@2": "sha256:24dc33ba96fad8cc136d7afca80c42011ad31c821de53ba603826fbec0e90689",
     "rubric@1": "sha256:453814dc9b5c99947454ce4da9802ea359a79cf423c09a314f37c69d2391ef85",

@@ -5,6 +5,7 @@ import {
   runEval,
   type Score,
   type Scorer,
+  type ScoreValue,
   type Span,
   type TokenUsage,
   wilson,
@@ -13,6 +14,8 @@ import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { isPromptSource, type PromptSource } from './engine.js';
 
 const DEFAULT_CONCURRENCY = 4;
+/** The most calls for each output. See `CalibrateOptions.repeats` for why. */
+const MAX_REPEATS = 20;
 
 /** An output that a person labeled. */
 export interface LabeledOutput<I = unknown, O = unknown, E = unknown> {
@@ -40,6 +43,15 @@ export interface CalibrateOptions {
    * to 2147483647. Default: 120000 (2 minutes).
    */
   trialTimeoutMs?: number;
+  /**
+   * How many times the judge scores each output. An integer from 1 to 20. Default: 1. With more
+   * than 1, the report has a `stability` block. The outputs stay fixed, so the spread is the
+   * judge's. `agreement`, `kappa`, `confusion`, `results` and `disagreements` use the first call
+   * only. The calls cost tokens: n outputs make n x `repeats` calls. 20 is the cap because the
+   * interval of `stability` narrows with the number of outputs, not with the repeats, so a
+   * larger count only multiplies the cost, and a mistyped one must not spend it.
+   */
+  repeats?: number;
 }
 
 /** A case that the judge scored: the human label and the label of the judge. */
@@ -62,6 +74,42 @@ export interface Disagreement extends CalibrationResult {
 export interface CalibrationError {
   caseId: string;
   message: string;
+}
+
+/** A case whose judge calls gave more than one label: the labels in call order. */
+export interface UnstableCase {
+  caseId: string;
+  human: boolean | string;
+  judge: (boolean | string)[];
+}
+
+/**
+ * A case where a call after the first gave no verdict: it threw, timed out, skipped or gave an
+ * unusable score. `call` is its number, from 2. The calls before it gave verdicts.
+ */
+export interface StabilityError extends CalibrationError {
+  call: number;
+}
+
+/** How much the judge repeats itself on the same outputs. See `CalibrationReport.stability`. */
+export interface Stability {
+  /** The calls for each output: the `repeats` option. */
+  repeats: number;
+  /** The cases where every one of the `repeats` calls gave a verdict. */
+  n: number;
+  /** Of those, the cases where every call gave the same label. */
+  stable: number;
+  /** `stable / n`, from 0 to 1. `NaN` when n is 0. */
+  rate: number;
+  /**
+   * The 95% Wilson interval of `rate` over the n cases, the statistic of `agreementInterval`. From
+   * 0 to 1 when n is 0. Gate on `interval.low`.
+   */
+  interval: Interval;
+  /** The n - stable cases that flipped, in the order of `labeled`. */
+  unstable: UnstableCase[];
+  /** The cases where a later call gave no verdict, in the order of `labeled`. */
+  errors: StabilityError[];
 }
 
 /**
@@ -117,19 +165,46 @@ export interface CalibrationReport {
   results: CalibrationResult[];
   /** The scored cases where the labels differ. */
   disagreements: Disagreement[];
+  /**
+   * The scored cases, in the order of `labeled`, whose first score has `data.orderConsistent`
+   * `false`: the two orders of a pairwise judge disagreed, so its `tie` comes from position bias.
+   * Empty for a judge that records no `orderConsistent`.
+   */
+  orderFlips: string[];
   errors: CalibrationError[];
   /** The tokens that the judge calls used, including the calls that threw. */
   usage: TokenUsage & { inputTokens: number; outputTokens: number };
+  /**
+   * How stable the verdicts are: present only when `repeats` is above 1. A case needs a verdict
+   * for every call to count in `n`. The cases where a later call gave none are in
+   * `stability.errors`; `errors` above lists the cases whose first call gave none.
+   */
+  stability?: Stability;
 }
 
 type Label = boolean | string;
 /** A case that the judge scored. It is a disagreement when `human` and `judge` differ. */
 type Pair = Disagreement;
 
-/** A case that the judge scored: the labels, and the judge that its verdict score records. */
+/** The result of one judge call: a verdict, or why the call gave none. */
+type Call = { score: Score; label: Label } | { message: string };
+
+/** One verdict of the judge: its label, and the judge that its score records. */
+interface Verdict {
+  label: Label;
+  identity: JudgeIdentity | undefined;
+}
+
+/**
+ * A case whose first call gave a verdict. `calls` holds the verdicts of the calls in order, the
+ * first one included, up to the first call that gave none. That call is `missing`.
+ */
 interface Scored {
   pair: Pair;
-  identity: JudgeIdentity | undefined;
+  calls: readonly [Verdict, ...Verdict[]];
+  missing: StabilityError | undefined;
+  /** The first score has `data.orderConsistent` `false`. */
+  flipped: boolean;
 }
 
 /**
@@ -142,24 +217,47 @@ interface Scored {
  * from what people decide. All verdicts must come from one judge: after the calls, `calibrate`
  * rejects with a `TypeError` when two verdicts differ in the `template`, `model`, `promptHash`,
  * `settingsHash` or `promptSource` of `data.judge`, or when only some of their scores record it.
+ *
+ * With `repeats` above 1 the judge scores each output that many times, and the report has a
+ * `stability` block. Everything else in the report comes from the first call, so the `agreement`
+ * interval does not count the same output twice. The identity check and `usage` cover every call.
+ * A call that gives no verdict ends the calls for its case: the judge is not called again for it.
+ * Rejects with a `RangeError` before any call when `repeats` is not an integer from 1 to 20.
  */
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
   labeled: readonly LabeledOutput<I, O, E>[],
-  { concurrency = DEFAULT_CONCURRENCY, ...options }: CalibrateOptions = {},
+  { concurrency = DEFAULT_CONCURRENCY, repeats = 1, ...options }: CalibrateOptions = {},
 ): Promise<CalibrationReport> {
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > MAX_REPEATS) {
+    throw new RangeError(
+      `repeats must be an integer from 1 to ${MAX_REPEATS}, got ${describeValue(repeats)}`,
+    );
+  }
   const outputs = new Map(labeled.map((item) => [item.evalCase.id, item] as const));
-  // The cases where the judge threw. Core ends the trial in `fail` unless the error is about
-  // infrastructure or a misuse, with a failing score that is not the verdict of the judge.
-  const threw = new Set<string>();
+  // The trial where the judge threw, by case. Core ends that trial in `fail` unless the error is
+  // about infrastructure or a misuse, with a failing score that is not the verdict of the judge.
+  const threwAt = new Map<string, number>();
+  // The cases where a call gave no verdict. A later call would cost tokens for a case that is
+  // already an error, so the trial skips it before it calls the judge.
+  const halted = new Set<string>();
   const watched: Scorer<I, O, E> = {
     name: judge.name,
     version: judge.version,
     async score(args) {
+      const { evalCase, ctx } = args;
+      if (halted.has(evalCase.id)) ctx.skip('an earlier call of the judge gave no verdict');
       try {
-        return await judge.score(args);
+        const returned = await judge.score(args);
+        const score = readOnce(returned);
+        const { label } = outputs.get(evalCase.id) as LabeledOutput<I, O, E>;
+        if (score === undefined || judgeLabel(score, label) === undefined) {
+          halted.add(evalCase.id);
+        }
+        return score ?? returned;
       } catch (error) {
-        threw.add(args.evalCase.id);
+        threwAt.set(evalCase.id, ctx.trial);
+        halted.add(evalCase.id);
         throw error;
       }
     },
@@ -177,6 +275,10 @@ export async function calibrate<I, O, E>(
         return item.output;
       },
       scorers: [watched],
+      // Every call runs: an early stop would end the repeats of a case whose verdict is decided.
+      // An error ends the calls of its case (`errorRetries` is 0).
+      trials: repeats,
+      earlyStop: false,
     },
     { concurrency, ...options },
   );
@@ -184,7 +286,7 @@ export async function calibrate<I, O, E>(
   options.signal?.throwIfAborted();
   const results = new Map(run.cases.map((result) => [result.caseId, result] as const));
   const compared = labeled.map(({ evalCase, label }) =>
-    compare(evalCase.id, label, results.get(evalCase.id), threw.has(evalCase.id)),
+    compare(evalCase.id, label, results.get(evalCase.id), threwAt.get(evalCase.id), repeats),
   );
   const scored = compared.filter((result): result is Scored => 'pair' in result);
   const pairs = scored.map(({ pair }) => pair);
@@ -193,55 +295,129 @@ export async function calibrate<I, O, E>(
     ...agreementStats(pairs),
     results: pairs.map(({ caseId, human, judge: label }) => ({ caseId, human, judge: label })),
     disagreements: pairs.filter((pair) => pair.human !== pair.judge),
+    orderFlips: scored.filter(({ flipped }) => flipped).map(({ pair }) => pair.caseId),
     errors: compared.filter((result): result is CalibrationError => 'message' in result),
     usage: run.summary.usage,
+    ...(repeats > 1 && { stability: stabilityOf(scored, repeats) }),
   };
 }
 
 /**
- * Puts the score of the judge next to the human label, with the judge that the score records. The
- * verdict of a case is the first score of its first trial, and this is the one place that says so.
- * A case where the judge gave no score, or threw, is an error.
+ * Puts the scores of the judge next to the human label, with the judge that each score records.
+ * The verdict of a case is the first score of its first trial, and this is the one place that says
+ * so. A case where the first call gave no score, or threw, is an error. A later call that gave
+ * none ends the verdicts of the case, and is its `missing` call.
  */
 function compare(
   caseId: string,
   human: Label,
   result: CaseResult | undefined,
-  threw: boolean,
+  threwAt: number | undefined,
+  repeats: number,
 ): Scored | CalibrationError {
-  const trial = result?.trials[0];
+  const first = callOf(human, result, 1, threwAt);
+  if ('message' in first) return { caseId, message: first.message };
+  const calls: [Verdict, ...Verdict[]] = [verdictOf(first)];
+  let missing: StabilityError | undefined;
+  for (let call = 2; call <= repeats && missing === undefined; call += 1) {
+    const next = callOf(human, result, call, threwAt);
+    if ('message' in next) missing = { caseId, message: next.message, call };
+    else calls.push(verdictOf(next));
+  }
+  const { reason } = first.score;
+  return {
+    pair: { caseId, human, judge: first.label, ...(reason !== undefined && { reason }) },
+    calls,
+    missing,
+    flipped: orderFlipped(first.score),
+  };
+}
+
+/** The verdict of one call (the trial with that number), or why it gave none. */
+function callOf(
+  human: Label,
+  result: CaseResult | undefined,
+  call: number,
+  threwAt: number | undefined,
+): Call {
+  const trial = result?.trials[call - 1];
   const score = trial?.scores[0];
-  if (score === undefined || threw) {
+  if (score === undefined || threwAt === call) {
     // The judge threw or timed out (the error of its trial, or the failing score of a throw that
     // is not about infrastructure), or it called `ctx.skip` (the case).
     const message =
-      (threw ? score?.reason : undefined) ??
+      (threwAt === call ? score?.reason : undefined) ??
       trial?.error?.message ??
       result?.reason ??
       'the judge gave no score';
-    return { caseId, message };
+    return { message };
   }
-  const judge = judgeLabel(score, human);
-  if (judge === undefined) {
+  const label = judgeLabel(score, human);
+  if (label === undefined) {
     return {
-      caseId,
       message: `the score has no data.label, but the human label is a string: ${describeValue(human)}. Use a classifier judge for string labels`,
     };
   }
-  const { reason } = score;
+  return { score, label };
+}
+
+function verdictOf({ score, label }: { score: Score; label: Label }): Verdict {
+  return { label, identity: recordedJudge(score) };
+}
+
+/** Whether the score says that the two orders of a pairwise judge disagreed. */
+function orderFlipped({ data }: Score): boolean {
+  if (!isPlainObject(data)) return false;
+  const { orderConsistent } = data;
+  return orderConsistent === false;
+}
+
+/**
+ * How stable the judge is: of the cases where every call gave a verdict, the share where every
+ * call gave the label of the first. The statistic of `agreementInterval`: `wilson` of core.
+ */
+function stabilityOf(scored: readonly Scored[], repeats: number): Stability {
+  const complete = scored.filter(({ missing }) => missing === undefined);
+  const unstable = complete
+    .filter(({ calls }) => calls.some(({ label }) => label !== calls[0].label))
+    .map(({ pair, calls }) => ({
+      caseId: pair.caseId,
+      human: pair.human,
+      judge: calls.map(({ label }) => label),
+    }));
+  const n = complete.length;
+  const stable = n - unstable.length;
   return {
-    pair: { caseId, human, judge, ...(reason !== undefined && { reason }) },
-    identity: recordedJudge(score),
+    repeats,
+    n,
+    stable,
+    rate: stable / n,
+    interval: wilson(stable, n),
+    unstable,
+    errors: scored.flatMap(({ missing }) => missing ?? []),
   };
 }
 
 /** The label of the judge, of the same kind as the human label. A string label needs `data.label`. */
-function judgeLabel(score: Score, human: Label): Label | undefined {
+function judgeLabel(score: ScoreValue, human: Label): Label | undefined {
   if (typeof human === 'boolean') return score.pass;
   const { data } = score;
   if (!isPlainObject(data)) return undefined;
   const { label } = data;
   return typeof label === 'string' ? label : undefined;
+}
+
+/**
+ * A returned score as a plain object, with `value`, `pass`, `reason` and `data` each read once, so
+ * that a getter cannot give core and the verdict two different answers. Core reads the fields of
+ * any object, a class instance too, and records a plain score with those fields and `data` as
+ * given. A value that is not an object goes on as it is, for core to refuse (its trial ends in
+ * `error`, and nothing follows it), and counts as no label.
+ */
+function readOnce(result: unknown): ScoreValue | undefined {
+  if (typeof result !== 'object' || result === null) return undefined;
+  const { value, pass, reason, data } = result as Record<string, unknown>;
+  return { value, pass, reason, data } as ScoreValue;
 }
 
 /** What a score records about its judge in `data.judge`. Undefined when it records none. */
@@ -264,16 +440,21 @@ function recordedJudge({ data }: Score): JudgeIdentity | undefined {
 /**
  * The judge that gave all the verdicts, or null when no score records one. Throws a TypeError when
  * two verdicts come from different judges, or when only some of their scores record one: the
- * calibration of a mix of judges is the calibration of none of them. The message names the first
- * verdict that differs from the first one.
+ * calibration of a mix of judges is the calibration of none of them. The verdicts run in the order
+ * of `labeled`, and the calls of a case in call order. The message names the first verdict that
+ * differs from the first one.
  */
-function sharedJudge(verdicts: readonly Scored[]): JudgeIdentity | null {
+function sharedJudge(scored: readonly Scored[]): JudgeIdentity | null {
+  const verdicts = scored.flatMap(({ pair, calls }) =>
+    calls.map((verdict, index) => ({ caseId: pair.caseId, call: index + 1, ...verdict })),
+  );
   const [first, ...rest] = verdicts;
   if (first === undefined) return null;
   for (const other of rest) {
     const change = firstChange(first, other);
     if (change !== undefined) {
-      throw new TypeError(`calibrate: the judge changed between cases: ${change}`);
+      const between = other.call === 1 ? 'cases' : 'calls';
+      throw new TypeError(`calibrate: the judge changed between ${between}: ${change}`);
     }
   }
   return first.identity ?? null;
@@ -281,12 +462,18 @@ function sharedJudge(verdicts: readonly Scored[]): JudgeIdentity | null {
 
 const IDENTITY_KEYS = ['template', 'model', 'promptHash', 'settingsHash', 'promptSource'] as const;
 
+/** A verdict with the case and the call that gave it. */
+type Located = Verdict & { caseId: string; call: number };
+
 /** The first difference between the judges of two verdicts, or undefined when there is none. */
-function firstChange(a: Scored, b: Scored): string | undefined {
+function firstChange(a: Located, b: Located): string | undefined {
   const { identity: left } = a;
   const { identity: right } = b;
+  // A first call is named by its case, a later call also by its number.
+  const where = ({ caseId, call }: Located) =>
+    `case ${describeValue(caseId)}${call > 1 ? ` call ${call}` : ''}`;
   const show = (field: string, first: string, second: string) =>
-    `${field} is ${first} for case ${describeValue(a.pair.caseId)} and ${second} for case ${describeValue(b.pair.caseId)}`;
+    `${field} is ${first} for ${where(a)} and ${second} for ${where(b)}`;
   if (left === undefined || right === undefined) {
     if (left === right) return undefined;
     return left === undefined

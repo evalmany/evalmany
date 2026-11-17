@@ -1,7 +1,9 @@
+import { percent } from '@trialkit/core/util';
 import type { EvalSummary, HistorySummary } from '../model/types.js';
 import type { TrialRecord, Trials } from '../read/types.js';
 import { type Block, escapeMarkdown, writeMarkdown } from './document.js';
 import { bounded, MARKDOWN_BYTES } from './limits.js';
+import { PAIRWISE_NOTE } from './pairwise.js';
 import { type EvalRows, evalRows, overviewText, sourcePath, TREND_NOTE } from './rows.js';
 import { type MarkdownTraceBudget, markdownTraceBudget, traceMarkdown } from './trace.js';
 
@@ -20,7 +22,7 @@ interface EvalPart {
 export function renderMarkdown(summary: HistorySummary, trials?: Trials): string {
   const evals = summary.evals.map((evalSummary) => ({
     evalSummary,
-    rows: evalRows(evalSummary, summary.mark),
+    rows: evalRows(evalSummary, summary.mark, summary.k),
   }));
   const lines = blockLines([
     { type: 'heading', level: 1, text: 'trialkit report' },
@@ -32,6 +34,7 @@ export function renderMarkdown(summary: HistorySummary, trials?: Trials): string
     const title: Block[] =
       evals.length > 1 ? [{ type: 'heading', level: 3, text: `Details: ${evalSummary.name}` }] : [];
     lines.push(...blockLines([...title, ...detailBlocks(rows)]));
+    if (summary.k !== undefined) lines.push(...blockLines(caseEstimateBlocks(evalSummary)));
   }
   const budget = markdownTraceBudget();
   budget.remaining = Math.max(
@@ -53,18 +56,52 @@ export function renderMarkdown(summary: HistorySummary, trials?: Trials): string
   return boundedReport(lines);
 }
 
+function caseEstimateBlocks({ series }: EvalSummary): Block[] {
+  const rows = series.flatMap((item) =>
+    (item.passK ?? []).flatMap(({ k, cases }) =>
+      cases.map(({ caseId, passAtK, passHatK, reason }) => [
+        item.name,
+        caseId,
+        String(k),
+        passAtK === null ? `not computed: ${reason}` : percent(passAtK),
+        passHatK === null ? `not computed: ${reason}` : percent(passHatK),
+      ]),
+    ),
+  );
+  if (rows.length === 0) return [];
+  return [
+    { type: 'paragraph', text: 'Per-case estimates of the latest completed run:' },
+    {
+      type: 'table',
+      header: ['Series', 'Case', 'k', 'pass@k', 'pass^k'],
+      align: ['left', 'left', 'right', 'right', 'right'],
+      rows,
+    },
+  ];
+}
+
 /** The lines that `writeMarkdown` writes for the blocks; a blank line ends each block. */
 function blockLines(blocks: readonly Block[]): string[] {
   return blocks.length === 0 ? [] : writeMarkdown(blocks).split('\n');
 }
 
 /** The rows of an eval after its table, which the size limit can cut. */
-function detailBlocks({ warnings, usage, metrics, flips, incomplete }: EvalRows): Block[] {
+function detailBlocks({
+  warnings,
+  usage,
+  metrics,
+  pairwise,
+  flips,
+  incomplete,
+}: EvalRows): Block[] {
   return [
     { type: 'paragraph', text: { text: TREND_NOTE, mark: 'em' } },
     ...warnings.map((text): Block => ({ type: 'paragraph', text })),
     ...(usage ? [usage] : []),
     ...(metrics ? [metrics] : []),
+    ...(pairwise
+      ? [{ type: 'paragraph' as const, text: `Pairwise verdicts. ${PAIRWISE_NOTE}` }, pairwise]
+      : []),
     ...(typeof flips === 'string'
       ? [{ type: 'paragraph' as const, text: flips }]
       : [

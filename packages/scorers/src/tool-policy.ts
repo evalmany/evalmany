@@ -12,11 +12,24 @@ export interface ToolPolicyOptions {
   maxCalls?: number | undefined;
   /** Whether the same name and canonical JSON arguments may recur. Default: `true`. */
   allowRepeated?: boolean | undefined;
+  /**
+   * Loop limit: a block of one or more consecutive tool calls (same names and canonical JSON
+   * arguments, status ignored) that occurs more than this many times in a row fails. An integer of
+   * 1 or more. Default: no limit.
+   */
+  maxConsecutive?: number | undefined;
 }
 
 /** Enforces limits on recorded tool calls. At least one restriction must be active. */
 export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unknown> {
-  const { name = 'tool-policy', allowed, forbidden = [], maxCalls, allowRepeated = true } = options;
+  const {
+    name = 'tool-policy',
+    allowed,
+    forbidden = [],
+    maxCalls,
+    allowRepeated = true,
+    maxConsecutive,
+  } = options;
   if (typeof name !== 'string' || name === '') {
     throw new TypeError(`toolPolicy: name must be a non-empty string, got ${describeValue(name)}`);
   }
@@ -31,22 +44,25 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
       }
     }
   }
-  if (maxCalls !== undefined && !(Number.isInteger(maxCalls) && maxCalls >= 0)) {
-    throw new RangeError(
-      `${name}: maxCalls must be a finite integer of 0 or more, got ${describeValue(maxCalls)}`,
-    );
-  }
+  checkInteger(name, 'maxCalls', maxCalls, 0);
   if (typeof allowRepeated !== 'boolean') {
     throw new TypeError(
       `${name}: allowRepeated must be a boolean, got ${describeValue(allowRepeated)}`,
     );
   }
-  if (permitted === undefined && blocked.size === 0 && maxCalls === undefined && allowRepeated) {
+  checkInteger(name, 'maxConsecutive', maxConsecutive, 1);
+  if (
+    permitted === undefined &&
+    blocked.size === 0 &&
+    maxCalls === undefined &&
+    allowRepeated &&
+    maxConsecutive === undefined
+  ) {
     throw new TypeError(`${name}: set at least one restriction`);
   }
   return {
     name,
-    version: '2',
+    version: '3',
     score({ spans }) {
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);
@@ -54,7 +70,7 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
       const calls = policyCalls(name, spans);
       const reason =
         allowlistViolation(calls, permitted, blocked) ??
-        violation(calls, blocked, maxCalls, allowRepeated);
+        violation(calls, blocked, maxCalls, allowRepeated, maxConsecutive);
       const pass = reason === undefined;
       return { value: Number(pass), pass, reason: reason ?? `allowed ${calls.length} tool calls` };
     },
@@ -113,20 +129,90 @@ function violation(
   forbidden: ReadonlySet<string>,
   maxCalls: number | undefined,
   allowRepeated: boolean,
+  maxConsecutive: number | undefined,
 ): string | undefined {
   if (maxCalls !== undefined && calls.length > maxCalls) {
     return `tool calls ${calls.length} exceed maximum ${maxCalls}`;
   }
-  const seen = allowRepeated ? undefined : new Set<string>();
+  const track = repeatTracker(allowRepeated, maxConsecutive, calls.length);
   for (const [index, call] of calls.entries()) {
     const name = call.name as string;
     if (forbidden.has(name)) return `call ${index + 1}: forbidden tool ${describeValue(name)}`;
-    if (seen === undefined) continue;
-    const identity = canonicalJson(call.hasArguments ? [name, call.arguments] : [name]);
-    if (seen.has(identity)) {
-      return `call ${index + 1}: repeated tool ${describeValue(name)} with identical arguments`;
-    }
-    seen.add(identity);
+    const found = track?.(call, name, index);
+    if (found !== undefined) return found;
   }
   return undefined;
+}
+
+function checkInteger(
+  name: string,
+  option: string,
+  value: number | undefined,
+  minimum: number,
+): void {
+  if (value !== undefined && !(Number.isInteger(value) && value >= minimum)) {
+    throw new RangeError(
+      `${name}: ${option} must be a finite integer of ${minimum} or more, got ${describeValue(value)}`,
+    );
+  }
+}
+
+/** Per call, in order: a repeated call (`allowRepeated: false`), then a loop (`maxConsecutive`). */
+function repeatTracker(
+  allowRepeated: boolean,
+  maxConsecutive: number | undefined,
+  total: number,
+): ((call: ToolCall, name: string, index: number) => string | undefined) | undefined {
+  const seen = allowRepeated ? undefined : new Set<string>();
+  const loop = maxConsecutive === undefined ? undefined : loopCheck(maxConsecutive, total);
+  if (seen === undefined && loop === undefined) return undefined;
+  return (call, name, index) => {
+    const identity = canonicalJson(call.hasArguments ? [name, call.arguments] : [name]);
+    if (seen !== undefined) {
+      if (seen.has(identity)) {
+        return `call ${index + 1}: repeated tool ${describeValue(name)} with identical arguments`;
+      }
+      seen.add(identity);
+    }
+    return loop?.(identity, name);
+  };
+}
+
+/**
+ * Reads calls one at a time and returns the reason at the first call that ends a loop, else
+ * undefined. A block of `period` calls occurs `max + 1` times in a row, ending at call `t`, exactly
+ * when `run[period]` (the count of calls in a row equal to the call `period` before) reaches
+ * `max * period`. Of the blocks that end at `t`, the shortest is reported. A block cannot be longer
+ * than `total / (max + 1)`, which bounds the work by `total` times that.
+ */
+function loopCheck(
+  max: number,
+  total: number,
+): ((identity: string, name: string) => string | undefined) | undefined {
+  const maxPeriod = Math.floor(total / (max + 1));
+  if (maxPeriod === 0) return undefined;
+  const known = new Map<string, number>();
+  const ids: number[] = [];
+  const run: number[] = new Array<number>(maxPeriod + 1).fill(0);
+  return (identity, name) => {
+    let id = known.get(identity);
+    if (id === undefined) {
+      id = known.size;
+      known.set(identity, id);
+    }
+    const t = ids.length;
+    ids.push(id);
+    for (let period = 1; period <= Math.min(t, maxPeriod); period++) {
+      run[period] = id === ids[t - period] ? (run[period] as number) + 1 : 0;
+      if ((run[period] as number) >= max * period) {
+        const first = t - (max + 1) * period + 2;
+        const span = `calls ${first}-${t + 1}`;
+        const times = `with identical arguments ${max + 1} times in a row (maximum ${max})`;
+        return period === 1
+          ? `${span} repeat tool ${describeValue(name)} ${times}`
+          : `${span} repeat the block of calls ${first}-${first + period - 1} ${times}`;
+      }
+    }
+    return undefined;
+  };
 }
