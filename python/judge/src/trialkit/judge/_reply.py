@@ -7,10 +7,8 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from trialkit.core import InfrastructureError
+from trialkit.core import InfrastructureError, ModelReply
 from trialkit.core.util import describe_value, trim_text
-
-from ._model import ModelReply
 
 # One surrounding fence, as models often write it. Nothing else around the JSON is accepted.
 _FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
@@ -18,6 +16,11 @@ _FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
 
 def _bad_constant(value: str) -> Any:
     raise ValueError(f"invalid JSON constant {value}")
+
+
+def loads_strict(text: str) -> Any:
+    """Parses JSON text as `JSON.parse` does in TypeScript: `NaN` and `Infinity` are no JSON."""
+    return json.loads(text, parse_constant=_bad_constant)
 
 
 def is_model_client(model: object) -> bool:
@@ -46,7 +49,7 @@ def read_object(reply: ModelReply, subject: str) -> dict[str, Any]:
     text = trim_text(reply.text) if isinstance(reply.text, str) else ""
     match = _FENCE.fullmatch(text)
     try:
-        data = json.loads(match.group(1) if match else text, parse_constant=_bad_constant)
+        data = loads_strict(match.group(1) if match else text)
     except (ValueError, TypeError, RecursionError) as error:
         raise reply_unreadable(
             subject, f"the reply is not valid JSON: {describe_value(text)}"

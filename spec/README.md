@@ -14,6 +14,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [run-files.md](run-files.md)                                 | How `readRuns` and `read_runs` read JSON Lines files and folders                              |
 | [cases.md](cases.md)                                         | Case files (JSON Lines, CSV, YAML, TOML) and case rows                                        |
 | [generated-cases.md](generated-cases.md)                     | `generateCases` and `writeCases`: options, errors, rows and files                             |
+| [model-clients.md](model-clients.md)                         | Model request and reply mappings, errors and shared provider fixtures                         |
 | [agent-spans.md](agent-spans.md)                             | Span rules, tool-call projections and OpenTelemetry imports                                   |
 | [trial-logs.md](trial-logs.md)                               | `ctx.log` entries, their limits and their display                                             |
 | [scorers.md](scorers.md)                                     | Scorer strings and values, tool-call checks and trajectory scoring                            |

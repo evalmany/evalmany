@@ -39,7 +39,6 @@ from trialkit.judge import (
     trajectory_judge,
 )
 from trialkit.judge._judge import _read
-from trialkit.judge._model import _reply
 
 ROOT = Path(__file__).resolve().parents[3]
 REPLIES = json.loads((ROOT / "spec/fixtures/judge-replies.json").read_text(encoding="utf-8"))
@@ -106,13 +105,6 @@ def test_shared_replies(kind: str) -> None:
                 assert passed is row["pass"], row["id"]
             else:
                 assert (value, label) == (row["value"], row["label"]), row["id"]
-
-
-@pytest.mark.parametrize("row", REPLIES["openai"], ids=lambda row: row["id"])
-def test_shared_openai_replies(row: dict[str, Any]) -> None:
-    with pytest.raises(InfrastructureError) as caught:
-        _reply("fake", row["body"], wants_json=False)
-    assert row["error"] in str(caught.value)
 
 
 @pytest.mark.parametrize("key", ["rubrics", "temperatures"])

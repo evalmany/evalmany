@@ -89,40 +89,5 @@
       "error": "\"label\" must be one of"
     },
     { "id": "missing", "json": { "reason": "r" }, "error": "missing field \"label\"" }
-  ],
-  "openai": [
-    {
-      "id": "missing-model",
-      "body": { "choices": [{ "message": { "content": "ok" } }] },
-      "error": "the reply has no model"
-    },
-    {
-      "id": "missing-message",
-      "body": { "model": "m", "choices": [{}] },
-      "error": "the reply has no message"
-    },
-    {
-      "id": "refusal",
-      "body": {
-        "model": "m",
-        "choices": [
-          { "message": { "content": null, "refusal": "safety refusal" }, "finish_reason": "stop" }
-        ]
-      },
-      "error": "safety refusal"
-    },
-    {
-      "id": "length",
-      "body": {
-        "model": "m",
-        "choices": [{ "message": { "content": "" }, "finish_reason": "length" }]
-      },
-      "error": "length"
-    },
-    {
-      "id": "empty",
-      "body": { "model": "m", "choices": [{ "message": { "content": null } }] },
-      "error": "the reply has no text content"
-    }
   ]
 }

@@ -1,7 +1,17 @@
+import {
+  APIUserAbortError as AnthropicAbort,
+  APIConnectionError as AnthropicConnection,
+  APIConnectionTimeoutError as AnthropicTimeout,
+} from '@anthropic-ai/sdk';
 import { isInfrastructureError } from '@trialkit/core';
 import { APICallError, generateText, RetryError as RetryError7 } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { RetryError as RetryError6 } from 'ai6';
+import {
+  APIUserAbortError as Anthropic0Abort,
+  APIConnectionError as Anthropic0Connection,
+  APIConnectionTimeoutError as Anthropic0Timeout,
+} from 'anthropic0-min';
 import {
   APIUserAbortError as OpenAI7Abort,
   APIConnectionError as OpenAI7Connection,
@@ -28,6 +38,12 @@ describe('infrastructure errors from the real SDK classes', () => {
     ['openai 7 connection', new OpenAI7Connection({})],
     ['openai 6 abort', new OpenAI6Abort()],
     ['openai 7 abort', new OpenAI7Abort()],
+    ['anthropic 1 connection', new AnthropicConnection({})],
+    ['anthropic 1 timeout', new AnthropicTimeout()],
+    ['anthropic 1 abort', new AnthropicAbort()],
+    ['anthropic 0 connection', new Anthropic0Connection({})],
+    ['anthropic 0 timeout', new Anthropic0Timeout()],
+    ['anthropic 0 abort', new Anthropic0Abort()],
   ])('classifies a bare %s error', (_sdk, error) => {
     expect(isInfrastructureError(error)).toBe(true);
   });

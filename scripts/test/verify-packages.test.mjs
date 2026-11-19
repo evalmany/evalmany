@@ -202,6 +202,13 @@ describe('the package rules', () => {
       '@trialkit/judge must expose ./generate with ESM and CommonJS types and code',
     );
   });
+
+  it('requires the Anthropic dual subpath', () => {
+    const { pkg, dir } = validPackage();
+    expect(problemsOf({ ...pkg, name: '@trialkit/judge' }, dir)).toContain(
+      '@trialkit/judge must expose ./anthropic with ESM and CommonJS types and code',
+    );
+  });
 });
 
 describe('the peer ranges', () => {
@@ -298,6 +305,17 @@ describe('the files of a tarball', () => {
     expect(problems).toContain('packed @trialkit/studio is missing dist/esm/draft.js');
     expect(problems).not.toContain('packed @trialkit/studio is missing dist/esm/child.js');
     expect(packedFilesProblems({ name: '@trialkit/core' }, join(root, 'studio.tgz'))).toEqual([]);
+  });
+
+  it('requires the Anthropic ESM and CommonJS files in the judge tarball', () => {
+    const root = scratch('verify-packed-');
+    writeFiles(root, { 'package/package.json': '{}' });
+    execFileSync('tar', ['-czf', 'judge.tgz', 'package'], { cwd: root });
+    const problems = packedFilesProblems({ name: '@trialkit/judge' }, join(root, 'judge.tgz'));
+    expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.js');
+    expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.d.ts');
+    expect(problems).toContain('packed @trialkit/judge is missing dist/cjs/anthropic.js');
+    expect(problems).toContain('packed @trialkit/judge is missing dist/cjs/anthropic.d.ts');
   });
 
   it('reports a tarball that it cannot list', () => {

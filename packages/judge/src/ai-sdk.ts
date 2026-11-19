@@ -1,6 +1,12 @@
-import type { ModelClient, ModelReply, ModelRequest, TokenUsage } from '@trialkit/core';
+import {
+  infrastructureError,
+  type ModelClient,
+  type ModelReply,
+  type ModelRequest,
+  type TokenUsage,
+} from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, trimText } from '@trialkit/core/util';
 import {
   generateText,
   jsonSchema,
@@ -9,6 +15,7 @@ import {
   NoOutputGeneratedError,
   Output,
 } from 'ai';
+import { tokenCount } from './model-reply.js';
 
 /**
  * An AI SDK language model, or the id of a model that the AI SDK's default provider serves.
@@ -40,6 +47,8 @@ const OPTIONS = optionNames<AiSdkModelOptions>({ model: true, id: true });
 /** The part of an AI SDK result that this adapter reads. */
 interface Generated {
   text: string;
+  finishReason: string | undefined;
+  rawFinishReason?: string | undefined;
   modelId: string | undefined;
   usage:
     | {
@@ -87,9 +96,9 @@ export function aiSdkModel(options: AiSdkModelOptions): ModelClient {
       };
       if (request.jsonSchema === undefined) {
         const result = await generateText(settings);
-        return toReply(readResult(result), requestedModel);
+        return toReply(id, readResult(result), requestedModel);
       }
-      return generateJson(settings, request.jsonSchema, requestedModel);
+      return generateJson(settings, request.jsonSchema, requestedModel, id);
     },
   };
 }
@@ -107,20 +116,32 @@ async function generateJson(
   settings: Parameters<typeof generateText>[0],
   { name, schema }: JsonSchemaRequest,
   requestedModel: string,
+  id: string,
 ): Promise<ModelReply> {
   const output = Output.object({
     name,
     schema: jsonSchema(schema as Parameters<typeof jsonSchema>[0]),
   });
+  let rawReason: string | undefined;
   try {
-    const result = await generateText({ ...settings, output });
-    const reply = toReply(readResult(result), requestedModel);
+    const result = await generateText({
+      ...settings,
+      output,
+      onStepFinish(step) {
+        rawReason = step.rawFinishReason;
+      },
+    });
+    const reply = toReply(id, readResult(result), requestedModel);
     return readOutput(result, reply);
   } catch (error) {
     // The text is not JSON. Keep it, so that the judge decides what an unreadable reply means.
     if (NoObjectGeneratedError.isInstance(error)) {
-      const { text = '', response, usage } = error;
-      return toReply({ text, modelId: response?.modelId, usage }, requestedModel);
+      const { text = '', response, usage, finishReason } = error;
+      return toReply(
+        id,
+        { text, modelId: response?.modelId, usage, finishReason, rawFinishReason: rawReason },
+        requestedModel,
+      );
     }
     throw error;
   }
@@ -132,10 +153,18 @@ async function generateJson(
  */
 function readResult(result: {
   text: string;
+  finishReason: string;
+  rawFinishReason: string | undefined;
   totalUsage: Generated['usage'];
   response: { modelId: string };
 }): Generated {
-  return { text: result.text, modelId: result.response.modelId, usage: result.totalUsage };
+  return {
+    text: result.text,
+    modelId: result.response.modelId,
+    usage: result.totalUsage,
+    finishReason: result.finishReason,
+    rawFinishReason: result.rawFinishReason,
+  };
 }
 
 /** Adds the parsed output to the reply. The SDK has none when the model returned no usable text. */
@@ -148,7 +177,17 @@ function readOutput(result: { readonly output: unknown }, reply: ModelReply): Mo
   }
 }
 
-function toReply({ text, modelId, usage }: Generated, requestedModel: string): ModelReply {
+function toReply(
+  id: string,
+  { text, modelId, usage, finishReason, rawFinishReason }: Generated,
+  requestedModel: string,
+): ModelReply {
+  if (finishReason !== 'stop') {
+    throw infrastructureError(
+      `${id}: finish reason ${describeValue(finishReason)}${rawFinishReason ? `: ${rawFinishReason}` : ''}`,
+    );
+  }
+  if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
   const reply: ModelReply = { text, model: modelId ?? requestedModel };
   const tokens = toUsage(usage);
   if (tokens) reply.usage = tokens;
@@ -156,12 +195,23 @@ function toReply({ text, modelId, usage }: Generated, requestedModel: string): M
 }
 
 function toUsage(usage: Generated['usage']): TokenUsage | undefined {
+  const inputTokens = tokenCount(usage?.inputTokens);
+  const outputTokens = tokenCount(usage?.outputTokens);
+  const cached =
+    tokenCount(usage?.cachedInputTokens) ?? tokenCount(usage?.inputTokenDetails?.cacheReadTokens);
+  const reasoning =
+    tokenCount(usage?.reasoningTokens) ?? tokenCount(usage?.outputTokenDetails?.reasoningTokens);
+  if (
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    cached === undefined &&
+    reasoning === undefined
+  )
+    return undefined;
   const result: TokenUsage = {};
-  if (typeof usage?.inputTokens === 'number') result.inputTokens = usage.inputTokens;
-  if (typeof usage?.outputTokens === 'number') result.outputTokens = usage.outputTokens;
-  const cached = usage?.cachedInputTokens ?? usage?.inputTokenDetails?.cacheReadTokens;
-  const reasoning = usage?.reasoningTokens ?? usage?.outputTokenDetails?.reasoningTokens;
-  if (typeof cached === 'number') result.cachedInputTokens = cached;
-  if (typeof reasoning === 'number') result.reasoningTokens = reasoning;
-  return Object.keys(result).length > 0 ? result : undefined;
+  if (inputTokens !== undefined) result.inputTokens = inputTokens;
+  if (outputTokens !== undefined) result.outputTokens = outputTokens;
+  if (cached !== undefined) result.cachedInputTokens = cached;
+  if (reasoning !== undefined) result.reasoningTokens = reasoning;
+  return result;
 }

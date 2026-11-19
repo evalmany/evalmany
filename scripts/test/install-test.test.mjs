@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +8,7 @@ import {
   checkConsumerEvents,
   checkConsumerReport,
   checkInitEvents,
+  checkModelPeers,
   compile,
   noModelSdks,
   packedManifestProblems,
@@ -327,6 +329,46 @@ describe('the events of a packed runner', () => {
   });
 });
 
+describe('the Anthropic optional peer install matrix', () => {
+  function packages(root, range) {
+    for (const [name, manifest] of [
+      ['core', { name: '@trialkit/core', version: '0.1.0' }],
+      [
+        'judge',
+        {
+          name: '@trialkit/judge',
+          version: '0.1.0',
+          peerDependencies: {
+            '@trialkit/core': '^0.1.0',
+            '@anthropic-ai/sdk': range,
+          },
+          peerDependenciesMeta: { '@anthropic-ai/sdk': { optional: true } },
+        },
+      ],
+    ]) {
+      const dir = join(root, name);
+      writeFiles(dir, { 'package/package.json': JSON.stringify(manifest) });
+      execFileSync('tar', ['-czf', `../${name}.tgz`, 'package'], { cwd: dir });
+    }
+    return [join(root, 'judge.tgz'), join(root, 'core.tgz')];
+  }
+
+  // Real package managers exercise strict resolution, not a wall-clock bound.
+  it('accepts the supported versions and rejects both unsupported boundaries', {
+    timeout: 0,
+  }, () => {
+    const root = scratch('model-peers-');
+    const [judge, core] = packages(root, '>=0.91.1 <1.0.0 || ^1.0.0');
+    expect(() => checkModelPeers(root, judge, core)).not.toThrow();
+  });
+
+  it('fails if an incompatible 0.x SDK is admitted', { timeout: 0 }, () => {
+    const root = scratch('model-peers-');
+    const [judge, core] = packages(root, '>=0.0.0 <3.0.0');
+    expect(() => checkModelPeers(root, judge, core)).toThrow('should fail strict peer resolution');
+  });
+});
+
 describe('a runner-only consumer', () => {
   it('has no model SDK: a copy in node_modules, or an entry of the pnpm store, fails', () => {
     const clean = scratch('install-test-');
@@ -343,6 +385,23 @@ describe('a runner-only consumer', () => {
     const stored = scratch('install-test-');
     writeFiles(stored, { 'node_modules/.pnpm/ai@6.0.1/node_modules/ai/package.json': '{}' });
     expect(() => noModelSdks(stored)).toThrow('ai@6.0.1 was pulled into a runner-only consumer');
+  });
+
+  it('rejects an Anthropic SDK in node_modules or the pnpm store', () => {
+    const copy = scratch('install-test-');
+    writeFiles(copy, { 'node_modules/@anthropic-ai/sdk/package.json': '{}' });
+    expect(() => noModelSdks(copy)).toThrow(
+      '@anthropic-ai/sdk was installed in a runner-only consumer',
+    );
+
+    const stored = scratch('install-test-');
+    writeFiles(stored, {
+      'node_modules/.pnpm/@anthropic-ai+sdk@1.0.0/node_modules/@anthropic-ai/sdk/package.json':
+        '{}',
+    });
+    expect(() => noModelSdks(stored)).toThrow(
+      '@anthropic-ai+sdk@1.0.0 was pulled into a runner-only consumer',
+    );
   });
 });
 

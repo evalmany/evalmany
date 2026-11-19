@@ -412,7 +412,7 @@ importers:
         version: file:packages/core
       '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/judge(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@trialkit/replay':
         specifier: workspace:*
         version: file:packages/replay(@trialkit/core@file:packages/core)
@@ -484,7 +484,7 @@ importers:
         version: file:packages/core
       '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/judge(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@trialkit/replay':
         specifier: workspace:*
         version: file:packages/replay(@trialkit/core@file:packages/core)
@@ -568,7 +568,7 @@ importers:
         version: file:packages/core
       '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/judge(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -622,7 +622,7 @@ importers:
         version: file:packages/core
       '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/judge(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -655,7 +655,7 @@ importers:
         version: file:packages/core
       '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/judge(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@trialkit/replay':
         specifier: workspace:*
         version: file:packages/replay(@trialkit/core@file:packages/core)
@@ -728,7 +728,7 @@ importers:
         version: file:packages/core
       '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/judge(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@trialkit/replay':
         specifier: workspace:*
         version: file:packages/replay(@trialkit/core@file:packages/core)
@@ -942,6 +942,9 @@ importers:
 
   packages/judge:
     devDependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^1.11.0
+        version: 1.11.0(zod@4.6.7)
       '@trialkit/cases':
         specifier: workspace:*
         version: link:../cases
@@ -960,12 +963,24 @@ importers:
       ai7-min:
         specifier: npm:ai@7.0.4
         version: ai@7.0.4(zod@4.6.7)
+      anthropic0:
+        specifier: npm:@anthropic-ai/sdk@0.137.0
+        version: '@anthropic-ai/sdk@0.137.0(zod@4.6.7)'
+      anthropic0-min:
+        specifier: npm:@anthropic-ai/sdk@0.91.1
+        version: '@anthropic-ai/sdk@0.91.1(zod@4.6.7)'
+      anthropic1-min:
+        specifier: npm:@anthropic-ai/sdk@1.0.0
+        version: '@anthropic-ai/sdk@1.0.0(zod@4.6.7)'
       openai:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
       openai4-min:
         specifier: npm:openai@4.55.0
         version: openai@4.55.0(zod@4.6.7)
+      openai4-responses-min:
+        specifier: npm:openai@4.87.0
+        version: openai@4.87.0(zod@4.6.7)
       openai5-min:
         specifier: npm:openai@5.0.0
         version: openai@5.0.0(zod@4.6.7)
@@ -1152,6 +1167,42 @@ packages:
 
   '@andrewbranch/untar.js@1.0.4':
     resolution: {integrity: sha512-pVXSwPsLuw8IGLo2Di0EaOfsk+ntVvpkk942J/sHYIkwvtKUakEcPh7HBgZ6tuimgzKSEHgCvO4XgQ05DEbwDw==}
+
+  '@anthropic-ai/sdk@0.137.0':
+    resolution: {integrity: sha512-YpEnbPz8kWF1BWthwUCnRhci7OvDLSUO8NFKoevoPkjNkK9CJeibZITgxr9vhqOP8Le61e5tNDHFTxw1dc6Png==}
+    hasBin: true
+    peerDependencies:
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
+
+  '@anthropic-ai/sdk@0.91.1':
+    resolution: {integrity: sha512-LAmu761tSN9r66ixvmciswUj/ZC+1Q4iAfpedTfSVLeswRwnY3n2Nb6Tsk+cLPP28aLOPWeMgIuTuCcMC6W/iw==}
+    hasBin: true
+    peerDependencies:
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
+
+  '@anthropic-ai/sdk@1.0.0':
+    resolution: {integrity: sha512-I1KiDtqRl1F9mZgRJxTYiLxeM/jgLve/8YBeNpNBkPRttOFgABJQcDm70RFFGmOruTujiBbaCA+Vhx2Q8l0qPA==}
+    hasBin: true
+    peerDependencies:
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
+
+  '@anthropic-ai/sdk@1.11.0':
+    resolution: {integrity: sha512-lW16YCGJ7ItUy92hehGjuMIxvhCeW8pYi4w4jzzfo8UtRbEamagUJAzAEh1VxS6wHfDh6yB+/KE/Rqp2i6elIw==}
+    hasBin: true
+    peerDependencies:
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
 
   '@arethetypeswrong/cli@0.18.5':
     resolution: {integrity: sha512-gM+8vRsQOD/Uc7EnBedUhkG5OCsDWE4uoak5QvomGpMpaky0Eh41p04nIMgrWb8EOmqZUJGc6zz9hsP6E56R7g==}
@@ -1425,6 +1476,10 @@ packages:
     engines: {node: '>=6.9.0'}
     peerDependencies:
       '@babel/core': ^7.0.0-0
+
+  '@babel/runtime@7.29.14':
+    resolution: {integrity: sha512-Y5tqevQaUAZhhj82BpYMNC1ssvLQTVAfwKdm8iy8qwmhvC2/CpcAu8OC+QEtjM7pMk7knx83u1Qj8gzkicyelw==}
+    engines: {node: '>=6.9.0'}
 
   '@babel/template@7.29.7':
     resolution: {integrity: sha512-puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfng1N9LyOyXvo+m+Gg==}
@@ -2667,6 +2722,9 @@ packages:
   '@sinonjs/fake-timers@9.1.2':
     resolution: {integrity: sha512-BPS4ynJW/o92PUR4wgriz2Ud5gpST5vz6GQfMixEDK0Z8ZCUv2M7SkBLykH56T++Xs+8ln9zTGbOvNGIe02/jw==}
 
+  '@stablelib/base64@1.0.1':
+    resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
+
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
@@ -2698,10 +2756,13 @@ packages:
     resolution: {directory: packages/judge, type: directory}
     engines: {node: '>=22.23.4'}
     peerDependencies:
+      '@anthropic-ai/sdk': '>=0.91.1 <1.0.0 || ^1.0.0'
       '@trialkit/cases': workspace:^
       '@trialkit/core': workspace:^
       ai: ^6.0.214 || ^7.0.4
     peerDependenciesMeta:
+      '@anthropic-ai/sdk':
+        optional: true
       '@trialkit/cases':
         optional: true
       ai:
@@ -3946,6 +4007,9 @@ packages:
   fast-json-stable-stringify@2.1.0:
     resolution: {integrity: sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw==}
 
+  fast-sha256@1.3.0:
+    resolution: {integrity: sha512-n11RGP/lrWEFI/bWdygLxhI+pVeo1ZYIVwvvPkW7azl/rOy+F3HYRZ2K5zeE9mmkhQppyv9sQFx0JM9UabnpPQ==}
+
   fast-string-truncated-width@3.0.3:
     resolution: {integrity: sha512-0jjjIEL6+0jag3l2XWWizO64/aZVtpiGE3t0Zgqxv0DPuxiMjvB3M24fCyhZUO4KomJQPj3LTSUnDP3GpdwC0g==}
 
@@ -4876,6 +4940,10 @@ packages:
   json-parse-even-better-errors@2.3.1:
     resolution: {integrity: sha512-xyFwyhro/JEof6Ghe2iz2NcXoj2sloNsWr/XsERDK/oiPCfaNhl5ONfp+jQdAZRQQ0IJWNzH9zIZF7li91kh2w==}
 
+  json-schema-to-ts@3.1.1:
+    resolution: {integrity: sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==}
+    engines: {node: '>=16'}
+
   json-schema-traverse@1.0.0:
     resolution: {integrity: sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==}
 
@@ -5383,6 +5451,18 @@ packages:
     peerDependencies:
       zod: ^3.23.8
     peerDependenciesMeta:
+      zod:
+        optional: true
+
+  openai@4.87.0:
+    resolution: {integrity: sha512-+rKzPVP4fE8wFvsKrCcS8qBOx0vStzNELq36tVZ+hbBvWKDx0tl2CoQS2wBy7w5CHEvVEJC50BI/WYArmVLe+A==}
+    hasBin: true
+    peerDependencies:
+      ws: ^8.18.0
+      zod: ^3.23.8
+    peerDependenciesMeta:
+      ws:
+        optional: true
       zod:
         optional: true
 
@@ -5957,6 +6037,9 @@ packages:
   stackback@0.0.2:
     resolution: {integrity: sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==}
 
+  standardwebhooks@1.3.0:
+    resolution: {integrity: sha512-5W9skHjqAm2dlA9wWvglTP+oX47JX4lFXVk1aJV7+TG1snvTR4QXaVgPscEzvOw9GRreeavMwbqEeL+MGhZHCg==}
+
   starlight-blog@0.30.2:
     resolution: {integrity: sha512-nQHOhWF8mP3UsdPbJEf1WWm2efVWTISKUIffjUKSak4xmcF24sa71NQpXiLSH490qC8tKgHd4i0ZQIRHvmy80g==}
     peerDependencies:
@@ -6152,6 +6235,9 @@ packages:
 
   trough@2.2.0:
     resolution: {integrity: sha512-tmMpK00BjZiUyVyvrBK7knerNgmgvcV/KLVyuma/SC+TQN167GrMRciANTz09+k3zW8L8t60jWO1GpfkZdjTaw==}
+
+  ts-algebra@2.0.0:
+    resolution: {integrity: sha512-FPAhNPFMrkwz76P7cdjdmiShwMynZYN6SgOujD1urY4oNm80Ou9oMdmbR45LotcKOXoy7wSmHkRFE6Mxbrhefw==}
 
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
@@ -6753,6 +6839,36 @@ snapshots:
 
   '@andrewbranch/untar.js@1.0.4': {}
 
+  '@anthropic-ai/sdk@0.137.0(zod@4.6.7)':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      json-schema-to-ts: 3.1.1
+      standardwebhooks: 1.3.0
+    optionalDependencies:
+      zod: 4.6.7
+
+  '@anthropic-ai/sdk@0.91.1(zod@4.6.7)':
+    dependencies:
+      json-schema-to-ts: 3.1.1
+    optionalDependencies:
+      zod: 4.6.7
+
+  '@anthropic-ai/sdk@1.0.0(zod@4.6.7)':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      json-schema-to-ts: 3.1.1
+      standardwebhooks: 1.3.0
+    optionalDependencies:
+      zod: 4.6.7
+
+  '@anthropic-ai/sdk@1.11.0(zod@4.6.7)':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      json-schema-to-ts: 3.1.1
+      standardwebhooks: 1.3.0
+    optionalDependencies:
+      zod: 4.6.7
+
   '@arethetypeswrong/cli@0.18.5':
     dependencies:
       '@arethetypeswrong/core': 0.18.5
@@ -7101,6 +7217,8 @@ snapshots:
     dependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
       '@babel/helper-plugin-utils': 7.29.7
+
+  '@babel/runtime@7.29.14': {}
 
   '@babel/template@7.29.7':
     dependencies:
@@ -8552,6 +8670,8 @@ snapshots:
     dependencies:
       '@sinonjs/commons': 1.8.6
 
+  '@stablelib/base64@1.0.1': {}
+
   '@standard-schema/spec@1.1.0': {}
 
   '@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)':
@@ -8583,17 +8703,19 @@ snapshots:
       '@trialkit/core': file:packages/core
       jest: 30.5.2(@types/node@24.19.2)(supports-color@7.2.0)
 
-  '@trialkit/judge@file:packages/judge(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
+  '@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
     dependencies:
       '@trialkit/core': file:packages/core
     optionalDependencies:
+      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
       '@trialkit/cases': file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
       ai: 7.0.159(zod@4.6.7)
 
-  '@trialkit/judge@file:packages/judge(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
+  '@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
     dependencies:
       '@trialkit/core': file:packages/core
     optionalDependencies:
+      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
       '@trialkit/cases': link:packages/cases
       ai: 7.0.159(zod@4.6.7)
 
@@ -9896,6 +10018,8 @@ snapshots:
   fast-deep-equal@3.1.3: {}
 
   fast-json-stable-stringify@2.1.0: {}
+
+  fast-sha256@1.3.0: {}
 
   fast-string-truncated-width@3.0.3: {}
 
@@ -11771,6 +11895,11 @@ snapshots:
 
   json-parse-even-better-errors@2.3.1: {}
 
+  json-schema-to-ts@3.1.1:
+    dependencies:
+      '@babel/runtime': 7.29.14
+      ts-algebra: 2.0.0
+
   json-schema-traverse@1.0.0: {}
 
   json-schema-typed@8.0.2: {}
@@ -12510,6 +12639,20 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
+  openai@4.87.0(zod@4.6.7):
+    dependencies:
+      '@types/node': 18.19.130
+      '@types/node-fetch': 2.6.13
+      abort-controller: 3.0.0
+      agentkeepalive: 4.6.0
+      form-data-encoder: 1.7.2
+      formdata-node: 4.4.1
+      node-fetch: 2.7.0
+    optionalDependencies:
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - encoding
+
   openai@5.0.0(zod@4.6.7):
     optionalDependencies:
       zod: 4.6.7
@@ -13144,6 +13287,11 @@ snapshots:
 
   stackback@0.0.2: {}
 
+  standardwebhooks@1.3.0:
+    dependencies:
+      '@stablelib/base64': 1.0.1
+      fast-sha256: 1.3.0
+
   starlight-blog@0.30.2(@astrojs/markdown-satteri@0.4.6)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5(supports-color@7.2.0))(astro@7.4.4(@astrojs/markdown-remark@7.3.5(supports-color@7.2.0))(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))(supports-color@7.2.0)(typescript@7.0.2))(astro@7.4.4(@astrojs/markdown-remark@7.3.5(supports-color@7.2.0))(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))(supports-color@7.2.0):
     dependencies:
       '@astrojs/markdown-remark': 7.3.5(supports-color@7.2.0)
@@ -13360,6 +13508,8 @@ snapshots:
   trim-lines@3.0.1: {}
 
   trough@2.2.0: {}
+
+  ts-algebra@2.0.0: {}
 
   tslib@2.9.1:
     optional: true

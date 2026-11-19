@@ -24,7 +24,7 @@ __all__ = [
     "task",
 ]
 
-# The model of a judge: `from_function` or `openai_model` makes one.
+# The model of a judge: `from_function`, `openai_model` or `anthropic_model` makes one.
 model: ModelClient
 
 # What an agent test knows: the request, the reply of the app, the conversation and its spans.

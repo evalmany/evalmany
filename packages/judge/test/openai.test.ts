@@ -462,7 +462,10 @@ describe('openaiModel with a hand-written client', () => {
         completions: {
           async create(body, options) {
             calls.push({ body, signal: options?.signal });
-            return { model: 'double-1', choices: [{ message: { content: 'hello' } }] };
+            return {
+              model: 'double-1',
+              choices: [{ message: { content: 'hello' }, finish_reason: 'stop' }],
+            };
           },
         },
       },

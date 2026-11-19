@@ -11,7 +11,7 @@ import {
   trajectoryJudge,
 } from '../src/index.js';
 import * as metrics from '../src/metrics.js';
-import { type OpenaiChatReply, openaiModel } from '../src/openai.js';
+import { openaiModel } from '../src/openai.js';
 import { parseChoice, parseVerdict } from '../src/reply.js';
 import * as templates from '../src/templates.js';
 import { aCase, fakeContext, fakeModel, verdictText } from './helpers.js';
@@ -70,7 +70,6 @@ const contractTemplates = {
 const replies = fixture<{
   verdict: ReplyRow[];
   choice: ReplyRow[];
-  openai: { id: string; body: OpenaiChatReply; error: string }[];
 }>('judge-replies');
 const options = fixture<{
   rubrics: Row[];
@@ -151,17 +150,6 @@ describe('shared judge replies', () => {
       }
     });
   }
-
-  it.each(replies.openai)('OpenAI: $id', async ({ body, error }) => {
-    const model = openaiModel({
-      client: { chat: { completions: { create: async () => body } } },
-      model: 'm',
-    });
-    const thrown = await model.generate({ messages: [] }).catch((cause: unknown) => cause);
-    expect(isInfrastructureError(thrown)).toBe(true);
-    expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).message).toContain(error);
-  });
 });
 
 describe('shared judge options', () => {

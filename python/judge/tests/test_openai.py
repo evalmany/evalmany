@@ -8,32 +8,31 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from email.message import Message
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from functools import partial
+from http.server import BaseHTTPRequestHandler
 from typing import Any
 
 import pytest
 
-from trialkit.core import TokenUsage
-from trialkit.judge import ModelMessage, ModelRequest, openai_model
+from python.judge.tests.support import answering, server
+from trialkit.core import InfrastructureError, TokenUsage
+from trialkit.judge import (
+    JsonSchema,
+    ModelClient,
+    ModelMessage,
+    ModelRequest,
+    anthropic_model,
+    openai_model,
+)
 
-
-@contextmanager
-def server(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
-    http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    # `shutdown()` waits for one poll of the server: 0.5 s by default, and 8 tests start servers.
-    thread = threading.Thread(
-        target=http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    )
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{http.server_port}"
-    finally:
-        http.shutdown()
-        http.server_close()
-        thread.join()
+# Both OpenAI APIs and Anthropic send their requests through one transport.
+MAKERS: list[Callable[..., ModelClient]] = [
+    openai_model,
+    partial(openai_model, api="responses"),
+    anthropic_model,
+]
 
 
 def test_chat_request_and_usage() -> None:
@@ -46,7 +45,12 @@ def test_chat_request_and_usage() -> None:
             response = json.dumps(
                 {
                     "model": "snapshot",
-                    "choices": [{"message": {"content": '{"reason":"ok","pass":true}'}}],
+                    "choices": [
+                        {
+                            "message": {"content": '{"reason":"ok","pass":true}'},
+                            "finish_reason": "stop",
+                        }
+                    ],
                     "usage": {
                         "prompt_tokens": 12,
                         "completion_tokens": 5,
@@ -105,8 +109,11 @@ def test_chat_request_and_usage() -> None:
     assert "fake-token" not in repr(model)
 
 
+@pytest.mark.parametrize("make", MAKERS, ids=["chat", "responses", "anthropic"])
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
-def test_post_redirect_never_sends_key_to_target(status: int) -> None:
+def test_post_redirect_never_sends_key_to_target(
+    status: int, make: Callable[..., ModelClient]
+) -> None:
     received: list[str] = []
 
     class Target(BaseHTTPRequestHandler):
@@ -137,10 +144,12 @@ def test_post_redirect_never_sends_key_to_target(status: int) -> None:
                 pass
 
         with server(Redirect) as source:
-            model = openai_model(base_url=source, api_key="fake-token", model="test")
-            with pytest.raises(urllib.error.HTTPError) as caught:
+            model = make(base_url=source, api_key="fake-token", model="test")
+            with pytest.raises(InfrastructureError) as caught:
                 asyncio.run(model.generate(ModelRequest(messages=[])))
-            assert caught.value.code == status
+            cause = caught.value.__cause__
+            assert isinstance(cause, urllib.error.HTTPError)
+            assert cause.code == status
     assert received == []
 
 
@@ -197,7 +206,7 @@ def test_transient_http_retries_match_sdk_default(
     async def sleep(delay: float) -> None:
         delays.append(delay)
 
-    monkeypatch.setattr("trialkit.judge._model.asyncio.sleep", sleep)
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -205,7 +214,15 @@ def test_transient_http_retries_match_sdk_default(
             seen.append(status)
             code = 200 if recovers and len(seen) > 1 else status
             body = json.dumps(
-                {"model": "m", "choices": [{"message": {"content": '{"reason":"r","pass":false}'}}]}
+                {
+                    "model": "m",
+                    "choices": [
+                        {
+                            "message": {"content": '{"reason":"r","pass":false}'},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                }
             ).encode()
             self.send_response(code)
             self.send_header("Retry-After", "0.25")
@@ -224,9 +241,11 @@ def test_transient_http_retries_match_sdk_default(
             assert len(seen) == 2
             assert delays == [0.25]
         else:
-            with pytest.raises(urllib.error.HTTPError) as caught:
+            with pytest.raises(InfrastructureError) as caught:
                 asyncio.run(model.generate(ModelRequest(messages=[])))
-            assert caught.value.code == status
+            cause = caught.value.__cause__
+            assert isinstance(cause, urllib.error.HTTPError)
+            assert cause.code == status
             assert len(seen) == 3
             assert delays == [0.25, 0.25]
 
@@ -242,8 +261,9 @@ def test_permanent_http_errors_do_not_retry(status: int, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Down())
     model = openai_model(base_url="http://localhost", api_key="fake", model="m")
-    with pytest.raises(urllib.error.HTTPError):
+    with pytest.raises(InfrastructureError) as caught:
         asyncio.run(model.generate(ModelRequest(messages=[])))
+    assert isinstance(caught.value.__cause__, urllib.error.HTTPError)
     assert len(calls) == 1
 
 
@@ -270,7 +290,7 @@ def test_connection_errors_retry_and_cancellation_stops_backoff(
             finally:
                 stopped.set()
 
-        monkeypatch.setattr("trialkit.judge._model.asyncio.sleep", sleep)
+        monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
         model = openai_model(base_url="http://localhost", api_key="fake", model="m")
         task = asyncio.create_task(model.generate(ModelRequest(messages=[])))
         await sleeping.wait()
@@ -294,13 +314,15 @@ def test_connection_resets_retry_twice_with_bounded_backoff(
             calls.append(request)
             if len(calls) <= 2:
                 raise ConnectionResetError("connection reset")
-            return io.BytesIO(b'{"model":"m","choices":[{"message":{"content":"ok"}}]}')
+            return io.BytesIO(
+                b'{"model":"m","choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}'
+            )
 
     async def sleep(delay: float) -> None:
         delays.append(delay)
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Recovering())
-    monkeypatch.setattr("trialkit.judge._model.asyncio.sleep", sleep)
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
     model = openai_model(base_url="http://localhost", api_key="fake", model="m")
     reply = asyncio.run(model.generate(ModelRequest(messages=[])))
     assert reply.text == "ok"
@@ -314,7 +336,6 @@ def test_connection_resets_retry_twice_with_bounded_backoff(
 def test_malformed_success_replies_do_not_retry(
     body: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from trialkit.core import InfrastructureError
 
     calls: list[Any] = []
 
@@ -333,9 +354,9 @@ def test_malformed_success_replies_do_not_retry(
 def test_retry_headers_and_server_retry_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     from email.utils import formatdate
 
-    from trialkit.judge._model import _retry_delay, _retryable
+    from trialkit.judge._http import _retry_delay, _retryable
 
-    monkeypatch.setattr("trialkit.judge._model.time.time", lambda: 1000)
+    monkeypatch.setattr("trialkit.judge._http.time.time", lambda: 1000)
     for headers, expected in [
         ({"retry-after-ms": "250", "Retry-After": "2"}, 0.25),
         ({"retry-after-ms": "invalid", "Retry-After": "0.5"}, 0.5),
@@ -352,3 +373,81 @@ def test_retry_headers_and_server_retry_hint(monkeypatch: pytest.MonkeyPatch) ->
     assert 0.375 <= _retry_delay(error, 0) <= 0.5
     fields["x-should-retry"] = "false"
     assert not _retryable(error)
+
+
+RESPONSES_ANSWER = {
+    "model": "gpt-test",
+    "status": "completed",
+    "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}],
+}
+
+
+def test_responses_request_never_stores_and_maps_messages_and_settings() -> None:
+    handler, seen = answering(200, RESPONSES_ANSWER)
+    messages = [
+        ModelMessage("system", "Grade."),
+        ModelMessage("user", "Hello."),
+        ModelMessage("assistant", "Hi."),
+    ]
+    schema: JsonSchema = {"name": "verdict", "schema": {"type": "object"}}
+    with server(handler) as host:
+        model = openai_model(
+            base_url=host + "/v1", api_key="fake-token", model="gpt-test", api="responses"
+        )
+        request = ModelRequest(
+            messages=messages, json_schema=schema, max_output_tokens=40, temperature=0
+        )
+        reply = asyncio.run(model.generate(request))
+        asyncio.run(model.generate(ModelRequest(messages=[])))
+    assert [request.path for request in seen] == ["/v1/responses", "/v1/responses"]
+    assert seen[0].headers["Authorization"] == "Bearer fake-token"
+    assert seen[0].body == {
+        "model": "gpt-test",
+        "input": [
+            {"role": "system", "content": "Grade."},
+            {"role": "user", "content": "Hello."},
+            {"role": "assistant", "content": "Hi."},
+        ],
+        "store": False,
+        "max_output_tokens": 40,
+        "temperature": 0,
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": "verdict",
+                "schema": {"type": "object"},
+                "strict": True,
+            }
+        },
+    }
+    # A request without settings still asks the server not to store the response.
+    assert seen[1].body == {"model": "gpt-test", "input": [], "store": False}
+    assert (reply.text, reply.model) == ("ok", "gpt-test")
+    assert "fake-token" not in repr(model)
+
+
+def test_responses_uses_the_id_of_chat_completions() -> None:
+    options: dict[str, Any] = {"base_url": "https://openrouter.ai/api/v1", "api_key": "k"}
+    assert openai_model(**options, model="m", api="responses").id == "openrouter:m"
+    assert openai_model(**options, model="m", api="responses", id="mine").id == "mine"
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"api": "other"}, 'api must be "chat" or "responses", got "other"'),
+        (
+            {"max_output_tokens_param": "other"},
+            'max_output_tokens_param must be "max_tokens" or "max_completion_tokens", got "other"',
+        ),
+        (
+            {"api": "responses", "max_output_tokens_param": "max_tokens"},
+            'max_output_tokens_param is not supported with api "responses", got "max_tokens"',
+        ),
+    ],
+)
+def test_api_and_token_limit_options_are_checked_together(
+    options: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=f"openai_model: {message}"):
+        openai_model(**{"base_url": "http://localhost", "api_key": "k", "model": "m", **options})

@@ -37,8 +37,11 @@ const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'], 'trialkit-cases': [
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
-/** The subpaths of case generation are dual entries, with ESM and CommonJS types and code. */
-const CASEGEN_SUBPATHS = { '@trialkit/judge': ['./generate'], '@trialkit/cases': ['./write'] };
+/** Required dual entries, with ESM and CommonJS types and code. */
+const REQUIRED_SUBPATHS = {
+  '@trialkit/judge': ['./generate', './anthropic'],
+  '@trialkit/cases': ['./write'],
+};
 
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
@@ -55,6 +58,10 @@ const PACKED_FILES = {
     'static/studio.js',
   ],
   '@trialkit/judge': [
+    'dist/esm/anthropic.js',
+    'dist/esm/anthropic.d.ts',
+    'dist/cjs/anthropic.js',
+    'dist/cjs/anthropic.d.ts',
     'dist/esm/generate.js',
     'dist/esm/generate.d.ts',
     'dist/esm/generation-templates.js',
@@ -132,7 +139,7 @@ export const rules = [
   (pkg) => (pkg.engines?.node ? [] : ['has no engines.node']),
   metadataProblems,
   studioProblems,
-  casegenProblems,
+  requiredSubpathProblems,
   exportsProblems,
   typesVersionsProblems,
   readmeProblems,
@@ -345,8 +352,8 @@ function studioProblems(pkg) {
   return problems;
 }
 
-function casegenProblems(pkg) {
-  return (CASEGEN_SUBPATHS[pkg.name] ?? []).flatMap((subpath) => {
+function requiredSubpathProblems(pkg) {
+  return (REQUIRED_SUBPATHS[pkg.name] ?? []).flatMap((subpath) => {
     const name = subpath.slice(2);
     const entry = {
       import: { types: `./dist/esm/${name}.d.ts`, default: `./dist/esm/${name}.js` },

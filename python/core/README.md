@@ -235,7 +235,7 @@ A `ReadRun` has `run_id`, `events` (typed `ReadEvent`), `attachments` and `compl
 
 ## Model port
 
-`ModelClient` is the port to a model provider, for the judges and the case generator of `trialkit-judge`, which re-exports it and adds `openai_model`. A client has an `id` (`<provider>:<model>`) and `async generate(request) -> ModelReply`. `ModelRequest(messages, json_schema=None, temperature=None, max_output_tokens=None)` takes `ModelMessage(role, content)` items and an optional `JsonSchema`: a dict with a `name` and a `schema`. `ModelReply(text, model, json=None, usage=None)` gives its usage as a `TokenUsage`. `from_function(id, generate)` makes a client from a function; a plain function runs in a worker thread. The port matches `ModelClient` in `@trialkit/core`.
+`ModelClient` is the port to a model provider, for the judges and the case generator of `trialkit-judge`, which re-exports it and adds `openai_model` and `anthropic_model`. A client has an `id` (`<provider>:<model>`) and `async generate(request) -> ModelReply`. `ModelRequest(messages, json_schema=None, temperature=None, max_output_tokens=None)` takes `ModelMessage(role, content)` items and an optional `JsonSchema`: a dict with a `name` and a `schema`. `ModelReply(text, model, json=None, usage=None)` gives its usage as a `TokenUsage`. A client returns text only for a finished answer: a reply that is cut at a limit, refused, filtered, failed or empty raises `InfrastructureError`. `from_function(id, generate)` makes a client from a function; a plain function runs in a worker thread. The port matches `ModelClient` in `@trialkit/core`.
 
 ## Utilities
 

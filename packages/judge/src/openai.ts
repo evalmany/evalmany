@@ -8,6 +8,7 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import { addJson, tokenCost, tokenCount } from './model-reply.js';
 
 /**
  * The request body that `openaiModel` sends. It is a local type, so the declarations of this module
@@ -49,6 +50,35 @@ export interface OpenaiRequestOptions {
   signal?: AbortSignal | undefined;
 }
 
+interface ResponsesBody {
+  model: string;
+  input: ModelMessage[];
+  store: false;
+  temperature?: number;
+  max_output_tokens?: number;
+  text?: {
+    format: { type: 'json_schema'; name: string; schema: Record<string, unknown>; strict: true };
+  };
+}
+
+interface ResponsesReply {
+  model?: string;
+  status?: string | null;
+  incomplete_details?: { reason?: string | null } | null;
+  error?: { code?: string; message?: string } | null;
+  output?: { type: string; content?: { type: string; text?: string; refusal?: string }[] }[];
+  usage?: {
+    input_tokens?: number | null;
+    output_tokens?: number | null;
+    input_tokens_details?: { cached_tokens?: number | null } | null;
+    output_tokens_details?: { reasoning_tokens?: number | null } | null;
+  } | null;
+}
+
+interface ResponsesClient {
+  create(body: ResponsesBody, options?: OpenaiRequestOptions): Promise<ResponsesReply>;
+}
+
 /**
  * The part of an `openai` client (v4.55 to v7) that `openaiModel` calls. The SDK's `OpenAI` class fits
  * it, and so does a hand-written test double.
@@ -56,6 +86,8 @@ export interface OpenaiRequestOptions {
 export interface OpenaiChatClient {
   /** The server that the client calls, for example `https://openrouter.ai/api/v1`. */
   baseURL?: string;
+  /** Responses exists on OpenAI clients from 4.87.0 onward. */
+  responses?: unknown;
   chat: {
     completions: {
       create(body: OpenaiChatBody, options?: OpenaiRequestOptions): Promise<OpenaiChatReply>;
@@ -73,6 +105,8 @@ export interface OpenaiModelOptions {
   client: OpenaiChatClient;
   /** The model name that the server expects, for example `z-ai/glm-5.3-flash`. */
   model: string;
+  /** The endpoint dialect. Default: `chat`. Responses needs openai 4.87.0 or later. */
+  api?: 'chat' | 'responses' | undefined;
   /**
    * The id that judge scores record. Default: `<server>:<model>`, where the server comes from the
    * host of the `baseURL` of the client: `openai` (api.openai.com), `openrouter` (openrouter.ai),
@@ -91,6 +125,7 @@ const OPTIONS = optionNames<OpenaiModelOptions>({
   client: true,
   model: true,
   id: true,
+  api: true,
   maxOutputTokensParam: true,
 });
 
@@ -103,13 +138,33 @@ const SERVERS: readonly (readonly [domain: string, name: string])[] = [
 ];
 
 /**
- * Makes a `ModelClient` that calls Chat Completions through the app's `openai` client.
- * It does not retry and does not stream: the SDK owns transport retries.
+ * Makes a `ModelClient` for Chat Completions or Responses through the app's `openai` client.
+ * The SDK owns transport retries.
  */
 export function openaiModel(options: OpenaiModelOptions): ModelClient {
   rejectUnknownKeys('openaiModel', options, OPTIONS);
   const { client, model, maxOutputTokensParam = 'max_completion_tokens' } = options;
   const id = options.id ?? `${serverName(client.baseURL)}:${model}`;
+  const api = options.api ?? 'chat';
+  if (api !== 'chat' && api !== 'responses') {
+    throw new TypeError(
+      `openaiModel: api must be "chat" or "responses", got ${describeValue(api)}`,
+    );
+  }
+  if (maxOutputTokensParam !== 'max_tokens' && maxOutputTokensParam !== 'max_completion_tokens') {
+    throw new TypeError(
+      `openaiModel: maxOutputTokensParam must be "max_tokens" or "max_completion_tokens", got ${describeValue(maxOutputTokensParam)}`,
+    );
+  }
+  if (api === 'responses' && options.maxOutputTokensParam !== undefined) {
+    throw new TypeError(
+      `openaiModel: maxOutputTokensParam is not supported with api "responses", got ${describeValue(options.maxOutputTokensParam)}`,
+    );
+  }
+  const responses = client.responses as ResponsesClient | undefined;
+  if (api === 'responses' && typeof responses?.create !== 'function') {
+    throw new TypeError('openaiModel: api "responses" needs openai 4.87.0 or later');
+  }
   for (const [option, value] of [
     ['model', model],
     ['id', id],
@@ -123,6 +178,10 @@ export function openaiModel(options: OpenaiModelOptions): ModelClient {
   return {
     id,
     async generate(request, signal) {
+      if (api === 'responses' && responses) {
+        const completion = await responses.create(toResponsesBody(model, request), { signal });
+        return responsesReply(id, completion, request.jsonSchema !== undefined);
+      }
       const body = toBody(model, maxOutputTokensParam, request);
       const completion = await client.chat.completions.create(body, { signal });
       return toReply(id, completion, request.jsonSchema !== undefined);
@@ -167,6 +226,91 @@ function toBody(
   return body;
 }
 
+function toResponsesBody(model: string, request: ModelRequest): ResponsesBody {
+  const { messages, jsonSchema, temperature, maxOutputTokens } = request;
+  const body: ResponsesBody = {
+    model,
+    input: messages.map(({ role, content }) => ({ role, content })),
+    store: false,
+  };
+  if (temperature !== undefined) body.temperature = temperature;
+  if (maxOutputTokens !== undefined) body.max_output_tokens = maxOutputTokens;
+  if (jsonSchema) {
+    body.text = {
+      format: {
+        type: 'json_schema',
+        name: jsonSchema.name,
+        schema: jsonSchema.schema,
+        strict: true,
+      },
+    };
+  }
+  return body;
+}
+
+function responseMessageText(
+  id: string,
+  content: { type: string; text?: string; refusal?: string }[],
+): string {
+  let text = '';
+  for (const part of content) {
+    if (!part) continue;
+    if (part.type === 'refusal') {
+      throw infrastructureError(`${id}: refusal: ${part.refusal ?? 'refused'}`);
+    }
+    if (part.type === 'output_text' && typeof part.text === 'string') text += part.text;
+  }
+  return text;
+}
+
+function responsesText(id: string, response: ResponsesReply): string {
+  let text = '';
+  for (const item of Array.isArray(response.output) ? response.output : []) {
+    if (item?.type === 'message' && Array.isArray(item.content)) {
+      text += responseMessageText(id, item.content);
+    }
+  }
+  if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
+  return text;
+}
+
+function responsesReply(id: string, response: ResponsesReply, wantsJson: boolean): ModelReply {
+  if (response?.status !== 'completed') {
+    const reason =
+      response?.error?.message || response?.error?.code || response?.incomplete_details?.reason;
+    throw infrastructureError(
+      `${id}: response status ${describeValue(response?.status)}${reason ? `: ${reason}` : ''}`,
+    );
+  }
+  if (typeof response.model !== 'string' || response.model === '') {
+    throw infrastructureError(`${id}: the reply has no model`);
+  }
+  const reply = addJson({ text: responsesText(id, response), model: response.model }, wantsJson);
+  const usage = responsesUsage(response.usage);
+  if (usage) reply.usage = usage;
+  return reply;
+}
+
+function responsesUsage(usage: ResponsesReply['usage']): TokenUsage | undefined {
+  const inputTokens = tokenCount(usage?.input_tokens);
+  const outputTokens = tokenCount(usage?.output_tokens);
+  const cached = tokenCount(usage?.input_tokens_details?.cached_tokens);
+  const reasoning = tokenCount(usage?.output_tokens_details?.reasoning_tokens);
+  if (
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    cached === undefined &&
+    reasoning === undefined
+  )
+    return undefined;
+  const result: TokenUsage = {};
+  if (inputTokens !== undefined) result.inputTokens = inputTokens;
+  if (outputTokens !== undefined) result.outputTokens = outputTokens;
+  if (cached !== undefined) result.cachedInputTokens = cached;
+  if (reasoning !== undefined) result.reasoningTokens = reasoning;
+  return result;
+}
+
 function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): ModelReply {
   // The SDK returns a body that is not JSON (a proxy's error page) as a string, so the shape is not
   // guaranteed, whatever the types say. Such a reply is no answer of the model: it is about
@@ -178,11 +322,7 @@ function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): M
     throw infrastructureError(`${id}: the reply has no model`);
   }
   const text = replyText(id, choice.message, choice.finish_reason);
-  const reply: ModelReply = { text, model: completion.model };
-  if (wantsJson) {
-    const parsed = parseJson(text);
-    if (parsed) reply.json = parsed.value;
-  }
+  const reply = addJson({ text, model: completion.model }, wantsJson);
   const usage = toUsage(completion.usage);
   if (usage) reply.usage = usage;
   return reply;
@@ -191,35 +331,38 @@ function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): M
 function replyText(id: string, message: Record<string, unknown>, finishReason: unknown): string {
   const { content, refusal } = message;
   const text = typeof content === 'string' ? content : '';
-  if (trimText(text) !== '') return text;
-  let detail = '';
-  if (typeof refusal === 'string' && refusal !== '') detail = `refusal: ${describeValue(refusal)}`;
-  if (typeof finishReason === 'string') {
-    detail += `${detail === '' ? '' : '; '}finish_reason: ${describeValue(finishReason)}`;
+  if (typeof refusal === 'string' && refusal !== '') {
+    throw infrastructureError(`${id}: refusal: ${describeValue(refusal)}`);
   }
-  const suffix = detail === '' ? '' : ` (${detail})`;
-  throw infrastructureError(`${id}: the reply has no text content${suffix}`);
-}
-
-/** Parses strictly. Returns nothing when the text is not JSON; the judge decides what that means. */
-function parseJson(text: string): { value: unknown } | undefined {
-  try {
-    return { value: JSON.parse(text) };
-  } catch {
-    return undefined;
+  if (typeof finishReason === 'string' && finishReason !== 'stop') {
+    throw infrastructureError(`${id}: finish_reason: ${describeValue(finishReason)}`);
   }
+  if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
+  if (finishReason !== 'stop') {
+    throw infrastructureError(`${id}: the reply has no finish_reason`);
+  }
+  return text;
 }
 
 function toUsage(usage: OpenaiChatReply['usage']): TokenUsage | undefined {
-  const inputTokens = usage?.prompt_tokens;
-  const outputTokens = usage?.completion_tokens;
+  const inputTokens = tokenCount(usage?.prompt_tokens);
+  const outputTokens = tokenCount(usage?.completion_tokens);
+  const cached = tokenCount(usage?.prompt_tokens_details?.cached_tokens);
+  const reasoning = tokenCount(usage?.completion_tokens_details?.reasoning_tokens);
+  const cost = tokenCost(usage?.cost);
+  if (
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    cached === undefined &&
+    reasoning === undefined &&
+    cost === undefined
+  )
+    return undefined;
   const result: TokenUsage = {};
-  if (typeof inputTokens === 'number') result.inputTokens = inputTokens;
-  if (typeof outputTokens === 'number') result.outputTokens = outputTokens;
-  if (typeof usage?.prompt_tokens_details?.cached_tokens === 'number')
-    result.cachedInputTokens = usage.prompt_tokens_details.cached_tokens;
-  if (typeof usage?.completion_tokens_details?.reasoning_tokens === 'number')
-    result.reasoningTokens = usage.completion_tokens_details.reasoning_tokens;
-  if (typeof usage?.cost === 'number') result.cost = usage.cost;
-  return Object.keys(result).length > 0 ? result : undefined;
+  if (inputTokens !== undefined) result.inputTokens = inputTokens;
+  if (outputTokens !== undefined) result.outputTokens = outputTokens;
+  if (cached !== undefined) result.cachedInputTokens = cached;
+  if (reasoning !== undefined) result.reasoningTokens = reasoning;
+  if (cost !== undefined) result.cost = cost;
+  return result;
 }

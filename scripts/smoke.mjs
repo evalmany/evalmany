@@ -439,7 +439,7 @@ export async function runsModelAdapter({ openai }, label) {
           bodies.push(body);
           return {
             model: 'smoke-1',
-            choices: [{ message: { content: '{"ok":true}' } }],
+            choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }],
             usage: { prompt_tokens: 3, completion_tokens: 2 },
           };
         },

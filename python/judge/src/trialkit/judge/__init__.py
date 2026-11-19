@@ -23,6 +23,7 @@ from ._model import (
     ModelMessage,
     ModelReply,
     ModelRequest,
+    anthropic_model,
     from_function,
     openai_model,
 )
@@ -66,6 +67,7 @@ __all__ = [
     "Tool",
     "ToolDecision",
     "UnstableCase",
+    "anthropic_model",
     "calibrate",
     "classifier_judge",
     "classifier_v1",

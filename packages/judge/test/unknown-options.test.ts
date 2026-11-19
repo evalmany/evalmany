@@ -1,6 +1,7 @@
 import { fromFunction } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { aiSdkModel } from '../src/ai-sdk.js';
+import { anthropicModel } from '../src/anthropic.js';
 import { calibrate } from '../src/calibrate.js';
 import { generateCases } from '../src/generate.js';
 import { classifierJudge, rubricJudge, trajectoryJudge } from '../src/judge.js';
@@ -26,6 +27,19 @@ describe('unknown judge and model options', () => {
     ['metricJudge', () => metricJudge(faithfulnessV1, { model, ...extra })],
     ['pairwiseJudge', () => pairwiseJudge({ model, rubric: 'rubric', ...extra })],
     ['openaiModel', () => openaiModel({ client, model: 'fake', ...extra })],
+    [
+      'anthropicModel',
+      () =>
+        anthropicModel({
+          client: {
+            messages: {
+              create: async () => ({ model: 'm', stop_reason: 'end_turn', content: [] }),
+            },
+          },
+          model: 'fake',
+          ...extra,
+        }),
+    ],
     ['aiSdkModel', () => aiSdkModel({ model: 'fake', ...extra })],
   ] as const)('%s rejects unknown keys even when undefined', (name, call) => {
     expect(call).toThrow(`${name}: "bogus" is not an option`);

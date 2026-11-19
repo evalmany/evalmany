@@ -27,6 +27,7 @@ def test_the_judge_package_re_exports_the_port_of_core(name: str) -> None:
         trialkit.judge.metric_judge,
         trialkit.judge.pairwise_judge,
         trialkit.judge.openai_model,
+        trialkit.judge.anthropic_model,
     ],
 )
 def test_a_factory_refuses_a_keyword_that_is_no_option(factory: Any) -> None:

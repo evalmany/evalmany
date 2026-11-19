@@ -48,7 +48,14 @@ class ModelClient(Protocol):
     def id(self) -> str:
         """`<provider>:<model>`, for example `openrouter:z-ai/glm-5.3-flash`."""
 
-    async def generate(self, request: ModelRequest) -> ModelReply: ...
+    async def generate(self, request: ModelRequest) -> ModelReply:
+        """Returns the reply to the request.
+
+        A client returns text only for a finished answer. A reply that is cut at a token or context
+        limit, refused, filtered, failed or empty is no answer: the client raises an
+        `InfrastructureError` with the reason of the provider, so that the trial ends in `error`
+        and no scorer reads half an answer.
+        """
 
 
 @dataclass(frozen=True, slots=True)

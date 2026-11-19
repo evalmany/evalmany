@@ -1,0 +1,863 @@
+{
+  "chat": [
+    {
+      "id": "answer",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Shortened the response and changed the model text and usage to exercise structured output and token details.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "id": "chatcmpl-test",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-test",
+        "choices": [
+          {
+            "index": 0,
+            "message": { "role": "assistant", "content": "{\"pass\":true}", "refusal": null },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 5,
+          "prompt_tokens_details": { "cached_tokens": 3 },
+          "completion_tokens_details": { "reasoning_tokens": 2 },
+          "cost": 0.001
+        }
+      },
+      "reply": {
+        "text": "{\"pass\":true}",
+        "json": { "pass": true },
+        "model": "gpt-test",
+        "usage": {
+          "inputTokens": 12,
+          "outputTokens": 5,
+          "cachedInputTokens": 3,
+          "reasoningTokens": 2,
+          "cost": 0.001
+        }
+      }
+    },
+    {
+      "id": "overflow-count-and-cost",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Used overflowing, negative and fractional usage values alongside one valid count.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "bodyText": "{\"model\":\"m\",\"choices\":[{\"message\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1e400,\"completion_tokens\":4,\"prompt_tokens_details\":{\"cached_tokens\":-2},\"completion_tokens_details\":{\"reasoning_tokens\":2.5},\"cost\":1e400}}",
+      "reply": { "text": "ok", "model": "m", "usage": { "outputTokens": 4 } }
+    },
+    {
+      "id": "invalid-counts-with-fractional-cost",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Used invalid counts with a valid fractional provider cost.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }],
+        "usage": {
+          "prompt_tokens": -1,
+          "completion_tokens": 2.5,
+          "prompt_tokens_details": { "cached_tokens": true },
+          "completion_tokens_details": { "reasoning_tokens": "2" },
+          "cost": 0.125
+        }
+      },
+      "reply": { "text": "ok", "model": "m", "usage": { "cost": 0.125 } }
+    },
+    {
+      "id": "negative-cost",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Used a negative provider cost with a valid token count.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }],
+        "usage": { "prompt_tokens": 1, "cost": -0.5 }
+      },
+      "reply": { "text": "ok", "model": "m", "usage": { "inputTokens": 1 } }
+    },
+    {
+      "id": "non-json-constant",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Changed the response text to a non-JSON numeric constant.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "NaN" }, "finish_reason": "stop" }]
+      },
+      "reply": { "text": "NaN", "model": "m" }
+    },
+    {
+      "id": "documented-answer",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "id": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+        "object": "chat.completion",
+        "created": 1741569952,
+        "model": "gpt-6.2-astra",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello! How can I assist you today?",
+              "refusal": null,
+              "annotations": []
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19,
+          "completion_tokens": 10,
+          "total_tokens": 29,
+          "prompt_tokens_details": { "cached_tokens": 0, "audio_tokens": 0 },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "service_tier": "default"
+      },
+      "reply": {
+        "text": "Hello! How can I assist you today?",
+        "model": "gpt-6.2-astra",
+        "usage": {
+          "inputTokens": 19,
+          "outputTokens": 10,
+          "cachedInputTokens": 0,
+          "reasoningTokens": 0
+        }
+      }
+    },
+    {
+      "id": "missing-model",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Malformed reply from the existing judge fixture, with model omitted.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "choices": [{ "message": { "content": "ok" } }] },
+      "error": "the reply has no model"
+    },
+    {
+      "id": "missing-message",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Malformed reply from the existing judge fixture, with message omitted.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "model": "m", "choices": [{}] },
+      "error": "the reply has no message"
+    },
+    {
+      "id": "refusal",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Existing judge refusal fixture.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [
+          { "message": { "content": null, "refusal": "safety refusal" }, "finish_reason": "stop" }
+        ]
+      },
+      "error": "safety refusal"
+    },
+    {
+      "id": "refusal-with-text",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Included both text and refusal.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [
+          {
+            "message": { "content": "partial", "refusal": "safety refusal" },
+            "finish_reason": "stop"
+          }
+        ]
+      },
+      "error": "safety refusal"
+    },
+    {
+      "id": "missing-finish",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Omitted the finish reason from a reply with text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "model": "m", "choices": [{ "message": { "content": "partial" } }] },
+      "error": "finish_reason"
+    },
+    {
+      "id": "length",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Existing judge limit fixture.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "" }, "finish_reason": "length" }]
+      },
+      "error": "length"
+    },
+    {
+      "id": "length-partial",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Included partial text in the existing judge limit fixture.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "partial" }, "finish_reason": "length" }]
+      },
+      "error": "length"
+    },
+    {
+      "id": "filtered",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Changed finish reason to content_filter and included partial text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "partial" }, "finish_reason": "content_filter" }]
+      },
+      "error": "content_filter"
+    },
+    {
+      "id": "empty",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "adapted": "Existing judge empty-content fixture.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "model": "m", "choices": [{ "message": { "content": null } }] },
+      "error": "the reply has no text content"
+    },
+    {
+      "id": "rate-limit",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/docs/guides/error-codes",
+      "adapted": "Rate-limit error in the documented error envelope.",
+      "status": 429,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "error": {
+          "message": "Rate limit reached",
+          "type": "rate_limit_error",
+          "param": null,
+          "code": "rate_limit_exceeded"
+        }
+      },
+      "error": "Rate limit reached",
+      "retried": true
+    }
+  ],
+  "responses": [
+    {
+      "id": "answer",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Shortened the documented response and changed text and usage to exercise JSON and token details.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "id": "resp_test",
+        "object": "response",
+        "status": "completed",
+        "model": "gpt-test",
+        "output": [
+          { "type": "reasoning", "summary": [] },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [{ "type": "output_text", "text": "{\"pass\":true}", "annotations": [] }]
+          }
+        ],
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 5,
+          "input_tokens_details": { "cached_tokens": 3 },
+          "output_tokens_details": { "reasoning_tokens": 2 }
+        }
+      },
+      "reply": {
+        "text": "{\"pass\":true}",
+        "json": { "pass": true },
+        "model": "gpt-test",
+        "usage": {
+          "inputTokens": 12,
+          "outputTokens": 5,
+          "cachedInputTokens": 3,
+          "reasoningTokens": 2
+        }
+      }
+    },
+    {
+      "id": "overflow-input-count",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Used overflowing, negative and fractional counts alongside one valid count.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "bodyText": "{\"object\":\"response\",\"status\":\"completed\",\"model\":\"m\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}],\"usage\":{\"input_tokens\":1e400,\"output_tokens\":2,\"input_tokens_details\":{\"cached_tokens\":-1},\"output_tokens_details\":{\"reasoning_tokens\":2.5}}}",
+      "reply": { "text": "ok", "model": "m", "usage": { "outputTokens": 2 } }
+    },
+    {
+      "id": "documented-answer",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "id": "resp_67ccd7eca01881908ff0b5146584e408072912b2993db808",
+        "object": "response",
+        "access_programs": null,
+        "created_at": 1741477868,
+        "status": "completed",
+        "completed_at": 1741477869,
+        "error": null,
+        "incomplete_details": null,
+        "instructions": null,
+        "max_output_tokens": null,
+        "model": "gpt-6.2-astra",
+        "output": [
+          {
+            "type": "message",
+            "id": "msg_67ccd7f7b5848190a6f3e95d809f6b44072912b2993db808",
+            "status": "completed",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "The classic tongue twister...",
+                "annotations": [],
+                "logprobs": []
+              }
+            ]
+          }
+        ],
+        "parallel_tool_calls": true,
+        "previous_response_id": null,
+        "reasoning": { "effort": "high", "summary": null },
+        "store": true,
+        "temperature": 1.0,
+        "text": { "format": { "type": "text" } },
+        "tool_choice": "auto",
+        "tools": [],
+        "top_p": 1.0,
+        "truncation": "disabled",
+        "usage": {
+          "input_tokens": 81,
+          "input_tokens_details": { "cached_tokens": 0, "cache_write_tokens": 0 },
+          "output_tokens": 1035,
+          "output_tokens_details": { "reasoning_tokens": 832 },
+          "total_tokens": 1116
+        },
+        "user": null,
+        "metadata": {}
+      },
+      "reply": {
+        "text": "The classic tongue twister...",
+        "model": "gpt-6.2-astra",
+        "usage": {
+          "inputTokens": 81,
+          "outputTokens": 1035,
+          "cachedInputTokens": 0,
+          "reasoningTokens": 832
+        }
+      }
+    },
+    {
+      "id": "incomplete",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Changed status and incomplete reason and added partial text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "incomplete",
+        "incomplete_details": { "reason": "max_output_tokens" },
+        "model": "m",
+        "output": [{ "type": "message", "content": [{ "type": "output_text", "text": "partial" }] }]
+      },
+      "error": "max_output_tokens"
+    },
+    {
+      "id": "filtered",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Changed the incomplete reason to content_filter.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "incomplete",
+        "incomplete_details": { "reason": "content_filter" },
+        "model": "m",
+        "output": []
+      },
+      "error": "content_filter"
+    },
+    {
+      "id": "multiple-parts",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Split text across message parts and included an unrelated output item.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          { "type": "reasoning", "summary": [] },
+          {
+            "type": "message",
+            "content": [
+              { "type": "output_text", "text": "first" },
+              { "type": "output_text", "text": "second" }
+            ]
+          }
+        ]
+      },
+      "reply": { "text": "firstsecond", "model": "m" }
+    },
+    {
+      "id": "failed",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Changed status and error for a failed response.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "failed",
+        "error": { "code": "server_error", "message": "provider failed" },
+        "model": "m",
+        "output": []
+      },
+      "error": "provider failed"
+    },
+    {
+      "id": "failed-code",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Left the failed response's message empty and retained its error code.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "failed",
+        "error": { "code": "server_error", "message": "" },
+        "model": "m",
+        "output": []
+      },
+      "error": "server_error"
+    },
+    {
+      "id": "refusal",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Replaced output text with a refusal.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          { "type": "message", "content": [{ "type": "refusal", "refusal": "safety refusal" }] }
+        ]
+      },
+      "error": "safety refusal"
+    },
+    {
+      "id": "refusal-with-text",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Included text before a refusal.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          {
+            "type": "message",
+            "content": [
+              { "type": "output_text", "text": "partial" },
+              { "type": "refusal", "refusal": "safety refusal" }
+            ]
+          }
+        ]
+      },
+      "error": "safety refusal"
+    },
+    {
+      "id": "invalid-request",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/docs/guides/error-codes",
+      "adapted": "Placed a documented invalid-request error in the API error envelope.",
+      "status": 400,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "error": {
+          "message": "Invalid request parameter",
+          "type": "invalid_request_error",
+          "param": "temperature",
+          "code": "unsupported_parameter"
+        }
+      },
+      "error": "Invalid request parameter",
+      "retried": false
+    },
+    {
+      "id": "unauthorized",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/docs/guides/error-codes",
+      "adapted": "Placed a documented authentication error in the API error envelope.",
+      "status": 401,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "error": {
+          "message": "Incorrect API key provided",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_api_key"
+        }
+      },
+      "error": "Incorrect API key provided",
+      "retried": false
+    },
+    {
+      "id": "empty",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Removed the output content.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "object": "response", "status": "completed", "model": "m", "output": [] },
+      "error": "the reply has no text content"
+    }
+  ],
+  "anthropic": [
+    {
+      "id": "answer",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Changed text and usage to exercise structured output and prompt caching.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "id": "msg_test",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-test",
+        "content": [
+          { "type": "thinking", "thinking": "private", "signature": "sig" },
+          { "type": "text", "text": "{\"pass\":true}" }
+        ],
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 12,
+          "cache_creation_input_tokens": 4,
+          "cache_read_input_tokens": 3,
+          "output_tokens": 5
+        }
+      },
+      "reply": {
+        "text": "{\"pass\":true}",
+        "json": { "pass": true },
+        "model": "claude-test",
+        "usage": { "inputTokens": 19, "cachedInputTokens": 3, "outputTokens": 5 }
+      }
+    },
+    {
+      "id": "documented-answer",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "id": "msg_013Zva2CMHLNnXjNJJKqJ2EF",
+        "container": {
+          "id": "container_011CpZohnwH4vuy7gazohgSP",
+          "expires_at": "2019-12-27T18:11:19.117Z",
+          "skills": [{ "skill_id": "pdf", "type": "anthropic", "version": "latest" }]
+        },
+        "content": [{ "citations": null, "text": "Hi! My name is Claude.", "type": "text" }],
+        "diagnostics": null,
+        "model": "claude-opus-5-5",
+        "role": "assistant",
+        "stop_details": null,
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "type": "message",
+        "usage": {
+          "cache_creation": { "ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0 },
+          "cache_creation_input_tokens": 2051,
+          "cache_read_input_tokens": 2051,
+          "inference_geo": "global",
+          "input_tokens": 2095,
+          "output_tokens": 503,
+          "output_tokens_details": { "thinking_tokens": 0 },
+          "server_tool_use": { "web_fetch_requests": 2, "web_search_requests": 0 },
+          "service_tier": "standard",
+          "speed": "standard"
+        }
+      },
+      "reply": {
+        "text": "Hi! My name is Claude.",
+        "model": "claude-opus-5-5",
+        "usage": { "inputTokens": 6197, "cachedInputTokens": 2051, "outputTokens": 503 }
+      }
+    },
+    {
+      "id": "stop-sequence",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "adapted": "Shortened the response and set stop_sequence.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "claude-test",
+        "stop_reason": "stop_sequence",
+        "content": [{ "type": "text", "text": "done" }],
+        "usage": { "input_tokens": 0, "output_tokens": 0 }
+      },
+      "reply": {
+        "text": "done",
+        "model": "claude-test",
+        "usage": { "inputTokens": 0, "outputTokens": 0 }
+      }
+    },
+    {
+      "id": "multiple-parts",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Split the text, inserted thinking, and included only cached input usage.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "stop_reason": "end_turn",
+        "content": [
+          { "type": "text", "text": "first" },
+          { "type": "thinking", "thinking": "private" },
+          { "type": "text", "text": "second" }
+        ],
+        "usage": { "cache_read_input_tokens": 5 }
+      },
+      "reply": {
+        "text": "firstsecond",
+        "model": "m",
+        "usage": { "inputTokens": 5, "cachedInputTokens": 5 }
+      }
+    },
+    {
+      "id": "malformed-input-count",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Changed the input count to a string and kept the cache-read count numeric.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "stop_reason": "end_turn",
+        "content": [{ "type": "text", "text": "ok" }],
+        "usage": { "input_tokens": "12", "cache_read_input_tokens": 3, "output_tokens": 5 }
+      },
+      "reply": {
+        "text": "ok",
+        "model": "m",
+        "usage": { "inputTokens": 3, "cachedInputTokens": 3, "outputTokens": 5 }
+      }
+    },
+    {
+      "id": "overflow-input-count",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Changed the input count to a JSON number above the finite double range.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "bodyText": "{\"model\":\"m\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"usage\":{\"input_tokens\":1e400,\"cache_creation_input_tokens\":-1,\"cache_read_input_tokens\":3,\"output_tokens\":1.5}}",
+      "reply": { "text": "ok", "model": "m", "usage": { "inputTokens": 3, "cachedInputTokens": 3 } }
+    },
+    {
+      "id": "overflow-input-sum",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Used finite input counts whose sum exceeds the finite double range.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "bodyText": "{\"model\":\"m\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"usage\":{\"input_tokens\":1e308,\"cache_creation_input_tokens\":1e308,\"cache_read_input_tokens\":3,\"output_tokens\":2}}",
+      "reply": {
+        "text": "ok",
+        "model": "m",
+        "usage": { "cachedInputTokens": 3, "outputTokens": 2 }
+      }
+    },
+    {
+      "id": "missing-model",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Removed the model.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "stop_reason": "end_turn", "content": [{ "type": "text", "text": "ok" }] },
+      "error": "the reply has no model"
+    },
+    {
+      "id": "missing-stop",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Removed the stop reason from a reply with text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "model": "m", "content": [{ "type": "text", "text": "partial" }] },
+      "error": "stop_reason"
+    },
+    {
+      "id": "max-tokens",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "adapted": "Changed stop reason and included partial text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "stop_reason": "max_tokens",
+        "content": [{ "type": "text", "text": "partial" }]
+      },
+      "error": "max_tokens"
+    },
+    {
+      "id": "context-limit",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "adapted": "Changed stop reason and included partial text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "stop_reason": "model_context_window_exceeded",
+        "content": [{ "type": "text", "text": "partial" }]
+      },
+      "error": "model_context_window_exceeded"
+    },
+    {
+      "id": "refusal",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "adapted": "Changed stop reason to refusal and included partial text.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "model": "m",
+        "stop_reason": "refusal",
+        "content": [{ "type": "text", "text": "partial" }]
+      },
+      "error": "refusal"
+    },
+    {
+      "id": "empty",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/messages/create",
+      "adapted": "Removed the text content.",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": { "model": "m", "stop_reason": "end_turn", "content": [] },
+      "error": "the reply has no text content"
+    },
+    {
+      "id": "invalid-request",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/errors",
+      "adapted": "Substituted the documented 400 type and description in the documented error envelope.",
+      "status": 400,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "type": "error",
+        "error": { "type": "invalid_request_error", "message": "Invalid request parameter" },
+        "request_id": "req_test"
+      },
+      "error": "Invalid request parameter",
+      "retried": false
+    },
+    {
+      "id": "unauthorized",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/errors",
+      "adapted": "Substituted the documented 401 type and description in the documented error envelope.",
+      "status": 401,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "type": "error",
+        "error": { "type": "authentication_error", "message": "Invalid API key" },
+        "request_id": "req_test"
+      },
+      "error": "Invalid API key",
+      "retried": false
+    },
+    {
+      "id": "not-found",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/errors",
+      "status": 404,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "type": "error",
+        "error": {
+          "type": "not_found_error",
+          "message": "The requested resource could not be found."
+        },
+        "request_id": "req_011CSHoEeqs5C35K2UUqR7Fy"
+      },
+      "error": "The requested resource could not be found.",
+      "retried": false
+    },
+    {
+      "id": "overloaded",
+      "source": "docs",
+      "sourceUrl": "https://platform.claude.com/docs/en/api/errors",
+      "adapted": "Substituted the documented 529 type and description in the documented error envelope.",
+      "status": 529,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "type": "error",
+        "error": { "type": "overloaded_error", "message": "The API is temporarily overloaded." },
+        "request_id": "req_test"
+      },
+      "error": "The API is temporarily overloaded.",
+      "retried": true
+    }
+  ]
+}

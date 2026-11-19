@@ -155,6 +155,7 @@ studio({
 /** What a scorer or a judge returns, exported: its declaration has to name the type Scorer. */
 const EMIT_SOURCE = `
 import { classifierJudge, rubricJudge } from '@trialkit/judge';
+import { anthropicModel } from '@trialkit/judge/anthropic';
 import { openaiModel } from '@trialkit/judge/openai';
 import { generateCases } from '@trialkit/judge/generate';
 import { writeCases } from '@trialkit/cases/write';
@@ -172,6 +173,12 @@ import {
 // A hand-written double of the app's client: the file is compiled, never run.
 const model = openaiModel({
   client: { chat: { completions: { create: async () => ({ model: 'double', choices: [] }) } } },
+  model: 'double',
+});
+export const anthropic = anthropicModel({
+  client: { messages: { create: async () => ({
+    model: 'double', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }],
+  }) } },
   model: 'double',
 });
 const aNumber: StandardSchemaV1 = {
@@ -249,6 +256,7 @@ export function installTest(root, tarballs, needsPeer) {
       casegenLine(flat, problems),
       templateLine(flat, problems),
       promptLine(flat, problems),
+      modelPeerLine(root, tarballs, manifests, problems),
       ...installConsumers(root, tarballs, manifests, problems),
     ];
     return { problems, report: [...table(rows, compilers), ...lines] };
@@ -269,6 +277,91 @@ export function findCompilers() {
     const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
     return { name, label: `TypeScript ${version}`, bin: join(dirname(manifest), 'bin', 'tsc') };
   });
+}
+
+/** Prove that an optional, installed Anthropic peer must satisfy the packed judge's range. */
+export function checkModelPeers(root, judgeTarball, coreTarball) {
+  const cases = [
+    [undefined, true],
+    ['0.91.1', true],
+    ['0.137.0', true],
+    ['1.0.0', true],
+    ['0.91.0', false],
+    ['2.0.0', false],
+  ];
+  for (const manager of ['npm', 'pnpm']) {
+    for (const [version, accepted] of cases) {
+      checkModelPeer(root, judgeTarball, coreTarball, manager, version, accepted);
+    }
+  }
+}
+
+function checkModelPeer(root, judgeTarball, coreTarball, manager, version, accepted) {
+  const dir = join(root, 'model-peers', `${manager}-${version ?? 'absent'}`);
+  const dependencies = {
+    '@trialkit/core': `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`,
+    '@trialkit/judge': `file:${relative(dir, judgeTarball).replaceAll('\\', '/')}`,
+  };
+  if (version !== undefined) {
+    const sdk = join(dir, 'sdk');
+    writeFiles(sdk, {
+      'package/package.json': { name: '@anthropic-ai/sdk', version },
+    });
+    execFile('tar', ['-czf', '../sdk.tgz', 'package'], {
+      cwd: sdk,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+    dependencies['@anthropic-ai/sdk'] = 'file:./sdk.tgz';
+  }
+  writeFiles(dir, {
+    'package.json': {
+      name: `model-peer-${manager}`,
+      version: '1.0.0',
+      private: true,
+      dependencies,
+    },
+  });
+  const command =
+    manager === 'npm'
+      ? `npm install --prefix "${dir}" --offline --no-audit --no-fund --ignore-scripts --strict-peer-deps --package-lock=false`
+      : 'pnpm install --offline --ignore-scripts --config.strict-peer-dependencies=true';
+  let failure;
+  try {
+    exec(command, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+  } catch (error) {
+    failure = output(error);
+  }
+  const label = `${manager}, Anthropic ${version ?? 'absent'}`;
+  if (accepted) {
+    if (failure) throw new Error(`${label} should install:\n${failure}`);
+    return;
+  }
+  if (!failure) throw new Error(`${label} should fail strict peer resolution`);
+  if (!/ERESOLVE|ERR_PNPM_PEER_DEP_ISSUES/.test(failure)) {
+    throw new Error(`${label} failed without a peer conflict:\n${failure}`);
+  }
+}
+
+function modelPeerLine(root, tarballs, manifests, problems) {
+  const packed = (name) => {
+    const manifest = manifests.find((entry) => entry.name === name);
+    return tarballs.find(
+      (file) =>
+        manifest &&
+        basename(file) === `${name.replace('@', '').replace('/', '-')}-${manifest.version}.tgz`,
+    );
+  };
+  try {
+    const judge = packed('@trialkit/judge');
+    const core = packed('@trialkit/core');
+    if (!(judge && core)) throw new Error('the packed judge or core is missing');
+    checkModelPeers(root, judge, core);
+    return 'Anthropic optional peer: strict npm and pnpm ranges ✓';
+  } catch (error) {
+    problems.push(`Anthropic optional peer check failed:\n${output(error)}`);
+    return 'Anthropic optional peer: strict npm and pnpm ranges ✗';
+  }
 }
 
 /** Scratch consumers use a native runner or a real, locked fixture peer. */
@@ -321,14 +414,14 @@ export function assertSelfContained(dir) {
 
 /** A runner-only consumer must not acquire the judge's optional model SDK peers. */
 export function noModelSdks(dir) {
-  for (const name of ['ai', 'openai']) {
+  for (const name of ['ai', 'openai', '@anthropic-ai/sdk']) {
     if (existsSync(join(dir, 'node_modules', name))) {
       throw new Error(`${name} was installed in a runner-only consumer`);
     }
   }
   const store = join(dir, 'node_modules', '.pnpm');
   if (existsSync(store)) {
-    const sdk = readdirSync(store).find((name) => /^(ai|openai)@/.test(name));
+    const sdk = readdirSync(store).find((name) => /^(ai|openai|@anthropic-ai\+sdk)@/.test(name));
     if (sdk) throw new Error(`${sdk} was pulled into a runner-only consumer`);
   }
 }

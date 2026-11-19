@@ -196,3 +196,4 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - openai@7.47.0
+  - "@anthropic-ai/sdk@1.11.0"

@@ -240,10 +240,12 @@ The grounding, output-quality, agent-process and conversation metrics are versio
 
 `ModelClient` is the small port between judges and a model provider: an `id` (`<provider>:<model>`, recorded in every judge score), `generate(request, signal?)`, and `fromFunction` for any other client or a test fake ([reference](../packages/core/README.md#model-port)). The port carries text only: a message `content` is a string, so a judge cannot inspect pixels or audio, and media support would need a media-aware port first. Only judges and model-based scorers use the port. The task calls the app's own client, so the eval tests the app's real call path.
 
-- `openaiModel` and `aiSdkModel` are subpaths of `@trialkit/judge`, not packages. `openaiModel` accepts a structural client; `aiSdkModel` imports the app's SDK as an optional peer. Neither adds retries or streaming, because the SDK owns transport retries. A judge wraps an SDK error, so the trial ends in `error`.
+- `openaiModel`, `anthropicModel` and `aiSdkModel` are subpaths of `@trialkit/judge`, not packages. OpenAI and Anthropic use structural clients; Anthropic has an optional SDK peer from 0.91.1 and for 1.x. None adds retries or streaming; the SDK owns transport retries. A judge wraps an SDK error, so the trial ends in `error`.
+- OpenAI defaults to Chat Completions. `api: 'responses'` needs `openai` 4.87.0 and always sends `store: false`: Responses otherwise stores replies by default. Anthropic Messages uses native strict JSON output and joins leading system messages. The port maps cached and reasoning tokens as stated in [model clients](../spec/model-clients.md).
+- Each client rejects a cut, refused, filtered, failed or empty reply as infrastructure, even when it contains partial text. **Why:** a model-based scorer must not treat half an answer as an answer.
 - Databricks Unity Gateway needs no package. It is OpenAI-compatible, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway ([setup](../packages/judge/README.md#databricks-unity-gateway)). The app gives the token to the client, and the adapter reads no `DATABRICKS_TOKEN`. CI runs this path against a fake `fetch`; a person checks a live workspace before a release.
-- Python's OpenAI-compatible client lives in `trialkit-judge` and uses the standard library, so it covers the gateway without a separate distribution.
-- Not built: the OpenAI Responses API in `@trialkit/judge/openai`, `@trialkit/judge/anthropic` (the AI SDK client reaches Anthropic), and one `trialkit-model-*` distribution for each other provider.
+- Python's OpenAI and Anthropic clients live in `trialkit-judge` and use the standard library. Python pins Anthropic API version `2026-10-21` and refuses a temperature; the TypeScript adapter passes it to the app's SDK.
+- Not built: media inputs, streaming, batches, provider reasoning settings, and one `trialkit-model-*` distribution for each provider.
 
 ## 10. Runner adapters
 

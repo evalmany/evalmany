@@ -8,7 +8,7 @@ Model-graded scorers for rubrics, fixed labels, built-in metrics and recorded ag
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-`@trialkit/core` is a peer, and the package has no dependencies. `@trialkit/judge/openai` accepts the app's OpenAI-compatible client by shape and declares no SDK peer. Tests cover `openai` versions `4.55.0`, `5.0.0`, `6.0.0` and `7.0.0` and newer releases. `@trialkit/judge/ai-sdk` needs the optional peer `ai` `^6.0.214 || ^7.0.4`. `@trialkit/judge/yaml` reads files (Node.js, Bun and Deno) and needs the optional peer `@trialkit/cases` with its parser: `npm install --save-dev @trialkit/cases yaml`. The package needs Node.js 22.23.4 or later, or another runtime that has `crypto.subtle`.
+`@trialkit/core` is a peer, and the package has no dependencies. `@trialkit/judge/openai` accepts the app's OpenAI-compatible client by shape and declares no SDK peer. Chat works with `openai` 4.55.0 or later; Responses needs 4.87.0 or later. `@trialkit/judge/anthropic` accepts the app's Anthropic SDK client and has the optional peer `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`. `@trialkit/judge/ai-sdk` needs the optional peer `ai` `^6.0.214 || ^7.0.4`. `@trialkit/judge/yaml` reads files (Node.js, Bun and Deno) and needs the optional peer `@trialkit/cases` with its parser: `npm install --save-dev @trialkit/cases yaml`. The package needs Node.js 22.23.4 or later, or another runtime that has `crypto.subtle`.
 
 ## Example
 
@@ -36,11 +36,12 @@ const refundPolicy = rubricJudge({
 - `@trialkit/judge`: `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `metricJudge`, `pairwiseJudge`, `calibrate`, `loadTemplate`, `retrievalTurns`, `toolDecisions`, the templates `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1` and `preferenceV1`, and the types `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `MetricJudgeOptions`, `PairwiseJudgeOptions`, `PairwiseEvidence`, `PairwiseLabel`, `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`, `Stability`, `StabilityError`, `UnstableCase`, `JudgeTemplate`, `TemplateOutput`, `Metric`, `PromptText`, `Tool`, `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`, and `Scorer`, `Span` and `Interval` re-exported from core.
 - `@trialkit/judge/metrics`: the 21 [metric constants](#metric-judges), the first argument of `metricJudge`.
 - `@trialkit/judge/openai`: `openaiModel` and the types `OpenaiModelOptions`, `OpenaiChatClient`, `OpenaiChatBody`, `OpenaiChatReply`, `OpenaiRequestOptions` and `MaxOutputTokensParam`.
+- `@trialkit/judge/anthropic`: `anthropicModel`, the types `AnthropicModelOptions` and `AnthropicClient`, and `ModelClient` re-exported from core.
 - `@trialkit/judge/ai-sdk`: `aiSdkModel` and the types `AiSdkModelOptions` and `AiSdkLanguageModel`.
 - `@trialkit/judge/generate`: `generateCases` and the types `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, `EvalCase` and `TokenUsage`.
 - `@trialkit/judge/yaml` (reads files): `readTemplate` and `readPrompt`.
 
-Only `/yaml` uses Node file APIs; it works in Node.js, Bun and Deno. The root, `/metrics`, `/generate`, `/openai` and `/ai-sdk` use web APIs. `/ai-sdk` adapts a model client; `@trialkit/core/ai-sdk` instead converts completed SDK results to spans. If the cases peer is missing, the YAML readers name the peer and the install command.
+Only `/yaml` uses Node file APIs; it works in Node.js, Bun and Deno. The root, `/metrics`, `/generate`, `/openai`, `/anthropic` and `/ai-sdk` use web APIs. `/ai-sdk` adapts a model client; `@trialkit/core/ai-sdk` instead converts completed SDK results to spans. If the cases peer is missing, the YAML readers name the peer and the install command.
 
 ## Judges
 
@@ -553,11 +554,15 @@ The model is called once, with no retry and no cache. A bad option throws a `Typ
 
 ## Model clients
 
-`openaiModel({ client, model, id?, maxOutputTokensParam? })` adapts a structural Chat Completions client; the `openai` SDK fits it. `client` and a nonempty `model` are required. It forwards the messages, a supplied temperature, the max output tokens (as `max_completion_tokens`, or `max_tokens` with `maxOutputTokensParam: 'max_tokens'`), the JSON schema and the trial signal. `OpenaiChatClient` is the `chat.completions.create` shape that it needs, and `OpenaiChatBody`, `OpenaiChatReply` and `OpenaiRequestOptions` are its request and reply types. A reply must name its model and have text content; an empty reply names its refusal or finish reason when it has one.
+`openaiModel({ client, model, id?, api?, maxOutputTokensParam? })` adapts the app's structural OpenAI client. The default `api` is `chat`: it sends the token limit as `max_completion_tokens`, or `max_tokens` with `maxOutputTokensParam: 'max_tokens'`. `api: 'responses'` uses Responses, needs `openai` 4.87.0 or later, always sends `store: false`, and refuses `maxOutputTokensParam`. Both endpoints send supplied temperature, JSON Schema and trial signal. `client` and a nonempty `model` are required.
+
+`anthropicModel({ client, model, id? })` adapts the app's Anthropic SDK client through `@trialkit/judge/anthropic`. Its default id is `anthropic:<model>`; use `id` for another route such as Bedrock. Leading system messages are joined with a blank line; a later system message is misuse. It sends `maxOutputTokens` as `max_tokens` (default 4096), a supplied temperature and strict JSON Schema as `output_config.format`. Check your model and API version before setting temperature.
 
 `aiSdkModel({ model, id? })` adapts an AI SDK language model, or a nonempty model-id string (`AiSdkLanguageModel`), through `generateText`. It sends the same request settings, enables system messages for both supported majors, and asks for structured output when core supplies a JSON schema.
 
-Both adapters leave retries to their SDK, do not stream, keep the reply usage, and pass provider errors on to the judge, which wraps them. A `model` or an `id` that is empty or of the wrong type throws a `TypeError` when you create the client.
+All three adapters leave retries to their SDK, do not stream, keep reply usage, and pass SDK errors on to the judge, which wraps them. A cut, refused, filtered, failed or empty reply is an infrastructure error even when it contains partial text. A `model` or an `id` that is empty or of the wrong type throws a `TypeError` when you create the client. [Model clients](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md) specifies the mappings.
+
+The shared provider fixtures use documented bodies and can be refreshed by a person with `node packages/judge/record-model-replies.mjs --paid chat|responses|anthropic MODEL` after building the package. That command makes a paid call and prints a row; it is never run in CI. Use a bad key or model to capture an authentication or model error, or add `--temperature=0` to probe a model that refuses temperature. Review the printed body for secrets before adding it to a fixture.
 
 ### Default ids
 

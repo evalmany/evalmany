@@ -1,0 +1,163 @@
+"""The reason of an HTTP error: `<id>: HTTP <status> <type>: <message>`, from the reply body."""
+
+from __future__ import annotations
+
+import asyncio
+import http.client
+import io
+import urllib.error
+import urllib.request
+from email.message import Message
+from typing import Any
+
+import pytest
+
+from python.judge.tests.support import answering, server
+from trialkit.core import InfrastructureError
+from trialkit.judge import ModelClient, ModelRequest, anthropic_model, openai_model
+
+KIB = 1024
+
+
+class Stream(io.BytesIO):
+    """The body of an error reply. It counts the bytes that the client read."""
+
+    def __init__(self, body: bytes) -> None:
+        super().__init__(body)
+        self.bytes_read = 0
+
+    def read(self, size: int | None = -1) -> bytes:
+        data = super().read(size)
+        self.bytes_read += len(data)
+        return data
+
+
+def _reject(monkeypatch: pytest.MonkeyPatch, body: bytes, status: int = 400) -> list[Stream]:
+    """Makes every request fail with an HTTP error that has this body. Returns the bodies."""
+    streams: list[Stream] = []
+
+    class Rejecting:
+        def open(self, request: Any, timeout: float) -> Any:
+            streams.append(Stream(body))
+            reason = http.client.responses[status]
+            raise urllib.error.HTTPError(request.full_url, status, reason, Message(), streams[-1])
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Rejecting())
+    return streams
+
+
+def _failure(model: ModelClient) -> InfrastructureError:
+    with pytest.raises(InfrastructureError) as caught:
+        asyncio.run(model.generate(ModelRequest(messages=[])))
+    return caught.value
+
+
+def _clients() -> list[ModelClient]:
+    options: dict[str, Any] = {"base_url": "http://localhost", "api_key": "fake", "model": "m"}
+    return [
+        openai_model(**options, id="fake:m"),
+        openai_model(**options, id="fake:m", api="responses"),
+        anthropic_model(**options, id="fake:m"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            b'{"error":{"type":"invalid_request_error","message":"Unknown model"}}',
+            "fake:m: HTTP 400 invalid_request_error: Unknown model",
+        ),
+        # Without a type, the reason phrase of the status stands in.
+        (b'{"error":{"message":"Unknown model"}}', "fake:m: HTTP 400 Bad Request: Unknown model"),
+        (b'{"error":{"type":"invalid_request_error"}}', "fake:m: HTTP 400 invalid_request_error"),
+        (b"<html>The proxy failed.</html>", "fake:m: HTTP 400 Bad Request"),
+        (b"", "fake:m: HTTP 400 Bad Request"),
+        (b'{"error":"Unknown model"}', "fake:m: HTTP 400 Bad Request"),
+        (b'{"error":{"type":7,"message":["Unknown model"]}}', "fake:m: HTTP 400 Bad Request"),
+        (b'{"error":{"type":"","message":""}}', "fake:m: HTTP 400 Bad Request"),
+        (b"[1]", "fake:m: HTTP 400 Bad Request"),
+    ],
+)
+def test_the_message_has_the_status_the_type_and_the_message_of_the_provider(
+    body: bytes, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    streams = _reject(monkeypatch, body)
+    for model in _clients():
+        error = _failure(model)
+        assert str(error) == message
+        assert isinstance(error.__cause__, urllib.error.HTTPError)
+        assert error.__cause__.code == 400
+    assert all(stream.closed for stream in streams)
+
+
+def test_the_client_reads_at_most_64_kib_of_the_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    detail = b'{"error":{"type":"overloaded_error","message":"Overloaded"}}'
+    streams = _reject(monkeypatch, detail + b" " * (10 * KIB * KIB))
+    error = _failure(_clients()[2])
+    # The reason fits in the first 64 KiB, so the client has it, and it has read no more.
+    assert str(error) == "fake:m: HTTP 400 overloaded_error: Overloaded"
+    assert [stream.bytes_read for stream in streams] == [64 * KIB]
+
+
+def test_a_body_that_64_kib_cut_gives_the_reason_phrase(monkeypatch: pytest.MonkeyPatch) -> None:
+    message = b"a" * (64 * KIB)
+    streams = _reject(monkeypatch, b'{"error":{"type":"t","message":"' + message + b'"}}')
+    error = _failure(_clients()[0])
+    assert str(error) == "fake:m: HTTP 400 Bad Request"
+    assert [stream.bytes_read for stream in streams] == [64 * KIB]
+
+
+@pytest.mark.parametrize(
+    "failure", [ConnectionResetError("reset"), http.client.IncompleteRead(b"")]
+)
+def test_a_body_that_cannot_be_read_leaves_the_status(
+    failure: Exception, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Broken(Stream):
+        def read(self, size: int | None = -1) -> bytes:
+            raise failure
+
+    class Rejecting:
+        def open(self, request: Any, timeout: float) -> Any:
+            raise urllib.error.HTTPError(
+                request.full_url, 400, "Bad Request", Message(), Broken(b"")
+            )
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Rejecting())
+    error = _failure(_clients()[0])
+    assert str(error) == "fake:m: HTTP 400 Bad Request"
+    assert isinstance(error.__cause__, urllib.error.HTTPError)
+
+
+def test_a_body_that_is_nested_too_deeply_is_no_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    _reject(monkeypatch, b"[" * (64 * KIB))
+    assert str(_failure(_clients()[0])) == "fake:m: HTTP 400 Bad Request"
+
+
+def test_a_success_body_that_is_nested_too_deeply_is_not_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Nested:
+        def open(self, request: Any, timeout: float) -> io.BytesIO:
+            return io.BytesIO(b"[" * (64 * KIB))
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Nested())
+    assert str(_failure(_clients()[0])) == "fake:m: the reply is not JSON"
+
+
+def test_a_server_that_sends_no_reason_gives_the_phrase_after_the_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def no_wait(_delay: float) -> None:
+        return None
+
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+    # The body is a JSON string, not an object: it has no `error`.
+    handler, seen = answering(502, "<html>Bad gateway</html>", {"Content-Type": "text/html"})
+    with server(handler) as host:
+        error = _failure(openai_model(base_url=host, api_key="fake", model="m", id="fake:m"))
+    assert str(error) == "fake:m: HTTP 502 Bad Gateway"
+    assert isinstance(error.__cause__, urllib.error.HTTPError)
+    assert error.__cause__.code == 502
+    assert len(seen) == 3

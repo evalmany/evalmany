@@ -158,6 +158,27 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
       });
     });
 
+    it.each([Infinity, NaN])(
+      'drops invalid token count %s and keeps valid output',
+      async (invalid) => {
+        const { model } = mock(() =>
+          textResult('ok', {
+            usage: {
+              inputTokens: {
+                total: invalid,
+                noCache: invalid,
+                cacheRead: -1,
+                cacheWrite: undefined,
+              },
+              outputTokens: { total: 7, text: 7, reasoning: 1.5 },
+            },
+          }),
+        );
+        const reply = await aiSdkModel({ model }).generate({ messages });
+        expect(reply.usage).toEqual({ outputTokens: 7 });
+      },
+    );
+
     it('names the model of the request when the provider reports none', async () => {
       const { model } = mock(() => {
         const { response: _response, ...result } = textResult('ok');
@@ -239,23 +260,28 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
       expect(reply).not.toHaveProperty('json');
     });
 
-    it('returns empty text when a structured reply has no content, for example after the token limit', async () => {
-      const { model } = mock(() =>
-        textResult('', {
-          content: [],
-          finishReason: { unified: 'length', raw: 'length' },
-        }),
+    it.each(['length', 'content-filter'] as const)(
+      'rejects a %s finish even with partial text',
+      async (reason) => {
+        const { model } = mock(() =>
+          textResult('partial', { finishReason: { unified: reason, raw: `provider-${reason}` } }),
+        );
+        for (const jsonSchema of [undefined, verdictSchema]) {
+          const error = await aiSdkModel({ model, id: 'test:mock' })
+            .generate({ messages, ...(jsonSchema && { jsonSchema }) })
+            .catch((cause: unknown) => cause);
+          expect(isInfrastructureError(error)).toBe(true);
+          expect((error as Error).message).toContain(reason);
+          expect((error as Error).message).toContain(`provider-${reason}`);
+        }
+      },
+    );
+
+    it('rejects an empty finished reply', async () => {
+      const { model } = mock(() => textResult('  '));
+      await expect(aiSdkModel({ model, id: 'test:mock' }).generate({ messages })).rejects.toThrow(
+        'the reply has no text content',
       );
-
-      const reply = await aiSdkModel({ model, id: 'test:mock' }).generate({
-        messages,
-        jsonSchema: verdictSchema,
-        maxOutputTokens: 1,
-      });
-
-      expect(reply.text).toBe('');
-      expect(reply).not.toHaveProperty('json');
-      expect(reply.usage).toStrictEqual({ inputTokens: 11, outputTokens: 7 });
     });
 
     it('does not ask for structured output unless the request has a JSON schema', async () => {
