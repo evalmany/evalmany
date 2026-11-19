@@ -15,16 +15,24 @@ Peer: `@trialkit/core`; no other dependencies (`node:test` is part of Node.js). 
 ```ts
 import assert from 'node:assert/strict';
 import { describeEval } from '@trialkit/node-test';
-import { classify } from '../src/classify.ts';
 
-describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it) => {
-  it('billing', async ({ run }) => assert.equal(await run('charged twice'), 'billing'));
-});
+// Your app's own function. This stub keeps the example runnable: call your model here.
+const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
+
+describeEval(
+  'classify',
+  { task: classify, trials: 3, verdict: 'majority', earlyStop: false, labels: { model: 'stub' } },
+  (it) => {
+    it('billing', { tags: ['regression'] }, async ({ run }) => {
+      assert.equal(await run('I was charged twice.'), 'billing');
+    });
+  },
+);
 ```
 
 - Declare at the top level and run `node --test`. Node's TypeScript stripping needs `.ts` relative imports; alternatively compile first. CommonJS can use `require('@trialkit/node-test')`.
 - Exports: `describeEval`, `evalSuite`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`; `node:test` has no table form.
-- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`; `reporters: []` writes nothing.
+- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
 
 ## Reference
 

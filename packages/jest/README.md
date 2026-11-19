@@ -15,16 +15,24 @@ Peers: `@trialkit/core`, Jest `^29.0.0 || ^30.0.0`. No other dependencies: your 
 ```ts
 import { expect } from '@jest/globals';
 import { describeEval } from '@trialkit/jest';
-import { classify } from '../src/classify';
 
-describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it) => {
-  it('billing', async ({ run }) => expect(await run('charged twice')).toBe('billing'));
-});
+// Your app's own function. This stub keeps the example runnable: call your model here.
+const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
+
+describeEval(
+  'classify',
+  { task: classify, trials: 3, verdict: 'majority', earlyStop: false, labels: { model: 'stub' } },
+  (it) => {
+    it('billing', { tags: ['regression'] }, async ({ run }) => {
+      expect(await run('I was charged twice.')).toBe('billing');
+    });
+  },
+);
 ```
 
 - Declare at the top level and run `jest`; CommonJS can use `require('@trialkit/jest')`.
 - Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
-- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`; `reporters: []` writes nothing.
+- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
 
 ## Reference
 

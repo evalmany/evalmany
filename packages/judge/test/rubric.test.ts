@@ -1,4 +1,4 @@
-import { type EvalCase, isInfrastructureError } from '@trialkit/core';
+import { type EvalCase, fromFunction, isInfrastructureError } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { loadTemplate, rubricJudge, rubricV1 } from '../src/index.js';
 import { aCase, fakeContext, fakeModel, type Reply, rejection, verdictText } from './helpers.js';
@@ -348,5 +348,30 @@ describe('rubricJudge: options', () => {
   it.each([0, 0.7, 2])('accepts the temperature %j', (temperature) => {
     const options = { model: fakeModel([]), rubric: RUBRIC, temperature };
     expect(() => rubricJudge(options)).not.toThrow();
+  });
+});
+
+// The fake models of the README and the guide read the `<output>` part of the user prompt. Change
+// them there and here together.
+describe('rubricJudge: the fake model of the docs', () => {
+  const fake = (phrase: RegExp) =>
+    fromFunction('fake:judge', (request) => {
+      const prompt = request.messages.find((message) => message.role === 'user')?.content ?? '';
+      const pass = phrase.test(prompt);
+      const reason = pass ? 'Names it.' : 'Does not name it.';
+      return { text: JSON.stringify({ reason, pass }), model: 'fake-1' };
+    });
+
+  it.each([
+    ['the README', /<output>[^<]*30 days/i, 'Yes, within 30 days.', 'Yes.'],
+    ['the guide', /<output>[^<]*charged/i, 'Charged twice.', 'The app crashes.'],
+  ])('decides on the output, not on the case: %s', async (_doc, phrase, right, wrong) => {
+    const judge = rubricJudge({ model: fake(phrase), rubric: RUBRIC });
+    // The case input and expected value hold the words too, so only the output can decide.
+    const evalCase = aCase('both', 'Charged twice. Can I get a refund?', 'Yes, within 30 days.');
+    const scored = (output: string) => judge.score({ evalCase, output, ctx: fakeContext() });
+
+    expect((await scored(right)).pass).toBe(true);
+    expect((await scored(wrong)).pass).toBe(false);
   });
 });

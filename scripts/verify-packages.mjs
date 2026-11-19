@@ -42,6 +42,16 @@ const REQUIRED_SUBPATHS = {
   '@trialkit/judge': ['./generate', './anthropic'],
   '@trialkit/cases': ['./write'],
 };
+// The packages that run in every JavaScript runtime (AGENTS.md). Their declarations name no Node.js
+// module, so an app that has no `@types/node` compiles them. A `node/` folder of `dist` may.
+const RUNTIME_NEUTRAL = [
+  '@trialkit/core',
+  '@trialkit/scorers',
+  '@trialkit/judge',
+  '@trialkit/replay',
+  '@trialkit/report-mlflow',
+  '@trialkit/report-otel',
+];
 
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
@@ -145,6 +155,7 @@ export const rules = [
   readmeProblems,
   undeclaredImports,
   peerTypes,
+  nodeTypes,
 ];
 
 /**
@@ -520,30 +531,99 @@ function peerTypes(pkg, _dir, imports) {
 }
 
 /**
- * The modules that the files of `dist` import: JavaScript and declarations. Relative paths and
- * the built-in modules of Node.js are left out. The scanner of TypeScript finds each `import`,
- * `export ... from`, `import()`, `require()` and `/// <reference types>`, and skips comments.
+ * The declarations of a runtime-neutral package need no type of Node.js, except in a `node/` folder:
+ * an app without `@types/node` could not compile them. A type of Node.js is a built-in module, a
+ * reference to `@types/node`, or a name of the `NodeJS` namespace, such as `NodeJS.Timeout`.
  */
-export function scanImports(dir) {
-  const found = [];
-  for (const file of readdirSync(join(dir, 'dist'), { recursive: true })) {
-    if (!/\.(?:[cm]?js|d\.[cm]?ts)$/.test(file)) continue;
-    const text = readFileSync(join(dir, 'dist', file), 'utf8');
-    const { importedFiles, typeReferenceDirectives } = typescript.preProcessFile(text, true, true);
-    const specifiers = [
-      ...importedFiles.map((i) => i.fileName),
-      ...typeReferenceDirectives.map((i) => `@types/${i.fileName}`),
-    ];
-    for (const specifier of specifiers) {
-      if (!isExternal(specifier)) continue;
-      found.push({
-        name: moduleName(specifier),
-        file: file.replaceAll('\\', '/'),
-        declaration: /\.d\.[cm]?ts$/.test(file),
-      });
+function nodeTypes(pkg, dir) {
+  if (!RUNTIME_NEUTRAL.includes(pkg.name)) return [];
+  const problems = new Set();
+  for (const { file, text, declaration } of distFiles(dir)) {
+    if (!declaration || file.split('/').includes('node')) continue;
+    const modules = specifiersOf(text).filter(
+      (specifier) => isBuiltin(specifier) || moduleName(specifier) === '@types/node',
+    );
+    for (const name of [...modules, ...nodeNamespaceNames(file, text)]) {
+      problems.add(`${file} refers to Node.js (${name}): give that member a type of its own`);
     }
   }
+  return [...problems];
+}
+
+/**
+ * The names under `NodeJS` (`NodeJS.Timeout`) that a declaration file uses as a type or as a base
+ * type. The compiler parses the file, so text in a comment or a string literal names nothing.
+ */
+function nodeNamespaceNames(file, text) {
+  const kind = typescript.ScriptKind.TS;
+  const source = typescript.createSourceFile(
+    file,
+    text,
+    typescript.ScriptTarget.Latest,
+    false,
+    kind,
+  );
+  const found = [];
+  const visit = (node) => {
+    if (firstName(node) === 'NodeJS') found.push(text.slice(node.getStart(source), node.end));
+    else typescript.forEachChild(node, visit);
+  };
+  visit(source);
   return found;
+}
+
+/** The first name of `A.B.C` as a type (`QualifiedName`) or as a base type (`PropertyAccessExpression`). */
+function firstName(node) {
+  let name = node;
+  while (typescript.isQualifiedName(name) || typescript.isPropertyAccessExpression(name)) {
+    name = typescript.isQualifiedName(name) ? name.left : name.expression;
+  }
+  return name !== node && typescript.isIdentifier(name) ? name.text : undefined;
+}
+
+/** The JavaScript and declaration files of `dist`: `{ file, text, declaration }`, `file` with `/`. */
+function distFiles(dir) {
+  return readdirSync(join(dir, 'dist'), { recursive: true })
+    .filter((file) => /\.(?:[cm]?js|d\.[cm]?ts)$/.test(file))
+    .map((file) => ({
+      file: file.replaceAll('\\', '/'),
+      text: readFileSync(join(dir, 'dist', file), 'utf8'),
+      declaration: /\.d\.[cm]?ts$/.test(file),
+    }));
+}
+
+/**
+ * The module specifiers of one file. The scanner of TypeScript finds each `import`,
+ * `export ... from`, `import()`, `require()` and `/// <reference types>` (as `@types/...`), and
+ * skips comments.
+ */
+function specifiersOf(text) {
+  const { importedFiles, typeReferenceDirectives } = typescript.preProcessFile(text, true, true);
+  return [
+    ...importedFiles.map((i) => i.fileName),
+    ...typeReferenceDirectives.map((i) => `@types/${i.fileName}`),
+  ];
+}
+
+/** The module specifiers of the files of `dist`: JavaScript and declarations. */
+function distSpecifiers(dir) {
+  return distFiles(dir).flatMap(({ file, text, declaration }) =>
+    specifiersOf(text).map((specifier) => ({ specifier, file, declaration })),
+  );
+}
+
+/**
+ * The modules that the files of `dist` import: JavaScript and declarations. Relative paths and
+ * the built-in modules of Node.js are left out.
+ */
+export function scanImports(dir) {
+  return distSpecifiers(dir)
+    .filter(({ specifier }) => isExternal(specifier))
+    .map(({ specifier, file, declaration }) => ({
+      name: moduleName(specifier),
+      file,
+      declaration,
+    }));
 }
 
 /** The package that a module specifier names: `@scope/name` or `name`, without a subpath. */
@@ -554,8 +634,12 @@ function moduleName(specifier) {
 
 /** A module that a package has to declare: not a relative path, not built into Node.js. */
 function isExternal(specifier) {
-  if (/^[./]/.test(specifier) || specifier.startsWith('node:')) return false;
-  return !builtinModules.includes(moduleName(specifier));
+  return !(/^[./]/.test(specifier) || isBuiltin(specifier));
+}
+
+/** A module built into Node.js: `node:fs`, `fs/promises`, `perf_hooks`. */
+function isBuiltin(specifier) {
+  return specifier.startsWith('node:') || builtinModules.includes(moduleName(specifier));
 }
 
 /**

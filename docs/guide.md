@@ -7,14 +7,18 @@ Start with one production call and one fact:
 ```ts
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
-import { classify } from './classify.ts';
+
+// Your app's own function. This stub keeps the example runnable: call your model here.
+const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
 
 describeEval(
   'classify',
   {
-    task: (text: string, { signal }) => classify(text, { signal }),
+    task: classify,
     trials: 3,
     verdict: 'majority',
+    earlyStop: false,
+    labels: { model: 'stub' },
   },
   (it) => {
     it('refund', async ({ run }) => {
@@ -27,10 +31,23 @@ describeEval(
 The same eval in pytest:
 
 ```python
-from classify import classify
+import re
+
 from trialkit.pytest import RunFixture, describe_eval
 
-pytestmark = describe_eval("classify", task=classify, trials=3, verdict="majority")
+
+def classify(ticket: str) -> str:  # your app's own function: this stub keeps the example runnable
+    return "billing" if re.search(r"charge|refund", ticket, re.IGNORECASE) else "other"
+
+
+pytestmark = describe_eval(
+    "classify",
+    task=classify,
+    trials=3,
+    verdict="majority",
+    early_stop=False,
+    labels={"model": "stub"},
+)
 
 
 def test_refund(eval_run: RunFixture) -> None:
@@ -41,6 +58,16 @@ def test_refund(eval_run: RunFixture) -> None:
 - Record real replies once; replay them in required CI.
 
 [`examples/minimal`](../examples/minimal) is a complete small eval and [`examples/support-triage`](../examples/support-triage) has all three levels. [migrating.md](migrating.md) covers a move from another tool; [design.md](design.md) says why trialkit works this way.
+
+A first pull-request gate, in order:
+
+1. [Level 2: a component eval](#level-2-a-component-eval): your function as the `task`, one test for each case.
+2. [Errors and failures](#errors-and-failures), [trial policies](#trial-policies) and [time limits](#time-limits): what ends a trial, and what decides a case.
+3. [Scorers](#scorers-deterministic-first), then [judges](#judges-for-free-text-with-a-calibration) for free text only.
+4. [Set checks](#set-checks-and-thresholds): requirements on the whole run.
+5. [History and reports](#history-and-reports), then [Gate a pull request](#gate-a-pull-request): compare each pull request with its base.
+
+[Advanced](#advanced) has cases from files, a database or a model, agent sessions and black-box evals.
 
 ## The levels
 
@@ -54,18 +81,6 @@ Use this table to pick the smallest test that can answer the question.
 | Answers  | Does code handle this reply? | Does this step work for these inputs? | Does the product work end to end? |
 | Runs     | Every PR                     | Changed import graph and on demand    | Schedule and on demand            |
 | Cost     | None                         | One step's calls                      | Full pipeline                     |
-
-## Choose the level
-
-Use this path when a black-box failure needs a durable fix.
-
-| Failure                     | Next test                                   |
-| --------------------------- | ------------------------------------------- |
-| A public request fails      | Find the failing step in its trace.         |
-| One step is wrong           | Add the case to that step's component eval. |
-| Code around a call is wrong | Add a unit test with a fake reply.          |
-
-Keep the component case after the fix. It protects the regression in PR CI.
 
 ## Level 1: a unit test
 
@@ -85,6 +100,8 @@ import { exact } from '@trialkit/scorers';
 import { describeEval } from '@trialkit/vitest';
 import { triageTicket } from '../src/triage.ts';
 
+const MODEL = 'z-ai/glm-5.3-flash';
+
 const category = exact({
   name: 'category',
   output: (value: { category: string }) => value.category,
@@ -96,7 +113,7 @@ describeEval(
     task: async (ticket: string, ctx) => {
       const { triage, usage } = await triageTicket(ticket, {
         client, // the app's OpenAI client, which points at OpenRouter
-        model: 'z-ai/glm-5.3-flash',
+        model: MODEL,
         signal: ctx.signal,
       });
       ctx.addUsage(usage);
@@ -104,6 +121,8 @@ describeEval(
     },
     trials: 3,
     verdict: 'majority',
+    earlyStop: false,
+    labels: { model: MODEL },
   },
   (it) => {
     it.for([{ id: 'double-charge', input: 'I was charged twice.', expected: 'billing' }])(
@@ -120,6 +139,8 @@ describeEval(
 - `run(input)` calls `task` for one trial; `score(scorer, output, expected?)` records a score. TypeScript infers both from `task` and the scorer: write no generic argument.
 - `it(name, marks, body)` declares one case, with the marks `tags`, `metadata`, `skip` and `xfail`; `it.for(rows)` declares a table. Mark held-out cases and cases that the prompt quotes in `metadata`.
 - A failed `expect` or score fails the trial. A body can catch a task error when refusal itself is the assertion; an infrastructure error still ends the trial in `error`.
+- A task that calls an HTTP API by hand must throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`, and it lowers the pass rate on every outage. See [Errors and failures](#errors-and-failures).
+- `trials`, `verdict` and `earlyStop` decide each case ([Trial policies](#trial-policies)). `labels: { model }` names the series that [reports and `compare`](#history-and-reports) group by.
 
 This is the test form: the cases live in the runner's test file. The [Vitest adapter](../packages/vitest/README.md) and the [core reference](../packages/core/README.md) list the options and defaults. The Jest and `node:test` adapters have the same test form.
 
@@ -128,156 +149,96 @@ This is the test form: the cases live in the runner's test file. The [Vitest ada
 Use a definition when a test, a script or calibration must share the same dataset and scoring rules.
 
 ```ts
+// evaluation.ts
+import { defineEval } from '@trialkit/core';
+import { exact } from '@trialkit/scorers';
+
+// Your app's own function. This stub keeps the example runnable: call your model here.
+const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
+
+export const evaluation = defineEval({
+  name: 'classify',
+  dataset: { cases: [{ id: 'refund', input: 'How do I get a refund?', expected: 'billing' }] },
+  task: classify,
+  scorers: [exact()],
+  trials: 3,
+  verdict: 'majority',
+  earlyStop: false,
+});
+```
+
+A test file declares it with `evalSuite`. The `model` label names the series that `compare` pairs runs by:
+
+```ts
 import { evalSuite } from '@trialkit/vitest';
 import { evaluation } from './evaluation.ts';
 
-evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000 });
+evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model: 'stub' } });
 ```
 
-- `defineEval` is data and functions; importing it runs nothing. `evalSuite` makes one test per case and a final `set checks` test, and runs `concurrency` cases at once. The test form runs cases in order.
+- `defineEval` is data and functions; importing it runs nothing. `evalSuite` makes one test per case and, when the definition has `checks`, a final `set checks` test; it runs `concurrency` cases at once. The test form runs cases in order.
 - `runEval` runs the same definition outside a test runner. It has no default file reporter: give a script one, such as `jsonlFile({ dir: 'eval-results' })`.
 
-### Cases from a file
+## Errors and failures
 
-Use a reviewed file when a test and a script share cases.
+Use this rule whenever a task, scorer, set check or test body throws. A `fail` lowers the pass rate. An `error` stays out of the pass rate, may use `errorRetries`, and turns a former verdict into an error regression in `trialkit compare`.
+
+### The rule
+
+Infrastructure is `error`; every other throw is `fail` with its message as the reason.
+
+| Throw                                                    | Outcome |
+| -------------------------------------------------------- | ------- |
+| Reply parser `SyntaxError`, assertion or app `TypeError` | `fail`  |
+| SDK HTTP 400–599, timeout or network error               | `error` |
+| `TypeError: fetch failed` or missing replay (404)        | `error` |
+| `infrastructureError('POST /triage: HTTP 502')`          | `error` |
+
+- Core also looks inside wrapped errors. [The spec](../spec/errors.md#error-classification) has the complete rule for both languages.
+- A plain `Error('HTTP 502')` is a `fail`. Mark your own infrastructure failure with `infrastructureError(message, { cause })`, as the [black-box eval](#level-3-a-black-box-eval) does.
+- In a component eval, a parser rejects the model's bad answer, so it fails. In a black-box eval, a malformed response from the service is infrastructure: mark it as an error. Misuse of trialkit is always an `error`.
+
+## Trial policies
+
+Use a trial policy when output can vary between otherwise identical calls.
+
+- Four fields set the policy, at the top level of `defineEval` or `describeEval` (there is no `policy` key): `trials`, `verdict`, `earlyStop` and `errorRetries`. The [core reference](../packages/core/README.md#trialpolicy) has the defaults and the validation rules.
+- `verdict` is `'all'`, `'majority'` or `{ atLeast: n }`, counted over `trials`. `earlyStop` stops when the remaining trials cannot change the verdict. `errorRetries` adds trials for infrastructure errors only; errors never count toward `trials`.
+- `ctx.skip(reason)` is not a trial. Before a verdict it skips the case; after a verdict it keeps the verdict. Its tokens still count toward a token budget.
+- A case that needs another bar gets its own eval with a distinct name, not a per-case policy: `describeEval('support-triage-strict', { task, trials: 20, verdict: { atLeast: 16 } }, declare)`. Each eval is its own run and report series. To compare runs, use the same `trials` and `earlyStop: false`: early stop biases multi-trial rates.
+- pass@k (at least one of k trials passes) and pass^k (all k pass) come from the trials that a run recorded: `npx trialkit report <dir> --k 1,3` and `npx trialkit compare <base> <head> --k 1,3` show them for each case and in total. They need fixed trials: with `earlyStop` on and `trials` above 1 the CLI prints "not computed" instead of a number, because where a case stops depends on its outcomes. They are not a gate. To gate at k = `trials`, use the verdict: `verdict: 'all'` is pass^k and `verdict: { atLeast: 1 }` is pass@k. The [CLI reference](../packages/cli/README.md) has the output, and the estimators are `passAtK` and `passHatK` of `@trialkit/core` (`pass_at_k`, `pass_hat_k` in Python).
+
+### What a majority verdict tells you
+
+Use majority for a smoke signal, not as a rate measurement.
+
+| True pass rate | Majority of 3 | Majority of 5 |
+| -------------- | ------------- | ------------- |
+| 50%            | 50%           | 50%           |
+| 60%            | 65%           | 68%           |
+| 70%            | 78%           | 84%           |
+| 80%            | 90%           | 94%           |
+| 90%            | 97%           | 99%           |
+
+At a true 70% pass rate, majority-of-three passes 78% of runs. Compare fixed trial pass rates with intervals; one trial is not a gate for a nondeterministic task.
+
+## Time limits
+
+Use these options when a model call is slow or can hang. You do not need to change the runner's config.
 
 ```ts
-import { readCases } from '@trialkit/core/node';
-
-const dataset = { id: 'support-tickets-v1', cases: readCases('tickets.jsonl') };
-```
-
-JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `metadata`, `skip` and `xfail`; `input` and `expected` are `unknown`, so narrow them in `task`. CSV uses `id,input,expected,tags`. A bad row is named by path and physical line. See the [core reader](../packages/core/README.md#cases-from-a-file).
-
-For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases`](../packages/cases/README.md) (Python: [`trialkit-cases`](../python/cases/README.md)): one `cases` list with the same fields. The readers are synchronous, so a test file can declare cases without top-level `await`:
-
-```ts
-import { readYamlCases } from '@trialkit/cases/yaml';
 import { describeEval } from '@trialkit/vitest';
-import { expect } from 'vitest';
 
-describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
-  it.for(readYamlCases('evals/tickets.yaml'))('$id', async ({ input, expected }, { run }) => {
-    expect((await run(input)).category).toBe(expected);
+describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 600_000 }, (it) => {
+  it('refund', async ({ run }) => {
+    await run('How do I get a refund?');
   });
 });
 ```
 
-### Cases from a database or API
-
-Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases for `it.for`, as above. It reads no file.
-
-```ts
-import { casesFromRows } from '@trialkit/core';
-
-const cases = casesFromRows(await db.query('select id, input, expected from eval_cases'), {
-  source: 'tickets table',
-});
-```
-
-- `source` names the origin in error messages (`tickets table: row 3: <reason>`); `lines` (one for each row) gives `source:line` instead.
-- Query before `describeEval`: Vitest, `node:test` and Jest in ESM mode (`node --experimental-vm-modules`) accept top-level `await`. Jest in CommonJS mode has none, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file before the tests start (a Jest `globalSetup` module, or a script that runs before pytest) and read it with a synchronous reader: `readCases`, `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
-- Select only case fields in the query: any other column is an error.
-
-See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). The alpha [studio](../packages/studio/README.md) can edit these cases on a page and run them.
-
-### Draft cases with a model
-
-Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real cases and want more to review. It asks a model once for `count` new candidates, from seed cases, source documents or a description, and returns rows. `writeCases` (from `@trialkit/cases/write`) saves them as a YAML or JSON Lines draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
-
-- Pass the dataset that the draft will join as `existing`, so that the model does not repeat it. Keep the generation metadata of each row after the review: it records the origin.
-- There is no command: run this in a script of your app, with your own credentials. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
-
-The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.
-
-## Agent sessions
-
-Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.
-
-```ts
-import type { TrialContext } from '@trialkit/core';
-
-async function answer(question: string, ctx: TrialContext) {
-  ctx.log('Looking up an order', { source: 'orders' });
-  const result = await executeTool('lookup_order', { question }, { signal: ctx.signal });
-  ctx.span({
-    name: 'execute_tool lookup_order',
-    spanId: 'tool-0',
-    attributes: { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup_order' },
-    status: 'ok',
-  });
-  return result;
-}
-```
-
-- Record each parent before its children. `ctx.spans` starts empty for a trial and is read-only. Call `ctx.addUsage` too: span attributes do not count tokens.
-- Capture tool arguments, results and messages only when they are safe to send or store, and redact them before a trajectory judge sees them.
-- `ctx.log` writes opt-in trial logs, with a sequence and a time offset (Python: `ctx.log("Looking up an order", data={"source": "orders"})`). Redact before you log: a collapsed report value is not redaction.
-- `trialkit report eval-results` shows the trace tree and the log list (HTML, or `--format markdown` for bounded text). A failed or errored case also shows bounded logs in the runner output.
-
-The [core reference](../packages/core/README.md#agent-spans) defines the span fields, `toolCallsOf`, `modelCallsOf`, AI SDK capture (`spansOfAiSdk`) and OpenTelemetry import.
-
-### Score the session
-
-Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit, repeated calls or loops, and `trajectoryJudge` for a semantic process rule. The [agent example](../examples/agent) uses the tool scorers and an agent-process metric offline, and checks MCP tool schemas for drift.
-
-```ts
-import { toolPolicy } from '@trialkit/scorers';
-
-export const policy = toolPolicy({
-  forbidden: ['delete_order'],
-  maxCalls: 5,
-  maxConsecutive: 2, // fails when a call, or a block of calls, repeats 3 times in a row
-});
-```
-
-Use it like any scorer: `await score(policy, await run('Where is order 42?'))`. A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls. Compare `toolCallsOf(ctx.spans)` and `modelCallsOf(ctx.spans)` by their `index` values only after confirming that both calls exist: order proves recording order, not semantic use. See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
-
-### Import existing OpenTelemetry spans
-
-Use the converter when your app already collects finished SDK spans locally.
-
-```ts
-import type { TrialContext } from '@trialkit/core';
-import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
-
-export function record(finishedSpans: readonly ReadableSpan[], ctx: TrialContext) {
-  for (const span of spansOf(finishedSpans)) ctx.span(span);
-}
-```
-
-Give the app's tracer provider a local span collector: trialkit registers no global provider. `spansOf` takes the spans of one trace, orders parents before children, and ignores resources, events and links. It omits times unless you pass `origin`, the start of the trial in epoch milliseconds. See the [core reference](../packages/core/README.md#agent-spans).
-
-## Level 3: a black-box eval
-
-Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.
-
-```ts
-import { infrastructureError, type TrialContext } from '@trialkit/core';
-
-async function callTriage(url: string, ticket: string, ctx: TrialContext) {
-  ctx.attach('request', { method: 'POST', url, body: { ticket } });
-  const response = await fetch(url, {
-    method: 'POST',
-    body: JSON.stringify({ ticket }),
-    signal: ctx.signal,
-  });
-  const text = await response.text();
-  ctx.attach('response', { status: response.status, body: text });
-  if (!response.ok) throw infrastructureError(`POST ${url}: HTTP ${response.status}`);
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw infrastructureError(`POST ${url}: response is not JSON`, { cause });
-  }
-}
-```
-
-- Select the environment by configuration. Check it once with a time limit; if setup skips cases, use `partialChecks: 'fail'` and expose the setup reason as a test failure.
-- Keep shared state unchanged or restore it in cancellation-safe teardown. Score response facts deterministically. Attach requests and responses, and put a request or trace id in `ctx.traceId`.
-- Treat a bad status, unreadable body or invalid response shape as infrastructure; a valid response with a wrong field is a failed score. Run a shared-environment eval on demand or on a schedule, not as a PR gate.
-
-[`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation and replay.
+- The adapter turns off the runner's own timeout for the eval's tests and closing hook only; other tests keep theirs. A `timeout` mark that you put on a pytest eval stays in force. Each adapter README gives its mechanism.
+- `trialTimeoutMs` limits each trial; a trial that runs over ends in `error`, not `fail`. `runTimeoutMs` limits the whole eval. `errorRetries` and `maxErrors` limit retries and outage loops. Python uses `trial_timeout_ms` and `run_timeout_ms`. The defaults are in the [run options](../packages/core/README.md#running-and-options).
+- `node --test` has its own `--test-timeout` for each whole file, and the adapter cannot change it. Leave the flag out, or run eval files in their own command ([node:test adapter](../packages/node-test/README.md)).
 
 ## Scorers: deterministic first
 
@@ -317,16 +278,26 @@ The [scorers reference](../packages/scorers/README.md) lists every scorer, optio
 Use a judge only when deterministic checks cannot decide whether output meets a free-text rule.
 
 ```ts
+import { fromFunction } from '@trialkit/core';
 import { rubricJudge } from '@trialkit/judge';
+
+// A fake model for a test with no network. It reads the prompt that the judge sends, so it can fail.
+const model = fromFunction('fake:judge', (request) => {
+  const prompt = request.messages.find((message) => message.role === 'user')?.content ?? '';
+  const pass = /<output>[^<]*charged/i.test(prompt);
+  const reason = pass ? 'Names the charge.' : 'Does not name the charge.';
+  return { text: JSON.stringify({ reason, pass }), model: 'fake-1' };
+});
 
 export const summary = rubricJudge({
   name: 'summary',
   model,
-  rubric: 'The summary is faithful to the ticket and invents no fact.',
+  rubric: 'The summary names the charge that the customer disputes.',
   output: (triage: { summary: string }) => triage.summary,
 });
 ```
 
+- A real model replaces the fake: `openaiModel({ client, model })` from `@trialkit/judge/openai` wraps the app's OpenAI-compatible client.
 - Use it like any scorer: `await score(summary, triage)` in a test, or in the `scorers` of a definition. The judge sees the case input and the picked output. It sees `expected` only when it is a string or the `expected` picker returns a string.
 - Strict reply parsing, a failed model call and an unreadable reply are `error`; `errorRetries` retries them. Core caches no task or judge response, and sends no `temperature` unless you set it.
 - Each score records the template, the hash of the system prompt and the judge model. Do not edit a released template. Where you can, use another model family than the model under test.
@@ -396,67 +367,6 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 - The [judge reference](../packages/judge/README.md#metric-judges) lists every metric with its evidence fields and rules; the [template contract](../spec/judge-templates/README.md) defines the prompts.
 - Calibrate a metric on your own labeled data before it gates anything. The [person-run example](../examples/metric-recipes/README.md) has the paid calibration commands for both languages; CI runs none.
 
-## Errors and failures
-
-Use this rule whenever a task, scorer, set check or test body throws. A `fail` lowers the pass rate. An `error` stays out of the pass rate, may use `errorRetries`, and turns a former verdict into an error regression in `trialkit compare`.
-
-### The rule
-
-Infrastructure is `error`; every other throw is `fail` with its message as the reason.
-
-| Throw                                                    | Outcome |
-| -------------------------------------------------------- | ------- |
-| Reply parser `SyntaxError`, assertion or app `TypeError` | `fail`  |
-| SDK HTTP 400–599, timeout or network error               | `error` |
-| `TypeError: fetch failed` or missing replay (404)        | `error` |
-| `infrastructureError('POST /triage: HTTP 502')`          | `error` |
-
-- Core also looks inside wrapped errors. [The spec](../spec/errors.md#error-classification) has the complete rule for both languages.
-- A plain `Error('HTTP 502')` is a `fail`. Mark your own infrastructure failure with `infrastructureError(message, { cause })`, as the [black-box eval](#level-3-a-black-box-eval) does.
-- In a component eval, a parser rejects the model's bad answer, so it fails. In a black-box eval, a malformed response from the service is infrastructure: mark it as an error. Misuse of trialkit is always an `error`.
-
-## Trial policies
-
-Use a trial policy when output can vary between otherwise identical calls.
-
-- Four fields set the policy, at the top level of `defineEval` or `describeEval` (there is no `policy` key): `trials`, `verdict`, `earlyStop` and `errorRetries`. The [core reference](../packages/core/README.md#trialpolicy) has the defaults and the validation rules.
-- `verdict` is `'all'`, `'majority'` or `{ atLeast: n }`, counted over `trials`. `earlyStop` stops when the remaining trials cannot change the verdict. `errorRetries` adds trials for infrastructure errors only; errors never count toward `trials`.
-- `ctx.skip(reason)` is not a trial. Before a verdict it skips the case; after a verdict it keeps the verdict. Its tokens still count toward a token budget.
-- A case that needs another bar gets its own eval with a distinct name, not a per-case policy: `describeEval('support-triage-strict', { task, trials: 20, verdict: { atLeast: 16 } }, declare)`. Each eval is its own run and report series. To compare runs, use the same `trials` and `earlyStop: false`: early stop biases multi-trial rates.
-- pass@k (at least one of k trials passes) and pass^k (all k pass) come from the trials that a run recorded: `trialkit report <dir> --k 1,3` and `trialkit compare <base> <head> --k 1,3` show them for each case and in total. They need fixed trials: with `earlyStop` on and `trials` above 1 the CLI prints "not computed" instead of a number, because where a case stops depends on its outcomes. They are not a gate. To gate at k = `trials`, use the verdict: `verdict: 'all'` is pass^k and `verdict: { atLeast: 1 }` is pass@k. The [CLI reference](../packages/cli/README.md) has the output, and the estimators are `passAtK` and `passHatK` of `@trialkit/core` (`pass_at_k`, `pass_hat_k` in Python).
-
-### What a majority verdict tells you
-
-Use majority for a smoke signal, not as a rate measurement.
-
-| True pass rate | Majority of 3 | Majority of 5 |
-| -------------- | ------------- | ------------- |
-| 50%            | 50%           | 50%           |
-| 60%            | 65%           | 68%           |
-| 70%            | 78%           | 84%           |
-| 80%            | 90%           | 94%           |
-| 90%            | 97%           | 99%           |
-
-At a true 70% pass rate, majority-of-three passes 78% of runs. Compare fixed trial pass rates with intervals; one trial is not a gate for a nondeterministic task.
-
-## Time limits
-
-Use these options when a model call is slow or can hang. You do not need to change the runner's config.
-
-```ts
-import { describeEval } from '@trialkit/vitest';
-
-describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 600_000 }, (it) => {
-  it('refund', async ({ run }) => {
-    await run('How do I get a refund?');
-  });
-});
-```
-
-- The adapter turns off the runner's own timeout for the eval's tests and closing hook only; other tests keep theirs. A `timeout` mark that you put on a pytest eval stays in force. Each adapter README gives its mechanism.
-- `trialTimeoutMs` limits each trial; a trial that runs over ends in `error`, not `fail`. `runTimeoutMs` limits the whole eval. `errorRetries` and `maxErrors` limit retries and outage loops. Python uses `trial_timeout_ms` and `run_timeout_ms`. The defaults are in the [run options](../packages/core/README.md#running-and-options).
-- `node --test` has its own `--test-timeout` for each whole file, and the adapter cannot change it. Leave the flag out, or run eval files in their own command ([node:test adapter](../packages/node-test/README.md)).
-
 ## Set checks and thresholds
 
 Use a set check when a requirement applies to a slice or to the whole eval.
@@ -471,8 +381,9 @@ export const checks = [
 ```
 
 - Use `atLeast` for an absolute requirement on deterministic cases. For a sampled baseline, `notWorseThan` fails only when the 95% interval of the change is wholly below zero. A threshold from the baseline's lower bound alone does not account for noise in the new run.
-- `over: 'cases'` is the default and suits must-pass slices. A majority verdict can hide trial-rate drift; `over: 'trials'` is more sensitive to that drift and needs fixed trials (`earlyStop: false` when `trials > 1`).
+- `over: 'cases'` is the default and suits must-pass slices. A majority verdict can hide trial-rate drift; `over: 'trials'` is more sensitive to that drift. It needs fixed trials: with `trials` above 1 and `earlyStop` on, the run throws a `RangeError` before any trial runs, so set `earlyStop: false`.
 - A check over cases that did not run is `skip`, not a pass: a name filter such as `-t` leaves it `skip` with `partial: <k> of <n> cases ran`, and `partialChecks: 'fail'` makes it fail. A check that covers no case is `error`, and a covered case in `error` makes the check `error`.
+- A passing check prints no numbers in the runner output; a failing one prints its reason (the counts, the interval and the bar). Read the numbers of a passing check in its `CheckCompleted` event in the run file.
 
 For example, an exact simulation used a majority of 5 fixed trials per case, with per-trial pass probability falling from 90% to 80%. A check failed below the lower Wilson bound of an independently sampled baseline. It detected the fall at these rates; this illustrates the choice of unit, not the power of `notWorseThan`:
 
@@ -499,7 +410,7 @@ Use separate jobs when cost or environment changes.
 - Limit the suite with `tokenBudget`, `runTimeoutMs` and `maxErrors` (for example `evalSuite(evaluation, { tokenBudget: 400_000, maxErrors: 5 })`). They stop new work: incomplete cases skip, partial checks follow `partialChecks`, and the closing hook and the compare gate fail the incomplete run.
 - Report task and judge usage with `ctx.addUsage`. Label replays `model: 'replay:<model>'`. Import code and datasets so that `vitest run --changed` selects the eval ([`examples/support-triage`](../examples/support-triage/README.md) tests its selection).
 
-The [core run options](../packages/core/README.md#running-and-options) and [CONTRIBUTING.md](../CONTRIBUTING.md) cover limits, usage, CI and secrets.
+The [core run options](../packages/core/README.md#running-and-options) and [CONTRIBUTING.md](../CONTRIBUTING.md) cover limits, usage, CI and secrets. [Gate a pull request](#gate-a-pull-request) shows the compare job.
 
 ## Record and replay model replies
 
@@ -518,23 +429,32 @@ Python has no replay package: record the HTTP replies with VCR.py and pytest-rec
 Use JSON Lines history when you need trends, a pull-request gate or a comparison between runs.
 
 ```sh
-trialkit report eval-history --by model,prompt
-trialkit report eval-history --by model --format markdown
-trialkit compare eval-history eval-results --format markdown --out comparison.md --fail-on-regression
+npx trialkit report eval-history --by model,prompt --out eval-results/report.html
+npx trialkit report eval-history --by model --format markdown
+npx trialkit compare eval-history eval-results --format markdown --out comparison.md --fail-on-regression
 ```
 
 - Keep one file per run in a branch, bucket or CI artifact. Label runs with `model`: `trialkit compare` pairs runs by eval name and `--by` series (default `model`), and leaves out a case whose input changed. [`examples/compare-models`](../examples/compare-models) compares models this way.
-- Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes.
+- Tag the cases that must not get worse: `it(name, { tags: ['regression'] }, body)` (Python: `@eval_case(tags=["regression"])`). The gate fails when a tagged case stops passing.
+- Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes. The HTML report holds case inputs and outputs: without `--out`, it lands in the project folder as `trialkit-report.html`, so write it under the ignored `eval-results/`.
 - `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a significant fall of the trial pass rate, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. A changed early-stop policy can make trial rates incomparable, so the rate rule is skipped with a reason while other rules still gate.
 
 A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request. The [comment action](../action/README.md) posts `comparison.md` to the pull request as one comment that each push updates; pin it by commit SHA.
+
+### Gate a pull request
+
+`npx trialkit init` writes a GitHub workflow with these choices ([what it writes](../packages/cli/README.md#init)). Make the same ones in another CI system:
+
+- **Base.** `compare` needs runs of the base commit. Replay its evals in the same job, from its own recordings: no key and no stored history. Or keep past runs in a branch or an artifact, and name that folder as the base. The first run has no base: `--allow-missing-base`, above.
+- **Head.** Run the evals with `continue-on-error` (`|| true` in a shell), then run `compare` even when they failed (`if: ${{ !cancelled() }}` on GitHub). A failed case fails the eval step, and the job would stop before `compare`.
+- **Gate.** The `compare` step decides, not the eval step. Any failed case fails the eval step, an untagged flip included; `compare` lists that flip and passes. Mark a known failure with `xfail` to keep the eval step green.
 
 ### Gate a config change
 
 Use `config` when the setting under test lives outside the code.
 
 ```sh
-trialkit compare history history --by config --base-config sha256:<12-hex> --head-config sha256:<12-hex> --fail-on-regression
+npx trialkit compare history history --by config --base-config sha256:<12-hex> --head-config sha256:<12-hex> --fail-on-regression
 ```
 
 `config` is a JSON record in `RunStarted`, not an applied setting. Group reports with `--by config` or a field such as `--by config.effort`; a comparison lists changed config fields without treating them as a regression. Keep secrets out of it. [`examples/config-from-db`](../examples/config-from-db) shows the pattern, and its [studio](../packages/studio/README.md) (alpha, parked) edits the candidate before the gate sees it.
@@ -573,10 +493,170 @@ No flips since the previous completed run of each series.
 
 ## Python
 
-Use pytest when your app is Python and you want the same trial policies, JSON Lines records and CLI reports. The example at the top of this guide is the whole setup.
+Use pytest when your app is Python and you want the same trial policies, JSON Lines records and CLI reports. The example at the top of this guide is the whole setup, after `pip install pytest-trialkit`.
 
+- Scorers and judges are separate installs: `pip install trialkit-scorers trialkit-judge` gives `from trialkit.scorers import exact` and `from trialkit.judge import from_function, rubric_judge`.
+- The CLI that reports and compares runs is the npm package `trialkit`. A Python project has no `package.json`: run `npm init -y` before you install it, or use `npx --package trialkit --package @trialkit/core trialkit report eval-results` ([Install](../packages/cli/README.md#install)).
 - `eval_suite(definition)` is the shared-definition form. Python and TypeScript write the same JSON Lines events, hashes and run order; the default file is under `eval-results/`.
 - Use `--dist loadfile` for a module eval (`--dist loadscope` for a class), so that xdist does not split one run.
 - Do not call a blocking SDK or `time.sleep` in an `async def` task. Use a plain `def` for unbounded synchronous work: core runs it in a daemon thread. A cancelled coroutine gets one loop turn, then core closes it.
 
 See [`pytest-trialkit`](../python/pytest/README.md), [`trialkit-core`](../python/core/README.md), [`trialkit-scorers`](../python/scorers/README.md) and [`trialkit-judge`](../python/judge/README.md) for options, defaults and fake-model tests.
+
+## Advanced
+
+A first gate does not need these topics.
+
+### Cases from a file
+
+Use a reviewed file when a test and a script share cases.
+
+```ts
+import { readCases } from '@trialkit/core/node';
+
+const dataset = { id: 'support-tickets-v1', cases: readCases('tickets.jsonl') };
+```
+
+JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `metadata`, `skip` and `xfail`; `input` and `expected` are `unknown`, so narrow them in `task`. CSV uses `id,input,expected,tags`. A bad row is named by path and physical line. See the [core reader](../packages/core/README.md#cases-from-a-file).
+
+For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases`](../packages/cases/README.md) (Python: [`trialkit-cases`](../python/cases/README.md)): one `cases` list with the same fields. The readers are synchronous, so a test file can declare cases without top-level `await`:
+
+```ts
+import { readYamlCases } from '@trialkit/cases/yaml';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+
+describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
+  it.for(readYamlCases('evals/tickets.yaml'))('$id', async ({ input, expected }, { run }) => {
+    expect((await run(input)).category).toBe(expected);
+  });
+});
+```
+
+### Cases from a database or API
+
+Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases for `it.for`, as above. It reads no file.
+
+```ts
+import { casesFromRows } from '@trialkit/core';
+
+const cases = casesFromRows(await db.query('select id, input, expected from eval_cases'), {
+  source: 'tickets table',
+});
+```
+
+- `source` names the origin in error messages (`tickets table: row 3: <reason>`); `lines` (one for each row) gives `source:line` instead.
+- Query before `describeEval`: Vitest, `node:test` and Jest in ESM mode (`node --experimental-vm-modules`) accept top-level `await`. Jest in CommonJS mode has none, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file before the tests start (a Jest `globalSetup` module, or a script that runs before pytest) and read it with a synchronous reader: `readCases`, `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
+- Select only case fields in the query: any other column is an error.
+
+See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). The alpha [studio](../packages/studio/README.md) can edit these cases on a page and run them.
+
+### Draft cases with a model
+
+Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real cases and want more to review. It asks a model once for `count` new candidates, from seed cases, source documents or a description, and returns rows. `writeCases` (from `@trialkit/cases/write`) saves them as a YAML or JSON Lines draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
+
+- Pass the dataset that the draft will join as `existing`, so that the model does not repeat it. Keep the generation metadata of each row after the review: it records the origin.
+- There is no command: run this in a script of your app, with your own credentials. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
+
+The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.
+
+### Agent sessions
+
+Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.
+
+```ts
+import type { TrialContext } from '@trialkit/core';
+
+async function answer(question: string, ctx: TrialContext) {
+  ctx.log('Looking up an order', { source: 'orders' });
+  const result = await executeTool('lookup_order', { question }, { signal: ctx.signal });
+  ctx.span({
+    name: 'execute_tool lookup_order',
+    spanId: 'tool-0',
+    attributes: { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup_order' },
+    status: 'ok',
+  });
+  return result;
+}
+```
+
+- Record each parent before its children. `ctx.spans` starts empty for a trial and is read-only. Call `ctx.addUsage` too: span attributes do not count tokens.
+- Capture tool arguments, results and messages only when they are safe to send or store, and redact them before a trajectory judge sees them.
+- `ctx.log` writes opt-in trial logs, with a sequence and a time offset (Python: `ctx.log("Looking up an order", data={"source": "orders"})`). Redact before you log: a collapsed report value is not redaction.
+- `npx trialkit report eval-results` shows the trace tree and the log list (HTML, or `--format markdown` for bounded text). A failed or errored case also shows bounded logs in the runner output.
+
+The [core reference](../packages/core/README.md#agent-spans) defines the span fields, `toolCallsOf`, `modelCallsOf`, AI SDK capture (`spansOfAiSdk`) and OpenTelemetry import.
+
+#### Score the session
+
+Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit, repeated calls or loops, and `trajectoryJudge` for a semantic process rule. The [agent example](../examples/agent) uses the tool scorers and an agent-process metric offline, and checks MCP tool schemas for drift.
+
+```ts
+import { toolPolicy } from '@trialkit/scorers';
+
+export const policy = toolPolicy({
+  forbidden: ['delete_order'],
+  maxCalls: 5,
+  maxConsecutive: 2, // fails when a call, or a block of calls, repeats 3 times in a row
+});
+```
+
+Use it like any scorer: `await score(policy, await run('Where is order 42?'))`. A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls. Compare `toolCallsOf(ctx.spans)` and `modelCallsOf(ctx.spans)` by their `index` values only after confirming that both calls exist: order proves recording order, not semantic use. See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
+
+#### Import existing OpenTelemetry spans
+
+Use the converter when your app already collects finished SDK spans locally.
+
+```ts
+import type { TrialContext } from '@trialkit/core';
+import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
+
+export function record(finishedSpans: readonly ReadableSpan[], ctx: TrialContext) {
+  for (const span of spansOf(finishedSpans)) ctx.span(span);
+}
+```
+
+Give the app's tracer provider a local span collector: trialkit registers no global provider. `spansOf` takes the spans of one trace, orders parents before children, and ignores resources, events and links. It omits times unless you pass `origin`, the start of the trial in epoch milliseconds. See the [core reference](../packages/core/README.md#agent-spans).
+
+### Level 3: a black-box eval
+
+Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.
+
+```ts
+import { infrastructureError, type TrialContext } from '@trialkit/core';
+
+async function callTriage(url: string, ticket: string, ctx: TrialContext) {
+  ctx.attach('request', { method: 'POST', url, body: { ticket } });
+  const response = await fetch(url, {
+    method: 'POST',
+    body: JSON.stringify({ ticket }),
+    signal: ctx.signal,
+  });
+  const text = await response.text();
+  ctx.attach('response', { status: response.status, body: text });
+  if (!response.ok) throw infrastructureError(`POST ${url}: HTTP ${response.status}`);
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw infrastructureError(`POST ${url}: response is not JSON`, { cause });
+  }
+}
+```
+
+- Select the environment by configuration. Check it once with a time limit; if setup skips cases, use `partialChecks: 'fail'` and expose the setup reason as a test failure.
+- Keep shared state unchanged or restore it in cancellation-safe teardown. Score response facts deterministically. Attach requests and responses, and put a request or trace id in `ctx.traceId`.
+- Treat a bad status, unreadable body or invalid response shape as infrastructure; a valid response with a wrong field is a failed score. Run a shared-environment eval on demand or on a schedule, not as a PR gate.
+
+[`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation and replay.
+
+### Choose the level
+
+Use this path when a black-box failure needs a durable fix.
+
+| Failure                     | Next test                                   |
+| --------------------------- | ------------------------------------------- |
+| A public request fails      | Find the failing step in its trace.         |
+| One step is wrong           | Add the case to that step's component eval. |
+| Code around a call is wrong | Add a unit test with a fake reply.          |
+
+Keep the component case after the fix. It protects the regression in PR CI.

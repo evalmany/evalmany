@@ -112,7 +112,8 @@ export class EventBus {
   readonly #runId: string;
   readonly #queues: Queue[];
   readonly #errors: ErrorInfo[] = [];
-  readonly clock = globalThis.performance;
+  // A local type: `typeof performance` makes the declaration file name `import("perf_hooks")`.
+  readonly clock: { now(): number; readonly timeOrigin: number } = globalThis.performance;
   // Bound: Deno refuses a timer function called with another `this` ("Illegal invocation").
   readonly #startTimer = globalThis.setTimeout.bind(globalThis);
   readonly #clearTimer = globalThis.clearTimeout.bind(globalThis);

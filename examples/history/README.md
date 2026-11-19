@@ -2,7 +2,7 @@
 
 Generate real JSON Lines from a deterministic ticket router, then run `trialkit report` and `trialkit compare` on them, as a pull-request gate does. No model, API key, or network call.
 
-Run these in this directory after the repository build. Node.js 22.23.4 or later.
+Run these in this directory, after `pnpm install && pnpm build` at the repository root: the example imports the built packages. Node.js 22.23.4 or later.
 
 ```sh
 pnpm test

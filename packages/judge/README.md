@@ -5,28 +5,43 @@ Model-graded scorers for rubrics, fixed labels, built-in metrics and recorded ag
 ## Install
 
 ```sh
-npm install --save-dev @trialkit/judge @trialkit/core
+npm install --save-dev @trialkit/judge @trialkit/core @trialkit/vitest vitest
 ```
 
-`@trialkit/core` is a peer, and the package has no dependencies. `@trialkit/judge/openai` accepts the app's OpenAI-compatible client by shape and declares no SDK peer. Chat works with `openai` 4.55.0 or later; Responses needs 4.87.0 or later. `@trialkit/judge/anthropic` accepts the app's Anthropic SDK client and has the optional peer `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`. `@trialkit/judge/ai-sdk` needs the optional peer `ai` `^6.0.214 || ^7.0.4`. `@trialkit/judge/yaml` reads files (Node.js, Bun and Deno) and needs the optional peer `@trialkit/cases` with its parser: `npm install --save-dev @trialkit/cases yaml`. The package needs Node.js 22.23.4 or later, or another runtime that has `crypto.subtle`.
+The example below runs in Vitest; any runner adapter works. `@trialkit/core` is a peer, and the package has no dependencies. `@trialkit/judge/openai` accepts the app's OpenAI-compatible client by shape and declares no SDK peer. Chat works with `openai` 4.55.0 or later; Responses needs 4.87.0 or later. `@trialkit/judge/anthropic` accepts the app's Anthropic SDK client and has the optional peer `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`. `@trialkit/judge/ai-sdk` needs the optional peer `ai` `^6.0.214 || ^7.0.4`. `@trialkit/judge/yaml` reads files (Node.js, Bun and Deno) and needs the optional peer `@trialkit/cases` with its parser: `npm install --save-dev @trialkit/cases yaml`. The package needs Node.js 22.23.4 or later, or another runtime that has `crypto.subtle`.
 
 ## Example
 
 ```ts
 import { fromFunction } from '@trialkit/core';
 import { rubricJudge } from '@trialkit/judge';
+import { describeEval } from '@trialkit/vitest';
 
-const model = fromFunction('fake:judge', async () => ({
-  text: '{"reason":"Names the 30 day limit.","pass":true}',
-  model: 'fake-1',
-}));
+// A fake model for a test with no network. It reads the prompt that the judge sends, so it can fail.
+const model = fromFunction('fake:judge', (request) => {
+  const prompt = request.messages.find((message) => message.role === 'user')?.content ?? '';
+  const pass = /<output>[^<]*30 days/i.test(prompt);
+  const reason = pass ? 'Names the 30 day limit.' : 'Does not name the 30 day limit.';
+  return { text: JSON.stringify({ reason, pass }), model: 'fake-1' };
+});
 
 const refundPolicy = rubricJudge({
   model,
   rubric: 'Pass only when the answer says a refund is available within 30 days.',
 });
+
+// The app's own function. This stub answers a refund question right: change it and the case fails.
+const answer = (question: string): string =>
+  /refund/i.test(question) ? 'A refund is available within 30 days.' : 'Ask support.';
+
+describeEval('refund-answer', { task: answer }, (it) => {
+  it('names the limit', async ({ run, score }) => {
+    await score(refundPolicy, await run('Can I get a refund?'));
+  });
+});
 ```
 
+- `await score(judge, output)` runs a judge in a test; a definition lists it in `scorers`. A real model replaces the fake: `openaiModel` from `@trialkit/judge/openai` wraps your OpenAI-compatible client, and `aiSdkModel` wraps an AI SDK model.
 - `rubricJudge` passes or fails your rubric, `classifierJudge` picks a label with a score, `trajectoryJudge` grades recorded spans, and `metricJudge` grades one built-in metric, such as faithfulness, from typed evidence.
 - Each trial calls the model: there is no cache. Reply usage is attributed to the scorer.
 - An unreadable reply or a failed model call is an `error`, not a quality failure. See [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors).

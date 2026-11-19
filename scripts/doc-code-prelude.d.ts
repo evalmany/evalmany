@@ -3,21 +3,12 @@
 // exports it; a name that a package exports belongs in an import in the doc.
 //
 // The files of the app are modules whose name is a pattern: a pattern matches the end of a relative
-// import of a doc (`./classify.ts`, `../src/classify.ts`). Where two patterns match one import, the
+// import of a doc (`./classify.ts`, `../src/triage.ts`). Where two patterns match one import, the
 // one that comes first wins, so the longer path goes first. A pattern cannot tell `./src/x.ts` from
 // `../src/x.ts`: a file that only one of them names is a real file in `doc-code-app/`, which
 // `check-doc-code.mjs` merges with the folder of the blocks (`rootDirs`).
 
-declare module '*/openrouter.ts' {
-  export const client: import('@trialkit/judge/openai').OpenaiChatClient;
-}
-
 declare module '*/classify.ts' {
-  export function classify(text: string, options?: { signal?: AbortSignal }): Promise<string>;
-}
-
-/** The same module, imported with no extension (a Jest or Vitest test does). */
-declare module '*/classify' {
   export function classify(text: string, options?: { signal?: AbortSignal }): Promise<string>;
 }
 

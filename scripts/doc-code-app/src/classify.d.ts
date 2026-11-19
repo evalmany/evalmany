@@ -1,7 +1,7 @@
-// The `src/classify.ts` of `examples/minimal`, which the README at the root imports as
-// `./src/classify.ts`: the function takes the OpenAI client. It is a real file because the pattern
-// modules of `doc-code-prelude.d.ts` cannot tell `./src/classify.ts` from `../src/classify.ts`, the
-// function with one argument that the READMEs of the runner adapters import.
+// A file of the app that a pattern module of `doc-code-prelude.d.ts` cannot name: `./src/classify.ts`
+// takes the client, and `../src/classify.ts` (the pattern `*/classify.ts`) takes the text. No doc
+// imports this file now. `test/check-doc-code.test.mjs` uses it to prove that the check tells the two
+// apart, so that a doc which needs such a file can add it here.
 import type { OpenaiChatClient } from '@trialkit/judge/openai';
 
 export declare function classify(

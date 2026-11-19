@@ -8,7 +8,7 @@ Write LLM evals as ordinary pytest tests. Each case runs repeated trials and pas
 pip install pytest-trialkit
 ```
 
-Depends on `trialkit-core` and `pytest>=9.0.3,<10` only; your installed pytest is used. Python 3.11 or later. pytest loads the `pytest_trialkit` plugin itself. If `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, pass `-p pytest_trialkit`.
+Depends on `trialkit-core` and `pytest>=9.0.3,<10` only; your installed pytest is used. Python 3.11 or later. pytest loads the `pytest_trialkit` plugin itself. If `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, pass `-p pytest_trialkit`. Scorers and judges are separate installs: `trialkit-scorers` and `trialkit-judge`.
 
 ## Example
 
@@ -28,6 +28,8 @@ pytestmark = describe_eval(
     "capital-cities",
     task=capital,
     trials=3,
+    early_stop=False,
+    labels={"model": "stub"},
     checks=[rate("pass rate").at_least(0.9)],
 )
 
@@ -50,7 +52,9 @@ test_capital_cities.py::set checks PASSED
 ```
 
 - `eval_run` and `eval_score` are fixtures; no asyncio plugin is needed. [Annotate them](#the-fixtures-eval_run-and-eval_score) with `RunFixture` and `AsyncRunFixture`.
-- Each run writes a JSON Lines file to `eval-results/`: the default of `reporters`.
+- Each run writes a JSON Lines file to `eval-results/`, the default of `reporters`. The file holds every input and output: add the folder to `.gitignore`.
+- `early_stop=False` runs every trial, so that runs compare like with like. `labels` name the series that the `trialkit` CLI reports and compares by; the CLI is an npm package, and a Python project has no `package.json`. Run `npx --package trialkit --package @trialkit/core trialkit report eval-results`, or see its [install notes](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
+- pytest counts the cases before the plugin adds `set checks`, so its header says `collected 2 items` while its summary says `3 passed`.
 - Coming from TypeScript? See [Differences from TypeScript](#differences-from-typescript).
 
 ## The test form: `describe_eval`

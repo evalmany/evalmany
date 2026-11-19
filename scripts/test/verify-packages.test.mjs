@@ -180,6 +180,62 @@ describe('the package rules', () => {
     expect(problems).toEqual(['esm/index.d.ts imports vitest']);
   });
 
+  it.each([
+    [
+      'a built-in module',
+      // `typeof performance` makes the compiler write this, when `@types/node` is installed.
+      'export declare const clock: import("perf_hooks").Performance;\n',
+      'perf_hooks',
+    ],
+    ['a NodeJS type', 'export declare const timer: NodeJS.Timeout;\n', 'NodeJS.Timeout'],
+    [
+      'a NodeJS type after a URL on the same line',
+      'export declare const url: "http://example.com"; export declare const timer: NodeJS.Timeout;\n',
+      'NodeJS.Timeout',
+    ],
+    [
+      'a NodeJS base type',
+      'export interface Emitter extends NodeJS.EventEmitter {}\n',
+      'NodeJS.EventEmitter',
+    ],
+    [
+      'a reference to the types of Node.js',
+      '/// <reference types="node" />\nexport declare const a = 1;\n',
+      '@types/node',
+    ],
+  ])(
+    'find a declaration file of a runtime-neutral package that names %s',
+    (_kind, source, named) => {
+      const { pkg, dir } = validPackage();
+      writeFiles(dir, {
+        'dist/esm/index.d.ts': source,
+        'dist/esm/node/index.d.ts':
+          "import type { FileHandle } from 'node:fs/promises';\nexport type F = FileHandle;\n",
+      });
+      const refers = (problems) =>
+        problems.filter((problem) => problem.includes('refers to Node.js'));
+
+      // Another package may name a Node.js type, and so may a `node/` folder of a neutral one.
+      expect(refers(problemsOf(pkg, dir))).toEqual([]);
+      expect(refers(problemsOf({ ...pkg, name: '@trialkit/scorers' }, dir))).toEqual([
+        `esm/index.d.ts refers to Node.js (${named}): give that member a type of its own`,
+      ]);
+    },
+  );
+
+  it('does not find the text NodeJS.Timeout in a comment or a string literal', () => {
+    const { pkg, dir } = validPackage();
+    writeFiles(dir, {
+      'dist/esm/index.d.ts': [
+        '/** The timer is a NodeJS.Timeout in Node.js. */',
+        'export declare const a: "NodeJS.Timeout"; // NodeJS.Timeout',
+        '',
+      ].join('\n'),
+    });
+
+    expect(problemsOf({ ...pkg, name: '@trialkit/scorers' }, dir)).toEqual([]);
+  });
+
   it('find a Studio package that has another peer, and no bin, draft export or static folder', () => {
     const { pkg, dir } = validPackage();
 

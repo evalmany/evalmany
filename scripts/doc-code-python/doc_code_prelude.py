@@ -3,7 +3,7 @@
 `check-doc-code-python.mjs` type-checks each block with mypy. A block gets `from doc_code_prelude
 import <names>` for each name of `__all__` that it uses and does not define. Declare a name here
 only when no package exports it: a name that a package exports belongs in an import in the doc. A
-module of the app that a doc imports (`classify`, `triage_eval`) is a file of this folder. Mypy
+module of the app that a doc imports (`triage_eval`) is a file of this folder. Mypy
 reads these files, and nothing runs them.
 """
 

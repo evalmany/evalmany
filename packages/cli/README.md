@@ -8,7 +8,9 @@
 npm install --save-dev trialkit @trialkit/core
 ```
 
-Node.js 22.23.4 or later; ESM only. `trialkit --version` writes the version and exits 0.
+Node.js 22.23.4 or later; ESM only. `npx trialkit --version` writes the version and exits 0.
+
+A Python project has no `package.json`, and without one npm installs into the nearest parent folder that has one, which can be an unrelated project. Run `npm init -y` in the project folder first, and check that `npm prefix` prints that folder. To install nothing, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`.
 
 ## Init
 
@@ -44,12 +46,12 @@ Exit 0 means files were written or were already current. Exit 1 means a conflict
 ## Example
 
 ```sh
-trialkit report eval-history
-trialkit compare eval-history eval-results --fail-on-regression
+npx trialkit report eval-history
+npx trialkit compare eval-history eval-results --fail-on-regression
 ```
 
 - Record one JSON Lines file per run with [`jsonlFile`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files), labels, and case tags.
-- Report groups by `model,prompt` by default; compare pairs by `model`. Tag cases that must not get worse with `regression`.
+- Report groups by `model,prompt` by default; compare pairs by `model`. Give each run a `model` label: without it, a side with several runs of one eval cannot choose one, and `compare` exits 1. Tag cases that must not get worse with `regression`: `it(name, { tags: ['regression'] }, body)` (Python: `@eval_case(tags=["regression"])`).
 - Give files or directories, not a shell glob. Directories are scanned recursively for `.jsonl` files.
 
 ## Record runs
@@ -71,10 +73,10 @@ await runEval(classifyEval, {
 ## Report
 
 ```sh
-trialkit report eval-history
-trialkit report eval-history --by model --last 30
-trialkit report eval-history --format markdown --out summary.md
-trialkit report eval-history --k 1,3
+npx trialkit report eval-history
+npx trialkit report eval-history --by model --last 30
+npx trialkit report eval-history --format markdown --out summary.md
+npx trialkit report eval-history --k 1,3
 ```
 
 A report groups runs by eval and series, shows pass-rate trends, score and consistency distributions, usage and cost totals, recorded metric means, changes, the latest run, and recorded spans and logs when available. HTML and Markdown show the same tables from one model: the latest completed run of each series, usage totals (one table per eval, without columns that are unknown for every series), metric means, flips and incomplete runs. HTML adds charts, a list of every run, and a page per run with its usage, cases and trials. A trial lists the judge of each score: its template, model, prompt hash and settings hash. The template is `faithfulness@1` for the built-in prompt of a metric, and `faithfulness@1 · override sha256:0123456789ab…` when the judge has a `prompt` that replaced it (the hash is the prompt hash, cut to 12 hex digits). A shown unknown value is `unknown`, not zero. It warns and skips unusable lines or evidence; incomplete runs are shown but do not contribute to trends, distributions, or flips.
@@ -124,10 +126,10 @@ rates in `SeriesSummary.pairwise` and each `HistoryRun.pairwise`.
 ## Compare
 
 ```sh
-trialkit compare main-results pr-results
-trialkit compare main-results pr-results --format markdown --out comparison.md
-trialkit compare main-results pr-results --by= --fail-on-regression
-trialkit compare main-results pr-results --k 1,3
+npx trialkit compare main-results pr-results
+npx trialkit compare main-results pr-results --format markdown --out comparison.md
+npx trialkit compare main-results pr-results --by= --fail-on-regression
+npx trialkit compare main-results pr-results --k 1,3
 ```
 
 Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed run on each side. It compares only shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. A config change is reported but is not itself a comparability warning.

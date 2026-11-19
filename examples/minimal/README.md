@@ -2,7 +2,7 @@
 
 The smallest Vitest eval. One model call classifies and summarizes a support ticket. An exact check scores the category, and a rubric judge scores the summary. `cassette.json` holds the replies of one real run, so `pnpm test` needs no network and no key.
 
-Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
+Run these in this directory, after `pnpm install && pnpm build` at the repository root: the example imports the built packages. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
 | Command                                                  | What it does                                                                                 | Cost           |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------- |

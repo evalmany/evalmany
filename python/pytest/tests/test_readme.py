@@ -26,6 +26,8 @@ def test_the_example_of_the_readme_runs_and_prints_what_the_readme_shows(
     result = pytester.runpytest("-v")
 
     result.assert_outcomes(passed=3)
+    # The README says that the header counts the cases, not `set checks`, while three tests pass.
+    assert "collected 2 items" in result.stdout.str()
     shown = [line for line in blocks["text"].splitlines() if line]
     printed = [
         line.split(" [")[0].rstrip()

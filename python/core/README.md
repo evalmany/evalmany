@@ -8,7 +8,7 @@ Run LLM eval cases as repeated trials, apply verdict rules and set checks, and r
 pip install trialkit-core
 ```
 
-Python 3.11 or later; import `trialkit.core`. No dependencies. Not yet published.
+Python 3.11 or later; import `trialkit.core`. No dependencies.
 
 ## Example: the definition form
 

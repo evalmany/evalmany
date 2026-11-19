@@ -5,7 +5,7 @@
 // types, and `await` is inside an `async def` function. A test that takes the fixtures `eval_run` and
 // `eval_score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
 // `asyncio.run`. A name that the app of the reader defines (`model`, `conversation`) comes
-// from `doc-code-python/doc_code_prelude.py`, and a module of the app (`from classify import classify`)
+// from `doc-code-python/doc_code_prelude.py`, and a module of the app (`import triage_eval`)
 // is a file of that folder: the one place where a doc may use a name that no package exports. A block
 // that cannot type-check (the API of another tool, a fragment) has the line
 // `<!-- not type-checked: reason -->` above it. The check needs the Python workspace (`uv sync`).

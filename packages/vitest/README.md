@@ -8,25 +8,47 @@ Run trialkit evals as Vitest tests: each case is one test, repeated by its trial
 npm install --save-dev @trialkit/vitest @trialkit/core vitest
 ```
 
-Peers: `@trialkit/core`, Vitest `^4.1.12 || ^5.0.3`; Vitest 5 also needs `vite`. No other dependencies: your installed Vitest is used. CI runs the adapter contract on the floor of each supported major. ESM only; Node.js 22.23.4+ and TypeScript 5.4+. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
+Peers: `@trialkit/core`, Vitest `^4.1.12 || ^5.0.3` (Vitest 3 is not supported: upgrade it first); Vitest 5 also needs `vite`. No other dependencies: your installed Vitest is used. CI runs the adapter contract on the floor of each supported major. ESM only; Node.js 22.23.4+ and TypeScript 5.4+. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
 
 ## Example
 
 ```ts
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
-import { classify } from '../src/classify';
 
-describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it) => {
-  it('billing', async ({ run }) => {
-    expect(await run('I was charged twice.')).toBe('billing');
-  });
-});
+// Your app's own function. This stub keeps the example runnable: call your model here.
+const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
+
+describeEval(
+  'classify',
+  { task: classify, trials: 3, verdict: 'majority', earlyStop: false, labels: { model: 'stub' } },
+  (it) => {
+    it('billing', { tags: ['regression'] }, async ({ run }) => {
+      expect(await run('I was charged twice.')).toBe('billing');
+    });
+  },
+);
 ```
 
-- Declare at the top level; run `vitest run` or select a case with `vitest run -t billing`.
-- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`; `reporters: []` writes nothing.
+- Declare at the top level; run `vitest run`, or select a case with `vitest run -t billing`. Bare `vitest` watches your files and repeats every eval, with its model calls, on each save.
+- `--reporter=verbose` prints the trial counts of every case; the default reporter prints them only for a failing case.
+- The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
+- `task` gets `(input, ctx)`: pass `ctx.signal` to your model call and send its usage to `ctx.addUsage`. If the task calls an HTTP API by hand, throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`.
 - `evalSuite` runs a reusable `defineEval` definition. Jest and node:test share the test form below.
+
+To type-check with `tsc`, this `tsconfig.json` is enough:
+
+```json
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true
+  }
+}
+```
 
 ## Reference
 
@@ -108,17 +130,17 @@ Jest uses its own `expect` module augmentation; see the [Jest matcher declaratio
 
 ### How a trial ends
 
-A returning body passes; throws follow the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules. A task throw may be caught by the body, but infrastructure errors still end the trial in `error`. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
+A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error or your own `infrastructureError(message)`), which ends the trial in `error`; the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules have the details. A task throw may be caught by the body, but infrastructure errors still end the trial in `error`. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
 
 ## Results in the Vitest output
 
-| Result               | Output                                                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Counts               | `trials` annotation, such as `2/3 trials passed`.                                                                             |
-| Failure              | `0/2 trials passed, needs 2; <last failure>` plus other non-passing trials; Vitest retains the thrown error's diff and frame. |
-| Infrastructure error | `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, with the task stack and cause.                          |
-| Misuse               | Keeps its error class and call frame, e.g. `TypeError: ... run() was not awaited`.                                            |
-| Skip / warning       | `ctx.skip(note)` for skip or xfail; warning annotation for xpass or partly skipped checks.                                    |
+| Result               | Output                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Counts               | `trials` annotation, such as `2/3 trials passed`. `--reporter=verbose` shows it for every case; the default reporter shows it for a failure only.                               |
+| Failure              | `0/2 trials passed, needs 2; <last failure>` (`needs` is the passes that the verdict requires) plus other non-passing trials; Vitest retains the thrown error's diff and frame. |
+| Infrastructure error | `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, with the task stack and cause.                                                                            |
+| Misuse               | Keeps its error class and call frame, e.g. `TypeError: ... run() was not awaited`.                                                                                              |
+| Skip / warning       | `ctx.skip(note)` for skip or xfail; warning annotation for xpass or partly skipped checks.                                                                                      |
 
 Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
