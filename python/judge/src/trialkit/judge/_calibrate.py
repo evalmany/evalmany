@@ -154,6 +154,11 @@ class CalibrationReport:
     0, or when the scorer records no judge. (The `judge` of a result is a label, not this.)
     `agreement_interval` is the 95% Wilson interval of `agreement` over the `n` cases, so 6 of 6
     gives about 0.61 to 1. It is 0 to 1 when `n` is 0: no case was scored, so any rate is possible.
+    `kappa_interval` is the 95% interval of `kappa`: `agreement_interval` mapped through
+    kappa = (agreement - chance) / (1 - chance), with the chance agreement of the labels that judge
+    and human gave, and cut at -1. It takes the share of each label as fixed. A judge that passes
+    every output has kappa 0 and an interval around 0, so gate on `kappa_interval.low` next to the
+    agreement. It is -1 to 1 when `kappa` is not defined.
     `stability` is set only when `calibrate` ran with `repeats` above 1: the report above comes from
     the first call of each output, and `stability` tells how much the later calls agree with it.
     `order_flips` are the scored cases, in the order of `labeled`, whose first score has
@@ -166,6 +171,7 @@ class CalibrationReport:
     agreement: float
     agreement_interval: Interval
     kappa: float
+    kappa_interval: Interval
     confusion: dict[str, dict[str, int]]
     results: list[CalibrationResult]
     disagreements: list[Disagreement]
@@ -259,13 +265,14 @@ async def calibrate(
         else:
             scored.append(compared)
     pairs = [entry.pair for entry in scored]
-    n, agreement, interval, kappa, confusion = _agreement_stats(pairs)
+    n, agreement, interval, kappa, kappa_interval, confusion = _agreement_stats(pairs)
     return CalibrationReport(
         judge=_shared_judge(scored),
         n=n,
         agreement=agreement,
         agreement_interval=interval,
         kappa=kappa,
+        kappa_interval=kappa_interval,
         confusion=confusion,
         results=[CalibrationResult(pair.case_id, pair.human, pair.judge) for pair in pairs],
         disagreements=[pair for pair in pairs if pair.human != pair.judge],
@@ -447,7 +454,13 @@ def _first_change(a: _Located, b: _Located) -> str | None:
 
 def _agreement_stats(
     pairs: Sequence[Disagreement],
-) -> tuple[int, float, Interval, float, dict[str, dict[str, int]]]:
+) -> tuple[int, float, Interval, float, Interval, dict[str, dict[str, int]]]:
+    """Agreement, its interval, Cohen's kappa, its interval and the confusion matrix.
+
+    With `chance` the sum over the labels of (cases the human gave it) x (cases the judge gave it),
+    kappa is (n x agreed - chance) / (n^2 - chance), and each end of the Wilson interval of the
+    agreement goes through the same map, (n^2 x end - chance) / (n^2 - chance), cut at -1.
+    """
     labels = sorted(
         {_key(pair.human) for pair in pairs} | {_key(pair.judge) for pair in pairs},
         key=utf16_order,
@@ -462,10 +475,13 @@ def _agreement_stats(
         for label in labels
     )
     denominator = n * n - chance
-    return (
-        n,
-        agreed / n if n else math.nan,
-        wilson(agreed, n),
-        (n * agreed - chance) / denominator if denominator else math.nan,
-        confusion,
-    )
+    interval = wilson(agreed, n)
+    if denominator:
+        kappa = (n * agreed - chance) / denominator
+        kappa_interval = Interval(
+            max(-1.0, (n * n * interval.low - chance) / denominator),
+            (n * n * interval.high - chance) / denominator,
+        )
+    else:
+        kappa, kappa_interval = math.nan, Interval(-1.0, 1.0)
+    return (n, agreed / n if n else math.nan, interval, kappa, kappa_interval, confusion)

@@ -347,7 +347,7 @@ export const preference = pairwiseJudge({
 ```
 
 - Score it with `await score(preference, { request, baseline, candidate })`. The judge asks twice, with each response first once; when the two answers disagree, the result is a `tie`, and `data.orderConsistent` is `false`.
-- The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes (the candidate is not worse); `pass` changes the rule. A judge that always prefers one position gives only ties, so calibrate it on your own labeled pairs and read `orderConsistent`.
+- The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes, including an order-flip tie; `pass` changes the rule. A judge that always prefers one position gives only passing ties, inflating trial pass rates. Calibrate it on labeled pairs and read `orderConsistent`. The CLI's separate not-worse rate excludes recorded order flips.
 
 ### Calibrate before you trust a judge
 
@@ -369,10 +369,11 @@ const labeledOutputs = [
 const report = await calibrate(summary, labeledOutputs);
 expect(report.errors).toEqual([]);
 expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
+expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
 ```
 
 - Labels are human decisions: a boolean for a rubric judge, a string for a classifier. They are not case `expected` values.
-- Read agreement with Cohen's kappa: a judge that always passes can agree often and still have kappa 0. Read `agreementInterval`, the 95% interval of `agreement`, next to it: 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A gate on its `low` bound fails when few cases ran, and when every case errored.
+- Read agreement with Cohen's kappa: a judge that always passes can agree often and still have kappa 0. Read `agreementInterval`, the 95% interval of `agreement`, next to it: 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A gate on its `low` bound fails when few cases ran, and when every case errored: a judge that agrees on every case needs 9 of them for 0.7 and 35 for 0.9. Gate on `kappaInterval.low` too: an always-pass judge on labels that are 19 of 20 passes has an agreement interval from 0.76, but kappa 0 and a kappa interval that starts below 0.
 - `report.judge` records the `template`, `model`, `promptHash`, `settingsHash` and `promptSource` of the judge. Compare it with `data.judge` of the scores of your eval to check that they came from the calibrated configuration. `calibrate` rejects verdicts that come from more than one judge.
 - Label real outputs with the judge hidden, include boundary cases, reserve a holdout set and calibrate again after a rubric, template or judge-model change.
 - `calibrate(judge, labeled, { repeats: 3 })` scores each output three times and adds `report.stability`: the share of outputs whose verdicts were all the same, with a 95% interval, and the cases that flipped. Agreement still uses the first call. A judge that flips on the same output makes a trial verdict noisy before the task is.
@@ -460,18 +461,25 @@ describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 
 Use a set check when a requirement applies to a slice or to the whole eval.
 
 ```ts
-import { rate, tag, wilson } from '@trialkit/core';
+import { rate, tag } from '@trialkit/core';
 
-const baseline = wilson(222, 240);
 export const checks = [
-  rate({ name: 'no regressions', where: tag('regression') }).atLeast(1),
-  rate({ name: 'overall', over: 'trials' }).atLeast(Math.floor(baseline.low * 100) / 100),
+  rate({ name: 'deterministic regressions', where: tag('regression') }).atLeast(1),
+  rate({ name: 'overall', over: 'trials' }).notWorseThan({ passes: 222, n: 240 }),
 ];
 ```
 
-- Set a threshold from the low bound of a baseline, not from one observed rate.
-- `over: 'cases'` is the default; `over: 'trials'` needs fixed trials (`earlyStop: false`).
+- Use `atLeast` for an absolute requirement on deterministic cases. For a sampled baseline, `notWorseThan` fails only when the 95% interval of the change is wholly below zero. A threshold from the baseline's lower bound alone does not account for noise in the new run.
+- `over: 'cases'` is the default and suits must-pass slices. A majority verdict can hide trial-rate drift; `over: 'trials'` is more sensitive to that drift and needs fixed trials (`earlyStop: false` when `trials > 1`).
 - A check over cases that did not run is `skip`, not a pass: a name filter such as `-t` leaves it `skip` with `partial: <k> of <n> cases ran`, and `partialChecks: 'fail'` makes it fail. A check that covers no case is `error`, and a covered case in `error` makes the check `error`.
+
+For example, an exact simulation used a majority of 5 fixed trials per case, with per-trial pass probability falling from 90% to 80%. A check failed below the lower Wilson bound of an independently sampled baseline. It detected the fall at these rates; this illustrates the choice of unit, not the power of `notWorseThan`:
+
+| Cases | Case-rate check | Trial-rate check |
+| ----- | --------------- | ---------------- |
+| 20    | 2.2%            | 62.5%            |
+| 50    | 12.5%           | 93.5%            |
+| 100   | 44.8%           | 99.7%            |
 
 Give `checks` to `describeEval` or the definition. The [core reference](../packages/core/README.md#set-checks) has predicates and result rules.
 
@@ -516,7 +524,7 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 
 - Keep one file per run in a branch, bucket or CI artifact. Label runs with `model`: `trialkit compare` pairs runs by eval name and `--by` series (default `model`), and leaves out a case whose input changed. [`examples/compare-models`](../examples/compare-models) compares models this way.
 - Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes.
-- `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a significant fall of the trial pass rate, incomplete head runs and removed gated cases. Other flips are reported as noise.
+- `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a significant fall of the trial pass rate, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. A changed early-stop policy can make trial rates incomparable, so the rate rule is skipped with a reason while other rules still gate.
 
 A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request.
 

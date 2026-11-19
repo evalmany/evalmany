@@ -7,7 +7,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -23,12 +23,13 @@ from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    Rate,
     ScoreValue,
     rate,
     run_eval,
     tag,
 )
-from trialkit.core.adapter import start_run
+from trialkit.core.adapter import create_suite, eval_settings, start_run
 from trialkit.core.checks import RateCheck
 
 
@@ -172,6 +173,62 @@ class TestSetChecks:
         assert check.outcome == "pass"
         assert check.data is not None
         assert (check.data["passes"], check.data["n"]) == (2, 3)
+
+    @asynctest
+    async def test_compares_the_new_rate_with_a_baseline_interval(self) -> None:
+        async def run(passes: int) -> Any:
+            scripts: dict[str, list[Step]] = {}
+            for index in range(20):
+                scripts[str(index)] = ["pass" if index < passes else "fail"]
+            definition, _ = scripted_eval(
+                scripts, checks=[rate("baseline").not_worse_than(Rate(20, 20))]
+            )
+            return (await run_eval(definition)).checks[0]
+
+        near = await run(18)
+        assert near.outcome == "pass"
+        assert near.data["baseline"] == {"passes": 20, "n": 20}
+        collapsed = await run(0)
+        assert collapsed.outcome == "fail"
+        assert "change 95% CI" in collapsed.reason
+
+    @pytest.mark.parametrize(
+        "baseline",
+        [
+            None,
+            {},
+            Rate(-1, 2),
+            Rate(3, 2),
+            Rate(0, 0),
+            Rate(cast(Any, 1.5), 2),
+            Rate(cast(Any, math.nan), 2),
+            Rate(1, 10**400),
+        ],
+    )
+    def test_rejects_invalid_baseline_at_construction(self, baseline: Any) -> None:
+        with pytest.raises(ValueError, match="baseline"):
+            rate("x").not_worse_than(baseline)
+
+    @asynctest
+    async def test_rejects_trial_rates_with_multi_trial_early_stop(self) -> None:
+        for check in (
+            rate("trials", over="trials").at_least(0.5),
+            rate("trials", over="trials").not_worse_than(Rate(1, 1)),
+        ):
+            definition, _ = scripted_eval({"a": ["pass", "pass"]}, trials=2, checks=[check])
+            message = "over 'trials'.*early_stop true.*trials 2"
+            with pytest.raises(ValueError, match=message):
+                await run_eval(definition)
+            with pytest.raises(ValueError, match=message):
+                create_suite(definition)
+            with pytest.raises(ValueError, match=message):
+                eval_settings("x", task=lambda value: value, trials=2, checks=[check])
+            fixed, _ = scripted_eval(
+                {"a": ["pass", "pass"]}, trials=2, early_stop=False, checks=[check]
+            )
+            assert (await run_eval(fixed)).checks[0].outcome == "pass"
+            single, _ = scripted_eval({"a": ["pass"]}, trials=1, checks=[check])
+            assert (await run_eval(single)).checks[0].outcome == "pass"
 
     def test_rejects_a_threshold_outside_0_to_1(self) -> None:
         with pytest.raises(ValueError, match='rate "x": threshold must be from 0 to 1, got 95'):

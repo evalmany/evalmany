@@ -615,6 +615,7 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
         "agreement": _number(report.agreement),
         "agreementInterval": {"low": interval.low, "high": interval.high},
         "kappa": _number(report.kappa),
+        "kappaInterval": {"low": report.kappa_interval.low, "high": report.kappa_interval.high},
         "confusion": report.confusion,
         "results": [
             {"caseId": item.case_id, "human": item.human, "judge": item.judge}

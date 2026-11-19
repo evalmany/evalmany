@@ -358,12 +358,21 @@ function addPairwise(run: RunBuilder, caseId: string, score: TrialScore): void {
   }
   let item = scorer.cases.get(caseId);
   if (!item) {
-    item = { caseId, candidate: 0, baseline: 0, tie: 0, orderFlips: 0, orderReported: 0 };
+    item = {
+      caseId,
+      candidate: 0,
+      baseline: 0,
+      tie: 0,
+      orderFlips: 0,
+      orderReported: 0,
+      agreedNotWorse: 0,
+    };
     scorer.cases.set(caseId, item);
   }
   item[label]++;
   if (orderConsistent !== undefined) {
     item.orderReported++;
+    if (orderConsistent && label !== 'baseline') item.agreedNotWorse++;
     if (!orderConsistent) item.orderFlips++;
   }
 }

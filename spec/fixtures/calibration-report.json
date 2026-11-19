@@ -1,5 +1,5 @@
 {
-  "description": "The `judge`, the `agreementInterval` (`agreement_interval` in Python) and the `orderFlips` (`order_flips`) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric`, `temperature` and `prompt`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. A reply { label, orderConsistent } makes it a judge of labels like the pairwise judge: the data of its score is { label, orderConsistent }. A record without `promptSource` has a built-in prompt, so its identity has `promptSource` `built-in`. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `errors` are case IDs; `orderFlips`, default [], are the case IDs whose first score has `orderConsistent` false), or the `error`: the message of the TypeError that the call rejects with. A row may have `repeats` (default 1), the option of `calibrate`. A case then has `calls` instead of `reply`: one entry for each call of the judge, in order, each a reply (as `reply`) or `{ judge, reply }` that names the judge of that call (else the judge of the case). A reply `{ throw: <message> }` makes a scorer without `metric` throw an error that is not about infrastructure. The report of a row has `calls`, the number of times the judge was called in all, which pins that an error ends the calls of its case, and `stability`, which is absent when the row has none (repeats of 1). Its `rate` is `null` for NaN, and its `errors` list `caseId` and `call`. `refusals` lists values of `repeats` that `calibrate` refuses, with the whole message of the `RangeError` (`ValueError` in Python), before any call: `{ number: \"NaN\" }` and `{ number: \"Infinity\" }` stand for numbers that JSON cannot hold.",
+  "description": "The `judge`, the `agreementInterval` (`agreement_interval` in Python), the `kappaInterval` (`kappa_interval`) and the `orderFlips` (`order_flips`) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric`, `temperature` and `prompt`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. A reply { label, orderConsistent } makes it a judge of labels like the pairwise judge: the data of its score is { label, orderConsistent }. A record without `promptSource` has a built-in prompt, so its identity has `promptSource` `built-in`. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `kappaInterval`, when the row has it, is compared to the last bit; `errors` are case IDs; `orderFlips`, default [], are the case IDs whose first score has `orderConsistent` false), or the `error`: the message of the TypeError that the call rejects with. A row may have `repeats` (default 1), the option of `calibrate`. A case then has `calls` instead of `reply`: one entry for each call of the judge, in order, each a reply (as `reply`) or `{ judge, reply }` that names the judge of that call (else the judge of the case). A reply `{ throw: <message> }` makes a scorer without `metric` throw an error that is not about infrastructure. The report of a row has `calls`, the number of times the judge was called in all, which pins that an error ends the calls of its case, and `stability`, which is absent when the row has none (repeats of 1). Its `rate` is `null` for NaN, and its `errors` list `caseId` and `call`. `refusals` lists values of `repeats` that `calibrate` refuses, with the whole message of the `RangeError` (`ValueError` in Python), before any call: `{ number: \"NaN\" }` and `{ number: \"Infinity\" }` stand for numbers that JSON cannot hold.",
   "identities": {
     "base": {
       "template": "answer-relevance@2",
@@ -154,6 +154,7 @@
         "n": 6,
         "agreement": 1,
         "agreementInterval": { "low": 0.6096657120978346, "high": 1 },
+        "kappaInterval": { "low": 0.2193314241956692, "high": 1 },
         "errors": []
       }
     },
@@ -171,6 +172,31 @@
         "n": 4,
         "agreement": 0.75,
         "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "kappaInterval": { "low": -0.3987163148351963, "high": 0.9088254783805989 },
+        "errors": []
+      }
+    },
+    {
+      "why": "a judge that passes every output on labels that are mostly true: 9 of 10 agree, but kappa is 0, and its interval reaches -1, so a gate on kappaInterval.low fails",
+      "judge": "base",
+      "cases": [
+        { "id": "c1", "label": true, "reply": true },
+        { "id": "c2", "label": true, "reply": true },
+        { "id": "c3", "label": true, "reply": true },
+        { "id": "c4", "label": true, "reply": true },
+        { "id": "c5", "label": true, "reply": true },
+        { "id": "c6", "label": true, "reply": true },
+        { "id": "c7", "label": true, "reply": true },
+        { "id": "c8", "label": true, "reply": true },
+        { "id": "c9", "label": true, "reply": true },
+        { "id": "c10", "label": false, "reply": true }
+      ],
+      "report": {
+        "judge": "base",
+        "n": 10,
+        "agreement": 0.9,
+        "agreementInterval": { "low": 0.5958499732047615, "high": 0.9821237869049271 },
+        "kappaInterval": { "low": -1, "high": 0.8212378690492713 },
         "errors": []
       }
     },
@@ -189,6 +215,7 @@
         "n": 4,
         "agreement": 1,
         "agreementInterval": { "low": 0.5101091635454027, "high": 1 },
+        "kappaInterval": { "low": 0.0202183270908054, "high": 1 },
         "errors": ["c5"]
       }
     },
@@ -205,6 +232,7 @@
         "n": 0,
         "agreement": null,
         "agreementInterval": { "low": 0, "high": 1 },
+        "kappaInterval": { "low": -1, "high": 1 },
         "errors": ["c1", "c2", "c3"]
       }
     },
@@ -222,6 +250,7 @@
         "n": 4,
         "agreement": 0.75,
         "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
+        "kappaInterval": { "low": -0.017248228971051868, "high": 0.933691257004072 },
         "errors": []
       }
     },

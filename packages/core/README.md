@@ -153,7 +153,7 @@ A decided verdict stands, whatever ends the case later (error trials, a guard, a
 
 ### Set checks
 
-`rate({ name, where?, over? }).atLeast(threshold)` returns a `SetCheck`; `tag(name)` returns a `CasePredicate` for tagged cases.
+`rate({ name, where?, over? })` builds a `SetCheck` with `atLeast(threshold)` for an absolute requirement or `notWorseThan({ passes, n })` for a baseline. `tag(name)` returns a `CasePredicate` for tagged cases.
 
 | `RateOptions` field  | Default               | Meaning                                                                               |
 | -------------------- | --------------------- | ------------------------------------------------------------------------------------- |
@@ -161,6 +161,10 @@ A decided verdict stands, whatever ends the case later (error trials, a guard, a
 | `where`              | All non-skipped cases | Cases covered by the check.                                                           |
 | `over`               | `'cases'`             | `'cases'` counts passing decided cases; `'trials'` counts passing counted trials.     |
 | `atLeast(threshold)` | Required              | A number from 0 through 1. The check data has the counts and the 95% Wilson interval. |
+
+`notWorseThan` needs baseline counts with integers `0 <= passes <= n` and `n >= 1`. It fails only when the whole 95% Newcombe interval of the change is below zero; its data includes both counts and the interval. These intervals assume independent observations. Use the same slice and measurement for both runs. `over: 'trials'` is refused when `earlyStop` is true and `trials` exceeds 1: stopping changes the weights of cases. Use `earlyStop: false` for fixed trials.
+
+Case rates suit must-pass slices but a majority or other saturating verdict can mask trial-rate drift. Trial rates can detect that drift with fixed trials; neither check removes correlation between repeated trials.
 
 A check runs after all cases of its eval. Core decides these outcomes before it calls `evaluate`, and the first row that applies wins:
 
@@ -355,6 +359,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers. The roo
 | `MAX_LOGS`, `MAX_LOG_BYTES`                                                  | The most log entries (1,000) and combined payload bytes (262,144) per trial.                                                                                                                                                                                   |
 | `MAX_TIMER_MS`                                                               | The longest delay that `setTimeout` takes: 2,147,483,647 ms.                                                                                                                                                                                                   |
 | `percent(fraction)`                                                          | A fraction as a percentage with one decimal: `0.855` is `85.5%`.                                                                                                                                                                                               |
+| `scoreInterval(rate, n)`                                                     | The 95% score interval for a rate and effective sample size; used for case-clustered pairwise estimates.                                                                                                                                                       |
 | `plural(count, noun)`                                                        | The count and the noun, with an `s` unless the count is 1: `1 case`, `2 cases`.                                                                                                                                                                                |
 | `requireText(path, value)`                                                   | Throws a `TypeError` `<path> must be a non-empty string, got <value>` unless the value is a non-empty string.                                                                                                                                                  |
 | `validateLabels(labels)`                                                     | Throws a `TypeError` unless the labels are absent or an object of strings.                                                                                                                                                                                     |

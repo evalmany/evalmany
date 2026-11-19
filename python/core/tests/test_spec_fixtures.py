@@ -32,11 +32,13 @@ from trialkit.core import (
     EvalDefinition,
     FileRuns,
     InfrastructureError,
+    Rate,
     RunResult,
     RunSummary,
     Score,
     TokenUsage,
     TrialResult,
+    rate,
     read_runs,
     run_eval,
 )
@@ -109,6 +111,16 @@ def dataset_of(value: Any) -> Any:
     return Dataset(id=value.get("id"), cases=cases)  # type: ignore[arg-type]
 
 
+def check_of(value: Any) -> Any:
+    if not isinstance(value, dict) or "$rateCheck" not in value:
+        return namespace(value)
+    data = value["$rateCheck"]
+    builder = rate(data["name"], over=data["over"])
+    if "baseline" in data:
+        return builder.not_worse_than(Rate(**data["baseline"]))
+    return builder.at_least(data.get("threshold", 0))
+
+
 def definition_of(value: Any) -> Any:
     if not isinstance(value, dict):
         return value
@@ -120,7 +132,7 @@ def definition_of(value: Any) -> Any:
         dataset=dataset_of(value.get("dataset")),
         task=value.get("task"),  # type: ignore[arg-type]
         scorers=[namespace(s) for s in scorers] if isinstance(scorers, list) else scorers,
-        checks=[namespace(c) for c in checks] if isinstance(checks, list) else checks,
+        checks=[check_of(c) for c in checks] if isinstance(checks, list) else checks,
         **policy_fields_of(value),
         **removed,
     )

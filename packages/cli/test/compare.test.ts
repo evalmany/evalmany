@@ -214,6 +214,7 @@ describe('compareRuns', () => {
       base: rate(10, 15),
       head: rate(10, 15),
       change: change([10, 15], [10, 15]),
+      detectableFall: expect.any(Number),
     });
     expect(rates.cases).toEqual({
       base: rate(3, 5),
@@ -256,6 +257,7 @@ describe('compareRuns', () => {
       base: rate(6, 6),
       head: rate(4, 6),
       change: change([4, 6], [6, 6]),
+      detectableFall: expect.any(Number),
     });
     // s2 got worse and s3 ended in error. No tag covers them, so s2 only flipped. s4 is no flip, and
     // the rates leave it out all the same.
@@ -542,6 +544,7 @@ describe('compareRuns', () => {
       base: rate(30, 30),
       head: rate(10, 30),
       change: change([10, 30], [30, 30]),
+      detectableFall: expect.any(Number),
     });
     expect(extract.rates.trials.change?.high).toBeLessThan(0);
     expect(extract.regression).toEqual({
@@ -779,6 +782,7 @@ describe('a case whose input changed', () => {
       base: rate(6, 6),
       head: rate(6, 6),
       change: change([6, 6], [6, 6]),
+      detectableFall: expect.any(Number),
     });
     expect(rates.cases).toEqual({
       base: rate(2, 2),
@@ -794,7 +798,7 @@ describe('a case whose input changed', () => {
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(result, format);
       expect(text).toContain('Cases whose input changed, so they are not compared: b.');
-      expect(text).toContain('No regression.');
+      expect(text).toContain('No regression detected.');
       expect(text).toContain('No case changed outcome.');
     }
     expect(JSON.parse(JSON.stringify(result)).evals[0].cases.inputChanged).toEqual(['b']);

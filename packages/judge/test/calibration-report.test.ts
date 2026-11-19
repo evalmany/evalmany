@@ -58,6 +58,7 @@ interface Row {
     n: number;
     agreement: number | null;
     agreementInterval: Interval;
+    kappaInterval?: Interval;
     errors: string[];
     calls?: number;
     orderFlips?: string[];
@@ -220,6 +221,9 @@ describe('the calibration report fixture', () => {
     expect(fixture.rows.some((row) => row.report?.judge === null && row.report.n > 0)).toBe(true);
     expect(fixture.rows.filter((row) => row.error !== undefined).length).toBeGreaterThan(5);
     expect(Object.keys(fixture.identities).length).toBeGreaterThan(1);
+    const kappas = fixture.rows.flatMap((row) => row.report?.kappaInterval ?? []);
+    expect(kappas.length).toBeGreaterThan(4);
+    expect(kappas.some(({ low }) => low === -1)).toBe(true);
   });
 
   it('has rows with repeats that report a stability, refuse a change, and cross the cap', () => {
@@ -249,6 +253,9 @@ describe('the calibration report fixture', () => {
     expect(report.n).toBe(expected.n);
     expect(Number.isNaN(report.agreement) ? null : report.agreement).toBe(expected.agreement);
     expect(report.agreementInterval).toEqual(expected.agreementInterval);
+    if (expected.kappaInterval !== undefined) {
+      expect(report.kappaInterval).toEqual(expected.kappaInterval);
+    }
     expect(report.errors.map(({ caseId }) => caseId)).toEqual(expected.errors);
     expect(report.orderFlips).toEqual(expected.orderFlips ?? []);
     if (expected.calls !== undefined) expect(calls()).toBe(expected.calls);

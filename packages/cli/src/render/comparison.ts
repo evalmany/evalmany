@@ -1,7 +1,7 @@
 import { describeValue, percent, plural } from '@trialkit/core/util';
 import { caseText, evalText, shortCommit, shortHashes, signedPoints, timeText } from '../format.js';
 import { byText } from '../model/config.js';
-import { trialRateFell, unpairedRegression } from '../model/gate.js';
+import { unpairedRegression } from '../model/gate.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -13,6 +13,7 @@ import type {
   PassKComparison,
   PassKValues,
   PassRates,
+  RateChange,
   RunRef,
 } from '../model/types.js';
 import { numberText } from '../model/usage.js';
@@ -24,6 +25,11 @@ import { PAIRWISE_HEADERS, PAIRWISE_NOTE, pairwiseCells } from './pairwise.js';
 
 /** The case ids that a sentence lists; one more word counts the rest. */
 const MAX_LISTED_IDS = 5;
+/** A flipped case with a p-value at or below this is unlikely to have flipped by chance. */
+const FLIP_ALPHA = 0.05;
+
+/** Four relative machine epsilons allow for floating-point rounding at the exact cutoff. */
+const FLIP_THRESHOLD = FLIP_ALPHA * (1 + 4 * Number.EPSILON);
 
 /**
  * Writes a comparison as plain text (the default) or as GitHub-flavored Markdown, for a pull
@@ -69,7 +75,7 @@ function summaryText(
   const regressed = evals.filter(({ regression }) => regression).length;
   const verdict =
     regressed === 0 ? 'none with a compared regression' : `${regressed} with a regression`;
-  const shownVerdict = regressed === 0 && failures === 0 ? 'no regression' : verdict;
+  const shownVerdict = regressed === 0 && failures === 0 ? 'no regression detected' : verdict;
   return `${plural(evals.length, 'eval')} compared; ${shownVerdict}.${extra} ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
 }
 
@@ -92,7 +98,7 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
     },
     ...warningBlocks(warnings),
     ...casesBlocks(cases),
-    ...flipBlocks(flips, trialRateFell(comparison.rates)),
+    ...flipBlocks(flips),
     ...checkFlipBlocks(checkFlips),
     ...checkSidesBlocks(comparison.checksOnlyBase, comparison.checksOnlyHead),
     ...rateBlocks(comparison),
@@ -123,7 +129,7 @@ function pairwiseBlocks(results: EvalComparison['pairwise']): Block[] {
         signed(change.tie),
         signed(change.candidate + change.baseline + change.tie),
         `${signedPoints(change.candidateShare)} pp`,
-        `${signedPoints(change.notWorseRate)} pp`,
+        change.notWorseRate === null ? '–' : `${signedPoints(change.notWorseRate)} pp`,
         `${signed(change.orderFlips)} / ${signed(change.orderReported)}`,
       ],
     ];
@@ -239,10 +245,47 @@ function valueBlocks(title: string, values: EvalComparison['usage']): Block[] {
   ];
 }
 
-/** `Regression: 1 case tagged regression changed from pass to fail or error (b); …` or `No regression.` */
+/**
+ * `Regression: 1 case tagged regression changed from pass to fail or error (b); …`, or `No
+ * regression detected.` with what the rate rule can see and the flips that are unlikely to be
+ * chance: with few trials the rule misses large falls, and one case can fall for real.
+ */
 function verdictText(comparison: EvalComparison, gate: GateRule): string {
-  if (!comparison.regression) return 'No regression.';
-  return `Regression: ${regressionText(comparison, gate)}.`;
+  if (comparison.regression) return `Regression: ${regressionText(comparison, gate)}.`;
+  return [
+    'No regression detected.',
+    ...(gate.rate ? rateRuleText(comparison.rates.trials) : []),
+    ...unlikelyFlipsText(comparison.flips),
+  ].join(' ');
+}
+
+/** Why the rate rule did not run, or the smallest fall that it detects in 80% of comparisons. */
+function rateRuleText({ base, head, reason, detectableFall }: RateChange): string[] {
+  if (reason !== undefined) {
+    return ['The rate rule did not run: the trial pass rates do not compare (see below).'];
+  }
+  if (!(base && head) || detectableFall === undefined) return [];
+  const trials = `with ${base.n} and ${head.n} counted trials`;
+  if (detectableFall === null) {
+    return [`Even a fall to 0% is detected in fewer than 80% of comparisons ${trials}.`];
+  }
+  return [
+    `The rate rule detects a fall of ${Math.ceil(detectableFall * 100)} pp or more in 80% of comparisons ${trials}, and often misses a smaller one.`,
+  ];
+}
+
+/** The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate covers. */
+function unlikelyFlipsText(flips: readonly CaseFlip[]): string[] {
+  const ids = flips
+    .filter(
+      ({ kind, pValue }) => kind === 'flipped' && pValue !== undefined && pValue <= FLIP_THRESHOLD,
+    )
+    .map(({ caseId }) => caseId);
+  if (ids.length === 0) return [];
+  const verb = ids.length === 1 ? 'is' : 'are';
+  return [
+    `${plural(ids.length, 'flipped case')} ${verb} unlikely to be chance (p ≤ ${FLIP_ALPHA}; not gated): ${idsText(ids)}.`,
+  ];
 }
 
 /**
@@ -388,20 +431,17 @@ export function idsText(ids: readonly string[]): string {
 }
 
 /**
- * The cases that changed outcome. A `flipped` case does not fail the gate. Its row says `within
- * noise` when the trial pass rate did not fall for sure (`fell`).
+ * The cases that changed outcome. A `flipped` case does not fail the gate. With fixed trials in both
+ * runs, a case that fell from pass to fail shows its p-value (`CaseFlip.pValue`): `within noise`
+ * above 0.05, `unlikely by chance` at or below.
  */
-function flipBlocks(flips: readonly CaseFlip[], fell: boolean): Block[] {
+function flipBlocks(flips: readonly CaseFlip[]): Block[] {
   if (flips.length === 0) return [{ type: 'paragraph', text: 'No case changed outcome.' }];
   const rows = flips
     .slice(0, MAX_FLIP_ROWS)
-    .map(({ caseId, base, head, kind }) => [
-      caseId,
-      caseText(base),
-      caseText(head),
-      kind === 'flipped' && !fell ? 'flipped, within noise' : kind,
-    ]);
+    .map((flip) => [flip.caseId, caseText(flip.base), caseText(flip.head), flipKindText(flip)]);
   const more = flips.length - rows.length;
+  const tested = flips.some(({ pValue }) => pValue !== undefined);
   return [
     {
       type: 'paragraph',
@@ -413,7 +453,25 @@ function flipBlocks(flips: readonly CaseFlip[], fell: boolean): Block[] {
       align: ['left', 'left', 'left', 'left'],
       rows: more > 0 ? [...rows, [`… ${more} more`, '', '', '']] : rows,
     },
+    ...(tested
+      ? [
+          {
+            type: 'paragraph' as const,
+            text: 'p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.',
+          },
+        ]
+      : []),
   ];
+}
+
+/** `flipped, within noise (p = 0.200)`: the kind of a flip, with its p-value when it has one. */
+function flipKindText({ kind, pValue }: CaseFlip): string {
+  if (pValue === undefined) return kind;
+  const p = pValue < 0.001 ? 'p < 0.001' : `p = ${pValue.toFixed(3)}`;
+  if (kind !== 'flipped') return `${kind} (${p})`;
+  return pValue <= FLIP_THRESHOLD
+    ? `flipped, unlikely by chance (${p})`
+    : `flipped, within noise (${p})`;
 }
 
 /** The set checks that changed outcome, or nothing. */
@@ -454,12 +512,21 @@ function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[]
     ];
   }
   const warning = earlyStopWarning(base.policy) ?? earlyStopWarning(head.policy);
+  const { reason } = rates.trials;
   const scopes = [
     { scope: 'All cases', rates },
     ...tags.map((tag) => ({ scope: `Tag ${tag.tag}`, rates: tag })),
   ];
   return [
     ...(warning ? [{ type: 'paragraph' as const, text: warning }] : []),
+    ...(reason === undefined
+      ? []
+      : [
+          {
+            type: 'paragraph' as const,
+            text: `The trial pass rates are not compared: ${reason}. The rate rule did not run; flips, errors and set checks still gate.`,
+          },
+        ]),
     {
       type: 'paragraph',
       text: `Trial pass rate (passed / counted trials), over the ${plural(counted, 'case')} that passed or failed in both runs:`,

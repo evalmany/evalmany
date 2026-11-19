@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fromFunction, runEval, wilson } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
+import { scoreInterval } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import { createTestSuite } from '../../core/src/adapter.js';
 import { pairwiseJudge } from '../../judge/src/index.js';
@@ -13,6 +14,7 @@ import {
   renderReport,
   summarizeHistory,
 } from '../src/index.js';
+import { caseInterval, pairwiseSummary } from '../src/model/pairwise.js';
 import { cli, useFixtures, visibleText } from './helpers.js';
 
 let dir: string;
@@ -66,7 +68,108 @@ useFixtures('trialkit-pairwise-report-', async (made) => {
   await record(headFile, ['B', 'A', 'B', 'A', 'B', 'A', 'tie', 'tie']);
 });
 
+/** Exact coverage for six independent cases with five correlated or independent trials each. */
+function intervalCoverage(p: number, independent: boolean): number {
+  const q = 1 - p;
+  const weights = independent
+    ? [q ** 5, 5 * p * q ** 4, 10 * p ** 2 * q ** 3, 10 * p ** 3 * q ** 2, 5 * p ** 4 * q, p ** 5]
+    : [q, 0, 0, 0, 0, p];
+  const cases = Array.from({ length: 6 }, () => ({ value: 0, n: 5 }));
+  function enumerate(index: number, probability: number): number {
+    if (index === cases.length) {
+      const { low, high } = caseInterval(cases);
+      return low <= p && p <= high ? probability : 0;
+    }
+    let total = 0;
+    for (let value = 0; value <= 5; value++) {
+      const weight = weights[value] ?? 0;
+      if (weight === 0) continue;
+      cases[index] = { value, n: 5 };
+      total += enumerate(index + 1, probability * weight);
+    }
+    return total;
+  }
+  return enumerate(0, 1);
+}
+
 describe('pairwise reports', () => {
+  it('does not treat an always-position-biased judge as a not-worse verdict', () => {
+    const cases = Array.from({ length: 20 }, (_, index) => ({
+      caseId: String(index),
+      candidate: 0,
+      baseline: 0,
+      tie: 5,
+      orderFlips: 5,
+      orderReported: 5,
+      agreedNotWorse: 0,
+    }));
+    const summary = pairwiseSummary('preference', '1', cases);
+    expect(summary.candidateShare).toBe(0.5);
+    expect(summary.notWorseRate).toBeNull();
+    expect(summary.notWorseInterval).toEqual({ low: 0, high: 1 });
+    expect(summary.orderFlipRate).toBe(1);
+    expect(summary.orderFlipInterval.low).toBeLessThan(1);
+    const unknown = pairwiseSummary('preference', '1', [
+      {
+        caseId: 'unknown',
+        candidate: 0,
+        baseline: 0,
+        tie: 5,
+        orderFlips: 0,
+        orderReported: 0,
+        agreedNotWorse: 0,
+      },
+    ]);
+    expect(unknown.orderFlipRate).toBeNull();
+    expect(unknown.notWorseRate).toBeNull();
+  });
+
+  it('widens a rate interval for strongly clustered repeated trials', () => {
+    const clustered = caseInterval([
+      { value: 10, n: 10 },
+      { value: 0, n: 10 },
+    ]);
+    const independent = wilson(10, 20);
+    expect(clustered.low).toBeLessThan(independent.low);
+    expect(clustered.high).toBeGreaterThan(independent.high);
+    expect(caseInterval([])).toEqual({ low: 0, high: 1 });
+  });
+
+  it('keeps at most one effective observation per case at the boundaries', () => {
+    const wins = Array.from({ length: 20 }, () => ({ value: 5, n: 5 }));
+    const losses = Array.from({ length: 20 }, () => ({ value: 0, n: 5 }));
+    expect(caseInterval(wins)).toEqual(wilson(20, 20));
+    expect(caseInterval(losses)).toEqual(wilson(0, 20));
+    expect(caseInterval([{ value: 5, n: 5 }])).toEqual(wilson(1, 1));
+    expect(
+      caseInterval([
+        { value: 1, n: 1 },
+        { value: 5, n: 5 },
+      ]),
+    ).toEqual(scoreInterval(1, 36 / 26));
+  });
+
+  it.each([0.8, 0.9])('covers p=%s under independent and fully correlated trials', (p) => {
+    expect(intervalCoverage(p, false)).toBeGreaterThanOrEqual(0.95);
+    expect(intervalCoverage(p, true)).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it('covers 90% for 20 cases with perfectly correlated trials by exact enumeration', () => {
+    const p = 0.9;
+    let probability = (1 - p) ** 20;
+    let covered = 0;
+    for (let wins = 0; wins <= 20; wins++) {
+      const cases = Array.from({ length: 20 }, (_, index) => ({
+        value: index < wins ? 5 : 0,
+        n: 5,
+      }));
+      const { low, high } = caseInterval(cases);
+      if (low <= p && p <= high) covered += probability;
+      probability *= ((20 - wins) / (wins + 1)) * (p / (1 - p));
+    }
+    expect(covered).toBeGreaterThanOrEqual(0.95);
+  });
+
   it('reads labels and order consistency from real judge score events', async () => {
     const { runs } = await readHistory([baseFile]);
     const run = runs[0];
@@ -93,8 +196,9 @@ describe('pairwise reports', () => {
           tie: 2,
           n: 4,
           candidateShare: 0.5,
-          notWorseRate: 0.75,
-          notWorseInterval: wilson(3, 4),
+          notWorseRate: 2 / 3,
+          notWorseInterval: scoreInterval(2 / 3, 2),
+          orderFlipRate: 1 / 4,
           orderFlips: 1,
           orderReported: 4,
         }),
@@ -126,7 +230,7 @@ describe('pairwise reports', () => {
       expect(text).toContain('Pairwise');
       expect(text).toContain('preference@preference@1');
       expect(text).toContain('87.5%');
-      expect(text).toContain('Not-worse');
+      expect(text).toContain('Not worse, orders agreed');
       expect(text).toContain('Order flips');
     }
     const result = await cli('report', headFile, '--format=json');
@@ -149,7 +253,7 @@ describe('pairwise reports', () => {
     expect(pair).toMatchObject({
       base: { candidate: 1, baseline: 1, tie: 2, candidateShare: 0.5, orderFlips: 1 },
       head: { candidate: 3, baseline: 0, tie: 1, candidateShare: 0.875, orderFlips: 0 },
-      change: { candidateShare: 0.375, notWorseRate: 0.25 },
+      change: { candidateShare: 0.375, notWorseRate: 1 - 2 / 3 },
     });
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(comparison, format);
@@ -157,7 +261,7 @@ describe('pairwise reports', () => {
       expect(text).toContain('50.0%');
       expect(text).toContain('87.5%');
       expect(text).toContain('+37.5');
-      expect(text).toContain('Not-worse');
+      expect(text).toContain('Not worse, orders agreed');
     }
     const result = await cli('compare', baseFile, headFile, '--format=json');
     expect(result.code).toBe(0);
@@ -297,8 +401,8 @@ describe('pairwise reports', () => {
       tie: 1,
       n: 3,
       candidateShare: 0.5,
-      notWorseRate: 2 / 3,
-      notWorseInterval: wilson(2, 3),
+      notWorseRate: 1 / 2,
+      notWorseInterval: scoreInterval(1 / 2, 1),
       orderFlips: 1,
       orderReported: 3,
     });
@@ -312,6 +416,7 @@ describe('pairwise reports', () => {
     const trials = lines.filter((line) => line.type === 'TrialCompleted');
     trials[0].scores[0].data.orderConsistent = 'true';
     trials[1].scores[0].data.label = 'future-label';
+    trials[2].scores[0].data.label = 'baseline';
     const file = join(dir, 'unknown.jsonl');
     await writeFile(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
     const run = (await readHistory([file])).runs[0];
@@ -321,11 +426,12 @@ describe('pairwise reports', () => {
     expect(records.get(run.runId)?.get('b')?.[0]?.scores[0]?.label).toBe('future-label');
     expect(run.pairwise?.[0]).toMatchObject({
       candidate: 1,
-      baseline: 0,
-      tie: 2,
+      baseline: 1,
+      tie: 1,
       n: 3,
       orderFlips: 1,
       orderReported: 2,
+      notWorseRate: 0,
     });
   });
 

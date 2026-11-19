@@ -1,9 +1,13 @@
-import { wilson } from '@trialkit/core';
+import { type Interval, wilson } from '@trialkit/core';
+import { scoreInterval } from '@trialkit/core/util';
 import type { PairwiseCase, PairwiseCounts, PairwiseSummary } from '../read/types.js';
 import { compareNames } from '../util.js';
 import type { PairwiseComparison } from './types.js';
 
-/** Summarize recognized verdicts in their recorded case order. Cases must not be empty. */
+/**
+ * Summarize recognized verdicts in their recorded case order. Cases must not be empty. The
+ * not-worse rate counts only verdicts with recorded agreement between the two orders.
+ */
 export function pairwiseSummary(
   name: string,
   version: string,
@@ -15,6 +19,7 @@ export function pairwiseSummary(
     tie: 0,
     orderFlips: 0,
     orderReported: 0,
+    agreedNotWorse: 0,
   };
   for (const item of cases) {
     counts.candidate += item.candidate;
@@ -22,18 +27,57 @@ export function pairwiseSummary(
     counts.tie += item.tie;
     counts.orderFlips += item.orderFlips;
     counts.orderReported += item.orderReported;
+    counts.agreedNotWorse += item.agreedNotWorse;
   }
   const n = counts.candidate + counts.baseline + counts.tie;
+  const agreed = counts.orderReported - counts.orderFlips;
   return {
     name,
     version,
     ...counts,
     n,
     candidateShare: (counts.candidate + counts.tie / 2) / n,
-    notWorseRate: (counts.candidate + counts.tie) / n,
-    notWorseInterval: wilson(counts.candidate + counts.tie, n),
+    candidateShareInterval: caseInterval(
+      cases.map((item) => ({
+        value: item.candidate + item.tie / 2,
+        n: item.candidate + item.baseline + item.tie,
+      })),
+    ),
+    notWorseRate: agreed === 0 ? null : counts.agreedNotWorse / agreed,
+    notWorseInterval: caseInterval(
+      cases.map((item) => ({
+        value: item.agreedNotWorse,
+        n: item.orderReported - item.orderFlips,
+      })),
+    ),
+    orderFlipRate: counts.orderReported === 0 ? null : counts.orderFlips / counts.orderReported,
+    orderFlipInterval: caseInterval(
+      cases.map((item) => ({ value: item.orderFlips, n: item.orderReported })),
+    ),
     cases,
   };
+}
+
+/**
+ * A nominal 95% score interval for the pooled rate. The effective sample size is at most the
+ * weighted number of independent cases, (sum n)^2 / sum(n^2); observed between-case variance can
+ * reduce it further. This keeps uncertainty when every case has the same result, and accounts for
+ * unequal numbers of trials per case. Coverage is approximate, not guaranteed. A value is a sum
+ * of scores from 0 to 1, such as a tie as half a win. No counted trials gives 0 to 1.
+ */
+export function caseInterval(cases: readonly { value: number; n: number }[]): Interval {
+  const counted = cases.filter(({ n }) => n > 0);
+  const trials = counted.reduce((sum, { n }) => sum + n, 0);
+  if (trials === 0) return wilson(0, 0);
+  const rate = counted.reduce((sum, { value }) => sum + value, 0) / trials;
+  const caseWeights = counted.reduce((sum, { n }) => sum + n * n, 0);
+  const effectiveCases = trials ** 2 / caseWeights;
+  const independent = (rate * (1 - rate)) / trials;
+  const cluster = counted.length;
+  if (cluster < 2 || independent === 0) return scoreInterval(rate, effectiveCases);
+  const spread = counted.reduce((sum, { value, n }) => sum + (value - rate * n) ** 2, 0);
+  const between = ((cluster / (cluster - 1)) * spread) / trials ** 2;
+  return scoreInterval(rate, Math.min(effectiveCases, trials / Math.max(1, between / independent)));
 }
 
 /** Pair scorers and use only cases that both runs scored and that have the same input. */
@@ -97,7 +141,8 @@ function compareScorer(
       baseline: b.baseline - a.baseline,
       tie: b.tie - a.tie,
       candidateShare: b.candidateShare - a.candidateShare,
-      notWorseRate: b.notWorseRate - a.notWorseRate,
+      notWorseRate:
+        a.notWorseRate === null || b.notWorseRate === null ? null : b.notWorseRate - a.notWorseRate,
       orderFlips: b.orderFlips - a.orderFlips,
       orderReported: b.orderReported - a.orderReported,
     },

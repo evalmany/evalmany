@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal, TypeGuard, cast
 
-from trialkit.core.checks import RateBuilder
+from trialkit.core.checks import RateBuilder, counts_trials
 from trialkit.core.definitions import (
     CasePredicate,
     Dataset,
@@ -146,8 +146,9 @@ def check_definition(definition: object) -> CheckedDefinition:
 
     Raises a `TypeError` for a part of the wrong kind (a name that is not text, a task that is
     not callable, `scorers` that are not a list, a case that is not an `EvalCase`, an input that is
-    not JSON, a duplicate id or name), and a `ValueError` for a policy value that is out of range.
-    Each message names the part, for example `dataset.cases[2].input must be a JSON value: ...`.
+    not JSON, a duplicate id or name), and a `ValueError` for a policy value that is out of range
+    and for a check over trials under early stop (`require_fixed_trials`). Each message names the
+    part, for example `dataset.cases[2].input must be a JSON value: ...`.
     """
     __tracebackhide__ = True
     if not isinstance(definition, EvalDefinition):
@@ -160,6 +161,7 @@ def check_definition(definition: object) -> CheckedDefinition:
     policy = resolve_policy(
         definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
+    require_fixed_trials(definition.checks, policy)
     return CheckedDefinition(
         definition, policy, dataset_hash(definition.dataset), dataset_id, task_takes_context
     )
@@ -177,6 +179,25 @@ def check_eval(name: object, task: object, checks: object) -> bool:
     task_takes_context = takes_context(task)
     _check_checks(checks)
     return task_takes_context
+
+
+def require_fixed_trials(checks: Sequence[object] | None, policy: TrialPolicy) -> None:
+    """Raises a `ValueError` for a `rate(...)` check with `over="trials"` under early stop.
+
+    With `early_stop` and more than one trial, a case stops once its verdict is decided, so the
+    pooled trial pass rate weights each case by the trials that it ran: the rate is biased, and it
+    depends on the policy.
+    """
+    __tracebackhide__ = True
+    if not (policy.early_stop and policy.trials > 1):
+        return
+    for index, check in enumerate(checks or ()):
+        if counts_trials(check):
+            raise ValueError(
+                f"checks[{index}] {describe_value(getattr(check, 'name', _MISSING))}: over "
+                "'trials' needs fixed trials, so early_stop must be false when trials is above 1; "
+                f"got early_stop true and trials {policy.trials}"
+            )
 
 
 def check_case_marks(

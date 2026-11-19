@@ -12,6 +12,8 @@
   - `accepted`: `true` when the call must not throw. A group has `error` or `accepted`, not both.
 - `vocabulary`: the messages are in the words of TypeScript. A Python test replaces each `typescript` text with its `python` text, in the order of the list, before it compares.
 
+In a validation group's `checks`, `{"$rateCheck": {"name": "...", "over": "trials", "threshold": 0.5}}` constructs a real rate check. Replace `threshold` with `baseline: {"passes": 1, "n": 1}` to construct its baseline-comparison form. These rows validate the policy guard in both languages.
+
 `createSuite` throws when called; `startRun` and `runEval` reject. `createSuite` makes the run checks and also checks the suite name and reserved set-check test id. It checks a supplied suite name before the definition, not after it. The first encountered error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given; required fields and members such as `labels.a` remain required.
 
 Case marks are validated before the dataset is hashed. If both a metadata mark and an input contain invalid JSON, the invalid mark is reported first; direct dataset hashing still reports fields in hash order.

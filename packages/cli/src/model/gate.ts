@@ -1,6 +1,9 @@
 import { describeValue } from '@trialkit/core/util';
-import type { CaseRecord, HistoryRun } from '../read/types.js';
+import { policyValueText } from '../format.js';
+import { stopsEarly } from '../rates.js';
+import type { CaseRecord, HistoryRun, RunPolicy } from '../read/types.js';
 import { compareNames } from '../util.js';
+import { policyChanges } from './changes.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -57,11 +60,31 @@ export function gateFailure(
 
 /**
  * True when the whole 95% interval of the change of the overall trial pass rate is below 0, so the
- * rate fell. False when the interval includes 0, and when a side has no counted trial. The gate
- * and the output both use this test, so that they agree.
+ * rate fell. False when the interval includes 0, when a side has no counted trial, and when the two
+ * trial pass rates do not compare (`trialRatesApart`). The gate and the output both use this test,
+ * so that they agree.
  */
 export function trialRateFell({ trials }: PassRates): boolean {
   return trials.change !== null && trials.change.high < 0;
+}
+
+/**
+ * Why the trial pass rates of two runs do not compare, or undefined when they do. A run that stops
+ * early (`stopsEarly`) gives each case the trials that it ran before its verdict was decided, so its
+ * pooled trial pass rate weights the cases by how long they ran, and that weight depends on
+ * `trials`, `verdict` and `earlyStop`. The rates compare when neither run stops early, or when both
+ * have the same three fields: an unchanged system then weights its cases alike. `errorRetries` adds
+ * trials only after an error, which does not count, so it does not matter.
+ */
+export function trialRatesApart(base: RunPolicy, head: RunPolicy): string | undefined {
+  if (!(stopsEarly(base) || stopsEarly(head))) return undefined;
+  const changed = policyChanges(base, head).filter(({ field }) => field !== 'errorRetries');
+  if (changed.length === 0) return undefined;
+  const fields = changed.map(
+    ({ field, previous, value }) =>
+      `${field} ${policyValueText(previous)} → ${policyValueText(value)}`,
+  );
+  return `the trial policy differs (${fields.join(', ')}), and a run with early stop weights its trial pass rate toward the cases that ran more trials`;
 }
 
 /**

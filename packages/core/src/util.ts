@@ -20,5 +20,6 @@ export {
   MAX_LOGS,
 } from './logs.js';
 export { validateSpans } from './spans.js';
+export { scoreInterval } from './stats.js';
 export { describeValue, errorMessage, percent, plural, trimText } from './text.js';
 export { MAX_TIMER_MS, requireText, validateLabels } from './validate.js';

@@ -13,6 +13,7 @@ import {
   readHistory,
   renderComparison,
 } from '../src/index.js';
+import { trialRatesApart } from '../src/model/gate.js';
 import { writeGate } from './compare-history.js';
 import { runOfEval, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY } from './history.js';
@@ -40,6 +41,20 @@ function editCases(run: HistoryRun, edits: Record<string, Partial<CaseRecord>>):
   return { ...run, cases: run.cases.map((record) => ({ ...record, ...edits[record.caseId] })) };
 }
 
+/** Half of these cases always pass and half always fail, under either trial policy. */
+function policyRecords(run: HistoryRun, failedTrials: number): CaseRecord[] {
+  return run.cases.map((record, index) => {
+    const easy = index < 10;
+    return {
+      ...record,
+      tags: [],
+      outcome: easy ? 'pass' : 'fail',
+      passes: easy ? 5 : 0,
+      failures: easy ? 0 : failedTrials,
+    };
+  });
+}
+
 const check = (name: string, outcome: CheckRecord['outcome']): CheckRecord => ({ name, outcome });
 
 /** What `kind` says of each flip: `[case id, kind]`. */
@@ -57,7 +72,107 @@ function seeded(seed: number): () => number {
   };
 }
 
+/** Two fixed-trial runs of the same untagged case with the given counts. */
+function singleCaseRuns(
+  before: { passes: number; failures: number },
+  after: { passes: number; failures: number },
+): [HistoryRun, HistoryRun] {
+  const template = runOfEval(base, 'flaky');
+  const record = template.cases[0];
+  if (!record) throw new Error('no case in fixture');
+  const make = (
+    runId: string,
+    counts: { passes: number; failures: number },
+    outcome: 'pass' | 'fail',
+  ): HistoryRun => ({
+    ...template,
+    runId,
+    dataset: { ...template.dataset, size: 1 },
+    policy: {
+      trials: counts.passes + counts.failures,
+      verdict: 'all',
+      earlyStop: false,
+      errorRetries: 0,
+    },
+    cases: [{ ...record, ...counts, outcome, tags: [] }],
+    checks: [],
+  });
+  return [make('large-base', before, 'pass'), make('large-head', after, 'fail')];
+}
+
 describe('the regression rule', () => {
+  it('reports a case with 200,000 counted trials on each side', () => {
+    const [before, after] = singleCaseRuns(
+      { passes: 200_000, failures: 0 },
+      { passes: 0, failures: 200_000 },
+    );
+    const comparison = compareRuns([before], [after], { gateRate: false });
+    expect(comparison.evals[0]?.flips[0]).toMatchObject({ caseId: 'f01', pValue: 0 });
+    expect(renderComparison(comparison)).toContain('flipped, unlikely by chance (p < 0.001)');
+  });
+
+  it('classifies the exact Fisher boundary for unequal fixed-trial counts', () => {
+    const [before, after] = singleCaseRuns({ passes: 2, failures: 0 }, { passes: 2, failures: 12 });
+    const comparison = compareRuns([before], [after], { gateRate: false });
+    expect(comparison.evals[0]?.flips[0]?.pValue).toBeCloseTo(0.05, 14);
+    const text = renderComparison(comparison);
+    expect(text).toContain('flipped, unlikely by chance (p = 0.050)');
+    expect(text).toContain('1 flipped case is unlikely to be chance (p ≤ 0.05; not gated)');
+    const evaluation = comparison.evals[0];
+    const flip = evaluation?.flips[0];
+    if (!(evaluation && flip)) throw new Error('no flip in comparison');
+    const above = {
+      ...comparison,
+      evals: [{ ...evaluation, flips: [{ ...flip, pValue: 0.050000000001 }] }],
+    };
+    const aboveText = renderComparison(above);
+    expect(aboveText).toContain('flipped, within noise (p = 0.050)');
+    expect(aboveText).not.toContain('unlikely to be chance (p ≤ 0.05; not gated)');
+  });
+
+  it('compares only policies that give early-stopped cases the same weights', () => {
+    const early = { trials: 5, verdict: 'all' as const, earlyStop: true, errorRetries: 0 };
+    const fixed = { ...early, earlyStop: false };
+    expect(trialRatesApart(early, { ...early, errorRetries: 2 })).toBeUndefined();
+    expect(trialRatesApart(fixed, { ...fixed, trials: 3, verdict: 'majority' })).toBeUndefined();
+    expect(trialRatesApart(early, { ...early, trials: 3 })).toContain('trials');
+    expect(trialRatesApart(early, { ...early, verdict: 'majority' })).toContain('verdict');
+    expect(trialRatesApart(early, fixed)).toContain('earlyStop');
+    expect(trialRatesApart(fixed, early)).toContain('earlyStop');
+  });
+
+  it('does not compare trial rates after switching early stop, but still gates tagged flips', () => {
+    const template = runOfEval(base, 'flaky');
+    const early = { trials: 5, verdict: 'all' as const, earlyStop: true, errorRetries: 0 };
+    const fixed = { ...early, earlyStop: false };
+    const before = { ...template, policy: early, cases: policyRecords(template, 1) };
+    const after = {
+      ...template,
+      runId: 'fixed-head',
+      policy: fixed,
+      cases: policyRecords(template, 5),
+    };
+    const comparison = compareRuns([before], [after]);
+    const evaluation = comparison.evals[0];
+    expect(evaluation?.rates.trials).toMatchObject({
+      base: { passes: 50, n: 60 },
+      head: { passes: 50, n: 100 },
+      change: null,
+      reason: expect.stringContaining('earlyStop'),
+    });
+    expect(evaluation?.rates.cases.change?.difference).toBe(0);
+    expect(evaluation?.regression).toBeNull();
+    expect(renderComparison(comparison)).toContain('The rate rule did not run');
+    // Removing the policy difference reproduces the false positive of the old rule.
+    expect(
+      compareRuns([{ ...before, policy: fixed }], [after]).evals[0]?.regression?.trialPassRate,
+    ).toBe(true);
+    const flipped = editCases(after, {
+      f01: { tags: ['regression'], outcome: 'fail', passes: 0, failures: 5 },
+    });
+    expect(compareRuns([before], [flipped]).evals[0]?.regression?.cases).toEqual(['f01']);
+  });
+
   it('does not fail a case that flipped within the noise: the default rule', () => {
     // `flaky`: f07 passes one trial in three in head. The trial pass rate goes from 60/60 to 58/60.
     const flaky = compared('flaky');
@@ -429,17 +544,18 @@ describe('the regression rule', () => {
     });
   });
 
-  it('writes the reasons in text and Markdown, and says "within noise" only when the rate did not fall', () => {
+  it('writes the gate reasons and the per-case test in Markdown', () => {
     const text = renderComparison(compareRuns(base.runs, head.runs), 'markdown');
-    // The default rule: `flaky` passes, and its flipped case is within the noise.
-    expect(text).toContain('### flaky · m\n\nNo regression.\n');
-    expect(text).toContain('| f07 | pass (3/3) | fail (1/3) | flipped, within noise |');
+    expect(text).toContain('### flaky · m\n\nNo regression detected.');
+    expect(text).toContain('| f07 | pass (3/3) | fail (1/3) | flipped, within noise (p = 0.200) |');
     expect(text).toContain(
       'Regression: 1 case tagged regression changed from pass to fail or error (t07).',
     );
-    // `drop`: the rate fell for sure, so its flipped cases are not called noise.
+    // `drop`: the pooled rate fell, and the individual cases have their own p-values.
     expect(text).toContain('Regression: the trial pass rate changed by -40.0 pp (95% CI ');
-    expect(text).toContain('| d01 | pass (3/3) | fail (0/3) | flipped |');
+    expect(text).toContain(
+      '| d01 | pass (3/3) | fail (0/3) | flipped, unlikely by chance (p = 0.050) |',
+    );
     // `checked`: the set check regressed.
     expect(text).toContain(
       'Regression: 1 set check changed from pass to fail or error (no billing failures).',
@@ -447,7 +563,9 @@ describe('the regression rule', () => {
     expect(text).toContain('1 set check changed outcome, regressions first:');
     expect(text).toContain('| Set check | Base | Head | Kind |\n| :-- | :-- | :-- | :-- |');
     expect(text).toContain('| no billing failures | pass | fail | regression |');
-    expect(text).toContain('| c02 | pass (3/3) | fail (0/3) | flipped, within noise |');
+    expect(text).toContain(
+      '| c02 | pass (3/3) | fail (0/3) | flipped, unlikely by chance (p = 0.050) |',
+    );
     expect(text).toContain('4 evals compared; 3 with a regression.');
     // An eval without a set check that changed has no table for them.
     expect(text.match(/set check changed outcome/g)).toHaveLength(1);

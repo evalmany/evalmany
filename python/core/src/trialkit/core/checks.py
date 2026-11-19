@@ -10,10 +10,11 @@ from typing import Any, Literal
 
 from trialkit.core.definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
 from trialkit.core.errors import error_class, to_error_info
+from trialkit.core.jsontext import exceeds_doubles
 from trialkit.core.results import CaseResult, CheckResult
 from trialkit.core.score import parse_score
-from trialkit.core.stats import pass_rates, wilson
-from trialkit.core.util import describe_value, error_message, js_number
+from trialkit.core.stats import Rate, pass_rates, rate_difference, wilson
+from trialkit.core.util import describe_value, error_message, js_number, whole_number
 
 
 def tag(name: str) -> CasePredicate:
@@ -55,8 +56,46 @@ class RateCheck:
 
 
 @dataclass(frozen=True, slots=True)
+class NotWorseCheck:
+    """A pass-rate check against a baseline. Make one with `rate(...).not_worse_than(baseline)`."""
+
+    name: str
+    where: CasePredicate | None
+    over: Literal["cases", "trials"]
+    baseline: Rate
+
+    def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+        rates = pass_rates(results)
+        chosen = {"cases": rates.cases, "trials": rates.trials}[self.over]
+        passes, n = chosen.passes, chosen.n
+        before = self.baseline
+        change = rate_difference(Rate(passes, n), before)
+        value = passes / n
+        return ScoreValue(
+            value=value,
+            passed=change.high >= 0,
+            reason=(
+                f"{passes}/{n} {self.over} passed ({_percent(value)}); "
+                f"baseline {before.passes}/{before.n} ({_percent(before.passes / before.n)}); "
+                f"change 95% CI {_percent(change.low)} to {_percent(change.high)}; "
+                "fails when the whole interval is below 0"
+            ),
+            data={
+                "passes": passes,
+                "n": n,
+                "baseline": {"passes": before.passes, "n": before.n},
+                "change": {
+                    "difference": change.difference,
+                    "low": change.low,
+                    "high": change.high,
+                },
+            },
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class RateBuilder:
-    """What `rate(...)` returns. Call `at_least(threshold)` to get the set check."""
+    """What `rate(...)` returns. Call `at_least(threshold)` or `not_worse_than(baseline)`."""
 
     name: str
     where: CasePredicate | None
@@ -73,6 +112,27 @@ class RateBuilder:
             )
         return RateCheck(name=self.name, where=self.where, over=self.over, threshold=threshold)
 
+    def not_worse_than(self, baseline: Rate) -> NotWorseCheck:
+        """The check fails only when the rate fell for sure from the rate of a baseline run.
+
+        It fails when the whole 95% interval of the change from `baseline` (`rate_difference`) is
+        below 0, the rule of `trialkit compare`; an unchanged system fails it in about 2.5% of
+        runs. `baseline` is a `Rate(passes, n)` with whole numbers `0 <= passes <= n` and
+        `n >= 1` that fit finite double-precision numbers, or the call raises a `ValueError`.
+        """
+        __tracebackhide__ = True
+        passes = whole_number(baseline.passes) if isinstance(baseline, Rate) else None
+        n = whole_number(baseline.n) if isinstance(baseline, Rate) else None
+        if passes is None or n is None or not 0 <= passes <= n or n < 1 or exceeds_doubles(n):
+            raise ValueError(
+                f"rate {describe_value(self.name)}: baseline must be Rate(passes, n) with "
+                "integers 0 <= passes <= n and n >= 1 that fit finite numbers, "
+                f"got {describe_value(baseline)}"
+            )
+        return NotWorseCheck(
+            name=self.name, where=self.where, over=self.over, baseline=Rate(passes, n)
+        )
+
 
 def rate(
     name: str,
@@ -83,10 +143,11 @@ def rate(
     """A pass-rate check: `rate("billing", where=tag("billing")).at_least(0.95)`.
 
     `over="cases"` (the default) is the rate of passing cases. `over="trials"` is the rate of
-    passing trials over all counted trials; use it with a fixed number of trials
-    (`early_stop=False`). `None` for `over` or `where` counts as not given. Raises a `ValueError`
-    when `over` is neither of the two. The result is not a check yet: call `at_least(threshold)` on
-    it, or the run refuses it (`checks[0].evaluate must be a function`).
+    passing trials over all counted trials; it needs a fixed number of trials, so a definition
+    with `early_stop=True` and more than one trial refuses the check. `None` for `over` or `where`
+    counts as not given. Raises a `ValueError` when `over` is neither of the two. The result is not
+    a check yet: call `at_least(threshold)` or `not_worse_than(baseline)` on it, or the run
+    refuses it (`checks[0].evaluate must be a function`).
     """
     __tracebackhide__ = True
     if over is None:
@@ -97,6 +158,11 @@ def rate(
             f"got {describe_value(over)}"
         )
     return RateBuilder(name=name, where=where, over=over)
+
+
+def counts_trials(check: object) -> bool:
+    """Whether the check is a `rate(...)` check with `over="trials"`, which needs fixed trials."""
+    return isinstance(check, RateCheck | NotWorseCheck) and check.over == "trials"
 
 
 def evaluate_check(

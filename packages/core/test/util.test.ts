@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { defineEval, runEval } from '../src/run.js';
+import { wilson } from '../src/stats.js';
 import * as util from '../src/util.js';
 import {
   canonicalJson,
@@ -16,6 +17,7 @@ import {
   percent,
   plural,
   requireText,
+  scoreInterval,
   sha256Hex,
   trimText,
   validateLabels,
@@ -50,11 +52,33 @@ describe('@trialkit/core/util', () => {
       'plural',
       'raw',
       'requireText',
+      'scoreInterval',
       'sha256Hex',
       'trimText',
       'validateLabels',
       'validateSpans',
     ]);
+  });
+});
+
+describe('scoreInterval', () => {
+  it('uses Wilson for integer counts and widens for an effective sample size', () => {
+    expect(scoreInterval(0.5, 10)).toEqual(wilson(5, 10));
+    expect(scoreInterval(0.5, 2.5).low).toBeLessThan(scoreInterval(0.5, 10).low);
+    expect(scoreInterval(0, 2).low).toBe(0);
+    expect(scoreInterval(1, 2).high).toBe(1);
+  });
+
+  it('refuses invalid rates and sample sizes', () => {
+    for (const [value, n] of [
+      [-1, 1],
+      [1.1, 1],
+      [NaN, 1],
+      [0.5, 0],
+      [0.5, Infinity],
+    ] as const) {
+      expect(() => scoreInterval(value, n)).toThrow(RangeError);
+    }
   });
 });
 

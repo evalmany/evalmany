@@ -386,7 +386,7 @@ describe('trialkit compare', () => {
     );
     const stable = await compare('--eval', 'stable', '--fail-on-regression');
     expect(stable.code).toBe(0);
-    expect(stable.stdout).toContain('No regression.');
+    expect(stable.stdout).toContain('No regression detected.');
   });
 
   it('does not count an improvement as a regression', async () => {
@@ -400,7 +400,7 @@ describe('trialkit compare', () => {
       '--fail-on-regression',
     );
     expect(code).toBe(0);
-    expect(stdout).toContain('No regression.');
+    expect(stdout).toContain('No regression detected.');
   });
 
   it('writes --out, creates its directory, and still exits 1 for a regression', async () => {
@@ -598,7 +598,7 @@ describe('trialkit compare', () => {
     const gated = await run('--fail-on-regression');
     expect(gated).toMatchObject({ code: 0, stderr: '' });
     expect(gated.stdout).toContain('Cases whose input changed, so they are not compared: b.');
-    expect(gated.stdout).toContain('No regression.');
+    expect(gated.stdout).toContain('No regression detected.');
     const { evals } = JSON.parse((await run('--format=json')).stdout);
     expect(evals[0].cases).toEqual({
       compared: 2,
@@ -653,7 +653,7 @@ describe('trialkit compare', () => {
     // A base run that stopped early is not a regression.
     const swapped = await cli('compare', budgeted.head, budgeted.base, '--fail-on-regression');
     expect(swapped.code).toBe(0);
-    expect(swapped.stdout).toContain('No regression.');
+    expect(swapped.stdout).toContain('No regression detected.');
   });
 
   it('runs as the built bin, and exits 1 for a regression', () => {
@@ -679,15 +679,17 @@ describe('trialkit compare: the regression rule', () => {
     // `flaky`: one case of 20 fails in head. The trial pass rate goes from 60/60 to 58/60.
     const lenient = await compare('flaky', '--fail-on-regression');
     expect(lenient).toMatchObject({ code: 0, stderr: '' });
-    expect(lenient.stdout).toContain('No regression.');
+    expect(lenient.stdout).toContain('No regression detected.');
     expect(lenient.stdout).toMatch(
-      /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise$/m,
+      /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise \(p = 0\.200\)$/m,
     );
 
     const strict = await compare('flaky', '--fail-on-regression', '--gate-flips', 'all');
     expect(strict.code).toBe(1);
     expect(strict.stdout).toContain('Regression: 1 case changed from pass to fail or error (f07).');
-    expect(strict.stdout).toMatch(/^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression$/m);
+    expect(strict.stdout).toMatch(
+      /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression \(p = 0\.200\)$/m,
+    );
     expect(strict.stderr).toBe(
       'trialkit: regression in 1 eval:\n- flaky · m: 1 case changed from pass to fail or error (f07)\n',
     );
@@ -708,7 +710,9 @@ describe('trialkit compare: the regression rule', () => {
 
     const none = await compare('tagged', '--fail-on-regression', '--gate-flips', 'none');
     expect(none.code).toBe(0);
-    expect(none.stdout).toMatch(/^t07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise$/m);
+    expect(none.stdout).toMatch(
+      /^t07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise \(p = 0\.200\)$/m,
+    );
 
     // A tag that no case has gates nothing, so the command warns, once for each such tag.
     const other = await compare('tagged', '--fail-on-regression', '--gate-flips', 'critical');
@@ -749,16 +753,20 @@ describe('trialkit compare: the regression rule', () => {
     expect(strict.stdout).toMatch(
       /^Regression: the trial pass rate changed by -40\.0 pp \(95% CI /m,
     );
-    // The rate fell for sure, so the table does not call the flips noise.
-    expect(strict.stdout).toMatch(/^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped$/m);
+    // The per-case test is independent of the pooled rate gate.
+    expect(strict.stdout).toMatch(
+      /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
+    );
     expect(strict.stderr).toMatch(
       /^trialkit: regression in 1 eval:\n- drop · m: the trial pass rate changed by -40\.0 pp/,
     );
 
     const off = await compare('drop', '--fail-on-regression', '--no-gate-rate');
     expect(off.code).toBe(0);
-    expect(off.stdout).toContain('No regression.');
-    expect(off.stdout).toMatch(/^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped$/m);
+    expect(off.stdout).toContain('No regression detected.');
+    expect(off.stdout).toMatch(
+      /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
+    );
     // The rate table still shows the fall.
     expect(off.stdout).toMatch(/^All cases\s+100\.0% \(30\/30\)\s+60\.0% \(18\/30\)\s+-40\.0 pp /m);
 
@@ -784,7 +792,9 @@ describe('trialkit compare: the regression rule', () => {
       'Regression: 1 set check changed from pass to fail or error (no billing failures).',
     );
     expect(strict.stdout).toMatch(/^no billing failures\s+pass\s+fail\s+regression$/m);
-    expect(strict.stdout).toMatch(/^c02\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, within noise$/m);
+    expect(strict.stdout).toMatch(
+      /^c02\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
+    );
     expect(strict.stdout).not.toMatch(/^overall\s/m);
     expect(strict.stderr).toBe(
       'trialkit: regression in 1 eval:\n- checked · m: 1 set check changed from pass to fail or error (no billing failures)\n',
@@ -1016,7 +1026,7 @@ describe('trialkit compare: runs that no label tells apart', () => {
   it('compares the latest completed run of each side when --by= asks for it', async () => {
     const { code, stdout } = await compare('--by=', '--fail-on-regression');
     expect(code).toBe(0);
-    expect(stdout).toContain('No regression.');
+    expect(stdout).toContain('No regression detected.');
     expect(stdout).toContain(`- Head: run ${unlabeled.ids.head[2]}, `);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startRun } from '../src/adapter.js';
+import { createSuite, createTestSuite, startRun } from '../src/adapter.js';
 import {
   type CasePredicate,
   type EvalDefinition,
@@ -123,6 +123,74 @@ describe('set checks', () => {
     );
     const { checks } = await runEval(definition);
     expect(checks[0]).toMatchObject({ outcome: 'pass', data: { passes: 2, n: 3 } });
+  });
+
+  it('compares the current rate with a baseline interval rather than a fixed threshold', async () => {
+    const baseline = { passes: 20, n: 20 };
+    const run = async (passes: number) => {
+      const scripts: Record<string, Step[]> = {};
+      for (let index = 0; index < 20; index++) {
+        scripts[String(index)] = [index < passes ? 'pass' : 'fail'];
+      }
+      return runEval(
+        scriptedEval(scripts, {
+          checks: [rate({ name: 'baseline' }).notWorseThan(baseline)],
+        }),
+      );
+    };
+    const near = (await run(18)).checks[0];
+    expect(near).toMatchObject({ outcome: 'pass', data: { passes: 18, n: 20, baseline } });
+    const collapsed = (await run(0)).checks[0];
+    expect(collapsed).toMatchObject({ outcome: 'fail', data: { passes: 0, n: 20, baseline } });
+    expect(collapsed?.reason).toContain('change 95% CI');
+  });
+
+  it('rejects invalid baseline counts when the check is built', () => {
+    for (const baseline of [
+      null,
+      {},
+      { passes: -1, n: 2 },
+      { passes: 3, n: 2 },
+      { passes: 0, n: 0 },
+      { passes: 1.5, n: 2 },
+      { passes: NaN, n: 2 },
+    ]) {
+      expect(() =>
+        rate({ name: 'x' }).notWorseThan(baseline as { passes: number; n: number }),
+      ).toThrow(/baseline/);
+    }
+  });
+
+  it('rejects trial-rate checks with multi-trial early stop at declaration', async () => {
+    for (const check of [
+      rate({ name: 'trials', over: 'trials' }).atLeast(0.5),
+      rate({ name: 'trials', over: 'trials' }).notWorseThan({ passes: 1, n: 1 }),
+    ]) {
+      const definition = scriptedEval({ a: ['pass', 'pass'] }, { trials: 2, checks: [check] });
+      await expect(runEval(definition)).rejects.toThrow(/over 'trials'.*earlyStop true.*trials 2/);
+      expect(() => createSuite(definition)).toThrow(/over 'trials'.*earlyStop true.*trials 2/);
+      expect(() =>
+        createTestSuite(
+          'x',
+          { task: (input: string) => input, trials: 2, checks: [check] },
+          () => {},
+        ),
+      ).toThrow(/over 'trials'.*earlyStop true.*trials 2/);
+      const fixed = scriptedEval(
+        { a: ['pass', 'pass'] },
+        { trials: 2, earlyStop: false, checks: [check] },
+      );
+      expect((await runEval(fixed)).checks[0]?.outcome).toBe('pass');
+      const single = scriptedEval({ a: ['pass'] }, { trials: 1, checks: [check] });
+      expect((await runEval(single)).checks[0]?.outcome).toBe('pass');
+    }
+  });
+
+  it('keeps the early-stop guard when a rate check is copied', async () => {
+    const original = rate({ name: 'trials', over: 'trials' }).atLeast(0.5);
+    const copied = { ...original, name: 'copied' };
+    const definition = scriptedEval({ a: ['pass', 'pass'] }, { trials: 2, checks: [copied] });
+    await expect(runEval(definition)).rejects.toThrow(/copied.*over 'trials'.*earlyStop true/);
   });
 
   it('rejects a threshold outside 0..1, and accepts both ends', () => {

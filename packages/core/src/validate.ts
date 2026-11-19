@@ -2,11 +2,12 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
+import { requireFixedTrials } from './checks.js';
 import { CONFIG_LEVELS, canonicalAt, configText, isPlainObject, NotJson } from './json.js';
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import { describeValue, errorMessage } from './text.js';
-import type { EvalDefinition, TrialPolicy } from './types.js';
+import type { EvalDefinition, SetCheck, TrialPolicy } from './types.js';
 
 /** The longest delay that `setTimeout` takes: a longer one fires at once. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -71,8 +72,8 @@ export interface Validated {
  * `TypeError` for any other value that is not valid. `createSuite` calls it too, so that a test
  * file fails when the suite is declared, not in each test. The first error that it finds wins: the
  * options come first, then the definition (its name, task, scorers, set checks, dataset, a field
- * that a definition does not have, and the policy fields). It does not check that the
- * values of the dataset are JSON: `canonicalCases` does that.
+ * that a definition does not have, the policy fields, and a check over trials under early stop).
+ * It does not check that the values of the dataset are JSON: `canonicalCases` does that.
  */
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
@@ -98,7 +99,9 @@ export function validate<I, O, E>(
     );
   }
   const { trials, verdict, earlyStop, errorRetries } = definition;
-  return { policy: resolvePolicy({ trials, verdict, earlyStop, errorRetries }), datasetId };
+  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
+  requireFixedTrials(definition.checks, policy);
+  return { policy, datasetId };
 }
 
 /**
@@ -212,6 +215,7 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   requireFunction('task', task);
   validateChecks(checks);
   const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries } as TrialPolicy);
+  requireFixedTrials(checks as readonly SetCheck[] | undefined, policy);
   return { policy, run };
 }
 

@@ -76,6 +76,7 @@ from trialkit.core.validate import (
     RunOptions,
     check_definition,
     check_eval,
+    require_fixed_trials,
     require_text,
     resolve_concurrency,
     resolve_options,
@@ -477,6 +478,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     __tracebackhide__ = True
     takes_context = check_eval(name, task, checks if checks is not None else ())
     policy = resolve_policy(trials, verdict, early_stop, error_retries)
+    require_fixed_trials(checks, policy)
     options = resolve_options(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,

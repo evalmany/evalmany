@@ -40,7 +40,7 @@ describe('renderComparison', () => {
     const rows = text.split('\n').filter((line) => /^\| [bcd] \|/.test(line));
     expect(rows.map((line) => line.split('|')[1]?.trim())).toEqual(['b', 'c', 'd']);
     expect(rows.map((line) => line.split('|')[4]?.trim())).toEqual([
-      'regression',
+      'regression (p = 0.200)',
       'errored',
       'improvement',
     ]);
@@ -67,7 +67,7 @@ describe('renderComparison', () => {
     expect(text).toContain(
       'Regression: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c).',
     );
-    expect(text).toMatch(/^b\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression$/m);
+    expect(text).toMatch(/^b\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression \(p = 0\.200\)$/m);
     expect(text).toMatch(/^c\s+pass \(2\/3\)\s+error \(0\/0, 1 error\)\s+errored$/m);
     expect(text).toMatch(/^Tag billing\s+100\.0% \(6\/6\)\s+66\.7% \(4\/6\)\s+-33\.3 pp /m);
     expect(text).toContain('- triage · m: no run in base');
@@ -119,7 +119,7 @@ describe('renderComparison', () => {
     );
     const text = renderComparison(result, 'markdown');
     expect(text).toContain('### esc\\_eval \\<1\\>');
-    expect(text).toContain('| case\\_\\<1\\> | pass (3/3) | fail (0/3) | regression |');
+    expect(text).toContain('| case\\_\\<1\\> | pass (3/3) | fail (0/3) | regression (p = 0.050) |');
     expect(text).toContain(
       'Regression: 1 case tagged v\\_1\\|x changed from pass to fail or error (case\\_\\<1\\>)',
     );
@@ -161,7 +161,7 @@ describe('renderComparison', () => {
     expect(evalOf('many', result).flips).toHaveLength(25);
     const text = renderComparison(result, 'markdown');
     expect(text).toContain('25 cases changed outcome');
-    expect(text).toContain('| m20 | pass (3/3) | fail (0/3) | regression |');
+    expect(text).toContain('| m20 | pass (3/3) | fail (0/3) | regression (p = 0.050) |');
     expect(text).not.toContain('| m21 |');
     expect(text).toContain('| … 5 more |  |  |  |');
     expect(text).toContain('Cases in the head run only: n01, n02, n03, n04, n05, … 3 more.');

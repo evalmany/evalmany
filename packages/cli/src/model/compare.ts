@@ -1,7 +1,7 @@
 import { rateDifference } from '@trialkit/core';
 import { plural } from '@trialkit/core/util';
 import { policyValueText } from '../format.js';
-import { comparePassK, EARLY_STOP, estimates, passKs } from '../rates.js';
+import { comparePassK, EARLY_STOP, estimates, passKs, stopsEarly } from '../rates.js';
 import {
   type CaseRecord,
   type HistoryRun,
@@ -23,10 +23,12 @@ import {
   regressionOf,
   removedCases,
   resolveGate,
+  trialRatesApart,
   unpairedRegression,
 } from './gate.js';
 import { comparePairwise } from './pairwise.js';
 import { groupSeries } from './series.js';
+import { detectableFall, fallPValue } from './stats.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -276,7 +278,7 @@ function unpairedSeries(
   const headPartial = headLatest && partialRun(headLatest.run);
   const policy = (baseLatest ?? headLatest)?.run.policy;
   const reason =
-    policy?.earlyStop && policy.trials > 1 ? EARLY_STOP : 'a completed run is missing on one side';
+    policy && stopsEarly(policy) ? EARLY_STOP : 'a completed run is missing on one side';
   return {
     name,
     key,
@@ -380,11 +382,10 @@ function compareEval(
   gate: GateRule,
   k: readonly number[] | undefined,
 ): EvalComparison {
-  const rates = rateChanges(
-    counted.map((pair) => pair.base),
-    counted.map((pair) => pair.head),
-  );
-  const flips = caseFlips(pairs, gate);
+  const apart = trialRatesApart(base.run.policy, head.run.policy);
+  const fixed = !(stopsEarly(base.run.policy) || stopsEarly(head.run.policy));
+  const rates = overallRates(counted, apart);
+  const flips = caseFlips(pairs, gate, fixed);
   const checkFlips = setCheckFlips(base.run, head.run);
   const baseMetrics = metricMeans([base.run]);
   const headMetrics = metricMeans([head.run]);
@@ -420,7 +421,7 @@ function compareEval(
     ...((Object.keys(baseMetrics).length > 0 || Object.keys(headMetrics).length > 0) && {
       metrics: changes(baseMetrics, headMetrics),
     }),
-    tags: tagRates(counted),
+    tags: tagRates(counted, apart),
     flips,
     checkFlips,
     ...(checksOnlyBase.length > 0 && { checksOnlyBase }),
@@ -450,13 +451,38 @@ function idsMissingFrom(
   return [...cases.keys()].filter((caseId) => !other.has(caseId)).sort(compareNames);
 }
 
-/** The change of the pass rates, from the cases of the base run to the cases of the head run. */
-function rateChanges(base: readonly CaseRecord[], head: readonly CaseRecord[]): PassRates {
+/**
+ * The pass rates over the counted pairs, and the smallest fall of the trial pass rate that the rate
+ * rule detects with these numbers of trials (`RateChange.detectableFall`).
+ */
+function overallRates(counted: readonly Pair[], apart: string | undefined): PassRates {
+  const rates = rateChanges(
+    counted.map((pair) => pair.base),
+    counted.map((pair) => pair.head),
+    apart,
+  );
+  const { base, head, change } = rates.trials;
+  if (!(base && head && change)) return rates;
+  return { ...rates, trials: { ...rates.trials, detectableFall: detectableFall(base, head) } };
+}
+
+/**
+ * The change of the pass rates, from the cases of the base run to the cases of the head run. When
+ * the trial pass rates do not compare (`apart`, see `trialRatesApart`), the trial pass rate has no
+ * change, and its `reason` says why.
+ */
+function rateChanges(
+  base: readonly CaseRecord[],
+  head: readonly CaseRecord[],
+  apart: string | undefined,
+): PassRates {
   const before = estimates(base);
   const after = estimates(head);
+  const trials = rateChange(before.trials, after.trials);
   return {
     cases: rateChange(before.cases, after.cases),
-    trials: rateChange(before.trials, after.trials),
+    trials:
+      apart !== undefined && trials.change ? { ...trials, change: null, reason: apart } : trials,
   };
 }
 
@@ -465,26 +491,36 @@ function rateChange(base: RateEstimate | null, head: RateEstimate | null): RateC
 }
 
 /** The pass rates per tag. A run counts a case for a tag when its own record of the case has it. */
-function tagRates(pairs: readonly Pair[]): TagRates[] {
+function tagRates(pairs: readonly Pair[], apart: string | undefined): TagRates[] {
   const tags = new Set(pairs.flatMap(({ base, head }) => [...base.tags, ...head.tags]));
   return [...tags].sort(compareNames).map((tag) => ({
     tag,
     ...rateChanges(
       pairs.filter((pair) => pair.base.tags.includes(tag)).map((pair) => pair.base),
       pairs.filter((pair) => pair.head.tags.includes(tag)).map((pair) => pair.head),
+      apart,
     ),
   }));
 }
 
-function caseFlips(pairs: readonly Pair[], gate: GateRule): CaseFlip[] {
+/**
+ * The cases whose outcome differs. When neither run stops early (`fixed`), a case that fell from
+ * pass to fail has the p-value of its fall (`fallPValue`): with early stop, where a case stops
+ * depends on its outcomes, and the test does not hold.
+ */
+function caseFlips(pairs: readonly Pair[], gate: GateRule, fixed: boolean): CaseFlip[] {
   return pairs
     .filter(({ base, head }) => base.outcome !== head.outcome)
-    .map(({ base, head }) => ({
-      caseId: base.caseId,
-      kind: caseFlipKind(base, head, gate),
-      base,
-      head,
-    }))
+    .map(({ base, head }): CaseFlip => {
+      const tested = fixed && base.outcome === 'pass' && head.outcome === 'fail';
+      return {
+        caseId: base.caseId,
+        kind: caseFlipKind(base, head, gate),
+        base,
+        head,
+        ...(tested && { pValue: fallPValue(base, head) }),
+      };
+    })
     .sort((a, b) => FLIP_ORDER[a.kind] - FLIP_ORDER[b.kind] || compareNames(a.caseId, b.caseId));
 }
 

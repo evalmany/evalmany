@@ -325,7 +325,13 @@ const scenarios = policy.chain((chosen) => {
     .record({
       cases: fc.array(evalCase, { minLength: 1, maxLength: 4 }),
       options,
-      checks: fc.array(check, { maxLength: 2 }),
+      // Multi-trial early-stop runs refuse trial-rate checks; validation fixtures test the refusal.
+      checks: fc.array(
+        check.filter(
+          ({ over }) => over !== 'trials' || chosen.trials === 1 || chosen.earlyStop === false,
+        ),
+        { maxLength: 2 },
+      ),
     })
     .map((parts) => ({
       dataset: {

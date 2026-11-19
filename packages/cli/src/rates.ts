@@ -26,9 +26,17 @@ function estimate({ passes, n }: Rate): RateEstimate | null {
   return n === 0 ? null : { passes, n, rate: passes / n, ...wilson(passes, n) };
 }
 
+/**
+ * True when a run stops a case once its verdict is decided: early stop with more than one trial.
+ * Its cases then run different numbers of trials, and where a case stops depends on its outcomes.
+ */
+export function stopsEarly({ earlyStop, trials }: RunPolicy): boolean {
+  return earlyStop && trials > 1;
+}
+
 /** Early stop weights a pooled trial rate toward cases that ran more trials. */
-export function earlyStopWarning({ earlyStop, trials }: RunPolicy): string | undefined {
-  return earlyStop && trials > 1
+export function earlyStopWarning(policy: RunPolicy): string | undefined {
+  return stopsEarly(policy)
     ? 'Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.'
     : undefined;
 }
@@ -98,7 +106,7 @@ function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
 
 /** The latest completed run's per-case estimates and their case-ordered mean. */
 export function summarizePassK(run: HistoryRun, k: number): PassKSummary {
-  const early = run.policy.earlyStop && run.policy.trials > 1;
+  const early = stopsEarly(run.policy);
   const cases = run.cases.map((record) => casePassK(record, k, early));
   if (early) return { k, included: null, excluded: null, ...unavailable(EARLY_STOP), cases };
   let included = 0;
@@ -130,9 +138,7 @@ export function comparePassK(
   headPolicy: RunPolicy,
   k: number,
 ): PassKComparison {
-  const early =
-    (basePolicy.earlyStop && basePolicy.trials > 1) ||
-    (headPolicy.earlyStop && headPolicy.trials > 1);
+  const early = stopsEarly(basePolicy) || stopsEarly(headPolicy);
   const cases: PassKCaseComparison[] = [];
   let included = 0;
   let excluded = 0;

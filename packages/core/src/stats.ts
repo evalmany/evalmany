@@ -27,16 +27,41 @@ export function wilson(passes: number, n: number): Interval {
     );
   }
   if (n === 0) return { low: 0, high: 1 };
+  return scoreBounds(passes / n, n);
+}
 
-  const p = passes / n;
+/**
+ * Wilson's 95% score formula for a rate and any finite `n > 0`. With a whole count it is `wilson`.
+ * An effective number of observations, such as trials divided by a design effect, widens it.
+ * For non-binary scores the result is an approximation. Throws a `RangeError` unless
+ * `0 <= rate <= 1` and `n > 0` is finite.
+ */
+export function scoreInterval(rate: number, n: number): Interval {
+  const valid =
+    typeof rate === 'number' &&
+    typeof n === 'number' &&
+    rate >= 0 &&
+    rate <= 1 &&
+    n > 0 &&
+    Number.isFinite(n);
+  if (!valid) {
+    throw new RangeError(
+      `scoreInterval: need 0 <= rate <= 1 and a finite n > 0, got rate=${describeValue(rate)}, n=${describeValue(n)}`,
+    );
+  }
+  return scoreBounds(rate, n);
+}
+
+/** Wilson's formula. A rate of 0 or 1 gets its exact limit at that end. */
+function scoreBounds(p: number, n: number): Interval {
   const z2 = Z_95 * Z_95;
   const denominator = 1 + z2 / n;
   const center = (p + z2 / (2 * n)) / denominator;
   const half = (Z_95 * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denominator;
 
   return {
-    low: passes === 0 ? 0 : center - half,
-    high: passes === n ? 1 : center + half,
+    low: p === 0 ? 0 : center - half,
+    high: p === 1 ? 1 : center + half,
   };
 }
 

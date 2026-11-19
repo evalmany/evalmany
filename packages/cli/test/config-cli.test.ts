@@ -189,7 +189,7 @@ describe('trialkit compare: the config of two runs', () => {
     const text = await compare('--eval', 'adopted', '--fail-on-regression');
     expect(text.code).toBe(0);
     expect(text.stdout).toContain(`- Config that differs: hash: - → ${shown(CANDIDATE_HASH)}\n`);
-    expect(text.stdout).toContain('No regression.');
+    expect(text.stdout).toContain('No regression detected.');
     expect(text.stdout).not.toContain('may not compare');
 
     const markdown = await compare('--eval', 'changed', '--format', 'markdown');
@@ -277,7 +277,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       '--fail-on-regression',
     );
     expect(good).toMatchObject({ code: 0, stderr: '' });
-    expect(good.stdout).toContain('No regression.');
+    expect(good.stdout).toContain('No regression detected.');
     expect(good.stdout).toContain('Config that differs: effort: low → high');
   });
 

@@ -213,7 +213,8 @@ export interface CompareOptions {
   gateFlips?: 'all' | 'none' | readonly string[];
   /**
    * True: an eval regressed when the 95% interval of the change of its overall trial pass rate is
-   * below 0. False: an eval does not regress for this reason. Default: true.
+   * below 0. The rule does not run when the two trial pass rates do not compare
+   * (`RateChange.reason`). False: an eval does not regress for this reason. Default: true.
    */
   gateRate?: boolean;
   /** Fail the head cost gate above this USD amount. Default: no cost gate. */
@@ -276,8 +277,24 @@ export interface Difference {
 export interface RateChange {
   base: RateEstimate | null;
   head: RateEstimate | null;
-  /** `head - base`, with its 95% interval. Null when a side has no counted case or trial. */
+  /**
+   * `head - base`, with its 95% interval. Null when a side has no counted case or trial, and for a
+   * trial pass rate that does not compare (`reason`).
+   */
   change: RateDifference | null;
+  /**
+   * Why `change` is null although both sides have a trial pass rate: the trial policies differ, and
+   * a run that stops early weights its trial pass rate toward the cases that ran more trials, so the
+   * two rates do not measure the same thing. The rate rule does not run then.
+   */
+  reason?: string;
+  /**
+   * Only for the overall trial pass rate of a compared eval, when `change` is set: the smallest fall
+   * from the base rate that the rate rule detects in 80% of comparisons with these numbers of
+   * counted trials, if each trial passes independently. Null when not even a fall to 0 is detected
+   * that often. A smaller fall usually passes the gate.
+   */
+  detectableFall?: number | null;
 }
 
 /** Pairwise distributions over shared cases; differences are head minus base and never gate. */
@@ -294,7 +311,8 @@ export interface PairwiseComparison {
     baseline: number;
     tie: number;
     candidateShare: number;
-    notWorseRate: number;
+    /** Null when a side has no verdict whose orders agreed. */
+    notWorseRate: number | null;
     orderFlips: number;
     orderReported: number;
   } | null;
@@ -326,6 +344,12 @@ export interface CaseFlip {
   kind: FlipKind;
   base: CaseRecord;
   head: CaseRecord;
+  /**
+   * For a case that changed from pass to fail when neither run stops early: the one-sided Fisher
+   * exact p-value of its passed and counted trials, base against head. It is the chance of a fall
+   * at least this large if the pass rate of the case did not change. Absent otherwise.
+   */
+  pValue?: number;
 }
 
 /** A set check in both runs whose outcome differs. */

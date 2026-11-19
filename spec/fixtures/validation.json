@@ -675,6 +675,68 @@
       }
     },
     {
+      "title": "trial rate threshold refuses early stop",
+      "definition": {
+        "trials": 2,
+        "checks": [{ "$rateCheck": { "name": "trials", "over": "trials", "threshold": 0.5 } }]
+      },
+      "error": {
+        "kind": "range",
+        "message": "checks[0] \"trials\": over 'trials' needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials 2"
+      }
+    },
+    {
+      "title": "trial baseline check refuses early stop",
+      "definition": {
+        "trials": 2,
+        "checks": [
+          {
+            "$rateCheck": {
+              "name": "trials",
+              "over": "trials",
+              "baseline": { "passes": 1, "n": 1 }
+            }
+          }
+        ]
+      },
+      "error": {
+        "kind": "range",
+        "message": "checks[0] \"trials\": over 'trials' needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials 2"
+      }
+    },
+    {
+      "title": "trial baseline check with fixed trials",
+      "definition": {
+        "trials": 2,
+        "earlyStop": false,
+        "checks": [
+          {
+            "$rateCheck": {
+              "name": "trials",
+              "over": "trials",
+              "baseline": { "passes": 1, "n": 1 }
+            }
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "title": "trial baseline check with one trial",
+      "definition": {
+        "checks": [
+          {
+            "$rateCheck": {
+              "name": "trials",
+              "over": "trials",
+              "baseline": { "passes": 1, "n": 1 }
+            }
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
       "title": "dataset",
       "put": "definition.dataset",
       "values": [5, "x", null, true, []],

@@ -16,6 +16,7 @@ import {
   isInfrastructureError,
   type RunOptions,
   type RunResult,
+  rate,
   runEval,
   type Scorer,
   type SetCheck,
@@ -93,7 +94,28 @@ describe('validation.json', () => {
       options: { ...group.options },
     });
     if (group.put !== undefined) setPath(call, group.put, structuredClone(value));
-    return revive(call) as Arguments;
+    const revived = revive(call) as {
+      definition: Record<string, unknown>;
+      options: Record<string, unknown>;
+    };
+    if (!isPlainObject(revived.definition)) return revived as unknown as Arguments;
+    const checks = revived.definition['checks'];
+    if (Array.isArray(checks)) {
+      revived.definition['checks'] = checks.map((item: unknown) => {
+        if (!(isPlainObject(item) && isPlainObject(item['$rateCheck']))) return item;
+        const data = item['$rateCheck'] as {
+          name: string;
+          over: 'cases' | 'trials';
+          baseline?: { passes: number; n: number };
+          threshold?: number;
+        };
+        const builder = rate({ name: data.name, over: data.over });
+        return data.baseline
+          ? builder.notWorseThan(data.baseline)
+          : builder.atLeast(data.threshold ?? 0);
+      });
+    }
+    return revived as unknown as Arguments;
   }
 
   async function perform(name: Name, { definition, options }: Arguments): Promise<void> {

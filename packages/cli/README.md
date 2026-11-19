@@ -75,15 +75,20 @@ set also says why it was not computed. No estimate has an interval.
 
 The latest completed run shows each pairwise scorer's candidate, baseline and tie counts over
 recorded trial scores, including a score recorded before a later scorer errors. The win rate is
-`(candidate + tie / 2) / trials`. The separate not-worse rate is `(candidate + tie) / trials`;
-its 95% Wilson interval is for that binary rate, not for the fractional win rate: Wilson's
-binomial interval does not treat half a tie as a binary success. Repeated trials can be correlated,
-and early stop can bias pooled trial rates.
+`(candidate + tie / 2) / trials`. The not-worse rate is `agreedNotWorse /
+(orderReported - orderFlips)`: candidate wins and ties among verdicts with recorded agreement.
+It is null when no verdict has recorded agreement. The judge's default pass rule still accepts
+ties, including order flips, so a position-biased judge can inflate trial pass rates.
 
+All three rates show nominal 95% score intervals. Their effective sample size is at most the
+weighted number of cases, `(sum n)² / sum(n²)` for `n` counted trials per case, and it can decrease
+with observed between-case variation. The intervals are approximate: coverage is not guaranteed,
+especially with few or correlated cases, and a single case cannot reveal between-case variation.
+Repeated trials can be correlated, and early stop can bias pooled rates.
 A score is pairwise when its version or recorded judge template starts with `preference@`.
-Unknown labels do not count. The order-flip count is shown over scores with a recorded boolean
-`orderConsistent`, so missing order metadata does not count as agreement. JSON includes the
-counts and rates in `SeriesSummary.pairwise` and each `HistoryRun.pairwise`.
+Unknown labels do not count. The not-worse and order-flip rates require a recorded boolean
+`orderConsistent`; missing metadata is not treated as agreement. JSON includes the counts and
+rates in `SeriesSummary.pairwise` and each `HistoryRun.pairwise`.
 
 ## Compare
 
@@ -128,7 +133,7 @@ with the same input. They show each side's counts, win and not-worse rates, orde
 change. They count cases left out. If no scored case matches, they show each available full-run
 summary with no change. Pairwise results do not affect the gate.
 
-Exit code 0 means the comparison was written and, with `--fail-on-regression`, no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments or a missing input path. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
+Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable rule detected a regression. It does not prove that no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments or a missing input path. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
 
 ### The regression rule
 
@@ -138,11 +143,44 @@ A series fails the gate when any applicable condition is true:
 2. A covered base `pass` or `fail` has no head result or becomes `skip`, `xfail` or `xpass`. A case with a different recorded input hash is not compared or gated.
 3. A base `pass` or `fail` ends in head `error`, regardless of tags.
 4. A set check changes from `pass` to `fail` or `error`, or a base `pass` or `fail` check is absent, skipped or errored in head. Checks present on only one side are listed.
-5. Unless `--no-gate-rate` is set, the 95% interval of the overall trial-pass-rate change is wholly below 0.
+5. Unless `--no-gate-rate` is set, the 95% interval of the overall trial-pass-rate change is wholly below 0. When either run stops early with multiple trials and `trials`, `verdict` or `earlyStop` differs, trial rates are not compared and this rule does not run. The output gives the reason; the other rules still apply. A difference only in `errorRetries` does not disable it.
 6. The head has `stoppedBy`, has fewer case results than its recorded dataset size, or has runs but none completed.
 7. With `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
 
 `--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other `pass` to `fail` changes are listed as flips but do not gate the command. A series absent on one side is `notCompared`; it does not fail by itself, but the command exits 1 with no compared series unless `--allow-missing-base` allowed a missing base. A stopped, incomplete, or partial head still fails when no case can be compared, including a head-only series.
+
+Tagged flips have no noise allowance. Tag cases that must pass even in a sampled run; for `k`
+independent tagged cases with case-pass probability `P`, the chance of at least one pass-to-fail
+flip under no change is `1 - (1 - P * (1 - P)) ** k`. Untagged flips do not fail the gate.
+With fixed trials on both sides, each pass-to-fail flip shows a one-sided Fisher exact p-value.
+A flip with p ≤ 0.05 is called unlikely by chance, but is not gated unless its tag covers it. The
+cutoff allows four relative machine epsilons for floating-point rounding at the boundary. These
+per-case tests are not adjusted for the number of cases.
+
+The rate interval is the unpaired Newcombe interval, retained as the documented rule. It treats
+trials as independent and ignores pairing and within-case clustering. Pairing can make it
+conservative when cases differ in difficulty; correlated trials can instead make it too narrow.
+Each series has a separate test with no multiplicity adjustment, so more series increase the
+chance of at least one false alarm. Former verdicts that become infrastructure errors fail
+strictly. With 20 cases, 5 trials and an independent 1% error chance per trial, the chance of at
+least one error can reach 63%; set `errorRetries: 1` or more for transient errors.
+
+The rate rule can miss substantial falls. Under independent trials, with a base pass rate of 80%
+and equal fixed trial counts on both sides, approximate smallest drops detected in 80% of
+comparisons are:
+
+| Counted trials per side | Detectable drop |
+| ----------------------- | --------------- |
+| 10                      | over 50 pp      |
+| 20                      | about 42 pp     |
+| 50                      | about 26 pp     |
+| 100                     | about 18 pp     |
+| 200                     | about 12 pp     |
+
+The output computes this quantity at the observed baseline and trial counts. It is a model-based
+power estimate, not proof that a smaller change is absent; correlated trials can reduce power.
+An allowed entirely missing base has no statistical comparison. A head-only series can pass if
+another series was compared, subject to the incomplete-head and cost rules.
 
 ## Library API
 

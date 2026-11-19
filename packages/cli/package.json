@@ -1,7 +1,7 @@
 {
   "name": "trialkit",
   "version": "0.1.0",
-  "description": "Pass-rate trends with 95% intervals, per-run drill-down and a noise-aware pull request gate, from trialkit JSON Lines results.",
+  "description": "Pass-rate trends with 95% intervals, per-run drill-down and a pull request regression gate, from trialkit JSON Lines results.",
   "keywords": [
     "trialkit",
     "eval",

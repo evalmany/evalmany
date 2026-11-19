@@ -30,7 +30,7 @@ trialkit: regression in 1 eval:
 - history-triage · local:rule-router: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases); the trial pass rate changed by -33.3 pp (95% CI -56.3 to -8.8)
 ```
 
-`pnpm history:pass` keeps the `priority` rule, prints `No regression.`, and exits 0.
+`pnpm history:pass` keeps the `priority` rule, prints `No regression detected.`, and exits 0.
 
 - `priority` checks categories in the order billing, account, bug, other. `first-match` takes the keyword that appears first, so it routes `crash-and-charge` and `feature-and-login` to the wrong category.
 - The eval runs three trials and does not stop early. Each run records the routing rule as `config.revision`. The command writes to a temporary folder and deletes it when it ends: these runs never enter `eval-results/` or the pull-request gate.

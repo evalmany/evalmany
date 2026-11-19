@@ -162,6 +162,9 @@ def test_the_fixture_has_rows_that_report_and_rows_that_refuse() -> None:
     assert any(report["judge"] is None and report["n"] > 0 for report in reports)
     assert sum("error" in row for row in ROWS) > 5
     assert len(FIXTURE["identities"]) > 1
+    kappas = [report["kappaInterval"] for report in reports if "kappaInterval" in report]
+    assert len(kappas) > 4
+    assert any(kappa["low"] == -1 for kappa in kappas)
 
 
 def test_the_fixture_has_rows_with_repeats() -> None:
@@ -198,6 +201,8 @@ def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None
     assert report.n == expected["n"]
     assert (None if math.isnan(report.agreement) else report.agreement) == expected["agreement"]
     assert report.agreement_interval == Interval(**expected["agreementInterval"])
+    if "kappaInterval" in expected:
+        assert report.kappa_interval == Interval(**expected["kappaInterval"])
     assert [error.case_id for error in report.errors] == expected["errors"]
     assert list(report.order_flips) == expected.get("orderFlips", [])
     if "calls" in expected:

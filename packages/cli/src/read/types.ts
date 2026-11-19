@@ -135,6 +135,8 @@ export interface PairwiseCounts {
   tie: number;
   orderFlips: number;
   orderReported: number;
+  /** Candidate wins or ties whose order-consistency flag is true. */
+  agreedNotWorse: number;
 }
 
 export interface PairwiseCase extends PairwiseCounts {
@@ -145,12 +147,22 @@ export interface PairwiseSummary extends PairwiseCounts {
   name: string;
   version: string;
   n: number;
-  /** (candidate + tie / 2) / n; not a binomial rate. */
+  /** (candidate + tie / 2) / n: the win rate, with a tie as half a win. Not a binomial rate. */
   candidateShare: number;
-  /** (candidate + tie) / n. */
-  notWorseRate: number;
-  /** 95% Wilson interval for notWorseRate, not candidateShare. */
+  /** An approximate nominal 95% interval of `candidateShare`, adjusted for case clustering. */
+  candidateShareInterval: { low: number; high: number };
+  /**
+   * `agreedNotWorse / (orderReported - orderFlips)`: candidate wins and ties among verdicts whose
+   * two orders agreed. A score without `orderConsistent` is excluded. Null when no verdict has
+   * recorded agreement.
+   */
+  notWorseRate: number | null;
+  /** The approximate nominal 95% interval of `notWorseRate`; 0 to 1 when it is null. */
   notWorseInterval: { low: number; high: number };
+  /** orderFlips / orderReported; null when no score recorded `orderConsistent`. */
+  orderFlipRate: number | null;
+  /** The approximate nominal 95% interval of `orderFlipRate`; 0 to 1 when it is null. */
+  orderFlipInterval: { low: number; high: number };
   cases: PairwiseCase[];
 }
 
