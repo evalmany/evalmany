@@ -47,9 +47,9 @@ function pinnedLabels(split: string): (boolean | string)[][] {
     const choices = recipeOf(fixture.id).labels;
     return fixture.cases.flatMap((item, index): (boolean | string)[] => {
       if (item.split !== split) return [];
-      const letter = digest.charAt(index);
-      if (choices.length === 0) return [letter === 'T'];
-      return [choices.find((label) => label.toUpperCase().startsWith(letter)) ?? letter];
+      const position = digest.charAt(index);
+      if (choices.length === 0) return [position === 'T'];
+      return [choices[Number(position)] ?? position];
     });
   });
 }
@@ -316,8 +316,16 @@ describe('calibrating the recipes', () => {
     expect(report.reports).toEqual(done);
     expect(report.reports.map(({ id }) => id)).toEqual(RECIPES.map(({ id }) => id));
     for (const item of report.reports) {
-      expect(item).toMatchObject({ n: 6, agreement: 1, kappa: 1, disagreements: [], errors: [] });
-      expect(item.results).toHaveLength(6);
+      const fixture = fixtureOf(item.id);
+      const count = fixture.cases.filter((row) => row.split === 'development').length;
+      expect(item).toMatchObject({
+        n: count,
+        agreement: 1,
+        kappa: 1,
+        disagreements: [],
+        errors: [],
+      });
+      expect(item.results).toHaveLength(count);
       expect(item.replyModels).toEqual(['fake-model-1']);
       // The identity that the scores carry in `data.judge`: an eval can check that it ran this judge.
       const { template } = recipeOf(item.id);
@@ -328,13 +336,12 @@ describe('calibrating the recipes', () => {
         settingsHash: expect.stringMatching(SHA256),
         promptSource: 'built-in',
       });
-      expect(item.agreementInterval).toEqual(wilson(6, 6));
-      const fixture = fixtureOf(item.id);
+      expect(item.agreementInterval).toEqual(wilson(count, count));
       const turns = RECIPES.find((recipe) => recipe.id === item.id)?.project !== undefined;
       expect(item.coverage !== undefined).toBe(turns);
       if (item.coverage) {
-        expect(item.coverage.expected).toBe(6);
-        expect(item.coverage.scored).toBe(6);
+        expect(item.coverage.expected).toBe(count);
+        expect(item.coverage.scored).toBe(count);
         expect(item.coverage.targets).toEqual(
           fixture.cases
             .filter((row) => row.split === 'development')
@@ -364,7 +371,14 @@ describe('calibrating the recipes', () => {
     const snapshot = await snapshotOf(loaded, model, {});
     const report = await calibrateRecipes(loaded, model, snapshot, 'holdout');
     expect(report.complete).toBe(false);
-    expect(report.reports.every((item) => item.n === 0 && item.errors.length === 6)).toBe(true);
+    expect(
+      report.reports.every(
+        (item) =>
+          item.n === 0 &&
+          item.errors.length ===
+            fixtureOf(item.id).cases.filter((row) => row.split === 'holdout').length,
+      ),
+    ).toBe(true);
     expect(report.reports.every((item) => item.disagreements.length === 0)).toBe(true);
     expect(report.reports.every((item) => item.results.length === 0)).toBe(true);
     // No score, so no judge to name; the interval of no case is the whole range.

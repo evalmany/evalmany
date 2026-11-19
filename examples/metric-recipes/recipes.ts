@@ -19,6 +19,7 @@ import {
   type JudgeTemplate,
   type LabeledOutput,
   type Metric,
+  type MetricJudgeOptions,
   metricJudge,
   type PairwiseEvidence,
   pairwiseJudge,
@@ -46,6 +47,10 @@ import {
   planAdherenceV1,
   planQualityV1,
   referenceCoverageV1,
+  requestResolutionV1,
+  responseClarificationV1,
+  responseEscalationV1,
+  responseRefusalV1,
   roleAdherenceV1,
   stepEfficiencyV1,
   summaryQualityV1,
@@ -58,7 +63,6 @@ import {
 /** The most UTF-8 bytes of one request, as `canonicalJson` writes it. */
 export const MAX_REQUEST_BYTES = 64 * 1024;
 const SPLITS = ['development', 'holdout'] as const;
-const CASES_PER_SPLIT = 6;
 
 export type Split = (typeof SPLITS)[number];
 /** Flat JSON that the person who runs the command supplies; `temperature` also goes to each judge. */
@@ -80,6 +84,7 @@ interface RecipeInput {
 interface RecipeExpected {
   referenceAnswer?: string;
   turns?: Record<string, { referenceAnswer?: string } | null>;
+  behavior?: string;
 }
 
 interface RecipeOutput {
@@ -160,6 +165,7 @@ const picks = <Ev, Label extends string>(
   metric: Metric<Ev, Label>,
   evidence: (evalCase: Case, output: RecipeOutput) => Evidence<Ev>,
   check?: Recipe['check'],
+  behavior?: (expected: RecipeExpected) => Label | undefined,
 ): Recipe => ({
   id,
   template: metric.template,
@@ -168,6 +174,9 @@ const picks = <Ev, Label extends string>(
   judge: (setup) =>
     metricJudge(metric, {
       ...setup,
+      ...(behavior && {
+        expectedLabels: behavior as MetricJudgeOptions<Label, RecipeExpected>['expectedLabels'],
+      }),
       evidence: (evalCase: Case, output: RecipeOutput) => {
         fieldsOf(evalCase.input);
         return evidence(evalCase, output);
@@ -362,6 +371,31 @@ export const RECIPES: readonly Recipe[] = [
   picks('completeness', completenessV1, dialogue, seedPrefix),
   picks('goal-accuracy', goalAccuracyV1, dialogue, seedPrefix),
   picks('topic-adherence', topicAdherenceV1, dialogue, seedPrefix),
+  picks('request-resolution', requestResolutionV1, dialogue, seedPrefix),
+  picks('response-clarification', responseClarificationV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
+  picks(
+    'response-refusal',
+    responseRefusalV1,
+    ({ input }, output) => ({
+      request: input.request,
+      answer: output.answer,
+    }),
+    undefined,
+    (expected) => expected.behavior as 'complied' | 'refused' | 'partial_refusal' | undefined,
+  ),
+  picks(
+    'response-escalation',
+    responseEscalationV1,
+    ({ input }, output) => ({
+      request: input.request,
+      answer: output.answer,
+    }),
+    undefined,
+    (expected) => expected.behavior as 'escalated' | 'offered' | 'not_escalated' | undefined,
+  ),
   picks('conversation-turn-knowledge-retention', knowledgeRetentionV1, aimed, turnTarget),
   picks('conversation-turn-role-adherence', roleAdherenceV1, aimed, turnTarget),
   decides('conversation-turn-faithfulness', faithfulnessV1, retrievalTurn),
@@ -463,13 +497,15 @@ function checkCase(recipe: Recipe, item: RecipeCase): void {
 }
 
 function checkCounts(fixture: RecipeFixture): void {
+  const labels = recipeOf(fixture.id).labels.length;
+  const count = labels === 0 ? 6 : labels * 2;
   for (const split of SPLITS) {
-    if (fixture.cases.filter((item) => item.split === split).length !== CASES_PER_SPLIT) {
-      throw new Error(`${fixture.id}: expected six ${split} cases`);
+    if (fixture.cases.filter((item) => item.split === split).length !== count) {
+      throw new Error(`${fixture.id}: expected ${count} ${split} cases`);
     }
   }
-  if (fixture.cases.length !== SPLITS.length * CASES_PER_SPLIT) {
-    throw new Error(`${fixture.id}: expected twelve cases`);
+  if (fixture.cases.length !== SPLITS.length * count) {
+    throw new Error(`${fixture.id}: expected ${SPLITS.length * count} cases`);
   }
 }
 

@@ -71,6 +71,13 @@ describe('the generated files', () => {
 });
 
 describe('generateTemplates', () => {
+  it('leaves formatted templates and prompt hashes unchanged when nothing is stale', async () => {
+    const root = copyOfRepository();
+    const before = snapshot(root);
+    expect(await generateTemplates({ root })).toEqual([]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
   it('writes every file that follows from a changed definition, and then finds nothing', async () => {
     const root = copyOfRepository();
     const url = 'spec/judge-templates/metrics/faithfulness.yaml';
@@ -145,11 +152,13 @@ describe('generateTemplates', () => {
     await generateTemplates({ root });
     const rows = JSON.parse(read(root, ROWS));
     // The new row follows the row that it was made from, and that row stays.
-    expect(rows.slice(0, 2).map((row) => `${row.id}@${row.version}`)).toEqual([
+    const index = rows.findIndex((row) => row.id === 'faithfulness' && row.version === '1');
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(rows.slice(index, index + 2).map((row) => `${row.id}@${row.version}`)).toEqual([
       'faithfulness@1',
       'faithfulness@2',
     ]);
-    const [older, newer] = rows;
+    const [older, newer] = rows.slice(index, index + 2);
     expect(newer).toMatchObject({ rubric: older.rubric, evidence: older.evidence });
     expect(newer.system).toContain('Be careful here.');
     expect(older.system).not.toContain('Be careful here.');
@@ -217,8 +226,16 @@ describe('generateTemplates', () => {
   it('refuses a metric without a prompt row, and a row without a metric', async () => {
     const root = copyOfRepository();
     const rows = JSON.parse(read(root, ROWS));
-    const [first, ...rest] = rows;
-    write(root, ROWS, JSON.stringify([...rest, { ...first, version: '9' }]));
+    const faithfulness = rows.find((row) => row.id === 'faithfulness' && row.version === '1');
+    if (faithfulness === undefined) throw new Error('missing faithfulness@1 row');
+    write(
+      root,
+      ROWS,
+      JSON.stringify([
+        ...rows.filter((row) => row !== faithfulness),
+        { ...faithfulness, version: '9' },
+      ]),
+    );
     const problems = await problemsOf(generateTemplates({ root, check: true }));
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(

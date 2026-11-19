@@ -105,6 +105,11 @@ export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
   choices: Readonly<Record<string, number>>;
   /** Pure label rule, resolved once per label at creation. Default: score at least 0.5. */
   passLabel?: ((label: string) => boolean) | undefined;
+  /**
+   * Select acceptable labels from a case's `expected`; missing expected or invalid labels are
+   * misuse before the model call. Cannot be used with `passLabel`. The selection is not sent.
+   */
+  expectedLabels?: ((expected: E) => string | readonly string[] | undefined) | undefined;
 }
 
 const RUBRIC_OPTIONS = optionNames<JudgeOptions<unknown, unknown, unknown>>({
@@ -139,15 +144,17 @@ const CLASSIFIER_OPTIONS = optionNames<ClassifierJudgeOptions<unknown, unknown, 
   temperature: true,
   choices: true,
   passLabel: true,
+  expectedLabels: true,
 });
 
 /** The labels of a classifier with their scores, and the rule that tells which labels pass. */
-interface ClassifierSetup {
+interface ClassifierSetup<E> {
   scores: ReadonlyMap<string, number>;
   passLabel: ((label: string) => boolean) | undefined;
+  expectedLabels: ((expected: E) => string | readonly string[] | undefined) | undefined;
 }
 
-interface Setup {
+interface Setup<E> {
   /** The name of the public function, for error messages. */
   judge: 'rubricJudge' | 'classifierJudge' | 'trajectoryJudge';
   name: string;
@@ -155,7 +162,7 @@ interface Setup {
   /** The placeholder values that are the same for every case. */
   vars: TemplateVars;
   /** Only a classifier has it. A judge without it reads `{ reason, pass }` replies. */
-  classifier?: ClassifierSetup;
+  classifier?: ClassifierSetup<E>;
 }
 
 /**
@@ -223,7 +230,7 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
       options.template ?? (options.context === undefined ? classifierV1 : classifierV2),
       'choice',
     ),
-    classifier: { scores, passLabel: options.passLabel },
+    classifier: { scores, passLabel: options.passLabel, expectedLabels: options.expectedLabels },
     vars: {
       rubric: rubricText('classifierJudge', options.rubric),
       choices: choicesText(scores),
@@ -278,10 +285,12 @@ function textFrom(
 function referenceFrom<I, O, E>(
   judge: string,
   options: JudgeOptions<I, O, E>,
+  suppressDefault: boolean,
 ): (evalCase: EvalCase<I, E>) => string | undefined {
   const { expected } = options;
   if (typeof expected === 'string') return () => expected;
   if (expected === undefined) {
+    if (suppressDefault) return () => undefined;
     return (evalCase) => (typeof evalCase.expected === 'string' ? evalCase.expected : undefined);
   }
   return (evalCase) =>
@@ -298,6 +307,7 @@ function checkOptions<I, O, E>(
   judge: string,
   options: JudgeOptions<I, O, E>,
   passLabel: unknown,
+  expectedLabels: unknown,
 ): void {
   const { name, model, input, output, expected, context } = options;
   checkName(judge, name);
@@ -306,6 +316,7 @@ function checkOptions<I, O, E>(
   checkFunction(judge, 'output', output);
   checkFunction(judge, 'context', context);
   checkFunction(judge, 'passLabel', passLabel);
+  checkFunction(judge, 'expectedLabels', expectedLabels);
   if (expected !== undefined && typeof expected !== 'string' && typeof expected !== 'function') {
     throw new TypeError(
       `${judge}: expected must be a string or a function, got ${describeValue(expected)}`,
@@ -313,20 +324,27 @@ function checkOptions<I, O, E>(
   }
 }
 
-function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Scorer<I, O, E> {
+function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup<E>): Scorer<I, O, E> {
   const { judge, name, template, vars, classifier } = setup;
-  checkOptions(judge, options, classifier?.passLabel);
+  checkOptions(judge, options, classifier?.passLabel, classifier?.expectedLabels);
   const { model, temperature, input, output, context } = options;
   temperatureOption(judge, temperature);
   checkContextPlaceholder(judge, template, context);
   checkExpectedOption(judge, template, options.expected);
   checkFixedLabels(judge, template, classifier?.scores);
-  const reference = referenceFrom(judge, options);
+  if (classifier?.passLabel !== undefined && classifier.expectedLabels !== undefined) {
+    throw new TypeError(`${judge}: passLabel and expectedLabels cannot be used together`);
+  }
+  const reference = referenceFrom(judge, options, classifier?.expectedLabels !== undefined);
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
-  const resolved: ResolvedClassifier | undefined = classifier && {
-    scores: classifier.scores,
-    passByLabel: resolvePassByLabel(judge, classifier.scores, classifier.passLabel),
-  };
+  const resolved: ResolvedClassifier | undefined =
+    classifier &&
+    (classifier.expectedLabels === undefined
+      ? {
+          scores: classifier.scores,
+          passByLabel: resolvePassByLabel(judge, classifier.scores, classifier.passLabel),
+        }
+      : { scores: classifier.scores, expectedLabels: true });
   const templateName = `${template.id}@${template.version}`;
   return runJudge({
     name,
@@ -336,6 +354,10 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
     temperature,
     evidenceRule: EVIDENCE,
     classifier: resolved,
+    expectedLabels:
+      classifier?.expectedLabels === undefined
+        ? undefined
+        : { prefix: `${judge}: ${templateName}`, pick: classifier.expectedLabels },
     render(evalCase, result) {
       const expected = reference(evalCase);
       if (

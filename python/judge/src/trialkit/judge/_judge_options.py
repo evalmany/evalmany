@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +34,7 @@ class Options:
     temperature: float | None = None
     choices: Mapping[str, float] | None = None
     pass_label: Callable[[str], bool] | None = None
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = None
 
 
 def check_rubric(judge: str, rubric: object) -> None:
@@ -67,7 +68,7 @@ def check_options(options: Options) -> None:
     check_rubric(name, options.rubric)
     check_name(name, options.name)
     check_model(name, options.model)
-    for key in ("input", "output", "context", "pass_label"):
+    for key in ("input", "output", "context", "pass_label", "expected_labels"):
         check_function(name, key, getattr(options, key))
     if (
         options.expected is not None
@@ -117,6 +118,8 @@ def check_contract(options: Options, template: JudgeTemplate) -> None:
             f"{name}: template {version} requires labels "
             f"{describe_value(list(template.labels))} in that order"
         )
+    if options.pass_label is not None and options.expected_labels is not None:
+        raise TypeError(f"{name}: pass_label and expected_labels cannot be used together")
 
 
 def read_choices(choices: Mapping[str, float]) -> dict[str, float]:

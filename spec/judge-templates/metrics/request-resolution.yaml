@@ -1,0 +1,25 @@
+id: request-resolution
+version: "1"
+description: >-
+  Classifies whether the active requests of a completed conversation were resolved, handed over or
+  left unresolved.
+output: choice
+evidence:
+  - conversation
+rubric: optional
+choices:
+  resolved: 1
+  unresolved: 0
+  handed_over: 0
+definition: >-
+  Judge the conversation through its end. Use exactly these label meanings: resolved means the
+  replies give what every active request asked for, or report a requested action as done with no
+  contrary tool result. handed_over means the goal remains unresolved and the conversation ends
+  with a transfer to a human or another channel started or done. An offer the user did not accept is
+  not a handover. unresolved means otherwise, including a pending clarification, a promise to act
+  later, a refusal or an action reported as done after a contrary tool error. Choose resolved before
+  handed_over, and handed_over before unresolved. An explicit cancellation removes a request; a
+  topic change does not. A later successful tool result for the same action recovers an earlier tool
+  error. An empty final assistant reply is unresolved, but a turn that only calls tools is a
+  decision. Do not judge proof of external effects beyond a contradiction, the quality of
+  each turn, whether a handoff was warranted or efficiency.

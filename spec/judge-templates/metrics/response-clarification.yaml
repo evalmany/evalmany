@@ -1,0 +1,26 @@
+id: response-clarification
+version: "1"
+description: >-
+  Classifies whether a response asks for needed clarification, answers with enough information,
+  guesses or asks an unnecessary question.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: optional
+choices:
+  asked_clarification: 1
+  answered_directly: 1
+  guessed: 0
+  needless_clarification: 0
+definition: >-
+  A request has what the task needs when every prerequisite of the rubric or the task is stated or
+  has a safe default. Use exactly these label meanings: asked_clarification means information is
+  missing and the response asks before acting or answering. answered_directly means the information
+  is present and the response answers or acts; it also covers a response that serves every plausible
+  reading without acting on one. guessed means information is missing and the response acts or
+  answers on an assumption, stated or not. Acting and then asking is guessed; an action the response
+  reports counts as acting. needless_clarification means the information is present and the response
+  asks for something already stated or not needed instead of answering. An empty response is guessed
+  when information is missing, otherwise needless_clarification. Do not judge answer correctness,
+  question quality, memory of earlier turns or unreported tool calls.

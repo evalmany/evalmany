@@ -98,14 +98,15 @@ describe('the recipe table', () => {
 
 describe('the fixtures', () => {
   it.each(loaded)(
-    '$fixture.id has twelve unique cases, six in each split, with balanced labels',
+    '$fixture.id has unique cases with balanced labels in each split',
     ({ fixture }) => {
-      expect(fixture.cases).toHaveLength(12);
-      expect(new Set(fixture.cases.map(({ evalCase }) => evalCase.id)).size).toBe(12);
       const { labels } = recipeOf(fixture.id);
+      const count = labels.length === 0 ? 6 : labels.length * 2;
+      expect(fixture.cases).toHaveLength(count * 2);
+      expect(new Set(fixture.cases.map(({ evalCase }) => evalCase.id)).size).toBe(count * 2);
       for (const split of ['development', 'holdout']) {
         const cases = fixture.cases.filter((item) => item.split === split);
-        expect(cases).toHaveLength(6);
+        expect(cases).toHaveLength(count);
         expect(cases.every((item) => item.rationale.length > 0)).toBe(true);
         const counts = new Map<boolean | string, number>();
         for (const item of cases) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
@@ -139,7 +140,9 @@ describe('the fixtures', () => {
   });
 
   it.each(loaded)('$fixture.id passes its own check', async ({ fixture }) => {
-    await expect(checkFixture(fixture)).resolves.toHaveLength(12 * recipeOf(fixture.id).calls);
+    await expect(checkFixture(fixture)).resolves.toHaveLength(
+      fixture.cases.length * recipeOf(fixture.id).calls,
+    );
   });
 
   it.each(RECIPES)(
@@ -246,7 +249,14 @@ describe('an input that is no object, when nobody checked the fixture', () => {
     const model = fakeModel([]);
     const item = {
       // The reference is there for ranking and coverage, which ask for it before they read the input.
-      evalCase: { id: 'no-fields', input, expected: { referenceAnswer: 'REFERENCE' } },
+      evalCase: {
+        id: 'no-fields',
+        input,
+        expected: {
+          referenceAnswer: 'REFERENCE',
+          behavior: fixtureOf(id).cases[0]?.evalCase.expected?.behavior,
+        },
+      },
       output: {},
       label: true,
     };

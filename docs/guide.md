@@ -392,6 +392,7 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 ```
 
 - Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v1, model=model)`, with `faithfulness_v1` from `trialkit.judge.metrics`.
+- Refusal and escalation labels describe behavior, so their judges require `passLabel` or a per-case `expectedLabels` picker (`pass_label` or `expected_labels` in Python). Clarification also identifies needless questions; request resolution grades the whole conversation. For scope adherence, use `topicAdherenceV1` with a scope rubric and the reply's target.
 - The [judge reference](../packages/judge/README.md#metric-judges) lists every metric with its evidence fields and rules; the [template contract](../spec/judge-templates/README.md) defines the prompts.
 - Calibrate a metric on your own labeled data before it gates anything. The [person-run example](../examples/metric-recipes/README.md) has the paid calibration commands for both languages; CI runs none.
 

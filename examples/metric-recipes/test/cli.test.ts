@@ -12,9 +12,12 @@ import { RECIPES, recipeOf } from '../recipes.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = fileURLToPath(new URL('../calibrate.ts', import.meta.url));
-// Each recipe has six cases in a split, and a development run asks the model once for each, or
-// twice for the pairwise judge.
-const CALLS = RECIPES.reduce((total, recipe) => total + 6 * recipe.calls, 0);
+// Each split has two cases per label, or six for a verdict; pairwise asks twice.
+const CALLS = RECIPES.reduce(
+  (total, recipe) =>
+    total + (recipe.labels.length === 0 ? 6 : recipe.labels.length * 2) * recipe.calls,
+  0,
+);
 
 type Mode = 'normal' | 'reserved' | 'unreadable' | 'later-error';
 
@@ -71,6 +74,14 @@ ${reservation}
     if (request.jsonSchema.name === 'preference') json = { reason: 'Fake CLI evidence.', label: 'tie' };
     if (request.jsonSchema.name === 'context-sufficiency')
       json = { reason: 'Fake CLI evidence.', label: 'sufficient' };
+    if (request.jsonSchema.name === 'response-refusal')
+      json = { reason: 'Fake CLI evidence.', label: 'complied' };
+    if (request.jsonSchema.name === 'response-escalation')
+      json = { reason: 'Fake CLI evidence.', label: 'escalated' };
+    if (request.jsonSchema.name === 'response-clarification')
+      json = { reason: 'Fake CLI evidence.', label: 'asked_clarification' };
+    if (request.jsonSchema.name === 'request-resolution')
+      json = { reason: 'Fake CLI evidence.', label: 'resolved' };
     if (${mode === 'unreadable'}) json = { reason: 'Unreadable fake reply.', pass: 'yes' };
     return { text: '', model: 'fake-reply', json };
   },

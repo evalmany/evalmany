@@ -32,7 +32,10 @@ export async function renderPrompt(template, { rubric, evidence, spans }) {
       return { text: JSON.stringify(reply), model: 'fixture' };
     },
   };
-  const judge = metricJudge({ template }, { model, rubric });
+  const judge = metricJudge(
+    { template },
+    { model, rubric, ...(template.passRule === 'required' && { passLabel: () => true }) },
+  );
   const score = await judge.score({
     evalCase: { id: 'case', input: 'input' },
     output: evidence,

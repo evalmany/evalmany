@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from recipes import Recipe
+from recipes import Recipe, recipe_of
 
 from trialkit.core import TokenUsage
 from trialkit.judge import ModelClient, ModelReply, ModelRequest, from_function
@@ -78,13 +78,13 @@ def replies_for(recipe: Recipe, *, label: bool | str) -> list[ModelReply]:
 
 def label_digest(fixture: Mapping[str, Any]) -> str:
     """The labels of a fixture as `spec/fixtures/metric-recipes/expected.json` writes them."""
-    return "".join(_letter(row["label"]) for row in fixture["cases"])
-
-
-def _letter(label: object) -> str:
-    if isinstance(label, str):
-        return label[:1].upper()
-    return "T" if label else "F"
+    labels = recipe_of(fixture["id"]).labels
+    return "".join(
+        str(labels.index(row["label"]))
+        if isinstance(row["label"], str)
+        else ("T" if row["label"] else "F")
+        for row in fixture["cases"]
+    )
 
 
 # --- The mutation table --------------------------------------------------------------------------

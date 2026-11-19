@@ -31,6 +31,8 @@ export interface JudgeTemplate {
   readonly evidence?: readonly EvidenceField[];
   /** Only a metric template has it: whether its judge needs a rubric. */
   readonly rubric?: 'optional' | 'required';
+  /** A choice metric that names behavior requires an explicit pass rule. */
+  readonly passRule?: 'required';
   /** Only a `choice` metric template has it: the score of each label of `labels`, in that order. */
   readonly choices?: Readonly<Record<string, number>>;
 }
@@ -134,6 +136,7 @@ const TEMPLATE_KEYS = [
   'labels',
   'evidence',
   'rubric',
+  'passRule',
   'choices',
 ] as const;
 
@@ -160,7 +163,10 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     throw new TypeError(`judge template "schema" must be an object, got ${describeValue(schema)}`);
   }
   checkReplySchema(output, schema);
-  const fields: Omit<JudgeTemplate, 'requires' | 'labels' | 'evidence' | 'rubric' | 'choices'> = {
+  const fields: Omit<
+    JudgeTemplate,
+    'requires' | 'labels' | 'evidence' | 'rubric' | 'choices' | 'passRule'
+  > = {
     id: stringField(data, 'id', ID),
     version: stringField(data, 'version', VERSION),
     description: stringField(data, 'description'),
@@ -375,8 +381,16 @@ function metricFields(
   data: Record<string, unknown>,
   evidence: readonly EvidenceField[] | undefined,
   labels: readonly string[],
-): Pick<JudgeTemplate, 'evidence' | 'rubric' | 'choices'> {
-  const { rubric, choices } = data;
+): Pick<JudgeTemplate, 'evidence' | 'rubric' | 'choices' | 'passRule'> {
+  const { rubric, choices, passRule } = data;
+  if (
+    passRule !== undefined &&
+    (passRule !== 'required' || output !== 'choice' || evidence === undefined)
+  ) {
+    throw new TypeError(
+      `judge template "passRule" must be "required" in a choice template with "evidence", got ${describeValue(passRule)}`,
+    );
+  }
   const misplacedChoices = 'judge template "choices" needs a choice template with "evidence"';
   if (evidence === undefined) {
     if (rubric !== undefined) {
@@ -390,7 +404,14 @@ function metricFields(
       `judge template "rubric" must be "optional" or "required", got ${describeValue(rubric)}`,
     );
   }
-  if (output === 'choice') return { evidence, rubric, choices: checkChoices(choices, labels) };
+  if (output === 'choice') {
+    return {
+      evidence,
+      rubric,
+      ...(passRule === 'required' && { passRule }),
+      choices: checkChoices(choices, labels),
+    };
+  }
   if (choices !== undefined) throw new TypeError(misplacedChoices);
   return { evidence, rubric };
 }

@@ -73,7 +73,7 @@
     },
     "unknown-key.yaml": {
       "error": {
-        "reason": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"lables\""
+        "reason": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric, passRule and choices, got the key \"lables\""
       }
     },
     "version-number.yaml": {

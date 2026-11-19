@@ -40,6 +40,7 @@ _TEMPLATE_KEYS = (
     "labels",
     "evidence",
     "rubric",
+    "passRule",
     "choices",
 )
 # What `data.get` gives for a field that is not there; a message shows it as `undefined`, as in
@@ -62,6 +63,7 @@ class JudgeTemplate:
     # needs a rubric, and for a choice metric the score of each label of `labels`.
     evidence: Sequence[str] | None = None
     rubric: Literal["optional", "required"] | None = None
+    pass_rule: Literal["required"] | None = None
     choices: Mapping[str, float] | None = None
 
 
@@ -163,6 +165,7 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
     for part in ("system", "user"):
         _check_placeholders(fields, output, part, evidence)
     requires, labels = _metadata(data, output, (fields["system"], fields["user"]))
+    pass_rule = _pass_rule(data, output, evidence)
     rubric, choices = _metric_fields(data, output, evidence, labels)
     return JudgeTemplate(
         id=fields["id"],
@@ -176,6 +179,7 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
         labels=freeze(list(labels)),
         evidence=None if evidence is None else freeze(list(evidence)),
         rubric=rubric,
+        pass_rule=pass_rule,
         choices=None if choices is None else freeze(choices),
     )
 
@@ -196,6 +200,8 @@ def _as_data(template: JudgeTemplate) -> dict[str, Any]:
         data["evidence"] = list(template.evidence)
     if template.rubric is not None:
         data["rubric"] = template.rubric
+    if template.pass_rule is not None:
+        data["passRule"] = template.pass_rule
     if template.choices is not None:
         data["choices"] = dict(template.choices)
     return data
@@ -295,6 +301,20 @@ def _evidence(data: Mapping[str, Any]) -> tuple[str, ...]:
             f"got {describe_value(list(fields))}"
         )
     return fields
+
+
+def _pass_rule(
+    data: Mapping[str, Any], output: str, evidence: tuple[str, ...] | None
+) -> Literal["required"] | None:
+    value = data.get("passRule", _MISSING)
+    if value is _MISSING:
+        return None
+    if value != "required" or output != "choice" or evidence is None:
+        raise TypeError(
+            'judge template "passRule" must be "required" in a choice template with '
+            f'"evidence", got {_shown(value)}'
+        )
+    return "required"
 
 
 def _metric_fields(

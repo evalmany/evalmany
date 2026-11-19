@@ -1000,6 +1000,10 @@ describe('every built-in metric', () => {
       'plan-adherence',
       'plan-quality',
       'reference-coverage',
+      'request-resolution',
+      'response-clarification',
+      'response-escalation',
+      'response-refusal',
       'role-adherence',
       'step-efficiency',
       'summary-quality',
@@ -1017,7 +1021,11 @@ describe('every built-in metric', () => {
       const fields = template.evidence ?? [];
       const [label] = Object.keys(template.choices ?? {});
       const model = fakeModel([label === undefined ? verdictText(true) : choiceText(label)]);
-      const judge = looseMetricJudge(metric, { model, rubric: 'Judge it kindly.' });
+      const judge = looseMetricJudge(metric, {
+        model,
+        rubric: 'Judge it kindly.',
+        ...(template.passRule === 'required' && { passLabel: () => true }),
+      });
       expect(judge.version).toBe(`${template.id}@1`);
       const evidence = Object.fromEntries(
         fields
@@ -1042,7 +1050,10 @@ describe('every built-in metric', () => {
     const model = fakeModel([]);
     const refused = (metric: Metric<never, string>) => {
       try {
-        looseMetricJudge(metric, { model });
+        looseMetricJudge(metric, {
+          model,
+          ...(metric.template.passRule === 'required' && { passLabel: () => true }),
+        });
         return false;
       } catch {
         return true;

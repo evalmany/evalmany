@@ -11,7 +11,13 @@ import type {
   Span,
   TrialContext,
 } from '@trialkit/core';
-import { canonicalJson, describeValue, sha256Hex, trimText } from '@trialkit/core/util';
+import {
+  canonicalJson,
+  describeValue,
+  misuseError,
+  sha256Hex,
+  trimText,
+} from '@trialkit/core/util';
 import { isModelClient, modelCallFailed, parseChoice, parseVerdict } from './reply.js';
 import type { JudgeTemplate } from './template.js';
 
@@ -34,10 +40,13 @@ interface Reading {
 }
 
 /** The labels of a judge with their scores, and whether each label passes. */
-export interface ResolvedClassifier {
-  scores: ReadonlyMap<string, number>;
-  passByLabel: Readonly<Record<string, boolean>>;
-}
+export type ResolvedClassifier =
+  | {
+      scores: ReadonlyMap<string, number>;
+      passByLabel: Readonly<Record<string, boolean>>;
+      expectedLabels?: never;
+    }
+  | { scores: ReadonlyMap<string, number>; expectedLabels: true; passByLabel?: never };
 
 /** The two prompts of one case. */
 export interface Prompt {
@@ -66,6 +75,10 @@ export interface Engine<I, O, E> {
   evidenceRule: string;
   /** Only a judge of labels has it. A judge without it reads `{ reason, pass }` replies. */
   classifier: ResolvedClassifier | undefined;
+  /** Selects the acceptable labels from the expected value of each case. */
+  expectedLabels?:
+    | { prefix: string; pick: (expected: E) => string | readonly string[] | undefined }
+    | undefined;
   /**
    * The prompts of a case. `spans` are the spans that the trial recorded: core gives them to every
    * scorer, and a direct call of the scorer may leave them out. It throws `misuseError` for
@@ -85,24 +98,66 @@ export type JudgeSetup = Pick<
  * is the verdict, or the label with its score, and records the judge in `data.judge`.
  */
 export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
-  const { name, template, classifier, render } = engine;
+  const { name, template, classifier, render, expectedLabels } = engine;
   const recordOf = judgeRecorder(engine);
   return {
     name,
     version: `${template.id}@${template.version}`,
     async score({ evalCase, output, ctx, spans }) {
+      const expected =
+        expectedLabels === undefined
+          ? undefined
+          : labelsForCase(
+              expectedLabels.prefix,
+              classifier as ResolvedClassifier,
+              expectedLabels.pick,
+              evalCase,
+            );
       const prompt = render(evalCase, output, spans);
       const reply = await askJudge(engine, prompt, ctx);
       const { label, ...score } = readReply(reply, classifier);
       return {
         ...score,
+        ...(expected !== undefined && { pass: expected.includes(label as string) }),
         data: {
           judge: await recordOf(prompt.system, reply.model),
           ...(label !== undefined && { label }),
+          ...(expected !== undefined && { expectedLabels: expected }),
         },
       };
     },
   };
+}
+
+/** Validates a per-case label set before making a model call. */
+function labelsForCase<E>(
+  prefix: string,
+  classifier: ResolvedClassifier,
+  picker: (expected: E) => string | readonly string[] | undefined,
+  evalCase: EvalCase<unknown, E>,
+): string[] {
+  if (evalCase.expected == null) {
+    throw misuseError(
+      `${prefix}: expectedLabels needs an expected value for case ${evalCase.id}, got undefined`,
+    );
+  }
+  const result: unknown = picker(evalCase.expected);
+  let labels: unknown[] = [];
+  if (typeof result === 'string') labels = [result];
+  else if (Array.isArray(result)) labels = Array.from(result);
+  if (
+    labels.length === 0 ||
+    labels.some((label) => typeof label !== 'string' || !classifier.scores.has(label))
+  ) {
+    const allowed = Array.from(classifier.scores.keys(), (label) => describeValue(label)).join(
+      ', ',
+    );
+    throw misuseError(
+      `${prefix}: expectedLabels must return a label of ${allowed} or a nonempty array of them for case ${evalCase.id}, got ${describeValue(result)}`,
+    );
+  }
+  const selected = new Set(labels);
+  return Array.from(classifier.scores.keys()).filter((label) => selected.has(label));
 }
 
 /**
@@ -145,7 +200,9 @@ export function judgeRecorder(
     evidence: evidenceRule,
     ...(classifier && {
       choices: Object.freeze(Object.fromEntries(classifier.scores)),
-      passByLabel: classifier.passByLabel,
+      ...(classifier.expectedLabels
+        ? { expectedLabels: true }
+        : { passByLabel: classifier.passByLabel }),
     }),
   };
   let recorded: Promise<RecordedSettings> | undefined;
@@ -209,7 +266,8 @@ function readReply(reply: ModelReply, classifier: ResolvedClassifier | undefined
     return { value: pass ? 1 : 0, pass, reason };
   }
   const { reason, label, value } = parseChoice(reply, classifier.scores);
-  return { value, pass: classifier.passByLabel[label] as boolean, reason, label };
+  const pass = classifier.expectedLabels ? false : (classifier.passByLabel[label] as boolean);
+  return { value, pass, reason, label };
 }
 
 /** Calls the model. Whatever the call throws is wrapped, so that the trial ends in `error`. */

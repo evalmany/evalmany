@@ -2153,7 +2153,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2178,7 +2178,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2202,7 +2202,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2226,7 +2226,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2251,7 +2251,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2479,7 +2479,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v1.json"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2504,7 +2504,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2531,7 +2531,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/task-completion.v1.json"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2614,7 +2614,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2736,28 +2736,26 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`classifierJudge` takes your `choices` (each label has a score from 0 to 1), picks exactly one label and returns the reason of the model. A `pass` function decides which labels pass. A reply with a label that is not in `choices` ends the trial in `error`, so add an explicit `other` label if you need one. The pass rule applies to the whole judge, not to one case",
+          "value": "`classifierJudge` takes your `choices` with scores, picks one label and returns the reason. `passLabel` sets one rule for the judge; `expectedLabels` selects acceptable labels per case without sending them to the model. Unknown reply labels end the trial in `error`",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#judges"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and python/judge/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited judge and template references; documented behavior, not a live run",
           "verified": true
         }
       },
       "behavioralClassifiers": {
         "feature": "Behavioral classifiers",
         "group": "Classifiers",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/53",
+        "status": "parity",
         "tool": {
-          "value": "Python: five built-in classifiers, each with a closed label set and a reason: Refusal (`complied`, `refused`, `partial_refusal`), Escalation (`escalated`, `offered`, `not_escalated`), Scope Adherence (`in_scope`, `deflected`, `out_of_scope_answered`), Clarification (`asked_clarification`, `answered_directly`, `guessed`) and Resolution (`resolved`, `unresolved`, `handed_over`)",
+          "value": "Python: four built-in classifiers, each with a closed label set and a reason: Refusal (`complied`, `refused`, `partial_refusal`), Escalation (`escalated`, `offered`, `not_escalated`), Clarification (`asked_clarification`, `answered_directly`, `guessed`) and Resolution (`resolved`, `unresolved`, `handed_over`)",
           "source": "https://deepeval.com/docs/classifiers-refusal",
           "also": [
             "https://deepeval.com/docs/classifiers-escalation",
-            "https://deepeval.com/docs/classifiers-scope-adherence",
             "https://deepeval.com/docs/classifiers-clarification",
             "https://deepeval.com/docs/classifiers-resolution",
             "https://deepeval.com/docs/classifiers-introduction",
@@ -2768,13 +2766,36 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job, with one pass rule for every case",
+          "value": "`responseRefusalV1`, `responseEscalationV1`, `responseClarificationV1` and `requestResolutionV1` classify the corresponding behaviors. Refusal and escalation require a static `passLabel` or per-case `expectedLabels`. Clarification adds `needless_clarification`",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited judge and template references; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "scopeAdherence": {
+        "feature": "Scope adherence",
+        "group": "Classifiers",
+        "status": "parity",
+        "tool": {
+          "value": "Python: Scope Adherence classifies a response as `in_scope`, `deflected` or `out_of_scope_answered` against the configured scope",
+          "source": "https://deepeval.com/docs/classifiers-scope-adherence",
+          "retrieved": "2026-11-18",
+          "method": "Read the classifier documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`topicAdherenceV1` with a scope rubric and target checks the same property, including needless deflection. It returns a verdict and reason rather than a direction-specific label",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#conversation-metrics",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
+          ],
+          "retrieved": "2026-11-19",
+          "method": "Read the cited template and judge references; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2803,7 +2824,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2835,7 +2856,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
           "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 21 metric templates); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
           "verified": true
         }
       }

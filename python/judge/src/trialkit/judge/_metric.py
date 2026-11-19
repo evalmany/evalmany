@@ -93,11 +93,19 @@ def _check_prompt(
     return texts
 
 
-def _check_pass_label(template: JudgeTemplate, pass_label: object) -> None:
-    if pass_label is not None and template.choices is None:
+def _check_pass_rules(template: JudgeTemplate, pass_label: object, expected_labels: object) -> None:
+    for name, value in (("pass_label", pass_label), ("expected_labels", expected_labels)):
+        if value is not None and template.choices is None:
+            raise TypeError(
+                f"{_JUDGE}: template {template.id}@{template.version} has no labels, "
+                f"so the {name} option has no effect"
+            )
+    if pass_label is not None and expected_labels is not None:
+        raise TypeError(f"{_JUDGE}: pass_label and expected_labels cannot be used together")
+    if template.pass_rule == "required" and pass_label is None and expected_labels is None:
         raise TypeError(
-            f"{_JUDGE}: template {template.id}@{template.version} has no labels, "
-            "so the pass_label option has no effect"
+            f"{_JUDGE}: {template.id}@{template.version} needs pass_label or expected_labels: "
+            "its labels name a behavior, not a result"
         )
 
 
@@ -134,6 +142,7 @@ def metric_judge(  # noqa: PLR0913 - documented options
     name: str | None = None,
     temperature: float | None = None,
     pass_label: Callable[[str], bool] | None = None,
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = None,
     prompt: Mapping[str, str] | None = None,
 ) -> Scorer[Any, Any, Any]:
     """Grade one property of the evidence with a metric, such as `faithfulness_v1`.
@@ -145,7 +154,9 @@ def metric_judge(  # noqa: PLR0913 - documented options
     be left out (or `None`), and then every assistant reply is graded. A metric of a process
     (`task_completion_v1`) also grades the spans that the trial recorded: they are not part of the
     evidence, and a trial without spans is misuse. `rubric` adds your constraints to the prompt, and
-    a metric can require it (`instruction_following_v1`). `pass_label` is for a metric with labels.
+    a metric can require it (`instruction_following_v1`). A label metric accepts `pass_label` or
+    `expected_labels`, not both. The latter selects acceptable labels from each case's `expected`.
+    A missing expected value or an invalid selection is misuse before the model call.
 
     `prompt` is a mapping with the keys `system` and `user`. It replaces the text of the template
     of the metric, and everything above stays. `system` needs `{{rubric}}` (and `{{choices}}` for a
@@ -160,10 +171,11 @@ def metric_judge(  # noqa: PLR0913 - documented options
     check_model(_JUDGE, model)
     check_function(_JUDGE, "evidence", evidence)
     check_function(_JUDGE, "pass_label", pass_label)
+    check_function(_JUDGE, "expected_labels", expected_labels)
     check_temperature(_JUDGE, temperature)
     _check_rubric(template, rubric)
     texts = _check_prompt(template, fields, prompt)
-    _check_pass_label(template, pass_label)
+    _check_pass_rules(template, pass_label, expected_labels)
     used = template
     if texts is not None:
         used = replace(template, system=texts["system"], user=texts["user"])
@@ -177,7 +189,13 @@ def metric_judge(  # noqa: PLR0913 - documented options
             temperature=temperature,
             evidence_rule=EVIDENCE_RULE,
             choices=template.choices,
-            pass_by_label=resolve_pass_by_label(_JUDGE, template.choices, pass_label),
+            pass_by_label=(
+                resolve_pass_by_label(_JUDGE, template.choices, pass_label)
+                if expected_labels is None
+                else None
+            ),
+            expected_labels=expected_labels,
+            expected_labels_prefix=f"{_JUDGE}: {template.id}@{template.version}",
         ),
         _renderer(used, fields, evidence, rubric),
     )

@@ -106,16 +106,15 @@ def test_a_recipe_makes_a_judge_that_grades_with_its_template(recipe: Recipe) ->
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])
-def test_a_fixture_has_twelve_unique_cases_six_in_each_split_with_balanced_labels(
-    fixture: dict[str, Any],
-) -> None:
-    assert len(fixture["cases"]) == 12
-    assert len({row["evalCase"]["id"] for row in fixture["cases"]}) == 12
+def test_a_fixture_has_unique_cases_with_balanced_labels(fixture: dict[str, Any]) -> None:
     labels = recipe_of(fixture["id"]).labels
+    count = len(labels) * 2 if labels else 6
+    assert len(fixture["cases"]) == count * 2
+    assert len({row["evalCase"]["id"] for row in fixture["cases"]}) == count * 2
     balanced = dict.fromkeys(labels, 2) if labels else {True: 3, False: 3}
     for split in ("development", "holdout"):
         rows = [row for row in fixture["cases"] if row["split"] == split]
-        assert len(rows) == 6
+        assert len(rows) == count
         assert all(row["rationale"] for row in rows)
         assert Counter(row["label"] for row in rows) == balanced
 
@@ -140,7 +139,10 @@ def test_a_fixture_has_the_labels_that_the_shared_fixture_pins(fixture: dict[str
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])
 def test_a_fixture_passes_its_own_check(fixture: dict[str, Any]) -> None:
-    assert len(asyncio.run(check_fixture(fixture))) == 12 * recipe_of(fixture["id"]).calls
+    assert (
+        len(asyncio.run(check_fixture(fixture)))
+        == len(fixture["cases"]) * recipe_of(fixture["id"]).calls
+    )
 
 
 @pytest.mark.parametrize("recipe", RECIPES, ids=lambda recipe: recipe.id)
@@ -254,7 +256,11 @@ def test_an_input_that_is_no_object_is_misuse_when_nobody_checked_the_fixture(
     # it as misuse in the same words, before the judge reads a field or calls the model.
     fake = fake_model(lambda _request: reply_for(label=True))
     # The reference is there for ranking and coverage, which ask for it before they read the input.
-    case = EvalCase("no-fields", value, {"referenceAnswer": "REFERENCE"})
+    expected = {
+        "referenceAnswer": "REFERENCE",
+        **fixture_of(recipe.id)["cases"][0]["evalCase"].get("expected", {}),
+    }
+    case = EvalCase("no-fields", value, expected)
     judge = recipe_judge(fixture_of(recipe.id), fake.model)
     report = asyncio.run(calibrate(judge, [LabeledOutput(case, {}, label=True)]))
     assert report.n == 0

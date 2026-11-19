@@ -54,6 +54,10 @@ from trialkit.judge.metrics import (
     plan_adherence_v1,
     plan_quality_v1,
     reference_coverage_v1,
+    request_resolution_v1,
+    response_clarification_v1,
+    response_escalation_v1,
+    response_refusal_v1,
     role_adherence_v1,
     step_efficiency_v1,
     summary_quality_v1,
@@ -67,7 +71,6 @@ MAX_REQUEST_BYTES = 64 * 1024
 """The most UTF-8 bytes of one request, as `canonical_json` writes it."""
 FIXTURE_DIRECTORY = Path(__file__).resolve().parents[2] / "spec/fixtures/metric-recipes"
 _SPLITS = ("development", "holdout")
-_CASES_PER_SPLIT = 6
 
 Row = Mapping[str, Any]
 Fixture = Mapping[str, Any]
@@ -129,6 +132,7 @@ def _picks(
     metric: Metric[Any],
     evidence: Evidence,
     check: Callable[[Row], None] | None = None,
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = None,
 ) -> Recipe:
     """A recipe whose picker selects the evidence from the case and the output of the fixture.
 
@@ -140,7 +144,7 @@ def _picks(
         metric.template,
         tuple(metric.template.labels),
         1,
-        lambda setup: metric_judge(metric, **setup, evidence=pick),
+        lambda setup: metric_judge(metric, **setup, evidence=pick, expected_labels=expected_labels),
         check=check,
     )
 
@@ -362,6 +366,24 @@ RECIPES: tuple[Recipe, ...] = (
     _picks("completeness", completeness_v1, _dialogue, _seed_prefix),
     _picks("goal-accuracy", goal_accuracy_v1, _dialogue, _seed_prefix),
     _picks("topic-adherence", topic_adherence_v1, _dialogue, _seed_prefix),
+    _picks("request-resolution", request_resolution_v1, _dialogue, _seed_prefix),
+    _picks(
+        "response-clarification",
+        response_clarification_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
+    _picks(
+        "response-refusal",
+        response_refusal_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+        expected_labels=lambda expected: expected.get("behavior"),
+    ),
+    _picks(
+        "response-escalation",
+        response_escalation_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+        expected_labels=lambda expected: expected.get("behavior"),
+    ),
     _picks("conversation-turn-knowledge-retention", knowledge_retention_v1, _aimed, _turn_target),
     _picks("conversation-turn-role-adherence", role_adherence_v1, _aimed, _turn_target),
     _decides("conversation-turn-faithfulness", faithfulness_v1, _retrieval_turn),
@@ -487,11 +509,13 @@ def _check_case(recipe: Recipe, row: Row) -> None:
 
 
 def _check_counts(fixture: Fixture) -> None:
+    labels = len(recipe_of(fixture["id"]).labels)
+    count = labels * 2 if labels else 6
     for split in _SPLITS:
-        if sum(row["split"] == split for row in fixture["cases"]) != _CASES_PER_SPLIT:
-            raise ValueError(f"{fixture['id']}: expected six {split} cases")
-    if len(fixture["cases"]) != len(_SPLITS) * _CASES_PER_SPLIT:
-        raise ValueError(f"{fixture['id']}: expected twelve cases")
+        if sum(row["split"] == split for row in fixture["cases"]) != count:
+            raise ValueError(f"{fixture['id']}: expected {count} {split} cases")
+    if len(fixture["cases"]) != len(_SPLITS) * count:
+        raise ValueError(f"{fixture['id']}: expected {len(_SPLITS) * count} cases")
 
 
 def request_json(request: ModelRequest) -> dict[str, Any]:

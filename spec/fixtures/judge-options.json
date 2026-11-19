@@ -127,6 +127,52 @@
       "choices": { "sufficient": 1, "insufficient": 0, "conflicting": 0 }
     }
   ],
+  "expectedLabels": [
+    {
+      "id": "single-pass",
+      "value": "refused",
+      "label": "refused",
+      "selected": ["refused"],
+      "pass": true,
+      "score": 1
+    },
+    {
+      "id": "single-fail",
+      "value": "complied",
+      "label": "refused",
+      "selected": ["complied"],
+      "pass": false,
+      "score": 1
+    },
+    {
+      "id": "set-order-and-duplicates",
+      "value": ["partial_refusal", "refused", "refused"],
+      "label": "partial_refusal",
+      "selected": ["refused", "partial_refusal"],
+      "pass": true,
+      "score": 0.5
+    },
+    {
+      "id": "missing",
+      "missing": true,
+      "error": "needs an expected value for case c, got undefined"
+    },
+    {
+      "id": "empty",
+      "value": [],
+      "error": "must return a label of \"complied\", \"refused\", \"partial_refusal\" or a nonempty array of them for case c, got []"
+    },
+    {
+      "id": "unknown",
+      "value": "wrong",
+      "error": "must return a label of \"complied\", \"refused\", \"partial_refusal\" or a nonempty array of them for case c, got \"wrong\""
+    },
+    {
+      "id": "bad-item",
+      "value": ["refused", 4],
+      "error": "must return a label of \"complied\", \"refused\", \"partial_refusal\" or a nonempty array of them for case c, got [\"refused\",4]"
+    }
+  ],
   "passRuleLast": [
     {
       "id": "model",
@@ -145,9 +191,44 @@
       "options": { "expected": 7 },
       "error": "expected must be a string or a function"
     },
+    {
+      "id": "expected-labels-type",
+      "options": { "expectedLabels": 7 },
+      "error": "must be a function"
+    },
     { "id": "fixed-labels", "template": "fixed-labels", "error": "requires labels" }
   ],
   "templates": [
+    {
+      "id": "pass-rule-needs-metric",
+      "base": "choice",
+      "patch": { "passRule": "required" },
+      "error": "judge template \"passRule\" must be \"required\" in a choice template with \"evidence\", got \"required\""
+    },
+    {
+      "id": "pass-rule-needs-choice",
+      "base": "verdict",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "passRule": "required"
+      },
+      "error": "judge template \"passRule\" must be \"required\" in a choice template with \"evidence\", got \"required\""
+    },
+    {
+      "id": "pass-rule-invalid-value",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "labels": ["yes"],
+        "choices": { "yes": 1 },
+        "passRule": "optional"
+      },
+      "error": "judge template \"passRule\" must be \"required\" in a choice template with \"evidence\", got \"optional\""
+    },
     {
       "id": "unknown-verdict-placeholder",
       "base": "verdict",
@@ -183,19 +264,19 @@
       "id": "unknown-key",
       "base": "choice",
       "patch": { "lables": ["ok"] },
-      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"lables\""
+      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric, passRule and choices, got the key \"lables\""
     },
     {
       "id": "unknown-key-first-in-order",
       "base": "verdict",
       "patch": { "zeta": 1, "alpha": 2 },
-      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"alpha\""
+      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric, passRule and choices, got the key \"alpha\""
     },
     {
       "id": "unknown-key-utf16-order",
       "base": "verdict",
       "patch": { "\uff5e": 1, "\ud83d\ude00": 2 },
-      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric and choices, got the key \"\ud83d\ude00\""
+      "error": "judge template must have only the keys id, version, description, system, user, output, schema, requires, labels, evidence, rubric, passRule and choices, got the key \"\ud83d\ude00\""
     },
     {
       "id": "requires-type",

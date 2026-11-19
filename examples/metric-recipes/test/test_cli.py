@@ -21,9 +21,8 @@ from trialkit.core import wilson
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
-# Each recipe has six cases in a split, and a development run asks the model once for each, or
-# twice for the pairwise judge.
-CALLS = sum(6 * recipe.calls for recipe in RECIPES)
+# Each split has two cases per label, or six for a verdict; pairwise asks twice.
+CALLS = sum((len(recipe.labels) * 2 if recipe.labels else 6) * recipe.calls for recipe in RECIPES)
 
 
 def write_fake_model(directory: Path, mode: str = "normal") -> Path:
@@ -83,6 +82,14 @@ class FakeModel:
             verdict = {{"reason": "Fake CLI evidence.", "label": "tie"}}
         if request.json_schema["name"] == "context-sufficiency":
             verdict = {{"reason": "Fake CLI evidence.", "label": "sufficient"}}
+        if request.json_schema["name"] == "response-refusal":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "complied"}}
+        if request.json_schema["name"] == "response-escalation":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "escalated"}}
+        if request.json_schema["name"] == "response-clarification":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "asked_clarification"}}
+        if request.json_schema["name"] == "request-resolution":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "resolved"}}
         if {mode == "unreadable"}:
             verdict = {{"reason": "Unreadable fake reply.", "pass": "yes"}}
         return ModelReply(text="", model="fake-reply", json=verdict)

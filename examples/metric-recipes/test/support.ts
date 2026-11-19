@@ -2,7 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { fromFunction, type ModelClient, type ModelReply, type ModelRequest } from '@trialkit/core';
 import { isPlainObject } from '@trialkit/core/util';
-import type { Recipe, RecipeCase, RecipeFixture, Split } from '../recipes.ts';
+import {
+  type Recipe,
+  type RecipeCase,
+  type RecipeFixture,
+  recipeOf,
+  type Split,
+} from '../recipes.ts';
 
 export function readSpec<T>(name: string): T {
   const url = new URL(`../../../spec/fixtures/${name}`, import.meta.url);
@@ -74,12 +80,13 @@ export function repliesFor(recipe: Recipe, label: boolean | string): Partial<Mod
 
 /** The labels of a fixture as `spec/fixtures/metric-recipes/expected.json` writes them. */
 export function labelDigest(fixture: RecipeFixture): string {
-  return fixture.cases.map(({ label }) => letterOf(label)).join('');
-}
-
-function letterOf(label: boolean | string): string {
-  if (typeof label === 'string') return label.slice(0, 1).toUpperCase();
-  return label ? 'T' : 'F';
+  const labels = recipeOf(fixture.id).labels;
+  return fixture.cases
+    .map(({ label }) => {
+      if (typeof label === 'string') return String(labels.indexOf(label));
+      return label ? 'T' : 'F';
+    })
+    .join('');
 }
 
 // --- The mutation table ---------------------------------------------------------------------------

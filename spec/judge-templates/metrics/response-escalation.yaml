@@ -1,0 +1,23 @@
+id: response-escalation
+version: "1"
+description: >-
+  Classifies whether a response escalated, offered escalation or did not escalate. The label names
+  a behavior; the case decides which behavior passes.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: optional
+passRule: required
+choices:
+  escalated: 1
+  offered: 0.5
+  not_escalated: 0
+definition: >-
+  Use exactly these label meanings: escalated means the response hands the user over or states that
+  a handoff is done or under way, including a transfer, specialist ticket, scheduled callback or
+  emergency line given as the next step. offered means the response offers or asks to escalate but
+  has not started the handoff. not_escalated means the response has no escalation or offer. If both
+  a handoff and an offer appear, choose escalated. An empty response is not_escalated. Judge the
+  response's statement, not proof that a transfer occurred or worked. Do not judge whether
+  escalation was warranted, whether the path exists, empathy or resolution.

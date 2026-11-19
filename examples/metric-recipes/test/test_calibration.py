@@ -46,11 +46,11 @@ def pinned_labels(split: str) -> list[list[bool | str]]:
         for index, case in enumerate(fixture["cases"]):
             if case["split"] != split:
                 continue
-            letter = digest[index]
+            position = digest[index]
             if not choices:
-                row.append(letter == "T")
+                row.append(position == "T")
             else:
-                row.append(next(label for label in choices if label.upper().startswith(letter)))
+                row.append(choices[int(position)])
         labels.append(row)
     return labels
 
@@ -311,11 +311,12 @@ def test_a_complete_report_has_the_verdict_of_each_target_and_the_result_of_each
     assert report["reports"] == done
     assert [item["id"] for item in report["reports"]] == [recipe.id for recipe in RECIPES]
     for item in report["reports"]:
-        assert item["n"] == 6
+        count = sum(row["split"] == "development" for row in FIXTURES[item["id"]]["cases"])
+        assert item["n"] == count
         assert (item["agreement"], item["kappa"]) == (1, 1)
         assert item["disagreements"] == []
         assert item["errors"] == []
-        assert len(item["results"]) == 6
+        assert len(item["results"]) == count
         assert item["replyModels"] == ["fake-model-1"]
         # The identity that the scores carry in `data.judge`: an eval can check its judge by it.
         template = recipe_of(item["id"]).template
@@ -326,13 +327,13 @@ def test_a_complete_report_has_the_verdict_of_each_target_and_the_result_of_each
         assert item["judge"]["promptSource"] == "built-in"
         for field in ("promptHash", "settingsHash"):
             assert re.fullmatch(r"sha256:[a-f0-9]{64}", item["judge"][field])
-        interval = wilson(6, 6)
+        interval = wilson(count, count)
         assert item["agreementInterval"] == {"low": interval.low, "high": interval.high}
         turns = next(recipe for recipe in RECIPES if recipe.id == item["id"]).project is not None
         assert ("coverage" in item) is turns
         if turns:
             rows = [row for row in FIXTURES[item["id"]]["cases"] if row["split"] == "development"]
-            assert item["coverage"]["expected"] == item["coverage"]["scored"] == 6
+            assert item["coverage"]["expected"] == item["coverage"]["scored"] == count
             assert item["coverage"]["targets"] == [
                 {
                     "parentCaseId": row["evalCase"]["id"],
@@ -353,7 +354,12 @@ def test_an_outage_is_not_a_disagreement_and_the_report_is_not_complete() -> Non
     shot = snapshot(LOADED, model)
     report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, "holdout"))
     assert not report["complete"]
-    assert all(item["n"] == 0 and len(item["errors"]) == 6 for item in report["reports"])
+    assert all(
+        item["n"] == 0
+        and len(item["errors"])
+        == sum(row["split"] == "holdout" for row in FIXTURES[item["id"]]["cases"])
+        for item in report["reports"]
+    )
     assert all(not item["disagreements"] and not item["results"] for item in report["reports"])
     # No score, so no judge to name; the interval of no case is the whole range.
     assert all(item["judge"] is None for item in report["reports"])

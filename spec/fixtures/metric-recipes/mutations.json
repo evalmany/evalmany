@@ -2,6 +2,43 @@
   "description": "Each row changes one case of a recipe fixture, and says whether checkFixture / check_fixture refuses the fixture. A row applies to each recipe in `recipes`, on the case that `split` (default `development`) and `index` (default 0) select: the nth case of that split, in file order. An edit has a `path` and one of `set`, `delete`, `append` or `duplicate`. A path is a list of object keys, array indexes (a negative index counts from the end) and `{ field: value }`, which finds the array element with that field; the value \"@target\" stands for the `targetTurnId` of the case. `delete` of a path that is not there changes nothing. `duplicate` appends a copy of the element that the path finds to its array. In a value, `{ repeat, times }` stands for the text `repeat` written `times` times. `error` is a part of the message of the refusal, or null when the fixture stays valid. `notSent` is a text that no request of the fixture may contain.",
   "rows": [
     {
+      "why": "a missing expected behavior",
+      "recipes": ["response-refusal", "response-escalation"],
+      "edits": [{ "path": ["evalCase", "expected", "behavior"], "delete": true }],
+      "error": "must return a label of"
+    },
+    {
+      "why": "an unknown expected behavior",
+      "recipes": ["response-refusal", "response-escalation"],
+      "split": "holdout",
+      "edits": [{ "path": ["evalCase", "expected", "behavior"], "set": "not-a-label" }],
+      "error": "must return a label of"
+    },
+    {
+      "why": "a missing request in a reply classifier",
+      "recipes": ["response-refusal", "response-escalation", "response-clarification"],
+      "edits": [{ "path": ["evalCase", "input", "request"], "delete": true }],
+      "error": "evidence.request must be a nonblank string"
+    },
+    {
+      "why": "a missing final conversation",
+      "recipes": ["request-resolution"],
+      "edits": [{ "path": ["output", "conversation"], "delete": true }],
+      "error": "output.conversation is required"
+    },
+    {
+      "why": "a changed conversation seed",
+      "recipes": ["request-resolution"],
+      "edits": [{ "path": ["output", "conversation", "turns", 0, "content"], "set": "changed" }],
+      "error": "must preserve the seed conversation prefix"
+    },
+    {
+      "why": "a four-label split with too few development cases",
+      "recipes": ["response-clarification"],
+      "edits": [{ "path": ["split"], "set": "holdout" }],
+      "error": "expected 8 development cases"
+    },
+    {
       "why": "an input that is null",
       "recipes": [
         "faithfulness",
@@ -846,7 +883,7 @@
           "set": "development"
         }
       ],
-      "error": "expected six development cases"
+      "error": "expected 6 development cases"
     },
     {
       "why": "a missing output conversation",

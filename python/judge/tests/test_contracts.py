@@ -223,6 +223,8 @@ def test_shared_pass_rule_runs_last(row: dict[str, Any]) -> None:
         "pass_label": pass_label,
         **row.get("options", {}),
     }
+    if "expectedLabels" in options:
+        options["expected_labels"] = options.pop("expectedLabels")
     if "template" in row:
         options["template"] = CONTRACT_TEMPLATES["fixed-labels"]
     with pytest.raises((TypeError, ValueError)) as caught:
@@ -323,6 +325,8 @@ def test_builtin_templates_are_deeply_frozen_but_copyable() -> None:
         assert copy.deepcopy(template).schema == template.schema
         path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
         fields = {key: value for key, value in asdict(template).items() if value is not None}
+        if "pass_rule" in fields:
+            fields["passRule"] = fields.pop("pass_rule")
         assert canonical_json(fields) == canonical_json(
             json.loads(path.read_text(encoding="utf-8"))
         )

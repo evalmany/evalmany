@@ -80,6 +80,8 @@ async def snapshot_of(
         template = recipe_of(fixture["id"]).template
         # Only the fields that the template has, as the TypeScript package writes them.
         fields = {key: value for key, value in asdict(template).items() if value is not None}
+        if "pass_rule" in fields:
+            fields["passRule"] = fields.pop("pass_rule")
         recipes.append(
             {
                 "id": fixture["id"],

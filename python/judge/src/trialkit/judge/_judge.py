@@ -142,7 +142,11 @@ def _reference(options: Options, template: JudgeTemplate, case: EvalCase[Any, An
             else None
         )
     elif reference is None:
-        value = case.expected if isinstance(case.expected, str) else None
+        value = (
+            case.expected
+            if options.expected_labels is None and isinstance(case.expected, str)
+            else None
+        )
     else:
         value = reference
     if "expected" in template.requires and (value is None or not trim_text(value)):
@@ -210,13 +214,18 @@ class Setup:
     evidence_rule: str
     choices: Mapping[str, float] | None
     pass_by_label: Mapping[str, bool] | None
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = None
+    expected_labels_prefix: str = ""
 
 
 def _settings(setup: Setup) -> dict[str, Any]:
     settings: dict[str, Any] = {"temperature": setup.temperature, "evidence": setup.evidence_rule}
     if setup.choices is not None:
         settings["choices"] = dict(setup.choices)
-        settings["passByLabel"] = setup.pass_by_label
+        if setup.expected_labels is None:
+            settings["passByLabel"] = setup.pass_by_label
+        else:
+            settings["expectedLabels"] = True
     if setup.prompt_source == "override":
         # `promptHash` covers the system prompt only, and a built-in template fixes its user text.
         # An override can change `user` alone, so the settings hold the hash of that text: two
@@ -280,6 +289,36 @@ def recorder(setup: Setup) -> Callable[[str, str], dict[str, Any]]:
     return record
 
 
+def _expected_labels(setup: Setup, case: EvalCase[Any, Any]) -> list[str] | None:
+    if setup.expected_labels is None:
+        return None
+    prefix = setup.expected_labels_prefix
+    if case.expected is None:
+        raise misuse(
+            TypeError(
+                f"{prefix}: expected_labels needs an expected value for case "
+                f"{case.id}, got undefined"
+            )
+        )
+    result: object = setup.expected_labels(case.expected)
+    if isinstance(result, str):
+        labels: Sequence[object] = [result]
+    elif isinstance(result, Sequence):
+        labels = result
+    else:
+        labels = []
+    choices = setup.choices or {}
+    if not labels or any(not isinstance(label, str) or label not in choices for label in labels):
+        allowed = ", ".join(describe_value(label) for label in choices)
+        raise misuse(
+            TypeError(
+                f"{prefix}: expected_labels must return a label of {allowed} or a nonempty array "
+                f"of them for case {case.id}, got {describe_value(result)}"
+            )
+        )
+    return [label for label in choices if label in labels]
+
+
 def judge_scorer(
     setup: Setup, render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]
 ) -> Scorer[Any, Any, Any]:
@@ -292,12 +331,16 @@ def judge_scorer(
 
     @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}")
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
+        expected_labels = _expected_labels(setup, case)
         system, user = render(case, raw, ctx.spans)
         reply = await ask_judge(setup, system, user, ctx)
         value, passed, reason, label = _read(reply, setup.choices, setup.pass_by_label)
         data: dict[str, Any] = {"judge": record(reply.model, system)}
         if label is not None:
             data["label"] = label
+        if expected_labels is not None:
+            data["expectedLabels"] = expected_labels
+            passed = label in expected_labels
         return ScoreValue(value, passed, reason, data)
 
     return evaluate
@@ -316,7 +359,13 @@ def _make(options: Options) -> Scorer[Any, Any, Any]:
             temperature=options.temperature,
             evidence_rule=_EVIDENCE,
             choices=options.choices,
-            pass_by_label=resolve_pass_by_label(options.judge, options.choices, options.pass_label),
+            pass_by_label=(
+                resolve_pass_by_label(options.judge, options.choices, options.pass_label)
+                if options.expected_labels is None
+                else None
+            ),
+            expected_labels=options.expected_labels,
+            expected_labels_prefix=f"{options.judge}: {template.id}@{template.version}",
         ),
         lambda case, raw, _spans: _prompt(options, template, case, raw),
     )
@@ -396,7 +445,9 @@ def classifier_judge(  # noqa: PLR0913 - documented options
     expected: str | Callable[[Any], str | None] | None = None,
     temperature: float | None = None,
     pass_label: Callable[[str], bool] | None = None,
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = None,
 ) -> Scorer[Any, Any, Any]:
+    """Classify an output; `expected_labels` selects acceptable labels from the case's expected."""
     selected = (
         (classifier_v2 if context is not None else classifier_v1) if template is None else template
     )
@@ -414,5 +465,6 @@ def classifier_judge(  # noqa: PLR0913 - documented options
             temperature=temperature,
             choices=read_choices(choices),
             pass_label=pass_label,
+            expected_labels=expected_labels,
         )
     )

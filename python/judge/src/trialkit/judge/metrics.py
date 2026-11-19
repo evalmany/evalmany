@@ -28,6 +28,10 @@ __all__ = [
     "plan_adherence_v1",
     "plan_quality_v1",
     "reference_coverage_v1",
+    "request_resolution_v1",
+    "response_clarification_v1",
+    "response_escalation_v1",
+    "response_refusal_v1",
     "role_adherence_v1",
     "step_efficiency_v1",
     "summary_quality_v1",
@@ -109,6 +113,10 @@ knowledge_retention_v1: Metric[_ConversationTarget] = Metric(_builtin("knowledge
 plan_adherence_v1: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v1"))
 plan_quality_v1: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v1"))
 reference_coverage_v1: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v1"))
+request_resolution_v1: Metric[_Conversation] = Metric(_builtin("request-resolution.v1"))
+response_clarification_v1: Metric[_RequestAnswer] = Metric(_builtin("response-clarification.v1"))
+response_escalation_v1: Metric[_RequestAnswer] = Metric(_builtin("response-escalation.v1"))
+response_refusal_v1: Metric[_RequestAnswer] = Metric(_builtin("response-refusal.v1"))
 role_adherence_v1: Metric[_ConversationTarget] = Metric(_builtin("role-adherence.v1"))
 step_efficiency_v1: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v1"))
 summary_quality_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v1"))

@@ -20,6 +20,7 @@ const METRIC_KEYS = [
   'output',
   'evidence',
   'rubric',
+  'passRule',
   'choices',
   'definition',
 ];
@@ -28,7 +29,8 @@ const VERSION = /^[1-9][0-9]*$/;
 
 /** The template that the parts and one metric definition give, in the format of a template file. */
 export function assembleTemplate(parts, metric) {
-  const { id, version, description, output, evidence, rubric, choices, definition } = metric;
+  const { id, version, description, output, evidence, rubric, passRule, choices, definition } =
+    metric;
   const reply = parts.outputs[output];
   const evidenceLines = evidence.map((field) => `- <${field}>: ${parts.evidence[field]}`);
   const system = [
@@ -54,6 +56,7 @@ export function assembleTemplate(parts, metric) {
     labels: choices === undefined ? [] : Object.keys(choices),
     evidence,
     rubric,
+    ...(passRule !== undefined && { passRule }),
     ...(choices !== undefined && { choices }),
     schema: reply.schema,
   };
@@ -186,7 +189,7 @@ function metricProblem(name, metric, parts) {
 }
 
 /** The first problem of the fields that make the judge: output, evidence, rubric and choices. */
-function judgeProblem({ output, evidence, rubric, choices }, parts) {
+function judgeProblem({ output, evidence, rubric, passRule, choices }, parts) {
   if (typeof output !== 'string' || !Object.hasOwn(parts.outputs, output)) {
     return `"output" must be "verdict" or "choice", got ${show(output)}`;
   }
@@ -196,6 +199,9 @@ function judgeProblem({ output, evidence, rubric, choices }, parts) {
   }
   if (rubric !== 'optional' && rubric !== 'required') {
     return `"rubric" must be "optional" or "required", got ${show(rubric)}`;
+  }
+  if (passRule !== undefined && (passRule !== 'required' || output !== 'choice')) {
+    return `"passRule" must be "required" in a choice metric only, got ${show(passRule)}`;
   }
   const choiceMetric = output === 'choice';
   if (choiceMetric !== (choices !== undefined) || (choiceMetric && !isScoreMap(choices))) {

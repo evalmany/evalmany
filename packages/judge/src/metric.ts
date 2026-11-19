@@ -47,7 +47,7 @@ const NO_RUBRIC = '(none)';
  */
 export type Loose<Ev> = { [K in keyof Ev]: Ev[K] | undefined };
 
-export interface MetricJudgeOptions<Label extends string = never> {
+export interface MetricJudgeOptions<Label extends string = never, E = unknown> {
   /** The model that judges. Each score records its `id`. */
   model: ModelClient;
   /**
@@ -66,11 +66,18 @@ export interface MetricJudgeOptions<Label extends string = never> {
    */
   temperature?: number | undefined;
   /**
-   * For a label metric only (`contextSufficiencyV1`): whether a label passes. It is a pure rule,
-   * asked once for every label when the judge is made, after every other check. Default: a label
-   * passes at a score of at least `0.5`. A verdict metric throws when it gets this option.
+   * For a label metric: whether a label passes. It is a pure rule, asked once for every label when
+   * the judge is made, after every other check. Default: a label passes at a score of at least 0.5,
+   * except when the template requires an explicit rule. A verdict metric refuses this option.
    */
   passLabel?: ([Label] extends [never] ? never : (label: Label) => boolean) | undefined;
+  /**
+   * For a label metric: select the acceptable labels from a case's `expected`. A missing expected
+   * value or invalid selection is misuse before the model call. Cannot be used with `passLabel`.
+   */
+  expectedLabels?:
+    | ([Label] extends [never] ? never : (expected: E) => Label | readonly Label[] | undefined)
+    | undefined;
   /**
    * Replaces the `system` and `user` text of the template of the metric. Everything else stays the
    * library's: the evidence fields, their checks and their rendering, the reply schema and the
@@ -97,6 +104,7 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
   name: true,
   temperature: true,
   passLabel: true,
+  expectedLabels: true,
   prompt: true,
   evidence: true,
 });
@@ -120,16 +128,16 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
  * well, never in `pass` or `fail`. With `prompt`, your own `system` and `user` text replaces the
  * text of the template, and all of the above stays.
  */
-export function metricJudge<Ev, L extends string>(
+export function metricJudge<Ev, L extends string, E = unknown>(
   metric: Metric<Ev, L>,
   // `evidence?: undefined` keeps a call with a picker out of this overload. TypeScript types the
   // parameters of an unannotated picker at the first overload that it tries, and would type them
   // `any` here.
-  options: MetricJudgeOptions<L> & { evidence?: undefined },
-): Scorer<unknown, Loose<Ev>, unknown>;
+  options: MetricJudgeOptions<L, E> & { evidence?: undefined },
+): Scorer<unknown, Loose<Ev>, E>;
 export function metricJudge<Ev, L extends string, I, O, E>(
   metric: Metric<Ev, L>,
-  options: MetricJudgeOptions<L> & {
+  options: MetricJudgeOptions<L, E> & {
     /**
      * The evidence of a case, picked from the case and the output of the task. A picker that
      * throws is a quality `fail`, as for the other judges.
@@ -143,11 +151,21 @@ export function metricJudge(
 ): Scorer<unknown, unknown, unknown> {
   rejectUnknownKeys(JUDGE, options, OPTIONS);
   const { template, fields } = metricTemplate(metric);
-  const { name, model, temperature, rubric, passLabel, prompt, evidence: pick } = options;
+  const {
+    name,
+    model,
+    temperature,
+    rubric,
+    passLabel,
+    expectedLabels,
+    prompt,
+    evidence: pick,
+  } = options;
   checkName(JUDGE, name);
   checkModel(JUDGE, model);
   checkFunction(JUDGE, 'evidence', pick);
   checkFunction(JUDGE, 'passLabel', passLabel);
+  checkFunction(JUDGE, 'expectedLabels', expectedLabels);
   temperatureOption(JUDGE, temperature);
   const scores = template.choices && new Map(Object.entries(template.choices));
   const vars = {
@@ -156,16 +174,13 @@ export function metricJudge(
   };
   const prompted = promptOverride(template, fields, prompt);
   const used: JudgeTemplate = prompted === undefined ? template : { ...template, ...prompted };
-  if (passLabel !== undefined && scores === undefined) {
-    throw new TypeError(
-      `${JUDGE}: template ${template.id}@${template.version} has no labels, so the passLabel option has no effect`,
-    );
-  }
+  checkPassRules(template, passLabel, expectedLabels);
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
-  const classifier: ResolvedClassifier | undefined = scores && {
-    scores,
-    passByLabel: resolvePassByLabel(JUDGE, scores, passLabel),
-  };
+  const classifier: ResolvedClassifier | undefined =
+    scores &&
+    (expectedLabels === undefined
+      ? { scores, passByLabel: resolvePassByLabel(JUDGE, scores, passLabel) }
+      : { scores, expectedLabels: true });
   const needsReference = fields.includes('reference');
   // Every message of a case begins with the function and the metric.
   const prefix = `${JUDGE}: ${template.id}@${template.version}`;
@@ -177,6 +192,7 @@ export function metricJudge(
     temperature,
     evidenceRule: EVIDENCE_RULE,
     classifier,
+    expectedLabels: expectedLabels === undefined ? undefined : { prefix, pick: expectedLabels },
     render(evalCase, output, spans) {
       if (pick !== undefined && needsReference && evalCase.expected == null) {
         // `null` means no `expected`, as in the rest of trialkit, so both print `undefined`.
@@ -190,6 +206,29 @@ export function metricJudge(
       return renderTemplate(used, { ...vars, ...read.vars });
     },
   });
+}
+
+/** Refuses incompatible pass options before any caller rule runs. */
+function checkPassRules(
+  template: JudgeTemplate,
+  passLabel: unknown,
+  expectedLabels: unknown,
+): void {
+  for (const [option, value] of Object.entries({ passLabel, expectedLabels })) {
+    if (value !== undefined && template.choices === undefined) {
+      throw new TypeError(
+        `${JUDGE}: template ${template.id}@${template.version} has no labels, so the ${option} option has no effect`,
+      );
+    }
+  }
+  if (passLabel !== undefined && expectedLabels !== undefined) {
+    throw new TypeError(`${JUDGE}: passLabel and expectedLabels cannot be used together`);
+  }
+  if (template.passRule === 'required' && passLabel === undefined && expectedLabels === undefined) {
+    throw new TypeError(
+      `${JUDGE}: ${template.id}@${template.version} needs passLabel or expectedLabels: its labels name a behavior, not a result`,
+    );
+  }
 }
 
 /**

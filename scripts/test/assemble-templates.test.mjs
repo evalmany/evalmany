@@ -187,6 +187,18 @@ describe('assembleTemplates', () => {
     ],
     [
       'faithfulness',
+      'a required pass rule on a verdict metric',
+      { passRule: 'required' },
+      '"passRule" must be "required" in a choice metric only, got "required"',
+    ],
+    [
+      'context-sufficiency',
+      'an unknown pass rule',
+      { passRule: 'optional' },
+      '"passRule" must be "required" in a choice metric only, got "optional"',
+    ],
+    [
+      'faithfulness',
       'choices in a verdict metric',
       { choices: { yes: 1 } },
       '"choices" must map each label to a score from 0 to 1, in a choice metric only, got {"yes":1}',

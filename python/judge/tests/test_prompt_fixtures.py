@@ -121,7 +121,10 @@ def _check_metric_prompt(row: dict[str, Any]) -> None:
         return ModelReply(text=json.dumps(fields), model="fake")
 
     judge: Any = metric_judge(
-        constant, model=from_function("fake:judge", reply), rubric=row["rubric"]
+        constant,
+        model=from_function("fake:judge", reply),
+        rubric=row["rubric"],
+        pass_label=(lambda _label: True) if template.pass_rule == "required" else None,
     )
     ctx = TrialContext("case", 1, lambda *_: None)
     for span in row.get("spans") or []:
@@ -328,6 +331,8 @@ def test_shipped_templates_equal_spec() -> None:
     for template in TEMPLATES:
         path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
         fields = {key: value for key, value in asdict(template).items() if value is not None}
+        if "pass_rule" in fields:
+            fields["passRule"] = fields.pop("pass_rule")
         assert fields == json.loads(path.read_text(encoding="utf-8"))
         packaged = ROOT / "python/judge/src/trialkit/judge" / path.name
         assert packaged.read_bytes() == path.read_bytes()
@@ -339,5 +344,7 @@ def test_shipped_templates_have_the_hashes_that_the_shared_fixture_pins() -> Non
     found = {}
     for template in TEMPLATES:
         fields = {key: value for key, value in asdict(template).items() if value is not None}
+        if "pass_rule" in fields:
+            fields["passRule"] = fields.pop("pass_rule")
         found[f"{template.id}@{template.version}"] = "sha256:" + sha256_hex(canonical_json(fields))
     assert found == pinned

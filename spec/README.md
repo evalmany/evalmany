@@ -29,4 +29,4 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 
 - `schemas/`: JSON Schemas for events, cases, trial logs and the Studio protocol. `events.schema.json` contains the event order and span shape; [Agent spans](agent-spans.md) adds rules a schema cannot express. Tests validate produced events against the schema.
 - `fixtures/`: inputs and expected results for the implementations. The contract files name their fixtures. Use relative stack frames, not local machine paths; `pnpm check:docs` checks this.
-- `judge-templates/` and `generation-templates/`: versioned prompt data. Their READMEs specify the [judge](judge-templates/README.md) and [generation](generation-templates/README.md) contracts.
+- `judge-templates/` and `generation-templates/`: versioned prompt data. Their READMEs specify the [judge](judge-templates/README.md) and [generation](generation-templates/README.md) contracts, including label pass rules and per-case expected labels.

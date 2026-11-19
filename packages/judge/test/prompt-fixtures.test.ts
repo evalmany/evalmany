@@ -157,7 +157,11 @@ async function expectMetricPrompt(row: MetricRow) {
   const model = fakeModel([
     label === undefined ? '{"reason":"r","pass":true}' : JSON.stringify({ reason: 'r', label }),
   ]);
-  const judge = looseMetricJudge(metric, { model, rubric: row.rubric });
+  const judge = looseMetricJudge(metric, {
+    model,
+    rubric: row.rubric,
+    ...(template.passRule === 'required' && { passLabel: () => true }),
+  });
   const score = await judge.score({
     evalCase: aCase('case', 'input'),
     output: row.evidence,
