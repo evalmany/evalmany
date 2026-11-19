@@ -1,0 +1,35 @@
+[
+  {
+    "name": "escalate",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "description": "The order identifier." }
+      },
+      "required": ["orderId"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "lookupOrder",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "description": "The order identifier." }
+      },
+      "required": ["orderId"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "refundOrder",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "description": "The order identifier." }
+      },
+      "required": ["orderId"],
+      "additionalProperties": false
+    }
+  }
+]

@@ -61,9 +61,9 @@ The command above installs the Vitest adapter; for the other runners, install [`
 
 ## Start here
 
-- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The other [examples](examples) cover replay, a pull-request gate, an HTTP service, model comparison, drafted cases, metric calibration, configs from a database and all three levels ([support-triage](examples/support-triage)).
+- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The other [examples](examples) cover replay, a pull-request gate, an HTTP service, model comparison, drafted cases, metric calibration, [agent sessions](examples/agent), configs from a database and all three levels ([support-triage](examples/support-triage)).
 - [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
-- Leaving OpenAI Evals, promptfoo or vitest-evals: [migration notes](docs/migrating.md).
+- Leaving OpenAI Evals, [Evalite](docs/migrating.md#from-evalite), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
 
 ## Use something else when
 
@@ -73,13 +73,13 @@ The command above installs the Vitest adapter; for the other runners, install [`
 
 <!-- comparison:start -->
 
-Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-09. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-19. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
 
 | Tool           | Runs in                                  | Repeats              | Error / fail     | Results / service                       | npm deps / installed |
 | -------------- | ---------------------------------------- | -------------------- | ---------------- | --------------------------------------- | -------------------- |
 | **trialkit**   | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict** | **Separate**     | **JSONL + HTML; No service**            | **0 / 2**            |
 | promptfoo      | Own CLI (TS/YAML)                        | --repeat             | Separate         | Local + viewer; Cloud optional          | 76 / 613             |
-| evalite        | Vitest-based CLI (TS)                    | trialCount (beta)    | ?                | Local SQLite; No service                | 14 / 129             |
+| evalite        | Vitest-based CLI (TS)                    | trialCount           | ?                | Memory, SQLite opt-in; No service       | 14 / 129             |
 | vitest-evals   | Vitest + harness (TS)                    | ?                    | Errors kept      | JSON + viewer; No service               | 2 / 48               |
 | viteval        | Vitest-based CLI (TS)                    | retries on fail      | Errors fail      | Local + dashboard; No service           | 5 / 451              |
 | Braintrust     | SDK + CLI (TS/Py + more)                 | trialCount           | Errors + score 0 | Platform history; Local runs too        | 28 / 116             |

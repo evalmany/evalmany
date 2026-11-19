@@ -1,0 +1,40 @@
+{
+  "name": "example-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example: score a tool-using support agent and detect MCP tool drift with offline recordings.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "record": "node scripts/record.ts",
+    "record:fake": "node scripts/record.ts --fake",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "openai": "^7.47.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@trialkit/core": "workspace:*",
+    "@trialkit/judge": "workspace:*",
+    "@trialkit/replay": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
+    "@types/node": "^22.19.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/judge": {
+      "injected": true
+    },
+    "@trialkit/replay": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
+      "injected": true
+    }
+  }
+}

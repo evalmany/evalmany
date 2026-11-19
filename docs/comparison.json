@@ -3,7 +3,7 @@
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
-    "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
+    "Evalite features and install counts use the 1.0 beta (1.0.0-beta.16), while npm latest remains 0.19.0. trialCount is in both, and the default storage differs: memory in the beta, SQLite in 0.19.0. Evalite is deprecated since 2026-11-09 and its repository is archived (see its facts below). Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
     "DeepEval ships a Python package (PyPI 4.3.3) and a TypeScript package (npm 0.9.25) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform, and DeepTeam is a separate red-teaming package.",
     "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform and points to promptfoo (https://developers.openai.com/api/docs/deprecations). The shutdown date is in the [migration notes](migrating.md#from-openai-evals)."
   ],
@@ -130,11 +130,11 @@
           "verified": true
         },
         "repeat": {
-          "value": "trialCount (1.0 beta)",
-          "short": "trialCount (beta)",
-          "source": "https://v1.evalite.dev/guides/configuration",
-          "retrieved": "2026-11-03",
-          "method": "Read the cited documentation; feature description, not a live integration test",
+          "value": "trialCount, in npm latest 0.19.0 and in the 1.0 beta",
+          "short": "trialCount",
+          "source": "https://unpkg.com/evalite@0.19.0/dist/types.d.ts",
+          "retrieved": "2026-11-19",
+          "method": "Read the published type declarations: dist/types.d.ts declares trialCount in 0.16.0 and later, including 0.19.0 (npm latest) and 1.0.0-beta.16, and not in 0.15.0. The configuration guide (https://v1.evalite.dev/guides/configuration) documents it; feature description, not a live integration test",
           "verified": true
         },
         "outcome": {
@@ -145,11 +145,11 @@
           "verified": false
         },
         "history": {
-          "value": "SQLite in node_modules/.evalite by default",
-          "short": "Local SQLite",
-          "source": "https://v1.evalite.dev/guides/quickstart/",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
+          "value": "In memory by default; SQLite only when evalite.config.ts sets storage (1.0 beta). npm latest 0.19.0 saves SQLite in node_modules/.evalite by default",
+          "short": "Memory, SQLite opt-in",
+          "source": "https://v1.evalite.dev/guides/storage/",
+          "retrieved": "2026-11-19",
+          "method": "Read the cited documentation and the published code: dist/run-evalite.js of 1.0.0-beta.16 uses in-memory storage unless config.storage is set, and that of 0.19.0 opens the SQLite file in node_modules/.evalite. The 1.0 quickstart still says SQLite in node_modules/.evalite; the storage guide and the code do not. Feature description, not a live integration test",
           "verified": true
         },
         "hosted": {
@@ -173,6 +173,13 @@
           "source": "https://registry.npmjs.org/evalite/latest",
           "retrieved": "2026-11-03",
           "method": "Read npm latest separately from the 1.0 beta used for the feature and install measurements",
+          "verified": true
+        },
+        "deprecation": {
+          "value": "Deprecated and no longer maintained since 2026-11-09: the repository is archived, its README names Langfuse as the replacement, and npm marks every release deprecated, including 0.19.0 (latest) and 1.0.0-beta.16 (beta)",
+          "source": "https://github.com/mattpocock/evalite",
+          "retrieved": "2026-11-19",
+          "method": "Read the repository README. The GitHub API reports archived: true, and the merge commit 4129d73f of the deprecation pull request is dated 2026-11-09 12:06 UTC. The npm registry (https://registry.npmjs.org/evalite) has a deprecated message on each of the 72 releases, with the latest and beta tags among them",
           "verified": true
         },
         "cache": {

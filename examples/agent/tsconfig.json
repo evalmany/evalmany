@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "paths": {
+      "@trialkit/core": ["../../packages/core/src/index.ts"],
+      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
+      "@trialkit/judge": ["../../packages/judge/src/index.ts"],
+      "@trialkit/judge/metrics": ["../../packages/judge/src/metrics.ts"],
+      "@trialkit/judge/openai": ["../../packages/judge/src/openai.ts"],
+      "@trialkit/replay": ["../../packages/replay/src/index.ts"],
+      "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"],
+      "@trialkit/scorers": ["../../packages/scorers/src/index.ts"]
+    }
+  },
+  "include": ["src", "scripts", "*.test.ts", "vitest.config.ts"]
+}

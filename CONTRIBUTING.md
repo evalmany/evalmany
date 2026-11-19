@@ -10,7 +10,7 @@ For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the rep
 | `python/`   | Python distributions (`trialkit-*`, imported as `trialkit.*`, and `pytest-trialkit`; uv workspace)                                                     |
 | `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                     |
 | `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                  |
-| `examples/` | Example apps that use trialkit as an app would: focused workflows, `support-triage` (all of them together), and the model and config comparisons       |
+| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                |
 | `scripts/`  | Build, package verification, smoke, contract, parity, docs, changed-test and template generation scripts                                               |
 | `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                             |
 | `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports |

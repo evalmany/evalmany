@@ -219,7 +219,7 @@ The [core reference](../packages/core/README.md#agent-spans) defines the span fi
 
 ### Score the session
 
-Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit, repeated calls or loops, and `trajectoryJudge` for a semantic process rule.
+Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit, repeated calls or loops, and `trajectoryJudge` for a semantic process rule. The [agent example](../examples/agent) uses the tool scorers and an agent-process metric offline, and checks MCP tool schemas for drift.
 
 ```ts
 import { toolPolicy } from '@trialkit/scorers';
