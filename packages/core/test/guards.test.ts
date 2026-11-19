@@ -77,3 +77,56 @@ describe('run guards', () => {
     expect(result.reporterErrors).toEqual([]);
   });
 });
+
+describe('stoppedBy and a case that runs beside an error', () => {
+  const pair = ['a', 'b'].map((id) => ({ id, input: id, expected: id }));
+  const limit = { maxErrors: 1, concurrency: 2 };
+
+  // Where the work of `a` settles, compared with the error of `b`, depends on the order of the
+  // steps of the event loop (spec/scenarios.md). Each language sweeps that order and checks that
+  // the flag follows what the error limit did.
+  it.each(Array.from({ length: 13 }, (_, turns) => turns))(
+    'states maxErrors only when the error limit cut the other case: b fails after %i turns',
+    async (turns) => {
+      const result = await runEval(
+        defineEval({
+          name: 'beside an error',
+          dataset: { cases: pair },
+          task: async (input) => {
+            if (input === 'a') return input;
+            for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+            throw infrastructureError('HTTP 503');
+          },
+          scorers: [equals],
+        }),
+        limit,
+      );
+      const [a, b] = result.cases;
+      expect(b?.outcome).toBe('error');
+      expect([
+        { a: 'pass', stoppedBy: undefined },
+        { a: 'AbortError: error limit of 1 reached', stoppedBy: 'maxErrors' },
+      ]).toContainEqual({ a: a?.reason ?? a?.outcome, stoppedBy: result.summary.stoppedBy });
+    },
+  );
+
+  it('states maxErrors when the error limit cut a case that was still running', async () => {
+    const result = await runEval(
+      defineEval({
+        name: 'cut by an error',
+        dataset: { cases: pair },
+        task: async (input) => {
+          if (input === 'b') throw infrastructureError('HTTP 503');
+          return new Promise<string>(() => {});
+        },
+        scorers: [equals],
+      }),
+      limit,
+    );
+    expect(result.cases.map(({ caseId, outcome, reason }) => [caseId, outcome, reason])).toEqual([
+      ['a', 'error', 'AbortError: error limit of 1 reached'],
+      ['b', 'error', 'InfrastructureError: HTTP 503'],
+    ]);
+    expect(result.summary.stoppedBy).toBe('maxErrors');
+  });
+});

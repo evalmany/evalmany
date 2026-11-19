@@ -1,0 +1,40 @@
+{
+  "description": "One trial and a run guard (the error limit or the run deadline) that stops unsettled work. Work that settled before the guard fired keeps its result. Work that had not settled is cut: the trial ends in error with the reason of the guard, and the result that comes later is dropped. When both events occur, they happen in the same step of the event loop, and the trial runner does not resume between them. A pass is a passing result, an error is an infrastructure error named ScriptedError with the message `scripted error`, and hang never settles.",
+  "reason": "error limit of 1 reached",
+  "rows": [
+    {
+      "why": "work that passed before the guard fired counts",
+      "work": "pass",
+      "order": ["settle", "guard"],
+      "outcome": "pass"
+    },
+    {
+      "why": "work that failed before the guard fired keeps its own error, not the reason of the guard",
+      "work": "error",
+      "order": ["settle", "guard"],
+      "outcome": "error",
+      "error": "ScriptedError: scripted error"
+    },
+    {
+      "why": "work that had not settled is cut, and the pass that comes after is dropped",
+      "work": "pass",
+      "order": ["guard", "settle"],
+      "outcome": "error",
+      "error": "AbortError: error limit of 1 reached"
+    },
+    {
+      "why": "work that had not settled is cut, and the error that comes after is dropped",
+      "work": "error",
+      "order": ["guard", "settle"],
+      "outcome": "error",
+      "error": "AbortError: error limit of 1 reached"
+    },
+    {
+      "why": "work that never settles is cut",
+      "work": "hang",
+      "order": ["guard"],
+      "outcome": "error",
+      "error": "AbortError: error limit of 1 reached"
+    }
+  ]
+}

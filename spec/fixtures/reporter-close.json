@@ -1,0 +1,13 @@
+{
+  "description": "How long a run waits for each reporter to take its queued events and to close: the larger of trialTimeoutMs and floorMs, in milliseconds. A reporter that has not settled by then is recorded in reporterErrors with the message, and the run goes on. A row without trialTimeoutMs is a run that did not set the option: it uses the default of 120000, so its bound is the floor.",
+  "floorMs": 120000,
+  "message": "reporter did not settle within <boundMs> ms",
+  "rows": [
+    { "boundMs": 120000 },
+    { "trialTimeoutMs": 1, "boundMs": 120000 },
+    { "trialTimeoutMs": 119999, "boundMs": 120000 },
+    { "trialTimeoutMs": 120000, "boundMs": 120000 },
+    { "trialTimeoutMs": 120001, "boundMs": 120001 },
+    { "trialTimeoutMs": 600000, "boundMs": 600000 }
+  ]
+}

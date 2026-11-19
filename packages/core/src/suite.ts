@@ -125,7 +125,9 @@ export interface Suite {
   select(names: readonly string[]): void;
   /**
    * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests.
-   * Reporter completion is bounded by the trial timeout. It rejects,
+   * A trial that still runs (a test that the runner abandoned) is aborted: its `ctx.signal`
+   * aborts. Each reporter gets at most the larger of `trialTimeoutMs` and 120 s to finish its
+   * events and close. It rejects,
    * so that the runner fails the suite, with one line for each problem (`problems`): a reporter
    * threw or timed out, the run stopped early
    * (`summary.stoppedBy`), cases ran but none ran to a verdict (for example when every case

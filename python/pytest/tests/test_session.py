@@ -100,6 +100,28 @@ def test_a_reporter_error_fails_the_session_and_none_of_the_tests(
     assert read_run(pytester).types[-1] == "RunCompleted"
 
 
+def test_reporter_cancelled_error_is_a_session_problem_not_a_crash(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        class Cancelled:
+            async def on_event(self, event):
+                if event["type"] == "TrialStarted":
+                    raise asyncio.CancelledError("reporter cancelled")
+
+        test_reporter = eval_suite(define(case("a")), reporters=[Cancelled(), RECORD])
+        """,
+    )
+
+    result.assert_outcomes(passed=1)
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    assert "reporter error: CancelledError: reporter cancelled" in result.stdout.str()
+    assert "INTERNALERROR" not in result.stderr.str()
+    assert read_run(pytester).types[-1] == "RunCompleted"
+
+
 def test_the_problems_of_a_session_show_in_red_on_a_terminal_with_colors(
     pytester: pytest.Pytester,
 ) -> None:

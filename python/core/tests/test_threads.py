@@ -9,6 +9,7 @@ so.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import subprocess
 import sys
 import textwrap
@@ -24,18 +25,23 @@ from python.core.tests.support import (
     MemoryReporter,
     asynctest,
     events_of_the_task,
+    loop_problems,
     made_by_the_task,
     scripted_eval,
     single_case_eval,
 )
 from trialkit.core import (
     CaseResult,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
     Event,
     ScoreValue,
     TokenUsage,
     TrialContext,
     rate,
     run_eval,
+    scorer,
 )
 from trialkit.core.events import EventBus
 
@@ -352,7 +358,7 @@ class _Collecting:
     def __init__(self) -> None:
         self.seen: list[tuple[str, int]] = []
 
-    def on_event(self, event: Event) -> None:
+    async def on_event(self, event: Event) -> None:
         self.seen.append((event["type"], threading.get_ident()))
 
 
@@ -536,3 +542,206 @@ class TestAPlainFunctionThatReturnsACoroutine:
 
         assert result.cases[0].outcome == "pass"
         assert seen["thread"] == threading.get_ident()
+
+
+class TestCancelledUserWork:
+    @pytest.mark.parametrize("cleanup", ["nested", "raises", "context"])
+    @asynctest
+    async def test_cleanup_does_not_end_the_run(self, cleanup: str) -> None:
+        problems = loop_problems()
+
+        class Resource:
+            async def __aenter__(self) -> Resource:
+                return self
+
+            async def __aexit__(self, *args: object) -> None:
+                await asyncio.Event().wait()
+
+        variable: contextvars.ContextVar[str] = contextvars.ContextVar("cleanup")
+        reset: list[bool] = []
+
+        async def task(text: str, ctx: TrialContext) -> str:
+            if text == "timeout":
+                if cleanup == "nested":
+                    async with Resource(), Resource():
+                        await asyncio.Event().wait()
+                elif cleanup == "raises":
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        try:
+                            await asyncio.Event().wait()
+                        except GeneratorExit:
+                            raise ConnectionResetError("cleanup failed") from None
+                else:
+                    token = variable.set("trial")
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        try:
+                            await asyncio.Event().wait()
+                        finally:
+                            variable.reset(token)
+                            reset.append(True)
+            return text
+
+        @scorer(name="always", version="1")
+        async def always(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            return ScoreValue(1.0, passed=True)
+
+        definition = EvalDefinition(
+            name="cleanup",
+            dataset=Dataset(
+                id="cleanup",
+                cases=[EvalCase(id=value, input=value) for value in ("timeout", "a", "b")],
+            ),
+            task=task,
+            scorers=[always],
+        )
+        # This exercises the real trial timer and the cancellation it triggers.
+        result = await run_eval(definition, trial_timeout_ms=100)
+
+        assert [case.outcome for case in result.cases] == ["error", "pass", "pass"]
+        error = result.cases[0].trials[0].error
+        assert error is not None
+        assert error.name == "TimeoutError"
+        assert result.summary.stopped_by is None
+        await asyncio.sleep(0)
+        assert problems == []
+        if cleanup == "context" and sys.version_info >= (3, 12):
+            assert reset == [True]
+
+    @pytest.mark.parametrize("form", ["definition", "definition-sibling", "test-score", "test-run"])
+    def test_cancellation_ignoring_children_do_not_hold_process_open(self, form: str) -> None:
+        code = textwrap.dedent(
+            """
+            import asyncio
+            import sys
+            from trialkit.core import (
+                Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval, scorer,
+            )
+            from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings
+
+            async def stubborn(*args):
+                while True:
+                    try:
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        continue
+
+            judge = scorer(name="stubborn", version="1")(stubborn)
+
+            @scorer(name="skip", version="1")
+            async def skip(case, output, ctx):
+                ctx.skip("no data")
+
+            async def main():
+                if sys.argv[1].startswith("definition"):
+                    scorers = [judge, skip] if sys.argv[1] == "definition-sibling" else [judge]
+                    definition = EvalDefinition(
+                        name="demo",
+                        dataset=Dataset(id="demo", cases=[EvalCase(id="a", input="x")]),
+                        task=lambda value: value, scorers=scorers,
+                    )
+                    result = await run_eval(definition, trial_timeout_ms=100)
+                    expected = "skip" if sys.argv[1] == "definition-sibling" else "error"
+                    assert result.cases[0].outcome == expected
+                else:
+                    task = stubborn if sys.argv[1] == "test-run" else lambda value: value
+                    settings = eval_settings("demo", task=task, trial_timeout_ms=100)
+                    suite = create_eval_suite(settings, [("a", CaseMarks())])
+                    async def body(ctx):
+                        if sys.argv[1] == "test-run":
+                            await asyncio.create_task(ctx.run("x"))
+                        else:
+                            await ctx.score(judge, "x")
+                    try:
+                        await suite.cases[0].run(body)
+                    except InfrastructureError as error:
+                        assert "TimeoutError" in str(error)
+                    else:
+                        raise AssertionError("timed-out trial passed")
+                    await suite.close()
+                print("finished")
+
+            asyncio.run(main())
+            """
+        )
+        # The trial uses a real timer; the subprocess limit protects against a shutdown hang.
+        completed = subprocess.run(
+            [sys.executable, "-c", code, form],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.strip() == "finished"
+
+
+@pytest.mark.parametrize("source", ["trial", "reporter"])
+def test_traceback_file_lookup_does_not_block_other_trials(source: str) -> None:
+    code = textwrap.dedent(
+        """
+        import asyncio
+        import linecache
+        import sys
+        import threading
+        from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
+
+        entered = threading.Event()
+        release = threading.Event()
+        original = linecache.checkcache
+
+        def blocked_lookup(filename=None):
+            if not entered.is_set():
+                entered.set()
+                release.wait()
+            return original(filename)
+
+        linecache.checkcache = blocked_lookup
+
+        async def task(text):
+            if text == "error":
+                raise ConnectionError("offline")
+            while not entered.is_set():
+                await asyncio.sleep(0)
+            release.set()
+            return text
+
+        @scorer(name="pass", version="1")
+        async def passing(case, output, ctx):
+            return ScoreValue(1, passed=True)
+
+        class BrokenReporter:
+            async def on_event(self, event):
+                if event["type"] == "CaseStarted":
+                    raise ConnectionError("reporter offline")
+
+        cases = [EvalCase(id="pass", input="pass")]
+        if sys.argv[1] == "trial":
+            cases.insert(0, EvalCase(id="error", input="error"))
+        reporters = [BrokenReporter()] if sys.argv[1] == "reporter" else []
+
+        definition = EvalDefinition(
+            name="traceback", dataset=Dataset(cases=cases), task=task, scorers=[passing],
+        )
+        result = asyncio.run(run_eval(definition, reporters=reporters, concurrency=2))
+        expected = ["error", "pass"] if sys.argv[1] == "trial" else ["pass"]
+        assert [case.outcome for case in result.cases] == expected
+        assert len(result.reporter_errors) == (1 if reporters else 0)
+        print("finished")
+        """
+    )
+    # The limit is a safety net for the old deadlock, not a performance assertion.
+    completed = subprocess.run(
+        [sys.executable, "-c", code, source],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip() == "finished"

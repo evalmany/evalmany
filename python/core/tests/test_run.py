@@ -662,6 +662,7 @@ class TestCancellation:
         result = await run.finish()
         # The run records nothing for the case: no result, and no CaseCompleted event.
         assert result.cases == ()
+        assert "TrialCompleted" not in reporter.types()
         assert "CaseCompleted" not in reporter.types()
         # No case failed, but the run lost one, so it must not look clean.
         assert result.summary.stopped_by == "signal"
@@ -1628,10 +1629,9 @@ class TestDurations:
     async def test_measures_a_trial_and_a_run_with_the_clock_in_milliseconds(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # The readings, in the order in which core asks for them: the run starts, the trial
-        # starts, the task checks that it did not block the loop past its deadline, the trial ends,
-        # then the run ends. A clock does not start at 0.
-        readings = iter([10.0, 11.0, 11.125, 11.25, 12.5])
+        # Run start, trial start, the deadline check, work settlement, trial end, and run end.
+        # A clock does not start at 0.
+        readings = iter([10.0, 11.0, 11.125, 11.125, 11.25, 12.5])
         clock = SimpleNamespace(perf_counter=lambda: next(readings))
         monkeypatch.setattr("trialkit.core.run.time", clock)
         monkeypatch.setattr("trialkit.core.trial.time", clock)

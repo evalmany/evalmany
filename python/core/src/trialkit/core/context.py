@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 import threading
 import time
@@ -51,6 +52,7 @@ class TrialContext:
         "_attach",
         "_attachments",
         "_case_id",
+        "_deadline",
         "_end_callbacks",
         "_ended",
         "_lock",
@@ -61,6 +63,7 @@ class TrialContext:
         "_scorer_usage",
         "_span_bytes",
         "_spans",
+        "_stop",
         "_task_usage",
         "_trace_id",
         "_trial",
@@ -79,6 +82,8 @@ class TrialContext:
         self._trial = trial
         self._attach = attach
         self._origin = time.perf_counter() if origin is None else origin
+        self._deadline: float | None = None
+        self._stop: asyncio.Future[tuple[str, str, float]] | None = None
         self._log_count = 0
         self._log_bytes = 0
         self._attachments: list[Attachment] = []

@@ -707,6 +707,22 @@ function formErrors(describeEval: DescribeEval, expect: Expect): void {
 }
 
 /**
+ * A body that outlives its trial. The trial timeout ends the case in `error`, and the body then
+ * calls `run`, which the trial refuses, and does not await the call. The runner must report the
+ * timeout and nothing else: a late call is no unhandled rejection.
+ */
+function formLateCall(describeEval: DescribeEval): void {
+  describeEval('form late call', { task, reporters, trialTimeoutMs: 50 }, (it) => {
+    it('unawaited run', async ({ run, signal }) => {
+      const timedOut = Promise.withResolvers<void>();
+      signal.addEventListener('abort', () => timedOut.resolve(), { once: true });
+      await timedOut.promise;
+      void run(['right']);
+    });
+  });
+}
+
+/**
  * A trial that calls `ctx.skip` after the counted trials decided the verdict keeps the verdict. A
  * majority of 3 trials decides at the 2nd, and early stop is off, so the 3rd trial runs after the
  * verdict: `passes then skips` still passes, and `fails then skips` still fails, so its test
@@ -991,15 +1007,16 @@ export const suites = {
 
   /**
    * The test form: `describeEval` declares the same outcomes as `outcomes` and `partial checks`,
-   * the errors that only the test form has, two blocks with their own trial policies, a skip after
-   * the verdict, a mark that core refuses, and a suite with no `reporters` option. `expect` is the
-   * runner's (see `Expect`).
+   * the errors that only the test form has, a body that outlives its trial, two blocks with their
+   * own trial policies, a skip after the verdict, a mark that core refuses, and a suite with no
+   * `reporters` option. `expect` is the runner's (see `Expect`).
    */
   form(describeEval: DescribeEval, expect: Expect): void {
     formOutcomes(describeEval, expect);
     formRows(describeEval);
     formChecks(describeEval, expect);
     formErrors(describeEval, expect);
+    formLateCall(describeEval);
     formPolicies(describeEval, expect);
     formSkipAfterVerdict(describeEval, expect);
     formMarks(describeEval, expect);

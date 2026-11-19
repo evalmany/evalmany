@@ -25,9 +25,9 @@
   },
   "options": { "trialTimeoutMs": 50 },
   "boundary": [
-    { "elapsedMs": 49, "outcome": "pass" },
-    { "elapsedMs": 50, "outcome": "pass" },
-    { "elapsedMs": 51, "outcome": "error" }
+    { "elapsedMs": 49, "outcome": "pass", "scorerCalls": 1 },
+    { "elapsedMs": 50, "outcome": "pass", "scorerCalls": 1 },
+    { "elapsedMs": 51, "outcome": "error", "scorerCalls": 0 }
   ],
   "testForm": {
     "blockMs": 100,

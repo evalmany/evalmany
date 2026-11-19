@@ -115,10 +115,9 @@ class Run(Generic[InputT, ExpectedT]):
         self._run_timeout_ms = options.run_timeout_ms
         self._max_errors = options.max_errors
         self._error_trials = 0
-        self._active_trials = 0
         self._guard_cause: Literal["runTimeout", "maxErrors"] | None = None
         loop = asyncio.get_running_loop()
-        self._guard: asyncio.Future[tuple[str, str]] = loop.create_future()
+        self._guard: asyncio.Future[tuple[str, str, float]] = loop.create_future()
         self._run_timer = (
             loop.call_later(options.run_timeout_ms / 1000, self._halt, "runTimeout")
             if options.run_timeout_ms is not None
@@ -212,10 +211,12 @@ class Run(Generic[InputT, ExpectedT]):
         if self._guard_cause is not None or self._finished is not None:
             return
         self._guard_cause = cause
-        if self._active_trials > 0:
-            self._stop(cause)
         name = "TimeoutError" if cause == "runTimeout" else "AbortError"
-        self._guard.set_result((name, self._guard_reason()))
+        self._guard.set_result((name, self._guard_reason(), time.perf_counter()))
+
+    def _guard_cut(self) -> None:
+        if self._guard_cause is not None:
+            self._stop(self._guard_cause)
 
     def _guard_reason(self) -> str:
         if self._guard_cause == "runTimeout":
@@ -254,20 +255,17 @@ class Run(Generic[InputT, ExpectedT]):
                 {"type": "TrialStarted", "caseId": case.id, "trial": number}, origin=origin
             )
             state.started += 1
-            self._active_trials += 1
-            try:
-                trial = await run_trial(
-                    case_id=case.id,
-                    program=program,
-                    trial=number,
-                    timeout_ms=self._timeout_ms,
-                    bus=self._bus,
-                    stop=self._guard,
-                    origin=origin,
-                    retain_exception=self._retain_exceptions,
-                )
-            finally:
-                self._active_trials -= 1
+            trial = await run_trial(
+                case_id=case.id,
+                program=program,
+                trial=number,
+                timeout_ms=self._timeout_ms,
+                bus=self._bus,
+                stop=self._guard,
+                on_stop=self._guard_cut,
+                origin=origin,
+                retain_exception=self._retain_exceptions,
+            )
             if isinstance(trial, Skipped):
                 # The trial has no result, but its model calls cost tokens, so they count toward
                 # the budget.
@@ -369,7 +367,7 @@ class Run(Generic[InputT, ExpectedT]):
         partial = skipped_while_running(cases, checks, definition.dataset.cases) is not None
         summary = self._summarize(cases, checks, partial=partial)
         self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
-        reporter_errors = await self._bus.close()
+        reporter_errors = await self._bus.close(max(self._timeout_ms, 120_000))
         return RunResult(
             run_id=self._id,
             eval_name=definition.name,

@@ -86,6 +86,29 @@ def retrieve_exception(future: asyncio.Future[Any]) -> None:
         future.exception()
 
 
+def _cancel_task(future: asyncio.Future[Any]) -> None:
+    """Cancel abandoned user work, then close a task that ignored its cancellation."""
+    if future.done():
+        return
+    future.cancel()
+
+    def close_if_pending() -> None:
+        if future.done() or not isinstance(future, asyncio.Task):
+            return
+        future.cancel()
+        coroutine = future.get_coro()
+        # A cleanup can raise or suspend during GeneratorExit. It must not end the run.
+        # On Python 3.12+, use the task's context so ContextVar tokens can be reset.
+        with contextlib.suppress(Exception):
+            get_context = getattr(future, "get_context", None)
+            if get_context is None:
+                coroutine.close()
+            else:
+                get_context().run(coroutine.close)
+
+    asyncio.get_running_loop().call_soon(close_if_pending)
+
+
 _T = TypeVar("_T")
 
 

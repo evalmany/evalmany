@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import inspect
 import threading
 from collections import deque
-from collections.abc import Awaitable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from time import perf_counter_ns, time_ns
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, cast
@@ -31,6 +32,7 @@ from trialkit.core.results import (
     UsageBy,
 )
 from trialkit.core.spans import Span
+from trialkit.core.util import _cancel_task, call_in_thread, error_message, retrieve_exception
 
 # The process clock, as performance.timeOrigin + performance.now() is in TypeScript.
 _TIME_ORIGIN_NS = time_ns() - perf_counter_ns()
@@ -307,6 +309,7 @@ class _Delivery:
     reporter: Reporter
     # The last task that delivers an event to this reporter. The next one waits for it.
     tail: asyncio.Future[None] | None = None
+    pending: set[asyncio.Future[None]] = field(default_factory=set)
     failed: bool = False
 
 
@@ -317,10 +320,9 @@ class EventBus:
     reporter that raises is recorded once and gets no more events. It is still closed, and a second
     error from its `close()` is not recorded. The error of a reporter never changes an outcome.
 
-    `emit` is safe to call from any thread: a task that is a plain function runs in a worker
-    thread, and its `ctx.attach` calls it there. The reporters always run on the event loop that
-    made the bus, and they get the events in the order of the `emit` calls. `RunCompleted` is the
-    last event: the bus drops every event that comes after it, from any thread.
+    `emit` is safe to call from any thread. Async reporter methods run on the event loop;
+    synchronous methods run in daemon worker threads. Each reporter gets events in emit order.
+    `RunCompleted` is the last event: the bus drops every later event, from any thread.
     """
 
     def __init__(self, run_id: str, reporters: Sequence[Reporter]) -> None:
@@ -365,13 +367,15 @@ class EventBus:
             with contextlib.suppress(RuntimeError):
                 self._loop.call_soon_threadsafe(self._flush)
 
-    async def close(self) -> tuple[ErrorInfo, ...]:
-        """Waits for every reporter, closes them, and returns the errors that they raised."""
+    async def close(self, timeout_ms: int = 120_000) -> tuple[ErrorInfo, ...]:
+        """Close each reporter within its timeout and return the errors they raised."""
         with self._lock:
             self._closed = True
         # The events that a thread emitted before this point are in line: hand them over first.
         self._flush()
-        await asyncio.gather(*(self._close(delivery) for delivery in self._deliveries))
+        await asyncio.gather(
+            *(self._close_bounded(delivery, timeout_ms) for delivery in self._deliveries)
+        )
         return tuple(self._errors)
 
     def _on_loop(self) -> bool:
@@ -385,7 +389,11 @@ class EventBus:
         while self._pending:
             event = self._pending.popleft()
             for delivery in self._deliveries:
-                delivery.tail = asyncio.ensure_future(self._deliver(delivery, delivery.tail, event))
+                task = asyncio.ensure_future(self._deliver(delivery, delivery.tail, event))
+                delivery.tail = task
+                delivery.pending.add(task)
+                task.add_done_callback(delivery.pending.discard)
+                task.add_done_callback(retrieve_exception)
 
     async def _deliver(
         self, delivery: _Delivery, previous: asyncio.Future[None] | None, event: Event
@@ -395,11 +403,52 @@ class EventBus:
         if delivery.failed:
             return
         try:
-            result = delivery.reporter.on_event(event)
-            if inspect.isawaitable(result):
-                await result
-        except Exception as error:
-            self._fail(delivery, error)
+            await self._invoke(delivery.reporter.on_event, event)
+        except asyncio.CancelledError as error:
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                raise
+            await self._fail(delivery, error)
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as error:
+            await self._fail(delivery, error)
+
+    async def _close_bounded(self, delivery: _Delivery, timeout_ms: int) -> None:
+        closing = asyncio.create_task(self._close(delivery))
+        closing.add_done_callback(retrieve_exception)
+        try:
+            done, _ = await asyncio.wait({closing}, timeout=timeout_ms / 1000)
+            if done:
+                return
+            if not delivery.failed:
+                delivery.failed = True
+                self._errors.append(
+                    ErrorInfo(
+                        name="TimeoutError",
+                        message=f"reporter did not settle within {timeout_ms} ms",
+                    )
+                )
+        except BaseException:
+            self._abandon(delivery, closing)
+            raise
+        self._abandon(delivery, closing)
+        await asyncio.sleep(0)
+
+    @staticmethod
+    def _abandon(delivery: _Delivery, closing: asyncio.Future[None]) -> None:
+        for task in tuple(delivery.pending):
+            _cancel_task(task)
+        _cancel_task(closing)
+
+    @staticmethod
+    async def _invoke(function: Callable[..., Any], *arguments: Any) -> None:
+        if inspect.iscoroutinefunction(function):
+            result = function(*arguments)
+        else:
+            result = await call_in_thread(functools.partial(function, *arguments))
+        if inspect.isawaitable(result):
+            await result
 
     async def _close(self, delivery: _Delivery) -> None:
         if delivery.tail is not None:
@@ -407,18 +456,26 @@ class EventBus:
         try:
             close = getattr(delivery.reporter, "close", None)
             if close is not None:
-                result = close()
-                if inspect.isawaitable(result):
-                    await result
-        except Exception as error:
-            self._fail(delivery, error)
+                await self._invoke(close)
+        except asyncio.CancelledError as error:
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                raise
+            await self._fail(delivery, error)
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as error:
+            await self._fail(delivery, error)
 
-    def _fail(self, delivery: _Delivery, error: Exception) -> None:
-        """Records the first error of a reporter. A reporter that failed adds no second error."""
+    async def _fail(self, delivery: _Delivery, error: BaseException) -> None:
+        """Record the first error, without formatting its traceback on the event loop."""
         if delivery.failed:
             return
         delivery.failed = True
-        self._errors.append(to_error_info(error))
+        index = len(self._errors)
+        # If the reporter times out during formatting, its first error is still reported.
+        self._errors.append(ErrorInfo(name=type(error).__name__, message=error_message(error)))
+        self._errors[index] = await call_in_thread(functools.partial(to_error_info, error))
 
 
 def _now(origin: float | None = None) -> str:

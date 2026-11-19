@@ -5,6 +5,7 @@ import { createTestSuite, startRun } from '../src/adapter.js';
 import { EventBus } from '../src/events.js';
 import {
   defineEval,
+  infrastructureError,
   jsonl,
   type RunOptions,
   type RunResult,
@@ -21,10 +22,32 @@ import { canonicalJson } from '../src/util.js';
 import { readSpec, revive } from './helpers.js';
 
 const deadline = readSpec<{
-  boundary: { elapsedMs: number; outcome: string }[];
+  boundary: { elapsedMs: number; outcome: string; scorerCalls: number }[];
   testForm: { blockMs: number; outcome: string; reason: string };
   options: { trialTimeoutMs: number };
 }>('fixtures/scenarios/trial-deadline.json');
+
+const guardOrder = readSpec<{
+  reason: string;
+  rows: {
+    why: string;
+    work: 'pass' | 'error' | 'hang';
+    order: ('settle' | 'guard')[];
+    outcome: string;
+    error?: string;
+  }[];
+}>('fixtures/trial-guard-order.json');
+
+const reporterClose = readSpec<{
+  message: string;
+  rows: { trialTimeoutMs?: number; boundMs: number }[];
+}>('fixtures/reporter-close.json');
+
+/** What the `error` work of the shared rows throws: an error about infrastructure. */
+class ScriptedError extends Error {
+  override name = 'ScriptedError';
+  readonly trialkit = 'infrastructure';
+}
 
 const usageCases = readSpec<{
   cases: {
@@ -60,6 +83,19 @@ const definition = (task: (input: string, ctx: TrialContext) => unknown = () => 
     task,
     scorers: [pass],
   });
+
+/** The `pass` scorer, and the number of times that it started. */
+function countedPass() {
+  let starts = 0;
+  const scorer = {
+    ...pass,
+    score: () => {
+      starts++;
+      return { value: 1, pass: true };
+    },
+  };
+  return { scorer, starts: () => starts };
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -304,18 +340,81 @@ describe('trial deadlines and case identity', () => {
   });
 
   it.each(deadline.boundary)(
-    'uses the shared deadline boundary at $elapsedMs ms',
-    async ({ elapsedMs, outcome }) => {
+    'uses the shared deadline boundary at $elapsedMs ms: $outcome, $scorerCalls scorer starts',
+    async ({ elapsedMs, outcome, scorerCalls }) => {
       let now = 100;
       vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const counted = countedPass();
       const result = await runEval(
-        definition(() => {
-          now += elapsedMs;
-          return 'ok';
-        }),
+        {
+          ...definition(() => {
+            now += elapsedMs;
+            return 'ok';
+          }),
+          scorers: [counted.scorer],
+        },
         { trialTimeoutMs: deadline.options.trialTimeoutMs },
       );
       expect(result.cases[0]?.outcome).toBe(outcome);
+      expect(counted.starts()).toBe(scorerCalls);
+    },
+  );
+
+  it('starts no scorer when a run abort ends the trial while the task finishes', async () => {
+    const abort = new AbortController();
+    const counted = countedPass();
+    const result = await runEval(
+      {
+        ...definition(() => {
+          abort.abort(new DOMException('stopped by caller', 'AbortError'));
+          return 'ok';
+        }),
+        scorers: [counted.scorer],
+      },
+      { signal: abort.signal },
+    );
+    expect(counted.starts()).toBe(0);
+    expect(result.cases[0]?.reason).toContain('AbortError: stopped by caller');
+  });
+
+  it.each([
+    ['runTimeoutMs', { runTimeoutMs: 20 }, 'runTimeout'],
+    ['maxErrors', { maxErrors: 1, concurrency: 2 }, 'maxErrors'],
+  ] as const)(
+    'starts no scorer when the %s guard cut the trial before its task finished',
+    async (_option, options, stoppedBy) => {
+      // The run deadline is the behavior under test; a fake timer stands for it.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const started = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<string>();
+      const counted = countedPass();
+      const running = runEval(
+        {
+          ...definition((input) => {
+            if (input === 'b') throw infrastructureError('HTTP 503');
+            started.resolve();
+            return gate.promise;
+          }),
+          dataset: {
+            cases: [
+              { id: 'a', input: 'a' },
+              { id: 'b', input: 'b' },
+            ],
+          },
+          scorers: [counted.scorer],
+        },
+        options,
+      );
+      // The run has started its deadline once the task runs.
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(20);
+      const result = await running;
+      // The task of `a` finishes after the guard cut its trial.
+      gate.resolve('ok');
+      await nextMacrotask();
+      expect(result.cases[0]).toMatchObject({ caseId: 'a', outcome: 'error' });
+      expect(result.summary.stoppedBy).toBe(stoppedBy);
+      expect(counted.starts()).toBe(0);
     },
   );
 
@@ -754,10 +853,53 @@ describe('shared diagnostic messages', () => {
   });
 });
 
+describe('a guard that aborts a trial', () => {
+  it.each(guardOrder.rows)(
+    'follows the shared order: $why',
+    async ({ work, order, outcome, error }) => {
+      const pending = Promise.withResolvers<TrialVerdict>();
+      const abort = new AbortController();
+      const running = runTrial(
+        {
+          evalCase: { id: 'a', input: 'input' },
+          trial: 1,
+          signal: abort.signal,
+          timeoutMs: 1000,
+          bus: new EventBus('guard-order', []),
+          origin: { clock: performance, started: performance.now() },
+        },
+        () => pending.promise,
+      );
+      const settle = () =>
+        work === 'error'
+          ? pending.reject(new ScriptedError('scripted error'))
+          : pending.resolve({ outcome: 'pass', scores: [] });
+      const guard = () => abort.abort(new DOMException(guardOrder.reason, 'AbortError'));
+      if (order[0] === 'settle') {
+        settle();
+        // The trial learns that its work settled in the reaction to the promise, one microtask
+        // later. The guard comes after that, and before the trial resumes.
+        queueMicrotask(guard);
+      } else {
+        guard();
+        if (order[1] === 'settle') settle();
+      }
+      const end = await running;
+      if ('skip' in end || 'stopped' in end) throw new Error('the trial did not end in a result');
+      expect(end.outcome).toBe(outcome);
+      expect(end.error && `${end.error.name}: ${end.error.message}`).toBe(error);
+    },
+  );
+});
+
 describe('reporter deadline', () => {
-  it.each(['event', 'close'] as const)(
-    'bounds a reporter that never finishes its %s',
-    async (stage) => {
+  it.each(
+    reporterClose.rows.flatMap((row) =>
+      (['event', 'close'] as const).map((stage) => ({ stage, ...row })),
+    ),
+  )(
+    'bounds a reporter that never finishes its $stage at $boundMs ms (trialTimeoutMs $trialTimeoutMs)',
+    async ({ stage, trialTimeoutMs, boundMs }) => {
       // The timer is the behavior under test; fake it instead of waiting on wall-clock time.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const entered = Promise.withResolvers<void>();
@@ -767,7 +909,7 @@ describe('reporter deadline', () => {
       };
       let result: RunResult | undefined;
       void runEval(definition(), {
-        trialTimeoutMs: 20,
+        ...(trialTimeoutMs !== undefined && { trialTimeoutMs }),
         reporters: [
           {
             onEvent: (event) =>
@@ -779,11 +921,12 @@ describe('reporter deadline', () => {
         result = value;
       });
       await entered.promise;
-      // A 20 ms trial limit still leaves the reporter the 120 s default to finish.
-      await vi.advanceTimersByTimeAsync(119_999);
+      await vi.advanceTimersByTimeAsync(boundMs - 1);
       expect(result).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
-      expect(result?.reporterErrors[0]?.message).toMatch(/reporter.*(timed out|did not settle)/i);
+      expect(result?.reporterErrors[0]?.message).toBe(
+        reporterClose.message.replace('<boundMs>', String(boundMs)),
+      );
     },
   );
 

@@ -105,6 +105,7 @@ export function createTestSuite<I, O>(
   const modes = new Map<string, Mode>();
   for (const { evalCase, mode } of tests.values()) if (mode) modes.set(evalCase.id, mode);
   const context = { needs: requiredPasses(policy), declared };
+  const spec = { name, datasetId: name, cases, checks, policy, inSuite: true };
   // The state of the trials of each case, and the hooks of the test that runs it. A suite runs once.
   const states = new Map<string, CaseState>();
   const hooks = new Map<string, TrialHooks | undefined>();
@@ -122,8 +123,9 @@ export function createTestSuite<I, O>(
     hasChecks: checks.length > 0,
     declared,
     tokenBudget: runOptions.tokenBudget,
-    start: () =>
-      openRun({ name, datasetId: name, cases, checks, policy, inSuite: true }, runOptions, {
+    start: (signal) => {
+      const signalled = { ...runOptions, signal };
+      return openRun(spec, signalled, {
         trial: (input) =>
           runTrial(input, (frame) =>
             runBody(frame, {
@@ -135,7 +137,8 @@ export function createTestSuite<I, O>(
             }),
           ),
         inputText: ({ id }) => states.get(id)?.input?.text,
-      }),
+      });
+    },
     async runCase(run, evalCase, signal, trialHooks) {
       hooks.set(evalCase.id, trialHooks);
       const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });

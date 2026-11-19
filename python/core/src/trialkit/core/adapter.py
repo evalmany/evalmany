@@ -9,7 +9,7 @@ suite = create_suite(definition, reporters=[jsonl_file(dir="eval-results")])
 for test in suite.tests:  # the runner declares one test for each of them
     report = await test.run()  # raises when the test fails
     ...  # skip the test for `report.status == "skip"`, show `report.warning` if there is one
-problems = await suite.close()  # a hook that runs after the tests, and has no timeout
+problems = await suite.close()  # a hook after the tests; core bounds each reporter's close
 ```
 
 The test form has its own pair: `eval_settings` checks the options of an eval when the runner
@@ -197,8 +197,9 @@ class _SuiteBase:
     async def close(self) -> list[str]:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
 
-        Call it once, from a hook that runs after the tests and has no timeout: a reporter may
-        upload when it closes. The lines are, in this order:
+        Call it once, from a hook that runs after the tests. Each reporter has at most the greater
+        of the trial timeout and 120 seconds to deliver its events and close. The lines are, in
+        this order:
 
         - `reporter error: <name>: <message>` for each error that a reporter raised.
         - `run stopped early by <cause>: not every case ran to a verdict`, when `summary.stopped_by`

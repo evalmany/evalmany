@@ -127,6 +127,73 @@ def test_each_test_function_is_a_case_and_a_def_test_and_an_async_test_both_run(
     assert run.types[-1] == "RunCompleted"
 
 
+def test_timeout_cleanup_does_not_stop_later_cases(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        class Resource:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                await asyncio.Event().wait()
+
+        pytestmark = describe_eval(
+            "cleanup", task=classify, trial_timeout_ms=100, reporters=[RECORD]
+        )
+
+        async def test_timeout():
+            async with Resource(), Resource():
+                await asyncio.Event().wait()
+
+        def test_next():
+            assert True
+        """,
+    )
+
+    # The timeout is a real timer. Cleanup errors must not replace its infrastructure error.
+    result.assert_outcomes(failed=1, passed=1)
+    assert "TimeoutError: trial timed out" in result.stdout.str()
+    assert "run stopped early by error" not in result.stdout.str()
+    run = read_run(pytester)
+    assert [run.case(case_id)["outcome"] for case_id in ("test_timeout", "test_next")] == [
+        "error",
+        "pass",
+    ]
+
+
+def test_cancellation_ignoring_scorer_does_not_hang_pytest(
+    pytester: pytest.Pytester,
+) -> None:
+    write_form(
+        pytester,
+        """
+        @scorer(name="stubborn", version="1")
+        async def stubborn(case, output, ctx):
+            while True:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    continue
+
+        pytestmark = describe_eval(
+            "stubborn", task=classify, trial_timeout_ms=100, reporters=[RECORD]
+        )
+
+        async def test_timeout(score):
+            await score(stubborn, "x")
+
+        def test_next():
+            assert True
+        """,
+    )
+    # The trial uses a real timer; the subprocess limit protects against a stuck Runner.close.
+    result = pytester.runpytest_subprocess(timeout=30)
+
+    result.assert_outcomes(failed=1, passed=1)
+    assert "TimeoutError: trial timed out" in result.stdout.str()
+
+
 def test_a_pytest_eval_records_and_reads_agent_spans(pytester: pytest.Pytester) -> None:
     result = run_form(
         pytester,

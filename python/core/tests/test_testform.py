@@ -1559,8 +1559,9 @@ class TestACallThatTheBodyDoesNotAwait:
         async def body(test: EvalTestContext) -> None:
             assert test.run("x") == "x"  # type: ignore[comparison-overlap]
 
-        report = await run_all(suite_of("a", reporters=[reporter]), body)
-        await asyncio.sleep(0)
+        suite = suite_of("a", reporters=[reporter])
+        report = await run_all(suite, body)
+        await suite.close()
 
         assert is_misuse(report["a"])
         assert case_of(reporter, "a")["outcome"] == "error"

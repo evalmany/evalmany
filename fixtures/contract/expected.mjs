@@ -250,6 +250,13 @@ export const tests = {
     '0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 50 ms',
     'definitions.ts',
   ),
+  // The body outlives its trial and calls `run` after the timeout, without awaiting the call: the
+  // test reports the timeout alone, and the late call is no unhandled rejection.
+  'form late call > unawaited run': coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 50 ms',
+    'definitions.ts',
+  ),
   // Declaring the suite of an eval with no case throws, and the test of this eval reports that.
   'empty dataset > declaring the suite throws': {
     state: 'passed',
@@ -767,6 +774,10 @@ export const events = {
       'unawaited score': 'error',
       'unawaited run': 'error',
     }),
+    checks: {},
+  },
+  'form late call': {
+    cases: caseEvents(tests, 'form late call', { 'unawaited run': 'error' }),
     checks: {},
   },
   // The policy of each block, and the trials that its cases ran before the policy decided them.

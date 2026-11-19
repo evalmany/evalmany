@@ -7,11 +7,15 @@ its exit status from `result.summary.ok`.
 
 from __future__ import annotations
 
+import asyncio
+import linecache
+import threading
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest
+from python.core.tests.support import MemoryReporter, asynctest, read_spec
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -23,6 +27,8 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import start_run
+from trialkit.core.errors import to_error_info
+from trialkit.core.events import EventBus
 
 
 @scorer(name="exact", version="1")
@@ -202,6 +208,249 @@ class TestAReporterThatFailed:
         assert healthy.types()[-1] == "RunCompleted"
         assert healthy.types().count("CaseCompleted") == 2
         assert result.summary.ok is True
+
+
+class TestReporterIsolation:
+    class Recording:
+        def __init__(self) -> None:
+            self.events: list[str] = []
+            self.closed = False
+
+        async def on_event(self, event: Any) -> None:
+            self.events.append(event["type"])
+
+        async def close(self) -> None:
+            self.closed = True
+
+    @pytest.mark.parametrize("where", ["event", "close"])
+    @asynctest
+    async def test_hung_reporter_is_bounded_and_does_not_stop_another(self, where: str) -> None:
+        class Hung:
+            async def on_event(self, event: Any) -> None:
+                if where == "event":
+                    await self.hang()
+
+            async def close(self) -> None:
+                if where == "close":
+                    await self.hang()
+
+            async def hang(self) -> None:
+                while True:
+                    try:
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        continue
+
+        healthy = self.Recording()
+        bus = EventBus("test", [Hung(), healthy])
+        bus.emit({"type": "CaseStarted", "caseId": "a", "tags": []})
+        bus.emit({"type": "RunCompleted", "summary": {}})
+
+        # A short real timer exercises the bus's bound, not the production 120 s floor.
+        errors = await bus.close(timeout_ms=20)
+
+        message = read_spec("fixtures/reporter-close.json")["message"].replace("<boundMs>", "20")
+        assert [(error.name, error.message) for error in errors] == [("TimeoutError", message)]
+        assert healthy.events == ["CaseStarted", "RunCompleted"]
+        assert healthy.closed
+
+    @pytest.mark.parametrize("where", ["event", "close"])
+    @asynctest
+    async def test_blocking_sync_reporter_is_also_bounded(self, where: str) -> None:
+        release = threading.Event()
+
+        class Hung:
+            def on_event(self, event: Any) -> None:
+                if where == "event":
+                    release.wait(2)
+
+            def close(self) -> None:
+                if where == "close":
+                    release.wait(2)
+
+        healthy = self.Recording()
+        bus = EventBus("test", [Hung(), healthy])
+        bus.emit({"type": "RunCompleted", "summary": {}})
+        try:
+            # The short real timer must also bound a blocking synchronous callback.
+            errors = await bus.close(timeout_ms=20)
+        finally:
+            release.set()
+
+        assert [(error.name, error.message) for error in errors] == [
+            ("TimeoutError", "reporter did not settle within 20 ms")
+        ]
+        assert healthy.events == ["RunCompleted"]
+        assert healthy.closed
+
+    @asynctest
+    async def test_cancelling_close_still_propagates(self) -> None:
+        entered = asyncio.Event()
+
+        class Waiting:
+            async def on_event(self, event: Any) -> None:
+                entered.set()
+                await asyncio.Event().wait()
+
+        bus = EventBus("test", [Waiting()])
+        bus.emit({"type": "RunCompleted", "summary": {}})
+        closing = asyncio.create_task(bus.close())
+        await entered.wait()
+        closing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await closing
+        await asyncio.sleep(0)
+
+    @asynctest
+    async def test_first_error_survives_a_timeout_while_formatting(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        started, release = threading.Event(), threading.Event()
+
+        def blocked_lookup(filename: str | None = None) -> None:
+            started.set()
+            release.wait()
+
+        monkeypatch.setattr(linecache, "checkcache", blocked_lookup)
+
+        class Broken:
+            async def on_event(self, event: Any) -> None:
+                raise OSError("disk full")
+
+        bus = EventBus("test", [Broken()])
+        bus.emit({"type": "RunCompleted", "summary": {}})
+        try:
+            assert await asyncio.to_thread(started.wait, 10)
+            # This real close timer expires while the reporter's traceback lookup is blocked.
+            errors = await bus.close(timeout_ms=20)
+        finally:
+            release.set()
+
+        assert [(error.name, error.message) for error in errors] == [("OSError", "disk full")]
+        assert errors[0].stack is None
+
+    @asynctest
+    async def test_timeout_does_not_wait_for_blocked_error_formatting(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import trialkit.core.events as events_module
+
+        started, release = threading.Event(), threading.Event()
+        original = to_error_info
+
+        def blocked_formatter(error: BaseException) -> Any:
+            started.set()
+            release.wait()
+            return original(error)
+
+        monkeypatch.setattr(events_module, "to_error_info", blocked_formatter)
+
+        class Hung:
+            async def on_event(self, event: Any) -> None:
+                await asyncio.Event().wait()
+
+        healthy = self.Recording()
+        bus = EventBus("test", [Hung(), healthy])
+        bus.emit({"type": "RunCompleted", "summary": {}})
+        closing = asyncio.create_task(bus.close(timeout_ms=20))
+        try:
+            # The close deadline is a real timer; the outer timer only protects the test itself.
+            async with asyncio.timeout(10):
+                while not closing.done() and not started.is_set():
+                    await asyncio.sleep(0)
+                waited_for_formatter = started.is_set() and not closing.done()
+        finally:
+            release.set()
+        errors = await closing
+
+        assert not waited_for_formatter
+        assert [(error.name, error.message) for error in errors] == [
+            ("TimeoutError", "reporter did not settle within 20 ms")
+        ]
+        assert healthy.events == ["RunCompleted"]
+        assert healthy.closed
+
+    @pytest.mark.parametrize("row", read_spec("fixtures/reporter-close.json")["rows"])
+    @asynctest
+    async def test_run_uses_the_greater_of_trial_timeout_and_floor(
+        self, monkeypatch: pytest.MonkeyPatch, row: dict[str, Any]
+    ) -> None:
+        seen: list[int] = []
+        original = EventBus.close
+
+        async def close(bus: EventBus, timeout_ms: int = 120_000) -> tuple[Any, ...]:
+            seen.append(timeout_ms)
+            return await original(bus, timeout_ms)
+
+        monkeypatch.setattr(EventBus, "close", close)
+        run = await start_run(define(case("a")), trial_timeout_ms=row.get("trialTimeoutMs"))
+        result = await run.finish()
+
+        assert result.reporter_errors == ()
+        assert seen == [row["boundMs"]]
+
+    @pytest.mark.parametrize("where", ["event", "close"])
+    @pytest.mark.parametrize("error_type", [asyncio.CancelledError, GeneratorExit])
+    @asynctest
+    async def test_reporter_base_exception_is_recorded(
+        self, where: str, error_type: type[BaseException]
+    ) -> None:
+        class Broken:
+            async def on_event(self, event: Any) -> None:
+                if where == "event":
+                    raise error_type("reporter")
+
+            async def close(self) -> None:
+                if where == "close":
+                    raise error_type("reporter")
+
+        healthy = MemoryReporter()
+        result = await run_eval(define(case("a")), reporters=[Broken(), healthy])
+
+        assert [error.name for error in result.reporter_errors] == [error_type.__name__]
+        assert healthy.types()[-1] == "RunCompleted"
+        assert result.cases[0].outcome == "pass"
+
+    @asynctest
+    async def test_sync_reporter_cancelled_error_is_recorded(self) -> None:
+        class Broken:
+            def on_event(self, event: Any) -> None:
+                raise asyncio.CancelledError("reporter cancelled")
+
+        result = await run_eval(define(case("a")), reporters=[Broken()])
+
+        assert [(error.name, error.message) for error in result.reporter_errors] == [
+            ("CancelledError", "reporter cancelled")
+        ]
+        assert result.cases[0].outcome == "pass"
+
+    @asynctest
+    async def test_blocking_sync_reporter_does_not_block_a_trial(self) -> None:
+        entered, release, timed_out = threading.Event(), threading.Event(), threading.Event()
+
+        class Blocking:
+            def on_event(self, event: Any) -> None:
+                if event["type"] == "RunStarted":
+                    entered.set()
+                    # Safety limit for the broken implementation, which blocks the event loop.
+                    if not release.wait(2):
+                        timed_out.set()
+
+        async def responds(text: str, ctx: TrialContext) -> str:
+            while not entered.is_set():
+                await asyncio.sleep(0)
+            release.set()
+            return text
+
+        definition = replace(define(case("a")), task=responds)
+        try:
+            # This tests the real trial timer against a blocked synchronous reporter.
+            result = await run_eval(definition, reporters=[Blocking()], trial_timeout_ms=500)
+        finally:
+            release.set()
+
+        assert not timed_out.is_set()
+        assert result.cases[0].outcome == "pass"
 
 
 class TestTheInputHashOfACaseThatNeverStarted:

@@ -10,6 +10,7 @@ part of the plugin, so pytest must not rewrite its assertions: PYTEST_DONT_REWRI
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import functools
 import inspect
@@ -365,7 +366,9 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
             except pytest.skip.Exception as skipped:
                 context.skip(skipped.msg or "")
             finally:
-                CURRENT.reset(token)
+                # Python 3.11 cannot recover a task's context when forced cleanup closes it.
+                with contextlib.suppress(ValueError):
+                    CURRENT.reset(token)
 
         return run_async
 

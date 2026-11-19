@@ -1,3 +1,4 @@
+import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as adapter from '../src/adapter.js';
@@ -608,6 +609,63 @@ describe('createTestSuite: the run', () => {
     ]);
     expect(entered).toBe(1);
     expect(taskCalls).toBe(0);
+  });
+
+  it('raises no unhandled rejection for a late run or score call that the body does not await', async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => void unhandled.push(reason);
+    process.on('unhandledRejection', listener);
+    try {
+      const called = Promise.withResolvers<void>();
+      const suite = suiteOf(
+        (evalIt) => {
+          evalIt('hangs', async (ctx) => {
+            await aborted(ctx.signal);
+            // The trial ended: the body makes the calls, and nobody awaits them.
+            void ctx.run('late');
+            void ctx.score(
+              { name: 's', version: '1', score: () => ({ value: 1, pass: true }) },
+              'x',
+            );
+            called.resolve();
+          });
+        },
+        { trialTimeoutMs: 20 },
+      );
+      await execute(suite, 'hangs');
+      await called.promise;
+      // Node reports an unhandled rejection after the microtasks of its turn have run.
+      await nextMacrotask();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', listener);
+    }
+  });
+
+  it('aborts the body of a test that still runs when close() ends the run', async () => {
+    const started = Promise.withResolvers<AbortSignal>();
+    const release = Promise.withResolvers<void>();
+    const suite = suiteOf(
+      (evalIt) => {
+        evalIt('abandoned', async (ctx) => {
+          started.resolve(ctx.signal);
+          // The release only frees the body when the abort does not come.
+          await Promise.race([aborted(ctx.signal), release.promise]);
+        });
+      },
+      { trialTimeoutMs: 600_000 },
+    );
+    // The runner abandoned this test: nobody awaits its report before close().
+    const running = execute(suite, 'abandoned');
+    const signal = await started.promise;
+    try {
+      await suite.close();
+      expect(signal.aborted).toBe(true);
+      expect(signal.reason).toMatchObject({ message: 'the suite ended' });
+    } finally {
+      release.resolve();
+      await running;
+    }
   });
 
   it('gives the body the trial context: attach, addUsage, metric and traceId reach the trial', async () => {

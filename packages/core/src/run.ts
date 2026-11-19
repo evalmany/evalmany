@@ -304,13 +304,7 @@ async function runTrials<I, E>(
     const trial = result.trials.length + 1;
     const origin = { clock: bus.clock, started: bus.clock.now() };
     bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial }, origin.started);
-    let end: TrialEnd;
-    guards.trialStarted();
-    try {
-      end = await startTrial(state, evalCase, trial, signal, origin);
-    } finally {
-      guards.trialEnded();
-    }
+    const end = await startTrial(state, evalCase, trial, signal, origin);
     if ('skip' in end) return skipped(state, evalCase, result, end);
     if ('stopped' in end) {
       // The runner refused what the trial did: the case ends in `error`, whatever the counted
@@ -332,8 +326,9 @@ function startTrial<I, E>(
   origin: TrialInput<I, E>['origin'],
 ): TrialEnd | Promise<TrialEnd> {
   const refused = state.spec.inSuite === true ? refusedForFakeTimers(trial) : undefined;
-  const { timeoutMs, bus } = state;
-  return refused ?? state.form.trial({ evalCase, trial, signal, timeoutMs, bus, origin });
+  const { timeoutMs, bus, guards } = state;
+  const onCut = guards.trialCut;
+  return refused ?? state.form.trial({ evalCase, trial, signal, timeoutMs, bus, origin, onCut });
 }
 
 /** Emits the result of a trial and counts it in the case and in the run. */
@@ -463,8 +458,9 @@ type StopCause = GuardCause | 'signal' | 'tokenBudget';
 
 /**
  * What stops the work of a run early: its guards, its signal and its token budget, and the reason
- * of each. `stoppedBy` keeps the first cause that kept a case or a trial from starting. A run that
- * used its budget up exactly, or that was aborted after its last case, is complete: it has no cause.
+ * of each. `stoppedBy` keeps the first cause that cut a running trial or kept a case or a trial
+ * from starting. A run that used its budget up exactly, or that was aborted after its last case,
+ * is complete: it has no cause.
  */
 interface Guards {
   /** The signal of the run: it aborts when the signal of the options does, or when a guard stops the run. */
@@ -483,9 +479,11 @@ interface Guards {
   stopCause(): StopCause | undefined;
   /** The reason of a cause of `stopCause`, other than the signal. */
   reasonOf(cause: Exclude<StopCause, 'signal'>): string;
-  /** Counts a trial while it runs: a guard that stops the run during a trial is a cause of `stoppedBy`. */
-  trialStarted(): void;
-  trialEnded(): void;
+  /**
+   * A trial lost its work to the abort of the run, because the work had not settled. A guard that
+   * did this is a cause of `stoppedBy`. Work that settled keeps its result and is no cause.
+   */
+  trialCut(): void;
   /** Counts a trial that ended in `error`, and stops the run at `maxErrors`. */
   countError(): void;
   /** Ends the guards when the run finishes: the deadline stops, and no guard stops the run later. */
@@ -499,7 +497,6 @@ function startGuards(options: StartRunOptions, used: UsageCounter): Guards {
   let stoppedBy: RunSummary['stoppedBy'];
   let cause: GuardCause | undefined;
   let ended = false;
-  let activeTrials = 0;
   let errorTrials = 0;
   const stop = (by: NonNullable<RunSummary['stoppedBy']>) => {
     stoppedBy ??= by;
@@ -513,7 +510,6 @@ function startGuards(options: StartRunOptions, used: UsageCounter): Guards {
   function halt(next: GuardCause): void {
     if (cause !== undefined || ended) return;
     cause = next;
-    if (activeTrials > 0) stop(next);
     const error = new DOMException(
       guardReason(),
       next === 'runTimeout' ? 'TimeoutError' : 'AbortError',
@@ -555,11 +551,8 @@ function startGuards(options: StartRunOptions, used: UsageCounter): Guards {
       return budgetReached() ? 'tokenBudget' : undefined;
     },
     reasonOf: (by) => (by === 'tokenBudget' ? budgetReason() : guardReason()),
-    trialStarted() {
-      activeTrials++;
-    },
-    trialEnded() {
-      activeTrials--;
+    trialCut() {
+      if (cause !== undefined) stop(cause);
     },
     countError() {
       if (options.maxErrors == null) return;

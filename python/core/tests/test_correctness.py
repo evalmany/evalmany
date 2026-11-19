@@ -50,7 +50,8 @@ from trialkit.core.logs import format_logs, is_log_entry
 from trialkit.core.report import _first_line
 from trialkit.core.reporters import jsonl_file
 from trialkit.core.score import parse_score
-from trialkit.core.trial import Executed, run_trial
+from trialkit.core.trial import DefinitionProgram, Executed, run_trial
+from trialkit.core.validate import check_definition
 
 
 @pytest.mark.parametrize(
@@ -316,29 +317,171 @@ async def test_trial_deadline_boundary(
     async def resume_later(*args: Any, **kwargs: Any) -> Any:
         result = await wait(*args, **kwargs)
         # Another case may hold the loop after this program settled but before its runner resumes.
-        clock.now += resume_delay_ms / 1000
+        if kwargs.get("return_when") == asyncio.FIRST_COMPLETED:
+            clock.now += resume_delay_ms / 1000
         return result
 
     monkeypatch.setattr(asyncio, "wait", resume_later)
 
+    calls: list[str] = []
+
+    async def task(value: str) -> str:
+        clock.now = row["elapsedMs"] / 1000
+        return value
+
+    @scorer(name="boundary", version="1")
+    async def passing(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+        calls.append(case.id)
+        ctx.add_usage(1, 0)
+        return ScoreValue(1, passed=True)
+
+    case = EvalCase(id="a", input="x")
+    definition = EvalDefinition(
+        name="boundary", dataset=Dataset(cases=[case]), task=task, scorers=[passing]
+    )
+    program = DefinitionProgram(check_definition(definition), case)
+
+    bus = EventBus("boundary", [])
+    result = await run_trial(
+        case_id="a", program=program, trial=1, timeout_ms=50, bus=bus, origin=0
+    )
+    assert isinstance(result, TrialResult)
+    assert result.outcome == row["outcome"]
+    assert len(calls) == row["scorerCalls"]
+    if not calls:
+        assert result.usage is None
+    if row["outcome"] == "error":
+        assert result.error is not None
+        assert result.error.message == "trial timed out after 50 ms"
+    await bus.close()
+
+
+@pytest.mark.parametrize("row", read_spec("fixtures/trial-guard-order.json")["rows"])
+@asynctest
+async def test_trial_keeps_work_that_settled_before_the_guard(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import trialkit.core.trial as trial_module
+
+    class ScriptedError(InfrastructureError):
+        pass
+
+    fixture = read_spec("fixtures/trial-guard-order.json")
+    loop = asyncio.get_running_loop()
+    guard: asyncio.Future[tuple[str, str, float]] = loop.create_future()
+    clock = SimpleNamespace(now=1.0)
+    monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
+
+    def fire() -> None:
+        guard.set_result(("AbortError", fixture["reason"], 2.0))
+        clock.now = 3.0
+
     class Program:
         async def execute(self, ctx: TrialContext) -> Executed:
-            clock.now = row["elapsedMs"] / 1000
+            if row["order"][0] == "guard":
+                fire()
+            else:
+                # The callback fires after the work settles, before the runner resumes.
+                loop.call_soon(fire)
+            if row["work"] == "hang":
+                await asyncio.Event().wait()
+            if row["work"] == "error":
+                raise ScriptedError("scripted error")
             return Executed(())
 
         def input_hash(self) -> None:
             return None
 
-    bus = EventBus("boundary", [])
+    bus = EventBus("guard", [])
     result = await run_trial(
-        case_id="a", program=Program(), trial=1, timeout_ms=50, bus=bus, origin=0
+        case_id="a", program=Program(), trial=1, timeout_ms=10_000, bus=bus, stop=guard, origin=0
     )
     assert isinstance(result, TrialResult)
     assert result.outcome == row["outcome"]
-    if row["outcome"] == "error":
+    if "error" in row:
         assert result.error is not None
-        assert result.error.message == "trial timed out after 50 ms"
+        assert f"{result.error.name}: {result.error.message}" == row["error"]
+    else:
+        assert result.error is None
     await bus.close()
+
+
+@asynctest
+async def test_guard_between_task_and_scorer_does_not_start_the_scorer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import trialkit.core.trial as trial_module
+
+    guard: asyncio.Future[tuple[str, str, float]] = asyncio.get_running_loop().create_future()
+    calls: list[str] = []
+    clock = SimpleNamespace(now=1.0)
+    monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
+
+    async def task(value: str) -> str:
+        guard.set_result(("AbortError", "guard fired", 2.0))
+        clock.now = 3.0
+        return value
+
+    @scorer(name="judge", version="1")
+    async def judge(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+        calls.append(case.id)
+        ctx.add_usage(100, 100)
+        return ScoreValue(1, passed=True)
+
+    case = EvalCase(id="a", input="x")
+    definition = EvalDefinition(
+        name="guard", dataset=Dataset(cases=[case]), task=task, scorers=[judge]
+    )
+    bus = EventBus("guard", [])
+    result = await run_trial(
+        case_id="a",
+        program=DefinitionProgram(check_definition(definition), case),
+        trial=1,
+        timeout_ms=10_000,
+        bus=bus,
+        stop=guard,
+        origin=0,
+    )
+    assert isinstance(result, TrialResult)
+    assert result.outcome == "error"
+    assert result.error is not None
+    assert result.error.name == "AbortError"
+    assert result.usage is None
+    assert calls == []
+    await bus.close()
+
+
+@pytest.mark.parametrize("yields", range(13))
+@asynctest
+async def test_guard_flag_only_marks_work_that_was_cut(yields: int) -> None:
+    async def task(text: str) -> str:
+        if text == "error":
+            for _ in range(yields):
+                await asyncio.sleep(0)
+            raise InfrastructureError("scripted error")
+        return text
+
+    @scorer(name="pass", version="1")
+    async def passing(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+        return ScoreValue(1, passed=True)
+
+    definition = EvalDefinition(
+        name="guard ordering",
+        dataset=Dataset(cases=[EvalCase(id="a", input="pass"), EvalCase(id="b", input="error")]),
+        task=task,
+        scorers=[passing],
+    )
+    result = await run_eval(definition, concurrency=2, max_errors=1)
+    first = result.cases[0]
+    if first.outcome == "pass":
+        assert result.summary.stopped_by is None
+    else:
+        assert first.outcome == "error"
+        error = first.trials[0].error
+        assert error is not None
+        assert error.name == "AbortError"
+        assert error.message == "error limit of 1 reached"
+        assert result.summary.stopped_by == "maxErrors"
 
 
 @asynctest

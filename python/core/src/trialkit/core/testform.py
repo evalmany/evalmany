@@ -33,7 +33,13 @@ from trialkit.core.results import Score
 from trialkit.core.score import parse_score
 from trialkit.core.spans import Span
 from trialkit.core.trial import Executed, call_function, call_task
-from trialkit.core.util import describe_value, error_message, js_number, retrieve_exception
+from trialkit.core.util import (
+    _cancel_task,
+    describe_value,
+    error_message,
+    js_number,
+    retrieve_exception,
+)
 
 # The implicit score of each trial that passes or fails: 1 when the body passed, 0 when it failed.
 ASSERT_SCORE = "assert"
@@ -475,9 +481,9 @@ class EvalTestContext:
         """The trial ended: stop the calls that are still running, and refuse new ones."""
         self._ended = True
         for future in list(self._scoring):
-            future.cancel()
+            _cancel_task(future)
         for task in list(self._tasks):
-            task.cancel()
+            _cancel_task(task)
         for call in self._calls:
             # A call that never started must not start later, for example in a task of its own
             # that begins after the end. Closing it also keeps asyncio from warning about it.

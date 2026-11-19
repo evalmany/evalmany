@@ -79,3 +79,46 @@ def test_pytest_forwards_run_guards(
     assert run.summary["stoppedBy"] == cause
     assert run.case("b")["outcome"] == "skip"
     assert not run.summary["ok"]
+
+
+def test_look_ahead_keeps_running_while_pytest_sets_up_the_next_test(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        import threading
+        import pytest
+
+        started = threading.Event()
+        finished = threading.Event()
+        gate = asyncio.Event()
+        suite_loop = None
+
+        async def work(text, ctx):
+            global suite_loop
+            if ctx.case_id == "b":
+                suite_loop = asyncio.get_running_loop()
+                started.set()
+                await gate.wait()
+                finished.set()
+            return "ok"
+
+        @pytest.fixture(autouse=True)
+        def between_tests(request):
+            if request.node.callspec.params["trialkit_test"] == "b":
+                assert started.wait(10)
+                suite_loop.call_soon_threadsafe(gate.set)
+                assert finished.wait(10), "look-ahead stopped between pytest tests"
+
+        definition = EvalDefinition(
+            name="look-ahead", dataset=Dataset(cases=[case("a"), case("b")]),
+            task=work, scorers=[exact],
+        )
+        test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
+    run = read_run(pytester)
+    assert [run.case(case_id)["outcome"] for case_id in ("a", "b")] == ["pass", "pass"]

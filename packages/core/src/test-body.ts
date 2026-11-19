@@ -126,7 +126,7 @@ function bodyCalls<I, O>(
   };
 
   const run = (input: I): Promise<O> => {
-    if (frame.ended) return Promise.reject(new Error('run: the trial has ended'));
+    if (frame.ended) return endedCall('run');
     // The frames of this call, for the errors of a call that core refuses.
     const site = callerFrames(run);
     let text: string;
@@ -155,7 +155,7 @@ function bodyCalls<I, O>(
   const score = <S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score> => {
     // The frames of this call, for the assertion error of a score that does not pass.
     const site = callerFrames(score);
-    if (frame.ended) return Promise.reject(new Error('score: the trial has ended'));
+    if (frame.ended) return endedCall('score');
     const refused = scorerProblem(scorer, scored);
     if (refused !== undefined) return tracked('score', site, refuse(misuse(refused, site)));
     scored.add(scorer.name);
@@ -341,6 +341,18 @@ function track<T>(work: Promise<T>, call: Call): Promise<T> {
   // The method of `Promise`, not the one of the class: this handler does not await the call.
   void Promise.prototype.then.call(promise, undefined, () => undefined);
   return promise;
+}
+
+/**
+ * The rejection of a `run` or `score` call that the body makes after its trial ended (a time limit,
+ * a stopped run). The trial has its result, so a body that does not await the call must not make an
+ * unhandled rejection: the runner would fail the test that happens to run then. A body that awaits
+ * the call gets the error.
+ */
+function endedCall(call: Call['name']): Promise<never> {
+  const rejected = Promise.reject(new Error(`${call}: the trial has ended`));
+  void rejected.catch(() => undefined);
+  return rejected;
 }
 
 /** Why `score` refuses the scorer, or `undefined`. */

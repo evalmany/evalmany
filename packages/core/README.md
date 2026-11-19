@@ -118,7 +118,7 @@ A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a tria
 | `tokenBudget`                          | No budget | Positive limit for input plus output tokens that reach `addUsage`. Running trials finish; later work does not start. |
 | `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                          |
 
-A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause changed what ran. A `filter` that throws stops new work (`stoppedBy: 'error'`) and records no event for its case; `runEval` finishes the run, then rethrows. `Run.runCase` takes an optional case-only `AbortSignal`. A call that fails up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
+A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause changed what ran: it kept a case or a trial from starting, or a guard (`runTimeoutMs`, `maxErrors`) cut a trial whose work had not settled. Work that settled before the guard fired keeps its result and sets no flag. A `filter` that throws stops new work (`stoppedBy: 'error'`) and records no event for its case; `runEval` finishes the run, then rethrows. `Run.runCase` takes an optional case-only `AbortSignal`. A call that fails up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
 
 #### The config of a run
 
@@ -213,7 +213,7 @@ Every `TrialkitEvent` has `schemaVersion`, `runId` and an ISO-8601 `time`. Event
 
 `time` comes from a monotonic clock (`performance.timeOrigin` plus `performance.now()`), so a changed system clock cannot reorder events. The schema does not require `summary.usage`, so a reader must accept a `RunCompleted` without it, although `RunSummary` always has `usage` in TypeScript.
 
-After the run finishes, a reporter gets `trialTimeoutMs` (120 s when that is shorter) to finish its queued events and `close()`; `runTimeoutMs` bounds case execution, not reporter closing. A timeout appears in `reporterErrors` and changes no outcome: check `reporterErrors` as well as `summary.ok`.
+A reporter runs beside the trials, on the same thread: an `onEvent` that blocks it (a synchronous call) delays the trials, and their time limits keep running. After the run finishes, a reporter gets `trialTimeoutMs` (120 s when that is shorter) to finish its queued events and `close()`; `runTimeoutMs` bounds case execution, not reporter closing. A timeout appears in `reporterErrors` and changes no outcome: check `reporterErrors` as well as `summary.ok`.
 
 | Export or option                                                   | Default                                    | Contract                                                                                                    |
 | ------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -361,7 +361,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers. The roo
 
 ## Runner adapters
 
-**For adapter authors.** `@trialkit/core/adapter` is runner-neutral. Declare one runner test for every `SuiteTest` in order, call `select()` before a test starts when the runner knows its selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. Disable the runner's retries, timeouts and test reordering: trialkit owns repeats, per-trial timeouts and the final set-check test.
+**For adapter authors.** `@trialkit/core/adapter` is runner-neutral. Declare one runner test for every `SuiteTest` in order, call `select()` before a test starts when the runner knows its selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. `close()` aborts a trial that still runs (a test that the runner abandoned). Disable the runner's retries, timeouts and test reordering: trialkit owns repeats, per-trial timeouts and the final set-check test.
 
 `startRun(definition, options?)` starts a run for an adapter. Its `Run<I, E>` exposes `id`, `runCase` and an idempotent `finish`.
 

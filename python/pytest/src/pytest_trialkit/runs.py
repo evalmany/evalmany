@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 import warnings
 from collections.abc import Callable, Collection, Coroutine, Iterable, Mapping
 from dataclasses import dataclass
@@ -70,6 +71,7 @@ class Declaration:
     make_suite: Callable[[Reporter], Suite | EvalSuite]
     # xdist may assign only part of this suite to a worker, so it must not look ahead.
     make_worker_suite: Callable[[Reporter], Suite | EvalSuite] | None = None
+    look_ahead: bool = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -167,7 +169,7 @@ class _Outcomes:
         self.checks: list[str] = []
         self.logs: dict[str, dict[int, list[Attachment]]] = {}
 
-    def on_event(self, event: Event) -> None:
+    async def on_event(self, event: Event) -> None:
         if (
             event["type"] == "Attachment"
             and event["name"] == LOG_ATTACHMENT
@@ -213,6 +215,7 @@ class SuiteRun:
         factory = declaration.make_suite
         if worker and not grouped_files and declaration.make_worker_suite is not None:
             factory = declaration.make_worker_suite
+        self._background = declaration.look_ahead and factory is declaration.make_suite
         self._suite = factory(self._outcomes)
         tests: tuple[EvalTest | SuiteTest, ...]
         if isinstance(self._suite, EvalSuite):
@@ -224,6 +227,7 @@ class SuiteRun:
             tests = self._suite.tests
         self._tests = {test.name: test for test in tests}
         self._runner: asyncio.Runner | None = None
+        self._loop_thread: threading.Thread | None = None
 
     def run_test(self, name: str, body: Body | None = None) -> TestReport:
         """Runs the test with this name, and returns what it does.
@@ -278,6 +282,10 @@ class SuiteRun:
             lines = self._call(self._suite.close())
             return [*lines, *self._missing()]
         finally:
+            if self._loop_thread is not None:
+                runner.get_loop().call_soon_threadsafe(runner.get_loop().stop)
+                self._loop_thread.join()
+                self._loop_thread = None
             self._runner = None
             runner.close()
 
@@ -312,9 +320,24 @@ class SuiteRun:
         if self._runner is None:
             # `loop_factory` keeps the runner from making its loop the current loop of the thread.
             self._runner = asyncio.Runner(loop_factory=asyncio.new_event_loop)
+            if self._background:
+                self._loop_thread = threading.Thread(
+                    target=self._runner.get_loop().run_forever,
+                    name="trialkit-suite-loop",
+                    daemon=True,
+                )
+                self._loop_thread.start()
         # An error leaves the loop as a value and is raised here, so that its traceback does not
         # show the frames of `asyncio`: pytest shows the message of a failed test, and nothing else.
-        outcome = self._runner.run(_attempt(coroutine))
+        if self._loop_thread is None:
+            outcome = self._runner.run(_attempt(coroutine))
+        else:
+            future = asyncio.run_coroutine_threadsafe(_attempt(coroutine), self._runner.get_loop())
+            try:
+                outcome = future.result()
+            except BaseException:
+                future.cancel()
+                raise
         if isinstance(outcome, _Raised):
             raise outcome.error
         return outcome

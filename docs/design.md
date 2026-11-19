@@ -255,7 +255,7 @@ Runner features must not change a trial's verdict or stop its only deadline.
 
 ### Outcomes and closing
 
-The adapters preserve core outcomes and show each case's trial counts in the runner's output. A closing hook finishes each started run and fails the suite when no test can report an incomplete result: a reporter error, a stopped run, a partial check, cases without a verdict. The Python adapter does this in a session hook, as a section of the terminal summary and exit status 1; no test fails for it. The [contract fixtures](../fixtures/contract/expected.mjs) run against each runner version, with a capability table for the points where runners differ, so every other result stays shared.
+The adapters preserve core outcomes and show each case's trial counts in the runner's output. A closing hook aborts a trial that still runs (a test that the runner abandoned), finishes each started run and fails the suite when no test can report an incomplete result: a reporter error, a stopped run, a partial check, cases without a verdict. The Python adapter does this in a session hook, as a section of the terminal summary and exit status 1; no test fails for it. The [contract fixtures](../fixtures/contract/expected.mjs) run against each runner version, with a capability table for the points where runners differ, so every other result stays shared.
 
 ## 11. Events, results and backends
 
@@ -280,7 +280,7 @@ Schema version 1 covers additive fields: bump it for a breaking change, not for 
 
 ### Reporters and JSON Lines
 
-A reporter gets events in order without blocking the run. A reporter that throws gets no more events and adds at most one error to `RunResult.reporterErrors`; it never changes an outcome, so check `reporterErrors` as well as `summary.ok`. Each run writes its own file, created exclusively, so concurrent runs and pytest-xdist workers never share one. JSON Lines is the complete record; the other reporters carry less.
+A reporter gets events in order. The run does not wait for it. In TypeScript, reporters share the event-loop thread with trials, so a synchronous `onEvent` that blocks it delays trials while their time limits keep running. In Python, synchronous reporter methods run in daemon worker threads; async methods run on the event loop and must not block it. A reporter that throws gets no more events and adds at most one error to `RunResult.reporterErrors` (`reporter_errors` in Python); it never changes an outcome, so check the reporter errors as well as `summary.ok`. Each run writes its own file, created exclusively, so concurrent runs and pytest-xdist workers never share one. JSON Lines is the complete record; the other reporters carry less.
 
 ### Reading histories
 

@@ -34,6 +34,8 @@ export interface TrialInput<I, E> {
   timeoutMs: number;
   bus: EventBus;
   origin: { clock: { now(): number }; started: number };
+  /** Called when the abort of `signal` cuts the work of the trial: the work had not settled. */
+  onCut?: () => void;
 }
 
 /** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
@@ -121,12 +123,15 @@ function startDeadline(
   signal: AbortSignal,
   timeoutMs: number,
   { clock, started }: TrialInput<unknown, unknown>['origin'],
+  onCut: TrialInput<unknown, unknown>['onCut'],
 ): Deadline {
   const controller = new AbortController();
   let workSettled = false;
   let timedOut = false;
   const onAbort = () => {
-    if (!workSettled) controller.abort(signal.reason);
+    if (workSettled || controller.signal.aborted) return;
+    controller.abort(signal.reason);
+    onCut?.();
   };
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
@@ -371,7 +376,7 @@ export async function runTrial<I, E>(
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
 ): Promise<TrialEnd> {
   const { trial, timeoutMs, origin } = input;
-  const deadline = startDeadline(input.signal, timeoutMs, origin);
+  const deadline = startDeadline(input.signal, timeoutMs, origin, input.onCut);
   const { controller, onSettled } = deadline;
   const recorder = startRecorder(input, controller.signal);
   // The clock of the start of the trial, as the timer: fake timers that the body installs replace
@@ -457,7 +462,9 @@ function checkedAttachment(name: unknown, value: unknown): unknown {
 /**
  * The work of a trial in the definition form: the task, then its scorers, which run at the same
  * time. A value that the task throws and that is not about infrastructure (`isFailure`) is a `fail`
- * with that error and no score: there is no output to score.
+ * with that error and no score: there is no output to score. When the trial ended while the task
+ * ran (its time limit, an abort), no scorer starts: nobody reads the verdict, and a judge call
+ * would cost tokens that the run no longer counts.
  */
 export async function scoreTask<I, O, E>(
   definition: EvalDefinition<I, O, E>,
@@ -472,6 +479,7 @@ export async function scoreTask<I, O, E>(
       if (!isFailure(error)) throw error;
       return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
     }
+    if (frame.ended) return { outcome: 'pass', scores: [] };
     const args = { evalCase, output, ctx: frame.scorerCtx, spans: frame.ctx.spans };
     const scores = await Promise.all(
       definition.scorers.map(async (scorer) => {

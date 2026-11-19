@@ -274,6 +274,7 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,
         make_worker_suite=make_worker_suite,
+        look_ahead=concurrency is not None and concurrency != 1,
     )
 
     def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:

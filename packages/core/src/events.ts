@@ -108,9 +108,11 @@ interface Queue {
 }
 
 /**
- * Sends events to reporters in order without blocking the run. A reporter that throws gets no
- * more events but is still closed. A queue that times out cannot be closed in order, so it is not
- * closed later. At most one error per reporter is recorded; errors never change an outcome.
+ * Sends events to reporters in order. The run does not wait for a reporter, but they share one
+ * thread: an `onEvent` that blocks it (a synchronous call) delays the trials, and their time limits
+ * go on. A reporter that throws gets no more events but is still closed. A queue that times out
+ * cannot be closed in order, so it is not closed later. At most one error per reporter is
+ * recorded; errors never change an outcome.
  */
 export class EventBus {
   readonly #runId: string;

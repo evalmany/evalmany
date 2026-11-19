@@ -17,7 +17,7 @@ from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
 from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult, UsageBy
 from trialkit.core.score import parse_score
-from trialkit.core.util import call_in_thread, error_message, retrieve_exception
+from trialkit.core.util import _cancel_task, call_in_thread, error_message, retrieve_exception
 from trialkit.core.validate import CheckedDefinition
 
 
@@ -72,7 +72,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     trial: int,
     timeout_ms: int,
     bus: EventBus,
-    stop: asyncio.Future[tuple[str, str]] | None = None,
+    stop: asyncio.Future[tuple[str, str, float]] | None = None,
+    on_stop: Callable[[], None] | None = None,
     origin: float | None = None,
     retain_exception: bool = False,
 ) -> TrialResult | Skipped:
@@ -100,6 +101,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     started = time.perf_counter() if origin is None else origin
     ctx = TrialContext(case_id, trial, attach, origin=started)
     deadline = started + timeout_ms / 1000
+    ctx._deadline = deadline
+    ctx._stop = stop
     settled_at: float | None = None
 
     async def execute() -> Executed:
@@ -126,16 +129,20 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         # nothing. Work that outlives the trial gets one cancellation turn, then core cancels
         # again and closes it.
         ctx._end()
-        await _cancel_task(task)
+        if not task.done():
+            _cancel_task(task)
+            await asyncio.sleep(0)
     duration_ms = (time.perf_counter() - started) * 1000
 
     outcome: TrialOutcome = "error"
     scores: tuple[Score, ...] = ()
     error: ErrorInfo | None = None
     exception: BaseException | None = None
-    if stop is not None and stop in done:
-        name, message = stop.result()
-        error = ErrorInfo(name=name, message=message)
+    guard = stop.result() if stop is not None and stop in done else None
+    if guard is not None and (settled_at is None or settled_at > guard[2] or past_deadline):
+        if on_stop is not None:
+            on_stop()
+        error = ErrorInfo(name=guard[0], message=guard[1])
     elif not done or past_deadline:
         error = ErrorInfo(name="TimeoutError", message=f"trial timed out after {timeout_ms} ms")
     elif task.cancelled():
@@ -145,7 +152,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         if isinstance(failure, SkipSignal):
             return Skipped(failure.reason, ctx._usage.snapshot(), ctx._usage_by())
         if failure is not None:
-            error = to_error_info(failure)
+            error = await call_in_thread(functools.partial(to_error_info, failure))
             exception = failure
             # An infrastructure error ends the trial in `error`, and so does a mistake in the use
             # of trialkit. Any other error is what the task has to say: the trial fails, and the
@@ -192,6 +199,10 @@ class DefinitionProgram:
         case = replace(self._case, input=_copy_input(self._case.input))
         arguments = (case.input, ctx) if self._checked.task_takes_context else (case.input,)
         output = await call_task(definition.task, arguments, ctx, case.input)
+        if (ctx._stop is not None and ctx._stop.done()) or (
+            ctx._deadline is not None and time.perf_counter() > ctx._deadline
+        ):
+            return Executed(())
         return Executed(await _score_all(definition.scorers, case, output, ctx))
 
     def input_hash(self) -> str | None:
@@ -303,7 +314,7 @@ async def _score_all(
     finally:
         # The model call of a sibling scorer stops, and its later `ctx` calls do nothing.
         for task in tasks:
-            task.cancel()
+            _cancel_task(task)
 
 
 async def _score(
@@ -341,17 +352,3 @@ async def _score(
         reason=parsed.reason,
         data=parsed.data,
     )
-
-
-async def _cancel_task(task: asyncio.Task[Any]) -> None:
-    """Cancels a task without making shutdown wait for one that ignores cancellation."""
-    if task.done():
-        return
-    task.cancel()
-    # Give ordinary cancellation cleanup one loop turn. Do not wait for a task that catches the
-    # cancellation and waits again: a second cancellation plus closing its coroutine bounds it.
-    await asyncio.sleep(0)
-    if task.done():
-        return
-    task.cancel()
-    task.get_coro().close()

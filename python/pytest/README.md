@@ -185,7 +185,7 @@ To keep console and file output, pass `reporters=[console_reporter(), jsonl_file
 
 ## The event loop
 
-Each eval has its own asyncio loop, closed at the end of the session. With pytest-asyncio, an async fixture can belong to another loop than the eval body: create loop-bound objects in the test or task. Ctrl+C cancels the running case, and the run closes as stopped by `signal`.
+Each eval has its own asyncio loop, closed at the end of the session. For `eval_suite` with `concurrency` above 1, the loop runs in a background thread between tests, so look-ahead trials continue while pytest runs fixtures and hooks. With pytest-asyncio, an async fixture can belong to another loop than the eval body: create loop-bound objects in the test or task. Ctrl+C cancels the running case, and the run closes as stopped by `signal`.
 
 ## pytest-xdist
 

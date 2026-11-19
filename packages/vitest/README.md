@@ -75,6 +75,7 @@ A new context is passed on each trial, with `caseId`, `trial`, `signal`, `traceI
 
 - `await run(input)` calls the task and records a `run` attachment. Input must be JSON; the first call sets the case input, which must stay the same across trials. An unawaited or unsettled call makes the trial an error even if the body also fails.
 - `await score(scorer, output, expected?)` records a score and throws on failure. `output` has the output type of the scorer: the output of the task, or evidence that the body builds from it (for example the object that `metricJudge` reads). An unawaited or unsettled call is an error.
+- After the trial ended (a time limit, a stopped run), `run` and `score` reject with `<name>: the trial has ended`. A body that does not await such a call raises no unhandled rejection.
 
 ### Optional `toPass` matcher
 
@@ -134,7 +135,7 @@ The `afterAll` hook fails the suite for reporter errors, early stop, no verdict 
 ## In Vitest
 
 - Tests are ordered with `concurrent: false`, `shuffle: false`, `retry: 0`, `repeats: 0`, even under sequence flags. Vitest 4 joins suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.
-- Each test and the closing hook have Vitest timeout `0`; `trialTimeoutMs` defaults to 120 seconds. Vitest's test signal reaches the case and aborts the trial on cancellation; the closing hook still finishes the run.
+- Each test and the closing hook have Vitest timeout `0`; `trialTimeoutMs` defaults to 120 seconds. Vitest's test signal reaches the case and aborts the trial on cancellation. The closing hook aborts a trial that still runs (a test that Vitest abandoned), then finishes the run.
 - `describeEval` calls `declare` immediately, outside `describe`; hooks declared there apply to the whole file. Workers run files separately; use `{ dir }` for custom file reporters.
 - Import the production code in a component eval, so that `vitest run --changed` selects the eval when that code changes.
 
