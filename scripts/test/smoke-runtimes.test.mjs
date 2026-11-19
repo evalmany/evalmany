@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -12,25 +13,147 @@ const CI = { CI: 'true' };
 const notInstalled = { error: Object.assign(new Error('spawnSync ENOENT'), { code: 'ENOENT' }) };
 const timedOut = { error: Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }) };
 
-/** A `spawn` that records each call and answers with `results[command]` (exit code 0 if none). */
+/**
+ * A `spawn` that records each call and its options, and answers with `results[command]`
+ * (exit code 0 if none).
+ */
 function fakeSpawn(results = {}) {
   const calls = [];
-  const spawn = (command, args) => {
+  const options = [];
+  const spawn = (command, args, opts) => {
     calls.push([command, ...args]);
+    options.push(opts);
     return results[command] ?? { status: 0 };
   };
-  return { spawn, calls };
+  return { spawn, calls, options };
 }
 
-/** What `runInOtherRuntimes` returns, with the lines it logged. */
+/** What `runInOtherRuntimes` returns: the result, the lines it logged and each spawn's call. */
 function run(env, results) {
-  const { spawn, calls } = fakeSpawn(results);
+  const { spawn, calls, options } = fakeSpawn(results);
   const lines = [];
   const ok = runInOtherRuntimes(FILE, { env, spawn, log: (line) => lines.push(line) });
-  return { ok, lines, calls };
+  return { ok, lines, calls, options };
+}
+
+/** Records each `remove` call and runs `fail` first, so that a test can make a removal fail. */
+function recordingRemove(fail = () => {}) {
+  const removed = [];
+  const remove = (dir) => {
+    removed.push(dir);
+    fail(dir);
+    rmSync(dir, { recursive: true, force: true });
+  };
+  return { removed, remove };
+}
+
+/** `runInOtherRuntimes` with a fake spawn that passes, and the given options. */
+function runWith(options) {
+  return runInOtherRuntimes(FILE, {
+    env: {},
+    spawn: fakeSpawn().spawn,
+    log: () => {},
+    ...options,
+  });
 }
 
 describe('runInOtherRuntimes', () => {
+  it('gives Deno a fresh DENO_DIR in the temp folder and removes it after the run', () => {
+    const { calls, options } = run({});
+    const denoDir = options[1]?.env?.DENO_DIR;
+    const again = run({}).options[1]?.env?.DENO_DIR;
+
+    expect(calls[1]?.[0]).toBe('deno');
+    expect(denoDir).toContain(`${sep}trialkit-deno-`);
+    expect(denoDir.startsWith(realpathSync.native(tmpdir()) + sep)).toBe(true);
+    expect(again).not.toBe(denoDir);
+    expect(existsSync(denoDir)).toBe(false);
+  });
+
+  it('names a Deno cache folder that cannot be removed, and keeps the first error', () => {
+    const busy = Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    const { removed, remove } = recordingRemove((dir) => {
+      if (dir.includes(`${sep}trialkit-deno-`)) throw busy;
+    });
+    let thrown;
+    try {
+      runWith({ remove });
+    } catch (error) {
+      thrown = error;
+    }
+    const deno = removed.find((dir) => dir.includes(`${sep}trialkit-deno-`));
+    try {
+      expect(deno).toBeDefined();
+      expect(thrown?.message).toBe(`could not remove the Deno cache folder ${deno}`);
+      expect(thrown?.cause).toBe(busy);
+    } finally {
+      for (const dir of removed) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names both scratch folders when neither can be removed', () => {
+    const busy = Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    const { removed, remove } = recordingRemove(() => {
+      throw busy;
+    });
+    let thrown;
+    try {
+      runWith({ remove });
+    } catch (error) {
+      thrown = error;
+    }
+    try {
+      expect(thrown).toBeInstanceOf(AggregateError);
+      expect(thrown.errors.map((error) => error.message)).toEqual([
+        `could not remove the Bun folder ${removed[0]}`,
+        `could not remove the Deno cache folder ${removed[1]}`,
+      ]);
+    } finally {
+      for (const dir of removed) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('removes the Bun folder when the Deno folder cannot be made', () => {
+    const failure = new Error('ENOSPC: no space left on device');
+    const { removed, remove } = recordingRemove();
+    expect(() =>
+      runWith({
+        remove,
+        mkdtemp: () => {
+          throw failure;
+        },
+      }),
+    ).toThrow(failure);
+    const bun = removed.find((dir) => dir.includes(`${sep}trialkit-bun-`));
+    expect(bun).toBeDefined();
+    expect(existsSync(bun)).toBe(false);
+  });
+
+  it('removes both folders when the Deno folder cannot be canonicalized', () => {
+    const failure = new Error('ENOENT: no such file or directory');
+    const made = [];
+    const { removed, remove } = recordingRemove();
+    const mkdtemp = (prefix) => {
+      const dir = mkdtempSync(prefix);
+      made.push(dir);
+      return dir;
+    };
+    expect(() =>
+      runWith({
+        remove,
+        mkdtemp,
+        realpath: () => {
+          throw failure;
+        },
+      }),
+    ).toThrow(failure);
+    expect(made).toHaveLength(1);
+    expect(removed).toContain(made[0]);
+    expect(existsSync(made[0])).toBe(false);
+    const bun = removed.find((dir) => dir.includes(`${sep}trialkit-bun-`));
+    expect(existsSync(bun)).toBe(false);
+  });
+
   it('runs the file in Bun and in Deno, and passes when both pass', () => {
     const { ok, lines, calls } = run({});
 
@@ -84,7 +207,7 @@ describe('runInOtherRuntimes', () => {
       expect(bun.stdout).toContain(`${sep}dist${sep}`);
       expect(bun.stdout).not.toContain(`${sep}src${sep}`);
     } finally {
-      installed.cleanup();
+      rmSync(installed.dir, { recursive: true, force: true });
     }
   });
 

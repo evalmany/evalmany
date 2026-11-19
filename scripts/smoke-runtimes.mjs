@@ -187,7 +187,7 @@ function linkDependencies(repoModules, destModules, ownNames) {
  * `node_modules` above the scratch folder, which CI does not have, and resolved `yaml` through a
  * junction back into the repo. Both are outside the scratch folder.
  *
- * `cleanup` deletes the scratch folder. A killed run leaves it in the temp directory, not in a
+ * The caller deletes the scratch folder. A killed run leaves it in the temp directory, not in a
  * package that `pnpm pack` ships.
  */
 function copyWorkspacePackages(repoRoot, modules) {
@@ -236,13 +236,28 @@ export function bunInstallOutsideRepo(repoRoot, entryFile) {
   cpSync(entryFile, script);
   const sibling = join(dirname(entryFile), 'smoke-runtimes.mjs');
   if (existsSync(sibling) && sibling !== script) cpSync(sibling, join(dir, basename(sibling)));
-  return {
-    dir,
-    script,
-    cleanup() {
-      rmSync(dir, { recursive: true, force: true });
-    },
-  };
+  return { dir, script };
+}
+
+/**
+ * Removes the scratch folders of one run, each one even when an earlier removal failed. A folder
+ * that stays behind is named in its error, with the removal error as its cause, so that a person
+ * can delete it. Two failures are thrown together in an `AggregateError`.
+ */
+function removeScratch(folders, remove) {
+  const failures = [];
+  for (const [what, dir] of folders) {
+    if (dir === undefined) continue;
+    try {
+      remove(dir);
+    } catch (error) {
+      failures.push(new Error(`could not remove the ${what} folder ${dir}`, { cause: error }));
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'could not remove the scratch folders');
+  }
 }
 
 /**
@@ -251,26 +266,41 @@ export function bunInstallOutsideRepo(repoRoot, entryFile) {
  * developer's machine. In CI it fails the check: CI installs both, so a missing one would let the
  * check pass after it ran in fewer runtimes than the docs name.
  *
- * Bun runs a copy of `file` from {@link bunInstallOutsideRepo}. Deno runs `file` itself.
+ * Bun runs a copy of `file` from {@link bunInstallOutsideRepo}. Deno runs `file` itself, with a
+ * `DENO_DIR` of its own in the temp folder, which is removed after the run.
  * `BUN_BIN` selects the Bun binary (the CI leg is 1.4.4; a developer machine may have another).
  */
 export function runInOtherRuntimes(
   file,
-  { env = process.env, spawn = spawnSync, log = console.log } = {},
+  {
+    env = process.env,
+    spawn = spawnSync,
+    log = console.log,
+    remove = (dir) => rmSync(dir, { recursive: true, force: true }),
+    mkdtemp = mkdtempSync,
+    realpath = realpathSync.native,
+  } = {},
 ) {
   const installed = bunInstallOutsideRepo(join(dirname(file), '..'), file);
   const bun = bunBinary(env);
+  // Deno caches the export analysis of CommonJS files by path. A cache shared between runs
+  // would read a rebuilt `dist` with the export names of an older build, so each run gets one.
+  let denoDir;
   try {
+    // The folder is made inside the `try`, so a failure here still removes the Bun folder. If
+    // `realpath` throws, `denoDir` holds the raw path, and that folder is removed too.
+    denoDir = mkdtemp(join(tmpdir(), 'trialkit-deno-'));
+    denoDir = realpath(denoDir);
     let ok = true;
     const runs = [
-      [bun, [installed.script], installed.dir],
-      ['deno', ['run', '-A', file]],
+      [bun, [installed.script], { cwd: installed.dir }],
+      ['deno', ['run', '-A', file], { env: { ...process.env, DENO_DIR: denoDir } }],
     ];
-    for (const [command, args, cwd] of runs) {
+    for (const [command, args, options] of runs) {
       const { error, status } = spawn(command, args, {
         stdio: 'inherit',
         timeout: CHILD_TIMEOUT_MS,
-        ...(cwd === undefined ? {} : { cwd }),
+        ...options,
       });
       if (error?.code === 'ENOENT') {
         const ci = inCi(env);
@@ -289,6 +319,12 @@ export function runInOtherRuntimes(
     }
     return ok;
   } finally {
-    installed.cleanup();
+    removeScratch(
+      [
+        ['Bun', installed.dir],
+        ['Deno cache', denoDir],
+      ],
+      remove,
+    );
   }
 }
