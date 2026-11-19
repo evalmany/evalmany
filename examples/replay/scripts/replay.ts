@@ -3,7 +3,7 @@
 // Needs Node.js 22.23.4 or later: it runs TypeScript directly.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { saveCassette } from '@trialkit/replay/node';
+import { writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 import { startBackend } from '../src/backend.ts';
 import {
@@ -32,7 +32,7 @@ function readSave(): boolean {
 function recorded(origin: string, save: boolean) {
   if (!save) return recordCalls(origin);
   return recordCalls(origin, (next) => {
-    saveCassette(CASSETTE, next);
+    writeCassette(CASSETTE, next);
   });
 }
 

@@ -38,9 +38,9 @@ from trialkit.core import (
     scorer,
     wilson,
 )
+from trialkit.core._policy import TrialPolicy
+from trialkit.core._validate import RUN_OPTIONS
 from trialkit.core.adapter import create_suite, eval_settings, start_run
-from trialkit.core.policy import TrialPolicy
-from trialkit.core.validate import RUN_OPTIONS
 
 RIGHT = "right"
 
@@ -217,14 +217,11 @@ class TestAWrongDefinitionOrOption:
         assert str(raised.value) == 'definition must be an EvalDefinition, got "evals/capitals.py"'
 
     @pytest.mark.parametrize("policy", [{"trials": 2}, None, "once", 3])
-    def test_a_definition_that_gives_policy_is_told_where_its_fields_went(
-        self, policy: Any
-    ) -> None:
-        with pytest.raises(TypeError) as raised:
-            definition(policy=policy)
+    def test_a_definition_has_no_policy_argument(self, policy: Any) -> None:
+        assert "policy" not in inspect.signature(EvalDefinition).parameters
 
-        assert str(raised.value) == "policy was removed: put trials at the top level"
-        assert_frames_of_core_are_hidden(raised.value)
+        with pytest.raises(TypeError, match="policy"):
+            definition(policy=policy)
 
     @asynctest
     async def test_a_rate_without_a_threshold_fails_before_a_model_is_called(self) -> None:

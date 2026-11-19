@@ -3,8 +3,6 @@ import { join } from 'node:path';
 import { type CaseResult, rate } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
-  type CaseRecord,
-  type CheckRecord,
   type CompareOptions,
   compareRuns,
   type EvalComparison,
@@ -14,6 +12,7 @@ import {
   renderComparison,
 } from '../src/index.js';
 import { trialRatesApart } from '../src/model/gate.js';
+import type { CaseRecord, CheckRecord } from '../src/read/types.js';
 import { writeGate } from './compare-history.js';
 import { runOfEval, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY } from './history.js';
@@ -135,10 +134,12 @@ describe('the regression rule', () => {
     const fixed = { ...early, earlyStop: false };
     expect(trialRatesApart(early, { ...early, errorRetries: 2 })).toBeUndefined();
     expect(trialRatesApart(fixed, { ...fixed, trials: 3, verdict: 'majority' })).toBeUndefined();
-    expect(trialRatesApart(early, { ...early, trials: 3 })).toContain('trials');
-    expect(trialRatesApart(early, { ...early, verdict: 'majority' })).toContain('verdict');
-    expect(trialRatesApart(early, fixed)).toContain('earlyStop');
-    expect(trialRatesApart(fixed, early)).toContain('earlyStop');
+    expect(trialRatesApart(early, { ...early, trials: 3 })).toContain('trials 5 → 3');
+    expect(trialRatesApart(early, { ...early, verdict: 'majority' })).toContain(
+      'verdict all → majority',
+    );
+    expect(trialRatesApart(early, fixed)).toContain('earlyStop true → false');
+    expect(trialRatesApart(fixed, early)).toContain('earlyStop false → true');
   });
 
   it('does not compare trial rates after switching early stop, but still gates tagged flips', () => {

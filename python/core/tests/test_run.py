@@ -44,10 +44,10 @@ from trialkit.core import (
     rate,
     run_eval,
 )
+from trialkit.core._hashing import config_hash, input_hash
+from trialkit.core._version import VERSION
 from trialkit.core.adapter import create_suite, start_run
-from trialkit.core.hashing import config_hash, input_hash
 from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.core.version import VERSION
 
 RIGHT = "right"
 ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
@@ -442,7 +442,7 @@ class TestTimeouts:
         result = await run_eval(single_case_eval(task), trial_timeout_ms=10, reporters=[reporter])
         await late.wait()
         assert reporter.events[-1]["type"] == "RunCompleted"
-        assert "Attachment" not in reporter.types()
+        assert "AttachmentAdded" not in reporter.types()
         trial = result.cases[0].trials[0]
         assert trial.outcome == "error"
         assert (trial.attachments, trial.usage, trial.metrics) == ((), None, None)
@@ -498,7 +498,7 @@ class TestTimeouts:
             {"steps": 1},
             "early-trace",
         )
-        assert [e["name"] for e in reporter.events if e["type"] == "Attachment"] == ["early"]
+        assert [e["name"] for e in reporter.events if e["type"] == "AttachmentAdded"] == ["early"]
         assert late_errors == []
 
 
@@ -1589,7 +1589,7 @@ class TestSkipAfterAVerdict:
             "RunStarted",
             "CaseStarted",
             "TrialStarted",
-            "Attachment",
+            "AttachmentAdded",
             "TrialCompleted",
             "TrialStarted",
             "CaseCompleted",
@@ -1633,8 +1633,8 @@ class TestDurations:
         # A clock does not start at 0.
         readings = iter([10.0, 11.0, 11.125, 11.125, 11.25, 12.5])
         clock = SimpleNamespace(perf_counter=lambda: next(readings))
-        monkeypatch.setattr("trialkit.core.run.time", clock)
-        monkeypatch.setattr("trialkit.core.trial.time", clock)
+        monkeypatch.setattr("trialkit.core._run.time", clock)
+        monkeypatch.setattr("trialkit.core._trial.time", clock)
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -1951,10 +1951,10 @@ class TestEvents:
             "RunStarted",
             "CaseStarted",
             "TrialStarted",
-            "Attachment",
+            "AttachmentAdded",
             "TrialCompleted",
             "TrialStarted",
-            "Attachment",
+            "AttachmentAdded",
             "TrialCompleted",
             "CaseCompleted",
             "RunCompleted",
@@ -1998,7 +1998,7 @@ class TestEvents:
         )
         assert sorted(set(reporter.types())) == sorted(
             [
-                "Attachment",
+                "AttachmentAdded",
                 "CaseCompleted",
                 "CaseStarted",
                 "CheckCompleted",
@@ -2009,7 +2009,7 @@ class TestEvents:
             ]
         )
         attachment = next(
-            e for e in reporter.events if e["type"] == "Attachment" and e["name"] == "nothing"
+            e for e in reporter.events if e["type"] == "AttachmentAdded" and e["name"] == "nothing"
         )
         assert attachment["value"] is None
 

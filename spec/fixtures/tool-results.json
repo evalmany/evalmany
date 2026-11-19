@@ -11,7 +11,7 @@
     },
     {
       "name": "ignore accepts an error span without a result",
-      "options": { "results": "ignore" },
+      "options": { "resultsMatch": "ignore" },
       "expected": [{ "name": "lookup" }],
       "spans": [
         {
@@ -26,7 +26,7 @@
     },
     {
       "name": "equal compares recorded JSON by value before output",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": { "id": 42, "customer": { "active": true } } }],
       "output": [{ "name": "lookup", "result": "forged" }],
       "spans": [
@@ -46,7 +46,7 @@
     },
     {
       "name": "equal rejects a different result",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": { "id": 42 } }],
       "output": [{ "name": "lookup", "result": { "id": 43 } }],
       "pass": false,
@@ -55,7 +55,7 @@
     },
     {
       "name": "equal rejects extra result fields",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": { "id": 42 } }],
       "output": [{ "name": "lookup", "result": { "id": 42, "active": true } }],
       "pass": false,
@@ -63,7 +63,7 @@
     },
     {
       "name": "subset accepts nested extra fields and array object fields",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [
         { "name": "lookup", "result": { "customer": { "id": 42 }, "items": [{ "id": 1 }] } }
       ],
@@ -82,7 +82,7 @@
     },
     {
       "name": "subset rejects missing nested fields",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": { "customer": { "id": 42, "active": true } } }],
       "output": [{ "name": "lookup", "result": { "customer": { "id": 42 } } }],
       "pass": false,
@@ -90,7 +90,7 @@
     },
     {
       "name": "subset keeps array lengths equal",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": [1, 2] }],
       "output": [{ "name": "lookup", "result": [1, 2, 3] }],
       "pass": false,
@@ -98,7 +98,7 @@
     },
     {
       "name": "subset keeps array order",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": [1, 2] }],
       "output": [{ "name": "lookup", "result": [2, 1] }],
       "pass": false,
@@ -106,7 +106,7 @@
     },
     {
       "name": "result booleans are not numbers",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": true }],
       "output": [{ "name": "lookup", "result": 1 }],
       "pass": false,
@@ -114,21 +114,21 @@
     },
     {
       "name": "every expected call needs a result",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": null }, { "name": "save" }],
       "output": [{ "name": "lookup", "result": null }, { "name": "save", "result": null }],
       "error": "expected call 2 (save): result is required"
     },
     {
       "name": "subset also needs an expected result",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup" }],
       "output": [{ "name": "lookup", "result": {} }],
       "error": "expected call 1 (lookup): result is required"
     },
     {
       "name": "missing expected result takes precedence over non-JSON output",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup" }],
       "output": [{ "name": "lookup", "result": 1e400 }],
       "error": "expected call 1 (lookup): result is required",
@@ -136,7 +136,7 @@
     },
     {
       "name": "subset expected result takes precedence over non-JSON output",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup" }],
       "output": [{ "name": "lookup", "result": 1e400 }],
       "error": "expected call 1 (lookup): result is required",
@@ -144,7 +144,7 @@
     },
     {
       "name": "absent recorded result differs from null",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": null }],
       "output": [{ "name": "lookup", "result": null }],
       "spans": [
@@ -161,7 +161,7 @@
     },
     {
       "name": "absent output result differs from null",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": null }],
       "output": [{ "name": "lookup" }],
       "pass": false,
@@ -170,7 +170,7 @@
     },
     {
       "name": "null recorded result is present",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": null }],
       "spans": [
         {
@@ -189,7 +189,7 @@
     },
     {
       "name": "null output result is present",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": null }],
       "output": [{ "name": "lookup", "result": null }],
       "pass": true,
@@ -197,7 +197,7 @@
     },
     {
       "name": "an error span never matches its result",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": { "id": 42 } }],
       "spans": [
         {
@@ -217,7 +217,7 @@
     },
     {
       "name": "an error span without a result names both problems",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": null }],
       "spans": [
         {
@@ -233,7 +233,7 @@
     },
     {
       "name": "recorded strings are not parsed as objects",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": { "id": 42 } }],
       "spans": [
         {
@@ -252,7 +252,7 @@
     },
     {
       "name": "recorded strings compare as strings",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": "{\"id\":42}" }],
       "spans": [
         {
@@ -271,7 +271,7 @@
     },
     {
       "name": "result string whitespace is significant",
-      "options": { "results": "subset" },
+      "options": { "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "result": "{\"id\":42}" }],
       "output": [{ "name": "lookup", "result": "{ \"id\": 42 }" }],
       "pass": false,
@@ -279,7 +279,7 @@
     },
     {
       "name": "results compare while args are ignored",
-      "options": { "args": "ignore", "results": "equal" },
+      "options": { "argsMatch": "ignore", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "args": "ignored", "result": 42 }],
       "output": [{ "name": "lookup", "args": null, "result": 43 }],
       "pass": false,
@@ -288,7 +288,7 @@
     },
     {
       "name": "matching results allow ignored non-object args",
-      "options": { "args": "ignore", "results": "subset" },
+      "options": { "argsMatch": "ignore", "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "args": "ignored", "result": { "id": 42 } }],
       "output": [{ "name": "lookup", "args": null, "result": { "id": 42, "active": true } }],
       "pass": true,
@@ -296,7 +296,7 @@
     },
     {
       "name": "args equal still applies with result subset",
-      "options": { "args": "equal", "results": "subset" },
+      "options": { "argsMatch": "equal", "resultsMatch": "subset" },
       "expected": [{ "name": "lookup", "args": { "id": 42 }, "result": {} }],
       "output": [{ "name": "lookup", "args": { "id": 43 }, "result": { "active": true } }],
       "pass": false,
@@ -304,7 +304,7 @@
     },
     {
       "name": "args subset does not loosen result equal",
-      "options": { "args": "subset", "results": "equal" },
+      "options": { "argsMatch": "subset", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "args": { "id": 42 }, "result": { "active": true } }],
       "output": [
         {
@@ -318,7 +318,7 @@
     },
     {
       "name": "exact uses result matches for partial credit",
-      "options": { "order": "exact", "results": "equal" },
+      "options": { "order": "exact", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 1 }, { "name": "lookup", "result": 2 }],
       "output": [{ "name": "lookup", "result": 2 }, { "name": "lookup", "result": 1 }],
       "pass": false,
@@ -326,7 +326,7 @@
     },
     {
       "name": "inOrder skips invalid and extra results",
-      "options": { "order": "inOrder", "results": "equal" },
+      "options": { "order": "inOrder", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 1 }, { "name": "lookup", "result": 2 }],
       "output": [
         { "name": "lookup" },
@@ -339,7 +339,7 @@
     },
     {
       "name": "inOrder refuses results in another order",
-      "options": { "order": "inOrder", "results": "equal" },
+      "options": { "order": "inOrder", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 1 }, { "name": "lookup", "result": 2 }],
       "output": [{ "name": "lookup", "result": 2 }, { "name": "lookup", "result": 1 }],
       "pass": false,
@@ -348,7 +348,7 @@
     },
     {
       "name": "inOrder explains an error span",
-      "options": { "order": "inOrder", "results": "equal" },
+      "options": { "order": "inOrder", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 42 }],
       "spans": [
         {
@@ -368,7 +368,7 @@
     },
     {
       "name": "any finds the largest result subset assignment",
-      "options": { "order": "any", "results": "subset" },
+      "options": { "order": "any", "resultsMatch": "subset" },
       "expected": [
         { "name": "lookup", "result": { "id": 42 } },
         { "name": "lookup", "result": { "id": 42, "active": true } }
@@ -383,7 +383,7 @@
     },
     {
       "name": "any needs a result for each duplicate",
-      "options": { "order": "any", "results": "equal" },
+      "options": { "order": "any", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 42 }, { "name": "lookup", "result": 42 }],
       "output": [{ "name": "lookup", "result": 42 }, { "name": "lookup" }],
       "pass": false,
@@ -392,7 +392,7 @@
     },
     {
       "name": "any explains an absent recorded result",
-      "options": { "order": "any", "results": "equal" },
+      "options": { "order": "any", "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": null }],
       "spans": [
         {
@@ -408,7 +408,7 @@
     },
     {
       "name": "a model span does not fall back to output results",
-      "options": { "results": "equal" },
+      "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 42 }],
       "output": [{ "name": "lookup", "result": 42 }],
       "spans": [
@@ -425,8 +425,8 @@
     }
   ],
   "invalidOptions": [
-    { "results": "loose", "error": "results must be" },
-    { "results": null, "error": "results must be" },
-    { "results": 1, "error": "results must be" }
+    { "resultsMatch": "loose", "error": "resultsMatch must be" },
+    { "resultsMatch": null, "error": "resultsMatch must be" },
+    { "resultsMatch": 1, "error": "resultsMatch must be" }
   ]
 }

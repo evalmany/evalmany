@@ -11,6 +11,7 @@
       "@trialkit/core/adapter": ["../../packages/core/src/adapter.ts"],
       "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
+      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
       "@trialkit/replay": ["../../packages/replay/src/index.ts"],
       "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"],
       "@trialkit/scorers": ["../../packages/scorers/src/index.ts"],

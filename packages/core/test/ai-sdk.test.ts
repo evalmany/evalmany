@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { spansOfAiSdk as spansOf } from '../src/ai-sdk.js';
 import { isMisuse } from '../src/errors.js';
-import { modelCalls, toolCalls } from '../src/index.js';
+import { modelCallsOf, toolCallsOf } from '../src/index.js';
 import { validateSpans } from '../src/spans.js';
 import { describeValue } from '../src/util.js';
 
@@ -113,7 +113,7 @@ describe('spansOf', () => {
         { role: 'assistant', parts: [{ type: 'text', content: 'Done.' }] },
       ],
     });
-    expect(toolCalls(spans)).toEqual([
+    expect(toolCallsOf(spans)).toEqual([
       {
         name: 'lookup',
         arguments: { id: 42 },
@@ -172,7 +172,7 @@ describe('spansOf', () => {
         error: true,
       },
     ]);
-    expect(modelCalls(spans)).toEqual([
+    expect(modelCallsOf(spans)).toEqual([
       { name: 'chat gpt-5', model: 'gpt-5', spanId: spans[0]?.spanId, index: 0 },
       { name: 'chat custom-1', model: 'custom-1', spanId: spans[4]?.spanId, index: 4 },
     ]);
@@ -225,7 +225,7 @@ describe('spansOf', () => {
         { role: 'assistant', parts: [{ type: 'tool_call_response', id: 'id', response: 'done' }] },
       ],
     });
-    expect(toolCalls(spans)).toEqual([
+    expect(toolCallsOf(spans)).toEqual([
       {
         name: 'tool',
         arguments: null,
@@ -364,12 +364,12 @@ describe('spansOf', () => {
         },
       ],
     });
-    expect(modelCalls(spans).map(({ name, model }) => ({ name, model }))).toEqual([
+    expect(modelCallsOf(spans).map(({ name, model }) => ({ name, model }))).toEqual([
       { name: 'chat', model: null },
       { name: 'chat', model: null },
     ]);
     expect(spans[1]?.attributes['gen_ai.provider.name']).toBe('constructor');
-    expect(toolCalls(spans)[0]?.result).toBeNull();
+    expect(toolCallsOf(spans)[0]?.result).toBeNull();
   });
 
   it('rejects deeply nested input without recursive overflow', async () => {

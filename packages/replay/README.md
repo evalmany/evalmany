@@ -14,19 +14,19 @@ Peer: `@trialkit/core`; no other dependencies. Node.js 22.23.4+; ESM and CommonJ
 
 ```ts
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import { readCassette, writeCassette } from '@trialkit/replay/node';
 
 const path = 'cassettes/model.json';
 
 export function recorder(): typeof fetch {
   const cassette: Cassette = [];
   return recordingFetch(globalThis.fetch, cassette, {
-    save: () => saveCassette(path, cassette),
+    save: () => writeCassette(path, cassette),
   });
 }
 
 export function replayer(): typeof fetch {
-  return replayFetch(loadCassette(path), { hint: 'Record the cassette again.' });
+  return replayFetch(readCassette(path), { hint: 'Record the cassette again.' });
 }
 ```
 
@@ -44,8 +44,10 @@ export function replayer(): typeof fetch {
 | `CassetteRequest`                           | `method`, absolute `url`, optional matched `headers`, and either JSON `body`, text `text`, or neither.                                                                                      |
 | `CassetteResponse`                          | `status` 200–299 except 204/205, with JSON `body` or stream `headers` and `chunks`.                                                                                                         |
 | `RecordingOptions` / `ReplayOptions`        | Options below.                                                                                                                                                                              |
-| `loadCassette(path)`                        | From `@trialkit/replay/node`; synchronously reads and validates JSON, allowing a BOM. Missing or invalid files throw.                                                                       |
-| `saveCassette(path, cassette)`              | From `@trialkit/replay/node`; validates, makes parent directories, and atomically replaces the file with two-space JSON and a final newline. A failed write leaves the old cassette intact. |
+| `readCassette(path)`                        | From `@trialkit/replay/node`; synchronously reads and validates JSON, allowing a BOM. Missing or invalid files throw.                                                                       |
+| `writeCassette(path, cassette)`             | From `@trialkit/replay/node`; validates, makes parent directories, and atomically replaces the file with two-space JSON and a final newline. A failed write leaves the old cassette intact. |
+
+Cassette files use `{ "version": 1, "entries": [...] }`. The reader also accepts an older bare array; the writer always writes the versioned form.
 
 | Option         | Default    | Meaning                                                                                                                                                            |
 | -------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -2,7 +2,7 @@
 // definition per metric (metrics/<id>.yaml), and writes <id>.v<version>.json. Until the first
 // publish, the file of the newest version of a metric is derived data: it is written again when its
 // sources change, and a check finds a file that differs from its assembly. An older version is never
-// read or written. The versions reset at the first publish, and then a released file must not change.
+// read or written. From the first publish on, a released file must not change.
 // generate-templates.mjs plans the assembly in memory and writes the files itself, after it has
 // checked them; scripts/test/assemble-templates.test.mjs runs the check.
 // The sources are YAML so that a person can edit the text; the output stays JSON, the one format

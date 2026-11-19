@@ -1,4 +1,5 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { expectedFrom, pickOutput, requireString } from './common.js';
 
@@ -7,29 +8,38 @@ type Needles = string | readonly string[];
 
 export interface IncludesOptions<O, E> {
   /** Name of the scorer. Default: `includes`. */
-  name?: string;
+  name?: string | undefined;
   /**
    * The strings to find: one string or an array of strings, or a function that picks them from the
    * `expected` of the case. They must not be empty. Default: the `expected` of the case. A case
    * without `expected`, a function that returns `undefined`, and strings that are not valid end the
    * trial in `error`: they are mistakes in the dataset, not wrong answers.
    */
-  expected?: Needles | ((expected: E) => Needles | undefined);
+  expected?: Needles | ((expected: E) => Needles | undefined) | undefined;
   /**
    * `all`: the value is the fraction of the strings found, and the score passes when all are found.
    * `any`: the value is 1 when one string is found, else 0. Default: `all`.
    */
-  mode?: 'all' | 'any';
+  mode?: 'all' | 'any' | undefined;
   /** Match without regard to case. Default: false. */
-  ignoreCase?: boolean;
+  ignoreCase?: boolean | undefined;
   /** Picks the string to search. Default: the output itself. */
-  output?: (output: O) => string | undefined;
+  output?: ((output: O) => string | undefined) | undefined;
 }
+
+const OPTIONS = optionNames<IncludesOptions<unknown, unknown>>({
+  name: true,
+  expected: true,
+  mode: true,
+  ignoreCase: true,
+  output: true,
+});
 
 /** Passes when the output contains the expected strings. The output must be a string. */
 export function includes<O = unknown, E = unknown>(
   options: IncludesOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
+  rejectUnknownKeys('includes', options, OPTIONS);
   const { name = 'includes', mode = 'all', ignoreCase = false, output, expected } = options;
   if (mode !== 'all' && mode !== 'any') {
     throw new TypeError(`${name}: mode must be "all" or "any", got ${describeValue(mode)}`);

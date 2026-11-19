@@ -135,13 +135,15 @@ Every optional keyword accepts `None` as its default. A guard keeps work that se
 
 Task and scorer usage add to the totals; `usage_by` separates them when a scorer reports usage. Context methods are thread-safe and do nothing after the trial ends; `skip` raises a `BaseException`, also after the trial ended. Python has no context signal: cancellation reaches the asyncio task.
 
+The runner makes the context of a real trial, and the parameters of the `TrialContext` constructor are private. To call a scorer in a test, make a context with `trial_context(*, case_id="case", trial=1)` from `trialkit.core.testing`. No run or reporter sees what it records. A test reads back `attachments`, `usage`, `metrics`, `spans`, `case_id` and `trial`.
+
 `ctx.log("Retrieved documents", data={"count": 3})` records a `trialkit.log.v1` attachment with a one-based sequence and a trial-relative offset. An entry is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB in total; invalid or excess input is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)). Log data can hold secrets: redact it first.
 
 ## Agent spans
 
 `Span` and `SpanAttributes` use the event keys `name`, `spanId`, `attributes`, `status` and the optional `parentSpanId`, `start` and `end`. A name is non-empty, an id has 1–64 code points and is unique per trial, and a parent is recorded first. Status is `"ok"` or `"error"`; times are finite, non-negative milliseconds since the trial start, with `start <= end`. A trial accepts at most 1,000 spans and 1,048,576 compact UTF-8 bytes; attribute values nest at most 496 levels. An invalid span is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/agent-spans.md)). Span snapshots, and results that contain them, support `copy.copy`, `copy.deepcopy` and pickle; copies use ordinary dicts and lists.
 
-`tool_calls(spans)` projects `execute_tool` spans to `ToolCall` entries (`name`, `arguments`, `hasArguments`, `result`, `hasResult`, `spanId`, `index` and an optional `error=True`). An absent attribute and a JSON `null` both read `None`; `hasArguments` and `hasResult` tell them apart. `model_calls(spans)` projects `chat` and `generate_content` spans to `ModelCall` entries (`name`, `model`, `spanId`, `index`). Both keep record order. Spans add no token usage.
+`tool_calls_of(spans)` projects `execute_tool` spans to `ToolCall` entries (`name`, `arguments`, `hasArguments`, `result`, `hasResult`, `spanId`, `index` and an optional `error=True`). An absent attribute and a JSON `null` both read `None`; `hasArguments` and `hasResult` tell them apart. `model_calls_of(spans)` projects `chat` and `generate_content` spans to `ModelCall` entries (`name`, `model`, `spanId`, `index`). Both keep record order. Spans add no token usage.
 
 ### OpenTelemetry import
 
@@ -231,28 +233,24 @@ A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<sou
 
 A `ReadRun` has `run_id`, `events` (typed `ReadEvent`), `attachments` and `complete`. Attachments are omitted unless you name them. `run_ids` is a list of non-empty run ids (`None` selects all, an empty list none); the reader omits an unselected run silently, before it checks event fields, but still reports invalid JSON and lines without a usable run id. A `ReadProblem(reason, line=None)` explains omitted content; an unreadable file becomes a problem. The reader validates required fields, not field types or values. Its other rules match [`readRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#reading-json-lines-files) ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)).
 
+## Model port
+
+`ModelClient` is the port to a model provider, for the judges and the case generator of `trialkit-judge`, which re-exports it and adds `openai_model`. A client has an `id` (`<provider>:<model>`) and `async generate(request) -> ModelReply`. `ModelRequest(messages, json_schema=None, temperature=None, max_output_tokens=None)` takes `ModelMessage(role, content)` items and an optional `JsonSchema`: a dict with a `name` and a `schema`. `ModelReply(text, model, json=None, usage=None)` gives its usage as a `TokenUsage`. `from_function(id, generate)` makes a client from a function; a plain function runs in a worker thread. The port matches `ModelClient` in `@trialkit/core`.
+
 ## Utilities
 
-Import these from `trialkit.core.util`, not from the package root. They match the [TypeScript utilities](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities), except that `error_message(TimeoutError())` returns `"TimeoutError"` where TypeScript `errorMessage(new Error(""))` returns `""`.
+Import these from `trialkit.core.util`, not from the package root. They are the Python counterpart of the [TypeScript utilities](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities), with a smaller surface, except that `error_message(TimeoutError())` returns `"TimeoutError"` where TypeScript `errorMessage(new Error(""))` returns `""`.
 
-| Export                                          | Meaning                                                                                                               |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `canonical_json(value)`                         | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
-| `sha256_hex(text)`                              | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
-| `trim_text(text)`                               | Removes ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                      |
-| `json_levels(value)`                            | The levels of lists and dicts in a JSON value: none for a scalar, one for `[]`, two for `[[]]`. No recursion.         |
-| `MAX_CASE_FILE_DEPTH`, `case_row_too_deep(row)` | The case-file depth limit (64), and whether a row exceeds it, counting the document and its `cases` array.            |
-| `describe_value(value)`                         | Total value description for messages, clipped to 200 characters.                                                      |
-| `error_message(error)`                          | Total error message; an empty exception message gives the class name.                                                 |
-| `is_plain_object(value)`                        | True for a mapping with string keys.                                                                                  |
-| `case_row(case)`                                | The row of an `EvalCase`, as `cases_from_rows` reads it: only the fields that have a value. No TypeScript twin.       |
-| `js_number(value)`                              | ECMAScript number text.                                                                                               |
-| `whole_number(value)`                           | An integral `int` or `float` as an `int`, otherwise `None`; excludes booleans.                                        |
-| `check_paths(who, paths)`                       | Validates a list or tuple of non-empty string or path values.                                                         |
-| `validate_spans(value, label="ctx.span")`       | Returns immutable snapshots of a valid span list, or raises a misuse error that starts with `label`.                  |
-| `await call_in_thread(function)`                | Runs a plain function in a daemon thread without blocking the event loop.                                             |
-| `utf16_order(text)`                             | Sort key that orders strings by UTF-16 code units, as JavaScript does. No TypeScript twin.                            |
-| `retrieve_exception(future)`                    | Done callback that marks the error of a future nobody awaits as read, so asyncio logs nothing. No TypeScript twin.    |
+| Export                   | Meaning                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `canonical_json(value)`  | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
+| `sha256_hex(text)`       | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
+| `trim_text(text)`        | Removes ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                      |
+| `describe_value(value)`  | Total value description for messages, clipped to 200 characters.                                                      |
+| `error_message(error)`   | Total error message; an empty exception message gives the class name.                                                 |
+| `is_plain_object(value)` | True for a mapping with string keys.                                                                                  |
+
+`trialkit.core.internal` holds the helpers that the trialkit packages share: `MAX_CASE_FILE_DEPTH`, `case_row_too_deep`, `case_row`, `js_number`, `whole_number`, `utf16_order`, `check_paths`, `validate_spans`, `call_in_thread` and `retrieve_exception`. It is for those packages and has no compatibility promise: a release may change it, and the packages need the same release of core. Its TypeScript counterpart is [`@trialkit/core/internal`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities).
 
 ## Runner adapters
 

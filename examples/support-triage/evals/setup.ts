@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import type { ModelClient } from '@trialkit/core';
 import { openaiModel } from '@trialkit/judge/openai';
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import { readCassette, writeCassette } from '@trialkit/replay/node';
 import { type Fetch, type ModelTarget, modelFromEnv } from '../src/model.ts';
 
 /**
@@ -51,7 +51,7 @@ interface Wiring {
 /** A missing recording stays an offline miss; malformed recordings still fail at setup. */
 function replayCassette(path: string): Cassette {
   try {
-    return loadCassette(path);
+    return readCassette(path);
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;
     if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') {
@@ -68,7 +68,7 @@ function wire(cassette: string, env: NodeJS.ProcessEnv): Wiring {
     const recorded: Cassette = [];
     return {
       env,
-      fetch: recordingFetch(fetch, recorded, { save: () => saveCassette(path, recorded) }),
+      fetch: recordingFetch(fetch, recorded, { save: () => writeCassette(path, recorded) }),
       idPrefix: '',
     };
   }

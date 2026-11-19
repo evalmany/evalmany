@@ -1,5 +1,5 @@
 import type { EvalCase } from '@trialkit/core';
-import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/util';
+import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/internal';
 import type * as YAML from 'yaml';
 import {
   CASE_FILE_TOO_DEEP,
@@ -31,7 +31,7 @@ const TIMESTAMP = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t])/;
 const INTEGER = /^[+-]?(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+)$/;
 
 /** Reads one YAML case file with the YAML 1.2 core schema. */
-export function readYamlCases(path: string): EvalCase<unknown, unknown>[] {
+export function readYamlCases<I = unknown, E = unknown>(path: string): EvalCase<I, E>[] {
   const { document, root, context } = parseYamlFile(
     'readYamlCases',
     path,
@@ -43,7 +43,7 @@ export function readYamlCases(path: string): EvalCase<unknown, unknown>[] {
   const lines = yaml.isSeq(value)
     ? value.items.map((row) => nodeLine(row as YAML.Node, lineCounter))
     : undefined;
-  return casesFromDocument(document.toJS(), path, lines);
+  return casesFromDocument<I, E>(document.toJS(), path, lines);
 }
 
 /**

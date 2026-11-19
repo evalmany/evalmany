@@ -205,6 +205,11 @@ def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None
         assert report.kappa_interval == Interval(**expected["kappaInterval"])
     assert [error.case_id for error in report.errors] == expected["errors"]
     assert list(report.order_flips) == expected.get("orderFlips", [])
+    if "results" in expected:
+        assert [
+            {"caseId": case.case_id, "human": case.human, "judgeLabel": case.judge_label}
+            for case in report.results
+        ] == expected["results"]
     if "calls" in expected:
         assert router.calls == expected["calls"]
     stability = report.stability
@@ -219,7 +224,7 @@ def test_the_report_and_the_refusals_of_the_fixture(row: dict[str, Any]) -> None
     assert (None if math.isnan(stability.rate) else stability.rate) == wanted["rate"]
     assert stability.interval == Interval(**wanted["interval"])
     assert [
-        {"caseId": case.case_id, "human": case.human, "judge": case.judge}
+        {"caseId": case.case_id, "human": case.human, "judgeLabels": case.judge_labels}
         for case in stability.unstable
     ] == wanted["unstable"]
     assert [{"caseId": e.case_id, "call": e.call} for e in stability.errors] == wanted["errors"]

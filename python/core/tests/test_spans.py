@@ -25,21 +25,21 @@ from trialkit.core import (
     Span,
     TrialContext,
     jsonl_file,
-    model_calls,
+    model_calls_of,
     read_runs,
     run_eval,
     scorer,
-    tool_calls,
+    tool_calls_of,
 )
+from trialkit.core._errors import is_misuse
+from trialkit.core._jsontext import json_text
+from trialkit.core._spans import validate_spans
 from trialkit.core.adapter import (
     CaseMarks,
     EvalTestContext,
     create_eval_suite,
     eval_settings,
 )
-from trialkit.core.errors import is_misuse
-from trialkit.core.jsontext import json_text
-from trialkit.core.spans import validate_spans
 
 _VALID = cast("list[dict[str, Any]]", read_spec("fixtures/spans/valid.json"))
 _INVALID = cast("list[dict[str, Any]]", read_spec("fixtures/spans/invalid.json"))
@@ -82,8 +82,8 @@ def test_valid_fixture_projects_tool_and_model_calls() -> None:
     spans = validate_spans(_valid())
 
     assert json.loads(json_text(spans)) == _VALID
-    assert tool_calls(spans) == _PROJECTIONS["toolCalls"]
-    assert model_calls(spans) == _PROJECTIONS["modelCalls"]
+    assert tool_calls_of(spans) == _PROJECTIONS["toolCalls"]
+    assert model_calls_of(spans) == _PROJECTIONS["modelCalls"]
 
 
 def test_optional_nulls_are_omitted_and_integral_float_times_use_json_number_text() -> None:
@@ -160,7 +160,7 @@ def test_projections_keep_absent_or_malformed_semantic_attributes_as_null() -> N
         ]
     )
 
-    assert tool_calls(spans) == [
+    assert tool_calls_of(spans) == [
         {
             "name": None,
             "arguments": None,
@@ -171,7 +171,7 @@ def test_projections_keep_absent_or_malformed_semantic_attributes_as_null() -> N
             "index": 0,
         }
     ]
-    assert model_calls(spans) == [{"name": "chat", "model": None, "spanId": "model", "index": 1}]
+    assert model_calls_of(spans) == [{"name": "chat", "model": None, "spanId": "model", "index": 1}]
 
 
 def test_tool_calls_tell_an_absent_attribute_from_a_null_one() -> None:
@@ -194,7 +194,7 @@ def test_tool_calls_tell_an_absent_attribute_from_a_null_one() -> None:
 
     assert [
         (call["arguments"], call["hasArguments"], call["result"], call["hasResult"])
-        for call in tool_calls(spans)
+        for call in tool_calls_of(spans)
     ] == [
         (None, False, None, False),
         (None, True, None, True),

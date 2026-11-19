@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { MAX_TIMER_MS } from '@trialkit/core/util';
+import { MAX_TIMER_MS } from '@trialkit/core/internal';
 
 export const DEFAULT_RUN_TIMEOUT_MS = 600_000;
 

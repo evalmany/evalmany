@@ -1,5 +1,5 @@
 id: task-completion
-version: "2"
+version: "1"
 description: >-
   Checks observed completion of every supplied success criterion in recorded agent spans.
 output: verdict

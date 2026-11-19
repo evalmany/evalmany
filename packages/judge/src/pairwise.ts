@@ -1,4 +1,5 @@
 import type { EvalCase, ModelClient, Scorer, TrialContext } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import {
   askJudge,
   checkFunction,
@@ -47,14 +48,14 @@ export interface PairwiseJudgeOptions {
    */
   rubric: string;
   /** The name of the scorer. Scorer names within one eval must differ. Default: `preference`. */
-  name?: string;
+  name?: string | undefined;
   /** A number from 0 to 2. Default: none, so the request has no `temperature`. */
-  temperature?: number;
+  temperature?: number | undefined;
   /**
    * Whether a label passes. It is a pure rule, asked once for each label when the judge is made,
    * after every other check. Default: the candidate is not worse, so `candidate` and `tie` pass.
    */
-  pass?: (label: PairwiseLabel) => boolean;
+  passLabel?: ((label: PairwiseLabel) => boolean) | undefined;
 }
 
 /** The side that response A shows in a call. */
@@ -77,6 +78,15 @@ const SIDE_SCORES = new Map<PairwiseLabel, number>([
 /** The evidence of a case, as the implementation reads it. */
 type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown;
 
+const OPTIONS = optionNames<PairwiseJudgeOptions & { evidence?: Picker | undefined }>({
+  model: true,
+  rubric: true,
+  name: true,
+  temperature: true,
+  passLabel: true,
+  evidence: true,
+});
+
 /**
  * A scorer that asks a model which of two responses to one request better meets a rubric. It asks
  * twice, the baseline as response A and then the candidate, so that the position of a response
@@ -94,8 +104,8 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
  * `fail`. The usage of each reply counts.
  */
 export function pairwiseJudge(
-  // `evidence?: never` keeps a call with a picker out of this overload, as for `metricJudge`.
-  options: PairwiseJudgeOptions & { evidence?: never },
+  // `evidence?: undefined` keeps a call with a picker out of this overload, as for `metricJudge`.
+  options: PairwiseJudgeOptions & { evidence?: undefined },
 ): Scorer<unknown, Loose<PairwiseEvidence>, unknown>;
 export function pairwiseJudge<I, O, E>(
   options: PairwiseJudgeOptions & {
@@ -107,19 +117,20 @@ export function pairwiseJudge<I, O, E>(
   },
 ): Scorer<I, O, E>;
 export function pairwiseJudge(
-  options: PairwiseJudgeOptions & { evidence?: Picker },
+  options: PairwiseJudgeOptions & { evidence?: Picker | undefined },
 ): Scorer<unknown, unknown, unknown> {
-  const { name, model, temperature, pass, evidence: pick } = options;
+  rejectUnknownKeys(JUDGE, options, OPTIONS);
+  const { name, model, temperature, passLabel, evidence: pick } = options;
   checkName(JUDGE, name);
   checkModel(JUDGE, model);
   checkFunction(JUDGE, 'evidence', pick);
-  checkFunction(JUDGE, 'pass', pass);
+  checkFunction(JUDGE, 'passLabel', passLabel);
   temperatureOption(JUDGE, temperature);
   const rubric = rubricText(JUDGE, options.rubric);
   const template = preferenceV1;
   const labels = new Map(Object.entries(template.choices ?? {}));
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
-  const passByLabel = resolvePassByLabel(JUDGE, SIDE_SCORES, pass);
+  const passByLabel = resolvePassByLabel(JUDGE, SIDE_SCORES, passLabel);
   const setup: JudgeSetup = {
     template,
     promptSource: 'built-in',

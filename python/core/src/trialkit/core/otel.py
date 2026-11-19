@@ -8,8 +8,16 @@ import math
 from collections.abc import Iterable, Mapping
 from typing import Any, Literal, NamedTuple, NoReturn, Protocol, cast
 
-from trialkit.core.errors import misuse
-from trialkit.core.spans import Span, span_error, validate_spans
+from trialkit.core._errors import misuse
+from trialkit.core._spans import Span, span_error, validate_spans
+
+__all__ = [
+    "ReadableSpan",
+    "SpanContext",
+    "SpanStatus",
+    "SpanStatusCode",
+    "spans_of",
+]
 
 _NANOSECONDS_PER_MILLISECOND = 1_000_000
 _JSON_ENCODED_ATTRIBUTES = frozenset(

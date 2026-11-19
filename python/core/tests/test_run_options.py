@@ -32,6 +32,7 @@ from trialkit.core import (
     rate,
     run_eval,
 )
+from trialkit.core._validate import RUN_OPTIONS, RunOptions, resolve_options
 from trialkit.core.adapter import (
     Body,
     CaseMarks,
@@ -41,7 +42,6 @@ from trialkit.core.adapter import (
     eval_settings,
     start_run,
 )
-from trialkit.core.validate import RUN_OPTIONS, RunOptions, resolve_options
 
 # The keywords of each entry point that are not options of a run.
 OTHER_KEYWORDS: dict[Callable[..., Any], set[str]] = {

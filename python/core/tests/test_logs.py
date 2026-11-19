@@ -12,11 +12,11 @@ import pytest
 
 from python.core.tests.support import SPEC, MemoryReporter, asynctest, read_spec, single_case_eval
 from trialkit.core import TrialContext, console_reporter, read_runs, run_eval
+from trialkit.core._errors import is_misuse
+from trialkit.core._jsontext import json_text
+from trialkit.core._logs import LOG_ATTACHMENT, create_log, is_log_entry
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.core.errors import is_misuse
-from trialkit.core.jsontext import json_text
-from trialkit.core.logs import LOG_ATTACHMENT, create_log, is_log_entry
-from trialkit.core.util import validate_spans
+from trialkit.core.internal import validate_spans
 
 
 def test_shared_fixture() -> None:
@@ -110,8 +110,10 @@ def test_reads_mixed_language_trace_history() -> None:
 
 def test_offsets_snapshot_and_late_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[tuple[str, Any]] = []
-    monkeypatch.setattr("trialkit.core.context.time", SimpleNamespace(perf_counter=lambda: 10.0125))
-    ctx = TrialContext("c", 1, lambda name, value: sent.append((name, value)), origin=10.0)
+    monkeypatch.setattr(
+        "trialkit.core._context.time", SimpleNamespace(perf_counter=lambda: 10.0125)
+    )
+    ctx = TrialContext("c", 1, lambda name, value: sent.append((name, value)), _origin=10.0)
     data = {"list": ["original"]}
     ctx.log("first", data=data)
     data["list"][0] = "changed"

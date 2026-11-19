@@ -109,7 +109,7 @@ describe('the shared fixtures', () => {
 
     expect(readFileSync(path, 'utf8')).toBe(jsonl);
     // The reader of JSON Lines reads back the cases that were written.
-    expect(plain(await readCases(path))).toEqual(
+    expect(plain(readCases(path))).toEqual(
       jsonl
         .trimEnd()
         .split('\n')

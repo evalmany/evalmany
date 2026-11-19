@@ -13,6 +13,8 @@ import {
 } from '@trialkit/core/adapter';
 import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
 
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+
 /**
  * Jest's default `testTimeout` is 5 s, and `0` means that default. A case runs up to
  * `trials + errorRetries` trials, and a reporter may upload when it closes, so the eval's tests

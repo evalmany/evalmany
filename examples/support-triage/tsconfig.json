@@ -12,6 +12,7 @@
       "@trialkit/core/adapter": ["../../packages/core/src/adapter.ts"],
       "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
+      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
       "@trialkit/judge": ["../../packages/judge/src/index.ts"],
       "@trialkit/judge/openai": ["../../packages/judge/src/openai.ts"],
       "@trialkit/replay": ["../../packages/replay/src/index.ts"],

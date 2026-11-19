@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, Span, ToolCall, TrialContext, scorer
-from trialkit.core import tool_calls as recorded_tool_calls
+from trialkit.core import tool_calls_of as recorded_tool_calls
 from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value
 

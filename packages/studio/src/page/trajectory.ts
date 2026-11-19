@@ -1,7 +1,13 @@
 // A trial's recorded spans as steps: the short list in a grid cell and the "All steps" panel.
 
-import { type ModelCall, modelCalls, type Span, type ToolCall, toolCalls } from '@trialkit/core';
-import { type Html, html, plural } from '@trialkit/core/util';
+import {
+  type ModelCall,
+  modelCallsOf,
+  type Span,
+  type ToolCall,
+  toolCallsOf,
+} from '@trialkit/core';
+import { type Html, html, plural } from '@trialkit/core/internal';
 import { clip } from './html.js';
 
 /** Which run of the page a trial belongs to: the single run, or a side of a comparison (`draft` is your changes). */
@@ -101,8 +107,8 @@ function stepOf(span: Span, tool: ToolCall | undefined, model: ModelCall | undef
 
 /** At most `count` steps from the step number `from`, in the order of the span list. */
 export function stepsOf(spans: readonly Span[], from: number, count: number): Step[] {
-  const tools = new Map(toolCalls(spans).map((call) => [call.index, call]));
-  const models = new Map(modelCalls(spans).map((call) => [call.index, call]));
+  const tools = new Map(toolCallsOf(spans).map((call) => [call.index, call]));
+  const models = new Map(modelCallsOf(spans).map((call) => [call.index, call]));
   return spans
     .slice(from, from + count)
     .map((span, offset) => stepOf(span, tools.get(from + offset), models.get(from + offset)));
@@ -140,7 +146,7 @@ export function trajectoryCell(spans: readonly Span[] | undefined, target: Steps
     return html`<p class="muted">No trajectory recorded</p>`;
   }
   const steps = stepsOf(spans, 0, CELL_STEPS);
-  return html`<details><summary>Trajectory: ${plural(modelCalls(spans).length, 'model call')}, ${plural(spans.length, 'step')}</summary>
+  return html`<details><summary>Trajectory: ${plural(modelCallsOf(spans).length, 'model call')}, ${plural(spans.length, 'step')}</summary>
     <ol class="steps">${steps.map((step) => stepItem(step, CELL_VALUE_BYTES, false))}</ol>
     <div class="steps-box"><button type="button" hx-get="${stepsUrl(target, 0)}" hx-target="closest .steps-box" hx-swap="innerHTML">All steps</button></div>
   </details>`;

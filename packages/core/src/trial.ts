@@ -171,7 +171,7 @@ function startDeadline(
 }
 
 /** What one trial records through its context: attachments, logs, spans, usage, metrics and the trace id. */
-interface TrialRecorder {
+export interface TrialRecorder {
   readonly ctx: TrialContext;
   /** The context of the scorers: `ctx`, except that the usage it reports is the usage of the scorers. */
   readonly scorerCtx: TrialContext;
@@ -187,8 +187,9 @@ interface TrialRecorder {
   skipped(reason: string): TrialSkipped;
 }
 
-function startRecorder<I, E>(
-  { evalCase, trial, bus, origin }: TrialInput<I, E>,
+/** Starts what one trial records. `trialContext` of `@trialkit/core/testing` uses it outside a run. */
+export function startRecorder<I, E>(
+  { evalCase, trial, bus, origin }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin'>,
   signal: AbortSignal,
 ): TrialRecorder {
   let ended = false;
@@ -210,7 +211,7 @@ function startRecorder<I, E>(
   let traceId: string | undefined;
   const attach = (name: string, value: unknown) => {
     attachments.push({ name, value });
-    bus.emit({ type: 'Attachment', caseId: evalCase.id, trial, name, value });
+    bus.emit({ type: 'AttachmentAdded', caseId: evalCase.id, trial, name, value });
   };
   const ctx: TrialContext = {
     caseId: evalCase.id,

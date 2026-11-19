@@ -5,20 +5,20 @@
 //   live    real calls. Needs OPENROUTER_API_KEY. Costs money.
 //   record  live, and each reply goes into the cassette. Costs money.
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import { readCassette, writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 
 export type Mode = 'replay' | 'live' | 'record';
 
 function modelFetch(mode: Mode, cassettePath: string): typeof fetch {
   if (mode === 'replay') {
-    return replayFetch(loadCassette(cassettePath), {
+    return replayFetch(readCassette(cassettePath), {
       hint: 'Run `pnpm record` to record again. For the routing set, run `pnpm record --set routing`.',
     });
   }
   if (mode === 'live') return fetch;
   const cassette: Cassette = [];
-  return recordingFetch(fetch, cassette, { save: () => saveCassette(cassettePath, cassette) });
+  return recordingFetch(fetch, cassette, { save: () => writeCassette(cassettePath, cassette) });
 }
 
 export function clientFor(mode: Mode, cassettePath: string): OpenAI {

@@ -1,4 +1,4 @@
-import { type Html, html, percent, plural } from '@trialkit/core/util';
+import { type Html, html, percent, plural } from '@trialkit/core/internal';
 import { caseText, judgeTemplateText, shortHashes } from '../format.js';
 import type { PassKCase, PassKSummary } from '../model/types.js';
 import {

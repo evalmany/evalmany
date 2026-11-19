@@ -28,14 +28,14 @@ function trial(caseId, trialNumber, extra = {}) {
     event({ type: 'CaseStarted', caseId, tags: ['a'] }),
     event({ type: 'TrialStarted', caseId, trial: trialNumber }),
     event({
-      type: 'Attachment',
+      type: 'AttachmentAdded',
       caseId,
       trial: trialNumber,
       name: 'note',
       value: { kept: true },
     }),
     event({
-      type: 'Attachment',
+      type: 'AttachmentAdded',
       caseId,
       trial: trialNumber,
       name: 'trialkit.log.v1',
@@ -110,14 +110,14 @@ describe('whole event streams', () => {
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
-      'Attachment',
-      'Attachment',
+      'AttachmentAdded',
+      'AttachmentAdded',
       'TrialCompleted',
       'CaseCompleted',
       'CaseStarted',
       'TrialStarted',
-      'Attachment',
-      'Attachment',
+      'AttachmentAdded',
+      'AttachmentAdded',
       'TrialCompleted',
       'CaseCompleted',
       'CheckCompleted',
@@ -158,14 +158,14 @@ describe('whole event streams', () => {
         comparableEvents(streamOf(['c1', 'c2']), caseIds, '@trialkit/core', concurrency),
         comparableEvents(pythonStream(swapped), caseIds, 'trialkit-core', concurrency),
       );
-      expect(difference).toContain('Attachment $.name');
+      expect(difference).toContain('AttachmentAdded $.name');
     }
   });
 
   it('keeps the order of events that share a case and a trial', () => {
     const left = comparableEvents(stream(), caseIds, '@trialkit/core');
     const names = left
-      .filter((item) => item.caseId === 'c1' && item.type === 'Attachment')
+      .filter((item) => item.caseId === 'c1' && item.type === 'AttachmentAdded')
       .map((item) => item.name);
     expect(names).toEqual(['note', 'trialkit.log.v1']);
   });
@@ -183,7 +183,7 @@ describe('whole event streams', () => {
     const right = comparableEvents(pythonStream(stream()), caseIds, 'trialkit-core');
     const note = right.find((item) => item.name === 'note' && item.caseId === 'c1');
     note.value = { kept: true, offsetMs: 4, time: '2026-11-16T12:00:00.000Z' };
-    expect(eventDifference(left, right)).toContain('Attachment $.value');
+    expect(eventDifference(left, right)).toContain('AttachmentAdded $.value');
     const startedEvent = right.find((item) => item.type === 'RunStarted');
     startedEvent.library.name = 'other-core';
     const normalized = comparableEvents([startedEvent], caseIds, 'trialkit-core');

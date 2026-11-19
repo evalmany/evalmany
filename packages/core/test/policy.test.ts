@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { type EvalDefinition, runEval, type TrialPolicy, type Verdict } from '../src/index.js';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  type EvalDefinition,
+  type RunStarted,
+  runEval,
+  type TrialPolicy,
+  type Verdict,
+} from '../src/index.js';
 import { memoryReporter, rejectedBy, type Step, scriptedEval } from './helpers.js';
 
 /** Every sequence of `length` steps drawn from `steps`. */
@@ -326,8 +332,7 @@ describe('a verdict of 16 passes in 20 trials', () => {
 });
 
 describe('a policy field that is undefined', () => {
-  // TypeScript with `exactOptionalPropertyTypes` (this repository sets it) forbids `undefined` for
-  // an optional field. A JavaScript caller and most TypeScript projects can write it, so cast.
+  // Explicit undefined takes the default and the emitted policy has no undefined fields.
   const given: Required<TrialPolicy> = {
     trials: 2,
     verdict: { atLeast: 1 },
@@ -347,6 +352,20 @@ describe('a policy field that is undefined', () => {
     expect(result.reporterErrors).toEqual([]);
     return reporter.events[0];
   }
+
+  it('accepts undefined policy options without weakening recorded policy types', () => {
+    const options: TrialPolicy = {
+      trials: undefined,
+      verdict: undefined,
+      earlyStop: undefined,
+      errorRetries: undefined,
+    };
+    expect(options.trials).toBeUndefined();
+    expectTypeOf<RunStarted['policy']['trials']>().toEqualTypeOf<number>();
+    expectTypeOf<RunStarted['policy']['verdict']>().toEqualTypeOf<Verdict>();
+    expectTypeOf<RunStarted['policy']['earlyStop']>().toEqualTypeOf<boolean>();
+    expectTypeOf<RunStarted['policy']['errorRetries']>().toEqualTypeOf<number>();
+  });
 
   it.each(Object.keys(given))(
     'takes the default for %s, and RunStarted keeps its schema',
@@ -393,11 +412,13 @@ describe('the fields of a definition', () => {
     ['undefined', undefined],
     ['null', null],
   ])(
-    'refuses policy, whatever its value (%s): the fields are at the top level',
+    'refuses policy, whatever its value (%s), as a key that is no field of a definition',
     async (_, policy) => {
       const thrown = await rejectedBy(() => runEval(withFields({ policy })));
       expect(thrown).toBeInstanceOf(TypeError);
-      expect((thrown as Error).message).toBe('policy was removed: put trials at the top level');
+      expect((thrown as Error).message).toBe(
+        'definition: "policy" is not a field of an eval definition',
+      );
     },
   );
 

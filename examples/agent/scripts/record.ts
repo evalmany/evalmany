@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { runEval } from '@trialkit/core';
 import type { Cassette } from '@trialkit/replay';
-import { saveCassette } from '@trialkit/replay/node';
+import { writeCassette } from '@trialkit/replay/node';
 import { CASSETTE, recordingClient } from '../src/client.ts';
 import { agentEval } from '../src/eval.ts';
 import { startFakeServer } from '../src/fake-server.ts';
@@ -29,7 +29,7 @@ try {
   if (values.fake && (result.cases[0]?.outcome !== 'pass' || result.cases[1]?.outcome !== 'fail')) {
     throw new Error(`The scripted verdicts changed: ${JSON.stringify(result.cases)}`);
   }
-  saveCassette(CASSETTE, cassette);
+  writeCassette(CASSETTE, cassette);
   console.log(`Saved ${cassette.length} requests to cassette.json.`);
 } finally {
   await backend?.close();

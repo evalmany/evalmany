@@ -43,7 +43,13 @@ describe('definition suite concurrency', () => {
         reporter.events
           .filter((event) => 'caseId' in event && event.caseId === caseId)
           .map((event) => event.type),
-      ).toEqual(['CaseStarted', 'TrialStarted', 'Attachment', 'TrialCompleted', 'CaseCompleted']);
+      ).toEqual([
+        'CaseStarted',
+        'TrialStarted',
+        'AttachmentAdded',
+        'TrialCompleted',
+        'CaseCompleted',
+      ]);
     }
     const completed = reporter.events.at(-1);
     expect(completed?.type).toBe('RunCompleted');

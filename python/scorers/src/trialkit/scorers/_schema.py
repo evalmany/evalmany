@@ -8,7 +8,8 @@ from typing import Any
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.adapter import misuse
-from trialkit.core.util import call_in_thread, describe_value
+from trialkit.core.internal import call_in_thread
+from trialkit.core.util import describe_value
 
 from ._common import pick
 

@@ -34,6 +34,8 @@ Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `tool
 
 Each factory returns version `'2'`, except `toolCalls` and `toolPolicy` at `'3'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
 
+An unannotated picker parameter is `unknown`, including inside `defineEval`. Annotate the picker's parameter to infer its input and output types.
+
 | Option                           | Default            | Meaning                                                                                                                               |
 | -------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                                                 |
@@ -46,8 +48,8 @@ Each factory returns version `'2'`, except `toolCalls` and `toolPolicy` at `'3'`
 | `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                                                       |
 | `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                                                     |
 | `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).                                        |
-| `toolCalls.args`                 | `'equal'`          | `ToolCallMatch`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                                             |
-| `toolCalls.results`              | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `args`; `'ignore'` skips results.                      |
+| `toolCalls.argsMatch`            | `'equal'`          | `ToolCallMatch`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                                             |
+| `toolCalls.resultsMatch`         | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `argsMatch`; `'ignore'` skips results.                 |
 | `toolPolicy.allowed`             | No allowlist       | Case-sensitive non-empty names that may be called; `[]` permits no calls.                                                             |
 | `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                                               |
 | `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                                                |
@@ -77,8 +79,8 @@ With `results: 'equal'` or `'subset'`, every expected call needs a JSON `result`
 import { toolCalls } from '@trialkit/scorers';
 
 const requiredResult = toolCalls({
-  args: 'ignore',
-  results: 'subset',
+  argsMatch: 'ignore',
+  resultsMatch: 'subset',
   expected: [{ name: 'lookup', result: { found: true } }],
 });
 ```

@@ -81,7 +81,7 @@ const CASES_YAML =
 const CASES_TOML =
   '[[cases]]\nid = "refund"\ninput = "Where is my refund?"\nexpected = "It takes 5 days."\n';
 // The `|-` text has line breaks. `{{rubric}}`, `{{request}}`, `{{sources}}` and `{{answer}}` are
-// the placeholders that metricJudge requires for faithfulnessV2.
+// the placeholders that metricJudge requires for faithfulnessV1.
 const PROMPT_YAML = [
   'system: |-',
   '  You grade faithfulness.',
@@ -249,8 +249,8 @@ export async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, la
     if (read.length !== 1 || problems.length > 0 || runs.length !== 1) {
       throw new Error(`${label}: readRuns found ${JSON.stringify(read)}`);
     }
-    // readRuns leaves out the Attachment events, such as the one of each task call.
-    const kept = types.filter((type) => type !== 'Attachment');
+    // readRuns leaves out the AttachmentAdded events, such as the one of each task call.
+    const kept = types.filter((type) => type !== 'AttachmentAdded');
     if (
       runs[0].runId !== result.runId ||
       !runs[0].complete ||
@@ -479,10 +479,10 @@ export async function replaysCalls({ replay }, label) {
     const ask = (fetch, address) => fetch(address, { method: 'POST', body: '{"question":1}' });
     const url = 'https://example.test/v1/answer';
     const recording = replay.recordingFetch(live, [], {
-      save: (cassette) => replay.saveCassette(path, cassette),
+      save: (cassette) => replay.writeCassette(path, cassette),
     });
     const recorded = await (await ask(recording, url)).json();
-    const replaying = replay.replayFetch(replay.loadCassette(path));
+    const replaying = replay.replayFetch(replay.readCassette(path));
     const replayed = await (await ask(replaying, url)).json();
     const missing = await ask(replaying, 'https://example.test/other');
     const ok =
@@ -565,7 +565,7 @@ export async function readsFiles({ runEval }, { cases, judge, judgeYaml, metrics
 
     const prompt = judgeYaml.readPrompt(file('prompt.yaml', PROMPT_YAML));
     const requests = [];
-    const scorer = judge.metricJudge(metrics.faithfulnessV2, {
+    const scorer = judge.metricJudge(metrics.faithfulnessV1, {
       model: fakeJudgeModel(requests),
       prompt,
       evidence: (evalCase, output) => ({

@@ -2,8 +2,8 @@
 // repository, so that an example that a reader copies type-checks. The docs are the guide, the
 // migration notes and the README of each Python package (`pythonDocs`). Each ```python block is one
 // module in a scratch folder, checked as `pnpm typecheck` checks the library: every function has
-// types, and `await` is inside an `async def` function. A test that takes the fixtures `run` and
-// `score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
+// types, and `await` is inside an `async def` function. A test that takes the fixtures `eval_run` and
+// `eval_score` annotates them with the types of `trialkit.pytest`, and a script runs its coroutine with
 // `asyncio.run`. A name that the app of the reader defines (`model`, `conversation`) comes
 // from `doc-code-python/doc_code_prelude.py`, and a module of the app (`from classify import classify`)
 // is a file of that folder: the one place where a doc may use a name that no package exports. A block

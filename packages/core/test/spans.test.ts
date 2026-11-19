@@ -8,8 +8,8 @@ import { isMisuse } from '../src/errors.js';
 import {
   defineEval,
   infrastructureError,
-  jsonl,
-  modelCalls,
+  jsonlSink,
+  modelCallsOf,
   type Reporter,
   runEval,
   type Scorer,
@@ -18,7 +18,7 @@ import {
   type Task,
   type TrialContext,
   type TrialkitEvent,
-  toolCalls,
+  toolCallsOf,
 } from '../src/index.js';
 import { readRuns } from '../src/node/index.js';
 import { validateSpan, validateSpans } from '../src/spans.js';
@@ -146,14 +146,14 @@ describe('shared span fixtures', () => {
   }
 
   it.each(projections.toolCalls)('projects tool call $spanId', (call) => {
-    expect(toolCalls(valid)).toContainEqual(call);
+    expect(toolCallsOf(valid)).toContainEqual(call);
   });
   it.each(projections.modelCalls)('projects model call $spanId', (call) => {
-    expect(modelCalls(valid)).toContainEqual(call);
+    expect(modelCallsOf(valid)).toContainEqual(call);
   });
   it('projects only the expected calls, in the original order', () => {
-    expect(toolCalls(valid)).toEqual(projections.toolCalls);
-    expect(modelCalls(valid)).toEqual(projections.modelCalls);
+    expect(toolCallsOf(valid)).toEqual(projections.toolCalls);
+    expect(modelCallsOf(valid)).toEqual(projections.modelCalls);
   });
 });
 
@@ -346,12 +346,12 @@ describe('toolCalls flags', () => {
         },
       }),
     ];
-    expect(toolCalls(list).map(({ hasArguments, hasResult }) => [hasArguments, hasResult])).toEqual(
-      [
-        [false, false],
-        [true, true],
-      ],
-    );
+    expect(
+      toolCallsOf(list).map(({ hasArguments, hasResult }) => [hasArguments, hasResult]),
+    ).toEqual([
+      [false, false],
+      [true, true],
+    ]);
   });
 });
 
@@ -383,7 +383,7 @@ describe('span projections', () => {
         attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': '' },
       }),
     ];
-    expect(toolCalls(list)).toEqual([
+    expect(toolCallsOf(list)).toEqual([
       {
         name: null,
         arguments: null,
@@ -404,12 +404,12 @@ describe('span projections', () => {
         index: 2,
       },
     ]);
-    expect(modelCalls(list)).toEqual([
+    expect(modelCallsOf(list)).toEqual([
       { name: 'generated', model: null, spanId: 'four', index: 3 },
       { name: 'chat', model: '', spanId: 'five', index: 4 },
     ]);
-    expect(toolCalls([])).toEqual([]);
-    expect(modelCalls([])).toEqual([]);
+    expect(toolCallsOf([])).toEqual([]);
+    expect(modelCallsOf([])).toEqual([]);
   });
 });
 
@@ -662,7 +662,7 @@ describe.each(forms)('%s span recording', (form) => {
           return 'answer';
         },
         [
-          jsonl({
+          jsonlSink({
             write(line) {
               lines.push(line);
             },

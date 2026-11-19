@@ -1,4 +1,4 @@
-import { type Html, html, percent } from '@trialkit/core/util';
+import { type Html, html, percent } from '@trialkit/core/internal';
 import { rateText, timeText } from '../format.js';
 import type { HistogramBin, SeriesRun, SeriesSummary } from '../model/types.js';
 import type { RateEstimate } from '../read/types.js';
@@ -185,7 +185,7 @@ function labelMarks(points: readonly TrendPoint[]): Html {
   const placed: { x: number; text: string }[] = [];
   for (const { x, run } of [...points].sort((a, b) => a.x - b.x)) {
     if (run.labelChanges.length === 0) continue;
-    const text = run.labelChanges.map((change) => change.value).join(', ');
+    const text = run.labelChanges.map((change) => change.latest).join(', ');
     if (!placed.some((mark) => mark.text === text && Math.abs(mark.x - x) < 24)) {
       placed.push({ x, text });
     }

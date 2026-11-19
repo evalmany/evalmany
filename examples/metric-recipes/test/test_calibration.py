@@ -400,7 +400,7 @@ def test_a_judge_that_always_picks_response_a_ties_each_case_of_the_pairwise_rec
     ]
     assert report["complete"]
     assert len(model.requests) == 2 * len(humans)
-    assert [(result["human"], result["judge"]) for result in item["results"]] == [
+    assert [(result["human"], result["judgeLabel"]) for result in item["results"]] == [
         (human, "tie") for human in humans
     ]
     assert item["agreement"] == pytest.approx(humans.count("tie") / len(humans))

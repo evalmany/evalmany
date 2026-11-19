@@ -7,7 +7,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import { readCassette, writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 
 const CASSETTE = fileURLToPath(new URL('./cassette.json', import.meta.url));
@@ -19,13 +19,13 @@ export const replaying = !record && TRIALKIT_LIVE !== '1';
 
 function modelFetch(): typeof fetch {
   if (replaying) {
-    return replayFetch(loadCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
+    return replayFetch(readCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
   }
   if (!record) return fetch;
-  const cassette: Cassette = existsSync(CASSETTE) ? loadCassette(CASSETTE) : [];
+  const cassette: Cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
   return recordingFetch(fetch, cassette, {
     mode: 'auto',
-    save: () => saveCassette(CASSETTE, cassette),
+    save: () => writeCassette(CASSETTE, cassette),
   });
 }
 

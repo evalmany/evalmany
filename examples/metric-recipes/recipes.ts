@@ -32,27 +32,27 @@ import {
   toolDecisions,
 } from '@trialkit/judge';
 import {
-  answerRelevanceV2,
-  citationGroundingV2,
-  completenessV2,
-  contextAlignmentV2,
-  contextRankingV2,
-  contextRelevanceV2,
-  contextSufficiencyV2,
-  faithfulnessV2,
-  goalAccuracyV2,
-  instructionFollowingV2,
-  knowledgeRetentionV2,
-  planAdherenceV2,
-  planQualityV2,
-  referenceCoverageV2,
-  roleAdherenceV2,
-  stepEfficiencyV2,
-  summaryQualityV2,
-  taskCompletionV2,
-  toolAppropriatenessV2,
-  topicAdherenceV2,
-  turnRelevanceV2,
+  answerRelevanceV1,
+  citationGroundingV1,
+  completenessV1,
+  contextAlignmentV1,
+  contextRankingV1,
+  contextRelevanceV1,
+  contextSufficiencyV1,
+  faithfulnessV1,
+  goalAccuracyV1,
+  instructionFollowingV1,
+  knowledgeRetentionV1,
+  planAdherenceV1,
+  planQualityV1,
+  referenceCoverageV1,
+  roleAdherenceV1,
+  stepEfficiencyV1,
+  summaryQualityV1,
+  taskCompletionV1,
+  toolAppropriatenessV1,
+  topicAdherenceV1,
+  turnRelevanceV1,
 } from '@trialkit/judge/metrics';
 
 /** The most UTF-8 bytes of one request, as `canonicalJson` writes it. */
@@ -321,64 +321,64 @@ function turnTarget(item: RecipeCase): void {
 // --- The recipes -------------------------------------------------------------------------------
 
 export const RECIPES: readonly Recipe[] = [
-  picks('faithfulness', faithfulnessV2, grounded),
-  picks('answer-relevance', answerRelevanceV2, ({ input }, output) => ({
+  picks('faithfulness', faithfulnessV1, grounded),
+  picks('answer-relevance', answerRelevanceV1, ({ input }, output) => ({
     request: input.question,
     answer: output.answer,
   })),
-  picks('context-sufficiency', contextSufficiencyV2, retrieved),
-  picks('context-relevance', contextRelevanceV2, retrieved),
-  picks('context-ranking', contextRankingV2, referenced),
-  picks('reference-coverage', referenceCoverageV2, referenced),
+  picks('context-sufficiency', contextSufficiencyV1, retrieved),
+  picks('context-relevance', contextRelevanceV1, retrieved),
+  picks('context-ranking', contextRankingV1, referenced),
+  picks('reference-coverage', referenceCoverageV1, referenced),
   // Alignment grades the answer against curated ideal contexts, not against retrieved passages.
-  picks('context-alignment', contextAlignmentV2, ({ input }, output) => ({
+  picks('context-alignment', contextAlignmentV1, ({ input }, output) => ({
     request: input.question,
     sources: input.idealContexts,
     answer: output.answer,
   })),
-  picks('citation-grounding', citationGroundingV2, grounded),
+  picks('citation-grounding', citationGroundingV1, grounded),
   // The agent-process metrics also grade the spans of the case, which `calibrate` replays: no
   // evidence field names them.
-  picks('task-completion', taskCompletionV2, ({ input }) => ({
+  picks('task-completion', taskCompletionV1, ({ input }) => ({
     request: input.task,
     successCriteria: input.successCriteria,
   })),
-  picks('tool-appropriateness', toolAppropriatenessV2, taskTools),
-  picks('step-efficiency', stepEfficiencyV2, taskTools),
-  picks('plan-quality', planQualityV2, ({ input }, output) => ({
+  picks('tool-appropriateness', toolAppropriatenessV1, taskTools),
+  picks('step-efficiency', stepEfficiencyV1, taskTools),
+  picks('plan-quality', planQualityV1, ({ input }, output) => ({
     request: input.task,
     tools: input.tools,
     plan: output.plan,
   })),
   // The plan is the public planner response in the recorded span that `planSpanId` names.
-  picks('plan-adherence', planAdherenceV2, ({ input }) => ({
+  picks('plan-adherence', planAdherenceV1, ({ input }) => ({
     request: input.task,
     tools: input.tools,
     planSpanId: input.planSpanId,
   })),
-  picks('knowledge-retention', knowledgeRetentionV2, dialogue, seedPrefix),
-  picks('role-adherence', roleAdherenceV2, dialogue, seedPrefix),
-  picks('turn-relevance', turnRelevanceV2, dialogue, seedPrefix),
-  picks('completeness', completenessV2, dialogue, seedPrefix),
-  picks('goal-accuracy', goalAccuracyV2, dialogue, seedPrefix),
-  picks('topic-adherence', topicAdherenceV2, dialogue, seedPrefix),
-  picks('conversation-turn-knowledge-retention', knowledgeRetentionV2, aimed, turnTarget),
-  picks('conversation-turn-role-adherence', roleAdherenceV2, aimed, turnTarget),
-  decides('conversation-turn-faithfulness', faithfulnessV2, retrievalTurn),
-  decides('conversation-turn-context-ranking', contextRankingV2, referencedTurn),
-  decides('conversation-turn-reference-coverage', referenceCoverageV2, referencedTurn),
-  decides('conversation-turn-context-relevance', contextRelevanceV2, retrievalTurn),
+  picks('knowledge-retention', knowledgeRetentionV1, dialogue, seedPrefix),
+  picks('role-adherence', roleAdherenceV1, dialogue, seedPrefix),
+  picks('turn-relevance', turnRelevanceV1, dialogue, seedPrefix),
+  picks('completeness', completenessV1, dialogue, seedPrefix),
+  picks('goal-accuracy', goalAccuracyV1, dialogue, seedPrefix),
+  picks('topic-adherence', topicAdherenceV1, dialogue, seedPrefix),
+  picks('conversation-turn-knowledge-retention', knowledgeRetentionV1, aimed, turnTarget),
+  picks('conversation-turn-role-adherence', roleAdherenceV1, aimed, turnTarget),
+  decides('conversation-turn-faithfulness', faithfulnessV1, retrievalTurn),
+  decides('conversation-turn-context-ranking', contextRankingV1, referencedTurn),
+  decides('conversation-turn-reference-coverage', referenceCoverageV1, referencedTurn),
+  decides('conversation-turn-context-relevance', contextRelevanceV1, retrievalTurn),
   // A tool decision is graded with its own spans, which `calibrate` replays.
-  decides('conversation-tool-use', toolAppropriatenessV2, (item) =>
+  decides('conversation-tool-use', toolAppropriatenessV1, (item) =>
     decisionItem(item, toolDecisions(completed(item), item.spans ?? [])),
   ),
-  picks('summary-quality', summaryQualityV2, ({ input }, output) => ({
+  picks('summary-quality', summaryQualityV1, ({ input }, output) => ({
     request: input.request,
     // The source is one text. A blank one is misuse: the recipe cannot grade against nothing.
     sources: [filledText(input.sourceText, 'input.sourceText')],
     answer: output.summary,
   })),
-  picks('instruction-following', instructionFollowingV2, ({ input }, output) => ({
+  picks('instruction-following', instructionFollowingV1, ({ input }, output) => ({
     request: input.request,
     answer: output.answer,
   })),
@@ -557,7 +557,7 @@ export interface RecipeReport extends CalibrationReport {
 
 /** One verdict for each graded target: the label of the judge, or null for a target that errored. */
 function coverageOf(items: RecipeCase[], report: CalibrationReport): Coverage {
-  const judged = new Map(report.results.map((result) => [result.caseId, result.judge]));
+  const judged = new Map(report.results.map((result) => [result.caseId, result.judgeLabel]));
   const targets = items.map((item) => {
     const parentCaseId = item.evalCase.id;
     const turnId = item.evalCase.input.targetTurnId as string;

@@ -299,8 +299,8 @@ function report(title, ok, problems, lines = []) {
 }
 
 /**
- * The fields that the page of the package on npm shows, and that provenance and trusted
- * publishing read. (A license is not here yet: the owner has not chosen one.)
+ * The fields that the page of the package on npm shows, and that provenance, trusted publishing
+ * and license scanners read. The license is the one of the repository's LICENSE file.
  */
 function metadataProblems(pkg, dir) {
   const directory = `packages/${basename(dir)}`;
@@ -308,6 +308,7 @@ function metadataProblems(pkg, dir) {
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory },
     homepage: `${REPOSITORY}/tree/main/${directory}#readme`,
     bugs: { url: `${REPOSITORY}/issues` },
+    license: 'MIT',
   };
   const problems = Object.entries(wanted)
     .filter(([key, value]) => !isDeepStrictEqual(pkg[key], value))

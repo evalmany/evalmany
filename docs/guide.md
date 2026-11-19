@@ -33,8 +33,8 @@ from trialkit.pytest import RunFixture, describe_eval
 pytestmark = describe_eval("classify", task=classify, trials=3, verdict="majority")
 
 
-def test_refund(run: RunFixture) -> None:
-    assert run("How do I get a refund?") == "billing"
+def test_refund(eval_run: RunFixture) -> None:
+    assert eval_run("How do I get a refund?") == "billing"
 ```
 
 - Use deterministic scorers first. Add a calibrated judge only for a rule that code cannot decide.
@@ -144,7 +144,7 @@ Use a reviewed file when a test and a script share cases.
 ```ts
 import { readCases } from '@trialkit/core/node';
 
-const dataset = { id: 'support-tickets-v1', cases: await readCases('tickets.jsonl') };
+const dataset = { id: 'support-tickets-v1', cases: readCases('tickets.jsonl') };
 ```
 
 JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `metadata`, `skip` and `xfail`; `input` and `expected` are `unknown`, so narrow them in `task`. CSV uses `id,input,expected,tags`. A bad row is named by path and physical line. See the [core reader](../packages/core/README.md#cases-from-a-file).
@@ -176,7 +176,7 @@ const cases = casesFromRows(await db.query('select id, input, expected from eval
 ```
 
 - `source` names the origin in error messages (`tickets table: row 3: <reason>`); `lines` (one for each row) gives `source:line` instead.
-- Query before `describeEval`: Vitest, `node:test` and Jest in ESM mode (`node --experimental-vm-modules`) accept top-level `await`. Jest in CommonJS mode has none, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file before the tests start (a Jest `globalSetup` module, or a script that runs before pytest) and read it with a synchronous reader: `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
+- Query before `describeEval`: Vitest, `node:test` and Jest in ESM mode (`node --experimental-vm-modules`) accept top-level `await`. Jest in CommonJS mode has none, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file before the tests start (a Jest `globalSetup` module, or a script that runs before pytest) and read it with a synchronous reader: `readCases`, `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
 - Select only case fields in the query: any other column is an error.
 
 See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). The alpha [studio](../packages/studio/README.md) can edit these cases on a page and run them.
@@ -215,7 +215,7 @@ async function answer(question: string, ctx: TrialContext) {
 - `ctx.log` writes opt-in trial logs, with a sequence and a time offset (Python: `ctx.log("Looking up an order", data={"source": "orders"})`). Redact before you log: a collapsed report value is not redaction.
 - `trialkit report eval-results` shows the trace tree and the log list (HTML, or `--format markdown` for bounded text). A failed or errored case also shows bounded logs in the runner output.
 
-The [core reference](../packages/core/README.md#agent-spans) defines the span fields, `toolCalls`, `modelCalls`, AI SDK capture (`spansOfAiSdk`) and OpenTelemetry import.
+The [core reference](../packages/core/README.md#agent-spans) defines the span fields, `toolCallsOf`, `modelCallsOf`, AI SDK capture (`spansOfAiSdk`) and OpenTelemetry import.
 
 ### Score the session
 
@@ -231,7 +231,7 @@ export const policy = toolPolicy({
 });
 ```
 
-Use it like any scorer: `await score(policy, await run('Where is order 42?'))`. A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls. Compare `toolCalls(ctx.spans)` and `modelCalls(ctx.spans)` by their `index` values only after confirming that both calls exist: order proves recording order, not semantic use. See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
+Use it like any scorer: `await score(policy, await run('Where is order 42?'))`. A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls. Compare `toolCallsOf(ctx.spans)` and `modelCallsOf(ctx.spans)` by their `index` values only after confirming that both calls exist: order proves recording order, not semantic use. See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
 
 ### Import existing OpenTelemetry spans
 
@@ -386,12 +386,12 @@ Use a built-in metric when code cannot decide entailment, relevance, observed co
 
 ```ts
 import { metricJudge } from '@trialkit/judge';
-import { faithfulnessV2 } from '@trialkit/judge/metrics';
+import { faithfulnessV1 } from '@trialkit/judge/metrics';
 
-export const faithful = metricJudge(faithfulnessV2, { model });
+export const faithful = metricJudge(faithfulnessV1, { model });
 ```
 
-- Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v2, model=model)`, with `faithfulness_v2` from `trialkit.judge.metrics`.
+- Give the evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`), or build it from the case and the output with `evidence` in a definition. Python: `metric_judge(faithfulness_v1, model=model)`, with `faithfulness_v1` from `trialkit.judge.metrics`.
 - The [judge reference](../packages/judge/README.md#metric-judges) lists every metric with its evidence fields and rules; the [template contract](../spec/judge-templates/README.md) defines the prompts.
 - Calibrate a metric on your own labeled data before it gates anything. The [person-run example](../examples/metric-recipes/README.md) has the paid calibration commands for both languages; CI runs none.
 
@@ -502,7 +502,7 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 
 ## Record and replay model replies
 
-Use replay when required CI must exercise the real request builder, SDK and parser without a model call. `recordingFetch` wraps `fetch` and saves each reply to a cassette; `replayFetch` answers from it. `loadCassette` and `saveCassette` read and write the file (`@trialkit/replay/node`). The [replay reference](../packages/replay/README.md#example) has the code.
+Use replay when required CI must exercise the real request builder, SDK and parser without a model call. `recordingFetch` wraps `fetch` and saves each reply to a cassette; `replayFetch` answers from it. `readCassette` and `writeCassette` read and write the file (`@trialkit/replay/node`). The [replay reference](../packages/replay/README.md#example) has the code.
 
 - Give either wrapper to the app client's `fetch` option. A replay matches the recorded request exactly: headers count only when `matchHeaders` names them, and credentials must be redacted.
 - A changed prompt, model, rubric or case gets a replay 404. An SDK throws on it, so the trial ends in `error`; with plain `fetch`, check `response.ok` and throw `infrastructureError`. A person records the change. `mode: 'auto'` replays hits and records misses.

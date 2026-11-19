@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit import runs
-from pytest_trialkit.runs import Declaration, Registry, SuiteRun
+from pytest_trialkit import _runs as runs
+from pytest_trialkit._runs import Declaration, Registry, SuiteRun
 from python.pytest.tests.support import declare, echo, exact
 from trialkit.core import (
     Dataset,

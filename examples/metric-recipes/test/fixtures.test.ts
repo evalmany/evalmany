@@ -73,11 +73,11 @@ describe('the recipe table', () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
     try {
       await cp(specDirectory, directory, { recursive: true });
-      const file = join(directory, 'faithfulness.v2.json');
+      const file = join(directory, 'faithfulness.v1.json');
       const fixture = JSON.parse(await readFile(file, 'utf8')) as RecipeFixture;
       await writeFile(file, JSON.stringify({ ...fixture, id: 'made-up' }));
       await expect(readFixtures(pathToFileURL(`${directory}/`))).rejects.toThrow(
-        'faithfulness.v2.json: the id is "made-up"',
+        'faithfulness.v1.json: the id is "made-up"',
       );
     } finally {
       await rm(directory, { recursive: true, force: true });

@@ -29,8 +29,8 @@ from trialkit.core import (
     run_eval,
     tag,
 )
+from trialkit.core._checks import RateCheck
 from trialkit.core.adapter import create_suite, eval_settings, start_run
-from trialkit.core.checks import RateCheck
 
 
 def tagged_eval(

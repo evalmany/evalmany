@@ -1,7 +1,7 @@
 import { cpuUsage } from 'node:process';
 import { describe, expect, it } from 'vitest';
 import type { HistorySummary, SeriesRun } from '../src/model/types.js';
-import type { Trials } from '../src/read/types.js';
+import type { TrialRecordsByRun } from '../src/read/types.js';
 import { renderReport } from '../src/render/report.js';
 
 const RATE = { passes: 1, n: 1, rate: 1, low: 1, high: 1 };
@@ -66,7 +66,7 @@ function rendered(count: number): { html: string; markdown: string } {
       },
     ],
   };
-  const trials: Trials = new Map([
+  const trials: TrialRecordsByRun = new Map([
     ['run-1', new Map([['case', [{ trial: 1, outcome: 'pass', scores: [], spans }]]])],
   ]);
   return {

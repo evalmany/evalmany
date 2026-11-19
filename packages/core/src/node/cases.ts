@@ -1,12 +1,12 @@
-import { createReadStream } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { addCase, problem } from '../cases.js';
 import { describeValue } from '../text.js';
 import type { EvalCase, Metadata } from '../types.js';
-import { contentLines, isSystemError, parseJsonLine, Unreadable } from './read.js';
+import { parseJsonLine } from './read.js';
 
 /** Reads one JSON Lines or CSV file into cases, in file order. The extension chooses the format. */
-export async function readCases(path: string): Promise<EvalCase<unknown, unknown>[]> {
+export function readCases<I = unknown, E = unknown>(path: string): EvalCase<I, E>[] {
   if (typeof path !== 'string' || path === '') {
     throw new TypeError(`readCases: path must be a non-empty string, got ${describeValue(path)}`);
   }
@@ -16,47 +16,66 @@ export async function readCases(path: string): Promise<EvalCase<unknown, unknown
   }
   const cases: EvalCase<unknown, unknown>[] = [];
   const ids = new Set<string>();
-  let last: number;
+  let text: string;
   try {
-    last =
-      format === '.jsonl'
-        ? await readJsonCases(path, cases, ids)
-        : await readCsvCases(path, cases, ids);
+    text = readFileSync(path, 'utf8');
   } catch (error) {
-    if (error instanceof Unreadable || isSystemError(error)) {
-      throw new Error(`${path}: cannot read the file`, {
-        cause: error instanceof Unreadable ? error.cause : error,
-      });
-    }
-    throw error;
+    throw new Error(`${path}: cannot read the file`, { cause: error });
   }
+  if (text.startsWith('\uFEFF')) text = text.slice(1);
+  const last =
+    format === '.jsonl'
+      ? readJsonCases(path, text, cases, ids)
+      : readCsvCases(path, text, cases, ids);
   if (cases.length === 0) throw problem(path, last || 1, 'the file has no cases');
-  return cases;
+  return cases as EvalCase<I, E>[];
 }
 
-async function readJsonCases(
+function readJsonCases(
   path: string,
+  text: string,
   cases: EvalCase<unknown, unknown>[],
   ids: Set<string>,
-): Promise<number> {
+): number {
   let last = 0;
-  for await (const { number, text } of contentLines(path)) {
-    last = number;
-    const parsed = parseJsonLine(text);
-    if (parsed.reason !== undefined) throw problem(path, number, parsed.reason);
-    addCase(path, number, parsed.value, cases, ids);
+  let number = 0;
+  let start = 0;
+  const lineEnd = /\r\n|\n|\r/g;
+  for (let end = lineEnd.exec(text); end !== null; end = lineEnd.exec(text)) {
+    number++;
+    if (addJsonLine(path, number, text.slice(start, end.index), cases, ids)) last = number;
+    start = end.index + end[0].length;
+  }
+  if (start < text.length) {
+    number++;
+    if (addJsonLine(path, number, text.slice(start), cases, ids)) last = number;
   }
   return last;
 }
 
-async function readCsvCases(
+function addJsonLine(
   path: string,
+  number: number,
+  text: string,
   cases: EvalCase<unknown, unknown>[],
   ids: Set<string>,
-): Promise<number> {
+): boolean {
+  if (/^[ \t]*$/.test(text)) return false;
+  const parsed = parseJsonLine(text);
+  if (parsed.reason !== undefined) throw problem(path, number, parsed.reason);
+  addCase(path, number, parsed.value, cases, ids);
+  return true;
+}
+
+function readCsvCases(
+  path: string,
+  text: string,
+  cases: EvalCase<unknown, unknown>[],
+  ids: Set<string>,
+): number {
   let header: string[] | undefined;
   let last = 0;
-  for await (const { number, fields } of csvRows(path)) {
+  for (const { number, fields } of csvRows(path, text)) {
     last = number;
     if (header === undefined) {
       header = fields;
@@ -115,8 +134,7 @@ interface CsvState {
 }
 
 /** CSV rows keep line ends inside quotes. `number` is the row's first physical line. */
-async function* csvRows(path: string): AsyncGenerator<{ number: number; fields: string[] }> {
-  const input = createReadStream(path, 'utf8');
+function* csvRows(path: string, text: string): Generator<{ number: number; fields: string[] }> {
   const state: CsvState = {
     line: 1,
     rowLine: 1,
@@ -126,21 +144,12 @@ async function* csvRows(path: string): AsyncGenerator<{ number: number; fields: 
     fields: [],
     cell: [],
   };
-  let first = true;
-  try {
-    for await (const chunk of input) {
-      const text = first ? (chunk as string).replace(/^\uFEFF/, '') : (chunk as string);
-      first = false;
-      for (const char of text) {
-        const row = csvStep(state, char, path);
-        if (row !== undefined) yield row;
-      }
-    }
-    const last = finishCsv(state, path);
-    if (last !== undefined) yield last;
-  } finally {
-    input.destroy();
+  for (const char of text) {
+    const row = csvStep(state, char, path);
+    if (row !== undefined) yield row;
   }
+  const last = finishCsv(state, path);
+  if (last !== undefined) yield last;
 }
 
 function finishCsv(

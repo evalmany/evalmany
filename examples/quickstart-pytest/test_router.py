@@ -36,28 +36,28 @@ pytestmark = describe_eval(
 )
 
 
-def test_password_reset(run: RunFixture) -> None:
-    reply: Reply = run(PASSWORD_RESET)
+def test_password_reset(eval_run: RunFixture) -> None:
+    reply: Reply = eval_run(PASSWORD_RESET)
     assert reply["intent"] == "account"
     assert reply["escalate"] is False
     assert "reset" in reply["draft"].lower()
 
 
 @eval_case(tags=["regression"])
-def test_duplicate_charge(run: RunFixture) -> None:
-    reply: Reply = run(DUPLICATE_CHARGE)
+def test_duplicate_charge(eval_run: RunFixture) -> None:
+    reply: Reply = eval_run(DUPLICATE_CHARGE)
     assert reply["intent"] == "billing"
     assert reply["escalate"] is True, "a duplicate charge needs a person"
 
 
-def test_upload_crash(run: RunFixture) -> None:
-    reply: Reply = run(UPLOAD_CRASH)
+def test_upload_crash(eval_run: RunFixture) -> None:
+    reply: Reply = eval_run(UPLOAD_CRASH)
     assert reply["intent"] == "bug"
     assert "upload" in reply["draft"].lower()
 
 
-def test_email_change(run: RunFixture) -> None:
-    reply: Reply = run(EMAIL_CHANGE)
+def test_email_change(eval_run: RunFixture) -> None:
+    reply: Reply = eval_run(EMAIL_CHANGE)
     assert reply["intent"] == "account"
     assert reply["escalate"] is False
     assert "settings" in reply["draft"].lower()

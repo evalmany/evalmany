@@ -14,27 +14,27 @@ from ._conversation import Conversation
 from ._templates import Metric, Tool, _builtin
 
 __all__ = [
-    "answer_relevance_v2",
-    "citation_grounding_v2",
-    "completeness_v2",
-    "context_alignment_v2",
-    "context_ranking_v2",
-    "context_relevance_v2",
-    "context_sufficiency_v2",
-    "faithfulness_v2",
-    "goal_accuracy_v2",
-    "instruction_following_v2",
-    "knowledge_retention_v2",
-    "plan_adherence_v2",
-    "plan_quality_v2",
-    "reference_coverage_v2",
-    "role_adherence_v2",
-    "step_efficiency_v2",
-    "summary_quality_v2",
-    "task_completion_v2",
-    "tool_appropriateness_v2",
-    "topic_adherence_v2",
-    "turn_relevance_v2",
+    "answer_relevance_v1",
+    "citation_grounding_v1",
+    "completeness_v1",
+    "context_alignment_v1",
+    "context_ranking_v1",
+    "context_relevance_v1",
+    "context_sufficiency_v1",
+    "faithfulness_v1",
+    "goal_accuracy_v1",
+    "instruction_following_v1",
+    "knowledge_retention_v1",
+    "plan_adherence_v1",
+    "plan_quality_v1",
+    "reference_coverage_v1",
+    "role_adherence_v1",
+    "step_efficiency_v1",
+    "summary_quality_v1",
+    "task_completion_v1",
+    "tool_appropriateness_v1",
+    "topic_adherence_v1",
+    "turn_relevance_v1",
 ]
 
 
@@ -95,24 +95,24 @@ class _RequestSuccessCriteria(TypedDict):
     successCriteria: Sequence[str]
 
 
-answer_relevance_v2: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v2"))
-citation_grounding_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v2"))
-completeness_v2: Metric[_Conversation] = Metric(_builtin("completeness.v2"))
-context_alignment_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-alignment.v2"))
-context_ranking_v2: Metric[_RequestReferenceSources] = Metric(_builtin("context-ranking.v2"))
-context_relevance_v2: Metric[_RequestSources] = Metric(_builtin("context-relevance.v2"))
-context_sufficiency_v2: Metric[_RequestSources] = Metric(_builtin("context-sufficiency.v2"))
-faithfulness_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v2"))
-goal_accuracy_v2: Metric[_Conversation] = Metric(_builtin("goal-accuracy.v2"))
-instruction_following_v2: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v2"))
-knowledge_retention_v2: Metric[_ConversationTarget] = Metric(_builtin("knowledge-retention.v2"))
-plan_adherence_v2: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v2"))
-plan_quality_v2: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v2"))
-reference_coverage_v2: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v2"))
-role_adherence_v2: Metric[_ConversationTarget] = Metric(_builtin("role-adherence.v2"))
-step_efficiency_v2: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v2"))
-summary_quality_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v2"))
-task_completion_v2: Metric[_RequestSuccessCriteria] = Metric(_builtin("task-completion.v2"))
-tool_appropriateness_v2: Metric[_RequestTools] = Metric(_builtin("tool-appropriateness.v2"))
-topic_adherence_v2: Metric[_ConversationTarget] = Metric(_builtin("topic-adherence.v2"))
-turn_relevance_v2: Metric[_ConversationTarget] = Metric(_builtin("turn-relevance.v2"))
+answer_relevance_v1: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v1"))
+citation_grounding_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v1"))
+completeness_v1: Metric[_Conversation] = Metric(_builtin("completeness.v1"))
+context_alignment_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-alignment.v1"))
+context_ranking_v1: Metric[_RequestReferenceSources] = Metric(_builtin("context-ranking.v1"))
+context_relevance_v1: Metric[_RequestSources] = Metric(_builtin("context-relevance.v1"))
+context_sufficiency_v1: Metric[_RequestSources] = Metric(_builtin("context-sufficiency.v1"))
+faithfulness_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v1"))
+goal_accuracy_v1: Metric[_Conversation] = Metric(_builtin("goal-accuracy.v1"))
+instruction_following_v1: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v1"))
+knowledge_retention_v1: Metric[_ConversationTarget] = Metric(_builtin("knowledge-retention.v1"))
+plan_adherence_v1: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v1"))
+plan_quality_v1: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v1"))
+reference_coverage_v1: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v1"))
+role_adherence_v1: Metric[_ConversationTarget] = Metric(_builtin("role-adherence.v1"))
+step_efficiency_v1: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v1"))
+summary_quality_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v1"))
+task_completion_v1: Metric[_RequestSuccessCriteria] = Metric(_builtin("task-completion.v1"))
+tool_appropriateness_v1: Metric[_RequestTools] = Metric(_builtin("tool-appropriateness.v1"))
+topic_adherence_v1: Metric[_ConversationTarget] = Metric(_builtin("topic-adherence.v1"))
+turn_relevance_v1: Metric[_ConversationTarget] = Metric(_builtin("turn-relevance.v1"))

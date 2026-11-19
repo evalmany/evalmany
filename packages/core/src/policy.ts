@@ -1,8 +1,10 @@
 import { isPlainObject } from './json.js';
 import { describeValue } from './text.js';
-import type { TrialPolicy, Verdict } from './types.js';
+import type { SetCheck, TrialPolicy, Verdict } from './types.js';
 
-export type ResolvedPolicy = Required<TrialPolicy>;
+export type ResolvedPolicy = {
+  [Field in keyof TrialPolicy]-?: Exclude<TrialPolicy[Field], undefined>;
+};
 
 const DEFAULT_POLICY: ResolvedPolicy = {
   trials: 1,
@@ -83,6 +85,27 @@ export function decide(
   if (passes >= required) return 'pass';
   if (passes + (policy.trials - counted) < required) return 'fail';
   return undefined;
+}
+
+/** Evaluators of trial-rate checks; the identity survives copying the check object. */
+export const trialRateChecks = new WeakSet<SetCheck['evaluate']>();
+
+/**
+ * Refuses a trial-rate check under early stop with more than one trial. A case stops once its
+ * verdict is decided, so the pooled rate weights each case by the trials it ran and is biased.
+ */
+export function requireFixedTrials(
+  checks: readonly SetCheck[] | null | undefined,
+  { trials, earlyStop }: ResolvedPolicy,
+): void {
+  if (!(earlyStop && trials > 1)) return;
+  for (const [index, check] of (checks ?? []).entries()) {
+    if (trialRateChecks.has(check.evaluate)) {
+      throw new RangeError(
+        `checks[${index}] ${describeValue(check.name)}: over 'trials' needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials ${trials}`,
+      );
+    }
+  }
 }
 
 function isCount(value: number, min: number): boolean {

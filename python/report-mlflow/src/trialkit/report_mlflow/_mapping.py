@@ -27,7 +27,8 @@ from trialkit.core import (
     pass_rates,
     wilson,
 )
-from trialkit.core.util import is_plain_object, js_number, utf16_order
+from trialkit.core.internal import js_number, utf16_order
+from trialkit.core.util import is_plain_object
 
 # The name of the assessment of a trial that ended in `error`: no scorer made it.
 _ERROR_ASSESSMENT = "trialkit_error"

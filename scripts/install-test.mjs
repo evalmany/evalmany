@@ -814,7 +814,7 @@ function casegenLine(flat, problems) {
   const { readCases } = ${load('@trialkit/core/node')};
   const { rows, discarded } = await generateCases({ model, source: { description: 'Tickets.' }, count: 2 });
   await writeCases('draft-${kind}.jsonl', rows);
-  const read = await readCases('draft-${kind}.jsonl');
+  const read = readCases('draft-${kind}.jsonl');
   const yaml = await writeCases('draft-${kind}.yaml', rows).then(() => 'written', (error) => error.message);
   console.log(JSON.stringify({ ids: read.map((row) => row.id), discarded, yaml }));
 })();

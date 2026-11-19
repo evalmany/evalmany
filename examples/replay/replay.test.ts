@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
 import type { Cassette, CassetteEntry } from '@trialkit/replay';
-import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import { readCassette, writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 import { describe, expect, it } from 'vitest';
 import { type Backend, NO_FURTHER_REPLY, startBackend } from './src/backend.ts';
@@ -202,10 +202,10 @@ describe('replay', () => {
       const path = join(dir, 'chat.json');
       const cassette = await withBackend((backend) =>
         recordCalls(backend.origin, (recorded) => {
-          saveCassette(path, recorded);
+          writeCassette(path, recorded);
         }),
       );
-      const loaded = loadCassette(path);
+      const loaded = readCassette(path);
       expect(loaded).toEqual(cassette);
       const client = replayClient(loaded);
       await expect(ask(client, CYCLE_PROMPT)).resolves.toBe(CYCLE_REPLIES[0]);

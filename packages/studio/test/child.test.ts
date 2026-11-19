@@ -225,7 +225,7 @@ describe('studio child protocol', () => {
       expect.objectContaining({
         type: 'event',
         event: expect.objectContaining({
-          type: 'Attachment',
+          type: 'AttachmentAdded',
           name: 'run',
           value: { input: 'one', output: 'z,a' },
         }),
@@ -246,7 +246,7 @@ describe('studio child protocol', () => {
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
-      'Attachment',
+      'AttachmentAdded',
       'TrialCompleted',
       'CaseCompleted',
       'RunCompleted',

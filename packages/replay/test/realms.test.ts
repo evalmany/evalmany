@@ -43,7 +43,7 @@ describe('values from another realm', () => {
   });
 
   it('options and an init that were made there are read', async () => {
-    const options = fromOtherRealm("({ matchHeaders: ['x-tenant'], hint: 'Record it.' })") as {
+    const options = fromOtherRealm("({ matchHeaders: ['x-tenant'] })") as {
       matchHeaders: string[];
     };
     const init = fromOtherRealm(

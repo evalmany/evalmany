@@ -39,6 +39,10 @@ from trialkit.core import (
     rate,
     scorer,
 )
+from trialkit.core._errors import SkipSignal, is_misuse
+from trialkit.core._hashing import config_hash
+from trialkit.core._policy import TrialPolicy, resolve_policy
+from trialkit.core._testform import BodyProgram, _is_hidden
 from trialkit.core.adapter import (
     Body,
     CaseMarks,
@@ -51,10 +55,6 @@ from trialkit.core.adapter import (
     create_suite,
     eval_settings,
 )
-from trialkit.core.errors import SkipSignal, is_misuse
-from trialkit.core.hashing import config_hash
-from trialkit.core.policy import TrialPolicy, resolve_policy
-from trialkit.core.testform import BodyProgram, _is_hidden
 
 LOOP_LIMIT_S = 5
 
@@ -623,7 +623,7 @@ class TestRunAndScore:
         summary = reporter.events[-1]["summary"]
         assert summary["usage"] == {"inputTokens": 16, "outputTokens": 4}
         # The task's own attachment comes first, then the `run` attachment of the call.
-        names = [e["name"] for e in reporter.events if e["type"] == "Attachment"]
+        names = [e["name"] for e in reporter.events if e["type"] == "AttachmentAdded"]
         assert names == ["request", "run"] * 4
 
     @asynctest
@@ -1328,7 +1328,7 @@ class TestTheEndOfATrial:
             assert is_misuse(late_call)
             assert_frames_of_core_are_hidden(late_call)
         # Only the call that settled in its trial recorded an attachment.
-        runs = [e["value"] for e in reporter.events if e["type"] == "Attachment"]
+        runs = [e["value"] for e in reporter.events if e["type"] == "AttachmentAdded"]
         assert runs == [{"input": "before", "output": "before"}]
 
     @asynctest
@@ -1934,7 +1934,7 @@ class TestTheInputOfRun:
 
         report = await run_all(suite_of("a"), body)
 
-        # The `Attachment` event and its value hold the input, so the input has two levels fewer.
+        # The event and its value hold the input, so the input has two levels fewer.
         if accepted:
             assert report["a"] == TestReport("pass")
         else:

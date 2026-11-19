@@ -20,7 +20,7 @@ export async function ticketsDataset(): Promise<Dataset> {
   return {
     id: `tickets-r${revision}`,
     // The columns of the table are text, so each input and each expected value is a string.
-    cases: casesFromRows(rows, { source: 'tickets table' }) as EvalCase<string, string>[],
+    cases: casesFromRows<string, string>(rows, { source: 'tickets table' }),
   };
 }
 

@@ -47,4 +47,11 @@ export {
   type TemplateOutput,
   type Tool,
 } from './template.js';
-export * from './templates.js';
+export {
+  classifierV1,
+  classifierV2,
+  preferenceV1,
+  rubricV1,
+  rubricV2,
+  trajectoryV1,
+} from './templates.js';

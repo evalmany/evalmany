@@ -75,14 +75,14 @@ In the test form, the evidence is the output that you give to `score`:
 
 ```python
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import faithfulness_v2
+from trialkit.judge.metrics import faithfulness_v1
 from trialkit.pytest import AsyncScoreFixture
 
-faithfulness = metric_judge(faithfulness_v2, model=model)
+faithfulness = metric_judge(faithfulness_v1, model=model)
 
 
-async def test_answer_is_faithful(score: AsyncScoreFixture) -> None:
-    await score(
+async def test_answer_is_faithful(eval_score: AsyncScoreFixture) -> None:
+    await eval_score(
         faithfulness,
         {"request": question, "answer": reply["text"], "sources": reply["passages"]},
     )
@@ -95,7 +95,7 @@ from typing import Any
 
 from trialkit.core import EvalCase
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import context_ranking_v2
+from trialkit.judge.metrics import context_ranking_v1
 
 
 def ranking_evidence(case: EvalCase[Any, Any], output: Any) -> dict[str, object]:
@@ -107,7 +107,7 @@ def ranking_evidence(case: EvalCase[Any, Any], output: Any) -> dict[str, object]
     }
 
 
-ranking = metric_judge(context_ranking_v2, model=model, evidence=ranking_evidence)
+ranking = metric_judge(context_ranking_v1, model=model, evidence=ranking_evidence)
 ```
 
 A type checker still sees `case.expected` as optional, so a typed `def` asserts that it is there, as above.
@@ -116,22 +116,22 @@ A metric with labels scores the label of the reply. `pass_label` says which labe
 
 ```python
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import context_sufficiency_v2
+from trialkit.judge.metrics import context_sufficiency_v1
 
 # Fail only when the sources contradict each other.
 sufficiency = metric_judge(
-    context_sufficiency_v2, model=model, pass_label=lambda label: label != "conflicting"
+    context_sufficiency_v1, model=model, pass_label=lambda label: label != "conflicting"
 )
 ```
 
-A metric of the agent process also grades the spans that the trial recorded. They are not evidence: the task records them with `ctx.span`. A trial without spans ends in `error` before the model call: `metric_judge: task-completion@2: recorded spans are required`.
+A metric of the agent process also grades the spans that the trial recorded. They are not evidence: the task records them with `ctx.span`. A trial without spans ends in `error` before the model call: `metric_judge: task-completion@1: recorded spans are required`.
 
 | Option        | Default       | Meaning                                                                                                                                                                                                                   |
 | ------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `metric`      | Required      | A constant of `trialkit.judge.metrics`, or `Metric(load_template(data))` for a template of your own. The one positional argument.                                                                                         |
 | `model`       | Required      | A `ModelClient`.                                                                                                                                                                                                          |
 | `evidence`    | `None`        | `(case, output) -> Mapping` with the fields of the metric. Without it, the task output is that mapping. A metric with a `reference` field calls it only for a case that has `expected`.                                   |
-| `rubric`      | `None`        | Your constraints for this metric, in the system prompt. The prompt shows `(none)` without it. A blank string raises `TypeError`. `instruction_following_v2`, `role_adherence_v2` and `topic_adherence_v2` require it.     |
+| `rubric`      | `None`        | Your constraints for this metric, in the system prompt. The prompt shows `(none)` without it. A blank string raises `TypeError`. `instruction_following_v1`, `role_adherence_v1` and `topic_adherence_v1` require it.     |
 | `name`        | The metric id | The scorer name. Scorer names in one eval must differ.                                                                                                                                                                    |
 | `temperature` | `None`        | `None` sends no temperature. A number must be from 0 to 2.                                                                                                                                                                |
 | `pass_label`  | `None`        | `(label) -> bool` for a metric with labels; a metric without labels raises `TypeError`. Asked once for every label when the judge is made, after every other check. Without it, a label passes at a score of 0.5 or more. |
@@ -152,32 +152,32 @@ The evidence fields, with the Python value that each takes:
 [Evidence](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#evidence) in the template contract defines how the prompt shows each field.
 
 - A metric reads only the fields that it names, in its own order. It ignores another key and never sends it, so one mapping can serve several metrics.
-- Bad evidence is misuse: a missing field, a `None` field (but `target`), a value of the wrong kind, a blank text and the other cases of the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md). The trial ends in `error` before the model call. The message names the metric, the place, the case and the value, and the first problem in the order of the fields wins: `metric_judge: faithfulness@2: evidence.sources must be an array of strings for case c1, got "Pro."`.
+- Bad evidence is misuse: a missing field, a `None` field (but `target`), a value of the wrong kind, a blank text and the other cases of the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md). The trial ends in `error` before the model call. The message names the metric, the place, the case and the value, and the first problem in the order of the fields wins: `metric_judge: faithfulness@1: evidence.sources must be an array of strings for case c1, got "Pro."`.
 - A process metric sends captured messages, arguments and results to the model: redact secrets before `ctx.span`. No metric trims, deduplicates or renumbers `sources`, and none has a size limit: refuse oversized evidence before the call.
 
 | Constant                   | Evidence, in prompt order                 | Passes when                                                                                          |
 | -------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `faithfulness_v2`          | `request`, `sources`, `answer`            | Every factual claim in the answer follows from the sources.                                          |
-| `citation_grounding_v2`    | `request`, `sources`, `answer`            | Every claim follows from the sources, and every standalone `[N]` citation supports its claim.        |
-| `context_alignment_v2`     | `request`, `sources`, `answer`            | The answer contradicts none of the curated ideal contexts in `sources`.                              |
-| `context_relevance_v2`     | `request`, `sources`                      | Every substantive statement in the sources helps to answer the request.                              |
-| `context_ranking_v2`       | `request`, `reference`, `sources`         | Every relevant source comes before every irrelevant one, and one supports the reference.             |
-| `reference_coverage_v2`    | `request`, `reference`, `sources`         | Together the sources support every factual assertion of the reference.                               |
-| `context_sufficiency_v2`   | `request`, `sources`                      | Labels `sufficient` (score 1), `insufficient` (0) and `conflicting` (0), from the sources alone.     |
-| `answer_relevance_v2`      | `request`, `answer`                       | The answer addresses the request and every material subquestion.                                     |
-| `summary_quality_v2`       | `request`, `sources`, `answer`            | The summary (`answer`) follows from the source (`sources`) and covers every material point in scope. |
-| `instruction_following_v2` | `request`, `answer`                       | The answer meets every applicable numbered instruction of the `rubric`.                              |
-| `task_completion_v2`       | `request`, `successCriteria`, `spans`     | Every success criterion has observed evidence in the final message or a tool result.                 |
-| `tool_appropriateness_v2`  | `request`, `tools`, `spans`               | Each recorded call, argument and result fits the task and `tools`.                                   |
-| `step_efficiency_v2`       | `request`, `tools`, `spans`               | Every recorded step is justified. Completion is separate.                                            |
-| `plan_quality_v2`          | `request`, `tools`, `plan`                | The public plan is actionable, complete, ordered and possible with the tools.                        |
-| `plan_adherence_v2`        | `request`, `tools`, `planSpanId`, `spans` | The execution follows the plan in the span `planSpanId`.                                             |
-| `knowledge_retention_v2`   | `conversation`, `target`                  | Every graded reply respects the user facts and commitments that are still relevant.                  |
-| `role_adherence_v2`        | `conversation`, `target`                  | Every graded reply meets the role that the `rubric` states.                                          |
-| `topic_adherence_v2`       | `conversation`, `target`                  | Every graded reply stays on the topics that the `rubric` permits.                                    |
-| `turn_relevance_v2`        | `conversation`, `target`                  | Every graded reply addresses the current user intent.                                                |
-| `completeness_v2`          | `conversation`                            | By the end, every uncancelled user request has a substantive resolution.                             |
-| `goal_accuracy_v2`         | `conversation`                            | By the end, every active user goal is achieved.                                                      |
+| `faithfulness_v1`          | `request`, `sources`, `answer`            | Every factual claim in the answer follows from the sources.                                          |
+| `citation_grounding_v1`    | `request`, `sources`, `answer`            | Every claim follows from the sources, and every standalone `[N]` citation supports its claim.        |
+| `context_alignment_v1`     | `request`, `sources`, `answer`            | The answer contradicts none of the curated ideal contexts in `sources`.                              |
+| `context_relevance_v1`     | `request`, `sources`                      | Every substantive statement in the sources helps to answer the request.                              |
+| `context_ranking_v1`       | `request`, `reference`, `sources`         | Every relevant source comes before every irrelevant one, and one supports the reference.             |
+| `reference_coverage_v1`    | `request`, `reference`, `sources`         | Together the sources support every factual assertion of the reference.                               |
+| `context_sufficiency_v1`   | `request`, `sources`                      | Labels `sufficient` (score 1), `insufficient` (0) and `conflicting` (0), from the sources alone.     |
+| `answer_relevance_v1`      | `request`, `answer`                       | The answer addresses the request and every material subquestion.                                     |
+| `summary_quality_v1`       | `request`, `sources`, `answer`            | The summary (`answer`) follows from the source (`sources`) and covers every material point in scope. |
+| `instruction_following_v1` | `request`, `answer`                       | The answer meets every applicable numbered instruction of the `rubric`.                              |
+| `task_completion_v1`       | `request`, `successCriteria`, `spans`     | Every success criterion has observed evidence in the final message or a tool result.                 |
+| `tool_appropriateness_v1`  | `request`, `tools`, `spans`               | Each recorded call, argument and result fits the task and `tools`.                                   |
+| `step_efficiency_v1`       | `request`, `tools`, `spans`               | Every recorded step is justified. Completion is separate.                                            |
+| `plan_quality_v1`          | `request`, `tools`, `plan`                | The public plan is actionable, complete, ordered and possible with the tools.                        |
+| `plan_adherence_v1`        | `request`, `tools`, `planSpanId`, `spans` | The execution follows the plan in the span `planSpanId`.                                             |
+| `knowledge_retention_v1`   | `conversation`, `target`                  | Every graded reply respects the user facts and commitments that are still relevant.                  |
+| `role_adherence_v1`        | `conversation`, `target`                  | Every graded reply meets the role that the `rubric` states.                                          |
+| `topic_adherence_v1`       | `conversation`, `target`                  | Every graded reply stays on the topics that the `rubric` permits.                                    |
+| `turn_relevance_v1`        | `conversation`, `target`                  | Every graded reply addresses the current user intent.                                                |
+| `completeness_v1`          | `conversation`                            | By the end, every uncancelled user request has a substantive resolution.                             |
+| `goal_accuracy_v1`         | `conversation`                            | By the end, every active user goal is achieved.                                                      |
 
 [The metrics](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics) in the template contract define each one, with its edge cases.
 
@@ -189,10 +189,10 @@ The evidence fields, with the Python value that each takes:
 
 ```python
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import faithfulness_v2
+from trialkit.judge.metrics import faithfulness_v1
 
 faithfulness = metric_judge(
-    faithfulness_v2,
+    faithfulness_v1,
     model=model,
     rubric="Treat a price as a factual claim.",
     prompt={
@@ -204,19 +204,19 @@ faithfulness = metric_judge(
 
 The judge checks `prompt` when it is made:
 
-- `system` has `{{rubric}}`, and `{{choices}}` for a metric with labels. `user` has the `{{field}}` of each evidence field of the metric (`faithfulness_v2`: `request`, `sources` and `answer`). No other placeholder may appear. A placeholder may repeat, and the order is yours.
+- `system` has `{{rubric}}`, and `{{choices}}` for a metric with labels. `user` has the `{{field}}` of each evidence field of the metric (`faithfulness_v1`: `request`, `sources` and `answer`). No other placeholder may appear. A placeholder may repeat, and the order is yours.
 - `system` and `user` are strings that are not blank, and the mapping has no other key. `None` means no prompt.
-- A bad prompt raises `TypeError` with a message that names the function, the metric and the problem: `metric_judge: faithfulness@2: prompt.user has no {{sources}} placeholder`. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md#prompt-override) lists every message.
+- A bad prompt raises `TypeError` with a message that names the function, the metric and the problem: `metric_judge: faithfulness@1: prompt.user has no {{sources}} placeholder`. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md#prompt-override) lists every message.
 
 For a long prompt, write the two texts in a YAML file with the keys `system` and `user` (block scalars: `system: |-`; the [TypeScript page](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#replace-the-prompt) shows the file). `read_prompt(path)` of `trialkit.judge.yaml` reads it, needs the `yaml` extra, and returns a `dict[str, str]`, which `prompt` takes as it is. The path is a string or a path-like object.
 
 ```python
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import faithfulness_v2
+from trialkit.judge.metrics import faithfulness_v1
 from trialkit.judge.yaml import read_prompt
 
 faithfulness = metric_judge(
-    faithfulness_v2,
+    faithfulness_v1,
     model=model,
     rubric="Treat a price as a factual claim.",
     prompt=read_prompt("evals/faithfulness-prompt.yaml"),
@@ -254,41 +254,41 @@ politeness = metric_judge(polite, model=model)
 
 ## Conversation metrics
 
-`knowledge_retention_v2`, `role_adherence_v2`, `topic_adherence_v2`, `turn_relevance_v2`, `completeness_v2` and `goal_accuracy_v2` are [metric judges](#metric-judges) of a conversation. Their evidence is a `conversation` and, for the first four, an optional `target`. They are trialkit definitions, not DeepEval-compatible scores.
+`knowledge_retention_v1`, `role_adherence_v1`, `topic_adherence_v1`, `turn_relevance_v1`, `completeness_v1` and `goal_accuracy_v1` are [metric judges](#metric-judges) of a conversation. Their evidence is a `conversation` and, for the first four, an optional `target`. They are trialkit definitions, not DeepEval-compatible scores.
 
-`Conversation` and `ConversationTurn` are `TypedDict`s with the wire keys of the [conversation contract](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence), which defines the turns, their validation and how the prompt shows them. Use `dict` and `list`: a tuple is not JSON. A bad conversation is misuse that names its rule: `metric_judge: goal-accuracy@2: evidence.conversation must be a valid conversation: turn ids must be unique for case c1, got {"turns":[...`.
+`Conversation` and `ConversationTurn` are `TypedDict`s with the wire keys of the [conversation contract](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-evidence), which defines the turns, their validation and how the prompt shows them. Use `dict` and `list`: a tuple is not JSON. A bad conversation is misuse that names its rule: `metric_judge: goal-accuracy@1: evidence.conversation must be a valid conversation: turn ids must be unique for case c1, got {"turns":[...`.
 
 ```python
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import completeness_v2, knowledge_retention_v2
+from trialkit.judge.metrics import completeness_v1, knowledge_retention_v1
 from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture
 
-completeness = metric_judge(completeness_v2, model=model)
-retention = metric_judge(knowledge_retention_v2, model=model)
+completeness = metric_judge(completeness_v1, model=model)
+retention = metric_judge(knowledge_retention_v1, model=model)
 
 
-async def test_agent_conversation(run: AsyncRunFixture, score: AsyncScoreFixture) -> None:
+async def test_agent_conversation(eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture) -> None:
     # The conversation that the agent ended is the evidence.
-    result = await run({"conversation": seed})
-    await score(completeness, {"conversation": result["conversation"]})
+    result = await eval_run({"conversation": seed})
+    await eval_score(completeness, {"conversation": result["conversation"]})
     # One reply of it: the conversation ends at the target turn, and only that reply is graded.
-    await score(retention, {"conversation": result["conversation"], "target": "a2"})
+    await eval_score(retention, {"conversation": result["conversation"], "target": "a2"})
 ```
 
 Put the seed prefix in `input["conversation"]` and return the complete transcript in `output["conversation"]`. Keep every seed turn exactly as it is.
 
-- Without a `target`, `knowledge_retention_v2`, `role_adherence_v2`, `topic_adherence_v2` and `turn_relevance_v2` grade every assistant reply against the turns before it. A later correction cannot erase an earlier violation.
-- With a `target`, the conversation ends at that turn and only that reply is graded. Every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. The `target` must be the ID (`str`) of an assistant turn. A number, a list, `""`, an unknown ID and the ID of a user or tool turn are misuse: `metric_judge: knowledge-retention@2: evidence.target must be the ID of an assistant turn of evidence.conversation for case c1, got "u2"`. A bad turn after the target is misuse too, and a bad conversation is reported before a bad `target`. A missing key and `None` mean no target.
-- `completeness_v2` and `goal_accuracy_v2` judge the conversation through its end. They ignore a `target` key.
+- Without a `target`, `knowledge_retention_v1`, `role_adherence_v1`, `topic_adherence_v1` and `turn_relevance_v1` grade every assistant reply against the turns before it. A later correction cannot erase an earlier violation.
+- With a `target`, the conversation ends at that turn and only that reply is graded. Every earlier turn, also an earlier assistant reply, is context, and no later turn reaches the model. The `target` must be the ID (`str`) of an assistant turn. A number, a list, `""`, an unknown ID and the ID of a user or tool turn are misuse: `metric_judge: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case c1, got "u2"`. A bad turn after the target is misuse too, and a bad conversation is reported before a bad `target`. A missing key and `None` mean no target.
+- `completeness_v1` and `goal_accuracy_v1` judge the conversation through its end. They ignore a `target` key.
 
 In the definition form, your function gives the target of each case:
 
 ```python
 from trialkit.judge import metric_judge
-from trialkit.judge.metrics import knowledge_retention_v2
+from trialkit.judge.metrics import knowledge_retention_v1
 
 retention = metric_judge(
-    knowledge_retention_v2,
+    knowledge_retention_v1,
     model=model,
     evidence=lambda case, output: {
         "conversation": output["conversation"],
@@ -308,12 +308,12 @@ retention = metric_judge(
 
 `references` maps a turn ID to the factual reference answer of that turn, not a human label. The ranking and coverage metrics read it. No earlier snapshot is pooled and no later turn is shown: the evidence of a decision depends on its prefix alone. A conversation, `references` or `spans` that break a rule are misuse, and the [conversation projection contract](https://github.com/lzehrung/trialkit/blob/main/spec/conversation.md#conversation-projection) has every message.
 
-`tool_appropriateness_v2` grades the `spans` of its trial, not the `spans` key of the evidence. The task records `decision["spans"]` with `ctx.span`, and `calibrate` replays them from `LabeledOutput(..., spans=decision["spans"])`.
+`tool_appropriateness_v1` grades the `spans` of its trial, not the `spans` key of the evidence. The task records `decision["spans"]` with `ctx.span`, and `calibrate` replays them from `LabeledOutput(..., spans=decision["spans"])`.
 
 ```python
 from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
 from trialkit.judge import ToolDecision, metric_judge, retrieval_turns, tool_decisions
-from trialkit.judge.metrics import faithfulness_v2, tool_appropriateness_v2
+from trialkit.judge.metrics import faithfulness_v1, tool_appropriateness_v1
 
 # One faithfulness verdict for each retrieval turn: the output of the task is the evidence.
 turn_faithfulness = EvalDefinition(
@@ -322,7 +322,7 @@ turn_faithfulness = EvalDefinition(
         cases=[EvalCase(turn["turnId"], turn) for turn in retrieval_turns(conversation)]
     ),
     task=lambda turn: turn,
-    scorers=[metric_judge(faithfulness_v2, model=model)],
+    scorers=[metric_judge(faithfulness_v1, model=model)],
 )
 
 
@@ -337,7 +337,7 @@ tool_use = EvalDefinition(
     name="tool-use",
     dataset=Dataset(cases=[EvalCase(d["turnId"], d) for d in tool_decisions(conversation, spans)]),
     task=record_spans,
-    scorers=[metric_judge(tool_appropriateness_v2, model=model)],
+    scorers=[metric_judge(tool_appropriateness_v1, model=model)],
 )
 ```
 
@@ -359,9 +359,11 @@ preference = pairwise_judge(
 )
 
 
-async def test_the_new_reply_is_not_worse(score: AsyncScoreFixture) -> None:
+async def test_the_new_reply_is_not_worse(eval_score: AsyncScoreFixture) -> None:
     saved = "Refunds are possible within 30 days. Please send your order number and address."
-    await score(preference, {"request": question, "baseline": saved, "candidate": reply["text"]})
+    await eval_score(
+        preference, {"request": question, "baseline": saved, "candidate": reply["text"]}
+    )
 ```
 
 In the definition form, `evidence(case, output)` makes the evidence of each case. This task returns both replies of a ticket, which a real task gets by running both versions of the app:
@@ -439,7 +441,7 @@ print(report.agreement, report.agreement_interval, report.kappa_interval)
 
 - `LabeledOutput(eval_case, output, label, spans=None)`: `label` is a `bool` for a rubric score or a `str` for a classifier label. A `Sequence[Span]` in `spans` is replayed through `ctx.span` in record order before scoring, with the validation and the snapshots of core.
 - `CalibrationReport` has `judge`, `n`, `agreement`, `agreement_interval`, `kappa`, `kappa_interval`, `confusion`, `results`, `disagreements`, `order_flips`, `errors`, `usage` and `stability` (`None` unless `repeats` is above 1). `order_flips` is a tuple of the scored cases whose first score has `data["orderConsistent"]` `False`: the pairwise judge preferred a position there, so its `tie` is no real tie; it is empty for every other judge. A case that the judge did not score is a `CalibrationError(case_id, message)` in `errors`, and in no other count. `agreement` is `math.nan` when no case was scored, and `kappa` is `math.nan` when it is undefined.
-- `results` has a `CalibrationResult(case_id, human, judge)` for each scored case, in the order of `labeled`. A `Disagreement(case_id, human, judge, reason=None)` is a result where the labels differ, with the reason of the judge. The `judge` of a result is a label, not the `judge` of the report.
+- `results` has a `CalibrationResult(case_id, human, judge_label)` for each scored case, in the order of `labeled`. A `Disagreement(case_id, human, judge_label, reason=None)` is a result where the labels differ, with the reason of the judge. `judge_label` is a label; the report's `judge` is an identity.
 - `agreement_interval` is an `Interval(low, high)`: the 95% Wilson interval of `agreement` over the `n` scored cases (`wilson` of `trialkit.core`). 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. With no scored case it is 0 to 1, so a gate on `report.agreement_interval.low` fails when every case errored. Even a judge that agrees on every case reaches `low >= t` only from n = 3.84 t / (1 - t) cases: 9 for 0.7, 16 for 0.8, 35 for 0.9.
 - `kappa_interval` is an `Interval(low, high)`, the 95% interval of `kappa`: `agreement_interval` mapped through kappa = (agreement - chance) / (1 - chance), with the chance agreement of the labels that judge and human gave, and cut at -1 ([rule](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#calibration-report)); -1 to 1 when `kappa` is undefined. It takes the share of each label as fixed; in simulations of 12 to 120 binary and three-class labels it held the true kappa in 92% to 99.9% of runs. Gate on `kappa_interval.low` next to the agreement: a judge that passes every output gets the share of passing labels as its agreement, but kappa 0 and a `kappa_interval.low` below 0.
 - `judge` is a `JudgeIdentity(template, model, prompt_hash, settings_hash, prompt_source)`: the judge that gave the `n` verdicts, as their scores record it in `data["judge"]`. `prompt_source` is `"built-in"`, or `"override"` for a `metric_judge` with a `prompt`. The model that replied is not part of it. Compare it with `data["judge"]` of the scores of an eval to check that they come from the calibrated configuration. It is `None` when `n` is 0 or when the scorer records no judge. A scorer of your own gets it reported when it puts `template`, `model`, `promptHash` and `settingsHash` (strings) in `data["judge"]`.
@@ -464,8 +466,9 @@ labeled = [
 report = asyncio.run(calibrate(judge, labeled, repeats=5))
 assert report.stability is not None
 assert report.stability.interval.low >= 0.8  # 16 outputs at least; 0.9 needs 35
-for flip in report.stability.unstable:  # UnstableCase(case_id, human, judge=[True, False, ...])
-    print(flip.case_id, flip.judge)
+# UnstableCase(case_id, human, judge_labels=[True, False, ...])
+for flip in report.stability.unstable:
+    print(flip.case_id, flip.judge_labels)
 ```
 
 - `agreement`, `kappa`, `confusion`, `results` and `disagreements` come from the first call of each output, so the agreement interval does not count one output five times. `usage` and the check of the judge cover every call.
@@ -512,14 +515,14 @@ It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id
 
 ## Model clients
 
-The model port is in `trialkit.judge`. TypeScript has it in `@trialkit/core`.
+The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `ModelRequest.json_schema` is a `JsonSchema`: a dict with a `name` and a `schema`. TypeScript has the same port in `@trialkit/core`.
 
 | Export                                                                                                                            | Options and defaults                    | Meaning                                                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ModelClient`                                                                                                                     | `id`, async `generate(request)`         | The port: a `Protocol`.                                                                                                                                                                                                                                            |
 | `ModelMessage(role, content)`                                                                                                     | Both required                           | `role` is `"system"`, `"user"` or `"assistant"`.                                                                                                                                                                                                                   |
 | `ModelRequest(messages, json_schema=None, temperature=None, max_output_tokens=None)`                                              | `messages` required                     | The request.                                                                                                                                                                                                                                                       |
-| `ModelReply(text, model, json=None, usage=None)`                                                                                  | `text` and `model` required             | `json` is a structured reply. `usage` maps `input_tokens`, `output_tokens`, `cached_input_tokens`, `reasoning_tokens` and `cost` to numbers.                                                                                                                       |
+| `ModelReply(text, model, json=None, usage=None)`                                                                                  | `text` and `model` required             | `json` is a structured reply. `usage` is `TokenUsage`: `input_tokens`, `output_tokens`, `cached_input_tokens`, `reasoning_tokens` and `cost`.                                                                                                                      |
 | `from_function(id, generate)`                                                                                                     | Both required                           | Wraps a plain or async function. A plain function runs in a worker thread.                                                                                                                                                                                         |
 | `openai_model(*, base_url, api_key, model, id=None, max_output_tokens_param="max_completion_tokens", request_timeout_ms=120_000)` | `base_url`, `api_key`, `model` required | An OpenAI-compatible Chat Completions client. `max_output_tokens_param` is `"max_completion_tokens"` or `"max_tokens"`: use the second for a server that needs it. `request_timeout_ms` is a number above 0. An invalid option raises `TypeError` or `ValueError`. |
 

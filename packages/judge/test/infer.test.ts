@@ -268,7 +268,11 @@ describe('the pairwise judge, without generic arguments', () => {
   });
 
   it('scores evidence directly, where a saved baseline may be missing', async () => {
-    const judge = pairwiseJudge({ model: even, rubric: RUBRIC, pass: (label) => label === 'tie' });
+    const judge = pairwiseJudge({
+      model: even,
+      rubric: RUBRIC,
+      passLabel: (label) => label === 'tie',
+    });
     const saved: Record<string, string> = { 'double-charge': 'We refund you in 5 days.' };
     const result = await judge.score({
       evalCase: { id: 'double-charge', input: 'I was charged twice' },
@@ -290,7 +294,7 @@ describe('the pairwise judge, without generic arguments', () => {
 
   it('rejects a pass rule about a label that the judge does not have', () => {
     // @ts-expect-error A pairwise label is candidate, baseline or tie.
-    pairwiseJudge({ model: even, rubric: RUBRIC, pass: (label) => label === 'win' });
+    pairwiseJudge({ model: even, rubric: RUBRIC, passLabel: (label) => label === 'win' });
   });
 });
 
@@ -328,6 +332,27 @@ describe('calibrate, without generic arguments', () => {
 });
 
 describe('a judge from a factory', () => {
+  it('accepts explicit undefined optional judge properties', () => {
+    const judge = rubricJudge({
+      model,
+      rubric: RUBRIC,
+      name: undefined,
+      template: undefined,
+      input: undefined,
+      output: undefined,
+      context: undefined,
+      expected: undefined,
+      temperature: undefined,
+    });
+    const pair = pairwiseJudge({
+      model,
+      rubric: RUBRIC,
+      evidence: undefined,
+      passLabel: undefined,
+    });
+    expect([judge.name, pair.name]).toEqual(['rubric', 'preference']);
+  });
+
   it('scores a case and an output of any type when it has no picker types', async () => {
     // The judge takes the case as it is: no generic argument is needed to call it.
     const result = await rubricJudge({ model, rubric: RUBRIC }).score({

@@ -1,4 +1,4 @@
-import { Html, html } from '@trialkit/core/util';
+import { Html, html } from '@trialkit/core/internal';
 
 /** A boolean attribute such as `disabled` or `checked` when `on`; the name is not escaped. */
 export function flag(name: string, on: boolean): Html | undefined {

@@ -13,7 +13,7 @@ import {
   type ReadableSpan as ReadableSpan212,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { jsonl, runEval, type Span } from '@trialkit/core';
+import { jsonlSink, runEval, type Span } from '@trialkit/core';
 import { spansOf } from '@trialkit/core/otel';
 import {
   BasicTracerProvider as BasicTracerProvider28,
@@ -122,7 +122,7 @@ async function expectJsonl(imported: readonly Span[]): Promise<void> {
     },
     {
       reporters: [
-        jsonl({
+        jsonlSink({
           write: (line) => {
             lines.push(line);
           },

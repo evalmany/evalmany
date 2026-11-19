@@ -1,12 +1,6 @@
 import { toErrorInfo } from './errors.js';
-import type {
-  CaseOutcome,
-  CheckResult,
-  ErrorInfo,
-  RunSummary,
-  TrialPolicy,
-  TrialResult,
-} from './types.js';
+import type { ResolvedPolicy } from './policy.js';
+import type { CaseOutcome, CheckResult, ErrorInfo, RunSummary, TrialResult } from './types.js';
 
 /** Bump on a breaking change to an event shape. Adding an optional field is not breaking. */
 export const SCHEMA_VERSION = 1;
@@ -23,7 +17,7 @@ export interface RunStarted extends EventBase {
   evalName: string;
   dataset: { id: string; hash: string; size: number };
   library: { name: string; version: string };
-  policy: Required<TrialPolicy>;
+  policy: ResolvedPolicy;
   labels: Record<string, string>;
   /**
    * The `config` option of the run, as JSON: a copy with the keys in the order of the caller.
@@ -52,7 +46,7 @@ export interface TrialCompleted extends EventBase, Omit<TrialResult, 'attachment
 }
 
 export interface AttachmentAdded extends EventBase {
-  type: 'Attachment';
+  type: 'AttachmentAdded';
   caseId: string;
   trial: number;
   name: string;

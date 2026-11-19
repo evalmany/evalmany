@@ -10,7 +10,7 @@ import pytest
 
 from python.scorers.tests.support import context, read_fixture, score_case
 from trialkit.core import EvalCase, Scorer
-from trialkit.core.errors import is_misuse
+from trialkit.core._errors import is_misuse
 from trialkit.scorers import edit_distance, exact, numeric, schema, set_match, tool_calls
 from trialkit.scorers._text import _distance
 
@@ -173,7 +173,10 @@ def test_tool_calls_refuse_one_call_more_than_the_limit(row: dict[str, Any]) -> 
     # the best assignment of the calls of the output to the expected calls, and the work grows with
     # the cube of the lists. The shared fixture pins both limits and the messages.
     options: dict[str, Any] = {
-        key: "in_order" if value == "inOrder" else value for key, value in row["options"].items()
+        {"argsMatch": "args_match", "resultsMatch": "results_match"}.get(key, key): (
+            "in_order" if value == "inOrder" else value
+        )
+        for key, value in row["options"].items()
     }
     call = {"name": "tool", "args": {}, "result": {}}
     over = [call] * (row["limit"] + 1)
@@ -200,7 +203,7 @@ def test_tool_calls_scores_300_calls_with_the_cheap_orders(
     order: Literal["exact", "in_order"], args: Literal["equal", "subset"]
 ) -> None:
     calls = [{"name": "tool", "args": {"index": index}} for index in range(300)]
-    scorer = tool_calls(order=order, args=args)
+    scorer = tool_calls(order=order, args_match=args)
     result = score_case(scorer, EvalCase("c", "q", calls), calls, context())
     assert (result.value, result.passed, result.reason) == (1, True, "matched 300 of 300 calls")
 
@@ -237,7 +240,7 @@ def test_tool_calls_scores_a_recorded_trajectory_of_300_calls() -> None:
 
 def test_tool_assignment_does_not_use_the_python_stack() -> None:
     calls = [{"name": "tool", "args": {}}] * 160
-    scorer = tool_calls(order="any", args="subset", expected=calls)
+    scorer = tool_calls(order="any", args_match="subset", expected=calls)
     case: EvalCase[Any, Any] = EvalCase("c", "q")
     ctx = context()
     previous = sys.getrecursionlimit()

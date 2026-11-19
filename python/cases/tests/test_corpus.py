@@ -16,6 +16,8 @@ FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-case-
 FILES: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))[
     "files"
 ]
+UNREADABLE = json.loads((FOLDER / "errors.json").read_text("utf-8"))
+READERS = {"yaml": read_yaml_cases, "mapping": read_yaml_mapping, "toml": read_toml_cases}
 # The case reader refuses a file for its YAML or for its cases. The mapping reader has the same YAML
 # rules and no case rules: it refuses the first kind with the same message, and reads the second.
 CASE_RULE = re.compile(r"\bcases\b|dataset|unknown key")
@@ -24,6 +26,17 @@ CASE_RULE = re.compile(r"\bcases\b|dataset|unknown key")
 def test_corpus_lists_every_file() -> None:
     names = {file.name for file in FOLDER.iterdir() if file.suffix in {".yaml", ".toml"}}
     assert set(FILES) == names
+
+
+@pytest.mark.parametrize("row", UNREADABLE["rows"])
+def test_unreadable_file_keeps_its_cause(row: dict[str, str], tmp_path: Path) -> None:
+    file = tmp_path / f"entry{row['suffix']}"
+    if row["entry"] == "directory":
+        file.mkdir()
+    with pytest.raises(OSError, match="cannot read the file") as caught:
+        READERS[row["reader"]](file)
+    assert str(caught.value) == UNREADABLE["message"].replace("{file}", str(file))
+    assert isinstance(caught.value.__cause__, OSError)
 
 
 def _place(file: Path, error: dict[str, Any]) -> str:

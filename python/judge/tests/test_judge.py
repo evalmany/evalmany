@@ -10,8 +10,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import EvalCase, TrialContext
-from trialkit.core.errors import InfrastructureError
+from trialkit.core import EvalCase, InfrastructureError, TokenUsage, TrialContext
 
 
 def api() -> Any:
@@ -31,7 +30,7 @@ def test_rubric_judge_reads_reply_and_usage() -> None:
         return j.ModelReply(
             text='{"reason":"good","pass":true}',
             model="fake-1",
-            usage={"input_tokens": 12, "output_tokens": 3},
+            usage=TokenUsage(input_tokens=12, output_tokens=3),
         )
 
     judge = j.rubric_judge(model=j.from_function("fake:judge", reply), rubric="Be correct.")

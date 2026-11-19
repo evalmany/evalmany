@@ -16,3 +16,12 @@ test('the summary judge agrees with the human labels', { timeout: 120_000 }, asy
     `agreement ${report.agreement}, kappa ${report.kappa}; disagreements:\n${describeDisagreements(report.disagreements)}`,
   ).toBeGreaterThanOrEqual(MIN_AGREEMENT);
 });
+
+test('the disagreement text uses the judge label', () => {
+  expect(
+    describeDisagreements([
+      { caseId: 'c1', human: true, judgeLabel: false, reason: 'missing detail' },
+      { caseId: 'c2', human: false, judgeLabel: true },
+    ]),
+  ).toBe('c1: human pass, judge fail: missing detail\nc2: human fail, judge pass: (no reason)');
+});

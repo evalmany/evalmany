@@ -32,6 +32,17 @@ RECORD = jsonl_file(dir="results")
 CALLS = []
 
 
+# The tests call the fixtures `eval_run` and `eval_score` by these short names.
+@pytest.fixture
+def run(eval_run):
+    return eval_run
+
+
+@pytest.fixture
+def score(eval_score):
+    return eval_score
+
+
 @scorer(name="exact", version="1")
 def exact(case, output, ctx):
     passed = output == case.expected

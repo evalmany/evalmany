@@ -1,4 +1,4 @@
-"""Tests of `trialkit.core.util`, the helpers for trialkit packages and custom scorers.
+"""Tests of the helpers that `trialkit.core.util` and `trialkit.core.internal` export.
 
 They mirror `packages/core/test/util.test.ts`. The fixtures of canonical JSON in `spec/` are shared
 with the TypeScript tests.
@@ -30,9 +30,9 @@ import pytest
 
 import trialkit.core
 from python.core.tests.support import asynctest, nested, read_spec, revive
-from trialkit.core import EvalCase, cases_from_rows, util
-from trialkit.core.jsontext import MAX_DEPTH
-from trialkit.core.util import (
+from trialkit.core import EvalCase, cases_from_rows, internal, util
+from trialkit.core._jsontext import MAX_DEPTH
+from trialkit.core._util import (
     MAX_CASE_FILE_DEPTH,
     call_in_thread,
     canonical_json,
@@ -52,35 +52,50 @@ from trialkit.core.util import (
 )
 
 
+def _documented(module: Any) -> None:
+    for name in module.__all__:
+        if name != "MAX_CASE_FILE_DEPTH":
+            assert callable(getattr(module, name))
+            assert getattr(module, name).__doc__, f"{name} has no documentation"
+
+
 class TestModule:
-    def test_exports_the_documented_helpers_and_nothing_else(self) -> None:
+    def test_util_exports_the_helpers_for_custom_scorers_and_nothing_else(self) -> None:
         assert sorted(util.__all__) == [
-            "MAX_CASE_FILE_DEPTH",
-            "call_in_thread",
             "canonical_json",
-            "case_row",
-            "case_row_too_deep",
-            "check_paths",
             "describe_value",
             "error_message",
             "is_plain_object",
-            "js_number",
-            "json_levels",
-            "retrieve_exception",
             "sha256_hex",
             "trim_text",
+        ]
+        _documented(util)
+
+    def test_internal_exports_the_helpers_that_the_packages_share_and_nothing_else(self) -> None:
+        assert sorted(internal.__all__) == [
+            "MAX_CASE_FILE_DEPTH",
+            "call_in_thread",
+            "case_row",
+            "case_row_too_deep",
+            "check_paths",
+            "js_number",
+            "retrieve_exception",
             "utf16_order",
             "validate_spans",
             "whole_number",
         ]
-        for name in util.__all__:
-            if name != "MAX_CASE_FILE_DEPTH":
-                assert callable(getattr(util, name))
-                assert getattr(util, name).__doc__, f"{name} has no documentation"
+        _documented(internal)
+
+    def test_a_helper_is_in_one_module_only(self) -> None:
+        assert not set(util.__all__) & set(internal.__all__)
+
+    def test_json_levels_is_not_exported(self) -> None:
+        # Core uses it, and its tests import it from the module that defines it.
+        assert "json_levels" not in {*util.__all__, *internal.__all__, *trialkit.core.__all__}
 
     def test_is_not_exported_by_the_root_of_the_package(self) -> None:
-        # The root has the API of core. The helpers are in the submodule, as in TypeScript.
-        for name in util.__all__:
+        # The root has the API of core. The helpers are in the submodules, as in TypeScript.
+        for name in (*util.__all__, *internal.__all__):
             assert name not in trialkit.core.__all__
 
 

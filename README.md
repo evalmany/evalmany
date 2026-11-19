@@ -59,6 +59,8 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 
 The command above installs the Vitest adapter; for the other runners, install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md). [Packages](#packages) lists the supported versions of each runner and model client, and [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example.
 
+Use Node.js 22.23.4 or later for supported Node installations. Yarn Classic can bypass an engine check with `--ignore-engines`, but an older Node release remains unsupported.
+
 ## Start here
 
 - First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The other [examples](examples) cover replay, a pull-request gate, an HTTP service, model comparison, drafted cases, metric calibration, [agent sessions](examples/agent), configs from a database and all three levels ([support-triage](examples/support-triage)).

@@ -15,20 +15,20 @@ export interface SummaryOptions {
    * config of a run) and `config.<path>` (a field of the config, `config.model`). Default:
    * `['model', 'prompt']`.
    */
-  by?: readonly string[];
+  by?: readonly string[] | undefined;
   /**
    * The labels whose changes inside a series are marked, for example the prompt version when the
    * series are per model. Default: `['prompt']` when `by` does not contain `prompt`, else none.
    */
-  mark?: readonly string[];
+  mark?: readonly string[] | undefined;
   /** Keep only the runs of this eval. */
-  evalName?: string;
+  evalName?: string | undefined;
   /** Keep only the runs that started at or after this time. */
-  since?: Date;
+  since?: Date | undefined;
   /** Per series, keep only the latest n runs (an integer >= 1). Applied after `since`. */
-  last?: number;
+  last?: number | undefined;
   /** Estimate pass@k and pass^k for each positive integer, using the latest completed run. */
-  k?: readonly number[];
+  k?: readonly number[] | undefined;
 }
 
 export interface HistorySummary {
@@ -109,7 +109,7 @@ export interface PolicyChange {
   /** The value in the previous completed run. */
   previous: RunPolicy[keyof RunPolicy];
   /** The value in this run. */
-  value: RunPolicy[keyof RunPolicy];
+  latest: RunPolicy[keyof RunPolicy];
 }
 
 export interface LabelChange {
@@ -121,7 +121,7 @@ export interface LabelChange {
    */
   previous: string;
   /** The value in this run, as in `previous`. */
-  value: string;
+  latest: string;
 }
 
 export interface HistogramBin {
@@ -201,7 +201,7 @@ export interface CompareOptions {
    * these names are one series, and each series is compared on its own. A run without a value has
    * the value `-`. An empty list makes one series per eval. Default: `['model']`.
    */
-  by?: readonly string[];
+  by?: readonly string[] | undefined;
   /**
    * Which cases fail the gate when they change from `pass` to `fail` or `error`, or had a verdict
    * in base and lose it in head: cases with one of these tags, `'all'` for every case, or
@@ -210,17 +210,17 @@ export interface CompareOptions {
    * eval regress. A case that ended in `error` makes the eval regress whatever this option says
    * (see `Regression.errored`). Default: `['regression']`.
    */
-  gateFlips?: 'all' | 'none' | readonly string[];
+  gateFlips?: 'all' | 'none' | readonly string[] | undefined;
   /**
    * True: an eval regressed when the 95% interval of the change of its overall trial pass rate is
    * below 0. The rule does not run when the two trial pass rates do not compare
    * (`RateChange.reason`). False: an eval does not regress for this reason. Default: true.
    */
-  gateRate?: boolean;
+  gateRate?: boolean | undefined;
   /** Fail the head cost gate above this USD amount. Default: no cost gate. */
-  maxCost?: number;
+  maxCost?: number | undefined;
   /** Estimate pass@k and pass^k over cases eligible on both sides. */
-  k?: readonly number[];
+  k?: readonly number[] | undefined;
 }
 
 /** The rule that decided which evals regressed: `gateFlips` and `gateRate` of `compareRuns`, with their defaults. */
@@ -319,14 +319,14 @@ export interface PairwiseComparison {
   reason?: string;
 }
 
-export interface PassRates {
+export interface PassRateChanges {
   /** The case pass rate. */
   cases: RateChange;
   /** The trial pass rate. */
   trials: RateChange;
 }
 
-export interface TagRates extends PassRates {
+export interface TagRates extends PassRateChanges {
   tag: string;
 }
 
@@ -418,7 +418,7 @@ export interface EvalComparison {
     onlyHead: string[];
   };
   /** The pass rates over the cases in both runs that passed or failed in both. */
-  rates: PassRates;
+  rates: PassRateChanges;
   /** Estimates and their changes, present only when `k` was requested. */
   passK?: PassKComparison[];
   /** Pairwise verdicts over cases with the same input on both sides. */

@@ -1,5 +1,5 @@
 id: context-relevance
-version: "2"
+version: "1"
 description: >-
   Checks whether every substantive retrieved statement is relevant to the question or necessary
   background.

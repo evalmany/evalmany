@@ -4,9 +4,9 @@ import { createSuite, createTestSuite } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
 import { consoleReporter, defineEval, runEval, type TrialContext } from '../src/index.js';
 import { createLog, formatLogs, isLogEntry, LOG_ATTACHMENT } from '../src/logs.js';
+import { validateSpans } from '../src/spans.js';
 import { caseReport } from '../src/test-report.js';
 import type { Attachment, TrialResult } from '../src/types.js';
-import { validateSpans } from '../src/util.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';
 
 interface LogGroup {
@@ -195,7 +195,7 @@ describe('trial logs', () => {
     );
     expect(result.cases.map((item) => item.outcome)).toEqual(['pass', 'error']);
     const logs = reporter.events.flatMap((event) =>
-      event.type === 'Attachment' && event.name === LOG_ATTACHMENT ? [event.value] : [],
+      event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT ? [event.value] : [],
     );
     expect(logs).toMatchObject([{ sequence: 1, message: 'kept' }]);
   });
@@ -270,7 +270,7 @@ describe('trial logs', () => {
       expect(result.summary.ok).toBe(true);
       saved?.log(7 as unknown as string);
       const logs = reporter.events.flatMap((event) =>
-        event.type === 'Attachment' && event.name === LOG_ATTACHMENT ? [event.value] : [],
+        event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT ? [event.value] : [],
       );
       expect(logs).toEqual([
         { sequence: 1, offsetMs: 12.5, message: 'first', data: { list: ['original'] } },
@@ -281,12 +281,12 @@ describe('trial logs', () => {
       expect(completed && Object.hasOwn(completed, 'logs')).toBe(false);
       expect(reporter.events.findIndex((event) => event.type === 'TrialStarted')).toBeLessThan(
         reporter.events.findIndex(
-          (event) => event.type === 'Attachment' && event.name === LOG_ATTACHMENT,
+          (event) => event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT,
         ),
       );
       expect(
         reporter.events.findIndex(
-          (event) => event.type === 'Attachment' && event.name === LOG_ATTACHMENT,
+          (event) => event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT,
         ),
       ).toBeLessThan(reporter.events.findIndex((event) => event.type === 'TrialCompleted'));
     } finally {
@@ -305,7 +305,9 @@ describe('trial logs', () => {
     await suite.tests[0]?.run();
     await expect(suite.close()).rejects.toThrow('no case ran to a verdict');
     expect(
-      reporter.events.some((event) => event.type === 'Attachment' && event.name === LOG_ATTACHMENT),
+      reporter.events.some(
+        (event) => event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT,
+      ),
     ).toBe(true);
     expect(reporter.events.some((event) => event.type === 'TrialCompleted')).toBe(false);
   });
@@ -428,7 +430,7 @@ describe('trial logs', () => {
     expect(result.cases[0]?.outcome).toBe('error');
     expect(
       reporter.events.filter(
-        (event) => event.type === 'Attachment' && event.name === LOG_ATTACHMENT,
+        (event) => event.type === 'AttachmentAdded' && event.name === LOG_ATTACHMENT,
       ),
     ).toHaveLength(1);
   });

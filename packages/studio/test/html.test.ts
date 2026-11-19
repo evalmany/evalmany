@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { html, raw } from '@trialkit/core/util';
+import { html, raw } from '@trialkit/core/internal';
 import { describe, expect, it } from 'vitest';
 import { clip, excerpt, flag, oob, splitMessage } from '../src/page/html.js';
 import {

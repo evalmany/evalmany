@@ -6,6 +6,7 @@ import type {
   RunStarted,
   TrialCompleted,
 } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { LIMITS, MlflowApi } from './client.js';
 import {
   type Connection,
@@ -33,11 +34,21 @@ import {
  */
 export type MlflowReporterOptions = Connection & {
   /** The name of each MLflow run. Default: `<eval name> <time>`, with the time of the run start. */
-  runName?: string;
+  runName?: string | undefined;
 } & (
-    | { experimentId: string; experimentName?: never }
-    | { experimentName: string; experimentId?: never }
+    | { experimentId: string; experimentName?: undefined }
+    | { experimentName: string; experimentId?: undefined }
   );
+
+const OPTIONS = optionNames<MlflowReporterOptions>({
+  host: true,
+  token: true,
+  requestTimeoutMs: true,
+  fetch: true,
+  runName: true,
+  experimentId: true,
+  experimentName: true,
+});
 
 /** What the reporter keeps of one run until the run completes. */
 interface RunState {
@@ -192,6 +203,7 @@ export function createReporter(
 
 /** Checks the options when the reporter is created, so that a mistake never waits for a run. */
 function checkOptions(options: MlflowReporterOptions, who: string): Settings {
+  rejectUnknownKeys(who, options, OPTIONS);
   const given = (options ?? {}) as Partial<Record<string, unknown>>;
   const { experimentId, experimentName, runName } = given;
 

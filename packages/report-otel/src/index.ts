@@ -13,7 +13,13 @@ import type {
   TrialkitEvent,
   TrialStarted,
 } from '@trialkit/core';
-import { describeValue, isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/util';
+import {
+  isLogEntry,
+  LOG_ATTACHMENT,
+  optionNames,
+  rejectUnknownKeys,
+} from '@trialkit/core/internal';
+import { describeValue } from '@trialkit/core/util';
 
 /** A span attribute value. */
 type Attribute = string | number | boolean | string[] | number[] | boolean[];
@@ -44,13 +50,15 @@ export interface OtelTracer {
 
 export interface OtelReporterOptions {
   /** Default: `trace.getTracer('@trialkit/report-otel')`, from the provider that the app registered. */
-  tracer?: OtelTracer;
+  tracer?: OtelTracer | undefined;
   /**
    * Default: `false`. Adds the `gen_ai.*`, `error.type` and `_dd.ml_obs.metadata` attributes that
    * Datadog LLM Observability reads. The `trialkit.*` attributes stay.
    */
   genAi?: boolean | undefined;
 }
+
+const OPTIONS = optionNames<OtelReporterOptions>({ tracer: true, genAi: true });
 
 interface CaseSpan {
   span: OtelSpan;
@@ -84,9 +92,11 @@ const METADATA = '_dd.ml_obs.metadata';
 
 /**
  * Writes one span per run, case and trial, with the times of the events. Each run keeps its own
- * spans, so runs that share the reporter never mix. The reporter never registers a provider.
+ * spans, so runs that share the reporter never mix. The reporter never registers a provider. A key
+ * of `options` that is not an option throws a `TypeError`.
  */
 export function otelReporter(options: OtelReporterOptions = {}): Reporter {
+  rejectUnknownKeys('otelReporter', options, OPTIONS);
   const tracer = options.tracer ?? trace.getTracer(SCOPE);
   if (typeof tracer.startSpan !== 'function')
     throw new TypeError('otelReporter: tracer must be an OpenTelemetry Tracer with startSpan');
@@ -265,7 +275,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       case 'RunCompleted':
         completeRun(run, event);
         break;
-      case 'Attachment':
+      case 'AttachmentAdded':
         addLog(run, event);
         break;
       case 'RunStarted':

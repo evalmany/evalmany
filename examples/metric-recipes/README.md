@@ -1,6 +1,6 @@
 # Example: metric recipe calibration
 
-Run the 21 version 2 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise judge, against original fictional MIT labels, with a model that you supply. The commands make paid model calls and never run in CI. The result is a smoke calibration, not a measure of accuracy.
+Run the 21 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise judge, against original fictional MIT labels, with a model that you supply. The commands make paid model calls and never run in CI. The result is a smoke calibration, not a measure of accuracy.
 
 `recipes.ts` and `recipes.py` list the 29 recipes. A recipe pairs a metric constant (from `@trialkit/judge/metrics` or `trialkit.judge.metrics`) with the picker that selects its evidence from a fixture case. A turn recipe grades one decision of a conversation, with the evidence that `retrievalTurns` or `toolDecisions` makes. The `preference` recipe compares a saved baseline reply with a candidate reply through the pairwise judge, which asks twice for each case. `calibrate.ts` and `calibrate.py` are the commands. The tests use fake models only: `pnpm --filter example-metric-recipes test`.
 

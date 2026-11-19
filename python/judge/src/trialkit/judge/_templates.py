@@ -9,7 +9,8 @@ from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypedDict, TypeVar
 
-from trialkit.core.util import canonical_json, describe_value, trim_text, utf16_order
+from trialkit.core.internal import utf16_order
+from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._evidence import EVIDENCE_FIELDS
 from ._frozen import freeze
@@ -244,8 +245,15 @@ def _check_placeholders(
         return
     template = f"{fields['id']}@{fields['version']}"
     if problem.kind == "unknown":
+        names = placeholder_list(problem.known)
+        hint = (
+            f"A {output} template knows {names}"
+            if evidence is None
+            else f'This metric template knows {names} in "{part}"'
+        )
         raise TypeError(
-            f'judge template {template}: unknown placeholder {{{{{problem.name}}}}} in "{part}"'
+            f'judge template {template}: unknown placeholder {{{{{problem.name}}}}} in "{part}". '
+            f"{hint}"
         )
     raise TypeError(
         f'judge template {template}: "{part}" has no {{{{{problem.name}}}}} placeholder'

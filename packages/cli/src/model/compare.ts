@@ -1,5 +1,5 @@
 import { rateDifference } from '@trialkit/core';
-import { plural } from '@trialkit/core/util';
+import { optionNames, plural, rejectUnknownKeys } from '@trialkit/core/internal';
 import { policyValueText } from '../format.js';
 import { comparePassK, EARLY_STOP, estimates, passKs, stopsEarly } from '../rates.js';
 import {
@@ -40,7 +40,7 @@ import type {
   FlipKind,
   GateRule,
   NotCompared,
-  PassRates,
+  PassRateChanges,
   RateChange,
   RunRef,
   SideState,
@@ -102,6 +102,13 @@ interface AmbiguousRuns {
 }
 
 const DEFAULT_BY = ['model'];
+const OPTIONS = optionNames<CompareOptions>({
+  by: true,
+  gateFlips: true,
+  gateRate: true,
+  maxCost: true,
+  k: true,
+});
 const FLIP_ORDER: Record<FlipKind, number> = {
   regression: 0,
   errored: 1,
@@ -141,6 +148,7 @@ export function compareRuns(
   head: readonly HistoryRun[],
   options: CompareOptions = {},
 ): Comparison {
+  rejectUnknownKeys('compareRuns', options, OPTIONS);
   const { by = DEFAULT_BY } = options;
   const k = options.k === undefined ? undefined : passKs(options.k, 'compareRuns');
   const gate = resolveGate(options);
@@ -455,7 +463,7 @@ function idsMissingFrom(
  * The pass rates over the counted pairs, and the smallest fall of the trial pass rate that the rate
  * rule detects with these numbers of trials (`RateChange.detectableFall`).
  */
-function overallRates(counted: readonly Pair[], apart: string | undefined): PassRates {
+function overallRates(counted: readonly Pair[], apart: string | undefined): PassRateChanges {
   const rates = rateChanges(
     counted.map((pair) => pair.base),
     counted.map((pair) => pair.head),
@@ -475,7 +483,7 @@ function rateChanges(
   base: readonly CaseRecord[],
   head: readonly CaseRecord[],
   apart: string | undefined,
-): PassRates {
+): PassRateChanges {
   const before = estimates(base);
   const after = estimates(head);
   const trials = rateChange(before.trials, after.trials);
@@ -543,20 +551,20 @@ function differences(base: HistoryRun, head: HistoryRun): Difference[] {
       ? []
       : [{ kind: 'dataset', name: 'hash', base: base.dataset.hash, head: head.dataset.hash }];
   const policy = policyChanges(base.policy, head.policy).map(
-    ({ field, previous, value }): Difference => ({
+    ({ field, previous, latest }): Difference => ({
       kind: 'policy',
       name: field,
       base: policyValueText(previous),
-      head: policyValueText(value),
+      head: policyValueText(latest),
     }),
   );
   const labelNames = new Set([...Object.keys(base.labels), ...Object.keys(head.labels)]);
   const labels = labelChanges(base.labels, head.labels, [...labelNames].sort(compareNames)).map(
-    ({ label, previous, value }): Difference => ({
+    ({ label, previous, latest }): Difference => ({
       kind: 'label',
       name: label,
       base: previous,
-      head: value,
+      head: latest,
     }),
   );
   return [

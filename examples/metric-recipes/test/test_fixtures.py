@@ -83,10 +83,10 @@ def test_a_fixture_file_that_no_recipe_uses_and_a_missing_fixture_are_refused(
 
 def test_a_fixture_file_whose_id_is_not_the_id_of_its_recipe_is_refused(tmp_path: Path) -> None:
     shutil.copytree(FIXTURE_DIRECTORY, tmp_path, dirs_exist_ok=True)
-    file = tmp_path / "faithfulness.v2.json"
+    file = tmp_path / "faithfulness.v1.json"
     fixture = json.loads(file.read_text(encoding="utf-8"))
     file.write_text(json.dumps({**fixture, "id": "made-up"}), encoding="utf-8")
-    with pytest.raises(ValueError, match=r'^faithfulness\.v2\.json: the id is "made-up"$'):
+    with pytest.raises(ValueError, match=r'^faithfulness\.v1\.json: the id is "made-up"$'):
         read_fixtures(tmp_path)
 
 

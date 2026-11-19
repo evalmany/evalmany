@@ -1,4 +1,5 @@
-import { toolCalls as recordedToolCalls, type Scorer, type Span } from '@trialkit/core';
+import { toolCallsOf as recordedToolCalls, type Scorer, type Span } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
@@ -46,15 +47,15 @@ export type ToolCallMatch = 'equal' | 'subset' | 'ignore';
 
 export interface ToolCallsOptions<O, E> {
   /** Name of the scorer. Default: `tool-calls`. */
-  name?: string;
+  name?: string | undefined;
   /** Default: `exact`. */
-  order?: ToolCallOrder;
+  order?: ToolCallOrder | undefined;
   /** Default: `equal`. */
-  args?: ToolCallMatch;
-  /** Compare JSON results like args, independent of args. Default: `ignore`. */
-  results?: ToolCallMatch;
+  argsMatch?: ToolCallMatch | undefined;
+  /** Compare JSON results like arguments, independently. Default: `ignore`. */
+  resultsMatch?: ToolCallMatch | undefined;
   /** Picks calls from the output when no spans were recorded. Default: the output itself. */
-  output?: (output: O) => readonly ToolCallSpec[] | undefined;
+  output?: ((output: O) => readonly ToolCallSpec[] | undefined) | undefined;
   /**
    * The expected calls: an array, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. With the order `inOrder` or `any` the array must not be
@@ -62,8 +63,20 @@ export interface ToolCallsOptions<O, E> {
    * `undefined`, and calls that are not valid end the trial in `error`: they are mistakes in the
    * dataset, not wrong answers.
    */
-  expected?: readonly ToolCallSpec[] | ((expected: E) => readonly ToolCallSpec[] | undefined);
+  expected?:
+    | readonly ToolCallSpec[]
+    | ((expected: E) => readonly ToolCallSpec[] | undefined)
+    | undefined;
 }
+
+const OPTIONS = optionNames<ToolCallsOptions<unknown, unknown>>({
+  name: true,
+  order: true,
+  argsMatch: true,
+  resultsMatch: true,
+  output: true,
+  expected: true,
+});
 
 /** A checked call: JSON values, or defaults for fields that are ignored or absent. */
 interface Call {
@@ -136,11 +149,12 @@ const COMPARE: Record<ToolCallOrder, Compare> = {
 export function toolCalls<O = unknown, E = unknown>(
   options: ToolCallsOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
+  rejectUnknownKeys('toolCalls', options, OPTIONS);
   const {
     name = 'tool-calls',
     order = 'exact',
-    args = 'equal',
-    results = 'ignore',
+    argsMatch: args = 'equal',
+    resultsMatch: results = 'ignore',
     output,
     expected,
   } = options;
@@ -151,12 +165,12 @@ export function toolCalls<O = unknown, E = unknown>(
   }
   if (args !== 'equal' && args !== 'subset' && args !== 'ignore') {
     throw new TypeError(
-      `${name}: args must be "equal", "subset" or "ignore", got ${describeValue(args)}`,
+      `${name}: argsMatch must be "equal", "subset" or "ignore", got ${describeValue(args)}`,
     );
   }
   if (results !== 'equal' && results !== 'subset' && results !== 'ignore') {
     throw new TypeError(
-      `${name}: results must be "equal", "subset" or "ignore", got ${describeValue(results)}`,
+      `${name}: resultsMatch must be "equal", "subset" or "ignore", got ${describeValue(results)}`,
     );
   }
   const modes = { args, results };

@@ -2,9 +2,21 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from trialkit.core.jsontext import exceeds_doubles
-from trialkit.core.results import CaseResult
-from trialkit.core.util import describe_value, whole_number
+from trialkit.core._jsontext import exceeds_doubles
+from trialkit.core._results import CaseResult
+from trialkit.core._util import describe_value, whole_number
+
+__all__ = [
+    "Interval",
+    "PassRates",
+    "Rate",
+    "RateDifference",
+    "pass_at_k",
+    "pass_hat_k",
+    "pass_rates",
+    "rate_difference",
+    "wilson",
+]
 
 _Z_95 = 1.959963984540054
 

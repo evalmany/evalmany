@@ -1,6 +1,7 @@
 import { type FileHandle, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Reporter } from '../events.js';
+import { optionNames, rejectUnknownKeys } from '../validate.js';
 
 export { readCases } from './cases.js';
 export { createEvalMatchers } from './matchers.js';
@@ -21,13 +22,16 @@ export type RunFileOptions =
   /** Writes exactly this file. It must not exist: two writers would mix their output. */
   | { path: string };
 
+const RUN_FILE_OPTIONS = optionNames<RunFileOptions>({ dir: true, path: true });
+
 /**
  * For a file reporter: checks the options once, and returns the function that opens the file of one
- * run. The options must have exactly one of `dir` or `path`, as a non-empty string; a key whose
- * value is `undefined` counts as not given. Otherwise it throws a `TypeError`, so a wrong option
- * fails when the reporter is created, not at its first run. `reporter` names the caller in error
- * messages, and `extension` ends the file name that `{ dir }` makes. The returned function creates
- * the directory and the file, refuses a file that exists, and resolves to the open handle.
+ * run. The options must have exactly one of `dir` or `path`, as a non-empty string, and no other key;
+ * a key whose value is `undefined` counts as not given. Otherwise it throws a `TypeError`, so a wrong
+ * option fails when the reporter is created, not at its first run. `reporter` names the caller in
+ * error messages, and `extension` ends the file name that `{ dir }` makes. The returned function
+ * creates the directory and the file, and resolves to the open handle. A file that exists is an
+ * `Error` with the error of the file system as its `cause`.
  */
 export function runFileOpener(
   options: RunFileOptions,
@@ -47,6 +51,7 @@ export function runFileOpener(
       if (code !== 'EEXIST' && name !== 'AlreadyExists') throw error;
       throw new Error(
         `${reporter}: ${path} already exists; delete it, or use { dir } for one file per run`,
+        { cause: error },
       );
     }
   };
@@ -54,7 +59,9 @@ export function runFileOpener(
 
 /** The one place that the options name. It never reads a key that is `undefined`. */
 function fileTarget(options: RunFileOptions, reporter: string): { dir: string } | { path: string } {
-  const { dir, path } = (options ?? {}) as Partial<Record<'dir' | 'path', unknown>>;
+  const given = options ?? {};
+  rejectUnknownKeys(reporter, given, RUN_FILE_OPTIONS);
+  const { dir, path } = given as Partial<Record<'dir' | 'path', unknown>>;
   if ((dir === undefined) === (path === undefined)) {
     throw new TypeError(`${reporter} needs exactly one of { dir } or { path }`);
   }

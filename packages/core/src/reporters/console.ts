@@ -6,18 +6,20 @@ import type {
   RunCompleted,
   RunStarted,
 } from '../events.js';
-import { isPlainObject } from '../json.js';
 import { formatLogs, isLogEntry, LOG_ATTACHMENT } from '../logs.js';
 import { describeValue } from '../text.js';
+import { optionNames, rejectUnknownKeys } from '../validate.js';
 
 const MARK = { pass: '✓', fail: '✗', error: '!', skip: '-', xfail: '·', xpass: '?' } as const;
 
 export interface ConsoleReporterOptions {
   /** Default: `console.log`. */
-  write?: (text: string) => void;
+  write?: ((text: string) => void) | undefined;
   /** Also list the cases that passed. Default: false. */
-  verbose?: boolean;
+  verbose?: boolean | undefined;
 }
+
+const OPTIONS = optionNames<ConsoleReporterOptions>({ write: true, verbose: true });
 
 interface ConsoleRun {
   title: string;
@@ -28,8 +30,9 @@ interface ConsoleRun {
 /**
  * Prints one summary when a run completes: totals, the cases that did not pass, and the checks.
  * One reporter can serve several runs, also at the same time. `null` or `undefined` for an option
- * means that it is not given. A `write` that is not a function, and a `verbose` that is not a
- * boolean, throw a `TypeError` when you create the reporter, not at the end of a run.
+ * means that it is not given. A `write` that is not a function, a `verbose` that is not a boolean,
+ * and a key that is not an option throw a `TypeError` when you create the reporter, not at the end
+ * of a run.
  */
 export function consoleReporter(options?: ConsoleReporterOptions): Reporter {
   const { write, verbose } = checkedOptions(options);
@@ -43,7 +46,7 @@ export function consoleReporter(options?: ConsoleReporterOptions): Reporter {
         runs.set(event.runId, { title: title(event), lines: [], logs: new Map() });
       const run = runs.get(event.runId);
       if (!run) return;
-      if (verbose && event.type === 'Attachment') addLog(run, event);
+      if (verbose && event.type === 'AttachmentAdded') addLog(run, event);
       if (event.type === 'CaseCompleted' && (verbose || event.outcome !== 'pass')) {
         addCase(run, event);
       }
@@ -78,12 +81,9 @@ function checkedOptions(options: unknown): {
   write: ((text: string) => void) | undefined;
   verbose: boolean;
 } {
-  if (options !== undefined && options !== null && !isPlainObject(options)) {
-    throw new TypeError(
-      `consoleReporter: options must be an object, got ${describeValue(options)}`,
-    );
-  }
-  const { write, verbose } = (options ?? {}) as Record<string, unknown>;
+  const given = options ?? {};
+  rejectUnknownKeys('consoleReporter', given, OPTIONS);
+  const { write, verbose } = given;
   if (write != null && typeof write !== 'function') {
     throw new TypeError(`consoleReporter: write must be a function, got ${describeValue(write)}`);
   }

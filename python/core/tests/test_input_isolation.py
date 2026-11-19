@@ -19,7 +19,7 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.trial import _copy_input
+from trialkit.core._trial import _copy_input
 
 FIXTURE = read_spec("fixtures/input-isolation.json")
 

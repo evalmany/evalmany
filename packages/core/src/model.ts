@@ -34,10 +34,13 @@ export interface ModelReply {
   usage?: TokenUsage;
 }
 
-/** Makes a `ModelClient` from any function, for a client that has no adapter. */
+/**
+ * Makes a `ModelClient` from any function, for a client that has no adapter. The function can
+ * return the reply or a promise of it; a throw becomes a rejection.
+ */
 export function fromFunction(
   id: string,
-  generate: (request: ModelRequest, signal?: AbortSignal) => Promise<ModelReply>,
+  generate: (request: ModelRequest, signal?: AbortSignal) => ModelReply | Promise<ModelReply>,
 ): ModelClient {
-  return { id, generate };
+  return { id, generate: async (request, signal) => generate(request, signal) };
 }

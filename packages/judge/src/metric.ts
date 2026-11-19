@@ -1,4 +1,5 @@
 import type { EvalCase, ModelClient, Scorer, Span } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import {
   canonicalJson,
   describeValue,
@@ -52,24 +53,24 @@ export interface MetricJudgeOptions<Label extends string = never> {
   /**
    * Application criteria, in plain words: more constraints, not a replacement for the definition of
    * the metric. It goes into the system prompt, so a change shows in `promptHash`. Default: none,
-   * and the prompt shows `(none)`. A metric that requires a rubric (`instructionFollowingV2`,
-   * `roleAdherenceV2`, `topicAdherenceV2`) throws when the judge is made without one, and a blank
+   * and the prompt shows `(none)`. A metric that requires a rubric (`instructionFollowingV1`,
+   * `roleAdherenceV1`, `topicAdherenceV1`) throws when the judge is made without one, and a blank
    * rubric throws too.
    */
-  rubric?: string;
+  rubric?: string | undefined;
   /** The name of the scorer. Scorer names within one eval must differ. Default: the template id. */
-  name?: string;
+  name?: string | undefined;
   /**
    * A number from 0 to 2. Default: none, so the request has no `temperature` and the model uses its
    * own (a reasoning model such as gpt-5 rejects `temperature: 0`).
    */
-  temperature?: number;
+  temperature?: number | undefined;
   /**
-   * For a label metric only (`contextSufficiencyV2`): whether a label passes. It is a pure rule,
+   * For a label metric only (`contextSufficiencyV1`): whether a label passes. It is a pure rule,
    * asked once for every label when the judge is made, after every other check. Default: a label
    * passes at a score of at least `0.5`. A verdict metric throws when it gets this option.
    */
-  pass?: [Label] extends [never] ? never : (label: Label) => boolean;
+  passLabel?: ([Label] extends [never] ? never : (label: Label) => boolean) | undefined;
   /**
    * Replaces the `system` and `user` text of the template of the metric. Everything else stays the
    * library's: the evidence fields, their checks and their rendering, the reply schema and the
@@ -81,7 +82,7 @@ export interface MetricJudgeOptions<Label extends string = never> {
    * prompt that was sent. `readPrompt` of `@trialkit/judge/yaml` reads the text from a YAML file.
    * Default: the text of the template.
    */
-  prompt?: PromptText;
+  prompt?: PromptText | undefined;
 }
 
 /** A metric of any evidence and any labels, as the implementation reads it. */
@@ -89,6 +90,16 @@ type AnyMetric = Metric<never, string>;
 
 /** The evidence of a case, as the implementation reads it. */
 type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown;
+
+const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | undefined }>({
+  model: true,
+  rubric: true,
+  name: true,
+  temperature: true,
+  passLabel: true,
+  prompt: true,
+  evidence: true,
+});
 
 /**
  * A scorer that asks a model whether the evidence meets one metric, for example faithfulness. The
@@ -111,10 +122,10 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
  */
 export function metricJudge<Ev, L extends string>(
   metric: Metric<Ev, L>,
-  // `evidence?: never` keeps a call with a picker out of this overload. TypeScript types the
+  // `evidence?: undefined` keeps a call with a picker out of this overload. TypeScript types the
   // parameters of an unannotated picker at the first overload that it tries, and would type them
   // `any` here.
-  options: MetricJudgeOptions<L> & { evidence?: never },
+  options: MetricJudgeOptions<L> & { evidence?: undefined },
 ): Scorer<unknown, Loose<Ev>, unknown>;
 export function metricJudge<Ev, L extends string, I, O, E>(
   metric: Metric<Ev, L>,
@@ -128,14 +139,15 @@ export function metricJudge<Ev, L extends string, I, O, E>(
 ): Scorer<I, O, E>;
 export function metricJudge(
   metric: AnyMetric,
-  options: MetricJudgeOptions<string> & { evidence?: Picker },
+  options: MetricJudgeOptions<string> & { evidence?: Picker | undefined },
 ): Scorer<unknown, unknown, unknown> {
+  rejectUnknownKeys(JUDGE, options, OPTIONS);
   const { template, fields } = metricTemplate(metric);
-  const { name, model, temperature, rubric, pass, prompt, evidence: pick } = options;
+  const { name, model, temperature, rubric, passLabel, prompt, evidence: pick } = options;
   checkName(JUDGE, name);
   checkModel(JUDGE, model);
   checkFunction(JUDGE, 'evidence', pick);
-  checkFunction(JUDGE, 'pass', pass);
+  checkFunction(JUDGE, 'passLabel', passLabel);
   temperatureOption(JUDGE, temperature);
   const scores = template.choices && new Map(Object.entries(template.choices));
   const vars = {
@@ -144,15 +156,15 @@ export function metricJudge(
   };
   const prompted = promptOverride(template, fields, prompt);
   const used: JudgeTemplate = prompted === undefined ? template : { ...template, ...prompted };
-  if (pass !== undefined && scores === undefined) {
+  if (passLabel !== undefined && scores === undefined) {
     throw new TypeError(
-      `${JUDGE}: template ${template.id}@${template.version} has no labels, so the pass option has no effect`,
+      `${JUDGE}: template ${template.id}@${template.version} has no labels, so the passLabel option has no effect`,
     );
   }
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
   const classifier: ResolvedClassifier | undefined = scores && {
     scores,
-    passByLabel: resolvePassByLabel(JUDGE, scores, pass),
+    passByLabel: resolvePassByLabel(JUDGE, scores, passLabel),
   };
   const needsReference = fields.includes('reference');
   // Every message of a case begins with the function and the metric.
@@ -191,7 +203,7 @@ function metricTemplate(metric: unknown): {
 } {
   if (!(isPlainObject(metric) && 'template' in metric)) {
     throw new TypeError(
-      `${JUDGE}: metric must be a Metric (for example faithfulnessV2), got ${describeValue(metric)}`,
+      `${JUDGE}: metric must be a Metric (for example faithfulnessV1), got ${describeValue(metric)}`,
     );
   }
   const template = loadTemplate(metric['template']);

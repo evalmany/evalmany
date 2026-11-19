@@ -1,5 +1,5 @@
 id: context-ranking
-version: "2"
+version: "1"
 description: >-
   Checks that relevant retrieved passages precede all irrelevant passages, using the reference
   answer.

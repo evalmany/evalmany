@@ -4,8 +4,8 @@
 {"schemaVersion":1,"runId":"py-trace","time":"2026-11-09T00:00:00.000Z","type":"CaseStarted","caseId":"case","tags":[]}
 {"schemaVersion":1,"runId":"ts-trace","time":"2026-11-09T00:00:00.000Z","type":"TrialStarted","caseId":"case","trial":1}
 {"schemaVersion":1,"runId":"py-trace","time":"2026-11-09T00:00:00.000Z","type":"TrialStarted","caseId":"case","trial":1}
-{"schemaVersion":1,"runId":"ts-trace","time":"2026-11-09T00:00:00.001Z","type":"Attachment","caseId":"case","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":1.25,"message":"TypeScript ☃","data":{"count":3}}}
-{"schemaVersion":1,"runId":"py-trace","time":"2026-11-09T00:00:00.002Z","type":"Attachment","caseId":"case","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":2.5,"message":"Python ☃","data":{"count":3}}}
+{"schemaVersion":1,"runId":"ts-trace","time":"2026-11-09T00:00:00.001Z","type":"AttachmentAdded","caseId":"case","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":1.25,"message":"TypeScript ☃","data":{"count":3}}}
+{"schemaVersion":1,"runId":"py-trace","time":"2026-11-09T00:00:00.002Z","type":"AttachmentAdded","caseId":"case","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":2.5,"message":"Python ☃","data":{"count":3}}}
 {"schemaVersion":1,"runId":"ts-trace","time":"2026-11-09T00:00:00.003Z","type":"TrialCompleted","caseId":"case","trial":1,"outcome":"pass","scores":[],"durationMs":3,"spans":[{"name":"tool","spanId":"one","attributes":{"gen_ai.operation.name":"execute_tool","gen_ai.tool.name":"lookup"},"status":"ok"}]}
 {"schemaVersion":1,"runId":"py-trace","time":"2026-11-09T00:00:00.003Z","type":"TrialCompleted","caseId":"case","trial":1,"outcome":"pass","scores":[],"durationMs":3,"spans":[{"name":"model","spanId":"one","attributes":{"gen_ai.operation.name":"chat"},"status":"ok"}]}
 {"schemaVersion":1,"runId":"ts-trace","time":"2026-11-09T00:00:00.003Z","type":"CaseCompleted","caseId":"case","outcome":"pass","passes":1,"failures":0,"errors":0}

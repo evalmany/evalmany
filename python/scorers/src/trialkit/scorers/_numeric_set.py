@@ -6,7 +6,8 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
-from trialkit.core.util import describe_value, js_number
+from trialkit.core.internal import js_number
+from trialkit.core.util import describe_value
 
 from ._common import UNSET, expected_from, finite, fixed_three, pick, unit
 

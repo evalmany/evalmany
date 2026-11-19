@@ -76,10 +76,10 @@ describe('assembleTemplates', () => {
     // Every metric uses the trust paragraph, so every metric file is out of date.
     const stale = assembleTemplates(spec, { check: true });
     expect(stale).toHaveLength(metricFiles.length);
-    expect(stale).toContain('faithfulness.v2.json');
+    expect(stale).toContain('faithfulness.v1.json');
     expect(templateTexts(spec)).toEqual(before);
     expect(assembleTemplates(spec)).toEqual(stale);
-    expect(readJson(new URL('faithfulness.v2.json', spec)).system).toContain('Be strict.');
+    expect(readJson(new URL('faithfulness.v1.json', spec)).system).toContain('Be strict.');
     expect(assembleTemplates(spec, { check: true })).toEqual([]);
   });
 
@@ -90,14 +90,14 @@ describe('assembleTemplates', () => {
     changeMetric(spec, 'faithfulness', {
       definition: `${metric.definition} Do not count a repeated claim twice.`,
     });
-    expect(assembleTemplates(spec, { check: true })).toEqual(['faithfulness.v2.json']);
-    expect(assembleTemplates(spec)).toEqual(['faithfulness.v2.json']);
+    expect(assembleTemplates(spec, { check: true })).toEqual(['faithfulness.v1.json']);
+    expect(assembleTemplates(spec)).toEqual(['faithfulness.v1.json']);
     const after = templateTexts(spec);
     expect(Object.keys(after)).toEqual(Object.keys(before));
     for (const [file, text] of Object.entries(before)) {
-      if (file !== 'faithfulness.v2.json') expect(after[file]).toBe(text);
+      if (file !== 'faithfulness.v1.json') expect(after[file]).toBe(text);
     }
-    expect(readJson(new URL('faithfulness.v2.json', spec)).system).toContain(
+    expect(readJson(new URL('faithfulness.v1.json', spec)).system).toContain(
       'Do not count a repeated claim twice.',
     );
     expect(assembleTemplates(spec, { check: true })).toEqual([]);
@@ -105,20 +105,20 @@ describe('assembleTemplates', () => {
 
   it('writes the file of a new version and never touches an older one', () => {
     const spec = copyOfSpec();
-    const older = new URL('faithfulness.v2.json', spec);
+    const older = new URL('faithfulness.v1.json', spec);
     // An older file is not the assembly of anything now, and the assembler must leave it alone.
-    writeFileSync(older, '{"id":"faithfulness","version":"2","note":"released"}\n');
+    writeFileSync(older, '{"id":"faithfulness","version":"1","note":"released"}\n');
     const before = templateTexts(spec);
     const metric = readYaml(new URL('metrics/faithfulness.yaml', spec));
     changeMetric(spec, 'faithfulness', {
-      version: '3',
+      version: '2',
       definition: `${metric.definition} Do not count a repeated claim twice.`,
     });
-    expect(assembleTemplates(spec)).toEqual(['faithfulness.v3.json']);
+    expect(assembleTemplates(spec)).toEqual(['faithfulness.v2.json']);
     const after = templateTexts(spec);
-    expect(Object.keys(after)).toEqual([...Object.keys(before), 'faithfulness.v3.json'].sort());
+    expect(Object.keys(after)).toEqual([...Object.keys(before), 'faithfulness.v2.json'].sort());
     for (const [file, text] of Object.entries(before)) expect(after[file]).toBe(text);
-    expect(readJson(new URL('faithfulness.v3.json', spec))).toEqual(
+    expect(readJson(new URL('faithfulness.v2.json', spec))).toEqual(
       assembleTemplate(parts, readYaml(new URL('metrics/faithfulness.yaml', spec))),
     );
     expect(assembleTemplates(spec, { check: true })).toEqual([]);
@@ -126,31 +126,31 @@ describe('assembleTemplates', () => {
 
   it('refuses a metric whose version is older than its newest file', () => {
     const spec = copyOfSpec();
-    cpSync(new URL('faithfulness.v2.json', spec), new URL('faithfulness.v3.json', spec));
+    cpSync(new URL('faithfulness.v1.json', spec), new URL('faithfulness.v2.json', spec));
     expect(problemsOf(() => assembleTemplates(spec, { check: true }))).toEqual([
-      'metrics/faithfulness.yaml: version 2 is older than faithfulness.v3.json',
+      'metrics/faithfulness.yaml: version 1 is older than faithfulness.v2.json',
     ]);
   });
 
   it('finds a missing file in a check, and writes it otherwise', () => {
     const spec = copyOfSpec();
-    const file = new URL('context-sufficiency.v2.json', spec);
+    const file = new URL('context-sufficiency.v1.json', spec);
     const made = readJson(file);
     rmSync(file);
-    expect(assembleTemplates(spec, { check: true })).toEqual(['context-sufficiency.v2.json']);
+    expect(assembleTemplates(spec, { check: true })).toEqual(['context-sufficiency.v1.json']);
     expect(existsSync(file)).toBe(false);
-    expect(assembleTemplates(spec)).toEqual(['context-sufficiency.v2.json']);
+    expect(assembleTemplates(spec)).toEqual(['context-sufficiency.v1.json']);
     expect(readJson(file)).toEqual(made);
   });
 
   it('writes nothing when another metric has a problem', () => {
     const spec = copyOfSpec();
-    rmSync(new URL('context-sufficiency.v2.json', spec));
+    rmSync(new URL('context-sufficiency.v1.json', spec));
     changeMetric(spec, 'faithfulness', { version: 'two' });
     expect(problemsOf(() => assembleTemplates(spec))).toEqual([
       'metrics/faithfulness.yaml: "version" must be a whole number above 0, as a string, got "two"',
     ]);
-    expect(existsSync(new URL('context-sufficiency.v2.json', spec))).toBe(false);
+    expect(existsSync(new URL('context-sufficiency.v1.json', spec))).toBe(false);
   });
 
   it.each([

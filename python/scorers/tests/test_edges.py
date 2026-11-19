@@ -12,7 +12,7 @@ import pytest
 
 from python.scorers.tests.support import context, score_case
 from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.core.errors import is_misuse
+from trialkit.core._errors import is_misuse
 from trialkit.scorers import (
     edit_distance,
     exact,
@@ -65,7 +65,7 @@ def test_picker_options_and_fixed_expected_null() -> None:
         lambda: set_match(threshold=1.1),
         lambda: edit_distance(threshold=math.nan),
         lambda: tool_calls(order=cast(Any, "bad")),
-        lambda: tool_calls(args=cast(Any, "bad")),
+        lambda: tool_calls(args_match=cast(Any, "bad")),
         lambda: tool_calls(order="any", expected=[]),
         lambda: regex(pattern=cast(Any, "x")),
         lambda: schema(schema=cast(Any, {})),

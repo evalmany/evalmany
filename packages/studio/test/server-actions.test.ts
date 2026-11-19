@@ -2,7 +2,7 @@ import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_TIMER_MS } from '@trialkit/core/util';
+import { MAX_TIMER_MS } from '@trialkit/core/internal';
 import { afterEach, beforeEach, expect, it, type MockInstance, vi } from 'vitest';
 import { RUN_GRACE_MS } from '../src/process.js';
 import { type StudioServer, startStudio } from '../src/server/server.js';

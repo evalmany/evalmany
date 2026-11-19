@@ -88,10 +88,10 @@
     },
     "events": [
       "RunStarted",
-      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
-      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
-      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
-      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted AttachmentAdded TrialCompleted TrialStarted AttachmentAdded TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted AttachmentAdded TrialCompleted TrialStarted AttachmentAdded TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted AttachmentAdded TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted AttachmentAdded TrialCompleted TrialStarted AttachmentAdded TrialCompleted TrialStarted CaseCompleted",
       "RunCompleted"
     ]
   }

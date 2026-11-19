@@ -13,6 +13,8 @@ import {
 import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
 import { afterAll, describe, expect, test } from 'vitest';
 
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have all of them. */
 interface TestContext {
   /** Aborts when the test times out, or when Vitest cancels the run. */

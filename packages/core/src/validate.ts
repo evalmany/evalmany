@@ -2,10 +2,9 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
-import { requireFixedTrials } from './checks.js';
 import { CONFIG_LEVELS, canonicalAt, configText, isPlainObject, NotJson } from './json.js';
 import type { StartRunOptions } from './options.js';
-import { type ResolvedPolicy, resolvePolicy } from './policy.js';
+import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
 import { describeValue, errorMessage } from './text.js';
 import type { EvalDefinition, SetCheck, TrialPolicy } from './types.js';
 
@@ -88,10 +87,8 @@ export function validate<I, O, E>(
   validateScorers(definition.name, definition.scorers);
   validateChecks(definition.checks);
   const datasetId = validateDataset(definition.name, definition.dataset);
-  // The fields of the policy were once in `policy`. A field that a definition does not have, for
-  // example a typo, would be ignored, and the policy that the user meant would not apply.
-  if ('policy' in definition)
-    throw new TypeError('policy was removed: put trials at the top level');
+  // A field that a definition does not have, for example a typo, would be ignored, and the policy
+  // that the user meant would not apply.
   const unknown = Object.keys(definition).find((key) => !DEFINITION_FIELDS.includes(key));
   if (unknown !== undefined) {
     throw new TypeError(
@@ -105,24 +102,46 @@ export function validate<I, O, E>(
 }
 
 /**
- * Throws for a key of the options that the call does not take: a typo, or an option of another
- * call, would be ignored, and a policy or a limit that the user set would not apply. The message
- * names the call and the key, and says where the option belongs, or which option of the call the
- * key is close to. It throws for options that are not an object, too.
+ * Every option of an options type, each once. A list made from an object of this type cannot miss
+ * an option or name one that the type does not have, so it stays in step with the type.
+ */
+export type OptionNames<T> = { readonly [K in T extends unknown ? keyof T : never]-?: true };
+
+/** The names of the options of a call, for `rejectUnknownKeys`. */
+export function optionNames<T>(names: OptionNames<T>): readonly string[] {
+  return Object.keys(names);
+}
+
+/**
+ * Throws a `TypeError` when the options are not an object, or have a key that is not in `names`: a
+ * typo, or an option of another call, would be ignored, and what the user set would not apply.
+ * The message names the call and the key, then `hint`: by default, the name in `names` that is
+ * close to the key. Each function that takes options calls it before it reads them.
+ */
+export function rejectUnknownKeys<T>(
+  call: string,
+  options: T,
+  names: readonly string[],
+  hint: (key: string) => string = (key) => suggestion(key, names),
+): asserts options is T & Record<string, unknown> {
+  if (!isObject(options)) {
+    throw new TypeError(`${call}: options must be an object, got ${describeValue(options)}`);
+  }
+  const unknown = Object.keys(options).find((key) => !names.includes(key));
+  if (unknown !== undefined) {
+    throw new TypeError(`${call}: ${describeValue(unknown)} is not an option${hint(unknown)}`);
+  }
+}
+
+/**
+ * `rejectUnknownKeys` for the options of a run: the hint says where an option that the call does
+ * not take belongs, or which option of the call the key is close to.
  */
 export function rejectUnknownOptions<T>(
   call: OptionsOf,
   options: T,
 ): asserts options is T & Record<string, unknown> {
-  if (!isObject(options)) {
-    throw new TypeError(`options must be an object, got ${describeValue(options)}`);
-  }
-  const unknown = Object.keys(options).find((key) => !OPTIONS[call].includes(key));
-  if (unknown !== undefined) {
-    throw new TypeError(
-      `${call}: ${describeValue(unknown)} is not an option${hintFor(call, unknown)}`,
-    );
-  }
+  rejectUnknownKeys(call, options, OPTIONS[call], (key) => hintFor(call, key));
 }
 
 /** Where an option that the call does not take belongs, or the option of the call that it is close to. */
@@ -142,9 +161,6 @@ function hintFor(call: OptionsOf, key: string): string {
   }
   if (key === 'signal')
     return "; the adapter gives each case the abort signal of the runner's test";
-  if (key === 'policy') {
-    return '; give trials, verdict, earlyStop and errorRetries as options of describeEval';
-  }
   return suggestion(key, OPTIONS[call]);
 }
 
@@ -281,7 +297,7 @@ function validateTimeoutMs(name: string, value: unknown): void {
   }
 }
 
-function validatePositiveInteger(name: string, value: unknown): void {
+export function validatePositiveInteger(name: string, value: unknown): void {
   if (value != null && !(isInteger(value) && value >= 1)) {
     throw new RangeError(`${name} must be a positive integer, got ${describeValue(value)}`);
   }

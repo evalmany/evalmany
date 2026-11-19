@@ -1,23 +1,32 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
 export interface ExactOptions<O, E, X> {
   /** Name of the scorer. Default: `exact`. */
-  name?: string;
+  name?: string | undefined;
   /** Compare strings without regard to case. Default: false. */
-  ignoreCase?: boolean;
+  ignoreCase?: boolean | undefined;
   /** Trim strings before they are compared. Default: false. */
-  trim?: boolean;
+  trim?: boolean | undefined;
   /** Picks the field to score. Default: the output itself. */
-  output?: (output: O) => unknown;
+  output?: ((output: O) => unknown) | undefined;
   /**
    * The expected value: a value, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. A case without `expected`, and a function that returns
    * `undefined`, end the trial in `error`: they are mistakes in the dataset, not wrong answers.
    */
-  expected?: X | ((expected: E) => X | undefined);
+  expected?: X | ((expected: E) => X | undefined) | undefined;
 }
+
+const OPTIONS = optionNames<ExactOptions<unknown, unknown, unknown>>({
+  name: true,
+  ignoreCase: true,
+  trim: true,
+  output: true,
+  expected: true,
+});
 
 /**
  * Passes when the picked output deep-equals the expected value. Both must be plain JSON values:
@@ -27,6 +36,7 @@ export interface ExactOptions<O, E, X> {
 export function exact<O = unknown, E = unknown, X = unknown>(
   options: ExactOptions<O, E, X> = {},
 ): Scorer<unknown, O, E> {
+  rejectUnknownKeys('exact', options, OPTIONS);
   const { name = 'exact', ignoreCase = false, trim = false, output, expected } = options;
   const fold = (text: string): string => {
     const trimmed = trim ? trimText(text) : text;

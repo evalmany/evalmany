@@ -1,12 +1,12 @@
 """pytest adapter for trialkit.
 
 The test form: `describe_eval` marks a module or a class, each test function in it is one case, and
-its body runs as the trials of the case. The tests call the task through the fixture `run` and
-score its output with the fixture `score`. Annotate them with `RunFixture` and `ScoreFixture` in a
-`def` test, and with `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The
-definition form: `eval_suite` makes one test for each case of an `EvalDefinition`, and a last test
-for its set checks. A suite that gets no `reporters` writes one JSON Lines file for each run to
-`eval-results/`.
+its body runs as the trials of the case. The tests call the task through the fixture `eval_run`
+and score its output with the fixture `eval_score`. Annotate them with `RunFixture` and
+`ScoreFixture` in a `def` test, and with `AsyncRunFixture` and `AsyncScoreFixture` in an
+`async def` test. The definition form: `eval_suite` makes one test for each case of an
+`EvalDefinition`, and a last test for its set checks. A suite that gets no `reporters` writes one
+JSON Lines file for each run to `eval-results/`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
-from pytest_trialkit.form import (
+from pytest_trialkit._form import (
     AsyncRunFixture,
     AsyncScoreFixture,
     RunFixture,
@@ -25,7 +25,7 @@ from pytest_trialkit.form import (
     case_mark,
     eval_mark,
 )
-from pytest_trialkit.runs import (
+from pytest_trialkit._runs import (
     DECLARATION_ATTRIBUTE,
     TEST_PARAMETER,
     Declaration,
@@ -45,12 +45,12 @@ from trialkit.core import (
 from trialkit.core.adapter import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CaseMarks,
+    Metadata,
     Suite,
+    check_case_marks,
     create_suite,
     eval_settings,
 )
-from trialkit.core.definitions import Metadata
-from trialkit.core.validate import check_case_marks
 
 __all__ = [
     "AsyncRunFixture",
@@ -93,20 +93,20 @@ def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for e
 
     Put it in `pytestmark` of a test module, or on a test class as a decorator. Each test function
     of the module or class is one case, in the order of collection, and the body of the test runs as
-    the trials of its case. The test calls the task with the fixture `run`:
+    the trials of its case. The test calls the task with the fixture `eval_run`:
 
     ```python
     pytestmark = describe_eval("classify", task=classify, trials=3, verdict="majority")
 
 
-    def test_double_charge(run):
-        assert run("I was charged twice.") == "billing"
+    def test_double_charge(eval_run):
+        assert eval_run("I was charged twice.") == "billing"
     ```
 
     `name` is the eval name, and it is also the id of the dataset. Each option may be `None`: that
     is its default.
 
-    - `task`: the function that `run(input)` calls: `(input)` or `(input, ctx)`, a plain function
+    - `task`: the function that `eval_run(input)` calls: `(input)` or `(input, ctx)`, a plain
       or a coroutine function. It is the entry of your app, so it needs no wrapper.
     - `trials`, `verdict`, `early_stop` and `error_retries`: the trial policy, with the names and
       the defaults of the fields of `EvalDefinition`: one trial, verdict `"all"`, early stop, no
@@ -164,8 +164,8 @@ def eval_case(
 
     ```python
     @eval_case(tags=["regression"])
-    async def test_crash(run):
-        assert await run("I see an error on upload.") == "bug"
+    async def test_crash(eval_run):
+        assert await eval_run("I see an error on upload.") == "bug"
     ```
 
     The test must be in a module or class that `describe_eval` marks. The marks are those of

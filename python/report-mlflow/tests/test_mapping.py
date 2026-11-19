@@ -12,7 +12,7 @@ from typing import Any, cast
 import pytest
 
 from trialkit.core import CaseResult, RunCompleted, RunStarted, ScoreEvent, TrialCompleted
-from trialkit.core.util import utf16_order
+from trialkit.core.internal import utf16_order
 from trialkit.report_mlflow._mapping import (
     _cut,
     _short_hash,

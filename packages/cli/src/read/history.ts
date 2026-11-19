@@ -1,12 +1,12 @@
 import type { CaseOutcome, Span } from '@trialkit/core';
-import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
 import {
   isLogEntry,
   LOG_ATTACHMENT,
   type LogEntry,
   MAX_LOG_BYTES,
   validateSpans,
-} from '@trialkit/core/util';
+} from '@trialkit/core/internal';
+import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates } from '../rates.js';
 import { compareNames, sum } from '../util.js';
@@ -30,8 +30,8 @@ import {
   type PairwiseCase,
   type ScorerRecord,
   type TrialRecord,
+  type TrialRecordsByRun,
   type TrialScore,
-  type Trials,
 } from './types.js';
 
 /** Per file, the invalid lines that get their own warning; one more warning counts the rest. */
@@ -93,7 +93,7 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
 export async function readTrials(
   runs: readonly { runId: string; file: string }[],
   onWarning?: (warning: string) => void,
-): Promise<Trials> {
+): Promise<TrialRecordsByRun> {
   const runIds = [...new Set(runs.map((run) => run.runId))];
   const files = [...new Set(runs.map((run) => run.file))];
   const trials = new Map<string, Map<string, TrialRecord[]>>();

@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from pytest_trialkit.runs import Declaration, SuiteRun
+from pytest_trialkit._runs import Declaration, SuiteRun
 from python.pytest.tests.support import (
     declare,
     exact,

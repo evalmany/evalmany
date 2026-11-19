@@ -24,7 +24,8 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.core.util import call_in_thread, describe_value, utf16_order, whole_number
+from trialkit.core.internal import call_in_thread, utf16_order, whole_number
+from trialkit.core.util import describe_value
 
 from ._judge import PromptSource, is_prompt_source
 
@@ -50,7 +51,7 @@ class CalibrationResult:
 
     case_id: str
     human: Label
-    judge: Label
+    judge_label: Label
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +73,7 @@ class UnstableCase:
 
     case_id: str
     human: Label
-    judge: list[Label]
+    judge_labels: list[Label]
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,8 +275,8 @@ async def calibrate(
         kappa=kappa,
         kappa_interval=kappa_interval,
         confusion=confusion,
-        results=[CalibrationResult(pair.case_id, pair.human, pair.judge) for pair in pairs],
-        disagreements=[pair for pair in pairs if pair.human != pair.judge],
+        results=[CalibrationResult(pair.case_id, pair.human, pair.judge_label) for pair in pairs],
+        disagreements=[pair for pair in pairs if pair.human != pair.judge_label],
         order_flips=tuple(entry.pair.case_id for entry in scored if entry.flipped),
         errors=errors,
         usage=run.summary.usage,
@@ -462,14 +463,14 @@ def _agreement_stats(
     agreement goes through the same map, (n^2 x end - chance) / (n^2 - chance), cut at -1.
     """
     labels = sorted(
-        {_key(pair.human) for pair in pairs} | {_key(pair.judge) for pair in pairs},
+        {_key(pair.human) for pair in pairs} | {_key(pair.judge_label) for pair in pairs},
         key=utf16_order,
     )
     confusion = {row: dict.fromkeys(labels, 0) for row in labels}
     for pair in pairs:
-        confusion[_key(pair.human)][_key(pair.judge)] += 1
+        confusion[_key(pair.human)][_key(pair.judge_label)] += 1
     n = len(pairs)
-    agreed = sum(_key(pair.human) == _key(pair.judge) for pair in pairs)
+    agreed = sum(_key(pair.human) == _key(pair.judge_label) for pair in pairs)
     chance = sum(
         sum(confusion[label].values()) * sum(confusion[row][label] for row in labels)
         for label in labels

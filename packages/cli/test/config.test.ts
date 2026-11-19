@@ -9,7 +9,6 @@ import {
   type CompareOptions,
   type Comparison,
   compareRuns,
-  type Difference,
   type History,
   type HistoryRun,
   type HistorySummary,
@@ -20,6 +19,7 @@ import {
   summarizeHistory,
 } from '../src/index.js';
 import { summaryRuns } from '../src/model/summary.js';
+import type { Difference } from '../src/model/types.js';
 import { fieldText } from '../src/model/value.js';
 import { type Sides, withClock } from './compare-history.js';
 import {

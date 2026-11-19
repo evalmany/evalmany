@@ -1,5 +1,5 @@
 id: plan-quality
-version: "2"
+version: "1"
 description: >-
   Checks whether a public plan is executable, complete and ordered for the task and known
   capabilities.

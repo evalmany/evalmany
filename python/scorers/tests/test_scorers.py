@@ -57,7 +57,7 @@ def make(name: str, **options: Any) -> Any:
         ),
         (
             "tool_calls",
-            {"order": "any", "args": "subset"},
+            {"order": "any", "args_match": "subset"},
             [{"name": "f", "args": {"a": 1, "b": 2}}, {"name": "f", "args": {"a": 1}}],
             [{"name": "f", "args": {"a": 1}}, {"name": "f", "args": {"a": 1, "b": 2}}],
             1,

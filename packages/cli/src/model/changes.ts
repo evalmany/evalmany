@@ -10,8 +10,8 @@ const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as cons
 export function policyChanges(before: RunPolicy, after: RunPolicy): PolicyChange[] {
   return POLICY_FIELDS.flatMap((field): PolicyChange[] => {
     const old = before[field];
-    const value = after[field];
-    return canonicalJson(old) === canonicalJson(value) ? [] : [{ field, previous: old, value }];
+    const latest = after[field];
+    return canonicalJson(old) === canonicalJson(latest) ? [] : [{ field, previous: old, latest }];
   });
 }
 
@@ -27,6 +27,6 @@ export function labelChanges(
 ): LabelChange[] {
   return names.flatMap((name): LabelChange[] => {
     const texts = apart(labelValue(label(before, name)), labelValue(label(after, name)));
-    return texts ? [{ label: name, previous: texts[0], value: texts[1] }] : [];
+    return texts ? [{ label: name, previous: texts[0], latest: texts[1] }] : [];
   });
 }

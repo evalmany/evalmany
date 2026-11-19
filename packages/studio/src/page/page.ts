@@ -1,7 +1,7 @@
 // The page: the HTML of the whole document and of each fragment that htmx swaps in. The areas of
 // the page (docs/design.md, "The page") each have a module; this module puts them together.
 
-import { type Html, html } from '@trialkit/core/util';
+import { type Html, html } from '@trialkit/core/internal';
 import { bar, canRun, controls, status, summary } from './bar.js';
 import { pageChanges, type SavedChanges } from './changes-view.js';
 import { compare } from './comparison-view.js';

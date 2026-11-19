@@ -28,6 +28,9 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
+from trialkit.core._definitions import InputlessDataset
+from trialkit.core._errors import is_misuse
+from trialkit.core._hashing import hashed_cases, input_hash
 from trialkit.core.adapter import (
     CaseMarks,
     EvalSettings,
@@ -36,9 +39,6 @@ from trialkit.core.adapter import (
     eval_settings,
     trial_counts,
 )
-from trialkit.core.definitions import InputlessDataset
-from trialkit.core.errors import is_misuse
-from trialkit.core.hashing import hashed_cases, input_hash
 from trialkit.core.util import canonical_json
 
 INPUT_HASH = read_spec("fixtures/input-hash.json")
@@ -294,7 +294,7 @@ async def test_each_run_call_in_the_test_form_records_the_attachment_run(
     await suite.close()
 
     values = [
-        e["value"] for e in reporter.events if e["type"] == "Attachment" and e["name"] == "run"
+        e["value"] for e in reporter.events if e["type"] == "AttachmentAdded" and e["name"] == "run"
     ]
     assert values == [row["value"]]
     assert trial_outcomes(reporter.events) == [row.get("outcome", "pass")]

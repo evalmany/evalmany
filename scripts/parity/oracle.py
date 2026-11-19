@@ -50,11 +50,11 @@ from trialkit.core import (
     tag,
     wilson,
 )
-from trialkit.core.errors import error_class
-from trialkit.core.hashing import dataset_hash, hashed_cases
-from trialkit.core.jsontext import json_problem, json_text, nests_too_deep
+from trialkit.core._errors import error_class
+from trialkit.core._hashing import dataset_hash, hashed_cases
+from trialkit.core._jsontext import js_number, json_problem, json_text, nests_too_deep
 from trialkit.core.stats import Rate, rate_difference
-from trialkit.core.util import canonical_json, describe_value, js_number
+from trialkit.core.util import canonical_json, describe_value
 
 # One event loop for every scenario. A new loop makes a socket pair on Windows, and thousands of
 # them in a row can run out of ports.

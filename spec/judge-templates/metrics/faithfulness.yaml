@@ -1,5 +1,5 @@
 id: faithfulness
-version: "2"
+version: "1"
 description: >-
   Checks whether all factual answer claims follow from the supplied sources. Explicit abstention can
   pass.

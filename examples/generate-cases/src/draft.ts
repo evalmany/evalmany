@@ -28,7 +28,7 @@ export function fakeDrafter(): ModelClient {
 
 /** Drafts cases from the seeds, and writes them to `draft.yaml` in the folder for review. */
 export async function draftCases(folder: string) {
-  const seeds = await readCases(SEEDS);
+  const seeds = readCases(SEEDS);
   const result = await generateCases({
     model: fakeDrafter(),
     source: { cases: seeds },

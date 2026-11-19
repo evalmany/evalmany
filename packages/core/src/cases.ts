@@ -1,7 +1,7 @@
 import { canonicalCases } from './hash.js';
 import { describeValue, errorMessage } from './text.js';
 import type { EvalCase } from './types.js';
-import { validateCase } from './validate.js';
+import { optionNames, rejectUnknownKeys, validateCase } from './validate.js';
 
 const CASE_FIELDS: Record<string, true> = {
   id: true,
@@ -14,19 +14,32 @@ const CASE_FIELDS: Record<string, true> = {
 };
 const OPTIONAL_CASE_FIELDS = ['expected', 'tags', 'metadata', 'skip', 'xfail'] as const;
 
+/** The options of `casesFromRows`. */
+export interface CaseRowsOptions {
+  /** Where the rows came from: a file path, `tickets-api`, a table name. A non-empty string. */
+  source: string;
+  /** The one-based line of each row in its source. Default: none; a message names the row. */
+  lines?: readonly number[] | undefined;
+}
+
+const CASE_ROWS_OPTIONS = optionNames<CaseRowsOptions>({ source: true, lines: true });
+
 /**
  * Validates case rows from any source (a database, an API, a parser) with the rules of
  * `readCases`: the same fields, ids, metadata and JSON values. `source` names where the rows came
  * from: a file path, `tickets-api`, a table name. `lines`, when given, has the one-based line of
  * each row in that source. A problem throws a `TypeError`: `<source>:<line>: <reason>` with
  * `lines`, and `<source>: row <n>: <reason>` without them. It does not change `rows`: a case is a
- * new object, and the values inside it are shared with its row.
+ * new object, and the values inside it are shared with its row. `I` and `E` are what the caller
+ * states about the input and the expected value: the rows are not checked against them.
  */
-export function casesFromRows(
+export function casesFromRows<I = unknown, E = unknown>(
   rows: unknown,
-  options: { source: string; lines?: readonly number[] },
-): EvalCase<unknown, unknown>[] {
-  const { source, lines } = (options ?? {}) as { source?: unknown; lines?: readonly number[] };
+  options: CaseRowsOptions,
+): EvalCase<I, E>[] {
+  const given = options ?? {};
+  rejectUnknownKeys('casesFromRows', given, CASE_ROWS_OPTIONS);
+  const { source, lines } = given as { source?: unknown; lines?: readonly number[] };
   if (typeof source !== 'string' || source === '') {
     throw new TypeError(
       `casesFromRows: source must be a non-empty string, got ${describeValue(source)}`,
@@ -51,7 +64,7 @@ export function casesFromRows(
   for (const [index, value] of rows.entries()) {
     addCase(source, lines?.[index], value, cases, ids);
   }
-  return cases;
+  return cases as EvalCase<I, E>[];
 }
 
 /** A `TypeError` that names a line of the source. */

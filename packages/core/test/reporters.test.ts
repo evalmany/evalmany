@@ -1,7 +1,14 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { consoleReporter, jsonl, rate, runEval, type TrialkitEvent, tag } from '../src/index.js';
+import {
+  consoleReporter,
+  jsonlSink,
+  rate,
+  runEval,
+  type TrialkitEvent,
+  tag,
+} from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
 import { assertValidEvent, memoryReporter, scriptedEval, tempDir } from './helpers.js';
 
@@ -41,7 +48,7 @@ describe('event timestamps', () => {
   });
 });
 
-describe('jsonl', () => {
+describe('jsonlSink', () => {
   it('writes one schema-valid line for each event, in order, and closes the sink once', async () => {
     const lines: string[] = [];
     let closes = 0;
@@ -49,7 +56,7 @@ describe('jsonl', () => {
     await runEval(scriptedEval({ a: ['pass'] }), {
       reporters: [
         events,
-        jsonl({
+        jsonlSink({
           write: (line) => void lines.push(line),
           close: () => {
             closes++;
@@ -67,7 +74,7 @@ describe('jsonl', () => {
   it('takes a sink that has no close', async () => {
     const lines: string[] = [];
     const result = await runEval(scriptedEval({ a: ['pass'] }), {
-      reporters: [jsonl({ write: (line) => void lines.push(line) })],
+      reporters: [jsonlSink({ write: (line) => void lines.push(line) })],
     });
     expect(result.reporterErrors).toEqual([]);
     expect(JSON.parse(lines.at(-1) as string)).toMatchObject({ type: 'RunCompleted' });
@@ -76,7 +83,7 @@ describe('jsonl', () => {
   it('waits for a sink that writes later, and reports the error of its write without changing the outcomes', async () => {
     const result = await runEval(scriptedEval({ a: ['pass'] }), {
       reporters: [
-        jsonl({
+        jsonlSink({
           write: async () => {
             await Promise.resolve();
             throw new Error('the disk is full');

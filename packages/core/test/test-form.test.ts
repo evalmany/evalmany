@@ -696,8 +696,8 @@ describe('createTestSuite: the run', () => {
       },
     ]);
     expect(
-      eventsOf(reporter.events, 'Attachment').map((event) =>
-        event.type === 'Attachment' ? event.name : '',
+      eventsOf(reporter.events, 'AttachmentAdded').map((event) =>
+        event.type === 'AttachmentAdded' ? event.name : '',
       ),
     ).toEqual(['note', 'run']);
   });

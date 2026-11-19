@@ -7,7 +7,7 @@ import { defineEval, runEval } from '@trialkit/core';
 import { sha256Hex } from '@trialkit/core/util';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { calibrate, type MetricJudgeOptions, metricJudge, type PromptText } from '../src/index.js';
-import { faithfulnessV2 } from '../src/metrics.js';
+import { faithfulnessV1 } from '../src/metrics.js';
 import { readPrompt } from '../src/node/yaml.js';
 import { aCase, fakeContext, fakeModel, judgeData, promptHashOf, verdictText } from './helpers.js';
 
@@ -17,6 +17,11 @@ import { aCase, fakeContext, fakeModel, judgeData, promptHashOf, verdictText } f
 vi.mock('../../cases/src/parser.cjs', async () => {
   const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
   return { requireFromModule: runtime.createRequire(import.meta.url) };
+});
+// Resolve after the hoisted cases-parser mock; a static import would load the .cts parser first.
+vi.mock('../src/node/parser.cjs', async () => {
+  const yaml = await import('../../cases/src/yaml.js');
+  return { requireFromModule: () => yaml };
 });
 
 const folder = fileURLToPath(new URL('../../../spec/fixtures/read-prompt-files/', import.meta.url));
@@ -104,7 +109,7 @@ describe('a prompt file as the prompt of a metric judge', () => {
 
   it('sends the exact text of the file in a run, and records the override', async () => {
     const model = fakeModel([verdictText(true, 'Supported.')]);
-    const faithfulness = metricJudge(faithfulnessV2, {
+    const faithfulness = metricJudge(faithfulnessV1, {
       model,
       rubric,
       prompt: readPrompt(file('faithfulness.yaml')),
@@ -123,8 +128,8 @@ describe('a prompt file as the prompt of a metric judge', () => {
     expect(model.requests).toHaveLength(1);
     expect(model.systemPrompt()).toBe(system);
     expect(model.userPrompt()).toBe(user);
-    // The metric stays faithfulness@2. The source says that the text came from the caller.
-    expect(judgeData(score)['template']).toBe('faithfulness@2');
+    // The metric stays faithfulness@1. The source says that the text came from the caller.
+    expect(judgeData(score)['template']).toBe('faithfulness@1');
     expect(judgeData(score)['promptSource']).toBe('override');
     expect(promptHashOf(score)).toBe(`sha256:${await sha256Hex(system)}`);
   });
@@ -132,7 +137,7 @@ describe('a prompt file as the prompt of a metric judge', () => {
   it('tells `|` from `|-`: the line break at the end of a text is part of the prompt', async () => {
     const send = async (name: string) => {
       const model = fakeModel([verdictText(true)]);
-      const judge = metricJudge(faithfulnessV2, { model, rubric, prompt: readPrompt(file(name)) });
+      const judge = metricJudge(faithfulnessV1, { model, rubric, prompt: readPrompt(file(name)) });
       const score = await judge.score({
         evalCase: aCase('c', 'input'),
         output: evidence,
@@ -152,10 +157,10 @@ describe('a prompt file as the prompt of a metric judge', () => {
     const model = fakeModel([]);
     // The file is a valid prompt: only the metric knows which placeholders it needs.
     const prompt = readPrompt(file('other-metric.yaml'));
-    const thrown = errorFrom(() => metricJudge(faithfulnessV2, { model, prompt }));
+    const thrown = errorFrom(() => metricJudge(faithfulnessV1, { model, prompt }));
     expect(thrown).toBeInstanceOf(TypeError);
     expect(thrown.message).toBe(
-      'metricJudge: faithfulness@2: prompt.user has the unknown placeholder {{input}}; ' +
+      'metricJudge: faithfulness@1: prompt.user has the unknown placeholder {{input}}; ' +
         'this metric knows {{request}}, {{sources}}, {{answer}} in user',
     );
     expect(model.requests).toEqual([]);
@@ -163,7 +168,7 @@ describe('a prompt file as the prompt of a metric judge', () => {
 
   it('is the judge that calibrate reports, with the source override', async () => {
     const model = fakeModel([verdictText(true, 'Supported.')]);
-    const judge = metricJudge(faithfulnessV2, {
+    const judge = metricJudge(faithfulnessV1, {
       model,
       rubric,
       prompt: readPrompt(file('faithfulness.yaml')),
@@ -172,7 +177,7 @@ describe('a prompt file as the prompt of a metric judge', () => {
       { evalCase: aCase('phone', evidence.request), output: evidence, label: true },
     ]);
     expect(report.errors).toEqual([]);
-    expect(report.judge).toMatchObject({ template: 'faithfulness@2', promptSource: 'override' });
+    expect(report.judge).toMatchObject({ template: 'faithfulness@1', promptSource: 'override' });
     expect(report.judge?.promptHash).toBe(`sha256:${await sha256Hex(system)}`);
   });
 });
@@ -183,7 +188,7 @@ describe('the type of readPrompt', () => {
     expectTypeOf<PromptText>().toEqualTypeOf<NonNullable<MetricJudgeOptions['prompt']>>();
     // `tsc` checks this call like the rest of the file. A result of type `unknown` for each key,
     // as `readYamlMapping` gives, is TS2769 under `strict`.
-    const judge = metricJudge(faithfulnessV2, {
+    const judge = metricJudge(faithfulnessV1, {
       model: fakeModel([]),
       prompt: readPrompt(file('faithfulness.yaml')),
     });

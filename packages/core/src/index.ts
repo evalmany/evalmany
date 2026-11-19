@@ -23,15 +23,15 @@ export {
 } from './model.js';
 export type { RunOptions, StartRunOptions } from './options.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
-export { jsonl, type LineSink } from './reporters/jsonl.js';
+export { jsonlSink, type LineSink } from './reporters/jsonl.js';
 export { defineEval, runEval } from './run.js';
 export {
   type ModelCall,
-  modelCalls,
+  modelCallsOf,
   type Span,
   type SpanAttributes,
   type ToolCall,
-  toolCalls,
+  toolCallsOf,
 } from './spans.js';
 export {
   type Interval,

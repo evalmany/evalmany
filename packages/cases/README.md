@@ -59,6 +59,8 @@ const cases = readTomlCases('evals/cases.toml');
 
 TOML 1.0 uses `[[cases]]` tables and supports multi-line strings; CRLF reads as LF. TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds are refused. It has the same case fields and JSON-value rules as YAML. Date and time values, non-finite numbers, and integers that are not exactly representable as an ECMAScript double fail. Taplo can use the same [`cases.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json).
 
+An unreadable file throws an `Error` with the operating-system error as its `cause`. Invalid content throws `TypeError` instead.
+
 ## Write a draft
 
 ```ts
@@ -83,5 +85,7 @@ await writeCases('draft.yaml', result.rows); // rows from generateCases in @tria
 | `readYamlMapping(path)` from `@trialkit/cases/yaml`   | Synchronously reads one UTF-8 YAML file whose root is a mapping and returns it as plain data, `Record<string, unknown>`, by the YAML rules of the case files. It reports a problem as `TypeError` with path, source line, and reason.                                |
 | `readTomlCases(path)` from `@trialkit/cases/toml`     | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
 | `writeCases(path, rows)` from `@trialkit/cases/write` | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
+
+The case readers accept optional input and expected type parameters, for example `readYamlCases<Ticket, string>(path)`. These state the caller's trust in the file; they do not validate its values against those types.
 
 The shared [`read-case-files` corpus](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/read-case-files/) pins both readers, and the shared [`write-cases` fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/write-cases/) pins both writers.

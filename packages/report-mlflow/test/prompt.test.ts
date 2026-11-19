@@ -735,7 +735,9 @@ describe('the options', () => {
     await expect(bad({ host, name: 'triage', alias: 10n })).rejects.toThrow(
       /alias must be a non-empty string/,
     );
-    await expect(bad(undefined as unknown as object)).rejects.toThrow(/needs exactly one/);
+    await expect(bad(undefined as unknown as object)).rejects.toThrow(
+      'loadPrompt: options must be an object, got undefined',
+    );
   });
 
   it('refuse a runtime without a global fetch, unless the fetch option is given', async () => {

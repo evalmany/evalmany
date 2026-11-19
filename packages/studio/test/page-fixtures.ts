@@ -68,7 +68,7 @@ export function started(runId: string, caseId: string, trial: number): TrialkitE
 /** The `run` attachment that a task's output arrives in. */
 function ran(runId: string, caseId: string, trial: number, output: unknown): TrialkitEvent {
   const value = { input: caseId, output };
-  return { ...envelope, type: 'Attachment', runId, caseId, trial, name: 'run', value };
+  return { ...envelope, type: 'AttachmentAdded', runId, caseId, trial, name: 'run', value };
 }
 
 export function completed(

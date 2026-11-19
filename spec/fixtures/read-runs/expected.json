@@ -567,7 +567,7 @@
     }
   },
   "attachments": {
-    "description": "What readRuns({ attachments }) and read_runs(attachments=...) keep in the runs of the files named here, when they read this folder with these names: the Attachment events with one of the names, in file order, as caseId, trial, name and value. The runs and the problems are as in files, so the option changes neither. Without the option, no run has an attachment. An attachment of a run that has not started, and one after RunCompleted, is left out without a problem.",
+    "description": "What readRuns({ attachments }) and read_runs(attachments=...) keep in the runs of the files named here, when they read this folder with these names: the AttachmentAdded events with one of the names, in file order, as caseId, trial, name and value. The runs and the problems are as in files, so the option changes neither. Without the option, no run has an attachment. An attachment of a run that has not started, and one after RunCompleted, is left out without a problem.",
     "names": ["run"],
     "files": {
       "kept-attachments.jsonl": {

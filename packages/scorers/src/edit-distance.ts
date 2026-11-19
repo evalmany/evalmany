@@ -1,4 +1,5 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { assertUnit, expectedFrom, pickOutput, requireString } from './common.js';
 
@@ -11,21 +12,29 @@ const MAX_LENGTH = 10_000;
 
 export interface EditDistanceOptions<O, E> {
   /** Name of the scorer. Default: `edit-distance`. */
-  name?: string;
+  name?: string | undefined;
   /** The similarity needed to pass, from 0 to 1. Default: 0.8. */
-  threshold?: number;
+  threshold?: number | undefined;
   /** Compare without regard to case. Default: false. */
-  ignoreCase?: boolean;
+  ignoreCase?: boolean | undefined;
   /** Picks the string to score. Default: the output itself. */
-  output?: (output: O) => string | undefined;
+  output?: ((output: O) => string | undefined) | undefined;
   /**
    * The expected string: a string, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. A case without `expected`, a function that returns
    * `undefined`, and a value that is not a string end the trial in `error`: they are mistakes in
    * the dataset, not wrong answers.
    */
-  expected?: string | ((expected: E) => string | undefined);
+  expected?: string | ((expected: E) => string | undefined) | undefined;
 }
+
+const OPTIONS = optionNames<EditDistanceOptions<unknown, unknown>>({
+  name: true,
+  threshold: true,
+  ignoreCase: true,
+  output: true,
+  expected: true,
+});
 
 /**
  * The value is the similarity `1 - levenshtein / longest`, where lengths count code points. Two
@@ -36,6 +45,7 @@ export interface EditDistanceOptions<O, E> {
 export function editDistance<O = unknown, E = unknown>(
   options: EditDistanceOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
+  rejectUnknownKeys('editDistance', options, OPTIONS);
   const { name = 'edit-distance', threshold = 0.8, ignoreCase = false, output, expected } = options;
   assertUnit(name, 'threshold', threshold);
   const wanted = expectedFrom(name, expected, (value) => requireString(name, 'expected', value));

@@ -1,7 +1,8 @@
 import { type FileHandle, open, unlink } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
-import { canonicalJson, caseRowTooDeep, describeValue, errorMessage } from '@trialkit/core/util';
+import { caseRowTooDeep } from '@trialkit/core/internal';
+import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
 import type * as YAML from 'yaml';
 import { CASE_FILE_TOO_DEEP, optionalParser } from './shared.js';
 

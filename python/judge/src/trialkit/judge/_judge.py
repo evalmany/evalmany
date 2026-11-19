@@ -17,7 +17,7 @@ from trialkit.core import (
     TrialContext,
     scorer,
 )
-from trialkit.core.errors import misuse
+from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
 
 from ._frozen import freeze
@@ -237,8 +237,15 @@ async def ask_judge(setup: Setup, system: str, user: str, ctx: TrialContext) -> 
             temperature=setup.temperature,
         ),
     )
-    if reply.usage is not None:
-        ctx.add_usage(**reply.usage)
+    usage = reply.usage
+    if usage is not None:
+        ctx.add_usage(
+            usage.input_tokens,
+            usage.output_tokens,
+            cached_input_tokens=usage.cached_input_tokens,
+            reasoning_tokens=usage.reasoning_tokens,
+            cost=usage.cost,
+        )
     return reply
 
 

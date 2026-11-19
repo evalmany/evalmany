@@ -1,18 +1,22 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { pickOutput, requireString } from './common.js';
 
 export interface RegexOptions<O> {
   /** Name of the scorer. Default: `regex`. */
-  name?: string;
+  name?: string | undefined;
   /** The pattern to find in the output. The scorer copies it; the caller's object is not changed. */
   pattern: RegExp;
   /** Picks the string to search. Default: the output itself. */
-  output?: (output: O) => string | undefined;
+  output?: ((output: O) => string | undefined) | undefined;
 }
+
+const OPTIONS = optionNames<RegexOptions<unknown>>({ name: true, pattern: true, output: true });
 
 /** Passes when the output matches the pattern. The output must be a string. */
 export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O, unknown> {
+  rejectUnknownKeys('regex', options, OPTIONS);
   const { name = 'regex', pattern: source, output } = options;
   if (!(source instanceof RegExp)) {
     throw new TypeError(`${name}: pattern must be a RegExp, got ${describeValue(source)}`);

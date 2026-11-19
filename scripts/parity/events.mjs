@@ -74,7 +74,7 @@ function normalizeEvent(event, libraryName) {
     event.library.name = '<library>';
   }
   if (
-    event.type === 'Attachment' &&
+    event.type === 'AttachmentAdded' &&
     event.name === LOG_ATTACHMENT &&
     isRecord(event.value) &&
     typeof event.value.offsetMs === 'number'

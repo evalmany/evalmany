@@ -1,3 +1,4 @@
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { passKs, summarizePassK } from '../rates.js';
 import type { HistoryRun } from '../read/types.js';
@@ -25,6 +26,14 @@ interface Settings {
 }
 
 const DEFAULT_BY = ['model', 'prompt'];
+const OPTIONS = optionNames<SummaryOptions>({
+  by: true,
+  mark: true,
+  evalName: true,
+  since: true,
+  last: true,
+  k: true,
+});
 const CONSISTENCY_LABELS = ['0%', '(0, 25%]', '(25%, 50%]', '(50%, 75%]', '(75%, 100%)', '100%'];
 const SCORE_BINS = 10;
 // Score values such as 0.1 + 0.7 (0.7999…) belong in the bin of the decimal value that they stand for.
@@ -44,6 +53,7 @@ export function summarizeHistory(
   runs: readonly HistoryRun[],
   options: SummaryOptions = {},
 ): HistorySummary {
+  rejectUnknownKeys('summarizeHistory', options, OPTIONS);
   const settings = resolveOptions(options);
   const evals = new Map<string, HistoryRun[]>();
   for (const run of runs) {

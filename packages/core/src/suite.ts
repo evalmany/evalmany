@@ -57,9 +57,9 @@ export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
    * The suite name. Default: the eval name. Set it when one file runs the same eval several times,
    * for example once per model, so each suite has its own name in the test output.
    */
-  name?: string;
+  name?: string | undefined;
   /** Cases that run at the same time, as in `runEval`. Default: 1. Definition form only. */
-  concurrency?: number;
+  concurrency?: number | undefined;
 }
 
 /** The name of the last test of a suite whose eval has set checks. */

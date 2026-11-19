@@ -1,5 +1,5 @@
 id: instruction-following
-version: "2"
+version: "1"
 description: >-
   Checks whether a response satisfies all applicable trusted instructions.
 output: verdict

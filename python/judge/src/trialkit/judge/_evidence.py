@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from trialkit.core import Span
-from trialkit.core.errors import misuse
+from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
 from ._conversation import ConversationProblem, conversation_text, read_conversation

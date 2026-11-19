@@ -15,7 +15,14 @@ import {
 } from './suite.js';
 import { callerFrames, caseReport, type TestReport } from './test-report.js';
 import type { EvalDefinition } from './types.js';
-import { rejectUnknownOptions, requireText, resolveConcurrency, validate } from './validate.js';
+import {
+  optionNames,
+  rejectUnknownKeys,
+  rejectUnknownOptions,
+  requireText,
+  resolveConcurrency,
+  validate,
+} from './validate.js';
 
 export { type Run, startRun } from './run.js';
 export type {
@@ -33,7 +40,8 @@ export type { TestReport };
 /**
  * Builds the assertion-count and snapshot checks shared by expect-style runner adapters.
  * `refused` checks runner-specific features first, and `withinTrial` binds matcher calls to a
- * trial. Each case gets its own hooks and snapshot baseline.
+ * trial. Each case gets its own hooks and snapshot baseline. A key that is not an option throws a
+ * `TypeError`.
  */
 export function createTrialHooks(options: {
   getState(): {
@@ -42,9 +50,10 @@ export function createTrialHooks(options: {
     snapshotState?: unknown;
   };
   resetAssertions(): void;
-  withinTrial?: NonNullable<TrialHooks['withinTrial']>;
-  refused?: () => RefusedFeature | undefined;
+  withinTrial?: NonNullable<TrialHooks['withinTrial']> | undefined;
+  refused?: (() => RefusedFeature | undefined) | undefined;
 }): TrialHooks {
+  rejectUnknownKeys('createTrialHooks', options, TRIAL_HOOKS_OPTIONS);
   let snapshots = snapshotCount(options.getState().snapshotState);
   return {
     ...(options.withinTrial && { withinTrial: options.withinTrial }),
@@ -63,6 +72,13 @@ export function createTrialHooks(options: {
     },
   };
 }
+
+const TRIAL_HOOKS_OPTIONS = optionNames<Parameters<typeof createTrialHooks>[0]>({
+  getState: true,
+  resetAssertions: true,
+  withinTrial: true,
+  refused: true,
+});
 
 const SNAPSHOT_COUNTERS = ['added', 'matched', 'unmatched', 'updated'] as const;
 

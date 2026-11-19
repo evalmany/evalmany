@@ -1,15 +1,15 @@
 import type {
   CaseOutcome,
   CheckOutcome,
+  RunStarted,
   RunSummary,
   Span,
   TrialOutcome,
-  TrialPolicy,
 } from '@trialkit/core';
-import type { LogEntry } from '@trialkit/core/util';
+import type { LogEntry } from '@trialkit/core/internal';
 
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
-export type RunPolicy = Required<TrialPolicy>;
+export type RunPolicy = RunStarted['policy'];
 
 /** Why a run stopped early: core writes `tokenBudget`, `signal` or `error`; a newer writer may add others. */
 export type StoppedBy = NonNullable<RunSummary['stoppedBy']> | (string & {});
@@ -109,7 +109,7 @@ export interface TrialRecord {
 }
 
 /** The trials of the runs, per run id and then per case id, in trial order. `readTrials` makes it. */
-export type Trials = ReadonlyMap<string, ReadonlyMap<string, readonly TrialRecord[]>>;
+export type TrialRecordsByRun = ReadonlyMap<string, ReadonlyMap<string, readonly TrialRecord[]>>;
 
 /**
  * What a run recorded about one scorer: the values that the scores of its trials carry. A list has

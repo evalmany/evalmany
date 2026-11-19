@@ -9,7 +9,7 @@
 // `check-doc-code.mjs` merges with the folder of the blocks (`rootDirs`).
 
 declare module '*/openrouter.ts' {
-  export const client: import('@trialkit/judge/openai').OpenAIChatClient;
+  export const client: import('@trialkit/judge/openai').OpenaiChatClient;
 }
 
 declare module '*/classify.ts' {
@@ -32,7 +32,7 @@ declare module '*/triage.eval' {
 /** The eval of a studio file: it takes the config. */
 declare module '*/triage.eval.ts' {
   export function triageEval(
-    client: import('@trialkit/judge/openai').OpenAIChatClient,
+    client: import('@trialkit/judge/openai').OpenaiChatClient,
     config: { model: string },
   ): import('@trialkit/core').EvalDefinition<string, string>;
 }
@@ -52,7 +52,7 @@ declare module '*/triage.ts' {
   export function triageTicket(
     ticket: string,
     options: {
-      client: import('@trialkit/judge/openai').OpenAIChatClient;
+      client: import('@trialkit/judge/openai').OpenaiChatClient;
       model: string;
       signal?: AbortSignal;
     },
@@ -63,7 +63,7 @@ declare module '*/triage.ts' {
 
   /** The function of the studio files: the config picks the model. */
   export function triage(
-    client: import('@trialkit/judge/openai').OpenAIChatClient,
+    client: import('@trialkit/judge/openai').OpenaiChatClient,
     config: { model: string },
     input: string,
   ): Promise<string>;
@@ -72,7 +72,7 @@ declare module '*/triage.ts' {
 declare module '*/fake-openai.ts' {
   export function fakeOpenAI(
     reply: () => { content: string },
-  ): import('@trialkit/judge/openai').OpenAIChatClient;
+  ): import('@trialkit/judge/openai').OpenaiChatClient;
 }
 
 declare module '*/evaluation.ts' {
@@ -84,7 +84,7 @@ declare module '*/judges.ts' {
 }
 
 /** The app's OpenAI SDK client, or any client with the same `chat.completions.create`. */
-declare const client: import('@trialkit/judge/openai').OpenAIChatClient;
+declare const client: import('@trialkit/judge/openai').OpenaiChatClient;
 
 /** The model of a judge: `openaiModel`, `aiSdkModel` or `fromFunction` make one. */
 declare const model: import('@trialkit/core').ModelClient;

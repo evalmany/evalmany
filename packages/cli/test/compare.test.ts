@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { type CaseOutcome, rateDifference, wilson } from '@trialkit/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  type CaseRecord,
   type CompareOptions,
   type Comparison,
   compareRuns,
@@ -10,8 +9,8 @@ import {
   type HistoryRun,
   readHistory,
   renderComparison,
-  type ScorerRecord,
 } from '../src/index.js';
+import type { CaseRecord, ScorerRecord } from '../src/read/types.js';
 import { notComparedText } from '../src/render/comparison.js';
 import {
   BASE_JUDGE,

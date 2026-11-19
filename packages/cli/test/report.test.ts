@@ -2,15 +2,15 @@ import { join } from 'node:path';
 import { wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
-  type CaseRecord,
   type History,
   type HistoryRun,
   type HistorySummary,
   readHistory,
   renderReport,
-  type SeriesSummary,
   summarizeHistory,
 } from '../src/index.js';
+import type { SeriesSummary } from '../src/model/types.js';
+import type { CaseRecord } from '../src/read/types.js';
 import { runOf, useFixtures } from './helpers.js';
 import { OTHER_EVAL, type RunIds, writeHistory } from './history.js';
 
@@ -228,7 +228,7 @@ describe('summarizeHistory', () => {
     expect(runs.map((r) => [r.runId, r.datasetChanged, r.policyChanges, r.labelChanges])).toEqual([
       [ids.a1, false, [], []],
       [ids.a2, false, [], []],
-      [ids.a3, true, [], [{ label: 'prompt', previous: 'p@1', value: 'p@2' }]],
+      [ids.a3, true, [], [{ label: 'prompt', previous: 'p@1', latest: 'p@2' }]],
     ]);
     const b3 = seriesOf(summary)['model-b']?.runs.at(-1);
     expect(b3).toMatchObject({ runId: ids.b3, completed: false, datasetChanged: false });
@@ -248,7 +248,7 @@ describe('summarizeHistory', () => {
       );
     const changes = (labels: Record<string, string>[]) =>
       summaryOf(labels).evals[0]?.series[0]?.runs.map((r) => r.labelChanges);
-    const change = (previous: string, value: string) => [{ label: 'prompt', previous, value }];
+    const change = (previous: string, latest: string) => [{ label: 'prompt', previous, latest }];
 
     // Each step is a change. No label shows as `-`, so the label `-` shows in quotes next to it.
     expect(
@@ -306,7 +306,7 @@ describe('summarizeHistory', () => {
     ).toEqual([
       ['A', false, []],
       ['B', false, []],
-      ['C', true, [{ field: 'trials', previous: 3, value: 5 }]],
+      ['C', true, [{ field: 'trials', previous: 3, latest: 5 }]],
     ]);
   });
 
@@ -318,8 +318,8 @@ describe('summarizeHistory', () => {
         ids.c2,
         false,
         [
-          { field: 'trials', previous: 3, value: 5 },
-          { field: 'verdict', previous: 'majority', value: { atLeast: 4 } },
+          { field: 'trials', previous: 3, latest: 5 },
+          { field: 'verdict', previous: 'majority', latest: { atLeast: 4 } },
         ],
       ],
     ]);

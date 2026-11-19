@@ -25,7 +25,7 @@ def test_the_sample_has_every_kind_of_event_and_every_outcome() -> None:
         "CaseStarted",
         "TrialStarted",
         "TrialCompleted",
-        "Attachment",
+        "AttachmentAdded",
         "CaseCompleted",
         "CheckCompleted",
         "RunCompleted",

@@ -12,7 +12,7 @@ import type {
   FlipKind,
   GateRule,
   NotCompared,
-  PassRates,
+  PassRateChanges,
   Regression,
 } from './types.js';
 
@@ -64,7 +64,7 @@ export function gateFailure(
  * trial pass rates do not compare (`trialRatesApart`). The gate and the output both use this test,
  * so that they agree.
  */
-export function trialRateFell({ trials }: PassRates): boolean {
+export function trialRateFell({ trials }: PassRateChanges): boolean {
   return trials.change !== null && trials.change.high < 0;
 }
 
@@ -81,8 +81,8 @@ export function trialRatesApart(base: RunPolicy, head: RunPolicy): string | unde
   const changed = policyChanges(base, head).filter(({ field }) => field !== 'errorRetries');
   if (changed.length === 0) return undefined;
   const fields = changed.map(
-    ({ field, previous, value }) =>
-      `${field} ${policyValueText(previous)} → ${policyValueText(value)}`,
+    ({ field, previous, latest }) =>
+      `${field} ${policyValueText(previous)} → ${policyValueText(latest)}`,
   );
   return `the trial policy differs (${fields.join(', ')}), and a run with early stop weights its trial pass rate toward the cases that ran more trials`;
 }
@@ -215,7 +215,7 @@ export function partialRun({ cases, dataset }: HistoryRun): Regression['partial'
 export function regressionOf(
   flips: readonly CaseFlip[],
   checkFlips: readonly CheckFlip[],
-  rates: PassRates,
+  rates: PassRateChanges,
   head: HistoryRun,
   { rate, maxCost }: GateRule,
   removed: string[] = [],

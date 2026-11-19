@@ -1,4 +1,4 @@
-import { type Html, html } from '@trialkit/core/util';
+import { type Html, html } from '@trialkit/core/internal';
 import { shortHashes } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
 import { clipped, valueText } from './run-cases.js';

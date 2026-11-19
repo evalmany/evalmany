@@ -1,6 +1,6 @@
 import type { Reporter } from '@trialkit/core';
+import { isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/internal';
 import { type RunFileOptions, runFileOpener } from '@trialkit/core/node';
-import { isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/util';
 import { junitXml, type RunRecord, trialRecord } from './report.js';
 
 /**
@@ -28,7 +28,7 @@ export function junitFile(options: RunFileOptions): Reporter {
       const run = runs.get(event.runId);
       if (!run) return;
       switch (event.type) {
-        case 'Attachment': {
+        case 'AttachmentAdded': {
           if (event.name !== LOG_ATTACHMENT || !isLogEntry(event.value)) return;
           const trials = run.logs.get(event.caseId) ?? new Map();
           const entries = trials.get(event.trial) ?? [];

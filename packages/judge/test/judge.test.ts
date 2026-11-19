@@ -483,8 +483,8 @@ describe('option types', () => {
       /^rubricJudge: expected must be a string or a function/,
     );
     expect(() =>
-      classifierJudge({ model, rubric: RUBRIC, choices: CHOICES, pass: 'yes' as never }),
-    ).toThrow(/^classifierJudge: pass must be a function/);
+      classifierJudge({ model, rubric: RUBRIC, choices: CHOICES, passLabel: 'yes' as never }),
+    ).toThrow(/^classifierJudge: passLabel must be a function/);
   });
 
   const generate = async () => ({ text: '' });

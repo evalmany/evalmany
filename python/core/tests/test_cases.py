@@ -12,7 +12,7 @@ import pytest
 from python.core.tests.growth import LIMIT, growth
 from python.core.tests.support import SPEC, read_spec
 from trialkit.core import Dataset, EvalCase, dataset_hash, read_cases
-from trialkit.core.hashing import hashed_cases
+from trialkit.core._hashing import hashed_cases
 
 FOLDER = SPEC / "fixtures" / "read-cases"
 FILES: dict[str, dict[str, Any]] = read_spec("fixtures/read-cases/expected.json")["files"]

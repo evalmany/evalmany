@@ -8,7 +8,7 @@ import type {
   TrialCompleted,
   TrialOutcome,
 } from '@trialkit/core';
-import { formatLogs } from '@trialkit/core/util';
+import { formatLogs } from '@trialkit/core/internal';
 import { attributes, escapeText, seconds } from './xml.js';
 
 /** What the reporter keeps of a trial: enough for the report, without the score data. */

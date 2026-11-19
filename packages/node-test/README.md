@@ -23,7 +23,7 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 ```
 
 - Declare at the top level and run `node --test`. Node's TypeScript stripping needs `.ts` relative imports; alternatively compile first. CommonJS can use `require('@trialkit/node-test')`.
-- Exports: `describeEval`, `evalSuite`. `it.for` passes `(row, ctx)`; `node:test` has no table form.
+- Exports: `describeEval`, `evalSuite`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`; `node:test` has no table form.
 - The default reporter writes `eval-results/<eval name>.<run id>.jsonl`; `reporters: []` writes nothing.
 
 ## Reference

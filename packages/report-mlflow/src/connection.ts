@@ -1,4 +1,5 @@
-import { describeValue, MAX_TIMER_MS } from '@trialkit/core/util';
+import { MAX_TIMER_MS } from '@trialkit/core/internal';
+import { describeValue } from '@trialkit/core/util';
 import type { Fetch, Token } from './client.js';
 
 /** How to reach the server. `mlflowReporter`, `uploadJsonl` and `loadPrompt` take these options. */
@@ -13,15 +14,15 @@ export type Connection = {
    * Sent as `Authorization: Bearer <token>`. A function is called before each request, so a token
    * that expires can be renewed. Default: no `Authorization` header.
    */
-  token?: Token;
+  token?: Token | undefined;
   /**
    * The time that one request to the server may take, in milliseconds, from the call of `fetch` to
    * the end of the reply body. A request that takes longer throws, like any request that fails.
    * An integer from 1 to 2147483647. Default: 30000.
    */
-  requestTimeoutMs?: number;
+  requestTimeoutMs?: number | undefined;
   /** Default: the global `fetch`. Give one to add retries, headers or a proxy. */
-  fetch?: Fetch;
+  fetch?: Fetch | undefined;
 };
 
 /** The connection options after the check, in the form that `MlflowApi` takes. */

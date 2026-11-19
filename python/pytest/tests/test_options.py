@@ -19,7 +19,7 @@ import pytest
 
 from python.core.tests.support import keyword_defaults
 from python.pytest.tests.support import read_run, read_runs, run_module, verbose
-from trialkit.core.validate import RUN_OPTIONS
+from trialkit.core._validate import RUN_OPTIONS
 from trialkit.pytest import describe_eval, eval_suite
 
 # The keywords of each function that are not options of a run.

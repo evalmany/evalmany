@@ -1,4 +1,5 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { assertUnit, expectedFrom, pickOutput } from './common.js';
 
@@ -9,21 +10,29 @@ export type SetItem = string | number;
 
 export interface SetMatchOptions<O, E> {
   /** Name of the scorer. Default: `set-match`. */
-  name?: string;
+  name?: string | undefined;
   /** The metric that is the value. Default: `f1`. */
-  metric?: SetMetric;
+  metric?: SetMetric | undefined;
   /** The value needed to pass, from 0 to 1. Default: 1 (an exact match). */
-  threshold?: number;
+  threshold?: number | undefined;
   /** Picks the items of the output. Default: the output itself. */
-  output?: (output: O) => Iterable<SetItem> | undefined;
+  output?: ((output: O) => Iterable<SetItem> | undefined) | undefined;
   /**
    * The expected items: an iterable, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. A case without `expected`, a function that returns
    * `undefined`, and a value that is not an iterable of strings or finite numbers end the trial in
    * `error`: they are mistakes in the dataset, not wrong answers.
    */
-  expected?: Iterable<SetItem> | ((expected: E) => Iterable<SetItem> | undefined);
+  expected?: Iterable<SetItem> | ((expected: E) => Iterable<SetItem> | undefined) | undefined;
 }
+
+const OPTIONS = optionNames<SetMatchOptions<unknown, unknown>>({
+  name: true,
+  metric: true,
+  threshold: true,
+  output: true,
+  expected: true,
+});
 
 const MAX_LISTED = 10;
 
@@ -43,6 +52,7 @@ const METRICS: Record<SetMetric, (hits: number, actual: number, expected: number
 export function setMatch<O = unknown, E = unknown>(
   options: SetMatchOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
+  rejectUnknownKeys('setMatch', options, OPTIONS);
   const { name = 'set-match', metric = 'f1', threshold = 1, output, expected } = options;
   if (!Object.hasOwn(METRICS, metric)) {
     throw new TypeError(

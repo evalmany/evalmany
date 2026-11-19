@@ -1,5 +1,5 @@
 id: knowledge-retention
-version: "2"
+version: "1"
 description: >-
   Checks that assistant replies respect the relevant user facts and commitments of the earlier
   conversation: every reply, or the one targeted reply.

@@ -1,27 +1,22 @@
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { caseRowTooDeep, jsonLevels, MAX_CASE_FILE_DEPTH } from '../src/json.js';
 import { defineEval, runEval } from '../src/run.js';
 import { wilson } from '../src/stats.js';
+import { percent, plural } from '../src/text.js';
 import * as util from '../src/util.js';
 import {
   canonicalJson,
-  caseRowTooDeep,
   describeValue,
   errorMessage,
   isPlainObject,
-  jsonLevels,
-  MAX_CASE_FILE_DEPTH,
-  MAX_TIMER_MS,
   misuseError,
-  percent,
-  plural,
-  requireText,
   scoreInterval,
   sha256Hex,
   trimText,
-  validateLabels,
 } from '../src/util.js';
+import { MAX_TIMER_MS, requireText, validateLabels } from '../src/validate.js';
 
 /**
  * A value made in a new vm context. Jest and Vitest `vmThreads` hand such values to a test: their
@@ -32,31 +27,14 @@ const foreign = (code: string): unknown => runInNewContext(code);
 describe('@trialkit/core/util', () => {
   it('exports the documented helpers and nothing else', () => {
     expect(Object.keys(util).sort()).toEqual([
-      'Html',
-      'LOG_ATTACHMENT',
-      'MAX_CASE_FILE_DEPTH',
-      'MAX_LOGS',
-      'MAX_LOG_BYTES',
-      'MAX_TIMER_MS',
       'canonicalJson',
-      'caseRowTooDeep',
       'describeValue',
       'errorMessage',
-      'formatLogs',
-      'html',
-      'isLogEntry',
       'isPlainObject',
-      'jsonLevels',
       'misuseError',
-      'percent',
-      'plural',
-      'raw',
-      'requireText',
       'scoreInterval',
       'sha256Hex',
       'trimText',
-      'validateLabels',
-      'validateSpans',
     ]);
   });
 });

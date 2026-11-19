@@ -1,32 +1,42 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
 export interface NumericOptions<O, E> {
   /** Name of the scorer. Default: `numeric`. */
-  name?: string;
+  name?: string | undefined;
   /** Largest allowed difference. Must be a finite number of zero or more. Default: 0. */
-  tolerance?: number;
+  tolerance?: number | undefined;
   /**
    * With a scale, the value is `max(0, 1 - d / scale)`, where d is the difference. Without one, the
    * value is 1 when the score passes and 0 when it does not. Must be a finite number above zero.
    */
-  scale?: number;
+  scale?: number | undefined;
   /** Picks the number to score. Default: the output itself. */
-  output?: (output: O) => number | undefined;
+  output?: ((output: O) => number | undefined) | undefined;
   /**
    * The expected number: a number, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. A case without `expected`, a function that returns
    * `undefined`, and a value that is not a finite number end the trial in `error`: they are
    * mistakes in the dataset, not wrong answers.
    */
-  expected?: number | ((expected: E) => number | undefined);
+  expected?: number | ((expected: E) => number | undefined) | undefined;
 }
+
+const OPTIONS = optionNames<NumericOptions<unknown, unknown>>({
+  name: true,
+  tolerance: true,
+  scale: true,
+  output: true,
+  expected: true,
+});
 
 /** Passes when the output is within `tolerance` of the expected number. Non-finite numbers throw. */
 export function numeric<O = unknown, E = unknown>(
   options: NumericOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
+  rejectUnknownKeys('numeric', options, OPTIONS);
   const { name = 'numeric', tolerance = 0, scale, output, expected } = options;
   if (!(Number.isFinite(tolerance) && tolerance >= 0)) {
     throw new RangeError(

@@ -32,6 +32,8 @@ from trialkit.core import (
     tag,
 )
 from trialkit.core import adapter as adapter_module
+from trialkit.core._errors import is_misuse
+from trialkit.core._hashing import config_hash
 from trialkit.core.adapter import (
     CHECKS_TEST,
     DEFAULT_TRIAL_TIMEOUT_MS,
@@ -41,8 +43,6 @@ from trialkit.core.adapter import (
     create_suite,
     start_run,
 )
-from trialkit.core.errors import is_misuse
-from trialkit.core.hashing import config_hash
 
 RIGHT = "right"
 
@@ -190,10 +190,12 @@ class TestModule:
             "EvalTest",
             "EvalTestContext",
             "LOG_ATTACHMENT",
+            "Metadata",
             "Run",
             "Suite",
             "SuiteTest",
             "TestReport",
+            "check_case_marks",
             "create_eval_suite",
             "create_suite",
             "eval_settings",
@@ -1315,7 +1317,6 @@ class TestTracebackOfADeclaration:
             ),
             {"trials": 0},
             {"verdict": "once"},
-            {"policy": "once"},
         ],
         ids=str,
     )

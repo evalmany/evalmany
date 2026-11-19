@@ -74,9 +74,9 @@ describe('calibrate: statistics', () => {
       true: { false: 1, true: 4 },
     });
     expect(report.disagreements).toEqual([
-      { caseId: 'c5', human: true, judge: false, reason: 'verdict c5' },
-      { caseId: 'c6', human: false, judge: true, reason: 'verdict c6' },
-      { caseId: 'c7', human: false, judge: true, reason: 'verdict c7' },
+      { caseId: 'c5', human: true, judgeLabel: false, reason: 'verdict c5' },
+      { caseId: 'c6', human: false, judgeLabel: true, reason: 'verdict c6' },
+      { caseId: 'c7', human: false, judgeLabel: true, reason: 'verdict c7' },
     ]);
     expect(report.errors).toEqual([]);
     expect(report.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
@@ -111,7 +111,7 @@ describe('calibrate: statistics', () => {
       B: { A: 1, B: 4, C: 1 },
       C: { A: 0, B: 2, C: 6 },
     });
-    expect(report.disagreements.map((d) => [d.caseId, d.human, d.judge])).toEqual([
+    expect(report.disagreements.map((d) => [d.caseId, d.human, d.judgeLabel])).toEqual([
       ['c6', 'A', 'B'],
       ['c7', 'B', 'A'],
       ['c12', 'B', 'C'],
@@ -618,13 +618,13 @@ describe('calibrate: real judges', () => {
     expect(report.kappa).toBe(0.5);
     expect(report.confusion).toEqual({ false: { false: 1, true: 1 }, true: { false: 0, true: 2 } });
     expect(report.results).toEqual([
-      { caseId: 'a', human: true, judge: true },
-      { caseId: 'b', human: false, judge: true },
-      { caseId: 'c', human: false, judge: false },
-      { caseId: 'd', human: true, judge: true },
+      { caseId: 'a', human: true, judgeLabel: true },
+      { caseId: 'b', human: false, judgeLabel: true },
+      { caseId: 'c', human: false, judgeLabel: false },
+      { caseId: 'd', human: true, judgeLabel: true },
     ]);
     expect(report.disagreements).toEqual([
-      { caseId: 'b', human: false, judge: true, reason: 'because' },
+      { caseId: 'b', human: false, judgeLabel: true, reason: 'because' },
     ]);
     expect(report.usage).toEqual({ inputTokens: 800, outputTokens: 80 });
     expect(model.requests).toHaveLength(4);
@@ -658,12 +658,12 @@ describe('calibrate: real judges', () => {
       rude: { polite: 1, rude: 1 },
     });
     expect(report.results).toEqual([
-      { caseId: 'a', human: 'polite', judge: 'polite' },
-      { caseId: 'b', human: 'rude', judge: 'rude' },
-      { caseId: 'c', human: 'rude', judge: 'polite' },
+      { caseId: 'a', human: 'polite', judgeLabel: 'polite' },
+      { caseId: 'b', human: 'rude', judgeLabel: 'rude' },
+      { caseId: 'c', human: 'rude', judgeLabel: 'polite' },
     ]);
     expect(report.disagreements).toEqual([
-      { caseId: 'c', human: 'rude', judge: 'polite', reason: 'reason c' },
+      { caseId: 'c', human: 'rude', judgeLabel: 'polite', reason: 'reason c' },
     ]);
   });
 
@@ -726,7 +726,7 @@ describe('calibrate: recorded spans', () => {
     expect(report.errors).toHaveLength(1);
     expect(report.errors[0]).toMatchObject({ caseId: 'a' });
     expect(report.errors[0]?.message).toContain('spanId must be unique');
-    expect(report.results).toEqual([{ caseId: 'b', human: true, judge: true }]);
+    expect(report.results).toEqual([{ caseId: 'b', human: true, judgeLabel: true }]);
   });
 });
 
@@ -815,17 +815,17 @@ describe('calibrate: repeats', () => {
     expect(report.n).toBe(2);
     expect(report.agreement).toBe(0.5);
     expect(report.results).toEqual([
-      { caseId: 'c1', human: true, judge: true },
-      { caseId: 'c2', human: true, judge: false },
+      { caseId: 'c1', human: true, judgeLabel: true },
+      { caseId: 'c2', human: true, judgeLabel: false },
     ]);
     expect(report.disagreements).toEqual([
-      { caseId: 'c2', human: true, judge: false, reason: 'call 1' },
+      { caseId: 'c2', human: true, judgeLabel: false, reason: 'call 1' },
     ]);
     expect(report.confusion).toEqual({ false: { false: 0, true: 0 }, true: { false: 1, true: 1 } });
     expect(report.stability).toMatchObject({ repeats: 3, n: 2, stable: 0, rate: 0 });
     expect(report.stability?.unstable).toEqual([
-      { caseId: 'c1', human: true, judge: [true, false, false] },
-      { caseId: 'c2', human: true, judge: [false, true, true] },
+      { caseId: 'c1', human: true, judgeLabels: [true, false, false] },
+      { caseId: 'c2', human: true, judgeLabels: [false, true, true] },
     ]);
   });
 
@@ -1051,7 +1051,7 @@ describe('calibrate: repeats', () => {
     const report = await calibrate(judge, labeled, { repeats: 3 });
     expect(calls).toEqual([1, 2, 3]);
     expect(report.errors).toEqual([]);
-    expect(report.results).toEqual([{ caseId: 'c1', human: 'polite', judge: 'polite' }]);
+    expect(report.results).toEqual([{ caseId: 'c1', human: 'polite', judgeLabel: 'polite' }]);
     expect(report.stability).toMatchObject({ n: 1, stable: 1, errors: [] });
   });
 });

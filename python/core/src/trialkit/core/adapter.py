@@ -35,12 +35,13 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Generic, NoReturn, TypeVar
 
-from trialkit.core.context import TrialContext
-from trialkit.core.definitions import (
+from trialkit.core._context import TrialContext
+from trialkit.core._definitions import (
     CasePredicate,
     EvalCase,
     EvalDefinition,
     InputlessDataset,
+    Metadata,
     PartialChecks,
     ScoreValue,
     SetCheck,
@@ -48,11 +49,11 @@ from trialkit.core.definitions import (
     Verdict,
     scorer,
 )
-from trialkit.core.errors import misuse
-from trialkit.core.events import Reporter
-from trialkit.core.logs import LOG_ATTACHMENT, format_logs, is_log_entry
-from trialkit.core.policy import TrialPolicy, required_passes, resolve_policy
-from trialkit.core.report import (
+from trialkit.core._errors import misuse
+from trialkit.core._events import Reporter
+from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
+from trialkit.core._policy import TrialPolicy, required_passes, resolve_policy
+from trialkit.core._report import (
     TestReport,
     case_report,
     checks_report,
@@ -60,9 +61,9 @@ from trialkit.core.report import (
     problems,
     trial_counts,
 )
-from trialkit.core.results import CaseResult
-from trialkit.core.run import Run, begin_run, start_run
-from trialkit.core.testform import (
+from trialkit.core._results import CaseResult
+from trialkit.core._run import Run, begin_run, start_run
+from trialkit.core._testform import (
     ASSERT_SCORE,
     ASSERT_VERSION,
     Body,
@@ -70,10 +71,11 @@ from trialkit.core.testform import (
     CaseMarks,
     EvalTestContext,
 )
-from trialkit.core.validate import (
+from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
     RunOptions,
+    check_case_marks,
     check_definition,
     check_eval,
     require_fixed_trials,
@@ -94,10 +96,12 @@ __all__ = [
     "EvalSuite",
     "EvalTest",
     "EvalTestContext",
+    "Metadata",
     "Run",
     "Suite",
     "SuiteTest",
     "TestReport",
+    "check_case_marks",
     "create_eval_suite",
     "create_suite",
     "eval_settings",

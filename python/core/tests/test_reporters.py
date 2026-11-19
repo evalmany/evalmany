@@ -33,8 +33,8 @@ from trialkit.core import (
     rate,
     run_eval,
 )
-from trialkit.core import events as events_module
-from trialkit.core import reporters as reporters_module
+from trialkit.core import _events as events_module
+from trialkit.core import _reporters as reporters_module
 from trialkit.core.adapter import start_run
 
 RIGHT = "right"
@@ -200,6 +200,9 @@ class TestJsonlFile:
             f"jsonl_file: {path} already exists; delete it, or use dir for one file per run"
         )
         assert error.name == "FileExistsError"
+        # The system error is the cause of the message, as for an unreadable case file.
+        assert error.cause is not None
+        assert error.cause.name == "FileExistsError"
         assert path.read_text("utf-8") == "old\n"
 
     @asynctest
@@ -233,7 +236,7 @@ class TestJsonlFile:
         # give the file back, and keep the other runs going.
         reporter = jsonl_file(dir=tmp_path)
         start: Any = {"type": "RunStarted", "runId": "bad", "evalName": "bad"}
-        broken: Any = {"type": "Attachment", "runId": "bad", "value": math.nan}
+        broken: Any = {"type": "AttachmentAdded", "runId": "bad", "value": math.nan}
         reporter.on_event(start)
         with pytest.raises(ValueError):  # noqa: PT011 - the text is the one of the json module
             reporter.on_event(broken)
@@ -295,7 +298,7 @@ class TestJsonlFile:
         files = self.watch_the_files(monkeypatch)
         reporter = jsonl_file(dir=tmp_path)
         start: Any = {"type": "RunStarted", "runId": "bad", "evalName": "bad"}
-        broken: Any = {"type": "Attachment", "runId": "bad", "value": math.nan}
+        broken: Any = {"type": "AttachmentAdded", "runId": "bad", "value": math.nan}
         reporter.on_event(start)
         assert [file.closed for file in files] == [False]
 
@@ -348,7 +351,7 @@ class TestJsonlFile:
         attachments = [
             e
             for e in events_of_the_task(read_events(next(tmp_path.iterdir())))
-            if e["type"] == "Attachment"
+            if e["type"] == "AttachmentAdded"
         ]
         assert [(a["name"], a["value"]) for a in attachments] == [
             ("request", {"prompt": "p", "n": [1, 2.5, None, True]}),

@@ -65,6 +65,6 @@ describe('the types of recordingFetch and replayFetch', () => {
     // @ts-expect-error The mode records every call, or replays hits and records misses.
     expect(() => recordingFetch(numberedFetch(), [], { mode: 'replay' })).toThrow();
     // @ts-expect-error `save` is an option of recordingFetch, not of replayFetch.
-    expect(() => replayFetch([], { save: () => {} })).not.toThrow();
+    expect(() => replayFetch([], { save: () => {} })).toThrow('"save" is not an option');
   });
 });

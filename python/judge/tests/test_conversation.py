@@ -20,7 +20,7 @@ from trialkit.judge import (
     metric_judge,
 )
 from trialkit.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
-from trialkit.judge.metrics import completeness_v2, goal_accuracy_v2, knowledge_retention_v2
+from trialkit.judge.metrics import completeness_v1, goal_accuracy_v1, knowledge_retention_v1
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/conversations.json").read_text(
@@ -111,7 +111,7 @@ def test_reject_non_json_values_that_canonical_json_would_transform(
     assert str(caught.value) == reason
 
 
-@pytest.mark.parametrize("metric", [completeness_v2, goal_accuracy_v2])
+@pytest.mark.parametrize("metric", [completeness_v1, goal_accuracy_v1])
 def test_score_complete_conversation_from_test_form_run(metric: Any) -> None:
     seed = {"turns": [{"id": "u", "role": "user", "content": "Tell me the time."}]}
     requests: list[ModelRequest] = []
@@ -167,7 +167,7 @@ def test_a_picker_gives_the_target_of_each_case_and_a_bad_target_ends_the_case_i
         return ModelReply(text="", model="fake", json={"reason": "r", "pass": True})
 
     judge = metric_judge(
-        knowledge_retention_v2,
+        knowledge_retention_v1,
         model=from_function("fake:judge", generate),
         evidence=lambda case, output: {
             "conversation": output["conversation"],
@@ -198,7 +198,7 @@ def test_a_picker_gives_the_target_of_each_case_and_a_bad_target_ends_the_case_i
     error = next(case for case in result.cases if case.case_id == "bad-turn-after").trials[0].error
     assert error is not None
     assert error.message.startswith(
-        "metric_judge: knowledge-retention@2: evidence.conversation must be a valid conversation: "
+        "metric_judge: knowledge-retention@1: evidence.conversation must be a valid conversation: "
         "turn content must be a string for case bad-turn-after, got "
     )
     # The cases with a bad conversation or target never reached the model. Without a target, every

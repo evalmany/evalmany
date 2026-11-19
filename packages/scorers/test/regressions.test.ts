@@ -116,10 +116,10 @@ describe('scorer misuse and bounded work', () => {
   });
 
   it.each([
-    { order: 'exact', results: 'equal' },
-    { order: 'inOrder', results: 'equal' },
-    { order: 'exact', args: 'subset', results: 'subset' },
-    { order: 'inOrder', args: 'subset', results: 'subset' },
+    { order: 'exact', resultsMatch: 'equal' },
+    { order: 'inOrder', resultsMatch: 'equal' },
+    { order: 'exact', argsMatch: 'subset', resultsMatch: 'subset' },
+    { order: 'inOrder', argsMatch: 'subset', resultsMatch: 'subset' },
   ] as const)('scores 300 calls with the cheap order %j', async (options) => {
     const calls = Array.from({ length: 300 }, (_, index) => ({
       name: 'tool',
@@ -152,12 +152,12 @@ describe('scorer misuse and bounded work', () => {
       { name: 'tool', args: { x: 1 } },
       { name: 'tool', args: { y: 2 } },
     ];
-    expect((await scoreOf(toolCalls({ order: 'any', args: 'subset' }), actual, wanted)).pass).toBe(
-      true,
-    );
+    expect(
+      (await scoreOf(toolCalls({ order: 'any', argsMatch: 'subset' }), actual, wanted)).pass,
+    ).toBe(true);
     const repeated = Array.from({ length: 256 }, () => ({ name: 'tool', args: {} }));
     expect(
-      (await scoreOf(toolCalls({ order: 'any', args: 'subset' }), repeated, repeated)).pass,
+      (await scoreOf(toolCalls({ order: 'any', argsMatch: 'subset' }), repeated, repeated)).pass,
     ).toBe(true);
   });
 

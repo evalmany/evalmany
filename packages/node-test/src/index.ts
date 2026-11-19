@@ -11,6 +11,8 @@ import {
 } from '@trialkit/core/adapter';
 import { withDefaultReporters } from '@trialkit/core/node';
 
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+
 /** The parts of the node:test context that the adapter uses. */
 type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;
 

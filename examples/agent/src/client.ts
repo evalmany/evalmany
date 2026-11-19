@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { loadCassette } from '@trialkit/replay/node';
+import { readCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 
 export const CASSETTE = fileURLToPath(new URL('../cassette.json', import.meta.url));
@@ -11,7 +11,7 @@ export function replayClient(): OpenAI {
   return new OpenAI({
     apiKey: 'replay',
     baseURL: BASE_URL,
-    fetch: replayFetch(loadCassette(CASSETTE), {
+    fetch: replayFetch(readCassette(CASSETTE), {
       hint: 'Run pnpm record:fake in examples/agent to restore the scripted recording.',
     }),
     maxRetries: 0,

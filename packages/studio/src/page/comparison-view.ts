@@ -1,7 +1,7 @@
 // The compare area: your changes against the saved config. It says only what the two runs support
 // (docs/design.md, "Comparing with the saved config").
 
-import { type Html, html } from '@trialkit/core/util';
+import { type Html, html } from '@trialkit/core/internal';
 import type { EvalComparison, GateRule, RateEstimate } from 'trialkit';
 import type { StudioComparison } from '../comparison-result.js';
 import { clip, oob, splitMessage } from './html.js';

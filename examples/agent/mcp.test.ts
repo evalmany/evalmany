@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { loadCassette } from '@trialkit/replay/node';
+import { readCassette } from '@trialkit/replay/node';
 import { expect, it } from 'vitest';
 import { CASSETTE } from './src/client.ts';
 import { tools } from './src/tools.ts';
@@ -38,7 +38,7 @@ it('compares MCP tool names and input schemas with the committed snapshot', asyn
 });
 
 it('records the same input schemas that the MCP server lists', async () => {
-  const body = loadCassette(CASSETTE)
+  const body = readCassette(CASSETTE)
     .map((entry) => entry.request.body)
     .find((value) => typeof value === 'object' && value !== null && 'tools' in value);
   if (

@@ -814,7 +814,9 @@ describe('the options', () => {
     const noPrototype = Object.create(null) as object;
     expect(bad({ host: noPrototype, experimentId: '7' })).toThrow(TypeError);
     expect(bad({ ...valid, token: 10n })).toThrow(/token must be a non-empty string or a function/);
-    expect(bad(undefined as unknown as object)).toThrow(/needs exactly one/);
+    expect(bad(undefined as unknown as object)).toThrow(
+      'mlflowReporter: options must be an object, got undefined',
+    );
   });
 
   it('refuse a runtime without a global fetch, unless the fetch option is given', () => {

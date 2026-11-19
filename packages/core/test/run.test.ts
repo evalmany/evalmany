@@ -492,9 +492,9 @@ describe('ctx.attach', () => {
       { name: 'run', value: { input: 'in' } },
     ]);
     // No event has the value, so a reporter has nothing that it cannot write.
-    expect(events.flatMap((event) => (event.type === 'Attachment' ? [event.name] : []))).toEqual([
-      'run',
-    ]);
+    expect(
+      events.flatMap((event) => (event.type === 'AttachmentAdded' ? [event.name] : [])),
+    ).toEqual(['run']);
     expect(events.at(-1)?.type).toBe('RunCompleted');
   });
 
@@ -531,7 +531,7 @@ describe('ctx.attach', () => {
     );
 
     const values = reporter.events.flatMap((event) =>
-      event.type === 'Attachment' ? [event.value] : [],
+      event.type === 'AttachmentAdded' ? [event.value] : [],
     );
     expect(values).toEqual([
       '1970-01-01T00:00:00.000Z',
@@ -566,7 +566,7 @@ describe('ctx.attach', () => {
 
     const recorded = { input: { messages: ['hi'] }, output: { reply: ['hi'] } };
     expect(result.cases[0]?.trials[0]?.attachments).toEqual([{ name: 'run', value: recorded }]);
-    const event = reporter.events.find((item) => item.type === 'Attachment');
+    const event = reporter.events.find((item) => item.type === 'AttachmentAdded');
     expect(event).toMatchObject({ name: 'run', value: recorded });
   });
 
@@ -1714,10 +1714,10 @@ describe('events', () => {
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
-      'Attachment',
+      'AttachmentAdded',
       'TrialCompleted',
       'TrialStarted',
-      'Attachment',
+      'AttachmentAdded',
       'TrialCompleted',
       'CaseCompleted',
       'RunCompleted',
@@ -1784,7 +1784,7 @@ describe('events', () => {
       { reporters: [reporter] },
     );
     const values = reporter.events.flatMap((event) =>
-      event.type === 'Attachment' ? [event.value] : [],
+      event.type === 'AttachmentAdded' ? [event.value] : [],
     );
     expect(values).toEqual([
       { input: 0, output: '{}' },
@@ -1835,8 +1835,8 @@ describe('events', () => {
     expect(closes).toBe(1);
     expect(other.events.map((event) => event.type)).toEqual([
       'RunStarted',
-      ...['CaseStarted', 'TrialStarted', 'Attachment', 'TrialCompleted', 'CaseCompleted'],
-      ...['CaseStarted', 'TrialStarted', 'Attachment', 'TrialCompleted', 'CaseCompleted'],
+      ...['CaseStarted', 'TrialStarted', 'AttachmentAdded', 'TrialCompleted', 'CaseCompleted'],
+      ...['CaseStarted', 'TrialStarted', 'AttachmentAdded', 'TrialCompleted', 'CaseCompleted'],
       'RunCompleted',
     ]);
     expect(result.cases.map((c) => c.outcome)).toEqual(['pass', 'fail']);
@@ -1903,7 +1903,7 @@ describe('events', () => {
     const kinds = new Set(reporter.events.map((e) => e.type));
     expect([...kinds].sort()).toEqual(
       [
-        'Attachment',
+        'AttachmentAdded',
         'CaseCompleted',
         'CaseStarted',
         'CheckCompleted',
@@ -1913,7 +1913,9 @@ describe('events', () => {
         'TrialStarted',
       ].sort(),
     );
-    expect(reporter.events.find((e) => e.type === 'Attachment')).toMatchObject({ value: null });
+    expect(reporter.events.find((e) => e.type === 'AttachmentAdded')).toMatchObject({
+      value: null,
+    });
   });
 
   it('drops what a timed-out task records after its trial ended', async () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { loadTemplate, type Metric, metricJudge } from '../src/index.js';
-import { faithfulnessV2 } from '../src/metrics.js';
+import { faithfulnessV1 } from '../src/metrics.js';
 import { readTemplate } from '../src/node/yaml.js';
 import { aCase, fakeContext, fakeModel, judgeData, verdictText } from './helpers.js';
 
@@ -14,6 +14,11 @@ import { aCase, fakeContext, fakeModel, judgeData, verdictText } from './helpers
 vi.mock('../../cases/src/parser.cjs', async () => {
   const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
   return { requireFromModule: runtime.createRequire(import.meta.url) };
+});
+// Resolve after the hoisted cases-parser mock; a static import would load the .cts parser first.
+vi.mock('../src/node/parser.cjs', async () => {
+  const yaml = await import('../../cases/src/yaml.js');
+  return { requireFromModule: () => yaml };
 });
 
 const folder = fileURLToPath(
@@ -97,7 +102,7 @@ describe('a template file as a metric', () => {
   it('gives the system and user text of a file to a built-in metric as its prompt', async () => {
     const { system, user } = readTemplate(join(folder, 'faithfulness-strict.yaml'));
     const model = fakeModel([verdictText(true, 'Supported.')]);
-    const judge = metricJudge(faithfulnessV2, { model, prompt: { system, user } });
+    const judge = metricJudge(faithfulnessV1, { model, prompt: { system, user } });
     const score = await judge.score({
       evalCase: aCase('c', 'input'),
       output: {
@@ -107,9 +112,9 @@ describe('a template file as a metric', () => {
       },
       ctx: fakeContext(),
     });
-    // The metric stays faithfulness@2: only its system and user text came from the file.
-    expect(judge.version).toBe('faithfulness@2');
-    expect(judgeData(score)['template']).toBe('faithfulness@2');
+    // The metric stays faithfulness@1: only its system and user text came from the file.
+    expect(judge.version).toBe('faithfulness@1');
+    expect(judgeData(score)['template']).toBe('faithfulness@1');
     expect(judgeData(score)['promptSource']).toBe('override');
     expect(model.systemPrompt()).toBe(system.replace('{{rubric}}', '(none)'));
     expect(model.userPrompt()).toBe(

@@ -22,27 +22,27 @@ import {
   toolDecisions,
 } from '../src/index.js';
 import {
-  answerRelevanceV2,
-  citationGroundingV2,
-  completenessV2,
-  contextAlignmentV2,
-  contextRankingV2,
-  contextRelevanceV2,
-  contextSufficiencyV2,
-  faithfulnessV2,
-  goalAccuracyV2,
-  instructionFollowingV2,
-  knowledgeRetentionV2,
-  planAdherenceV2,
-  planQualityV2,
-  referenceCoverageV2,
-  roleAdherenceV2,
-  stepEfficiencyV2,
-  summaryQualityV2,
-  taskCompletionV2,
-  toolAppropriatenessV2,
-  topicAdherenceV2,
-  turnRelevanceV2,
+  answerRelevanceV1,
+  citationGroundingV1,
+  completenessV1,
+  contextAlignmentV1,
+  contextRankingV1,
+  contextRelevanceV1,
+  contextSufficiencyV1,
+  faithfulnessV1,
+  goalAccuracyV1,
+  instructionFollowingV1,
+  knowledgeRetentionV1,
+  planAdherenceV1,
+  planQualityV1,
+  referenceCoverageV1,
+  roleAdherenceV1,
+  stepEfficiencyV1,
+  summaryQualityV1,
+  taskCompletionV1,
+  toolAppropriatenessV1,
+  topicAdherenceV1,
+  turnRelevanceV1,
 } from '../src/metrics.js';
 import { choiceText, fakeModel, verdictText } from './helpers.js';
 
@@ -84,68 +84,68 @@ const model = fakeModel((request) =>
 
 describe('the metrics carry the type of their evidence', () => {
   it('is the evidence that the template of each declares', () => {
-    expectTypeOf(faithfulnessV2).toEqualTypeOf<
+    expectTypeOf(faithfulnessV1).toEqualTypeOf<
       Metric<{ request: string; sources: readonly string[]; answer: string }>
     >();
-    expectTypeOf(citationGroundingV2).toEqualTypeOf<
+    expectTypeOf(citationGroundingV1).toEqualTypeOf<
       Metric<{ request: string; sources: readonly string[]; answer: string }>
     >();
-    expectTypeOf(contextAlignmentV2).toEqualTypeOf<
+    expectTypeOf(contextAlignmentV1).toEqualTypeOf<
       Metric<{ request: string; sources: readonly string[]; answer: string }>
     >();
-    expectTypeOf(summaryQualityV2).toEqualTypeOf<
+    expectTypeOf(summaryQualityV1).toEqualTypeOf<
       Metric<{ request: string; sources: readonly string[]; answer: string }>
     >();
-    expectTypeOf(contextRelevanceV2).toEqualTypeOf<
+    expectTypeOf(contextRelevanceV1).toEqualTypeOf<
       Metric<{ request: string; sources: readonly string[] }>
     >();
-    expectTypeOf(contextRankingV2).toEqualTypeOf<
+    expectTypeOf(contextRankingV1).toEqualTypeOf<
       Metric<{ request: string; reference: string; sources: readonly string[] }>
     >();
-    expectTypeOf(referenceCoverageV2).toEqualTypeOf<
+    expectTypeOf(referenceCoverageV1).toEqualTypeOf<
       Metric<{ request: string; reference: string; sources: readonly string[] }>
     >();
-    expectTypeOf(answerRelevanceV2).toEqualTypeOf<Metric<{ request: string; answer: string }>>();
-    expectTypeOf(instructionFollowingV2).toEqualTypeOf<
+    expectTypeOf(answerRelevanceV1).toEqualTypeOf<Metric<{ request: string; answer: string }>>();
+    expectTypeOf(instructionFollowingV1).toEqualTypeOf<
       Metric<{ request: string; answer: string }>
     >();
-    expectTypeOf(contextSufficiencyV2).toEqualTypeOf<
+    expectTypeOf(contextSufficiencyV1).toEqualTypeOf<
       Metric<
         { request: string; sources: readonly string[] },
         'sufficient' | 'insufficient' | 'conflicting'
       >
     >();
     // The agent-process metrics. The spans are no field of the evidence: they are the trial's.
-    expectTypeOf(taskCompletionV2).toEqualTypeOf<
+    expectTypeOf(taskCompletionV1).toEqualTypeOf<
       Metric<{ request: string; successCriteria: readonly string[] }>
     >();
-    expectTypeOf(toolAppropriatenessV2).toEqualTypeOf<
+    expectTypeOf(toolAppropriatenessV1).toEqualTypeOf<
       Metric<{ request: string; tools: readonly Tool[] }>
     >();
-    expectTypeOf(stepEfficiencyV2).toEqualTypeOf<
+    expectTypeOf(stepEfficiencyV1).toEqualTypeOf<
       Metric<{ request: string; tools: readonly Tool[] }>
     >();
-    expectTypeOf(planQualityV2).toEqualTypeOf<
+    expectTypeOf(planQualityV1).toEqualTypeOf<
       Metric<{ request: string; tools: readonly Tool[]; plan: string }>
     >();
-    expectTypeOf(planAdherenceV2).toEqualTypeOf<
+    expectTypeOf(planAdherenceV1).toEqualTypeOf<
       Metric<{ request: string; tools: readonly Tool[]; planSpanId: string }>
     >();
     // The conversation metrics. The target is optional in the evidence: the ID of a turn, or null for none.
-    expectTypeOf(knowledgeRetentionV2).toEqualTypeOf<
+    expectTypeOf(knowledgeRetentionV1).toEqualTypeOf<
       Metric<{ conversation: Conversation; target?: string | null }>
     >();
-    expectTypeOf(roleAdherenceV2).toEqualTypeOf<
+    expectTypeOf(roleAdherenceV1).toEqualTypeOf<
       Metric<{ conversation: Conversation; target?: string | null }>
     >();
-    expectTypeOf(topicAdherenceV2).toEqualTypeOf<
+    expectTypeOf(topicAdherenceV1).toEqualTypeOf<
       Metric<{ conversation: Conversation; target?: string | null }>
     >();
-    expectTypeOf(turnRelevanceV2).toEqualTypeOf<
+    expectTypeOf(turnRelevanceV1).toEqualTypeOf<
       Metric<{ conversation: Conversation; target?: string | null }>
     >();
-    expectTypeOf(completenessV2).toEqualTypeOf<Metric<{ conversation: Conversation }>>();
-    expectTypeOf(goalAccuracyV2).toEqualTypeOf<Metric<{ conversation: Conversation }>>();
+    expectTypeOf(completenessV1).toEqualTypeOf<Metric<{ conversation: Conversation }>>();
+    expectTypeOf(goalAccuracyV1).toEqualTypeOf<Metric<{ conversation: Conversation }>>();
   });
 });
 
@@ -155,7 +155,7 @@ describe('the test form, without generic arguments', () => {
       evalIt('phone', async ({ run, score }) => {
         const question = 'Which plan includes phone support?';
         const reply = await run({ question });
-        const faithfulness = metricJudge(faithfulnessV2, { model });
+        const faithfulness = metricJudge(faithfulnessV1, { model });
         const recorded = await score(faithfulness, {
           request: question,
           answer: reply.text,
@@ -172,7 +172,7 @@ describe('the test form, without generic arguments', () => {
     createTestSuite('refused', { task: ask }, (evalIt) => {
       evalIt('phone', async ({ run, score }) => {
         const reply = await run({ question: 'Which plan includes phone support?' });
-        const faithfulness = metricJudge(faithfulnessV2, { model });
+        const faithfulness = metricJudge(faithfulnessV1, { model });
         void (() =>
           score(faithfulness, {
             request: 'Which plan includes phone support?',
@@ -202,7 +202,7 @@ describe('the test form, without generic arguments', () => {
         const lacking: string | undefined = reply.passages[1];
         // The judge refuses the case at run time, with the name of the field.
         void (() =>
-          score(metricJudge(answerRelevanceV2, { model }), {
+          score(metricJudge(answerRelevanceV1, { model }), {
             request: lacking,
             answer: reply.text,
           }));
@@ -213,7 +213,7 @@ describe('the test form, without generic arguments', () => {
 
 describe('the definition form, without generic arguments', () => {
   it('takes the types of a picker whose parameters are annotated', async () => {
-    const ranking = metricJudge(contextRankingV2, {
+    const ranking = metricJudge(contextRankingV1, {
       model,
       evidence: ({ input, expected }: EvalCase<Question, Reference>, output: Reply) => ({
         request: input.question,
@@ -233,7 +233,7 @@ describe('the definition form, without generic arguments', () => {
       dataset,
       task: ask,
       scorers: [
-        metricJudge(faithfulnessV2, {
+        metricJudge(faithfulnessV1, {
           model,
           evidence: ({ input }: EvalCase<Question>, output: Reply) => ({
             request: input.question,
@@ -241,7 +241,7 @@ describe('the definition form, without generic arguments', () => {
             sources: output.passages,
           }),
         }),
-        metricJudge(contextSufficiencyV2, {
+        metricJudge(contextSufficiencyV1, {
           model,
           evidence: ({ input }: EvalCase<Question>, output: Reply) => ({
             request: input.question,
@@ -260,7 +260,7 @@ describe('the definition form, without generic arguments', () => {
       dataset,
       task: ask,
       scorers: [
-        metricJudge(contextRankingV2, {
+        metricJudge(contextRankingV1, {
           model,
           evidence: ({ input, expected }, output) => ({
             request: input.question,
@@ -282,7 +282,7 @@ describe('the definition form, without generic arguments', () => {
         answer: 'The Pro plan includes phone support [1].',
         sources: ['Pro includes phone support.'],
       }),
-      scorers: [metricJudge(faithfulnessV2, { model })],
+      scorers: [metricJudge(faithfulnessV1, { model })],
     });
     expectTypeOf(definition).toEqualTypeOf<
       EvalDefinition<Question, { request: string; answer: string; sources: string[] }, Reference>
@@ -296,13 +296,13 @@ describe('the definition form, without generic arguments', () => {
       dataset,
       task: ask,
       // @ts-expect-error The task returns a Reply, not a request, an answer and sources.
-      scorers: [metricJudge(faithfulnessV2, { model })],
+      scorers: [metricJudge(faithfulnessV1, { model })],
     });
   });
 
   it('refuses a picker that returns other evidence than the metric reads', () => {
     // TypeScript reports an error in a call with a picker on the `evidence` property.
-    metricJudge(contextRankingV2, {
+    metricJudge(contextRankingV1, {
       model,
       // @ts-expect-error The picker has no `reference`.
       evidence: ({ input }: EvalCase<Question, Reference>, output: Reply) => ({
@@ -310,7 +310,7 @@ describe('the definition form, without generic arguments', () => {
         sources: output.passages,
       }),
     });
-    metricJudge(contextRankingV2, {
+    metricJudge(contextRankingV1, {
       model,
       // @ts-expect-error The sources are a list, and the picker returns one text.
       evidence: ({ input, expected }: EvalCase<Question, Reference>, output: Reply) => ({
@@ -319,7 +319,7 @@ describe('the definition form, without generic arguments', () => {
         reference: expected?.referenceAnswer,
       }),
     });
-    metricJudge(contextRankingV2, {
+    metricJudge(contextRankingV1, {
       model,
       // @ts-expect-error The field is `reference`, not `referance`.
       evidence: ({ input }: EvalCase<Question, Reference>, output: Reply) => ({
@@ -331,7 +331,7 @@ describe('the definition form, without generic arguments', () => {
   });
 
   it('refuses a picker for a case type that the definition does not have', () => {
-    const ranking = metricJudge(contextRankingV2, {
+    const ranking = metricJudge(contextRankingV1, {
       model,
       evidence: ({ input }: EvalCase<number, Reference>, output: Reply) => ({
         request: String(input),
@@ -349,7 +349,7 @@ describe('the definition form, without generic arguments', () => {
   });
 
   it('takes a picker that returns more keys than the metric reads', () => {
-    metricJudge(faithfulnessV2, {
+    metricJudge(faithfulnessV1, {
       model,
       evidence: ({ input }: EvalCase<Question>, output: Reply) => ({
         request: input.question,
@@ -396,7 +396,7 @@ describe('the metrics of the agent process, without generic arguments', () => {
     const suite = createTestSuite('agent', { task: act }, (evalIt) => {
       evalIt('shelf', async ({ run, score }) => {
         await run({ task: 'Report K-3.', tools });
-        const recorded = await score(metricJudge(toolAppropriatenessV2, { model }), {
+        const recorded = await score(metricJudge(toolAppropriatenessV1, { model }), {
           request: 'Report K-3.',
           tools,
         });
@@ -413,11 +413,11 @@ describe('the metrics of the agent process, without generic arguments', () => {
       dataset: jobs,
       task: act,
       scorers: [
-        metricJudge(stepEfficiencyV2, {
+        metricJudge(stepEfficiencyV1, {
           model,
           evidence: ({ input }: EvalCase<Job>) => ({ request: input.task, tools: input.tools }),
         }),
-        metricJudge(planAdherenceV2, {
+        metricJudge(planAdherenceV1, {
           model,
           evidence: ({ input }: EvalCase<Job>) => ({
             request: input.task,
@@ -425,14 +425,14 @@ describe('the metrics of the agent process, without generic arguments', () => {
             planSpanId: 'plan-1',
           }),
         }),
-        metricJudge(taskCompletionV2, {
+        metricJudge(taskCompletionV1, {
           model,
           evidence: ({ input }: EvalCase<Job>) => ({
             request: input.task,
             successCriteria: ['The shelf is reported.'],
           }),
         }),
-        metricJudge(planQualityV2, {
+        metricJudge(planQualityV1, {
           model,
           evidence: ({ input }: EvalCase<Job>, output: string) => ({
             request: input.task,
@@ -449,7 +449,7 @@ describe('the metrics of the agent process, without generic arguments', () => {
   it('refuses tools, criteria and plans of another type', () => {
     createTestSuite('agent refused', { task: act }, (evalIt) => {
       evalIt('shelf', async ({ score }) => {
-        const toolUse = metricJudge(toolAppropriatenessV2, { model });
+        const toolUse = metricJudge(toolAppropriatenessV1, { model });
         void (() =>
           score(toolUse, {
             request: 'Report K-3.',
@@ -463,13 +463,13 @@ describe('the metrics of the agent process, without generic arguments', () => {
             tools: [{ name: 'readShelf' }],
           }));
         void (() =>
-          score(metricJudge(taskCompletionV2, { model }), {
+          score(metricJudge(taskCompletionV1, { model }), {
             request: 'Report K-3.',
             // @ts-expect-error The success criteria are a list of texts.
             successCriteria: 'The shelf is reported.',
           }));
         void (() =>
-          score(metricJudge(planQualityV2, { model }), {
+          score(metricJudge(planQualityV1, { model }), {
             request: 'Report K-3.',
             tools,
             // @ts-expect-error The plan is one text.
@@ -477,7 +477,7 @@ describe('the metrics of the agent process, without generic arguments', () => {
           }));
         void (() =>
           // @ts-expect-error The evidence has no plan span ID.
-          score(metricJudge(planAdherenceV2, { model }), { request: 'Report K-3.', tools }));
+          score(metricJudge(planAdherenceV1, { model }), { request: 'Report K-3.', tools }));
       });
     });
   });
@@ -513,23 +513,23 @@ describe('the conversation metrics and the helpers, without generic arguments', 
     createTestSuite('conversation', { task: talk }, (evalIt) => {
       evalIt('amber', async ({ run, score }) => {
         const reply = await run({ id: 'amber' });
-        const recorded = await score(metricJudge(goalAccuracyV2, { model }), {
+        const recorded = await score(metricJudge(goalAccuracyV1, { model }), {
           conversation: reply.conversation,
         });
         expectTypeOf(recorded).toEqualTypeOf<Score>();
-        await score(metricJudge(knowledgeRetentionV2, { model }), {
+        await score(metricJudge(knowledgeRetentionV1, { model }), {
           conversation: reply.conversation,
           target: 'a1',
         });
-        await score(metricJudge(turnRelevanceV2, { model }), { conversation: reply.conversation });
+        await score(metricJudge(turnRelevanceV1, { model }), { conversation: reply.conversation });
         const noTarget: string | undefined = reply.conversation.turns[2]?.id;
         // A case can lack its target: the judge reads that as no target.
-        await score(metricJudge(roleAdherenceV2, { model, rubric: 'Stay a guide.' }), {
+        await score(metricJudge(roleAdherenceV1, { model, rubric: 'Stay a guide.' }), {
           conversation: reply.conversation,
           target: noTarget,
         });
         // A target of null is no target too: a case from JSON, or from Python, has null for none.
-        await score(metricJudge(knowledgeRetentionV2, { model }), {
+        await score(metricJudge(knowledgeRetentionV1, { model }), {
           conversation: reply.conversation,
           target: null,
         });
@@ -541,7 +541,7 @@ describe('the conversation metrics and the helpers, without generic arguments', 
     createTestSuite('conversation refused', { task: talk }, (evalIt) => {
       evalIt('amber', async ({ run, score }) => {
         const reply = await run({ id: 'amber' });
-        const completeness = metricJudge(completenessV2, { model });
+        const completeness = metricJudge(completenessV1, { model });
         // @ts-expect-error The conversation is an object with turns, not text.
         void (() => score(completeness, { conversation: 'Hello' }));
         // @ts-expect-error The evidence has no conversation.
@@ -553,7 +553,7 @@ describe('the conversation metrics and the helpers, without generic arguments', 
             target: 'a1',
           }));
         void (() =>
-          score(metricJudge(topicAdherenceV2, { model, rubric: 'Art only.' }), {
+          score(metricJudge(topicAdherenceV1, { model, rubric: 'Art only.' }), {
             conversation: reply.conversation,
             // @ts-expect-error The target is the ID of a turn, so a string.
             target: 2,
@@ -568,14 +568,14 @@ describe('the conversation metrics and the helpers, without generic arguments', 
       dataset: chats,
       task: async (_input: Chat): Promise<Transcript> => ({ conversation }),
       scorers: [
-        metricJudge(knowledgeRetentionV2, {
+        metricJudge(knowledgeRetentionV1, {
           model,
           evidence: ({ input }: EvalCase<Chat>, output: Transcript) => ({
             conversation: output.conversation,
             target: input.turnId,
           }),
         }),
-        metricJudge(goalAccuracyV2, {
+        metricJudge(goalAccuracyV1, {
           model,
           evidence: (_evalCase: EvalCase<Chat>, output: Transcript) => ({
             conversation: output.conversation,
@@ -599,15 +599,15 @@ describe('the conversation metrics and the helpers, without generic arguments', 
     createTestSuite('helpers', { task: talk }, (evalIt) => {
       evalIt('amber', async ({ score }) => {
         if (turn === undefined || referenced === undefined || decision === undefined) return;
-        await score(metricJudge(faithfulnessV2, { model }), turn);
-        await score(metricJudge(contextRelevanceV2, { model }), turn);
-        await score(metricJudge(contextRankingV2, { model }), referenced);
-        await score(metricJudge(referenceCoverageV2, { model }), referenced);
-        await score(metricJudge(toolAppropriatenessV2, { model }), decision);
+        await score(metricJudge(faithfulnessV1, { model }), turn);
+        await score(metricJudge(contextRelevanceV1, { model }), turn);
+        await score(metricJudge(contextRankingV1, { model }), referenced);
+        await score(metricJudge(referenceCoverageV1, { model }), referenced);
+        await score(metricJudge(toolAppropriatenessV1, { model }), decision);
         // @ts-expect-error The evidence has no reference: pass the references to retrievalTurns.
-        void (() => score(metricJudge(contextRankingV2, { model }), turn));
+        void (() => score(metricJudge(contextRankingV1, { model }), turn));
         // @ts-expect-error A retrieval turn is no evidence of tool appropriateness.
-        void (() => score(metricJudge(toolAppropriatenessV2, { model }), turn));
+        void (() => score(metricJudge(toolAppropriatenessV1, { model }), turn));
       });
     });
   });
@@ -621,7 +621,7 @@ describe('the conversation metrics and the helpers, without generic arguments', 
       dataset: { id: 'turns', cases: [{ id: turn.turnId, input: turn }] },
       task: async (input: RetrievalTurn) => input.answer,
       scorers: [
-        metricJudge(faithfulnessV2, {
+        metricJudge(faithfulnessV1, {
           model,
           evidence: ({ input }: EvalCase<RetrievalTurn>) => input,
         }),
@@ -629,7 +629,7 @@ describe('the conversation metrics and the helpers, without generic arguments', 
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<RetrievalTurn, string, unknown>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
-    const report = await calibrate(metricJudge(toolAppropriatenessV2, { model }), [
+    const report = await calibrate(metricJudge(toolAppropriatenessV1, { model }), [
       {
         evalCase: { id: decision.turnId, input: 'q' },
         output: decision,
@@ -642,10 +642,10 @@ describe('the conversation metrics and the helpers, without generic arguments', 
 });
 
 describe('the options of a label metric', () => {
-  it('gives the labels to `pass`', () => {
-    const sufficiency = metricJudge(contextSufficiencyV2, {
+  it('gives the labels to `passLabel`', () => {
+    const sufficiency = metricJudge(contextSufficiencyV1, {
       model,
-      pass: (label) => {
+      passLabel: (label) => {
         expectTypeOf(label).toEqualTypeOf<'sufficient' | 'insufficient' | 'conflicting'>();
         return label === 'sufficient';
       },
@@ -653,17 +653,17 @@ describe('the options of a label metric', () => {
     expectTypeOf(sufficiency).toBeObject();
   });
 
-  it('refuses a label that the metric does not have, and `pass` for a verdict metric', () => {
+  it('refuses a label that the metric does not have, and `passLabel` for a verdict metric', () => {
     void (() =>
-      metricJudge(contextSufficiencyV2, {
+      metricJudge(contextSufficiencyV1, {
         model,
         // @ts-expect-error `partial` is not a label of context sufficiency.
-        pass: (label) => label === 'partial',
+        passLabel: (label) => label === 'partial',
       }));
     // A caller from JavaScript gets the run-time check.
     expect(() =>
-      // @ts-expect-error A verdict metric has no labels, so it has no `pass`.
-      metricJudge(faithfulnessV2, { model, pass: () => true }),
+      // @ts-expect-error A verdict metric has no labels, so it has no `passLabel`.
+      metricJudge(faithfulnessV1, { model, passLabel: () => true }),
     ).toThrow('has no labels');
   });
 });
@@ -672,8 +672,8 @@ describe('the prompt option', () => {
   const prompt = { system: 'Grade.\n{{rubric}}', user: '{{request}} {{sources}} {{answer}}' };
 
   it('takes `system` and `user` with and without an evidence picker, and no other key', () => {
-    expectTypeOf(metricJudge(faithfulnessV2, { model, prompt })).toBeObject();
-    const picked = metricJudge(faithfulnessV2, {
+    expectTypeOf(metricJudge(faithfulnessV1, { model, prompt })).toBeObject();
+    const picked = metricJudge(faithfulnessV1, {
       model,
       prompt,
       evidence: (evalCase: EvalCase<Question>, output: Reply) => ({
@@ -685,13 +685,13 @@ describe('the prompt option', () => {
     expectTypeOf(picked).toBeObject();
     void (() =>
       // @ts-expect-error `usr` is no key of the prompt, and `user` is missing.
-      metricJudge(faithfulnessV2, { model, prompt: { system: 'S', usr: 'U' } }));
+      metricJudge(faithfulnessV1, { model, prompt: { system: 'S', usr: 'U' } }));
   });
 });
 
 describe('calibration, without generic arguments', () => {
   it('takes the types of a metric judge, whose output is the evidence', async () => {
-    const report = await calibrate(metricJudge(faithfulnessV2, { model }), [
+    const report = await calibrate(metricJudge(faithfulnessV1, { model }), [
       {
         evalCase: { id: 'phone', input: 'q' },
         output: {

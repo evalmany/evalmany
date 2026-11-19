@@ -4,12 +4,12 @@ pytest loads this module through the `pytest11` entry point `trialkit`. It keeps
 evals of one session: the suites of `eval_suite`, and the modules and classes that `describe_eval`
 marks. For the second kind it reads the marks when pytest collects the tests, adds the `set checks`
 test, runs the body of each test as the trials of its case (`pytest_pyfunc_call`), and gives the
-tests the fixtures `run` and `score`. It keeps the `set checks` test of each eval after the cases
-of that eval. It gives a skipped test the location of its declaration, shows the trial counts of
-a case, and it turns `pytest-timeout` off for the tests of an eval. At the end of the session it
-finishes every run that started, and it fails the session when a run has a problem that no test
-can report: a reporter that raised, a run that stopped early, or a set check that is partial for a
-reason that is no choice of the user.
+tests the fixtures `eval_run` and `eval_score`. It keeps the `set checks` test of each eval after
+the cases of that eval. It gives a skipped test the location of its declaration, shows the trial
+counts of a case, and it turns `pytest-timeout` off for the tests of an eval. At the end of the
+session it finishes every run that started, and it fails the session when a run has a problem that
+no test can report: a reporter that raised, a run that stopped early, or a set check that is
+partial for a reason that is no choice of the user.
 
 The module is a top-level package, and not `trialkit.pytest.plugin`, on purpose. pytest finds the
 modules of a plugin for assertion rewriting from the file list of its distribution. For a namespace
@@ -27,8 +27,8 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit import form
-from pytest_trialkit.runs import (
+from pytest_trialkit import _form as form
+from pytest_trialkit._runs import (
     BINDING,
     REGISTRY,
     Declaration,
@@ -195,28 +195,28 @@ def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
 
 
 @pytest.fixture
-def run(request: pytest.FixtureRequest) -> form.RunFixture | form.AsyncRunFixture:
-    """`run(input)`: calls the task of the eval with the input, and gives its output.
+def eval_run(request: pytest.FixtureRequest) -> form.RunFixture | form.AsyncRunFixture:
+    """`eval_run(input)`: calls the task of the eval with the input, and gives its output.
 
     It works in a test of a module or class that `describe_eval` marks. In a `def` test it is a
     `RunFixture`, which returns the output. In an `async def` test it is an `AsyncRunFixture`,
     which returns an awaitable of the output.
     """
-    if form.fixture_binding(request, "run").is_async:
+    if form.fixture_binding(request, "eval_run").is_async:
         return form.AsyncRunFixture()
     return form.RunFixture()
 
 
 @pytest.fixture
-def score(request: pytest.FixtureRequest) -> form.ScoreFixture | form.AsyncScoreFixture:
-    """`score(scorer, output, expected=None)`: runs one scorer, and records its score.
+def eval_score(request: pytest.FixtureRequest) -> form.ScoreFixture | form.AsyncScoreFixture:
+    """`eval_score(scorer, output, expected=None)`: runs one scorer, and records its score.
 
     It works in a test of a module or class that `describe_eval` marks. In a `def` test it is a
     `ScoreFixture`, which returns the score. In an `async def` test it is an `AsyncScoreFixture`,
     which returns an awaitable of the score. A score that does not pass raises an
     `AssertionError`, so that the trial fails.
     """
-    if form.fixture_binding(request, "score").is_async:
+    if form.fixture_binding(request, "eval_score").is_async:
         return form.AsyncScoreFixture()
     return form.ScoreFixture()
 

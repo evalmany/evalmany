@@ -23,17 +23,17 @@ from trialkit.judge.metrics import (
     _RequestTools,
     _RequestToolsPlan,
     _RequestToolsPlanSpanId,
-    completeness_v2,
-    goal_accuracy_v2,
-    knowledge_retention_v2,
-    plan_adherence_v2,
-    plan_quality_v2,
-    role_adherence_v2,
-    step_efficiency_v2,
-    task_completion_v2,
-    tool_appropriateness_v2,
-    topic_adherence_v2,
-    turn_relevance_v2,
+    completeness_v1,
+    goal_accuracy_v1,
+    knowledge_retention_v1,
+    plan_adherence_v1,
+    plan_quality_v1,
+    role_adherence_v1,
+    step_efficiency_v1,
+    task_completion_v1,
+    tool_appropriateness_v1,
+    topic_adherence_v1,
+    turn_relevance_v1,
 )
 
 TOOL: Tool = {
@@ -70,11 +70,11 @@ SPAN: Span = {"name": "decision", "spanId": "s1", "attributes": {}, "status": "o
 
 
 def test_each_agent_metric_has_the_evidence_type_of_its_fields() -> None:
-    assert_type(task_completion_v2, Metric[_RequestSuccessCriteria])
-    assert_type(tool_appropriateness_v2, Metric[_RequestTools])
-    assert_type(step_efficiency_v2, Metric[_RequestTools])
-    assert_type(plan_quality_v2, Metric[_RequestToolsPlan])
-    assert_type(plan_adherence_v2, Metric[_RequestToolsPlanSpanId])
+    assert_type(task_completion_v1, Metric[_RequestSuccessCriteria])
+    assert_type(tool_appropriateness_v1, Metric[_RequestTools])
+    assert_type(step_efficiency_v1, Metric[_RequestTools])
+    assert_type(plan_quality_v1, Metric[_RequestToolsPlan])
+    assert_type(plan_adherence_v1, Metric[_RequestToolsPlanSpanId])
     # The type has no key for `spans`: the trial gives them.
     evidence: _RequestToolsPlanSpanId = {"request": "q", "tools": [TOOL], "planSpanId": "plan-1"}
     assert evidence["planSpanId"] == "plan-1"
@@ -94,12 +94,12 @@ def test_each_projection_helper_returns_its_public_type() -> None:
 
 
 def test_each_conversation_metric_has_the_evidence_type_of_its_fields() -> None:
-    assert_type(knowledge_retention_v2, Metric[_ConversationTarget])
-    assert_type(role_adherence_v2, Metric[_ConversationTarget])
-    assert_type(topic_adherence_v2, Metric[_ConversationTarget])
-    assert_type(turn_relevance_v2, Metric[_ConversationTarget])
-    assert_type(completeness_v2, Metric[_Conversation])
-    assert_type(goal_accuracy_v2, Metric[_Conversation])
+    assert_type(knowledge_retention_v1, Metric[_ConversationTarget])
+    assert_type(role_adherence_v1, Metric[_ConversationTarget])
+    assert_type(topic_adherence_v1, Metric[_ConversationTarget])
+    assert_type(turn_relevance_v1, Metric[_ConversationTarget])
+    assert_type(completeness_v1, Metric[_Conversation])
+    assert_type(goal_accuracy_v1, Metric[_Conversation])
     # A target is optional: leave it out, or give `None`, to grade every assistant reply.
     whole: _ConversationTarget = {"conversation": CONVERSATION}
     none: _ConversationTarget = {"conversation": CONVERSATION, "target": None}
@@ -114,17 +114,17 @@ def test_each_conversation_metric_has_the_evidence_type_of_its_fields() -> None:
 @pytest.mark.parametrize(
     ("metric", "evidence_type"),
     [
-        (task_completion_v2, _RequestSuccessCriteria),
-        (tool_appropriateness_v2, _RequestTools),
-        (step_efficiency_v2, _RequestTools),
-        (plan_quality_v2, _RequestToolsPlan),
-        (plan_adherence_v2, _RequestToolsPlanSpanId),
-        (knowledge_retention_v2, _ConversationTarget),
-        (role_adherence_v2, _ConversationTarget),
-        (topic_adherence_v2, _ConversationTarget),
-        (turn_relevance_v2, _ConversationTarget),
-        (completeness_v2, _Conversation),
-        (goal_accuracy_v2, _Conversation),
+        (task_completion_v1, _RequestSuccessCriteria),
+        (tool_appropriateness_v1, _RequestTools),
+        (step_efficiency_v1, _RequestTools),
+        (plan_quality_v1, _RequestToolsPlan),
+        (plan_adherence_v1, _RequestToolsPlanSpanId),
+        (knowledge_retention_v1, _ConversationTarget),
+        (role_adherence_v1, _ConversationTarget),
+        (topic_adherence_v1, _ConversationTarget),
+        (turn_relevance_v1, _ConversationTarget),
+        (completeness_v1, _Conversation),
+        (goal_accuracy_v1, _Conversation),
     ],
     ids=lambda value: getattr(value, "__name__", None) or value.template.id,
 )

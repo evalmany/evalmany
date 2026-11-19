@@ -75,7 +75,7 @@
     },
     {
       "why": "inOrder has the same limit, with subset args and results",
-      "options": { "order": "inOrder", "args": "subset", "results": "subset" },
+      "options": { "order": "inOrder", "argsMatch": "subset", "resultsMatch": "subset" },
       "limit": 2000,
       "message": "tool-calls: output must have at most 2000 calls, got 2001"
     },
@@ -87,19 +87,19 @@
     },
     {
       "why": "any with equal args and results",
-      "options": { "order": "any", "args": "equal", "results": "equal" },
+      "options": { "order": "any", "argsMatch": "equal", "resultsMatch": "equal" },
       "limit": 256,
       "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
     },
     {
       "why": "any with subset args",
-      "options": { "order": "any", "args": "subset" },
+      "options": { "order": "any", "argsMatch": "subset" },
       "limit": 256,
       "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
     },
     {
       "why": "any with subset results",
-      "options": { "order": "any", "args": "ignore", "results": "subset" },
+      "options": { "order": "any", "argsMatch": "ignore", "resultsMatch": "subset" },
       "limit": 256,
       "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
     }

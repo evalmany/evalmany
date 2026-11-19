@@ -573,7 +573,7 @@ describe('run-attachment.json', () => {
 
   const runAttachments = (events: TrialkitEvent[]) =>
     events.flatMap((event) =>
-      event.type === 'Attachment' && event.name === 'run' ? [event.value] : [],
+      event.type === 'AttachmentAdded' && event.name === 'run' ? [event.value] : [],
     );
   const outcomes = (events: TrialkitEvent[]) =>
     events.flatMap((event) => (event.type === 'TrialCompleted' ? [event.outcome] : []));

@@ -43,11 +43,13 @@ describe('casesFromRows', () => {
     }
   });
 
-  it('names source when the options are missing, or are the path of an old caller', () => {
+  it('names source when options are missing and refuses a non-object', () => {
     const rows = [{ id: 'a', input: 1 }];
     const text = 'casesFromRows: source must be a non-empty string, got undefined';
     expect(messageOf(() => casesFromRows(rows, undefined as unknown as Options))).toBe(text);
-    expect(messageOf(() => casesFromRows(rows, 'cases.yaml' as unknown as Options))).toBe(text);
+    expect(messageOf(() => casesFromRows(rows, 'cases.yaml' as unknown as Options))).toBe(
+      'casesFromRows: options must be an object, got "cases.yaml"',
+    );
   });
 
   it('takes lines that are undefined as no lines', () => {

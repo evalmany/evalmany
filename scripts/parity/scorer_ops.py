@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from trialkit.core import EvalCase, TrialContext
-from trialkit.core.errors import is_misuse
+from trialkit.core._errors import is_misuse
 from trialkit.scorers import (
     edit_distance,
     exact,
@@ -41,6 +41,8 @@ async def score_request(row: dict[str, Any]) -> dict[str, Any]:
                 "maxCalls": "max_calls",
                 "allowRepeated": "allow_repeated",
                 "maxConsecutive": "max_consecutive",
+                "argsMatch": "args_match",
+                "resultsMatch": "results_match",
             }.get(key, key): value
             for key, value in row.get("options", {}).items()
         }
@@ -63,5 +65,10 @@ async def score_request(row: dict[str, Any]) -> dict[str, Any]:
         return {"ok": {"value": result.value, "pass": result.passed, "reason": result.reason}}
     except Exception as error:
         # Only API spelling differs: the operation receives the language-neutral wire name.
-        reason = str(error).replace('"in_order"', '"inOrder"')
+        reason = (
+            str(error)
+            .replace('"in_order"', '"inOrder"')
+            .replace("args_match", "argsMatch")
+            .replace("results_match", "resultsMatch")
+        )
         return {"error": {"kind": "misuse" if is_misuse(error) else "invalid", "reason": reason}}

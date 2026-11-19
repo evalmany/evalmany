@@ -9,8 +9,9 @@ import {
 } from '../events.js';
 import { isPlainObject, nestsTooDeep, TOO_DEEP } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
+import { optionNames, rejectUnknownKeys } from '../validate.js';
 
-/** An event in `ReadRun.events`: every event except `Attachment`, which can be large. */
+/** An event in `ReadRun.events`: every event except `AttachmentAdded`, which can be large. */
 export type ReadEvent = Exclude<TrialkitEvent, AttachmentAdded>;
 
 /** One run, as one file holds it. */
@@ -19,8 +20,8 @@ export interface ReadRun {
   /** The events of the run in file order. The first one is `RunStarted`. */
   events: [RunStarted, ...ReadEvent[]];
   /**
-   * The `Attachment` events of the run whose names are in `ReadRunsOptions.attachments`, in file
-   * order. The reader does not check their fields. Empty without that option.
+   * The `AttachmentAdded` events of the run whose names are in `ReadRunsOptions.attachments`, in
+   * file order. The reader does not check their fields. Empty without that option.
    */
   attachments: AttachmentAdded[];
   /** `true` when the run has its `RunCompleted` event. `false` when the writer stopped before the end. */
@@ -47,22 +48,28 @@ export interface ReadRunsOptions {
   /**
    * Returns why an event cannot be used, or `undefined` when it can. The reader leaves such an event
    * out and reports the reason with the number of its line. It calls `check` for every event except
-   * `Attachment`, after its own checks.
+   * `AttachmentAdded`, after its own checks.
    */
-  check?: (event: ReadEvent) => string | undefined;
+  check?: ((event: ReadEvent) => string | undefined) | undefined;
   /**
-   * The names of the `Attachment` events to return in `ReadRun.attachments`, for example `['run']`:
-   * the input and output of each task call. Default: none, because an attachment can be large. An
-   * attachment of a run that has not started, or has completed, is left out as it is without this
-   * option, so the problems of a file do not depend on it.
+   * The names of the `AttachmentAdded` events to return in `ReadRun.attachments`, for example
+   * `['run']`: the input and output of each task call. Default: none, because an attachment can be
+   * large. An attachment of a run that has not started, or has completed, is left out as it is
+   * without this option, so the problems of a file do not depend on it.
    */
-  attachments?: readonly string[];
+  attachments?: readonly string[] | undefined;
   /**
    * Run ids to include. Default: all. An empty list selects no runs. Events and attachments with an
    * unselected run id are omitted without a problem.
    */
-  runIds?: readonly string[];
+  runIds?: readonly string[] | undefined;
 }
+
+const READ_RUNS_OPTIONS = optionNames<ReadRunsOptions>({
+  check: true,
+  attachments: true,
+  runIds: true,
+});
 
 const INVALID_JSON = 'invalid JSON';
 const CUT_OFF = `${INVALID_JSON} (the line is cut off, or the file is not JSON Lines)`;
@@ -72,8 +79,8 @@ const NOT_AN_EVENT = 'not a trialkit event';
 /**
  * The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
  * which the reader checks first (the `required` lists of `spec/schemas/events.schema.json`). It
- * checks that they are there, not their values. `Attachment` has no entry, because the reader does
- * not check its fields. This is internal: a test compares it with the schema.
+ * checks that they are there, not their values. `AttachmentAdded` has no entry, because the reader
+ * does not check its fields. This is internal: a test compares it with the schema.
  */
 export const REQUIRED_FIELDS: Readonly<Record<ReadEvent['type'], readonly string[]>> = {
   RunStarted: ['time', 'evalName', 'dataset', 'library', 'policy', 'labels'],
@@ -112,8 +119,8 @@ export class Unreadable extends Error {}
  * is `RunStarted`, and it leaves out an event after `RunCompleted`. A run that is in more than one
  * file comes from the first file only. Each of these cases is a `ReadProblem`.
  *
- * An `Attachment` event is not in `events`. `options.attachments` names the ones to return in
- * `ReadRun.attachments`.
+ * An `AttachmentAdded` event is not in `events`. `options.attachments` names the ones to return in
+ * `ReadRun.attachments`. A key of `options` that is not an option throws a `TypeError`.
  */
 export function readRuns(
   paths: readonly string[],
@@ -124,6 +131,7 @@ export function readRuns(
       `readRuns: paths must be an array of non-empty strings, got ${describeValue(paths)}`,
     );
   }
+  rejectUnknownKeys('readRuns', options, READ_RUNS_OPTIONS);
   const { attachments, runIds } = options;
   if (
     attachments !== undefined &&
@@ -321,7 +329,7 @@ function addLine(
   }
   const event = eventOf(value);
   if (typeof event === 'string') return event;
-  if (event.type === 'Attachment') {
+  if (event.type === 'AttachmentAdded') {
     keepAttachment(runs, event, attachments);
     return undefined;
   }

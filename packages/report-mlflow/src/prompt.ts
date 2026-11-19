@@ -1,3 +1,4 @@
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { MlflowApi, type ModelVersion } from './client.js';
 import { type Connection, checkConnection, checkText } from './connection.js';
@@ -26,14 +27,24 @@ export type LoadPromptOptions = Connection & {
     | {
         /** An alias of the prompt, such as `production`. MLflow reserves `latest` for the highest version. */
         alias: string;
-        version?: never;
+        version?: undefined;
       }
     | {
         /** The version number: an integer from 1. */
         version: number;
-        alias?: never;
+        alias?: undefined;
       }
   );
+
+const OPTIONS = optionNames<LoadPromptOptions>({
+  host: true,
+  token: true,
+  requestTimeoutMs: true,
+  fetch: true,
+  name: true,
+  alias: true,
+  version: true,
+});
 
 // MLflow keeps a prompt as a registered model. Each version of it is a model version that has these
 // tags (`mlflow/prompt/constants.py`). The REST API has no endpoints that are only for prompts.
@@ -55,6 +66,7 @@ const KIND = '_mlflow_prompt_type';
  */
 export async function loadPrompt(options: LoadPromptOptions): Promise<Prompt> {
   const who = 'loadPrompt';
+  rejectUnknownKeys(who, options, OPTIONS);
   const given = (options ?? {}) as Partial<Record<string, unknown>>;
   const { alias, version, name: nameOption } = given;
 

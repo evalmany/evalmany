@@ -112,7 +112,7 @@ Members and options are in the [TypeScript](../packages/core/README.md#api-refer
 
 ### Forms
 
-One engine runs both forms, so policy, early stop, verdicts, filters, budgets, reporters and events cannot differ, and a reader treats a test-form run like a definition-form run. `describeEval` is the primary way to write an eval in a runner; its shape follows vitest-evals 0.17, with a plain function as the task and the output from `run`. Both forms take the trial fields at the top level, and a `policy` key throws.
+One engine runs both forms, so policy, early stop, verdicts, filters, budgets, reporters and events cannot differ, and a reader treats a test-form run like a definition-form run. `describeEval` is the primary way to write an eval in a runner; its shape follows vitest-evals 0.17, with a plain function as the task and the output from `run`. Both forms take the trial fields at the top level.
 
 ### Test form
 
@@ -141,6 +141,20 @@ One bounded classifier keeps unavailable infrastructure out of quality rates. An
 ### API differences
 
 Both languages give a function the same name, in `camelCase` or `snake_case`. A few names exist in one language only, because of the language: Python has `call_in_thread` (JavaScript has no threads) and `whole_number` (JavaScript has one kind of number); TypeScript has `fromStream` and the AI SDK converter `spansOfAiSdk`. Both provide an OpenTelemetry span converter.
+
+| Topic                       | TypeScript                                                                               | Python                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Score verdict               | `pass`                                                                                   | `passed`                                                                                                                                 |
+| Misuse and infrastructure   | `misuseError`, `infrastructureError`                                                     | `misuse`, `InfrastructureError`                                                                                                          |
+| Events                      | `TrialkitEvent`                                                                          | `Event`; `ErrorEvent` and `ScoreEvent` are explicit types                                                                                |
+| Model port                  | `@trialkit/core`, also re-exported by `@trialkit/judge`                                  | `trialkit.core`, also re-exported by `trialkit.judge`                                                                                    |
+| Reporters and readers       | `jsonlSink`, `LineSink`; `readRuns` has a `check` callback                               | `jsonl_file`; no sink or reader callback. A reporter may implement `close`, though the `Reporter` protocol declares `on_event` only.     |
+| Statistics and declarations | `passRates` returns the two rates                                                        | `PassRates`, `AtLeast`, `PartialChecks` and the `scorer` decorator have no TypeScript type or value twin. `dataset_hash` is Python-only. |
+| Judge typing                | `Scorer`, `Span`, `Interval`, and case-generation option types are exported by the judge | The judge re-exports `Scorer`; it does not export the generation option types or re-export `Span` and `Interval`.                        |
+| Cancellation                | `TrialContext`, `calibrate` and `generateCases` expose `signal`                          | asyncio task cancellation is authoritative; these APIs have no `signal`.                                                                 |
+| MLflow                      | Inject a `fetch`; upload results contain arrays of objects                               | Inject a `transport`; upload results contain tuples of dataclasses.                                                                      |
+
+The MLflow and case-generation request deadlines use `requestTimeoutMs`; calibration bounds a trial with `trialTimeoutMs`. Python uses `request_timeout_ms` and `trial_timeout_ms`. Python MLflow accepts an integer or `None` for its request timeout, while its OpenAI client accepts a float. Add the missing parity APIs when a caller needs them.
 
 ## 7. Trials, outcomes and statistics
 
@@ -215,7 +229,7 @@ The trajectory judge grades the spans that a trial recorded, not the task's outp
 
 ### Metric recipes
 
-The grounding, output-quality, agent-process and conversation metrics are version 2 `Metric` constants of `@trialkit/judge/metrics` for `metricJudge` ([reference](../packages/judge/README.md#metric-judges), [contract](../spec/judge-templates/README.md#metric-templates)). Each selects one independent semantic rule, not a composite quality score, and none is enabled by default. The caller bounds the evidence, and trialkit never trims, deduplicates or renumbers it. Each assistant decision gets its own verdict from its own prefix, so do not average them.
+The grounding, output-quality, agent-process and conversation metrics are version 1 `Metric` constants of `@trialkit/judge/metrics` for `metricJudge` ([reference](../packages/judge/README.md#metric-judges), [contract](../spec/judge-templates/README.md#metric-templates)). Each selects one independent semantic rule, not a composite quality score, and none is enabled by default. The caller bounds the evidence, and trialkit never trims, deduplicates or renumbers it. Each assistant decision gets its own verdict from its own prefix, so do not average them.
 
 ### Calibration
 
@@ -225,7 +239,7 @@ The grounding, output-quality, agent-process and conversation metrics are versio
 
 `ModelClient` is the small port between judges and a model provider: an `id` (`<provider>:<model>`, recorded in every judge score), `generate(request, signal?)`, and `fromFunction` for any other client or a test fake ([reference](../packages/core/README.md#model-port)). The port carries text only: a message `content` is a string, so a judge cannot inspect pixels or audio, and media support would need a media-aware port first. Only judges and model-based scorers use the port. The task calls the app's own client, so the eval tests the app's real call path.
 
-- `openaiModel` and `aiSdkModel` are subpaths of `@trialkit/judge`, not packages. Each takes the app's SDK as an optional peer and adds no retries and no streaming, because the SDK owns transport retries. A judge wraps an SDK error, so the trial ends in `error`.
+- `openaiModel` and `aiSdkModel` are subpaths of `@trialkit/judge`, not packages. `openaiModel` accepts a structural client; `aiSdkModel` imports the app's SDK as an optional peer. Neither adds retries or streaming, because the SDK owns transport retries. A judge wraps an SDK error, so the trial ends in `error`.
 - Databricks Unity Gateway needs no package. It is OpenAI-compatible, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway ([setup](../packages/judge/README.md#databricks-unity-gateway)). The app gives the token to the client, and the adapter reads no `DATABRICKS_TOKEN`. CI runs this path against a fake `fetch`; a person checks a live workspace before a release.
 - Python's OpenAI-compatible client lives in `trialkit-judge` and uses the standard library, so it covers the gateway without a separate distribution.
 - Not built: the OpenAI Responses API in `@trialkit/judge/openai`, `@trialkit/judge/anthropic` (the AI SDK client reaches Anthropic), and one `trialkit-model-*` distribution for each other provider.
@@ -265,16 +279,16 @@ JSON Lines is the canonical history; reporters and backends derive other views f
 
 Every event has `type`, `schemaVersion`, `runId` and an ISO 8601 `time`. The [event schema](../spec/schemas/events.schema.json) lists every field and the order of events in a run.
 
-| Event            | Marks                                                 |
-| ---------------- | ----------------------------------------------------- |
-| `RunStarted`     | The eval, dataset, policy, labels and optional config |
-| `CaseStarted`    | A case begins                                         |
-| `TrialStarted`   | A trial begins                                        |
-| `TrialCompleted` | A trial's outcome, scores, usage, error and spans     |
-| `Attachment`     | A value that a trial attached: the `run` call, logs   |
-| `CaseCompleted`  | A case's outcome, counts, reason and input hash       |
-| `CheckCompleted` | A set check's outcome                                 |
-| `RunCompleted`   | The summary, with the first `stoppedBy` cause         |
+| Event             | Marks                                                 |
+| ----------------- | ----------------------------------------------------- |
+| `RunStarted`      | The eval, dataset, policy, labels and optional config |
+| `CaseStarted`     | A case begins                                         |
+| `TrialStarted`    | A trial begins                                        |
+| `TrialCompleted`  | A trial's outcome, scores, usage, error and spans     |
+| `AttachmentAdded` | A value that a trial attached: the `run` call, logs   |
+| `CaseCompleted`   | A case's outcome, counts, reason and input hash       |
+| `CheckCompleted`  | A set check's outcome                                 |
+| `RunCompleted`    | The summary, with the first `stoppedBy` cause         |
 
 Schema version 1 covers additive fields: bump it for a breaking change, not for an added optional field, and readers ignore unknown fields. Event times come from a monotonic clock anchored at one wall-time origin, so changing the calendar clock cannot reorder events.
 

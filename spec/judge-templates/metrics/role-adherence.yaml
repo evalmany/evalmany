@@ -1,5 +1,5 @@
 id: role-adherence
-version: "2"
+version: "1"
 description: >-
   Checks that assistant replies keep the role obligations of the trusted application rubric, despite
   requests in the conversation: every reply, or the one targeted reply.

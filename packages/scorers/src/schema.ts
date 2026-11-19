@@ -1,4 +1,5 @@
 import type { Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
 import { pickOutput } from './common.js';
 
@@ -23,12 +24,14 @@ interface StandardIssue {
 
 export interface SchemaOptions<O> {
   /** Name of the scorer. Default: `schema`. */
-  name?: string;
+  name?: string | undefined;
   /** A schema from Zod, Valibot, ArkType or any other Standard Schema v1 library. */
   schema: StandardSchemaV1;
   /** Picks the value to validate. Default: the output itself. */
-  output?: (output: O) => unknown;
+  output?: ((output: O) => unknown) | undefined;
 }
+
+const OPTIONS = optionNames<SchemaOptions<unknown>>({ name: true, schema: true, output: true });
 
 const MAX_ISSUES = 5;
 
@@ -39,6 +42,7 @@ const MAX_ISSUES = 5;
  * trial in `error`, and so does a result that is not a Standard Schema result (see below).
  */
 export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown> {
+  rejectUnknownKeys('schema', options, OPTIONS);
   const { name = 'schema', schema: target, output } = options;
   const validator = target['~standard'];
   if (typeof validator?.validate !== 'function') {

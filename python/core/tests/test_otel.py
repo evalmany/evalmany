@@ -12,8 +12,8 @@ import pytest
 
 from python.core.tests.support import asynctest, read_spec, single_case_eval
 from trialkit.core import TrialContext, jsonl_file, read_runs, run_eval
-from trialkit.core.errors import is_misuse
-from trialkit.core.jsontext import json_text
+from trialkit.core._errors import is_misuse
+from trialkit.core._jsontext import json_text
 from trialkit.core.otel import ReadableSpan, spans_of
 
 _TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"

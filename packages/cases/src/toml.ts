@@ -1,5 +1,6 @@
 import type { EvalCase } from '@trialkit/core';
-import { errorMessage, isPlainObject, MAX_CASE_FILE_DEPTH } from '@trialkit/core/util';
+import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/internal';
+import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import type * as TOML from 'smol-toml';
 import {
   CASE_FILE_TOO_DEEP,
@@ -13,7 +14,7 @@ import { assertToml10 } from './toml10.js';
 type TomlModule = typeof TOML;
 
 /** Reads one TOML 1.0 case file, normalizing CRLF in multiline strings. */
-export function readTomlCases(path: string): EvalCase<unknown, unknown>[] {
+export function readTomlCases<I = unknown, E = unknown>(path: string): EvalCase<I, E>[] {
   const text = readCaseText('readTomlCases', path).replaceAll('\r\n', '\n');
   const toml = optionalParser<TomlModule>('readTomlCases', 'smol-toml', 'npm i smol-toml');
   assertToml10(text, path);
@@ -33,7 +34,7 @@ export function readTomlCases(path: string): EvalCase<unknown, unknown>[] {
   }
   const reason = tomlValueProblem(document, toml);
   if (reason !== undefined) throw problem(path, 1, reason);
-  return casesFromDocument(document, path);
+  return casesFromDocument<I, E>(document, path);
 }
 
 interface PendingTomlValue {

@@ -6,7 +6,7 @@ import { EventBus } from '../src/events.js';
 import {
   defineEval,
   infrastructureError,
-  jsonl,
+  jsonlSink,
   type RunOptions,
   type RunResult,
   rate,
@@ -112,7 +112,7 @@ describe('record snapshots', () => {
         value.list.push(value);
         return 'ok';
       }),
-      { reporters: [jsonl({ write: (line) => void lines.push(line) })] },
+      { reporters: [jsonlSink({ write: (line) => void lines.push(line) })] },
     );
     expect(result.reporterErrors).toEqual([]);
     expect(result.cases[0]?.trials[0]?.attachments[0]).toEqual({
@@ -121,7 +121,7 @@ describe('record snapshots', () => {
     });
     const events = lines.map((line) => JSON.parse(line) as TrialkitEvent);
     expect(
-      events.find((event) => event.type === 'Attachment' && event.name === 'reply'),
+      events.find((event) => event.type === 'AttachmentAdded' && event.name === 'reply'),
     ).toMatchObject({ value: { list: ['first'] } });
     expect(events.at(-1)?.type).toBe('RunCompleted');
   });
@@ -138,7 +138,7 @@ describe('record snapshots', () => {
     expect(calls).toBe(1);
     expect(result.cases[0]?.trials[0]?.attachments[0]?.value).toEqual({ call: 1 });
     expect(
-      events.find((event) => event.type === 'Attachment' && event.name === 'stateful'),
+      events.find((event) => event.type === 'AttachmentAdded' && event.name === 'stateful'),
     ).toMatchObject({ value: { call: 1 } });
   });
 
@@ -796,7 +796,7 @@ describe('usage and null options', () => {
   ])('shares misuse classification in both forms: $why', async ({ operation, value, error }) => {
     for (const form of ['definition', 'test'] as const) {
       const lines: string[] = [];
-      const reporter = jsonl({ write: (line) => void lines.push(line) });
+      const reporter = jsonlSink({ write: (line) => void lines.push(line) });
       const invoke = (ctx: TrialContext) => {
         if (operation === 'metric') ctx.metric(value as string, 1);
         else ctx.skip(value as string);

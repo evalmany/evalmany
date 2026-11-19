@@ -14,8 +14,8 @@ import pytest
 
 from python.core.tests.support import MemoryReporter, asynctest, read_spec, single_case_eval
 from trialkit.core import run_eval
+from trialkit.core._hashing import config_hash
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.core.hashing import config_hash
 from trialkit.core.util import canonical_json
 
 _FIXTURE = read_spec("fixtures/config-hash.json")

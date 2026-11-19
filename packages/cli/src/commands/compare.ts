@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { plural } from '@trialkit/core/util';
+import { plural } from '@trialkit/core/internal';
 import { evalText } from '../format.js';
 import { compareRuns } from '../model/compare.js';
 import { type ConfigSelector, matchesConfig } from '../model/config.js';

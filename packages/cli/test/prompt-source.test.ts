@@ -18,10 +18,10 @@ const HASH = `sha256:${'ab'.repeat(32)}`;
 const OTHER_HASH = `sha256:${'cd'.repeat(32)}`;
 const SETTINGS_HASH = `sha256:${'ef'.repeat(32)}`;
 
-/** What `metricJudge(faithfulnessV2, …)` records in `data.judge`. A history from before `promptSource` has none. */
+/** What `metricJudge(faithfulnessV1, …)` records in `data.judge`. A history from before `promptSource` has none. */
 const OLD = {
   model: 'fake:judge',
-  template: 'faithfulness@2',
+  template: 'faithfulness@1',
   promptHash: HASH,
   settingsHash: SETTINGS_HASH,
 };
@@ -50,7 +50,7 @@ async function judgedRun(dir: string, record: Record<string, unknown>): Promise<
       scorers: [
         {
           name: 'faithfulness',
-          version: 'faithfulness@2',
+          version: 'faithfulness@1',
           score: () => ({ value: 1, pass: true, data: { judge: record } }),
         },
       ],
@@ -148,12 +148,12 @@ describe('the prompt source of a judge', () => {
       return visibleText(renderReport(summary, 'html', await readTrials(summaryRuns(summary))));
     };
     expect(await pageText('override')).toContain(
-      'Judge: template faithfulness@2 · override sha256:abababababab… · model fake:judge · prompt hash sha256:abababababab…',
+      'Judge: template faithfulness@1 · override sha256:abababababab… · model fake:judge · prompt hash sha256:abababababab…',
     );
     for (const name of ['old', 'builtIn'] as const) {
       const text = await pageText(name);
       expect(text, name).toContain(
-        'Judge: template faithfulness@2 · model fake:judge · prompt hash sha256:abababababab…',
+        'Judge: template faithfulness@1 · model fake:judge · prompt hash sha256:abababababab…',
       );
       expect(text, name).not.toContain('override');
     }

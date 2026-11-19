@@ -11,8 +11,15 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import EvalCase, InfrastructureError, cases_from_rows, is_infrastructure_error
-from trialkit.core.util import canonical_json, case_row
+from trialkit.core import (
+    EvalCase,
+    InfrastructureError,
+    TokenUsage,
+    cases_from_rows,
+    is_infrastructure_error,
+)
+from trialkit.core.internal import case_row
+from trialkit.core.util import canonical_json
 from trialkit.judge import ModelReply, ModelRequest, from_function
 from trialkit.judge.generate import GeneratedCases, generate_cases
 
@@ -89,7 +96,7 @@ def test_gives_rows_that_cases_from_rows_accepts() -> None:
 
 
 def test_sends_the_usage_that_the_reply_reported_and_none_when_there_was_none() -> None:
-    usage = {"input_tokens": 10, "output_tokens": 2, "cost": 0.5}
+    usage = TokenUsage(input_tokens=10, output_tokens=2, cost=0.5)
 
     reported = run(Script(ModelReply(text=reply_of(1), model="m", usage=usage)))
     unknown = run(Script(reply_of(1)))

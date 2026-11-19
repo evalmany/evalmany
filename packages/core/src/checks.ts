@@ -1,9 +1,10 @@
 import { failureReason, isFailure, toErrorInfo } from './errors.js';
-import type { ResolvedPolicy } from './policy.js';
+import { trialRateChecks } from './policy.js';
 import { parseScore } from './score.js';
 import { passRates, type Rate, rateDifference, wilson } from './stats.js';
 import { describeValue, percent } from './text.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
+import { optionNames, rejectUnknownKeys } from './validate.js';
 
 /** Selects the cases that have the tag. */
 export function tag(name: string): CasePredicate {
@@ -12,28 +13,29 @@ export function tag(name: string): CasePredicate {
 
 export interface RateOptions {
   name: string;
-  where?: CasePredicate;
+  where?: CasePredicate | undefined;
   /**
    * Rate of passing cases (default), or of passing trials over all counted trials. `'trials'` needs
    * fixed trials: a run that stops early with more than one trial refuses the check.
    */
-  over?: 'cases' | 'trials';
+  over?: 'cases' | 'trials' | undefined;
 }
 
-/** Evaluators of checks with `over: 'trials'`; the identity survives copying the check object. */
-const countsTrials = new WeakSet<SetCheck['evaluate']>();
+const RATE_OPTIONS = optionNames<RateOptions>({ name: true, where: true, over: true });
 
 /**
  * A pass-rate check: `rate({ name, where: tag('x') }).atLeast(0.95)` for an absolute bar, or
  * `.notWorseThan({ passes: 222, n: 240 })` against the counts of a baseline run. Throws a
- * `RangeError` when `over` is not `'cases'` or `'trials'`, `atLeast` throws one when the threshold
- * is not a number from 0 to 1, and `notWorseThan` when the baseline is not whole numbers
- * `0 <= passes <= n` with `n >= 1`.
+ * `TypeError` for an unknown option and a `RangeError` when `over` is not `'cases'` or `'trials'`,
+ * `atLeast` throws one when the threshold is not a number from 0 to 1, and `notWorseThan` when
+ * the baseline is not whole numbers `0 <= passes <= n` with `n >= 1`.
  */
-export function rate({ name, where, over = 'cases' }: RateOptions): {
+export function rate(options: RateOptions): {
   atLeast(threshold: number): SetCheck;
   notWorseThan(baseline: Rate): SetCheck;
 } {
+  rejectUnknownKeys('rate', options, RATE_OPTIONS);
+  const { name, where, over = 'cases' } = options;
   if (over !== 'cases' && over !== 'trials') {
     throw new RangeError(
       `rate ${describeValue(name)}: over must be 'cases' or 'trials', got ${describeValue(over)}`,
@@ -41,7 +43,7 @@ export function rate({ name, where, over = 'cases' }: RateOptions): {
   }
   const check = (evaluate: SetCheck['evaluate']): SetCheck => {
     const made: SetCheck = { name, ...(where && { where }), evaluate };
-    if (over === 'trials') countsTrials.add(evaluate);
+    if (over === 'trials') trialRateChecks.add(evaluate);
     return made;
   };
   return {
@@ -101,25 +103,6 @@ function baselineOf(name: string, baseline: unknown): Rate {
   throw new RangeError(
     `rate ${describeValue(name)}: baseline must be { passes, n } with integers 0 <= passes <= n and n >= 1, got ${describeValue(baseline)}`,
   );
-}
-
-/**
- * Throws a `RangeError` for a check of `rate` with `over: 'trials'` under a policy that stops early
- * with more than one trial. A case then stops once its verdict is decided, so the pooled trial pass
- * rate weights each case by the trials that it ran: the rate is biased, and it depends on the policy.
- */
-export function requireFixedTrials(
-  checks: readonly SetCheck[] | null | undefined,
-  { trials, earlyStop }: ResolvedPolicy,
-): void {
-  if (!(earlyStop && trials > 1)) return;
-  for (const [index, check] of (checks ?? []).entries()) {
-    if (countsTrials.has(check.evaluate)) {
-      throw new RangeError(
-        `checks[${index}] ${describeValue(check.name)}: over 'trials' needs fixed trials, so earlyStop must be false when trials is above 1; got earlyStop true and trials ${trials}`,
-      );
-    }
-  }
 }
 
 /**

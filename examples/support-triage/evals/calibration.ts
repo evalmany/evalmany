@@ -26,8 +26,8 @@ export const labeledSummaries: LabeledOutput<string, { summary: string }, Expect
 export function describeDisagreements(disagreements: readonly Disagreement[]): string {
   return disagreements
     .map(
-      ({ caseId, human, judge, reason }) =>
-        `${caseId}: human ${human ? 'pass' : 'fail'}, judge ${judge ? 'pass' : 'fail'}: ${reason ?? '(no reason)'}`,
+      ({ caseId, human, judgeLabel, reason }) =>
+        `${caseId}: human ${human ? 'pass' : 'fail'}, judge ${judgeLabel ? 'pass' : 'fail'}: ${reason ?? '(no reason)'}`,
     )
     .join('\n');
 }

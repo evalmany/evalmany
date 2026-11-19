@@ -14,15 +14,16 @@ import inspect
 
 import pytest
 
-from pytest_trialkit import form, runs
+from pytest_trialkit import _form as form
+from pytest_trialkit import _runs as runs
 
 # The records that compare by identity: two records with equal fields are two records. A
 # `Declaration` is the key of its run, and it is the only one whose equality changes behavior.
-IDENTITY = {"runs.Declaration", "runs.Binding", "form.EvalDeclaration", "form.Case"}
+IDENTITY = {"_runs.Declaration", "_runs.Binding", "_form.EvalDeclaration", "_form.Case"}
 
 
 def plugin_dataclasses() -> dict[str, type]:
-    """Every dataclass that `pytest_trialkit.runs` or `pytest_trialkit.form` defines, by name."""
+    """Every dataclass that `pytest_trialkit._runs` or `pytest_trialkit._form` defines, by name."""
     found: dict[str, type] = {}
     for module in (runs, form):
         short = module.__name__.rpartition(".")[2]
@@ -38,7 +39,7 @@ CLASSES = plugin_dataclasses()
 def test_finds_the_records_of_the_plugin() -> None:
     # An empty list would pass every test below.
     assert set(CLASSES) >= IDENTITY
-    assert {"runs._Ended", "runs._Raised"} <= set(CLASSES)
+    assert {"_runs._Ended", "_runs._Raised"} <= set(CLASSES)
 
 
 @pytest.mark.parametrize("name", list(CLASSES))

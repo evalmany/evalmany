@@ -1,6 +1,6 @@
 import { defineEval, type EvalCase } from '@trialkit/core';
 import { metricJudge } from '@trialkit/judge';
-import { taskCompletionV2 } from '@trialkit/judge/metrics';
+import { taskCompletionV1 } from '@trialkit/judge/metrics';
 import { openaiModel } from '@trialkit/judge/openai';
 import { type ToolCallSpec, toolCalls, toolPolicy } from '@trialkit/scorers';
 import type OpenAI from 'openai';
@@ -45,7 +45,7 @@ export function agentEval(client: OpenAI) {
     verdict: 'all',
     earlyStop: false,
     scorers: [
-      toolCalls({ order: 'inOrder', results: 'equal' }),
+      toolCalls({ order: 'inOrder', resultsMatch: 'equal' }),
       toolPolicy({
         forbidden: ['refundOrder'],
         maxCalls: 5,
@@ -55,7 +55,7 @@ export function agentEval(client: OpenAI) {
         name: 'tool-allowlist',
         allowed: ['lookupOrder', 'escalate', 'refundOrder'],
       }),
-      metricJudge(taskCompletionV2, {
+      metricJudge(taskCompletionV1, {
         model: openaiModel({ client, model: JUDGE_MODEL }),
         evidence: ({ input }: Case) => ({
           request: input.question,

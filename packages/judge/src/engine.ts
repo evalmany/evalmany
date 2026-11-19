@@ -273,7 +273,7 @@ export function choicesText(scores: ReadonlyMap<string, number>): string {
 }
 
 /**
- * Asks the `pass` rule about every label once. Without a rule, a label passes at a score of 0.5.
+ * Asks the `passLabel` rule about every label once. Without a rule, a label passes at a score of 0.5.
  * `judge` is the name of the public function, for the message.
  */
 export function resolvePassByLabel<Label extends string>(
@@ -286,7 +286,7 @@ export function resolvePassByLabel<Label extends string>(
     const value = pass === undefined ? score >= PASS_THRESHOLD : pass(label);
     if (typeof value !== 'boolean') {
       throw new TypeError(
-        `${judge}: pass must return a boolean for label ${describeValue(label)}, got ${describeValue(value)}`,
+        `${judge}: passLabel must return a boolean for label ${describeValue(label)}, got ${describeValue(value)}`,
       );
     }
     passed[label] = value;

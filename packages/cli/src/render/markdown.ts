@@ -1,6 +1,6 @@
-import { percent } from '@trialkit/core/util';
+import { percent } from '@trialkit/core/internal';
 import type { EvalSummary, HistorySummary } from '../model/types.js';
-import type { TrialRecord, Trials } from '../read/types.js';
+import type { TrialRecord, TrialRecordsByRun } from '../read/types.js';
 import { type Block, escapeMarkdown, writeMarkdown } from './document.js';
 import { bounded, MARKDOWN_BYTES } from './limits.js';
 import { PAIRWISE_NOTE } from './pairwise.js';
@@ -19,7 +19,7 @@ interface EvalPart {
  * GitHub-flavored Markdown, for `$GITHUB_STEP_SUMMARY` or a pull request comment: per eval, a table
  * with the latest completed run of each series, a sparkline, flips, recorded spans and logs.
  */
-export function renderMarkdown(summary: HistorySummary, trials?: Trials): string {
+export function renderMarkdown(summary: HistorySummary, trials?: TrialRecordsByRun): string {
   const evals = summary.evals.map((evalSummary) => ({
     evalSummary,
     rows: evalRows(evalSummary, summary.mark, summary.k),
@@ -184,7 +184,7 @@ function boundedReport(lines: string[]): string {
 
 function traceLines(
   { series }: EvalSummary,
-  trials: Trials | undefined,
+  trials: TrialRecordsByRun | undefined,
   budget: MarkdownTraceBudget,
 ): string[] {
   const lines: string[] = [];

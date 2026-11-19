@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from trialkit.core import Span
-from trialkit.core.errors import misuse
+from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, error_message
 
 _ATTRIBUTES = (

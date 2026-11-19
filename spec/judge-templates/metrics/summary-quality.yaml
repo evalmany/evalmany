@@ -1,5 +1,5 @@
 id: summary-quality
-version: "2"
+version: "1"
 description: >-
   Checks both source grounding and material coverage of a summary.
 output: verdict

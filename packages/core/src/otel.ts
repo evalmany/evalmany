@@ -1,6 +1,7 @@
 import { misuse } from './brands.js';
 import { isPlainObject } from './json.js';
 import { type Span, spanError, validateSpans } from './spans.js';
+import { optionNames, rejectUnknownKeys } from './validate.js';
 
 const NANOSECONDS_PER_SECOND = 1_000_000_000n;
 const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
@@ -35,6 +36,8 @@ export interface ReadableSpan {
 export interface SpansOfOptions {
   readonly origin?: number | undefined;
 }
+
+const SPANS_OF_OPTIONS = optionNames<SpansOfOptions>({ origin: true });
 
 interface ImportedSpan {
   readonly index: number;
@@ -75,7 +78,12 @@ export function spansOf(
 }
 
 function originOf(options: SpansOfOptions): bigint | undefined {
-  if (!isPlainObject(options)) bad('options', 'an object', options);
+  try {
+    rejectUnknownKeys('spansOf', options, SPANS_OF_OPTIONS);
+  } catch (error) {
+    // A task calls spansOf: a wrong option is a misuse of trialkit, so the trial ends in error.
+    throw misuse(error as TypeError);
+  }
   const { origin } = options;
   if (origin === undefined) return undefined;
   if (typeof origin !== 'number' || !Number.isFinite(origin) || origin < 0) {

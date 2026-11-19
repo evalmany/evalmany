@@ -16,7 +16,7 @@ export const TOO_DEEP = `nested deeper than ${MAX_JSON_DEPTH} levels`;
 // writer counts the levels of the event that hold the value, and `readRuns` can read every line
 // that a reporter writes.
 
-/** The `Attachment` event holds the value of `ctx.attach`. */
+/** The `AttachmentAdded` event holds the value of `ctx.attach`. */
 export const ATTACHMENT_LEVELS = 1;
 /** The `TrialCompleted` event holds the `scores` array, and the array holds the score with its `data`. */
 export const SCORER_DATA_LEVELS = 3;
@@ -25,7 +25,7 @@ export const CHECK_DATA_LEVELS = 1;
 /** The `RunStarted` event holds the `config` of the run. */
 export const CONFIG_LEVELS = 1;
 /**
- * The `Attachment` event named `run` holds `{ input, output }` of one task call: the event and the
+ * The `AttachmentAdded` event named `run` holds `{ input, output }` of one task call: the event and the
  * object take two levels. The canonical JSON of a dataset takes two levels around an input too (the
  * list and the case), so an input that a dataset may hold fits in the attachment.
  */

@@ -190,7 +190,7 @@ def test_a_run_that_cannot_close_fails_the_session_and_not_the_process(
         raise RuntimeError("cannot finish")
 
     # The eval has no set checks, so no test finishes the run: the closing step does.
-    monkeypatch.setattr("trialkit.core.run.Run.finish", cannot_finish)
+    monkeypatch.setattr("trialkit.core._run.Run.finish", cannot_finish)
 
     result = run_module(pytester, 'test_closing = eval_suite(define(case("a")))')
 

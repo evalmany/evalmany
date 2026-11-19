@@ -6,7 +6,7 @@ from typing import Any
 
 from python.core.tests.support import revive
 from trialkit.core import Attachment
-from trialkit.core.logs import LOG_ATTACHMENT
+from trialkit.core._logs import LOG_ATTACHMENT
 
 
 def attachments(groups: list[dict[str, Any]]) -> tuple[Attachment, ...]:

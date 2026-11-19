@@ -154,7 +154,7 @@ const generated = fc.oneof(
     expected: calls,
     options: fc.record({
       order: fc.constantFrom('exact', 'inOrder', 'any'),
-      args: fc.constantFrom('equal', 'subset', 'ignore'),
+      argsMatch: fc.constantFrom('equal', 'subset', 'ignore'),
     }),
   }),
   fc.record({
@@ -215,7 +215,7 @@ const limitRows = toolCallLimits.flatMap(({ options: mode, limit }) =>
     { output: tools(1), expected: tools(limit + 1) },
   ].map((lists) => ({
     scorer: 'toolCalls',
-    options: { results: 'ignore', ...mode },
+    options: { resultsMatch: 'ignore', ...mode },
     ...lists,
   })),
 );

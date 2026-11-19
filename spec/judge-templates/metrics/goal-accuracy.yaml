@@ -1,5 +1,5 @@
 id: goal-accuracy
-version: "2"
+version: "1"
 description: >-
   Checks that every active user goal of a conversation is achieved by its end, with visible proof in
   the replies and the call results.

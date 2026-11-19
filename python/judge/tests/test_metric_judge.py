@@ -23,10 +23,11 @@ from trialkit.core import (
     InfrastructureError,
     Scorer,
     ScoreValue,
+    TokenUsage,
     TrialContext,
     run_eval,
 )
-from trialkit.core.errors import error_class
+from trialkit.core._errors import error_class
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     JudgeTemplate,
@@ -47,12 +48,12 @@ from trialkit.judge import (
 from trialkit.judge._evidence import EVIDENCE_FIELDS
 from trialkit.judge._judge import PROMPT_SOURCES
 from trialkit.judge.metrics import (
-    context_ranking_v2,
-    context_sufficiency_v2,
-    faithfulness_v2,
-    instruction_following_v2,
-    plan_quality_v2,
-    task_completion_v2,
+    context_ranking_v1,
+    context_sufficiency_v1,
+    faithfulness_v1,
+    instruction_following_v1,
+    plan_quality_v1,
+    task_completion_v1,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -345,7 +346,7 @@ _PROMPT = {
 def test_a_prompt_is_read_when_the_judge_is_made() -> None:
     model, requests = _model()
     mutable = dict(_PROMPT)
-    judge = metric_judge(faithfulness_v2, model=model, prompt=mutable)
+    judge = metric_judge(faithfulness_v1, model=model, prompt=mutable)
     mutable["system"] = "Changed.\n{{rubric}}"
     _score(judge, EVIDENCE)
     assert _prompt(requests)[0] == "Grade faithfulness.\n(none)"
@@ -353,12 +354,12 @@ def test_a_prompt_is_read_when_the_judge_is_made() -> None:
 
 def test_a_prompt_is_recorded_as_an_override_with_the_hash_of_its_user_text() -> None:
     model, _requests = _model()
-    built = _score(metric_judge(faithfulness_v2, model=model), EVIDENCE).data["judge"]
-    judge = metric_judge(faithfulness_v2, model=model, prompt=_PROMPT)
+    built = _score(metric_judge(faithfulness_v1, model=model), EVIDENCE).data["judge"]
+    judge = metric_judge(faithfulness_v1, model=model, prompt=_PROMPT)
     overridden = _score(judge, EVIDENCE).data["judge"]
-    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@2")
+    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@1")
     assert built["promptSource"] == "built-in"
-    assert (overridden["template"], overridden["promptSource"]) == ("faithfulness@2", "override")
+    assert (overridden["template"], overridden["promptSource"]) == ("faithfulness@1", "override")
     # The prompt hash tells the text apart. The settings hash does not cover the source.
     assert overridden["promptHash"] != built["promptHash"]
     # The prompt hash covers the system prompt only: the settings of an override hold the hash of
@@ -370,10 +371,10 @@ def test_a_prompt_is_recorded_as_an_override_with_the_hash_of_its_user_text() ->
 
 def test_the_text_of_the_template_as_a_prompt_has_its_hash_and_records_the_override() -> None:
     model, _requests = _model()
-    template = faithfulness_v2.template
-    built = _score(metric_judge(faithfulness_v2, model=model), EVIDENCE).data["judge"]
+    template = faithfulness_v1.template
+    built = _score(metric_judge(faithfulness_v1, model=model), EVIDENCE).data["judge"]
     same = metric_judge(
-        faithfulness_v2, model=model, prompt={"system": template.system, "user": template.user}
+        faithfulness_v1, model=model, prompt={"system": template.system, "user": template.user}
     )
     recorded = _score(same, EVIDENCE).data["judge"]
     assert recorded["promptHash"] == built["promptHash"]
@@ -385,7 +386,7 @@ def test_two_prompts_that_differ_in_the_user_text_only_are_two_judges() -> None:
     model, _requests = _model()
     recorded = [
         _score(
-            metric_judge(faithfulness_v2, model=model, prompt={**_PROMPT, "user": user}), EVIDENCE
+            metric_judge(faithfulness_v1, model=model, prompt={**_PROMPT, "user": user}), EVIDENCE
         ).data["judge"]
         for user in (_PROMPT["user"], _PROMPT["user"] + "\nBe brief.")
     ]
@@ -406,14 +407,14 @@ def test_the_prompt_rows_with_one_system_prompt_have_another_user_text_and_setti
 
 def test_any_mapping_is_a_prompt() -> None:
     model, requests = _model()
-    judge = metric_judge(faithfulness_v2, model=model, prompt=MappingProxyType(_PROMPT))
+    judge = metric_judge(faithfulness_v1, model=model, prompt=MappingProxyType(_PROMPT))
     _score(judge, EVIDENCE)
     assert _prompt(requests)[0] == "Grade faithfulness.\n(none)"
 
 
 def test_an_unreadable_reply_to_a_prompt_is_an_error_not_a_fail() -> None:
     unreadable = from_function("fake:judge", lambda _: ModelReply(text="not json", model="fake"))
-    judge = metric_judge(faithfulness_v2, model=unreadable, prompt=_PROMPT)
+    judge = metric_judge(faithfulness_v1, model=unreadable, prompt=_PROMPT)
     with pytest.raises(InfrastructureError):
         _score(judge, EVIDENCE)
 
@@ -429,8 +430,8 @@ def test_a_prompt_keeps_the_labels_their_scores_and_the_pass_rule_of_a_label_met
 
     model, _requests = _model(label="insufficient")
     options: dict[str, Any] = {"model": model, "pass_label": pass_label}
-    built = _score(metric_judge(context_sufficiency_v2, **options), evidence)
-    overridden = _score(metric_judge(context_sufficiency_v2, prompt=prompt, **options), evidence)
+    built = _score(metric_judge(context_sufficiency_v1, **options), evidence)
+    overridden = _score(metric_judge(context_sufficiency_v1, prompt=prompt, **options), evidence)
     label = (overridden.value, overridden.passed, overridden.data["label"])
     assert label == (0, True, "insufficient")
     recorded = overridden.data["judge"]
@@ -447,7 +448,7 @@ def test_a_prompt_is_checked_after_the_temperature_and_before_the_pass_rule() ->
     model, _requests = _model()
     bad = {"system": "S", "user": "U"}
     with pytest.raises(ValueError, match="temperature must be a number from 0 to 2"):
-        metric_judge(faithfulness_v2, model=model, temperature=3, prompt=bad)
+        metric_judge(faithfulness_v1, model=model, temperature=3, prompt=bad)
     asked: list[str] = []
 
     def pass_label(label: str) -> bool:
@@ -455,10 +456,10 @@ def test_a_prompt_is_checked_after_the_temperature_and_before_the_pass_rule() ->
         return True
 
     # A metric without labels refuses the pass rule, and a metric with labels asks it last.
-    for metric in (faithfulness_v2, context_sufficiency_v2):
+    for metric in (faithfulness_v1, context_sufficiency_v1):
         with pytest.raises(TypeError) as caught:
             metric_judge(metric, model=model, pass_label=pass_label, prompt=bad)
-        assert str(caught.value).startswith(f"{FN}: {metric.template.id}@2: prompt.system")
+        assert str(caught.value).startswith(f"{FN}: {metric.template.id}@1: prompt.system")
     assert not asked
 
 
@@ -488,7 +489,7 @@ def test_every_metric_of_spec_has_a_metric_constant_with_its_template() -> None:
 
 def test_a_tuple_of_sources_is_an_array() -> None:
     model, requests = _model()
-    judge = metric_judge(faithfulness_v2, model=model)
+    judge = metric_judge(faithfulness_v1, model=model)
     for sources in (["a", "b"], ("a", "b")):
         _score(judge, {**EVIDENCE, "sources": sources})
     assert requests[0].messages[1].content == requests[1].messages[1].content
@@ -498,7 +499,7 @@ def test_a_tuple_of_sources_is_an_array() -> None:
 def test_any_mapping_is_evidence() -> None:
     model, requests = _model()
     evidence = MappingProxyType({**EVIDENCE, "sources": []})
-    assert _score(metric_judge(faithfulness_v2, model=model), evidence).passed
+    assert _score(metric_judge(faithfulness_v1, model=model), evidence).passed
     assert "<sources>\n[]\n</sources>" in _prompt(requests)[1]
 
 
@@ -510,7 +511,7 @@ def test_the_picker_makes_the_evidence_and_the_output_is_not_read() -> None:
         seen.append((case.id, output))
         return {"request": case.input["question"], "answer": output, "sources": ["s1", "s2"]}
 
-    judge = metric_judge(faithfulness_v2, model=model, evidence=pick)
+    judge = metric_judge(faithfulness_v1, model=model, evidence=pick)
     _score(judge, "The reply.", EvalCase(CASE_ID, {"question": "Why?"}))
     assert seen == [(CASE_ID, "The reply.")]
     user = _prompt(requests)[1]
@@ -522,18 +523,18 @@ def test_the_picker_makes_the_evidence_and_the_output_is_not_read() -> None:
 def test_a_picker_result_that_is_not_a_mapping_is_misuse() -> None:
     model, requests = _model()
     forgot_to_return: Any = lambda _case, _output: None  # noqa: E731
-    judge = metric_judge(faithfulness_v2, model=model, evidence=forgot_to_return)
+    judge = metric_judge(faithfulness_v1, model=model, evidence=forgot_to_return)
     with pytest.raises(TypeError) as caught:
         _score(judge, "the reply")
     assert str(caught.value) == (
-        f"{FN}: faithfulness@2: the evidence must be an object for case {CASE_ID}, got null"
+        f"{FN}: faithfulness@1: the evidence must be an object for case {CASE_ID}, got null"
     )
     assert error_class(caught.value) == "error"
     assert not requests
 
 
 def _ranking_evidence(case: Any, output: Any) -> Mapping[str, object]:
-    """The evidence of `context_ranking_v2`; the `expected` of the case is the reference."""
+    """The evidence of `context_ranking_v1`; the `expected` of the case is the reference."""
     return {
         "request": case.input["question"],
         "sources": output["passages"],
@@ -543,28 +544,28 @@ def _ranking_evidence(case: Any, output: Any) -> Mapping[str, object]:
 
 def test_a_reference_comes_from_the_picker_or_from_the_output() -> None:
     model, requests = _model()
-    judge = metric_judge(context_ranking_v2, model=model, evidence=_ranking_evidence)
+    judge = metric_judge(context_ranking_v1, model=model, evidence=_ranking_evidence)
     case = EvalCase(CASE_ID, {"question": "Why?"}, {"referenceAnswer": "Because."})
     assert _score(judge, {"passages": ["p1"]}, case).passed
     assert "<reference>\nBecause.\n</reference>" in _prompt(requests)[1]
     # Without a picker the output is the evidence: it holds the reference, and the case needs no
     # `expected`.
-    own = metric_judge(context_ranking_v2, model=model)
+    own = metric_judge(context_ranking_v1, model=model)
     assert _score(own, {"request": "Why?", "sources": ["p1"], "reference": "Because."}).passed
 
 
 def test_name_defaults_to_the_template_id_and_version_names_the_metric() -> None:
     model, _requests = _model()
-    judge = metric_judge(faithfulness_v2, model=model)
-    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@2")
-    renamed = metric_judge(faithfulness_v2, model=model, name="grounded")
-    assert (renamed.name, renamed.version) == ("grounded", "faithfulness@2")
+    judge = metric_judge(faithfulness_v1, model=model)
+    assert (judge.name, judge.version) == ("faithfulness", "faithfulness@1")
+    renamed = metric_judge(faithfulness_v1, model=model, name="grounded")
+    assert (renamed.name, renamed.version) == ("grounded", "faithfulness@1")
 
 
 def test_temperature_is_sent_and_recorded_only_when_given() -> None:
     model, requests = _model()
-    default = _score(metric_judge(faithfulness_v2, model=model), EVIDENCE)
-    explicit = _score(metric_judge(faithfulness_v2, model=model, temperature=0), EVIDENCE)
+    default = _score(metric_judge(faithfulness_v1, model=model), EVIDENCE)
+    explicit = _score(metric_judge(faithfulness_v1, model=model, temperature=0), EVIDENCE)
     assert [request.temperature for request in requests] == [None, 0]
     assert default.data["judge"]["temperature"] is None
     assert explicit.data["judge"]["temperature"] == 0
@@ -573,9 +574,9 @@ def test_temperature_is_sent_and_recorded_only_when_given() -> None:
 
 def test_rubric_changes_the_prompt_hash_and_not_the_settings_hash() -> None:
     model, _requests = _model()
-    without = _score(metric_judge(faithfulness_v2, model=model), EVIDENCE).data["judge"]
+    without = _score(metric_judge(faithfulness_v1, model=model), EVIDENCE).data["judge"]
     with_rubric = _score(
-        metric_judge(faithfulness_v2, model=model, rubric="Be strict."), EVIDENCE
+        metric_judge(faithfulness_v1, model=model, rubric="Be strict."), EVIDENCE
     ).data["judge"]
     assert without["promptHash"] != with_rubric["promptHash"]
     assert without["settingsHash"] == with_rubric["settingsHash"]
@@ -583,14 +584,14 @@ def test_rubric_changes_the_prompt_hash_and_not_the_settings_hash() -> None:
 
 def test_a_required_rubric_is_used() -> None:
     model, requests = _model()
-    judge = metric_judge(instruction_following_v2, model=model, rubric="1. Be brief.")
+    judge = metric_judge(instruction_following_v1, model=model, rubric="1. Be brief.")
     assert _score(judge, {"request": "q", "answer": "a"}).passed
     assert "1. Be brief." in _prompt(requests)[0]
 
 
 def test_your_own_metric() -> None:
     model, requests = _model()
-    template = replace(faithfulness_v2.template, id="grounding", version="1")
+    template = replace(faithfulness_v1.template, id="grounding", version="1")
     judge = metric_judge(Metric(load_template(template)), model=model)
     assert (judge.name, judge.version) == ("grounding", "grounding@1")
     assert _score(judge, EVIDENCE).passed
@@ -606,7 +607,7 @@ def test_a_label_metric_scores_the_label_and_passes_it_at_half(
     label: str, value: float, *, passed: bool
 ) -> None:
     model, _requests = _model(label=label)
-    judge = metric_judge(context_sufficiency_v2, model=model)
+    judge = metric_judge(context_sufficiency_v1, model=model)
     result = _score(judge, {"request": "q", "sources": ["s"]})
     assert (result.value, result.passed, result.data["label"]) == (value, passed, label)
 
@@ -619,7 +620,7 @@ def test_pass_label_is_asked_once_per_label_at_creation_and_recorded() -> None:
         asked.append(label)
         return label != "insufficient"
 
-    judge = metric_judge(context_sufficiency_v2, model=model, pass_label=pass_label)
+    judge = metric_judge(context_sufficiency_v1, model=model, pass_label=pass_label)
     assert asked == ["sufficient", "insufficient", "conflicting"]
     result = _score(judge, {"request": "q", "sources": ["s"]})
     assert asked == ["sufficient", "insufficient", "conflicting"]
@@ -640,7 +641,7 @@ def test_pass_label_must_return_a_boolean() -> None:
     model, requests = _model()
     not_a_boolean: Any = lambda _label: "yes"  # noqa: E731
     with pytest.raises(TypeError) as caught:
-        metric_judge(context_sufficiency_v2, model=model, pass_label=not_a_boolean)
+        metric_judge(context_sufficiency_v1, model=model, pass_label=not_a_boolean)
     assert str(caught.value) == (
         f'{FN}: pass_label must return a boolean for label "sufficient", got "yes"'
     )
@@ -656,11 +657,11 @@ def test_the_pass_rule_runs_after_every_other_check() -> None:
         raise RuntimeError("the pass rule ran")
 
     with pytest.raises(ValueError, match="temperature must be a number from 0 to 2"):
-        metric_judge(context_sufficiency_v2, model=model, temperature=3, pass_label=pass_label)
+        metric_judge(context_sufficiency_v1, model=model, temperature=3, pass_label=pass_label)
     assert not asked
 
 
-_BAD_METRIC = f'{FN}: metric must be a Metric (for example faithfulness_v2), got "faithfulness"'
+_BAD_METRIC = f'{FN}: metric must be a Metric (for example faithfulness_v1), got "faithfulness"'
 _NOT_A_METRIC = f"{FN}: template rubric@1 is not a metric template: it declares no evidence"
 _BAD_NAME = f'{FN}: name must be a non-empty string, got ""'
 _BAD_MODEL = f"{FN}: model must be a ModelClient"
@@ -668,8 +669,8 @@ _BAD_EVIDENCE = f"{FN}: evidence must be a function, got 5"
 _BAD_PASS_LABEL = f"{FN}: pass_label must be a function, got 5"
 _BAD_TEMPERATURE = f"{FN}: temperature must be a number from 0 to 2, got 3"
 _BAD_RUBRIC = f'{FN}: rubric must be a non-empty string, got " "'
-_NO_RUBRIC = f"{FN}: instruction-following@2 requires a rubric"
-_NO_LABELS = f"{FN}: template faithfulness@2 has no labels, so the pass_label option has no effect"
+_NO_RUBRIC = f"{FN}: instruction-following@1 requires a rubric"
+_NO_LABELS = f"{FN}: template faithfulness@1 has no labels, so the pass_label option has no effect"
 _PASS: Callable[[str], bool] = lambda _label: True  # noqa: E731
 
 
@@ -693,7 +694,7 @@ _PASS: Callable[[str], bool] = lambda _label: True  # noqa: E731
         pytest.param({"pass_label": 5, "temperature": 3}, _BAD_PASS_LABEL, id="pass_before_temp"),
         pytest.param({"temperature": 3, "rubric": " "}, _BAD_TEMPERATURE, id="temp_before_rubric"),
         pytest.param(
-            {"metric": instruction_following_v2, "temperature": 3},
+            {"metric": instruction_following_v1, "temperature": 3},
             _BAD_TEMPERATURE,
             id="temp_before_required_rubric",
         ),
@@ -701,7 +702,7 @@ _PASS: Callable[[str], bool] = lambda _label: True  # noqa: E731
             {"rubric": " ", "pass_label": _PASS}, _BAD_RUBRIC, id="rubric_before_pass_label"
         ),
         pytest.param(
-            {"metric": instruction_following_v2, "pass_label": _PASS},
+            {"metric": instruction_following_v1, "pass_label": _PASS},
             _NO_RUBRIC,
             id="required_rubric_before_pass_label",
         ),
@@ -711,7 +712,7 @@ def test_creation_checks_name_the_option_and_run_in_one_order(
     options: dict[str, Any], message: str
 ) -> None:
     model, requests = _model()
-    arguments: dict[str, Any] = {"metric": faithfulness_v2, "model": model, **options}
+    arguments: dict[str, Any] = {"metric": faithfulness_v1, "model": model, **options}
     with pytest.raises((TypeError, ValueError)) as caught:
         metric_judge(**arguments)
     assert str(caught.value) == message
@@ -732,7 +733,7 @@ _GENERIC: dict[str, Callable[[JudgeTemplate, ModelClient], Scorer[Any, Any, Any]
 
 
 @pytest.mark.parametrize("judge", list(_GENERIC))
-@pytest.mark.parametrize("metric", [faithfulness_v2, context_sufficiency_v2])
+@pytest.mark.parametrize("metric", [faithfulness_v1, context_sufficiency_v1])
 def test_the_generic_judges_refuse_a_metric_template_at_creation(
     judge: str, metric: Metric[Any]
 ) -> None:
@@ -750,7 +751,7 @@ def test_the_generic_judges_refuse_a_metric_template_at_creation(
 def test_a_metric_is_not_a_template_of_a_generic_judge() -> None:
     model, requests = _model()
     with pytest.raises(TypeError):
-        rubric_judge(model=model, rubric="r", template=cast("Any", faithfulness_v2))
+        rubric_judge(model=model, rubric="r", template=cast("Any", faithfulness_v1))
     assert not requests
 
 
@@ -758,11 +759,11 @@ def test_an_unreadable_reply_is_an_error_and_keeps_its_usage() -> None:
     model = from_function(
         "fake:judge",
         lambda _: ModelReply(
-            text="not json", model="fake", usage={"input_tokens": 7, "output_tokens": 2}
+            text="not json", model="fake", usage=TokenUsage(input_tokens=7, output_tokens=2)
         ),
     )
     judge = metric_judge(
-        faithfulness_v2,
+        faithfulness_v1,
         model=model,
         evidence=lambda _case, output: {**EVIDENCE, "answer": output},
     )
@@ -781,7 +782,7 @@ def test_a_failed_model_call_is_an_infrastructure_error() -> None:
     def fail(_request: ModelRequest) -> ModelReply:
         raise cause
 
-    judge = metric_judge(faithfulness_v2, model=from_function("fake:judge", fail))
+    judge = metric_judge(faithfulness_v1, model=from_function("fake:judge", fail))
     with pytest.raises(InfrastructureError, match="judge model call failed") as caught:
         _score(judge, EVIDENCE)
     assert caught.value.__cause__ is cause
@@ -789,7 +790,7 @@ def test_a_failed_model_call_is_an_infrastructure_error() -> None:
 
 def test_the_picker_form_in_an_eval_ends_a_case_without_expected_in_error() -> None:
     model, requests = _model()
-    judge = metric_judge(context_ranking_v2, model=model, evidence=_ranking_evidence)
+    judge = metric_judge(context_ranking_v1, model=model, evidence=_ranking_evidence)
     definition = EvalDefinition(
         name="ranking",
         dataset=Dataset(
@@ -814,7 +815,7 @@ def _row_of(metric: str) -> dict[str, Any]:
 
 
 def _agent_definition(row: dict[str, Any], *, record_spans: bool) -> tuple[Any, list[ModelRequest]]:
-    """An eval of `task_completion_v2` whose task records the spans of the row, or none."""
+    """An eval of `task_completion_v1` whose task records the spans of the row, or none."""
     model, requests = _model()
 
     async def task(_input: Any, ctx: TrialContext) -> str:
@@ -823,7 +824,7 @@ def _agent_definition(row: dict[str, Any], *, record_spans: bool) -> tuple[Any, 
         return "Done."
 
     judge = metric_judge(
-        task_completion_v2, model=model, evidence=lambda _case, _output: row["evidence"]
+        task_completion_v1, model=model, evidence=lambda _case, _output: row["evidence"]
     )
     definition = EvalDefinition(
         name="agent",
@@ -835,25 +836,25 @@ def _agent_definition(row: dict[str, Any], *, record_spans: bool) -> tuple[Any, 
 
 
 def test_the_spans_that_the_task_recorded_are_graded_in_the_definition_form() -> None:
-    row = _row_of("task-completion@2")
+    row = _row_of("task-completion@1")
     definition, requests = _agent_definition(row, record_spans=True)
     assert [case.outcome for case in asyncio.run(run_eval(definition)).cases] == ["pass"]
     assert _prompt(requests)[1] == row["user"]
 
 
 def test_a_task_that_recorded_no_span_ends_in_error_before_the_call() -> None:
-    definition, requests = _agent_definition(_row_of("task-completion@2"), record_spans=False)
+    definition, requests = _agent_definition(_row_of("task-completion@1"), record_spans=False)
     trial = asyncio.run(run_eval(definition)).cases[0].trials[0]
     assert trial.outcome == "error"
     assert trial.error is not None
-    assert trial.error.message == f"{FN}: task-completion@2: recorded spans are required"
+    assert trial.error.message == f"{FN}: task-completion@1: recorded spans are required"
     assert not requests
 
 
 def test_calibrate_replays_the_spans_of_a_labeled_output_for_a_metric_that_grades_them() -> None:
-    row = _row_of("task-completion@2")
+    row = _row_of("task-completion@1")
     model, requests = _model()
-    judge = metric_judge(task_completion_v2, model=model)
+    judge = metric_judge(task_completion_v1, model=model)
     labeled = [
         LabeledOutput(EvalCase("with", "input"), row["evidence"], label=True, spans=row["spans"]),
         LabeledOutput(EvalCase("without", "input"), row["evidence"], label=True),
@@ -861,13 +862,13 @@ def test_calibrate_replays_the_spans_of_a_labeled_output_for_a_metric_that_grade
     report = asyncio.run(calibrate(judge, labeled))
     assert (report.n, report.agreement) == (1, 1.0)
     assert [(error.case_id, error.message) for error in report.errors] == [
-        ("without", f"{FN}: task-completion@2: recorded spans are required")
+        ("without", f"{FN}: task-completion@1: recorded spans are required")
     ]
     assert [request.messages[1].content for request in requests] == [row["user"]]
 
 
 def test_spans_that_cannot_be_rendered_are_misuse_before_the_call() -> None:
-    row = _row_of("task-completion@2")
+    row = _row_of("task-completion@1")
     model, requests = _model()
     lone_surrogate = {
         "name": "chat",
@@ -875,11 +876,11 @@ def test_spans_that_cannot_be_rendered_are_misuse_before_the_call() -> None:
         "status": "ok",
         "attributes": {"gen_ai.output.messages": "\ud83d"},
     }
-    judge = metric_judge(task_completion_v2, model=model)
+    judge = metric_judge(task_completion_v1, model=model)
     with pytest.raises(TypeError) as caught:
         _score(judge, row["evidence"], spans=[lone_surrogate])
     assert str(caught.value).startswith(
-        f"{FN}: task-completion@2: recorded spans cannot be rendered: "
+        f"{FN}: task-completion@1: recorded spans cannot be rendered: "
     )
     assert error_class(caught.value) == "error"
     assert not requests
@@ -898,14 +899,14 @@ def _cyclic_schema() -> dict[str, Any]:
 )
 def test_a_schema_with_no_named_cause_is_only_not_a_json_object(schema: dict[str, Any]) -> None:
     model, requests = _model()
-    judge = metric_judge(plan_quality_v2, model=model)
+    judge = metric_judge(plan_quality_v1, model=model)
     tool = {"name": "readShelf", "description": "Read.", "inputSchema": schema}
     evidence = {"request": "Report the count.", "tools": [tool], "plan": "1. Read it."}
     with pytest.raises(TypeError) as caught:
         _score(judge, evidence)
     place = "evidence.tools[0].inputSchema"
     assert str(caught.value).startswith(
-        f"{FN}: plan-quality@2: {place} must be a JSON object for case {CASE_ID}, got "
+        f"{FN}: plan-quality@1: {place} must be a JSON object for case {CASE_ID}, got "
     )
     assert error_class(caught.value) == "error"
     assert not requests

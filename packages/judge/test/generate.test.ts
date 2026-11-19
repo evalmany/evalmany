@@ -493,6 +493,38 @@ describe('the deadline', () => {
     expect(model.signals[0]).toBeInstanceOf(AbortSignal);
     expect(model.signals[0]?.aborted).toBe(false);
   });
+
+  it('does not call the model when the caller already aborted', async () => {
+    const model = fakeModel([replyOf(1)]);
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    controller.abort(reason);
+    await expect(
+      generateCases({ model, source: SOURCE, count: 1, ...{ signal: controller.signal } }),
+    ).rejects.toBe(reason);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it('aborts an in-flight call even when the client ignores the signal', async () => {
+    const started = Promise.withResolvers<AbortSignal | undefined>();
+    const model = fromFunction('fake:slow', (_request, signal) => {
+      started.resolve(signal);
+      return new Promise<never>(() => undefined);
+    });
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    const result = generateCases({
+      model,
+      source: SOURCE,
+      count: 1,
+      ...{ signal: controller.signal },
+    });
+    const callSignal = await started.promise;
+    controller.abort(reason);
+    await expect(result).rejects.toBe(reason);
+    expect(callSignal?.aborted).toBe(true);
+    expect(callSignal?.reason).toBe(reason);
+  });
 });
 
 describe('types', () => {

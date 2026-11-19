@@ -39,7 +39,7 @@ useFixtures('trialkit-trace-', async (dir) => {
   const completed = events.find((event) => event.type === 'TrialCompleted');
   completed.spans[0].parentSpanId = 'missing';
   const log = events.find(
-    (event) => event.type === 'Attachment' && event.name === 'trialkit.log.v1',
+    (event) => event.type === 'AttachmentAdded' && event.name === 'trialkit.log.v1',
   );
   const index = events.indexOf(log);
   events.splice(index + 1, 0, { ...log, value: { ...log.value, sequence: 0 } }, log);
@@ -166,9 +166,11 @@ describe('trace evidence', () => {
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
-    const first = events.find((event) => event.type === 'Attachment' && event.runId === 'ts-trace');
+    const first = events.find(
+      (event) => event.type === 'AttachmentAdded' && event.runId === 'ts-trace',
+    );
     const second = events.find(
-      (event) => event.type === 'Attachment' && event.runId === 'py-trace',
+      (event) => event.type === 'AttachmentAdded' && event.runId === 'py-trace',
     );
     first.value.sequence = 2;
     const at = events.indexOf(second);

@@ -1,6 +1,6 @@
-import { readYamlMapping } from '@trialkit/cases/yaml';
 import { errorMessage } from '@trialkit/core/util';
 import { checkPromptText, type JudgeTemplate, loadTemplate, type PromptText } from '../template.js';
+import { requireFromModule } from './parser.cjs';
 
 /**
  * Reads a template from a YAML file and checks it with `loadTemplate`. The file has the fields of a
@@ -16,7 +16,7 @@ import { checkPromptText, type JudgeTemplate, loadTemplate, type PromptText } fr
  * `<path>: ` before its message.
  */
 export function readTemplate(path: string): JudgeTemplate {
-  return readChecked(path, loadTemplate);
+  return readChecked('readTemplate', path, loadTemplate);
 }
 
 /**
@@ -34,15 +34,44 @@ export function readTemplate(path: string): JudgeTemplate {
  * message.
  */
 export function readPrompt(path: string): PromptText {
-  return readChecked(path, (data) => checkPromptText('prompt', data));
+  return readChecked('readPrompt', path, (data) => checkPromptText('prompt', data));
 }
 
 /** Reads the mapping of a YAML file and checks it; a refusal names the file and keeps its cause. */
-function readChecked<T>(path: string, check: (data: Record<string, unknown>) => T): T {
+function readChecked<T>(
+  reader: string,
+  path: string,
+  check: (data: Record<string, unknown>) => T,
+): T {
+  const { readYamlMapping } = yamlPeer(reader);
   const data = readYamlMapping(path);
   try {
     return check(data);
   } catch (error) {
     throw new TypeError(`${path}: ${errorMessage(error)}`, { cause: error });
+  }
+}
+
+/** Loads only when a reader is called; do not hide a missing dependency inside the peer. */
+function yamlPeer(reader: string): { readYamlMapping(path: string): Record<string, unknown> } {
+  const name = '@trialkit/cases/yaml';
+  try {
+    return requireFromModule(name) as { readYamlMapping(path: string): Record<string, unknown> };
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'MODULE_NOT_FOUND' &&
+      'message' in error &&
+      typeof error.message === 'string' &&
+      error.message.includes(`'${name}'`)
+    ) {
+      throw new Error(
+        `${reader}: optional peer "${name}" is required; install it with npm install --save-dev @trialkit/cases yaml`,
+        { cause: error },
+      );
+    }
+    throw error;
   }
 }

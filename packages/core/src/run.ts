@@ -579,7 +579,7 @@ export function defineEval<I, O, E = unknown>(
  * the error. The trials that still run get an aborted `ctx.signal` first, so that they do not
  * outlive the run. (A set check that throws ends in `error` instead.)
  */
-export async function runEval<I, O, E>(
+export async function runEval<I, O, E = unknown>(
   definition: EvalDefinition<I, O, E>,
   options: RunOptions = {},
 ): Promise<RunResult> {

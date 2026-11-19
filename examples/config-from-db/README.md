@@ -127,7 +127,7 @@ No flips since the previous completed run of each series.
 A changed row of `db.json` (a config or a ticket), prompt, or `src/classify.ts` gets `404 No recording matches POST …`, and `pnpm test` fails with cases in `error`.
 
 1. Run `pnpm record` with `OPENROUTER_API_KEY` set. It replaces `cassette.json` and adds one run of each config to `history/`. Record twice, as here: `history/` then holds two runs of each config, and the cassette holds the second. When the tickets or the check changed, delete `history/` first. `withoutStacks` in `promote.ts` drops error stacks: `pnpm check:docs` fails for a history that names a folder of the recording machine.
-2. At the repository root, run `pnpm format` (`saveCassette` wraps short arrays; the formatter puts them on one line) and, after `pnpm build`, `pnpm docs:reports` (it rewrites the report above).
+2. At the repository root, run `pnpm format` (`writeCassette` wraps short arrays; the formatter puts them on one line) and, after `pnpm build`, `pnpm docs:reports` (it rewrites the report above).
 3. Read the diff, update the numbers in this file, and commit. Do not edit the cassette. `promote.test.ts` expects the recorded decision, a candidate that does not pass. When you change the candidate so that it passes, record again and update that test and the numbers here.
 
 ## Files

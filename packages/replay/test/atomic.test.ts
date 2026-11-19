@@ -2,7 +2,7 @@ import type * as Fs from 'node:fs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { saveCassette } from '../src/node/index.js';
+import { writeCassette } from '../src/node/index.js';
 import { tempFolder } from './helpers.js';
 
 const fault = vi.hoisted(() => ({ write: false, rename: false, cleanup: false }));
@@ -37,23 +37,27 @@ afterEach(() => {
 function target(): { folder: string; path: string } {
   const folder = tempFolder('trialkit-atomic-cassette-');
   const path = join(folder, 'cassette.json');
-  saveCassette(path, []);
+  writeCassette(path, []);
   return { folder, path };
 }
 
 it('keeps the previous cassette and removes a partial temporary write', () => {
   const { folder, path } = target();
   fault.write = true;
-  expect(() => saveCassette(path, [])).toThrow('injected full disk');
-  expect(readFileSync(path, 'utf8')).toBe('[]\n');
+  expect(() => writeCassette(path, [])).toThrow('injected full disk');
+  expect(readFileSync(path, 'utf8')).toBe(
+    `${JSON.stringify({ version: 1, entries: [] }, null, 2)}\n`,
+  );
   expect(readdirSync(folder)).toEqual(['cassette.json']);
 });
 
 it('keeps the previous cassette when replacement fails', () => {
   const { folder, path } = target();
   fault.rename = true;
-  expect(() => saveCassette(path, [])).toThrow('injected rename failure');
-  expect(readFileSync(path, 'utf8')).toBe('[]\n');
+  expect(() => writeCassette(path, [])).toThrow('injected rename failure');
+  expect(readFileSync(path, 'utf8')).toBe(
+    `${JSON.stringify({ version: 1, entries: [] }, null, 2)}\n`,
+  );
   expect(readdirSync(folder)).toEqual(['cassette.json']);
 });
 
@@ -63,7 +67,7 @@ it('reports a leftover temporary file when cleanup fails', () => {
   fault.cleanup = true;
   let caught: unknown;
   try {
-    saveCassette(path, []);
+    writeCassette(path, []);
   } catch (error) {
     caught = error;
   }
@@ -74,5 +78,7 @@ it('reports a leftover temporary file when cleanup fails', () => {
   const leftover = readdirSync(folder).find((name) => name !== 'cassette.json');
   expect(leftover).toBeDefined();
   expect((caught as Error).message).toContain(join(folder, leftover as string));
-  expect(readFileSync(path, 'utf8')).toBe('[]\n');
+  expect(readFileSync(path, 'utf8')).toBe(
+    `${JSON.stringify({ version: 1, entries: [] }, null, 2)}\n`,
+  );
 });

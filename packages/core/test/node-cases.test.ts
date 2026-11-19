@@ -25,17 +25,19 @@ const readerErrors = readSpec<{
   unreadable: { suffix: string; entry: 'missing' | 'directory'; message: string }[];
 }>('fixtures/read-cases/errors.json');
 describe('readCases shared file corpus', () => {
-  it('rejects an empty path before opening a file', async () => {
-    await expect(readCases('')).rejects.toThrow('readCases: path must be a non-empty string');
+  it('returns JSON Lines and CSV cases synchronously', () => {
+    expect(Array.isArray(readCases(join(folder, 'valid.jsonl')))).toBe(true);
+    expect(Array.isArray(readCases(join(folder, 'valid.csv')))).toBe(true);
   });
 
-  it.each(readerErrors.extensions)(
-    'shares the extension error for $path',
-    async ({ path, message }) => {
-      await expect(readCases(path)).rejects.toThrow(message.replace('{fn}', 'readCases'));
-      await expect(readCases(path)).rejects.toBeInstanceOf(TypeError);
-    },
-  );
+  it('rejects an empty path before opening a file', () => {
+    expect(() => readCases('')).toThrow('readCases: path must be a non-empty string');
+  });
+
+  it.each(readerErrors.extensions)('shares the extension error for $path', ({ path, message }) => {
+    expect(() => readCases(path)).toThrow(message.replace('{fn}', 'readCases'));
+    expect(() => readCases(path)).toThrow(TypeError);
+  });
 
   it.each(readerErrors.unreadable)(
     'keeps the cause of an unreadable $entry $suffix',
@@ -44,10 +46,12 @@ describe('readCases shared file corpus', () => {
       const file = join(directory, `entry${row.suffix}`);
       try {
         if (row.entry === 'directory') await mkdir(file);
-        const error = await readCases(file).then(
-          () => undefined,
-          (caught: unknown) => caught,
-        );
+        let error: unknown;
+        try {
+          readCases(file);
+        } catch (caught) {
+          error = caught;
+        }
         expect(error).toBeInstanceOf(Error);
         expect((error as Error).message).toBe(row.message.replace('{file}', file));
         expect((error as Error).cause).toBeDefined();
@@ -67,11 +71,11 @@ describe('readCases shared file corpus', () => {
       const file = join(folder, name);
       if (fixture.error) {
         const { line, reason } = fixture.error;
-        await expect(readCases(file)).rejects.toThrow(
+        expect(() => readCases(file)).toThrow(
           `${file}:${line}: ${reason.replaceAll('{file}', file)}`,
         );
       } else {
-        const cases = await readCases(file);
+        const cases = readCases(file);
         expect(JSON.parse(JSON.stringify(hashedCases({ cases })))).toEqual(fixture.cases);
         expect(await datasetHash({ cases })).toBe(fixture.hash);
       }
@@ -79,7 +83,7 @@ describe('readCases shared file corpus', () => {
   }
 
   it('hashes file cases the same as inline cases', async () => {
-    const cases = await readCases(join(folder, 'valid.jsonl'));
+    const cases = readCases(join(folder, 'valid.jsonl'));
     expect(await datasetHash({ cases })).toBe(
       await datasetHash({ cases: fixtures['valid.jsonl']?.cases ?? [] }),
     );
@@ -92,23 +96,21 @@ describe('readCases shared file corpus', () => {
       const missing = join(directory, 'missing.jsonl');
       await writeFile(empty, ' \t\n');
       await writeFile(missing, '{"id":"x"}\n');
-      await expect(readCases(empty)).rejects.toThrow(`${empty}:1: the file has no cases`);
-      await expect(readCases(missing)).rejects.toThrow(
-        `${missing}:1: dataset.cases[0].input is required`,
-      );
-      await expect(readCases(join(directory, 'file.txt'))).rejects.toThrow('file.txt');
+      expect(() => readCases(empty)).toThrow(`${empty}:1: the file has no cases`);
+      expect(() => readCases(missing)).toThrow(`${missing}:1: dataset.cases[0].input is required`);
+      expect(() => readCases(join(directory, 'file.txt'))).toThrow('file.txt');
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   });
 
-  it('keeps quoted CSV values across stream chunks', async () => {
+  it('keeps long quoted CSV values and embedded line ends', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-csv-stream-'));
     try {
       const file = join(directory, 'large.csv');
       const prefix = 'x'.repeat(200_000);
       await writeFile(file, `id,input,expected\r\nlarge,"${prefix},\r\n""quoted""",ok\r\n`);
-      expect(await readCases(file)).toEqual([
+      expect(readCases(file)).toEqual([
         { id: 'large', input: `${prefix},\r\n"quoted"`, expected: 'ok' },
       ]);
     } finally {
@@ -126,7 +128,7 @@ describe('readCases shared file corpus', () => {
         const lines = Array.from({ length: size }, (_, id) => `{"id":"c${id}","input":${id}}\n`);
         writeFileSync(file, lines.join(''));
         return async () => {
-          expect(await readCases(file)).toHaveLength(size);
+          expect(readCases(file)).toHaveLength(size);
         };
       };
       const sizes = { small: 10_000, large: 80_000, total: 160_000 };

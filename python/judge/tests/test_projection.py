@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from trialkit.core import EvalCase
-from trialkit.core.errors import error_class
+from trialkit.core._errors import error_class
 from trialkit.judge import (
     LabeledOutput,
     ModelReply,
@@ -24,7 +24,7 @@ from trialkit.judge import (
     retrieval_turns,
     tool_decisions,
 )
-from trialkit.judge.metrics import context_ranking_v2, faithfulness_v2, tool_appropriateness_v2
+from trialkit.judge.metrics import context_ranking_v1, faithfulness_v1, tool_appropriateness_v1
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/conversation-projection.json").read_text("utf-8"))
@@ -109,7 +109,7 @@ def test_each_retrieval_turn_is_the_evidence_of_a_grounding_metric() -> None:
     requests: list[ModelRequest] = []
     model = from_function("fake:judge", _model(requests))
     turns = retrieval_turns(BASE["conversation"], BASE["references"])
-    for metric in (faithfulness_v2, context_ranking_v2):
+    for metric in (faithfulness_v1, context_ranking_v1):
         labeled = [
             LabeledOutput(EvalCase(turn["turnId"], "input"), turn, label=True) for turn in turns
         ]
@@ -133,7 +133,7 @@ def test_each_retrieval_turn_is_the_evidence_of_a_grounding_metric() -> None:
 def test_each_tool_decision_is_the_evidence_and_the_spans_of_a_calibration_item() -> None:
     requests: list[ModelRequest] = []
     judge = metric_judge(
-        tool_appropriateness_v2, model=from_function("fake:judge", _model(requests))
+        tool_appropriateness_v1, model=from_function("fake:judge", _model(requests))
     )
     labeled = [
         LabeledOutput(

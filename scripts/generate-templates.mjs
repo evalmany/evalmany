@@ -295,7 +295,7 @@ function orphans(python, templates) {
     .map((file) => join(python, file));
 }
 
-/** `faithfulness.v2` becomes `faithfulness_v2`. */
+/** `faithfulness.v1` becomes `faithfulness_v1`. */
 const pythonName = ({ id, version }) =>
   `${id.replaceAll('-', '_')}_v${version.replace(/\W/g, '_')}`;
 

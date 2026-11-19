@@ -13,6 +13,7 @@
   "bugs": {
     "url": "https://github.com/lzehrung/trialkit/issues"
   },
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lzehrung/trialkit.git",
@@ -29,6 +30,12 @@
       ],
       "util": [
         "./dist/cjs/util.d.ts"
+      ],
+      "internal": [
+        "./dist/cjs/internal.d.ts"
+      ],
+      "testing": [
+        "./dist/cjs/testing.d.ts"
       ],
       "adapter": [
         "./dist/cjs/adapter.d.ts"
@@ -70,6 +77,26 @@
       "require": {
         "types": "./dist/cjs/util.d.ts",
         "default": "./dist/cjs/util.js"
+      }
+    },
+    "./internal": {
+      "import": {
+        "types": "./dist/esm/internal.d.ts",
+        "default": "./dist/esm/internal.js"
+      },
+      "require": {
+        "types": "./dist/cjs/internal.d.ts",
+        "default": "./dist/cjs/internal.js"
+      }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/esm/testing.d.ts",
+        "default": "./dist/esm/testing.js"
+      },
+      "require": {
+        "types": "./dist/cjs/testing.d.ts",
+        "default": "./dist/cjs/testing.js"
       }
     },
     "./adapter": {

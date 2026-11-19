@@ -1,10 +1,9 @@
-"""Model port and a standard-library OpenAI-compatible chat client."""
+"""A standard-library OpenAI-compatible chat client for the model port of `trialkit.core`."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import inspect
 import ipaddress
 import json
 import math
@@ -14,63 +13,35 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC
 from email.utils import parsedate_to_datetime
-from typing import IO, Any, Literal, Protocol
+from typing import IO, Any
 
-from trialkit.core import InfrastructureError
-from trialkit.core.util import call_in_thread, describe_value, trim_text
+from trialkit.core import (
+    InfrastructureError,
+    JsonSchema,
+    ModelClient,
+    ModelMessage,
+    ModelReply,
+    ModelRequest,
+    TokenUsage,
+    from_function,
+)
+from trialkit.core.internal import call_in_thread
+from trialkit.core.util import describe_value, trim_text
 
-
-@dataclass(frozen=True, slots=True)
-class ModelMessage:
-    role: Literal["system", "user", "assistant"]
-    content: str
-
-
-@dataclass(frozen=True, slots=True)
-class ModelRequest:
-    messages: Sequence[ModelMessage]
-    json_schema: Mapping[str, Any] | None = None
-    temperature: float | None = None
-    max_output_tokens: int | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ModelReply:
-    text: str
-    model: str
-    json: Any = None
-    usage: Mapping[str, float] | None = None
-
-
-class ModelClient(Protocol):
-    @property
-    def id(self) -> str: ...
-
-    async def generate(self, request: ModelRequest) -> ModelReply: ...
-
-
-@dataclass(frozen=True, slots=True)
-class _FunctionClient:
-    id: str
-    function: Callable[[ModelRequest], ModelReply | Awaitable[ModelReply]] = field(repr=False)
-
-    async def generate(self, request: ModelRequest) -> ModelReply:
-        result: ModelReply | Awaitable[ModelReply]
-        if inspect.iscoroutinefunction(self.function):
-            result = self.function(request)
-        else:
-            result = await call_in_thread(lambda: self.function(request))
-        return await result if inspect.isawaitable(result) else result
-
-
-def from_function(
-    id: str, generate: Callable[[ModelRequest], ModelReply | Awaitable[ModelReply]]
-) -> ModelClient:
-    return _FunctionClient(id, generate)
+# The port is in `trialkit.core`: this module re-exports it for the modules of this package.
+__all__ = [
+    "JsonSchema",
+    "ModelClient",
+    "ModelMessage",
+    "ModelReply",
+    "ModelRequest",
+    "from_function",
+    "openai_model",
+]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -103,26 +74,26 @@ def _provider(host: str, port: int | None) -> str:
     return f"{name}:{port}" if port is not None else name
 
 
-def _usage(value: Any) -> dict[str, float] | None:
+def _usage(value: Any) -> TokenUsage | None:
     if not isinstance(value, dict):
         return None
-    mapped = {
+    prompt = value.get("prompt_tokens_details")
+    completion = value.get("completion_tokens_details")
+    reported = {
         "input_tokens": value.get("prompt_tokens"),
         "output_tokens": value.get("completion_tokens"),
         "cost": value.get("cost"),
+        "cached_input_tokens": prompt.get("cached_tokens") if isinstance(prompt, dict) else None,
+        "reasoning_tokens": (
+            completion.get("reasoning_tokens") if isinstance(completion, dict) else None
+        ),
     }
-    prompt = value.get("prompt_tokens_details")
-    completion = value.get("completion_tokens_details")
-    if isinstance(prompt, dict):
-        mapped["cached_input_tokens"] = prompt.get("cached_tokens")
-    if isinstance(completion, dict):
-        mapped["reasoning_tokens"] = completion.get("reasoning_tokens")
-    result = {
+    numbers: dict[str, Any] = {
         key: val
-        for key, val in mapped.items()
+        for key, val in reported.items()
         if isinstance(val, int | float) and not isinstance(val, bool)
     }
-    return result or None
+    return TokenUsage(**numbers) if numbers else None
 
 
 def _reply(id: str, data: Any, *, wants_json: bool) -> ModelReply:

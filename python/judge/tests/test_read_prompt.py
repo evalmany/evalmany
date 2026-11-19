@@ -21,7 +21,7 @@ from trialkit.judge import (
     from_function,
     metric_judge,
 )
-from trialkit.judge.metrics import faithfulness_v2
+from trialkit.judge.metrics import faithfulness_v1
 from trialkit.judge.yaml import read_prompt
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-prompt-files"
@@ -121,7 +121,7 @@ def test_a_missing_cases_package_names_the_extra(monkeypatch: pytest.MonkeyPatch
 def test_the_text_of_a_prompt_file_goes_through_a_run_and_is_recorded_as_an_override() -> None:
     model, requests = _fake_model()
     judge = metric_judge(
-        faithfulness_v2,
+        faithfulness_v1,
         model=model,
         rubric=RUBRIC,
         prompt=read_prompt(FOLDER / "faithfulness.yaml"),
@@ -140,8 +140,8 @@ def test_the_text_of_a_prompt_file_goes_through_a_run_and_is_recorded_as_an_over
     assert score.passed
     assert len(requests) == 1
     assert _sent(requests) == (SYSTEM, USER)
-    # The metric stays faithfulness@2. The source says that the text came from the caller.
-    assert score.data["judge"]["template"] == "faithfulness@2"
+    # The metric stays faithfulness@1. The source says that the text came from the caller.
+    assert score.data["judge"]["template"] == "faithfulness@1"
     assert score.data["judge"]["promptSource"] == "override"
     assert score.data["judge"]["promptHash"] == "sha256:" + sha256_hex(SYSTEM)
 
@@ -150,7 +150,7 @@ def test_the_final_line_break_of_a_text_is_part_of_the_prompt() -> None:
     def send(name: str) -> tuple[tuple[str, str], str]:
         model, requests = _fake_model()
         judge: Any = metric_judge(
-            faithfulness_v2, model=model, rubric=RUBRIC, prompt=read_prompt(FOLDER / name)
+            faithfulness_v1, model=model, rubric=RUBRIC, prompt=read_prompt(FOLDER / name)
         )
         ctx = TrialContext("c", 1, lambda *_: None)
         score = asyncio.run(judge.score(EvalCase("c", "input"), EVIDENCE, ctx))
@@ -169,9 +169,9 @@ def test_a_prompt_with_a_placeholder_that_the_metric_does_not_have_is_refused_wh
     # The file is a valid prompt: only the metric knows which placeholders it needs.
     prompt = read_prompt(FOLDER / "other-metric.yaml")
     with pytest.raises(TypeError) as caught:
-        metric_judge(faithfulness_v2, model=model, prompt=prompt)
+        metric_judge(faithfulness_v1, model=model, prompt=prompt)
     assert str(caught.value) == (
-        "metric_judge: faithfulness@2: prompt.user has the unknown placeholder {{input}}; "
+        "metric_judge: faithfulness@1: prompt.user has the unknown placeholder {{input}}; "
         "this metric knows {{request}}, {{sources}}, {{answer}} in user"
     )
     assert requests == []
@@ -180,7 +180,7 @@ def test_a_prompt_with_a_placeholder_that_the_metric_does_not_have_is_refused_wh
 def test_calibrate_reports_the_judge_with_the_source_override() -> None:
     model, _requests = _fake_model()
     judge = metric_judge(
-        faithfulness_v2,
+        faithfulness_v1,
         model=model,
         rubric=RUBRIC,
         prompt=read_prompt(FOLDER / "faithfulness.yaml"),
@@ -189,7 +189,7 @@ def test_calibrate_reports_the_judge_with_the_source_override() -> None:
     report = asyncio.run(calibrate(judge, labeled))
     assert report.errors == []
     assert report.judge is not None
-    assert (report.judge.template, report.judge.prompt_source) == ("faithfulness@2", "override")
+    assert (report.judge.template, report.judge.prompt_source) == ("faithfulness@1", "override")
     assert report.judge.prompt_hash == "sha256:" + sha256_hex(SYSTEM)
 
 
@@ -199,4 +199,4 @@ def test_the_result_is_what_the_prompt_option_takes_so_a_call_needs_no_cast() ->
     # `dict[str, Any]`, as `read_yaml_mapping` gives, would not be a `dict[str, str]`.
     assert_type(prompt, dict[str, str])
     model, _requests = _fake_model()
-    assert metric_judge(faithfulness_v2, model=model, prompt=prompt).name == "faithfulness"
+    assert metric_judge(faithfulness_v1, model=model, prompt=prompt).name == "faithfulness"

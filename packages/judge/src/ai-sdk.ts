@@ -1,4 +1,5 @@
 import type { ModelClient, ModelReply, ModelRequest, TokenUsage } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import {
   generateText,
@@ -31,8 +32,10 @@ export interface AiSdkModelOptions {
    * `anthropic:claude-haiku-5.5`. A model that is a string gets `gateway:<model>`. Set it to name
    * another route, for example `bedrock:<model>`.
    */
-  id?: string;
+  id?: string | undefined;
 }
+
+const OPTIONS = optionNames<AiSdkModelOptions>({ model: true, id: true });
 
 /** The part of an AI SDK result that this adapter reads. */
 interface Generated {
@@ -57,6 +60,7 @@ type JsonSchemaRequest = NonNullable<ModelRequest['jsonSchema']>;
  * in the request, it asks for structured output. The AI SDK owns transport retries.
  */
 export function aiSdkModel(options: AiSdkModelOptions): ModelClient {
+  rejectUnknownKeys('aiSdkModel', options, OPTIONS);
   const { model } = options;
   const requestedModel = typeof model === 'string' ? model : model?.modelId;
   if (typeof requestedModel !== 'string' || requestedModel === '') {

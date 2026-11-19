@@ -1,4 +1,5 @@
-import { describeValue, isPlainObject, validateLabels } from '@trialkit/core/util';
+import { validateLabels } from '@trialkit/core/internal';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
 import type { StudioRunOptions } from '../index.js';
 import { DEFAULT_RUN_TIMEOUT_MS } from '../process.js';
 

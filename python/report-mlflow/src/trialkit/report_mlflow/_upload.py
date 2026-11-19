@@ -7,7 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from trialkit.core import ReadEvent, read_runs
-from trialkit.core.util import check_paths, error_message
+from trialkit.core.internal import check_paths
+from trialkit.core.util import error_message
 
 from ._api import Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS

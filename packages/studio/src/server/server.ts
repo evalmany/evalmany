@@ -5,14 +5,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { html, MAX_TIMER_MS } from '@trialkit/core/internal';
 import { readRuns } from '@trialkit/core/node';
-import {
-  canonicalJson,
-  describeValue,
-  errorMessage,
-  html,
-  MAX_TIMER_MS,
-} from '@trialkit/core/util';
+import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
 import { type HistoryRun, readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
 import { selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
@@ -537,7 +532,7 @@ export async function startStudio(
     const order = new Map(state.cases.map((row, index) => [row['id'], index]));
     const ran = new Set<string>();
     for (const event of events) {
-      if (event.type === 'Attachment' && event.name === 'run') ran.add(event.caseId);
+      if (event.type === 'AttachmentAdded' && event.name === 'run') ran.add(event.caseId);
     }
     const selected = new Set(state.selected.map((index) => state.cases[index]?.['id']));
     const cases = normalizeCases(result.cases).map((row) => {

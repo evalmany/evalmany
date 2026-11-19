@@ -81,7 +81,10 @@ describe('readRuns', () => {
     const file = join(await tempDir(), 'selected.jsonl');
     const excluded = JSON.stringify({ schemaVersion: 2, runId: 'py-trace', type: 'TrialStarted' });
     const selected = JSON.stringify({ schemaVersion: 1, runId: 'ts-trace', type: 'TrialStarted' });
-    await writeFile(file, `${mixed}${excluded}\n${selected}\nnot json\n{"type":"Attachment"}\n`);
+    await writeFile(
+      file,
+      `${mixed}${excluded}\n${selected}\nnot json\n{"type":"AttachmentAdded"}\n`,
+    );
     const checked: string[] = [];
 
     const [found] = await readAll([file], {
@@ -108,7 +111,7 @@ describe('readRuns', () => {
     ]);
   });
 
-  it('leaves out Attachment events, which can be large', async () => {
+  it('leaves out AttachmentAdded events, which can be large', async () => {
     const dir = await tempDir();
     const result = await runEval(
       {
@@ -121,12 +124,12 @@ describe('readRuns', () => {
       { reporters: [jsonlFile({ dir })] },
     );
     const file = join(dir, `scripted.${result.runId}.jsonl`);
-    expect(await readFile(file, 'utf8')).toContain('"type":"Attachment"');
+    expect(await readFile(file, 'utf8')).toContain('"type":"AttachmentAdded"');
 
     const [found] = await readAll([file]);
 
     expect(found?.problems).toEqual([]);
-    expect(types(found?.runs[0]?.events ?? [])).not.toContain('Attachment');
+    expect(types(found?.runs[0]?.events ?? [])).not.toContain('AttachmentAdded');
     expect(found?.runs[0]?.events).toHaveLength(6);
   });
 
@@ -173,7 +176,7 @@ describe('readRuns', () => {
         schemaVersion: 1,
         runId,
         time: '2026-01-01T00:00:00.000Z',
-        type: 'Attachment',
+        type: 'AttachmentAdded',
         caseId: 'a',
         trial,
         name: 'run',
@@ -197,7 +200,7 @@ describe('readRuns', () => {
   it('does not check the fields of an attachment that it returns', async () => {
     const dir = await tempDir();
     const { file, runId } = await record(dir);
-    const bare = JSON.stringify({ schemaVersion: 1, runId, type: 'Attachment', name: 'run' });
+    const bare = JSON.stringify({ schemaVersion: 1, runId, type: 'AttachmentAdded', name: 'run' });
     const [start, ...rest] = await lines(file);
     const edited = join(dir, 'edited.txt');
     await writeFile(edited, `${[start, bare, ...rest].join('\n')}\n`);
@@ -208,7 +211,7 @@ describe('readRuns', () => {
     expect(found?.runs[0]?.attachments[0]).toEqual({
       schemaVersion: 1,
       runId,
-      type: 'Attachment',
+      type: 'AttachmentAdded',
       name: 'run',
     });
   });
@@ -555,7 +558,7 @@ describe('readRuns check', () => {
       file,
       [
         'not json',
-        '{"schemaVersion":1,"type":"Attachment","runId":"r","name":"n","value":1}',
+        '{"schemaVersion":1,"type":"AttachmentAdded","runId":"r","name":"n","value":1}',
         '{"schemaVersion":2,"type":"RunStarted","runId":"r"}',
         '{"schemaVersion":1,"type":"RunStarted","runId":"r","time":"2026-01-01T00:00:00Z"}',
       ].join('\n'),
@@ -662,7 +665,7 @@ describe('readRuns required fields', () => {
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
-      'Attachment',
+      'AttachmentAdded',
       'TrialCompleted',
       'CaseCompleted',
       'CheckCompleted',
@@ -672,7 +675,7 @@ describe('readRuns required fields', () => {
     for (const [index, event] of events.entries()) {
       // The reader skips an attachment, so it has no required fields to check.
       const { type: eventType } = event;
-      if (eventType === 'Attachment') continue;
+      if (eventType === 'AttachmentAdded') continue;
       const type = eventType as ReadEvent['type'];
       for (const field of REQUIRED_FIELDS[type]) {
         const { [field]: _removed, ...broken } = event;
@@ -767,9 +770,9 @@ describe('readRuns required fields', () => {
       const schemaTypes = Object.values(schema.$defs).flatMap(
         (def) => def.properties?.type?.const ?? [],
       );
-      expect(schemaTypes).toContain('Attachment');
+      expect(schemaTypes).toContain('AttachmentAdded');
       expect(Object.keys(REQUIRED_FIELDS).sort()).toEqual(
-        schemaTypes.filter((type) => type !== 'Attachment').sort(),
+        schemaTypes.filter((type) => type !== 'AttachmentAdded').sort(),
       );
     });
 

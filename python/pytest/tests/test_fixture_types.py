@@ -1,4 +1,4 @@
-"""The types of the fixtures `run` and `score`. `mypy` checks this file, and pytest runs it.
+"""The types of `eval_run` and `eval_score`. `mypy` checks this file, and pytest runs it.
 
 The file is an eval of the test form, so the fixtures work in it. A `def` test takes `RunFixture`
 and `ScoreFixture` and gets values. An `async def` test takes `AsyncRunFixture` and
@@ -34,12 +34,12 @@ def capital(country: str) -> str:
 pytestmark = describe_eval("fixture-types", task=capital, reporters=[])
 
 
-def test_a_def_test_gets_values(run: RunFixture, score: ScoreFixture) -> None:
-    assert isinstance(run, RunFixture)
-    assert isinstance(score, ScoreFixture)
+def test_a_def_test_gets_values(eval_run: RunFixture, eval_score: ScoreFixture) -> None:
+    assert isinstance(eval_run, RunFixture)
+    assert isinstance(eval_score, ScoreFixture)
 
-    output = run("France")
-    verdict = score(exact, output, expected="Paris")
+    output = eval_run("France")
+    verdict = eval_score(exact, output, expected="Paris")
 
     assert_type(output, Any)
     assert_type(verdict, Score)
@@ -47,71 +47,80 @@ def test_a_def_test_gets_values(run: RunFixture, score: ScoreFixture) -> None:
 
 
 async def test_an_async_def_test_gets_coroutines(
-    run: AsyncRunFixture, score: AsyncScoreFixture
+    eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture
 ) -> None:
-    assert isinstance(run, AsyncRunFixture)
-    assert isinstance(score, AsyncScoreFixture)
+    assert isinstance(eval_run, AsyncRunFixture)
+    assert isinstance(eval_score, AsyncScoreFixture)
 
     # `assert_type` gives its value back, so that the test awaits what it checks.
-    output = await assert_type(run("Japan"), Coroutine[Any, Any, Any])
-    verdict = await assert_type(score(exact, output, expected="Tokyo"), Coroutine[Any, Any, Score])
+    output = await assert_type(eval_run("Japan"), Coroutine[Any, Any, Any])
+    verdict = await assert_type(
+        eval_score(exact, output, expected="Tokyo"), Coroutine[Any, Any, Score]
+    )
 
     assert_type(output, Any)
     assert_type(verdict, Score)
     assert (output, verdict.passed) == ("Tokyo", True)
 
 
-def test_a_def_test_calls_the_fixtures_with_keywords(run: RunFixture, score: ScoreFixture) -> None:
-    output: str = run(input="France")
+def test_a_def_test_calls_the_fixtures_with_keywords(
+    eval_run: RunFixture, eval_score: ScoreFixture
+) -> None:
+    output: str = eval_run(input="France")
 
-    assert score(scorer=exact, output=output, expected="Paris").passed
+    assert eval_score(scorer=exact, output=output, expected="Paris").passed
 
 
-def test_a_def_test_calls_the_fixtures_with_positions(run: RunFixture, score: ScoreFixture) -> None:
-    output: str = run("France")
+def test_a_def_test_calls_the_fixtures_with_positions(
+    eval_run: RunFixture, eval_score: ScoreFixture
+) -> None:
+    output: str = eval_run("France")
 
-    assert score(exact, output, "Paris").passed
+    assert eval_score(exact, output, "Paris").passed
 
 
 async def test_an_async_def_test_calls_the_fixtures_with_keywords(
-    run: AsyncRunFixture, score: AsyncScoreFixture
+    eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture
 ) -> None:
-    output: str = await run(input="Japan")
+    output: str = await eval_run(input="Japan")
 
-    assert (await score(scorer=exact, output=output, expected="Tokyo")).passed
+    assert (await eval_score(scorer=exact, output=output, expected="Tokyo")).passed
 
 
 async def test_an_async_def_test_calls_the_fixtures_with_positions(
-    run: AsyncRunFixture, score: AsyncScoreFixture
+    eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture
 ) -> None:
-    output: str = await run("Japan")
+    output: str = await eval_run("Japan")
 
-    assert (await score(exact, output, "Tokyo")).passed
+    assert (await eval_score(exact, output, "Tokyo")).passed
 
 
-async def test_a_call_that_nobody_awaits_is_no_value(run: AsyncRunFixture) -> None:
-    call = run("France")
+async def test_a_call_that_nobody_awaits_is_no_value(eval_run: AsyncRunFixture) -> None:
+    call = eval_run("France")
     text: str = call  # type: ignore[assignment]
 
     assert await call == "Paris"
     assert not isinstance(text, str)
 
 
-def test_a_def_test_gets_no_coroutine_of_a_score(score: ScoreFixture) -> None:
-    pending: Coroutine[Any, Any, Score] = score(exact, "Paris", "Paris")  # type: ignore[assignment]
+def test_a_def_test_gets_no_coroutine_of_a_score(eval_score: ScoreFixture) -> None:
+    pending: Coroutine[Any, Any, Score] = eval_score(  # type: ignore[assignment]
+        exact, "Paris", "Paris"
+    )
 
     assert isinstance(pending, Score)
 
 
 if TYPE_CHECKING:
     # Only the type checker reads these functions: a call of one ends the trial in `error`.
-    def _wrong_calls(run: RunFixture, score: ScoreFixture) -> None:
-        score(capital, "Paris")  # type: ignore[arg-type]  # a function is no scorer
-        score(exact)  # type: ignore[call-arg]
-        run()  # type: ignore[call-arg]
+    def _wrong_calls(eval_run: RunFixture, eval_score: ScoreFixture) -> None:
+        eval_score(capital, "Paris")  # type: ignore[arg-type]  # a function is no scorer
+        eval_score(exact)  # type: ignore[call-arg]
+        eval_run()  # type: ignore[call-arg]
 
-    async def _missing_awaits(run: AsyncRunFixture, score: AsyncScoreFixture) -> None:
-        run("France")  # type: ignore[unused-coroutine]
-        score(exact, "Paris")  # type: ignore[unused-coroutine]
-        assert run("France") == "Paris"  # type: ignore[comparison-overlap]
-        _ = score(exact, "Paris").passed  # type: ignore[attr-defined]  # a coroutine has no score
+    async def _missing_awaits(eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture) -> None:
+        eval_run("France")  # type: ignore[unused-coroutine]
+        eval_score(exact, "Paris")  # type: ignore[unused-coroutine]
+        assert eval_run("France") == "Paris"  # type: ignore[comparison-overlap]
+        # A coroutine has no `passed` attribute.
+        _ = eval_score(exact, "Paris").passed  # type: ignore[attr-defined]

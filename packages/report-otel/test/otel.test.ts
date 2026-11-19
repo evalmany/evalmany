@@ -1018,14 +1018,14 @@ describe('otelReporter', () => {
       caseStarted('r1', 10, 'c1'),
       trialStarted('r1', 20, 'c1'),
       ev('r1', 21, {
-        type: 'Attachment',
+        type: 'AttachmentAdded',
         caseId: 'c1',
         trial: 1,
         name: 'trialkit.log.v1',
         value: { sequence: 1, offsetMs: 979.999999, message: 'hello', data: { n: 3 } },
       }),
       ev('r1', 22, {
-        type: 'Attachment',
+        type: 'AttachmentAdded',
         caseId: 'c1',
         trial: 1,
         name: 'trialkit.log.v1',

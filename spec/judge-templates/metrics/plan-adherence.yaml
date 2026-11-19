@@ -1,5 +1,5 @@
 id: plan-adherence
-version: "2"
+version: "1"
 description: >-
   Checks recorded execution against one designated pre-execution public plan.
 output: verdict

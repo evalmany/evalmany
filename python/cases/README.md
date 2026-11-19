@@ -53,7 +53,7 @@ A case has the fields `id`, `input`, `expected`, `tags`, `metadata`, `skip` and 
 
 The readers refuse YAML timestamps, TOML dates and times (quote a date to keep it as text), non-finite numbers, and integers that a double cannot hold exactly. In YAML they also refuse non-string keys, aliases, explicit tags, binary values, sets, repeated keys, more than one document and any `%YAML` directive but 1.2. A bare timestamp is a plain scalar that starts with a date (`YYYY-M-D`) and ends there or continues with `T`, `t` or a space. A lone CR, a raw tab, a raw control character, U+2028, U+2029, U+FFFE and U+FFFF fail in YAML: write them as quoted escapes. TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds are refused. The [case-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#yaml-and-toml-case-files) has the full rules, and the [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) supports YAML language servers and Taplo.
 
-A problem raises `TypeError` with the path, the line when the parser has one, and the reason. A TOML parser gives no line for a case, so its message names the row: `<path>: row <n>: <reason>`. A file that cannot be read raises `OSError`. A missing YAML parser raises `ImportError` with the install command.
+A problem raises `TypeError` with the path, the line when the parser has one, and the reason. A TOML parser gives no line for a case, so its message names the row: `<path>: row <n>: <reason>`. A file that cannot be read raises `OSError` with the operating-system error as `__cause__`. A missing YAML parser raises `ImportError` with the install command.
 
 ## Read another YAML file
 

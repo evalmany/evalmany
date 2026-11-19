@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from trialkit.core import TokenUsage
 from trialkit.judge import ModelMessage, ModelRequest, openai_model
 
 
@@ -94,13 +95,13 @@ def test_chat_request_and_usage() -> None:
     assert seen[1][2] == {"model": "gpt-test", "messages": [], "temperature": 0, "max_tokens": 4}
     assert reply.model == "snapshot"
     assert reply.json == {"reason": "ok", "pass": True}
-    assert reply.usage == {
-        "input_tokens": 12,
-        "output_tokens": 5,
-        "cached_input_tokens": 3,
-        "reasoning_tokens": 2,
-        "cost": 0.01,
-    }
+    assert reply.usage == TokenUsage(
+        input_tokens=12,
+        output_tokens=5,
+        cached_input_tokens=3,
+        reasoning_tokens=2,
+        cost=0.01,
+    )
     assert "fake-token" not in repr(model)
 
 

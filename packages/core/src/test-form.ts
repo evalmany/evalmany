@@ -28,7 +28,7 @@ export interface EvalOptions<I, O> extends Omit<SuiteOptions, 'concurrency'>, Tr
   /** The function that `run` calls: usually the app's own entry, `(input, { signal }) => output`. */
   task: Task<I, O>;
   /** Checks over the cases, with unique names. Default: none. */
-  checks?: readonly SetCheck[];
+  checks?: readonly SetCheck[] | undefined;
 }
 
 /** The marks of a case, as in `EvalCase`. A mark that is `null` is not given. */

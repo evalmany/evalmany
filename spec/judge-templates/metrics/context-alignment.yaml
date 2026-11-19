@@ -1,5 +1,5 @@
 id: context-alignment
-version: "2"
+version: "1"
 description: >-
   Checks that the answer does not contradict any curated ideal context, without requiring entailment.
 output: verdict

@@ -40,5 +40,5 @@ def test_a_judge_that_always_answers_a_flips_every_case() -> None:
     ]
     report = asyncio.run(calibrate(judge, labeled))
     assert report.order_flips == ("a", "b", "c")
-    assert [result.judge for result in report.results] == ["tie", "tie", "tie"]
+    assert [result.judge_label for result in report.results] == ["tie", "tie", "tie"]
     assert len(requests) == 6

@@ -48,6 +48,23 @@ describe('typecheck paths', () => {
     }
     expect(missingPaths(root)).toEqual([]);
   });
+
+  it('names a module that a mapped source imports, since tsc checks that source too', () => {
+    const root = repo({
+      imports: ['@trialkit/lib'],
+      paths: { '@trialkit/lib': ['../lib/src/index.ts'] },
+    });
+    const lib = join(root, 'packages', 'lib');
+    mkdirSync(join(lib, 'src'), { recursive: true });
+    writeFileSync(join(lib, 'package.json'), JSON.stringify({ name: '@trialkit/lib' }));
+    writeFileSync(
+      join(lib, 'src', 'index.ts'),
+      "import { a } from '@trialkit/core/internal';\nimport { b } from '@trialkit/lib/node';",
+    );
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core/internal',
+    ]);
+  });
 });
 
 describe('workspace aliases', () => {

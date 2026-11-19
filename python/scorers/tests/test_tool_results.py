@@ -12,7 +12,7 @@ import pytest
 
 from python.scorers.tests.support import context, read_fixture
 from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
-from trialkit.core.errors import is_misuse
+from trialkit.core._errors import is_misuse
 from trialkit.scorers import tool_calls
 
 FIXTURE = read_fixture("tool-results.json")
@@ -23,6 +23,9 @@ def _options(raw: dict[str, Any]) -> dict[str, Any]:
     options = dict(raw)
     if options.get("order") == "inOrder":
         options["order"] = "in_order"
+    for wire, keyword in (("argsMatch", "args_match"), ("resultsMatch", "results_match")):
+        if wire in options:
+            options[keyword] = options.pop(wire)
     return options
 
 
@@ -80,33 +83,33 @@ def test_shared_mixed_fault_outcomes(row: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("row", FIXTURE["invalidOptions"])
 def test_invalid_results_fail_at_creation(row: dict[str, Any]) -> None:
-    with pytest.raises(TypeError, match=row["error"]):
-        tool_calls(results=row["results"])
+    with pytest.raises(TypeError, match=row["error"].replace("resultsMatch", "results_match")):
+        tool_calls(results_match=row["resultsMatch"])
 
 
 @pytest.mark.parametrize("value", [None, False, 0, "", [], {}])
 def test_all_json_result_types(value: Any) -> None:
     call = {"name": "lookup", "result": value}
-    result = _score(tool_calls(results="equal"), [call], [call])
+    result = _score(tool_calls(results_match="equal"), [call], [call])
     assert (result.value, result.passed) == (1, True)
 
 
 def test_fixed_expected_results_are_snapshots() -> None:
     value = {"id": 42}
-    judge = tool_calls(results="equal", expected=[{"name": "lookup", "result": value}])
+    judge = tool_calls(results_match="equal", expected=[{"name": "lookup", "result": value}])
     value["id"] = 43
     assert _score(judge, [{"name": "lookup", "result": {"id": 42}}]).passed
 
 
 def test_result_pickers_and_recorded_precedence() -> None:
     judge = tool_calls(
-        results="equal",
+        results_match="equal",
         output=lambda output: output["calls"],
         expected=lambda expected: expected["calls"],
     )
     assert _score(judge, {"calls": [LOOKUP]}, {"calls": [LOOKUP]}).passed
     recorded: Any = tool_calls(
-        results="equal",
+        results_match="equal",
         expected=[LOOKUP],
         output=lambda _: pytest.fail("output picker was called"),
     )
@@ -117,12 +120,12 @@ def test_result_pickers_and_recorded_precedence() -> None:
 
 def test_output_error_fields_are_not_span_statuses() -> None:
     call = {**LOOKUP, "error": True}
-    assert _score(tool_calls(results="equal"), [call], [LOOKUP]).passed
+    assert _score(tool_calls(results_match="equal"), [call], [LOOKUP]).passed
 
 
 def test_result_reasons_are_clipped() -> None:
     result = _score(
-        tool_calls(results="equal"),
+        tool_calls(results_match="equal"),
         [{"name": "lookup", "result": "a" * 1000}],
         [{"name": "lookup", "result": "b" * 1000}],
     )
@@ -135,8 +138,8 @@ def test_result_reasons_are_clipped() -> None:
 
 def test_result_readme_example() -> None:
     required_result = tool_calls(
-        args="ignore",
-        results="subset",
+        args_match="ignore",
+        results_match="subset",
         expected=[{"name": "lookup", "result": {"found": True}}],
     )
     assert _score(required_result, [{"name": "lookup", "result": {"found": True, "id": 42}}]).passed
@@ -156,9 +159,9 @@ def _non_json_values() -> list[Any]:
 def test_non_json_results_are_rejected(value: Any) -> None:
     call = {"name": "lookup", "result": value}
     with pytest.raises(TypeError, match=r"output call 1 \(lookup\): result is not JSON:"):
-        _score(tool_calls(results="equal"), [call], [LOOKUP])
+        _score(tool_calls(results_match="equal"), [call], [LOOKUP])
     with pytest.raises(TypeError, match=r"expected call 1 \(lookup\): result is not JSON:"):
-        tool_calls(results="subset", expected=[call])
+        tool_calls(results_match="subset", expected=[call])
 
 
 def test_default_ignores_non_json_results() -> None:
@@ -186,8 +189,8 @@ def test_compares_500_levels(field: str, mode: Literal["equal", "subset"], kind:
     wanted_call = {"name": "lookup", field: wanted_value}
     actual_call = {"name": "lookup", field: actual_value}
     judge = tool_calls(
-        args=mode if field == "args" else "ignore",
-        results=mode if field == "result" else "ignore",
+        args_match=mode if field == "args" else "ignore",
+        results_match=mode if field == "result" else "ignore",
     )
     limit = sys.getrecursionlimit()
     # The JSON parser needs 500 levels; matching must not multiply that stack depth.
@@ -239,7 +242,7 @@ def test_dataset_mistakes_and_wrong_answers_have_distinct_outcomes() -> None:
                     ]
                 ),
                 task=task,
-                scorers=[tool_calls(results="equal", output=lambda output: output["calls"])],
+                scorers=[tool_calls(results_match="equal", output=lambda output: output["calls"])],
             )
         )
     )
@@ -258,7 +261,9 @@ def test_dataset_mistakes_and_wrong_answers_have_distinct_outcomes() -> None:
 
 
 def test_non_json_expected_picker_results_are_dataset_errors() -> None:
-    judge = tool_calls(results="equal", expected=lambda _: [{"name": "lookup", "result": object()}])
+    judge = tool_calls(
+        results_match="equal", expected=lambda _: [{"name": "lookup", "result": object()}]
+    )
     result = asyncio.run(
         run_eval(
             EvalDefinition(

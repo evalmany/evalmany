@@ -15,8 +15,8 @@ from typing import Any, cast
 
 import pytest
 
-from pytest_trialkit.form import body_of
-from pytest_trialkit.runs import Binding
+from pytest_trialkit._form import body_of
+from pytest_trialkit._runs import Binding
 from python.pytest.tests.support import assert_case_outcomes, read_run, read_runs, verbose
 from trialkit.core import AtLeast
 from trialkit.core.adapter import EvalTestContext, eval_settings
@@ -32,6 +32,18 @@ from trialkit.core import EvalCase, ScoreValue, jsonl_file, rate, scorer, tag
 from trialkit.pytest import describe_eval, eval_case
 
 RECORD = jsonl_file(dir="results")
+
+
+# The tests call the fixtures `eval_run` and `eval_score` by these short names.
+@pytest.fixture
+def run(eval_run):
+    return eval_run
+
+
+@pytest.fixture
+def score(eval_score):
+    return eval_score
+
 CALLS = []
 
 
@@ -235,7 +247,7 @@ def test_the_record_has_the_input_hash_the_run_attachment_and_the_implicit_score
     text = "I was charged twice."
     case = run.case("test_double_charge")
     assert case["inputHash"] == "sha256:" + sha256_hex(canonical_json(text))
-    attachments = [e for e in run.of_type("Attachment") if e["caseId"] == "test_double_charge"]
+    attachments = [e for e in run.of_type("AttachmentAdded") if e["caseId"] == "test_double_charge"]
     assert [(e["name"], e["value"]) for e in attachments] == [
         ("run", {"input": text, "output": "billing"})
     ]
@@ -750,8 +762,8 @@ def test_the_warning_of_an_xpass_case_on_the_first_line_of_its_file_reports_line
     # pytest counts lines from 0, so the first line is `0`, which is no reason to say "no line".
     pytester.makepyfile(
         test_demo="""
-        def test_fixed(run):
-            assert run("ok") == "ok"
+        def test_fixed(eval_run):
+            assert eval_run("ok") == "ok"
 
 
         from trialkit.core import jsonl_file
@@ -773,7 +785,7 @@ def test_the_warning_of_an_xpass_case_on_the_first_line_of_its_file_reports_line
     result.stdout.fnmatch_lines(
         [
             "*test_demo.py:1: PytestWarning: marked xfail (bug 8) but passed; *",
-            "*def test_fixed(run):",
+            "*def test_fixed(eval_run):",
         ]
     )
 
@@ -1558,7 +1570,7 @@ def test_an_async_test_that_does_not_await_run_ends_in_error_for_each_call(
         assert run.case(case_id)["outcome"] == "error"
         assert run.case(case_id)["reason"] == "TypeError: run() was not awaited"
     # The task never ran: nothing awaited the calls.
-    assert run.of_type("Attachment") == []
+    assert run.of_type("AttachmentAdded") == []
 
 
 def test_an_async_test_that_does_not_await_score_ends_in_error_too(
@@ -1667,24 +1679,24 @@ def test_a_run_and_a_score_that_are_awaited_in_other_tasks_work(pytester: pytest
     result.assert_outcomes(passed=1)
 
 
-def test_run_and_score_are_fixtures_of_the_test_form_only(pytester: pytest.Pytester) -> None:
+def test_the_fixtures_work_in_the_test_form_only(pytester: pytest.Pytester) -> None:
     result = run_form(
         pytester,
         """
-        def test_plain_run(run):
+        def test_plain_run(eval_run):
             pass
 
-        def test_plain_score(score):
+        def test_plain_score(eval_score):
             pass
         """,
     )
 
     result.assert_outcomes(errors=2)
-    # The README describes run and score as fixtures of describe_eval tests.
+    # The README describes eval_run and eval_score as fixtures of describe_eval tests.
     result.stdout.fnmatch_lines(
         [
-            '*the fixture "run" works in a test of a module or class that describe_eval marks*',
-            '*the fixture "score" works in a test of a module or class that describe_eval marks*',
+            '*the fixture "eval_run" works in a test of a module or class that describe_eval*',
+            '*the fixture "eval_score" works in a test of a module or class that describe_eval*',
         ]
     )
     # The error is its message: the fixture and the plugin show no frame.
@@ -1719,8 +1731,8 @@ def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
 
         def test_a_thread_that_gets_no_trial(run, score):
             for name, call in (
-                ("run", lambda: run("I was charged twice.")),
-                ("score", lambda: score(exact, "billing", "billing")),
+                ("eval_run", lambda: run("I was charged twice.")),
+                ("eval_score", lambda: score(exact, "billing", "billing")),
             ):
                 error = in_a_thread(call)
                 assert isinstance(error, RuntimeError), error
@@ -1757,9 +1769,9 @@ def test_run_in_a_fixture_says_that_no_trial_runs_and_shows_no_frame_of_the_plug
     result.assert_outcomes(errors=1)
     # The README says fixtures are set up once per case, outside the trial body.
     result.stdout.fnmatch_lines(
-        ["E*RuntimeError: run: no trial of this thread or task is running*"]
+        ["E*RuntimeError: eval_run: no trial of this thread or task is running*"]
     )
-    result.stdout.no_fnmatch_line("*form.py*")
+    result.stdout.no_fnmatch_line("*_form.py*")
 
 
 def test_a_session_makes_its_own_run_and_the_task_runs_again_in_a_second_session(

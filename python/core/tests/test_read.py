@@ -15,8 +15,8 @@ import pytest
 
 from python.core.tests.support import SPEC, asynctest, nested, read_spec, scripted_eval
 from trialkit.core import FileRuns, ReadProblem, jsonl_file, rate, read_runs, run_eval
-from trialkit.core.jsonl import LINE_TOO_DEEP
-from trialkit.core.read import CUT_OFF, REQUIRED_FIELDS
+from trialkit.core._jsonl import LINE_TOO_DEEP
+from trialkit.core._read import CUT_OFF, REQUIRED_FIELDS
 
 SCHEMA = read_spec("schemas/events.schema.json")
 
@@ -123,14 +123,14 @@ class TestRequiredFields:
             if "required" in definition and definition["properties"].get("type") is not None
         }
         # The reader skips `Attachment`: it has no entry.
-        del schema["Attachment"]
+        del schema["AttachmentAdded"]
 
         assert {name: set(fields) for name, fields in REQUIRED_FIELDS.items()} == schema
 
     def test_have_each_event_type_of_the_schema_but_attachment(self) -> None:
         kinds = {ref["$ref"].rsplit("/", 1)[1] for ref in SCHEMA["oneOf"]}
 
-        assert set(REQUIRED_FIELDS) == kinds - {"Attachment"}
+        assert set(REQUIRED_FIELDS) == kinds - {"AttachmentAdded"}
 
     def test_are_the_seven_kinds_that_a_run_with_a_set_check_writes(self) -> None:
         assert list(REQUIRED_FIELDS) == ALL_KINDS
@@ -165,7 +165,7 @@ class TestReadRuns:
         selected = json.dumps({"schemaVersion": 1, "runId": "ts-trace", "type": "TrialStarted"})
         file = tmp_path / "selected.jsonl"
         file.write_text(
-            f'{mixed}{excluded}\n{selected}\nnot json\n{{"type":"Attachment"}}\n',
+            f'{mixed}{excluded}\n{selected}\nnot json\n{{"type":"AttachmentAdded"}}\n',
             encoding="utf-8",
         )
 
@@ -209,16 +209,16 @@ class TestReadRuns:
         definition, _ = scripted_eval({"a": ["pass"]}, task=task)
         result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
         file = tmp_path / f"scripted.{result.run_id}.jsonl"
-        assert '"type":"Attachment"' in file.read_text("utf-8")
+        assert '"type":"AttachmentAdded"' in file.read_text("utf-8")
 
         (found,) = read(file)
 
         assert found.problems == []
-        assert "Attachment" not in types_of(found)
+        assert "AttachmentAdded" not in types_of(found)
         assert len(found.runs[0].events) == 6
 
     def test_leaves_an_attachment_out_without_a_check_of_its_fields(self, tmp_path: Path) -> None:
-        attachment = {"schemaVersion": 1, "runId": "r1", "type": "Attachment"}
+        attachment = {"schemaVersion": 1, "runId": "r1", "type": "AttachmentAdded"}
         file = write(
             tmp_path / "x.jsonl", *lines(event("RunStarted"), attachment, event("RunCompleted"))
         )
@@ -358,7 +358,7 @@ class TestReadRuns:
             opened.append(Path(file).name.split(".")[0])
             return real_open(file, *args, **kwargs)
 
-        monkeypatch.setattr("trialkit.core.jsonl.open", counting_open, raising=False)
+        monkeypatch.setattr("trialkit.core._jsonl.open", counting_open, raising=False)
         iterator = read_runs([tmp_path])
 
         first = next(iterator)
@@ -599,13 +599,13 @@ class TestAnIntegerOnALine:
 
 
 class TestAttachments:
-    """`read_runs(paths, attachments=[...])` keeps the `Attachment` events that it is asked for."""
+    """`read_runs(paths, attachments=[...])` keeps the requested attachment events."""
 
     @staticmethod
     def attached(
         name: str, trial: int = 1, value: Any = None, run_id: str = "r1"
     ) -> dict[str, Any]:
-        return event("Attachment", run_id, caseId="c", trial=trial, name=name, value=value)
+        return event("AttachmentAdded", run_id, caseId="c", trial=trial, name=name, value=value)
 
     def test_keeps_the_attachments_that_it_is_asked_for_as_parsed_and_in_file_order(
         self, tmp_path: Path
@@ -723,7 +723,7 @@ class TestAttachments:
     def test_leaves_out_an_attachment_whose_name_is_not_a_string_without_failing(
         self, tmp_path: Path, fields: dict[str, Any]
     ) -> None:
-        odd = {"schemaVersion": 1, "runId": "r1", "type": "Attachment", **fields}
+        odd = {"schemaVersion": 1, "runId": "r1", "type": "AttachmentAdded", **fields}
         file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), odd))
 
         (found,) = list(read_runs([file], attachments=["run", "1"]))
@@ -732,7 +732,7 @@ class TestAttachments:
         assert found.runs[0].attachments == []
 
     def test_keeps_an_attachment_without_a_check_of_its_other_fields(self, tmp_path: Path) -> None:
-        bare = {"schemaVersion": 1, "runId": "r1", "type": "Attachment", "name": "run"}
+        bare = {"schemaVersion": 1, "runId": "r1", "type": "AttachmentAdded", "name": "run"}
         file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), bare))
 
         (found,) = list(read_runs([file], attachments=["run"]))
@@ -749,7 +749,7 @@ class TestAttachments:
         file = write(
             tmp_path / "x.jsonl",
             *lines(event("RunStarted"), wrong_version, no_run_id, too_deep),
-            '{"type": "Attachment", "name": "run"\n',
+            '{"type": "AttachmentAdded", "name": "run"\n',
             *lines(event("RunCompleted")),
         )
 
@@ -989,7 +989,7 @@ class TestProblems:
         assert reasons(found) == [
             (line, f"an event after RunCompleted of run {run_id}")
             for line in second
-            if '"type":"Attachment"' not in first[line - len(first) - 1]
+            if '"type":"AttachmentAdded"' not in first[line - len(first) - 1]
         ]
         assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, True)]
         assert len(found.runs[0].events) == 7
@@ -1034,7 +1034,7 @@ class TestProblems:
                 raise PermissionError(13, "Permission denied", str(file))
             return real_open(file, *args, **kwargs)
 
-        monkeypatch.setattr("trialkit.core.jsonl.open", refusing_open, raising=False)
+        monkeypatch.setattr("trialkit.core._jsonl.open", refusing_open, raising=False)
 
         first, second = read(refused, fine)
 
@@ -1171,7 +1171,7 @@ class TestRequiredFieldsOfARun:
         _, file = await record(tmp_path)
         written = [json.loads(text) for text in file_lines(file)]
         # The reader leaves attachments out, so the file of this test has none.
-        events = [item for item in written if item["type"] != "Attachment"]
+        events = [item for item in written if item["type"] != "AttachmentAdded"]
         assert [item["type"] for item in events] == ALL_KINDS
         checked = 0
 
@@ -1237,8 +1237,8 @@ class TestTheSample:
         assert found.problems == []
         (run,) = found.runs
         assert run.complete
-        # The sample has an `Attachment` event, and the reader leaves it out.
-        assert "Attachment" in sample.read_text("utf-8")
-        assert "Attachment" not in {item["type"] for item in run.events}
+        # The sample has an `AttachmentAdded` event, and the reader leaves it out.
+        assert "AttachmentAdded" in sample.read_text("utf-8")
+        assert "AttachmentAdded" not in {item["type"] for item in run.events}
         assert run.events[0]["type"] == "RunStarted"
         assert run.events[-1]["type"] == "RunCompleted"

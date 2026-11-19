@@ -77,16 +77,16 @@ describe('generateTemplates', () => {
     const metric = parse(read(root, url));
     write(root, url, stringify({ ...metric, definition: `${metric.definition} Be careful here.` }));
     const expected = [
-      'spec/judge-templates/faithfulness.v2.json',
+      'spec/judge-templates/faithfulness.v1.json',
       'packages/judge/src/metrics.ts',
-      `${PYTHON}/faithfulness.v2.json`,
+      `${PYTHON}/faithfulness.v1.json`,
       'spec/fixtures/judge-template-hashes.json',
       ROWS,
     ];
     // A check names every file that is out of date: the metric template and what follows from it.
     expect(await generateTemplates({ root, check: true })).toEqual(expected);
     expect(await generateTemplates({ root })).toEqual(expected);
-    for (const file of ['packages/judge/src/metrics.ts', `${PYTHON}/faithfulness.v2.json`, ROWS]) {
+    for (const file of ['packages/judge/src/metrics.ts', `${PYTHON}/faithfulness.v1.json`, ROWS]) {
       expect(read(root, file)).toContain('Be careful here.');
     }
     expect(await generateTemplates({ root, check: true })).toEqual([]);
@@ -141,13 +141,13 @@ describe('generateTemplates', () => {
     const url = 'spec/judge-templates/metrics/faithfulness.yaml';
     const metric = parse(read(root, url));
     const definition = `${metric.definition} Be careful here.`;
-    write(root, url, stringify({ ...metric, version: '3', definition }));
+    write(root, url, stringify({ ...metric, version: '2', definition }));
     await generateTemplates({ root });
     const rows = JSON.parse(read(root, ROWS));
     // The new row follows the row that it was made from, and that row stays.
     expect(rows.slice(0, 2).map((row) => `${row.id}@${row.version}`)).toEqual([
+      'faithfulness@1',
       'faithfulness@2',
-      'faithfulness@3',
     ]);
     const [older, newer] = rows;
     expect(newer).toMatchObject({ rubric: older.rubric, evidence: older.evidence });
@@ -222,7 +222,7 @@ describe('generateTemplates', () => {
     const problems = await problemsOf(generateTemplates({ root, check: true }));
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(
-      /^no row for faithfulness@2: add \{ "id", "version", "kind": "metric"/,
+      /^no row for faithfulness@1: add \{ "id", "version", "kind": "metric"/,
     );
     expect(problems[1]).toBe('the row for faithfulness@9 has no metric template');
     rmSync(join(root, ROWS));

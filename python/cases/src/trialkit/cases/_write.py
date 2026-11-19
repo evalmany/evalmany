@@ -9,13 +9,8 @@ from typing import Any
 
 from trialkit.cases._common import NESTING_ERROR
 from trialkit.core import EvalCase, cases_from_rows
-from trialkit.core.util import (
-    canonical_json,
-    case_row,
-    case_row_too_deep,
-    describe_value,
-    error_message,
-)
+from trialkit.core.internal import case_row, case_row_too_deep
+from trialkit.core.util import canonical_json, describe_value, error_message
 
 __all__ = ["write_cases"]
 

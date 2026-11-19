@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, ToolCall, TrialContext, scorer
-from trialkit.core import tool_calls as recorded_tool_calls
+from trialkit.core import tool_calls_of as recorded_tool_calls
 from trialkit.core.util import canonical_json, describe_value
 
 from ._common import UNSET, expected_from, pick
@@ -263,12 +263,19 @@ def _recorded_call(call: ToolCall) -> dict[Any, Any]:
     return item
 
 
+def _check_match(name: str, option: str, value: object) -> None:
+    if value not in ("equal", "subset", "ignore"):
+        raise TypeError(
+            f'{name}: {option} must be "equal", "subset" or "ignore", got {describe_value(value)}'
+        )
+
+
 def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option.
     *,
     name: str = "tool-calls",
     order: Literal["exact", "in_order", "any"] = "exact",
-    args: Literal["equal", "subset", "ignore"] = "equal",
-    results: Literal["equal", "subset", "ignore"] = "ignore",
+    args_match: Literal["equal", "subset", "ignore"] = "equal",
+    results_match: Literal["equal", "subset", "ignore"] = "ignore",
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
@@ -277,15 +284,9 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
         raise TypeError(
             f'{name}: order must be "exact", "in_order" or "any", got {describe_value(order)}'
         )
-    if args not in ("equal", "subset", "ignore"):
-        raise TypeError(
-            f'{name}: args must be "equal", "subset" or "ignore", got {describe_value(args)}'
-        )
-    if results not in ("equal", "subset", "ignore"):
-        raise TypeError(
-            f'{name}: results must be "equal", "subset" or "ignore", got {describe_value(results)}'
-        )
-    modes = (args, results)
+    _check_match(name, "args_match", args_match)
+    _check_match(name, "results_match", results_match)
+    modes = (args_match, results_match)
     limit = (_MAX_ANY_CALLS, ' for the order "any"') if order == "any" else (_MAX_CALLS, "")
 
     def check(value: Any) -> list[dict[str, Any]]:

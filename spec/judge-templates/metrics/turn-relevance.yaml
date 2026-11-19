@@ -1,5 +1,5 @@
 id: turn-relevance
-version: "2"
+version: "1"
 description: >-
   Checks that assistant replies address the current user intent of their preceding conversation:
   every reply, or the one targeted reply.

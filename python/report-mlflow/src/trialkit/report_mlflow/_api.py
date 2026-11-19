@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, TypeAlias
 
 from trialkit.core import InfrastructureError
-from trialkit.core.util import call_in_thread, describe_value, error_message, is_plain_object
+from trialkit.core.internal import call_in_thread
+from trialkit.core.util import describe_value, error_message, is_plain_object
 
 from ._http import HttpRequest, HttpResponse, Transport
 from ._mapping import Entry, Metric, PendingAssessment

@@ -42,16 +42,16 @@ from trialkit.core import (
     scorer,
     wilson,
 )
+from trialkit.core._errors import error_class, is_misuse
+from trialkit.core._events import EventBus
+from trialkit.core._hashing import input_hash
+from trialkit.core._logs import format_logs, is_log_entry
+from trialkit.core._report import _first_line
+from trialkit.core._reporters import jsonl_file
+from trialkit.core._score import parse_score
+from trialkit.core._trial import DefinitionProgram, Executed, run_trial
+from trialkit.core._validate import check_definition
 from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings, start_run
-from trialkit.core.errors import error_class, is_misuse
-from trialkit.core.events import EventBus
-from trialkit.core.hashing import input_hash
-from trialkit.core.logs import format_logs, is_log_entry
-from trialkit.core.report import _first_line
-from trialkit.core.reporters import jsonl_file
-from trialkit.core.score import parse_score
-from trialkit.core.trial import DefinitionProgram, Executed, run_trial
-from trialkit.core.validate import check_definition
 
 
 @pytest.mark.parametrize(
@@ -308,7 +308,7 @@ def test_case_reader_io_errors(row: dict[str, Any], tmp_path: Path) -> None:
 async def test_trial_deadline_boundary(
     row: dict[str, Any], resume_delay_ms: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import trialkit.core.trial as trial_module
+    import trialkit.core._trial as trial_module
 
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
@@ -361,7 +361,7 @@ async def test_trial_deadline_boundary(
 async def test_trial_keeps_work_that_settled_before_the_guard(
     row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import trialkit.core.trial as trial_module
+    import trialkit.core._trial as trial_module
 
     class ScriptedError(InfrastructureError):
         pass
@@ -410,7 +410,7 @@ async def test_trial_keeps_work_that_settled_before_the_guard(
 async def test_guard_between_task_and_scorer_does_not_start_the_scorer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import trialkit.core.trial as trial_module
+    import trialkit.core._trial as trial_module
 
     guard: asyncio.Future[tuple[str, str, float]] = asyncio.get_running_loop().create_future()
     calls: list[str] = []
@@ -573,7 +573,7 @@ async def test_attach_records_a_copy_of_the_value() -> None:
     event = next(
         event
         for event in reporter.events
-        if event["type"] == "Attachment" and event["name"] == "payload"
+        if event["type"] == "AttachmentAdded" and event["name"] == "payload"
     )
     assert event["value"] == expected
     recorded = [
@@ -652,7 +652,7 @@ async def test_run_attachment_is_a_copy_of_the_input_and_the_output() -> None:
     result = await run_eval(definition, reporters=[reporter])
     recorded = {"input": {"messages": ["hi"]}, "output": {"reply": ["hi"]}}
     assert [(a.name, a.value) for a in result.cases[0].trials[0].attachments] == [("run", recorded)]
-    event = next(event for event in reporter.events if event["type"] == "Attachment")
+    event = next(event for event in reporter.events if event["type"] == "AttachmentAdded")
     assert event["value"] == recorded
 
 

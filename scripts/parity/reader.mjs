@@ -17,7 +17,7 @@ const REQUIRED = {
   CheckCompleted: ['time', 'name', 'outcome'],
   RunCompleted: ['time', 'summary'],
 };
-const TYPES = [...Object.keys(REQUIRED), 'Attachment'];
+const TYPES = [...Object.keys(REQUIRED), 'AttachmentAdded'];
 
 const rarely = (arbitrary, rarity) =>
   fc.oneof({ weight: rarity, arbitrary: fc.constant(undefined) }, { weight: 1, arbitrary });
@@ -85,7 +85,7 @@ const eventLine = fc
         members.push(`${JSON.stringify(field)}:${index === line.nullify ? 'null' : '1'}`);
       }
     });
-    if (line.type === 'Attachment') {
+    if (line.type === 'AttachmentAdded') {
       members.push(`"name":${JSON.stringify(line.name)}`, '"caseId":"c","trial":1,"value":null');
     }
     if (line.extra !== undefined) members.push(`"extra":${JSON.stringify(line.extra)}`);
@@ -101,7 +101,7 @@ const deepLine = fc
     runId,
   )
   .map(([levels, of, id]) => {
-    const head = `{"type":"Attachment","schemaVersion":1,"runId":${JSON.stringify(id)},"name":"run","v":`;
+    const head = `{"type":"AttachmentAdded","schemaVersion":1,"runId":${JSON.stringify(id)},"name":"run","v":`;
     if (of === 'brackets in a string') return `${head}"${'['.repeat(levels)}"}`;
     const inner = of === 'arrays' ? '[]' : '{}';
     const [open, close] = of === 'arrays' ? ['[', ']'] : ['{"k":', '}'];
@@ -172,7 +172,7 @@ const wholeRun = fc
     for (let c = 0; c < cases; c++) {
       lines.push(`${head('CaseStarted')},"time":1,"caseId":"c${c}","tags":[]}`);
       lines.push(
-        `${head('Attachment')},"name":"${name}","caseId":"c${c}","trial":1,"value":{"input":${c}}}`,
+        `${head('AttachmentAdded')},"name":"${name}","caseId":"c${c}","trial":1,"value":{"input":${c}}}`,
       );
       lines.push(
         `${head('CaseCompleted')},"time":1,"caseId":"c${c}","outcome":"pass","passes":1,"failures":0,"errors":0}`,

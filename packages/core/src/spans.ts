@@ -266,7 +266,7 @@ function setMember(target: Container, key: string, value: Json): void {
 }
 
 /** Projects every execute_tool span in record order, including malformed semantic attributes. */
-export function toolCalls(spans: readonly Span[]): ToolCall[] {
+export function toolCallsOf(spans: readonly Span[]): ToolCall[] {
   const calls: ToolCall[] = [];
   for (const [index, span] of spans.entries()) {
     const { attributes, spanId, status } = span;
@@ -291,7 +291,7 @@ export function toolCalls(spans: readonly Span[]): ToolCall[] {
 }
 
 /** Projects chat and generate_content operations, without sorting or inferring a model. */
-export function modelCalls(spans: readonly Span[]): ModelCall[] {
+export function modelCallsOf(spans: readonly Span[]): ModelCall[] {
   const calls: ModelCall[] = [];
   for (const [index, span] of spans.entries()) {
     const { attributes, name, spanId } = span;

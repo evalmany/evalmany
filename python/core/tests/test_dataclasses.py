@@ -18,10 +18,10 @@ import trialkit.core
 
 # The dataclasses that change on purpose, each with the reason. Every one is private.
 MUTABLE = {
-    "events._Delivery": "the last task that delivers an event to a reporter",
-    "cases._CsvState": "the field and row that the streaming CSV reader is building",
-    "read._Collected": "the events of a run, while the reader collects them",
-    "run._CaseState": "the trials of a case, while the case runs",
+    "_events._Delivery": "the last task that delivers an event to a reporter",
+    "_cases._CsvState": "the field and row that the streaming CSV reader is building",
+    "_read._Collected": "the events of a run, while the reader collects them",
+    "_run._CaseState": "the trials of a case, while the case runs",
 }
 
 
@@ -42,7 +42,7 @@ CLASSES = core_dataclasses()
 def test_finds_the_dataclasses_of_core() -> None:
     # An empty list would pass every test below.
     assert len(CLASSES) >= 30
-    assert {"results.TrialResult", "definitions.EvalCase", "testform.CaseMarks"} <= set(CLASSES)
+    assert {"_results.TrialResult", "_definitions.EvalCase", "_testform.CaseMarks"} <= set(CLASSES)
     assert set(MUTABLE) <= set(CLASSES)
 
 

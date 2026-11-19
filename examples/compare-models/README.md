@@ -113,7 +113,7 @@ The numbers below pool both recorded runs: 30 trials of a model on each tag, 60 
 A changed prompt, schema, ticket, question, rubric, judge, or model gets `404 No recording matches POST …`, and `pnpm test` fails with a case in `error`.
 
 1. Run `pnpm record` or `pnpm record --set routing` with `OPENROUTER_API_KEY` set. That replaces both cassettes of the set and adds one run to each folder of `history/<set>/`. Record twice, as here: both runs are in `history/<set>/`, and the cassettes hold the second run. When the eval changed, delete the old runs first. `withoutStacks` in `compare-models.ts` drops error stacks, because their frames name the folders of the machine.
-2. At the repository root, run `pnpm format` (`saveCassette` wraps short arrays; the formatter puts them on one line) and, after `pnpm build`, `pnpm docs:reports` (it rewrites the report blocks above).
+2. At the repository root, run `pnpm format` (`writeCassette` wraps short arrays; the formatter puts them on one line) and, after `pnpm build`, `pnpm docs:reports` (it rewrites the report blocks above).
 3. Update the cost table and the numbers of the routing section by hand. Read the diff and commit it.
 
 A recording of `compare-classify` makes 144 model calls (36 task calls and 36 judge calls per model), and OpenRouter billed $0.013 for the two cassettes together. A recording of `routing` makes 60 model calls (30 task calls per model): OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings. A case that a model fails is a result: do not edit a cassette, and do not change the prompt to suit one model. OpenRouter can route a model to other providers the next time, and the router can pick other models.

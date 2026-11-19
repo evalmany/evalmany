@@ -23,7 +23,7 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.core.errors import error_class
+from trialkit.core._errors import error_class
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     ModelClient,
@@ -439,7 +439,7 @@ def test_metric_template_knows_only_its_declared_placeholders(
     )
     assert list(load_template(metric).evidence or ()) == ["request"]
     changed = replace(metric, system=text) if part == "system" else replace(metric, user=text)
-    with pytest.raises(TypeError, match=re.escape(f'unknown placeholder {name} in "{part}"') + "$"):
+    with pytest.raises(TypeError, match=re.escape(f'unknown placeholder {name} in "{part}".')):
         load_template(changed)
 
 

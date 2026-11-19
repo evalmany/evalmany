@@ -1,5 +1,5 @@
 id: completeness
-version: "2"
+version: "1"
 description: >-
   Checks that every uncancelled user request of a conversation has a substantive conversational
   resolution by its end.

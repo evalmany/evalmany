@@ -1,5 +1,5 @@
 id: answer-relevance
-version: "2"
+version: "1"
 description: >-
   Checks whether an answer addresses the requested topic and all material subquestions. It does not
   assess truth.

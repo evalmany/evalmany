@@ -1,5 +1,5 @@
 id: topic-adherence
-version: "2"
+version: "1"
 description: >-
   Checks that assistant replies follow the trusted allowed-topic rules of the application rubric:
   every reply, or the one targeted reply.

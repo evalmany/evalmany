@@ -1,5 +1,5 @@
 id: step-efficiency
-version: "2"
+version: "1"
 description: >-
   Checks whether recorded execution steps are justified without avoidable repetition or detours.
 output: verdict

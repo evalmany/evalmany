@@ -16,19 +16,21 @@ interface StudioStores<C> {
     load(): NoInfer<C> | Promise<NoInfer<C>>;
     save(next: NoInfer<C>, context: { loaded: NoInfer<C> }): void | Promise<void>;
   };
-  cases?: {
-    load(): unknown | Promise<unknown>;
-    save?(
-      next: EvalCase<unknown, unknown>[],
-      context: { loaded: EvalCase<unknown, unknown>[] },
-    ): void | Promise<void>;
-  };
+  cases?:
+    | {
+        load(): unknown | Promise<unknown>;
+        save?(
+          next: EvalCase<unknown, unknown>[],
+          context: { loaded: EvalCase<unknown, unknown>[] },
+        ): void | Promise<void>;
+      }
+    | undefined;
 }
 
 /** Connects an eval definition to the app's stores. */
 export interface StudioDefinition<C, I, O, E = unknown> extends StudioStores<C> {
   eval(config: C): EvalDefinition<I, O, E>;
-  test?: never;
+  test?: undefined;
 }
 
 /** Runs one test file in the app's own test runner. */
@@ -37,11 +39,11 @@ export interface StudioTestDefinition<C> extends Omit<StudioStores<C>, 'config'>
     load(): C | Promise<C>;
     save(next: NoInfer<C>, context: { loaded: NoInfer<C> }): void | Promise<void>;
   };
-  eval?: never;
+  eval?: undefined;
   test: {
     runner: 'vitest' | 'jest' | 'node-test';
     file: string;
-    args?: readonly string[];
+    args?: readonly string[] | undefined;
   };
 }
 

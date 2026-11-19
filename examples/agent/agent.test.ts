@@ -1,4 +1,4 @@
-import { defineEval, toolCalls as recordedToolCalls, runEval, type Span } from '@trialkit/core';
+import { defineEval, toolCallsOf as recordedToolCalls, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { replayClient } from './src/client.ts';
 import { agentEval, cases } from './src/eval.ts';

@@ -189,7 +189,7 @@ describe('the depth of the lines that a run writes', () => {
   // must have the 500 levels that the reader takes, no fewer: a writer that is too strict would
   // lose levels that a user may have.
   const places = [
-    { place: 'the value of ctx.attach', levels: 499, type: 'Attachment' },
+    { place: 'the value of ctx.attach', levels: 499, type: 'AttachmentAdded' },
     { place: 'the data of a scorer', levels: 497, type: 'TrialCompleted' },
     { place: 'the data of a set check', levels: 499, type: 'CheckCompleted' },
   ] as const;

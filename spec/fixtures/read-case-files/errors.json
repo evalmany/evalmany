@@ -1,0 +1,12 @@
+{
+  "description": "Unreadable YAML and TOML files keep the operating-system error as their cause.",
+  "message": "{file}: cannot read the file",
+  "rows": [
+    { "reader": "yaml", "suffix": ".yaml", "entry": "missing" },
+    { "reader": "yaml", "suffix": ".yaml", "entry": "directory" },
+    { "reader": "mapping", "suffix": ".yaml", "entry": "missing" },
+    { "reader": "mapping", "suffix": ".yaml", "entry": "directory" },
+    { "reader": "toml", "suffix": ".toml", "entry": "missing" },
+    { "reader": "toml", "suffix": ".toml", "entry": "directory" }
+  ]
+}

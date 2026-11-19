@@ -32,13 +32,13 @@ pytestmark = describe_eval(
 )
 
 
-def test_france(run: RunFixture) -> None:
-    assert run("France") == "Paris"
+def test_france(eval_run: RunFixture) -> None:
+    assert eval_run("France") == "Paris"
 
 
 @eval_case(tags=["regression"])
-async def test_japan(run: AsyncRunFixture) -> None:
-    assert await run("Japan") == "Tokyo"
+async def test_japan(eval_run: AsyncRunFixture) -> None:
+    assert await eval_run("Japan") == "Tokyo"
 ```
 
 Run it with `pytest -v`:
@@ -49,7 +49,7 @@ test_capital_cities.py::test_japan PASSED (3/3 trials passed)
 test_capital_cities.py::set checks PASSED
 ```
 
-- `run` and `score` are fixtures; no asyncio plugin is needed. [Annotate them](#the-fixtures-run-and-score) with `RunFixture` and `AsyncRunFixture`.
+- `eval_run` and `eval_score` are fixtures; no asyncio plugin is needed. [Annotate them](#the-fixtures-eval_run-and-eval_score) with `RunFixture` and `AsyncRunFixture`.
 - Each run writes a JSON Lines file to `eval-results/`: the default of `reporters`.
 - Coming from TypeScript? See [Differences from TypeScript](#differences-from-typescript).
 
@@ -74,12 +74,12 @@ A parameter that is an `EvalCase` supplies the `id`, `tags`, `metadata`, `skip` 
 
 Mark a known failure with `eval_case(xfail="reason")`; `pytest.mark.xfail` is rejected. An expected failure skips, and an unexpected pass passes with a `pytest.PytestWarning` (`-W error` makes it fail). pytest `skip` and `skipif` marks work as usual. Function-scoped fixtures and mocks are set up once per case, not per trial: create per-trial state in the body.
 
-### The fixtures `run` and `score`
+### The fixtures `eval_run` and `eval_score`
 
-- `run(input)` calls the task and returns its output. The input must be JSON. Each call records a `run` attachment. The first input of a case is its input and must be the same in every trial; later calls can be other steps.
-- `score(scorer, output, expected=None)` runs the scorer, records its named, versioned score and returns the `trialkit.core.Score`. A failing score raises `AssertionError`; a body that catches it passes, and the failing score stays recorded.
+- `eval_run(input)` calls the task and returns its output. The input must be JSON. Each call records a `run` attachment. The first input of a case is its input and must be the same in every trial; later calls can be other steps.
+- `eval_score(scorer, output, expected=None)` runs the scorer, records its named, versioned score and returns the `trialkit.core.Score`. A failing score raises `AssertionError`; a body that catches it passes, and the failing score stays recorded.
 
-The fixtures work only in a marked eval. Annotate them with the types of `trialkit.pytest`: `RunFixture` and `ScoreFixture` in a `def` test, `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The async forms return coroutines, so `mypy --strict` reports a call that the test does not await. `run` returns `Any`, because no type checker knows the task: write the type where you use the output (`output: str = run("France")`).
+The fixtures work only in a marked eval. Annotate them with the types of `trialkit.pytest`: `RunFixture` and `ScoreFixture` in a `def` test, `AsyncRunFixture` and `AsyncScoreFixture` in an `async def` test. The async forms return coroutines, so `mypy --strict` reports a call that the test does not await. `eval_run` returns `Any`, because no type checker knows the task: write the type where you use the output (`output: str = eval_run("France")`). The names start with `eval_`, so a fixture of your own named `run` or `score` does not replace them.
 
 A body that returns passes. An assertion, `pytest.fail()` or any other exception that is not about infrastructure fails the trial; an infrastructure exception ends it in `error`. A body can catch a task exception to test a rejection, but an infrastructure error from a scorer, or a misuse of trialkit, stays `error` even if caught. Await every `run` and `score` in an async test: a call that is not awaited or not finished is `error`, as is a `def` test that returns an awaitable. `pytest.skip()` skips the case unless the verdict is already decided. Each pass or fail records the implicit score `assert@1` (`assert` is reserved). After a timeout, calls start no new work.
 
@@ -200,6 +200,6 @@ The plugin adds `timeout(0)` to eval tests, so `pytest-timeout` cannot end a cas
 The twin is [`@trialkit/vitest`](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md) (Jest and `node:test` share its test form). The [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md) pins what a trial and a case report in both. In Python:
 
 - `describe_eval` marks a module or class, and each plain test function is a case. TypeScript passes a callback with `it`. `eval_case` and `EvalCase` parameters replace the marks of `it` and `it.for(rows)`.
-- A `def` test works: `run` and `score` block its worker thread.
-- In an `async def` test, `run(input)` returns a coroutine, and the task starts when the test awaits it. TypeScript starts the task at the call. `score` starts at the call in both.
+- A `def` test works: `eval_run` and `eval_score` block its worker thread.
+- In an `async def` test, `eval_run(input)` returns a coroutine, and the task starts when the test awaits it. TypeScript starts the task at the call. `eval_score` starts at the call in both.
 - There is no `toPass` matcher, and no `@trialkit/replay`: [use VCR.py](#record-and-replay).

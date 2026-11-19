@@ -1,6 +1,6 @@
 import { describeValue } from '@trialkit/core/util';
 import type { HistorySummary } from '../model/types.js';
-import type { Trials } from '../read/types.js';
+import type { TrialRecordsByRun } from '../read/types.js';
 import { renderHtml } from './html.js';
 import { renderMarkdown } from './markdown.js';
 
@@ -12,7 +12,7 @@ import { renderMarkdown } from './markdown.js';
 export function renderReport(
   summary: HistorySummary,
   format: 'html' | 'markdown' = 'html',
-  trials?: Trials,
+  trials?: TrialRecordsByRun,
 ): string {
   if (format === 'html') return renderHtml(summary, trials);
   if (format === 'markdown') return renderMarkdown(summary, trials);

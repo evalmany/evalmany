@@ -1,4 +1,5 @@
-import { type Scorer, type Span, type ToolCall, toolCalls } from '@trialkit/core';
+import { type Scorer, type Span, type ToolCall, toolCallsOf } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
 
 export interface ToolPolicyOptions {
@@ -20,8 +21,18 @@ export interface ToolPolicyOptions {
   maxConsecutive?: number | undefined;
 }
 
+const OPTIONS = optionNames<ToolPolicyOptions>({
+  name: true,
+  allowed: true,
+  forbidden: true,
+  maxCalls: true,
+  allowRepeated: true,
+  maxConsecutive: true,
+});
+
 /** Enforces limits on recorded tool calls. At least one restriction must be active. */
 export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unknown> {
+  rejectUnknownKeys('toolPolicy', options, OPTIONS);
   const {
     name = 'tool-policy',
     allowed,
@@ -113,7 +124,7 @@ function allowlistViolation(
 
 /** Validate every name before deciding a policy verdict: malformed evidence is never a fail. */
 function policyCalls(name: string, spans: readonly Span[]): ToolCall[] {
-  const calls = toolCalls(spans);
+  const calls = toolCallsOf(spans);
   for (const [index, call] of calls.entries()) {
     if (call.name === null || call.name === '') {
       throw misuseError(

@@ -14,27 +14,27 @@ export interface StartRunOptions {
    * Aborts a trial that takes longer; the trial ends in `error`. An integer from 1 to 2147483647.
    * Default: 120000 (2 minutes).
    */
-  trialTimeoutMs?: number;
+  trialTimeoutMs?: number | undefined;
   /** Whole-run deadline in milliseconds, an integer from 1 to 2147483647. Default: off. */
-  runTimeoutMs?: number;
+  runTimeoutMs?: number | undefined;
   /** Stops work after this many error trials, including retries. A positive integer. Default: off. */
-  maxErrors?: number;
-  reporters?: readonly Reporter[];
+  maxErrors?: number | undefined;
+  reporters?: readonly Reporter[] | undefined;
   /**
    * Cases that do not match get the outcome `skip`. When `filter` throws, the case does not run,
    * `runCase` throws the error, and the run is not `ok`: `summary.stoppedBy` is `error`.
    */
-  filter?: CasePredicate;
+  filter?: CasePredicate | undefined;
   /**
    * Aborts the run: running trials end in `error`, and cases that did not start are skipped. When the
    * signal kept a case or a trial from starting, the run is not `ok` and `summary.stoppedBy` is `signal`.
    */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   /**
    * Free-form labels for the run, for example the git commit or the environment. Each value must be
    * a string. Default: none.
    */
-  labels?: Record<string, string>;
+  labels?: Record<string, string> | undefined;
   /**
    * The configuration under test, wherever the app keeps it: the model, the effort, the prompts, a
    * response schema. A plain object of JSON values. `RunStarted` records a copy as `config`, with
@@ -43,9 +43,9 @@ export interface StartRunOptions {
    * `TypeError`: a `Map`, a class instance, a `bigint`, a `NaN`, a string with a lone surrogate, or
    * more than 499 levels of arrays and objects. Default: none.
    */
-  config?: Record<string, unknown>;
+  config?: Record<string, unknown> | undefined;
   /** The outcome of a set check when some of its cases did not run: `skip` or `fail`. Default: `skip`. */
-  partialChecks?: 'skip' | 'fail';
+  partialChecks?: 'skip' | 'fail' | undefined;
   /**
    * Stops the run when its trials have used this many tokens (input + output). It counts only the
    * tokens that reach `ctx.addUsage` (judges call it; the task must call it for its own model
@@ -54,10 +54,10 @@ export interface StartRunOptions {
    * by about one trial per concurrent case. Running trials finish; no new trial starts. Cases that
    * have no verdict yet end in `skip`, and the run is not `ok`. A positive integer.
    */
-  tokenBudget?: number;
+  tokenBudget?: number | undefined;
 }
 
 export interface RunOptions extends StartRunOptions {
   /** Cases that run at the same time. An integer >= 1, or Infinity. The trials of one case always run in sequence. Default: 1. */
-  concurrency?: number;
+  concurrency?: number | undefined;
 }

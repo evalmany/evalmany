@@ -64,7 +64,48 @@ export function workspaceAliases(root) {
   return [...sources].map(([id, source]) => ({ find: exact(id), replacement: source }));
 }
 
-/** One line for each module that a workspace imports and does not map. */
+/** The folder of the package that holds `file`: the nearest folder with a package.json. */
+function packageOf(file) {
+  let dir = dirname(file);
+  while (!existsSync(join(dir, 'package.json'))) {
+    const up = dirname(dir);
+    if (up === dir) return undefined;
+    dir = up;
+  }
+  return dir;
+}
+
+/** The `@trialkit/*` modules under `dir` that are not the package `name` itself. */
+function foreignImports(dir, name) {
+  return [...importsUnder(dir)].filter((id) => id !== name && !id.startsWith(`${name}/`));
+}
+
+/**
+ * The modules that a workspace must map: those that its files import, and those that the sources
+ * it maps import in turn. `tsc` checks a mapped source as part of the workspace, so the imports of
+ * that source resolve through the workspace's paths too, and a missing one fails only in CI, where
+ * no `dist` hides it.
+ */
+function neededModules(dir, config) {
+  const paths = readPaths(config);
+  const own = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
+  const needed = new Set();
+  const scanned = new Set([dir]);
+  const pending = foreignImports(dir, own);
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    if (needed.has(id)) continue;
+    needed.add(id);
+    const target = paths[id]?.[0];
+    const source = target === undefined ? undefined : packageOf(resolve(dirname(config), target));
+    if (source === undefined || scanned.has(source)) continue;
+    scanned.add(source);
+    const name = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')).name;
+    pending.push(...foreignImports(join(source, 'src'), name));
+  }
+  return needed;
+}
+
+/** One line for each module that a workspace needs and does not map. */
 export function missingPaths(root) {
   const problems = [];
   for (const group of ['packages', 'examples']) {
@@ -72,12 +113,8 @@ export function missingPaths(root) {
       const dir = join(root, group, name);
       const config = join(dir, 'tsconfig.json');
       if (!existsSync(config)) continue;
-      const own = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
       const keys = pathKeys(config);
-      const used = new Set(
-        [...importsUnder(dir)].filter((id) => id !== own && !id.startsWith(`${own}/`)),
-      );
-      for (const id of [...used].sort()) {
+      for (const id of [...neededModules(dir, config)].sort()) {
         if (!keys.has(id)) problems.push(`${group}/${name}/tsconfig.json: no path for ${id}`);
       }
     }

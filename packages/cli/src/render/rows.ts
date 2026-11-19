@@ -1,5 +1,5 @@
 import { sep } from 'node:path';
-import { percent, plural } from '@trialkit/core/util';
+import { percent, plural } from '@trialkit/core/internal';
 import { caseText, commitText, policyValueText, rateText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type {
@@ -326,8 +326,8 @@ export function breaksComparison(run: SeriesRun): boolean {
 /** Why the run does not compare: `dataset changed`, `policy changed: trials 3 → 5`. */
 export function breakTexts(run: SeriesRun): string[] {
   const policy = run.policyChanges.map(
-    ({ field, previous, value }) =>
-      `${field} ${policyValueText(previous)} → ${policyValueText(value)}`,
+    ({ field, previous, latest }) =>
+      `${field} ${policyValueText(previous)} → ${policyValueText(latest)}`,
   );
   return [
     ...(run.datasetChanged ? ['dataset changed'] : []),
@@ -341,8 +341,8 @@ export function changeTexts(run: SeriesRun): string[] {
 }
 
 /** `prompt changed to p@2`. */
-export function labelChangeText({ label: name, value }: LabelChange): string {
-  return `${name} changed to ${value}`;
+export function labelChangeText({ label: name, latest }: LabelChange): string {
+  return `${name} changed to ${latest}`;
 }
 
 /** One sentence each: what the report covers, how runs make series, and the window. */

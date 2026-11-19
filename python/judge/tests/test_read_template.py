@@ -21,7 +21,7 @@ from trialkit.judge import (
     load_template,
     metric_judge,
 )
-from trialkit.judge.metrics import faithfulness_v2
+from trialkit.judge.metrics import faithfulness_v1
 from trialkit.judge.yaml import read_template
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-template-files"
@@ -113,7 +113,7 @@ def test_the_system_and_user_text_of_a_file_is_the_prompt_of_a_built_in_metric()
 
     mine = read_template(FOLDER / "faithfulness-strict.yaml")
     judge: Any = metric_judge(
-        faithfulness_v2,
+        faithfulness_v1,
         model=from_function("fake:judge", reply),
         prompt={"system": mine.system, "user": mine.user},
     )
@@ -125,9 +125,9 @@ def test_the_system_and_user_text_of_a_file_is_the_prompt_of_a_built_in_metric()
     score = asyncio.run(
         judge.score(EvalCase("c", "input"), evidence, TrialContext("c", 1, lambda *_: None))
     )
-    # The metric stays faithfulness@2: only its system and user text came from the file.
-    assert judge.version == "faithfulness@2"
-    assert score.data["judge"]["template"] == "faithfulness@2"
+    # The metric stays faithfulness@1: only its system and user text came from the file.
+    assert judge.version == "faithfulness@1"
+    assert score.data["judge"]["template"] == "faithfulness@1"
     assert score.data["judge"]["promptSource"] == "override"
     system, user = requests[0].messages[0].content, requests[0].messages[1].content
     assert system == mine.system.replace("{{rubric}}", "(none)")

@@ -68,17 +68,17 @@ Each definition-form trial gets a fresh copy of the case `input`: plain objects,
 
 #### `TrialContext`
 
-| Member                | Contract                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| `caseId`, `trial`     | Case id and one-based trial number.                                                               |
-| `signal`              | Aborts on run cancellation, trial timeout or trial end; pass it to work that can wait.            |
-| `traceId`             | Optional string recorded with the trial; assign `undefined` to clear it.                          |
-| `attach(name, value)` | Snapshots JSON data into an `Attachment` event; `undefined` becomes `null`. `run` is reserved.    |
-| `log(message, data?)` | Emits a bounded trial log with optional JSON `data` (`null` and `undefined` omit it).             |
-| `span(span)`, `spans` | Adds a validated finished span; reads the immutable recorded spans ([Agent spans](#agent-spans)). |
-| `addUsage(usage)`     | Adds finite, non-negative token usage and USD cost; counts are rounded.                           |
-| `metric(name, value)` | Records a finite number under a string name; the last value for a name wins.                      |
-| `skip(reason)`        | Ends the open case as `skip`; usage already added still counts.                                   |
+| Member                | Contract                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `caseId`, `trial`     | Case id and one-based trial number.                                                                 |
+| `signal`              | Aborts on run cancellation, trial timeout or trial end; pass it to work that can wait.              |
+| `traceId`             | Optional string recorded with the trial; assign `undefined` to clear it.                            |
+| `attach(name, value)` | Snapshots JSON data into an `AttachmentAdded` event; `undefined` becomes `null`. `run` is reserved. |
+| `log(message, data?)` | Emits a bounded trial log with optional JSON `data` (`null` and `undefined` omit it).               |
+| `span(span)`, `spans` | Adds a validated finished span; reads the immutable recorded spans ([Agent spans](#agent-spans)).   |
+| `addUsage(usage)`     | Adds finite, non-negative token usage and USD cost; counts are rounded.                             |
+| `metric(name, value)` | Records a finite number under a string name; the last value for a name wins.                        |
+| `skip(reason)`        | Ends the open case as `skip`; usage already added still counts.                                     |
 
 Calls and assignments after a trial ends do nothing, except that `skip` still throws.
 
@@ -208,7 +208,7 @@ Every `TrialkitEvent` has `schemaVersion`, `runId` and an ISO-8601 `time`. Event
 | `CaseStarted`     | Case id and tags.                                                                                                                                                                            |
 | `TrialStarted`    | Case id and trial number.                                                                                                                                                                    |
 | `TrialCompleted`  | `TrialResult` without attachments, plus the case id.                                                                                                                                         |
-| `AttachmentAdded` | Event type `'Attachment'`, with case id, trial, name and value.                                                                                                                              |
+| `AttachmentAdded` | Case id, trial, name and value.                                                                                                                                                              |
 | `CaseCompleted`   | Case outcome, optional reason and input hash, and counts.                                                                                                                                    |
 | `CheckCompleted`  | A `CheckResult`.                                                                                                                                                                             |
 | `RunCompleted`    | The `RunSummary`.                                                                                                                                                                            |
@@ -222,7 +222,7 @@ A reporter runs beside the trials, on the same thread: an `onEvent` that blocks 
 | Export or option                                                   | Default                                    | Contract                                                                                                    |
 | ------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `ConsoleReporterOptions` / `consoleReporter({ write?, verbose? })` | `write`: `console.log`; `verbose`: `false` | Prints a run summary and the non-passing cases. `verbose` also prints passing cases and bounded trial logs. |
-| `jsonl(sink)`                                                      | —                                          | Writes one JSON event plus a newline through a `LineSink`. It keeps no per-run state.                       |
+| `jsonlSink(sink)`                                                  | —                                          | Writes one JSON event plus a newline through a `LineSink`. It keeps no per-run state.                       |
 | `LineSink`                                                         | `close`: absent                            | `write(line)` and optional `close()`. A shared sink must tolerate one close per run.                        |
 
 ### Model port
@@ -245,16 +245,18 @@ A reporter runs beside the trials, on the same thread: an `onEvent` that blocks 
 
 `Span` records a finished agent operation without an OpenTelemetry dependency or a global tracer.
 
-| Export                            | Contract                                                                                                                                                                                                                            |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Span`                            | A non-empty `name`, a unique 1–64-character `spanId`, JSON `attributes` and `status: 'ok' \| 'error'`; optional `parentSpanId`, `start` and `end`. A parent is recorded first; times are non-negative, trial-relative milliseconds. |
-| `SpanAttributes`                  | A readonly JSON key and value mapping, including GenAI semantic-convention keys.                                                                                                                                                    |
-| `toolCalls(spans)` / `ToolCall`   | Projects `execute_tool` spans in record order: name, arguments, result, span id, index and an optional error flag. An absent attribute and a JSON `null` both read `null`; `hasArguments` and `hasResult` tell them apart.          |
-| `modelCalls(spans)` / `ModelCall` | Projects `chat` and `generate_content` spans in record order: name, model, span id and index.                                                                                                                                       |
+| Export                              | Contract                                                                                                                                                                                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Span`                              | A non-empty `name`, a unique 1–64-character `spanId`, JSON `attributes` and `status: 'ok' \| 'error'`; optional `parentSpanId`, `start` and `end`. A parent is recorded first; times are non-negative, trial-relative milliseconds. |
+| `SpanAttributes`                    | A readonly JSON key and value mapping, including GenAI semantic-convention keys.                                                                                                                                                    |
+| `toolCallsOf(spans)` / `ToolCall`   | Projects `execute_tool` spans in record order: name, arguments, result, span id, index and an optional error flag. An absent attribute and a JSON `null` both read `null`; `hasArguments` and `hasResult` tell them apart.          |
+| `modelCallsOf(spans)` / `ModelCall` | Projects `chat` and `generate_content` spans in record order: name, model, span id and index.                                                                                                                                       |
 
 `ctx.span` snapshots valid input. A trial accepts at most 1,000 spans and 1,048,576 UTF-8 bytes ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/agent-spans.md)). Captured tool arguments, results and messages can be sensitive.
 
 `spansOfAiSdk(result)` of `@trialkit/core/ai-sdk` converts the steps of a completed AI SDK v6 or v7 `generateText` result, or of a consumed `streamText` result, to spans. It returns a promise; record each span with `ctx.span`. It needs no AI SDK package, and content capture is opt-in.
+
+`@trialkit/core/ai-sdk` converts AI SDK results to spans; `@trialkit/judge/ai-sdk` is a model client. `@trialkit/core/otel` imports spans, while `@trialkit/report-otel` exports events. These subpaths use web APIs and need no Node file APIs.
 
 #### OpenTelemetry import
 
@@ -313,6 +315,8 @@ A problem throws a `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<s
 
 The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun and Deno.
 
+This subpath also holds `runFileOpener`, `withDefaultReporters` and `createEvalMatchers` for adapter authors.
+
 | Export                                        | Contract                                                                                                                  |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `RunFileOptions`                              | Exactly one non-empty `{ dir }` or `{ path }`. A directory gets one exclusive file per run; a path must not exist.        |
@@ -324,13 +328,13 @@ A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with e
 
 #### Cases from a file
 
-`readCases(path)` reads one UTF-8 `.jsonl` or `.csv` file into ordered `EvalCase<unknown, unknown>[]`; it has no options. JSON Lines needs `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV needs the columns `id` and `input`; `expected` and semicolon-separated `tags` are optional, an empty cell is absent, and other columns become string metadata. An invalid, empty or duplicate row throws a `TypeError` with the path, the physical line and the reason; an unreadable file throws an `Error` that names the path, with the system error as its cause ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-a-file)).
+`readCases(path)` synchronously reads one UTF-8 `.jsonl` or `.csv` file into ordered `EvalCase<unknown, unknown>[]`; it has no options. Optional type parameters state the caller's input and expected types, without validating them. JSON Lines needs `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV needs the columns `id` and `input`; `expected` and semicolon-separated `tags` are optional, an empty cell is absent, and other columns become string metadata. An invalid, empty or duplicate row throws a `TypeError` with the path, the physical line and the reason; an unreadable file throws an `Error` that names the path, with the system error as its cause ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-a-file)).
 
 #### Reading JSON Lines files
 
 `readRuns(paths, options?)` returns an `AsyncIterable<FileRuns>`. It takes non-empty file paths, scans `.jsonl` files below named directories at any depth, reads each physical file once, and reports bad lines in `problems` instead of stopping. A named path that does not exist throws when the iteration starts. The [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) has the line, schema and duplicate-run rules.
 
-`FileRuns` has `file`, fresh `runs` and `problems`. A `ReadRun` has `runId`, `events` (every `TrialkitEvent` except `Attachment`, typed `ReadEvent`, beginning with `RunStarted`), the selected `attachments` and `complete`. A `ReadProblem` has `reason` and an optional one-based `line`.
+`FileRuns` has `file`, fresh `runs` and `problems`. A `ReadRun` has `runId`, `events` (every `TrialkitEvent` except `AttachmentAdded`, typed `ReadEvent`, beginning with `RunStarted`), the selected `attachments` and `complete`. A `ReadProblem` has `reason` and an optional one-based `line`.
 
 | `ReadRunsOptions` field | Default | Meaning                                                                                                                                         |
 | ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -342,27 +346,43 @@ A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with e
 
 The runtime-neutral `@trialkit/core/util` subpath exports these helpers. The root entry does not.
 
-| Export                                                                       | Contract                                                                                                                                                                                                                                                       |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canonicalJson(value)`                                                       | Canonical JSON (UTF-16-sorted keys, ECMAScript numbers); throws for a value that is not JSON.                                                                                                                                                                  |
-| `sha256Hex(text)`                                                            | Resolves to the SHA-256 of UTF-8 text, as 64 lowercase hexadecimal characters.                                                                                                                                                                                 |
-| `Html`, `html`, `raw(text)`                                                  | `html` is a template tag that escapes `&`, `<`, `>`, `"` and `'`, joins arrays, omits `false`, `null` and `undefined`, and keeps `Html` fragments. `raw` marks trusted text as `Html`: never pass it untrusted data. `.text` and `toString()` give the markup. |
-| `trimText(text)`                                                             | Trims ECMAScript whitespace: U+FEFF yes, U+0085 and U+001C–U+001F no.                                                                                                                                                                                          |
-| `jsonLevels(value)`                                                          | The levels of arrays and objects in a JSON value: none for a scalar, one for `[]`, two for `[[]]`.                                                                                                                                                             |
-| `MAX_CASE_FILE_DEPTH`, `caseRowTooDeep(row)`                                 | The case-file depth limit (64), and whether a row exceeds it, counting the document and its `cases` array.                                                                                                                                                     |
-| `describeValue(value)`                                                       | Total, JSON-like text for messages, clipped to 200 characters.                                                                                                                                                                                                 |
-| `errorMessage(value)`                                                        | A thrown value's string `message`, else `describeValue(value)`; works across realms.                                                                                                                                                                           |
-| `misuseError(message, { cause? })`                                           | A `TypeError` that core records as an `error`, for an invalid dataset or option that a scorer finds.                                                                                                                                                           |
-| `isPlainObject(value)`                                                       | True for object literals, null-prototype objects and their cross-realm equivalents; false for arrays, classes and built-ins.                                                                                                                                   |
-| `validateSpans(value, label?)`                                               | Immutable snapshots of a valid span list, else a misuse error that starts with `label` (default `ctx.span`).                                                                                                                                                   |
-| `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)`, `formatLogs(attachments)` | The v1 log attachment name, payload type and payload validator, and a formatter for bounded diagnostic lines.                                                                                                                                                  |
-| `MAX_LOGS`, `MAX_LOG_BYTES`                                                  | The most log entries (1,000) and combined payload bytes (262,144) per trial.                                                                                                                                                                                   |
-| `MAX_TIMER_MS`                                                               | The longest delay that `setTimeout` takes: 2,147,483,647 ms.                                                                                                                                                                                                   |
-| `percent(fraction)`                                                          | A fraction as a percentage with one decimal: `0.855` is `85.5%`.                                                                                                                                                                                               |
-| `scoreInterval(rate, n)`                                                     | The 95% score interval for a rate and effective sample size; used for case-clustered pairwise estimates.                                                                                                                                                       |
-| `plural(count, noun)`                                                        | The count and the noun, with an `s` unless the count is 1: `1 case`, `2 cases`.                                                                                                                                                                                |
-| `requireText(path, value)`                                                   | Throws a `TypeError` `<path> must be a non-empty string, got <value>` unless the value is a non-empty string.                                                                                                                                                  |
-| `validateLabels(labels)`                                                     | Throws a `TypeError` unless the labels are absent or an object of strings.                                                                                                                                                                                     |
+| Export                             | Contract                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `canonicalJson(value)`             | Canonical JSON (UTF-16-sorted keys, ECMAScript numbers); throws for a value that is not JSON.                                |
+| `sha256Hex(text)`                  | Resolves to the SHA-256 of UTF-8 text, as 64 lowercase hexadecimal characters.                                               |
+| `trimText(text)`                   | Trims ECMAScript whitespace: U+FEFF yes, U+0085 and U+001C–U+001F no.                                                        |
+| `describeValue(value)`             | Total, JSON-like text for messages, clipped to 200 characters.                                                               |
+| `errorMessage(value)`              | A thrown value's string `message`, else `describeValue(value)`; works across realms.                                         |
+| `misuseError(message, { cause? })` | A `TypeError` that core records as an `error`, for an invalid dataset or option that a scorer finds.                         |
+| `isPlainObject(value)`             | True for object literals, null-prototype objects and their cross-realm equivalents; false for arrays, classes and built-ins. |
+| `scoreInterval(rate, n)`           | The 95% score interval for a rate and effective sample size; used for case-clustered pairwise estimates.                     |
+
+`@trialkit/core/internal` holds helpers that trialkit packages share. It has no compatibility promise and is only for packages using the same release of core.
+
+### Unit tests of a scorer
+
+`trialContext(options?)` from the runtime-neutral `@trialkit/core/testing` subpath makes a trial context for a direct call of a scorer or a task, outside a run. Each call checks its arguments as in a trial, and `skip` throws.
+
+```ts
+import { trialContext } from '@trialkit/core/testing';
+import { exact } from '@trialkit/scorers';
+
+const ctx = trialContext({ caseId: 'refund' });
+const score = await exact().score({
+  evalCase: { id: 'refund', input: 'q', expected: 'yes' },
+  output: 'yes',
+  ctx,
+});
+console.log(score.pass, ctx.attachments, ctx.usage, ctx.metrics);
+```
+
+| Option   | Default                    | Contract                      |
+| -------- | -------------------------- | ----------------------------- |
+| `caseId` | `'case'`                   | A non-empty string.           |
+| `trial`  | `1`                        | A positive integer.           |
+| `signal` | a signal that never aborts | The `ctx.signal` of the call. |
+
+The context keeps `attachments` (each `attach` and `log`, in call order), `usage` (the sum of `addUsage`, absent before a call) and `metrics` (the last value of each name). A key that is not an option throws a `TypeError`.
 
 ## Runner adapters
 

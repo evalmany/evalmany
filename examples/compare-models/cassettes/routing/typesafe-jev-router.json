@@ -1,1871 +1,1874 @@
-[
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Category of this support ticket: \"The app crashes every time I open a PDF.\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "body": {
+          "model": "typesafe/jev-router",
+          "messages": [
+            {
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
+            },
+            {
+              "role": "user",
+              "content": "Category of this support ticket: \"The app crashes every time I open a PDF.\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594533-nBDsEGqQrJLbn0swV8gv",
+            "object": "chat.completion",
+            "created": 1793594533,
+            "model": "openai/gpt-6.1-sol",
+            "provider": "Amazon Bedrock",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "bug",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 134,
+              "completion_tokens": 5,
+              "total_tokens": 139,
+              "cost": 0.000318,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000318,
+                "upstream_inference_prompt_cost": 0.000268,
+                "upstream_inference_completions_cost": 0.00005
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
           }
-        ]
-      }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594534-uKbHUHAV5QnB3IyWwFdk",
+            "object": "chat.completion",
+            "created": 1793594535,
+            "model": "openai/gpt-6.1-sol",
+            "provider": "Amazon Bedrock",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "bug",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 134,
+              "completion_tokens": 5,
+              "total_tokens": 139,
+              "cost": 0.000318,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000318,
+                "upstream_inference_prompt_cost": 0.000268,
+                "upstream_inference_completions_cost": 0.00005
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594535-qsGUHGVradOQ4mcVIAjQ",
+            "object": "chat.completion",
+            "created": 1793594536,
+            "model": "openai/gpt-6.1-sol",
+            "provider": "Amazon Bedrock",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "bug",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 134,
+              "completion_tokens": 5,
+              "total_tokens": 139,
+              "cost": 0.000318,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000318,
+                "upstream_inference_prompt_cost": 0.000268,
+                "upstream_inference_completions_cost": 0.00005
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594533-nBDsEGqQrJLbn0swV8gv",
-          "object": "chat.completion",
-          "created": 1793594533,
-          "model": "openai/gpt-6.1-sol",
-          "provider": "Amazon Bedrock",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "bug",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 134,
-            "completion_tokens": 5,
-            "total_tokens": 139,
-            "cost": 0.000318,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.000318,
-              "upstream_inference_prompt_cost": 0.000268,
-              "upstream_inference_completions_cost": 0.00005
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Category of this support ticket: \"Can you add a dark mode to the app?\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594534-uKbHUHAV5QnB3IyWwFdk",
-          "object": "chat.completion",
-          "created": 1793594535,
-          "model": "openai/gpt-6.1-sol",
-          "provider": "Amazon Bedrock",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "bug",
-                "refusal": null,
-                "reasoning": null
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594533-A0FA40D1qAUk9bdmuys8",
+            "object": "chat.completion",
+            "created": 1793594533,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Azure",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "other",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 173,
+              "completion_tokens": 3,
+              "total_tokens": 176,
+              "cost": 0.000376,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000376,
+                "upstream_inference_prompt_cost": 0.000346,
+                "upstream_inference_completions_cost": 0.00003
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 134,
-            "completion_tokens": 5,
-            "total_tokens": 139,
-            "cost": 0.000318,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000318,
-              "upstream_inference_prompt_cost": 0.000268,
-              "upstream_inference_completions_cost": 0.00005
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594534-1uYRl5iUw383PuPziHqQ",
+            "object": "chat.completion",
+            "created": 1793594535,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Azure",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "other",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 173,
+              "completion_tokens": 3,
+              "total_tokens": 176,
+              "cost": 0.000376,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000376,
+                "upstream_inference_prompt_cost": 0.000346,
+                "upstream_inference_completions_cost": 0.00003
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594536-s9XKGJVOxdGnmrGcWes8",
+            "object": "chat.completion",
+            "created": 1793594536,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Azure",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "other",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 173,
+              "completion_tokens": 3,
+              "total_tokens": 176,
+              "cost": 0.000376,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000376,
+                "upstream_inference_prompt_cost": 0.000346,
+                "upstream_inference_completions_cost": 0.00003
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594535-qsGUHGVradOQ4mcVIAjQ",
-          "object": "chat.completion",
-          "created": 1793594536,
-          "model": "openai/gpt-6.1-sol",
-          "provider": "Amazon Bedrock",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "bug",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 134,
-            "completion_tokens": 5,
-            "total_tokens": 139,
-            "cost": 0.000318,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000318,
-              "upstream_inference_prompt_cost": 0.000268,
-              "upstream_inference_completions_cost": 0.00005
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Category of this support ticket: \"Can you add a dark mode to the app?\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594533-A0FA40D1qAUk9bdmuys8",
-          "object": "chat.completion",
-          "created": 1793594533,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Azure",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "other",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 173,
-            "completion_tokens": 3,
-            "total_tokens": 176,
-            "cost": 0.000376,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.000376,
-              "upstream_inference_prompt_cost": 0.000346,
-              "upstream_inference_completions_cost": 0.00003
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Category of this support ticket: \"I cannot log in because I forgot my password.\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594534-1uYRl5iUw383PuPziHqQ",
-          "object": "chat.completion",
-          "created": 1793594535,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Azure",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "other",
-                "refusal": null,
-                "reasoning": null
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594533-Pe4au3wYChslOUOUS6o5",
+            "object": "chat.completion",
+            "created": 1793594533,
+            "model": "moonshotai/kimi-k3.1-pro",
+            "provider": "Moonshot AI",
+            "system_fingerprint": "fpv0_f9366993",
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "account",
+                  "refusal": null,
+                  "reasoning": "I'll respond account only.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "I'll respond account only.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 221,
+              "completion_tokens": 22,
+              "total_tokens": 243,
+              "cost": 0.000662,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000662,
+                "upstream_inference_prompt_cost": 0.000442,
+                "upstream_inference_completions_cost": 0.00022
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 6,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 173,
-            "completion_tokens": 3,
-            "total_tokens": 176,
-            "cost": 0.000376,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000376,
-              "upstream_inference_prompt_cost": 0.000346,
-              "upstream_inference_completions_cost": 0.00003
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594535-aMr94yqXiaThO2oeyTnO",
+            "object": "chat.completion",
+            "created": 1793594535,
+            "model": "moonshotai/kimi-k3.1-pro",
+            "provider": "Moonshot AI",
+            "system_fingerprint": "fpv0_f9366993",
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "account",
+                  "refusal": null,
+                  "reasoning": "Kimi will answer category only account.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "Kimi will answer category only account.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 221,
+              "completion_tokens": 25,
+              "total_tokens": 246,
+              "cost": 0.000692,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000692,
+                "upstream_inference_prompt_cost": 0.000442,
+                "upstream_inference_completions_cost": 0.00025
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 9,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594538-Qj0JcQ2s7OHQCHBLP80R",
+            "object": "chat.completion",
+            "created": 1793594538,
+            "model": "moonshotai/kimi-k3.1-pro",
+            "provider": "Moonshot AI",
+            "system_fingerprint": "fpv0_f9366993",
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "account",
+                  "refusal": null,
+                  "reasoning": "I should answer account only.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "I should answer account only.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 221,
+              "completion_tokens": 23,
+              "total_tokens": 244,
+              "cost": 0.000672,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000672,
+                "upstream_inference_prompt_cost": 0.000442,
+                "upstream_inference_completions_cost": 0.00023
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 7,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594536-s9XKGJVOxdGnmrGcWes8",
-          "object": "chat.completion",
-          "created": 1793594536,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Azure",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "other",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 173,
-            "completion_tokens": 3,
-            "total_tokens": 176,
-            "cost": 0.000376,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000376,
-              "upstream_inference_prompt_cost": 0.000346,
-              "upstream_inference_completions_cost": 0.00003
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Category of this support ticket: \"I cannot log in because I forgot my password.\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594533-Pe4au3wYChslOUOUS6o5",
-          "object": "chat.completion",
-          "created": 1793594533,
-          "model": "moonshotai/kimi-k3.1-pro",
-          "provider": "Moonshot AI",
-          "system_fingerprint": "fpv0_f9366993",
-          "service_tier": null,
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "account",
-                "refusal": null,
-                "reasoning": "I'll respond account only.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "I'll respond account only.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 221,
-            "completion_tokens": 22,
-            "total_tokens": 243,
-            "cost": 0.000662,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.000662,
-              "upstream_inference_prompt_cost": 0.000442,
-              "upstream_inference_completions_cost": 0.00022
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 6,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Category of this support ticket: \"Please send me an invoice for my last payment.\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594535-aMr94yqXiaThO2oeyTnO",
-          "object": "chat.completion",
-          "created": 1793594535,
-          "model": "moonshotai/kimi-k3.1-pro",
-          "provider": "Moonshot AI",
-          "system_fingerprint": "fpv0_f9366993",
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "account",
-                "refusal": null,
-                "reasoning": "Kimi will answer category only account.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "Kimi will answer category only account.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594533-wEFcN9AllgHuWhHYhEab",
+            "object": "chat.completion",
+            "created": 1793594533,
+            "model": "x-ai/grok-4.7",
+            "provider": "xAI",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "billing",
+                  "refusal": null,
+                  "reasoning": "I need to categorize this support ticket.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.summary",
+                      "summary": "I need to categorize this support ticket.",
+                      "format": "xai-responses-v1",
+                      "index": 0
+                    },
+                    {
+                      "type": "reasoning.encrypted",
+                      "data": "R0EoW0IKBfNFojZC9/8+cih+2HGd8oL2khCvl3eNVO8L584eidGSjuqcnuPX9MTE97IRUwsxyOqKcZ6I5/xgOsJ3DEgn1oR3lj2A3eUlNNxEQFmSHMJnbPpO9IpbD1EISAis97FQLjqbJKE1EdPDuJ4xVdxOSstbUWPdRudd/yzCeT+Qmr3RUKSOogmDn26P8wwVUj6+bdevpCBHMAlbQ7AiPWY1aZ7/VWBsFppPMvdcvEFP+28VeDMNlkvWd/w28N7xVz0kmbx48GMtnV5Qj4TzHooxgTZ6ywNJVzgxcxvsVQAbH49tfz76vKo0m951afjUGZl24gqWDbO236nHE9fetwmEB1Py0YeFlBOh3vHBeTDlyoBdhXnlP11CYOYypEcFxpHO7zUu00elgC1m.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkvemRyIn0",
+                      "format": "xai-responses-v1",
+                      "id": "rs_89df21be-0fa7-9765-b5ee-1b1bd8701be7",
+                      "index": 1
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1371,
+              "completion_tokens": 57,
+              "total_tokens": 1428,
+              "cost": 0.001164,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 1280,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.001164,
+                "upstream_inference_prompt_cost": 0.000822,
+                "upstream_inference_completions_cost": 0.000342
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 56,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 221,
-            "completion_tokens": 25,
-            "total_tokens": 246,
-            "cost": 0.000692,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000692,
-              "upstream_inference_prompt_cost": 0.000442,
-              "upstream_inference_completions_cost": 0.00025
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 9,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594535-loaz2WhqVkKmh6rJ9WYX",
+            "object": "chat.completion",
+            "created": 1793594535,
+            "model": "x-ai/grok-4.7",
+            "provider": "xAI",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "billing",
+                  "refusal": null,
+                  "reasoning": "The user wants a support ticket categorized as billing, account, bug, or other.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.summary",
+                      "summary": "The user wants a support ticket categorized as billing, account, bug, or other.",
+                      "format": "xai-responses-v1",
+                      "index": 0
+                    },
+                    {
+                      "type": "reasoning.encrypted",
+                      "data": "iajPisEjOZm/b6J/B6UwqDvo08skL46FPt56952g6pFqWuHS0LHvPXjzhmxBsGR0Hu70aoXv7h3qPTI8X6uwUAgyZQn0JrIXySZybElamev5YuVZLELfM3qpy6n9BrnYaMvPkoU5Asw+FVCViLhZyUEUlV4Xe8pfEjCVyv+6yD2bbAL4IJIvMH8VC9m7axolTjO2MLZFioC4xWUlWNNVAVFJashbpo75mxp49zUNhgdjj12eYQy1jQCRnI30pQZceXP17pm6AldTA3CBjGFwyu/V1M38m1q3nWbH4MUcawhRk836H4pN0rPZlMeZuX4W+yHHhFWJ9mO+joH0qJwBlUMM7Fz1WrrKDo49i92FOErrGbAddrcRotscBAGlvQD5zUHfFHofcsQJx/ATXd/+LxRP+Fpp28iOzLmAWq6Fq0lFR1gpM6fGqiclynaCl8kQKsbNoWyz8wBQX6S0SwfCs53jqKMfC94BNrUQw9vRu3vijczaP9utxWzt3yhgxfwP6rhrxBSvzGp6VQzMXY8dktArKpC1HemhNyKAhimuEEJDd0O+k6XcznTlarqa/eUm0thF4Mhy0bF3ItS4YXpQiqH814ZEvmYEa9tUdhc9L5SAMLvrtuemp7QtegasufuoiXRfCgGbjEJoCQtVY+wkAmlqyX8CNei/zzSJp0CcVfjBAhISSJG7BsG7zkxUiHi2lWG06ES47dZihe6VYGT/CPHMDuYcQ8nFP5kkcq4RaUr5BT7i3VybLjbW91LTDSZkLv8GD7VCLTLHGtesp6ur5mAoD3oJl0Az+/LCwafPtVS0oAwIkv6pQmMRcYFjC4O67fULVOnn6ppWKUMhRFl+xlYBYk+bjUjRd7gHnGb7KBzaJrMH2yaPT85fcCw0f4XbTlpSUExxNksp4FI.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkvemRyIn0",
+                      "format": "xai-responses-v1",
+                      "id": "rs_3c321ba1-d542-9c32-8077-10595d2c6126",
+                      "index": 1
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1371,
+              "completion_tokens": 155,
+              "total_tokens": 1526,
+              "cost": 0.001944,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 1152,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.001944,
+                "upstream_inference_prompt_cost": 0.001014,
+                "upstream_inference_completions_cost": 0.00093
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 154,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594537-IqW1B5mTihJzwHU7L5p0",
+            "object": "chat.completion",
+            "created": 1793594537,
+            "model": "x-ai/grok-4.7",
+            "provider": "xAI",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "billing",
+                  "refusal": null,
+                  "reasoning": "Categorizing the support ticket about requesting an invoice for the last payment.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.summary",
+                      "summary": "Categorizing the support ticket about requesting an invoice for the last payment.",
+                      "format": "xai-responses-v1",
+                      "index": 0
+                    },
+                    {
+                      "type": "reasoning.encrypted",
+                      "data": "zW6j55DjwexLZUw3bLLbJ0fzWlGqYZhauqswmq6xd6XzuOcfttAvake8oGXMXyVWeZ1QrEqhO2MZ/hcVdX2oiHjq86AQjx50HNkB6hsWnhWNNVG8FKpYm9TdfejUlIiQjxvHV9N8zXKGVvhqE1QQryqQ+zKR0NFoG/1WdQ7frqeuOLUv4otz3Fzfym51x8HENpgR4J5nHfsVpd/C1jVZVnGSFCA8ZKnQ9ws25ymBrkttEeysaIApWiqJTOVin6VBeTfBNfIyovuhSIbllveVqzPfROaBC9X2EPPZgUD2grqg79SuFm6LXc+JtnmK9HxecePmWYXsT6Rvo1qIhk0UX+eY4Day5gUwV/5O0Ei8jqmO9O8z1+GvjCdG8ocW3jjVl6J5hUiuxpUtS/dCD77nxclRs+w4gEJo/umFn7Gin2XsvBvvsu2xft8GS47Fom+eLSTlkL7YENhedC/saRY/+nKKopkamYNOC4ESbNSeEJMGjhD4dNoTND8nYb49yXCkulvV9dLa3k3QYEF3hNijTomdF9NiHvdQbHWj4i3uZBLgICd1LP5d+gZPMgoF0ys1mOCY80LO2n11ZcXFycSvcYcNWcZ+cEnL5FMjdGzdkYOF6fL3sFp9z2FZxG+6WXhFoKWKcZT6XfaW4GCreJXBuYCCx5v0mAAThuefHUyg4hNPGnclICkYSGXQ4UaxMut73WuNrQnCoF59uPM1oXRP+PW+2HvLx5HjxE/vVz4mti7uozjwW6+HVQDVg3wRdoSxFF7+it/CG/TNTSNgv8OVI/nRs1xTZ8O1Ndo01aO+FQ+esI1uId8Zc04Oy8RaAqxhAo8D8tXapXQhGt+7qG0awHROlYN3khAwkQ3kWcpm7CvilnUsF/7OmFSQ+lcOfb1p4kU.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkvemRyIn0",
+                      "format": "xai-responses-v1",
+                      "id": "rs_8cdb2235-53ed-977e-a69a-d30450c1f623",
+                      "index": 1
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1371,
+              "completion_tokens": 151,
+              "total_tokens": 1522,
+              "cost": 0.001728,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 1280,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.001728,
+                "upstream_inference_prompt_cost": 0.000822,
+                "upstream_inference_completions_cost": 0.000906
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 150,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594538-Qj0JcQ2s7OHQCHBLP80R",
-          "object": "chat.completion",
-          "created": 1793594538,
-          "model": "moonshotai/kimi-k3.1-pro",
-          "provider": "Moonshot AI",
-          "system_fingerprint": "fpv0_f9366993",
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "account",
-                "refusal": null,
-                "reasoning": "I should answer account only.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "I should answer account only.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 221,
-            "completion_tokens": 23,
-            "total_tokens": 244,
-            "cost": 0.000672,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000672,
-              "upstream_inference_prompt_cost": 0.000442,
-              "upstream_inference_completions_cost": 0.00023
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 7,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Category of this support ticket: \"Please send me an invoice for my last payment.\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594533-wEFcN9AllgHuWhHYhEab",
-          "object": "chat.completion",
-          "created": 1793594533,
-          "model": "x-ai/grok-4.7",
-          "provider": "xAI",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "billing",
-                "refusal": null,
-                "reasoning": "I need to categorize this support ticket.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.summary",
-                    "summary": "I need to categorize this support ticket.",
-                    "format": "xai-responses-v1",
-                    "index": 0
-                  },
-                  {
-                    "type": "reasoning.encrypted",
-                    "data": "R0EoW0IKBfNFojZC9/8+cih+2HGd8oL2khCvl3eNVO8L584eidGSjuqcnuPX9MTE97IRUwsxyOqKcZ6I5/xgOsJ3DEgn1oR3lj2A3eUlNNxEQFmSHMJnbPpO9IpbD1EISAis97FQLjqbJKE1EdPDuJ4xVdxOSstbUWPdRudd/yzCeT+Qmr3RUKSOogmDn26P8wwVUj6+bdevpCBHMAlbQ7AiPWY1aZ7/VWBsFppPMvdcvEFP+28VeDMNlkvWd/w28N7xVz0kmbx48GMtnV5Qj4TzHooxgTZ6ywNJVzgxcxvsVQAbH49tfz76vKo0m951afjUGZl24gqWDbO236nHE9fetwmEB1Py0YeFlBOh3vHBeTDlyoBdhXnlP11CYOYypEcFxpHO7zUu00elgC1m.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkvemRyIn0",
-                    "format": "xai-responses-v1",
-                    "id": "rs_89df21be-0fa7-9765-b5ee-1b1bd8701be7",
-                    "index": 1
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 1371,
-            "completion_tokens": 57,
-            "total_tokens": 1428,
-            "cost": 0.001164,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 1280,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.001164,
-              "upstream_inference_prompt_cost": 0.000822,
-              "upstream_inference_completions_cost": 0.000342
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 56,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Category of this support ticket: \"Thanks, the new search is really fast!\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594535-loaz2WhqVkKmh6rJ9WYX",
-          "object": "chat.completion",
-          "created": 1793594535,
-          "model": "x-ai/grok-4.7",
-          "provider": "xAI",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "billing",
-                "refusal": null,
-                "reasoning": "The user wants a support ticket categorized as billing, account, bug, or other.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.summary",
-                    "summary": "The user wants a support ticket categorized as billing, account, bug, or other.",
-                    "format": "xai-responses-v1",
-                    "index": 0
-                  },
-                  {
-                    "type": "reasoning.encrypted",
-                    "data": "iajPisEjOZm/b6J/B6UwqDvo08skL46FPt56952g6pFqWuHS0LHvPXjzhmxBsGR0Hu70aoXv7h3qPTI8X6uwUAgyZQn0JrIXySZybElamev5YuVZLELfM3qpy6n9BrnYaMvPkoU5Asw+FVCViLhZyUEUlV4Xe8pfEjCVyv+6yD2bbAL4IJIvMH8VC9m7axolTjO2MLZFioC4xWUlWNNVAVFJashbpo75mxp49zUNhgdjj12eYQy1jQCRnI30pQZceXP17pm6AldTA3CBjGFwyu/V1M38m1q3nWbH4MUcawhRk836H4pN0rPZlMeZuX4W+yHHhFWJ9mO+joH0qJwBlUMM7Fz1WrrKDo49i92FOErrGbAddrcRotscBAGlvQD5zUHfFHofcsQJx/ATXd/+LxRP+Fpp28iOzLmAWq6Fq0lFR1gpM6fGqiclynaCl8kQKsbNoWyz8wBQX6S0SwfCs53jqKMfC94BNrUQw9vRu3vijczaP9utxWzt3yhgxfwP6rhrxBSvzGp6VQzMXY8dktArKpC1HemhNyKAhimuEEJDd0O+k6XcznTlarqa/eUm0thF4Mhy0bF3ItS4YXpQiqH814ZEvmYEa9tUdhc9L5SAMLvrtuemp7QtegasufuoiXRfCgGbjEJoCQtVY+wkAmlqyX8CNei/zzSJp0CcVfjBAhISSJG7BsG7zkxUiHi2lWG06ES47dZihe6VYGT/CPHMDuYcQ8nFP5kkcq4RaUr5BT7i3VybLjbW91LTDSZkLv8GD7VCLTLHGtesp6ur5mAoD3oJl0Az+/LCwafPtVS0oAwIkv6pQmMRcYFjC4O67fULVOnn6ppWKUMhRFl+xlYBYk+bjUjRd7gHnGb7KBzaJrMH2yaPT85fcCw0f4XbTlpSUExxNksp4FI.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkvemRyIn0",
-                    "format": "xai-responses-v1",
-                    "id": "rs_3c321ba1-d542-9c32-8077-10595d2c6126",
-                    "index": 1
-                  }
-                ]
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594537-81bvIIRHpG715WeZDwen",
+            "object": "chat.completion",
+            "created": 1793594537,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Azure",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "other",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 173,
+              "completion_tokens": 3,
+              "total_tokens": 176,
+              "cost": 0.000376,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000376,
+                "upstream_inference_prompt_cost": 0.000346,
+                "upstream_inference_completions_cost": 0.00003
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 1371,
-            "completion_tokens": 155,
-            "total_tokens": 1526,
-            "cost": 0.001944,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 1152,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.001944,
-              "upstream_inference_prompt_cost": 0.001014,
-              "upstream_inference_completions_cost": 0.00093
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 154,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594538-kN3iLF7gEnYTBMvLDTUu",
+            "object": "chat.completion",
+            "created": 1793594538,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Azure",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "other",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 173,
+              "completion_tokens": 3,
+              "total_tokens": 176,
+              "cost": 0.000376,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000376,
+                "upstream_inference_prompt_cost": 0.000346,
+                "upstream_inference_completions_cost": 0.00003
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594539-QxKwyVDOTHFgs3ewD3Cx",
+            "object": "chat.completion",
+            "created": 1793594540,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Azure",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "other",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 173,
+              "completion_tokens": 3,
+              "total_tokens": 176,
+              "cost": 0.000376,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000376,
+                "upstream_inference_prompt_cost": 0.000346,
+                "upstream_inference_completions_cost": 0.00003
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594537-IqW1B5mTihJzwHU7L5p0",
-          "object": "chat.completion",
-          "created": 1793594537,
-          "model": "x-ai/grok-4.7",
-          "provider": "xAI",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "billing",
-                "refusal": null,
-                "reasoning": "Categorizing the support ticket about requesting an invoice for the last payment.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.summary",
-                    "summary": "Categorizing the support ticket about requesting an invoice for the last payment.",
-                    "format": "xai-responses-v1",
-                    "index": 0
-                  },
-                  {
-                    "type": "reasoning.encrypted",
-                    "data": "zW6j55DjwexLZUw3bLLbJ0fzWlGqYZhauqswmq6xd6XzuOcfttAvake8oGXMXyVWeZ1QrEqhO2MZ/hcVdX2oiHjq86AQjx50HNkB6hsWnhWNNVG8FKpYm9TdfejUlIiQjxvHV9N8zXKGVvhqE1QQryqQ+zKR0NFoG/1WdQ7frqeuOLUv4otz3Fzfym51x8HENpgR4J5nHfsVpd/C1jVZVnGSFCA8ZKnQ9ws25ymBrkttEeysaIApWiqJTOVin6VBeTfBNfIyovuhSIbllveVqzPfROaBC9X2EPPZgUD2grqg79SuFm6LXc+JtnmK9HxecePmWYXsT6Rvo1qIhk0UX+eY4Day5gUwV/5O0Ei8jqmO9O8z1+GvjCdG8ocW3jjVl6J5hUiuxpUtS/dCD77nxclRs+w4gEJo/umFn7Gin2XsvBvvsu2xft8GS47Fom+eLSTlkL7YENhedC/saRY/+nKKopkamYNOC4ESbNSeEJMGjhD4dNoTND8nYb49yXCkulvV9dLa3k3QYEF3hNijTomdF9NiHvdQbHWj4i3uZBLgICd1LP5d+gZPMgoF0ys1mOCY80LO2n11ZcXFycSvcYcNWcZ+cEnL5FMjdGzdkYOF6fL3sFp9z2FZxG+6WXhFoKWKcZT6XfaW4GCreJXBuYCCx5v0mAAThuefHUyg4hNPGnclICkYSGXQ4UaxMut73WuNrQnCoF59uPM1oXRP+PW+2HvLx5HjxE/vVz4mti7uozjwW6+HVQDVg3wRdoSxFF7+it/CG/TNTSNgv8OVI/nRs1xTZ8O1Ndo01aO+FQ+esI1uId8Zc04Oy8RaAqxhAo8D8tXapXQhGt+7qG0awHROlYN3khAwkQ3kWcpm7CvilnUsF/7OmFSQ+lcOfb1p4kU.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkvemRyIn0",
-                    "format": "xai-responses-v1",
-                    "id": "rs_8cdb2235-53ed-977e-a69a-d30450c1f623",
-                    "index": 1
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 1371,
-            "completion_tokens": 151,
-            "total_tokens": 1522,
-            "cost": 0.001728,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 1280,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.001728,
-              "upstream_inference_prompt_cost": 0.000822,
-              "upstream_inference_completions_cost": 0.000906
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 150,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Category of this support ticket: \"Thanks, the new search is really fast!\"\nbilling: a charge, a refund, an invoice, a price or a payment method.\naccount: login, password, profile, team members or the plan.\nbug: an error, a crash or a wrong result in the app.\nother: praise, a feature request, a question about how to use the app, or anything else.\nReply with the category only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594537-81bvIIRHpG715WeZDwen",
-          "object": "chat.completion",
-          "created": 1793594537,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Azure",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "other",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 173,
-            "completion_tokens": 3,
-            "total_tokens": 176,
-            "cost": 0.000376,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.000376,
-              "upstream_inference_prompt_cost": 0.000346,
-              "upstream_inference_completions_cost": 0.00003
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Refund rule: when a customer cancels, each line of the invoice is refunded for its unused whole days: price × unused days ÷ days of the period of the line. A setup fee is not refunded.\nInvoice in EUR, 1 to 30 June:\n- Team plan, 1 to 30 June (30 days): 90.00\n- Extra storage, 11 to 30 June (20 days): 20.00\n- Setup fee: 40.00\nThe customer cancels at the end of 20 June.\nHow much is refunded? Reply with the amount in euro cents, digits only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594538-kN3iLF7gEnYTBMvLDTUu",
-          "object": "chat.completion",
-          "created": 1793594538,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Azure",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "other",
-                "refusal": null,
-                "reasoning": null
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594538-BcjzUNrZrGXNF0aqbk3J",
+            "object": "chat.completion",
+            "created": 1793594538,
+            "model": "openai/gpt-6.1-sol",
+            "provider": "OpenAI",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "4000",
+                  "refusal": null,
+                  "reasoning": "**Calculating unused values**\n\nI'm trying to compute the unused values for June 21 to 30. First, I take the value from June 30, which is 90, and do the calculation: 90 * 10 divided by 30, which equals 30. Then, I take the next value, 20, multiply that by 10 and divide by 20, which gives me 10. When I total these up, I get 40. Altogether, that's 4000.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.summary",
+                      "summary": "**Calculating unused values**\n\nI'm trying to compute the unused values for June 21 to 30. First, I take the value from June 30, which is 90, and do the calculation: 90 * 10 divided by 30, which equals 30. Then, I take the next value, 20, multiply that by 10 and divide by 20, which gives me 10. When I total these up, I get 40. Altogether, that's 4000.",
+                      "format": "openai-responses-v1",
+                      "index": 0
+                    },
+                    {
+                      "type": "reasoning.encrypted",
+                      "data": "gAAAAABq6BStVJ82cPIFGTcBjoGb2gbzmikZJIcqkf_H3NrHfW0PvCtxD2ww4L2OQjckda5i3FAajcXKemi1VE67d-yG0zJ-w0rbw_dGjYlAwvvKBvVARxMWBcrmcwVRYpH3p0tZWgJ-Hu815WU4WwiJcX-AscxQ0QzRinfqoV8Rv1fwUE0bLVSX6tP5enpIwcgJ5WOxWjX7l-yIdf80Pj3YqFfl6K3xbyzlctj_e0M5ytWmyfqDJjmFfo5wEhbZn7mpZgCfg2hFoNBQ03VHSv4-AlLawqb1v8GV1gJ2S5y2dzOnl-h46yR7SfJbkl6DPuQOnbCEafMvAurDrhE0tfNCxy19ZfWDbhMbTB6Z5IpT_DVK-st0K2RJ5Fxbcm_fkoatnzekrWnJhbM3MH3eMLVl9P3JqGrSbE35MbzFIOoZEOMlwR7AevO-ISViE__5G_ELiyl5rdar6gzpM_9Zv8CtGA6hvnXb6Jyh1RPUVGXAEwOjf2X3zNRkqsRfFc05jzhf7bpiHF4P09qERG0KcjrpLMIFr0xgjJjIBqpxZSVjtn1wNfLxBIHqXSWlNqERu_75PZAG8ocOqZE7NvxXe16EL7aveRbVAhi6d581W61Ui3f8h4OYRWFy5bMUwJL1qXdpV_bEsI1iRedrqWjhN6feHHOICJf_QcW3lh-sOOgg0wioyhp5DP0ZElWrtWmJE4x3T7lsmPuUnqRa01pcOeSmHviJ9j-UIJhWJAURgX6Bp6RzkqiFzqt3TF3KhEj2Eusxc81N9_-NVvaQEKsUfy173dqisCDipoVJGVqyVWK-74HoO_ayp05cvDPoJtaiASH9iX1lhWPxGNY83qPLjYEvppsTDCw9gf3l6McTl1LSMvKo-iWm7sC9RsMECWWC4QndCegexj9XYJGrPRvL2uZA04lWRZHYXtWK1DNkQqUrQ2ZfDNoKKlPwo0pbmFYKZNubj_fRjNT9-Gzs6kcE7H3t5tuLXpUBCPJ6WrPYDRDUuYjmyJtihwGjDaS1P3BPk8iQhiHc2cJ7H57QwRrIMwVXgkw1r3JQTj0oNh7E61lRdEtenJqsGeUei9O-9qDQQWMeAn236LYanx_psFMurMEqWYaeDbE1dzJ3RNGydcN4eFje8HgSBHkTrKnY73Mkm0tCTbnVi1ZwTKDvlYouiWxMqRCFQ7tbHGeq_U68t-oHuCgehE7m3l2C25lZ0AdNGE1AHvtlKOXPGksYubd_-U4SUGbZ_tsGuYV7s0pcqg84VPLBHmr7b1YRJm1GJ4QvGbiXNb85Pj6eZ2qog90CVXrRQK2Gn31a2YAbR28khFyeY8yC3gxGe7vP50zsixSMdWx2xMLW_FR-_wtA3kI4W1Rj3kR5WTw4VIUERLqz30xdp-WhSzFSzMEzPjKJS6E76pLMdojaUGstEL3ZYzGlByGNhEp-xPrO8ikwXSkR-gx7_pL0ElT8wTmozwpSzkvfl-MAUhPhtCitNz6vl6Q-ORATguAwKAXyruc1U7slv_Kxngr0VydomxFjjt8xmk902FvgpchjlBU2SMsx5RUfQoYPIIAvxjLr8cT8xTsBXSo8ttdRw39wMXn9CZJv2OEqpFxfqQt2-dKWDpzEbHnB4c9GYVnWpis4Vg2hqH8DSxLNyberJKzD_7BWsIiEn-vckYWMprJTYr0Aslxhma97gK4cpeypXptF83YNAWm23MNgEBHr_HxdKOmpXNTHbVpHC_XSaRR61KB5v4AANtFGVDdi5o7WN3r0TaWdtH1EQgwVoUD2j1Z5z3Hk0ZRNTv-wRfeN8G15BcUjK-u4k1Bo5OWzQDpnvKkaZ1P9t7e5iuDvF1Cs266A8n_UTaTYaHq_JtOvbgjrfpOU2eV5KBPlVQmGc75NprwrWmdeEs2BBgDd4rGq7A1uDfM=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC02LjEtc29sLTIwMjYwOTI5fG9wZW5haSJ9",
+                      "format": "openai-responses-v1",
+                      "id": "rs_0e63ea399b2fc901016ae814abe67487d1acd5fdc5c16b27c5",
+                      "index": 1
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 172,
+              "completion_tokens": 44,
+              "total_tokens": 216,
+              "cost": 0.000784,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000784,
+                "upstream_inference_prompt_cost": 0.000344,
+                "upstream_inference_completions_cost": 0.00044
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 36,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 173,
-            "completion_tokens": 3,
-            "total_tokens": 176,
-            "cost": 0.000376,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000376,
-              "upstream_inference_prompt_cost": 0.000346,
-              "upstream_inference_completions_cost": 0.00003
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594541-xwqIuLa452xCx2oL6pYk",
+            "object": "chat.completion",
+            "created": 1793594541,
+            "model": "openai/gpt-6.1-sol",
+            "provider": "OpenAI",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "4000",
+                  "refusal": null,
+                  "reasoning": "**Calculating unused days**\n\nI need to calculate the unused days from June 21 to June 30, which is 10 days. For team 90, it seems the calculation is 10 divided by 30, giving me an extra of 30. Then for the extra team, it looks like it's 10 divided by 20, resulting in 10. Adding these gives me a sum of 40. In total, I’m estimating it to be 4000 euros. Let's check to ensure everything adds up correctly!",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.summary",
+                      "summary": "**Calculating unused days**\n\nI need to calculate the unused days from June 21 to June 30, which is 10 days. For team 90, it seems the calculation is 10 divided by 30, giving me an extra of 30. Then for the extra team, it looks like it's 10 divided by 20, resulting in 10. Adding these gives me a sum of 40. In total, I’m estimating it to be 4000 euros. Let's check to ensure everything adds up correctly!",
+                      "format": "openai-responses-v1",
+                      "index": 0
+                    },
+                    {
+                      "type": "reasoning.encrypted",
+                      "data": "gAAAAABq6BSwIPg5nVCDvgd6Zsie8Mpa0enP1wzdx2teNxkrG2cnBMLE9816eaMMesoz295zpxkSUyv7d4kKxkkXG0xG1oysW0xE6N4W-CIbH4VsVvlp5quDL4WLcfs-POaMYKt5qylbesmq_sZu8bx1eX1y7YLvDh5wVYD0ChzRr4PV8BciKAzho7oNc-7ep4kll71ccTJDuhpXADSddJ8j_8FHhz9N1hHGCbkkdkTxk_1J3eUrIHQeKNIo2kFV7NAGxwojAWT6p8-SoZoiI9Tmph7pH7Cu4ZbVICXdIArI-Ipx1t_8p2PCo1lru6IJd8o3zsNNe8b5N_0DuKzCeGuCQoOgXWvqc0N-4JzwQ7ZiqJK-ioaEpol7u7VYD7SkghLz48y0lyBHVvPuhxhxZVUXqIEpggTbAo-QOYKDi_sGQzQnfCTGh-wpGOA3OTBjGIIP7GSr7tWrOzeA4Tdgm--dCRhkT5Zl4T-6wRDgilCjiMX55O9SrCIoTQNbjCRroRpJYkIgfNToCVHv_J-WXtXU-AkymHDx6Z4AfBCv5sJIkG0xOJTBnESWcLcO-Wto7W7ZTNUgm_T_O5WetGXs8IExyCuHRjjdYKn0bx85eQBEQDyAkjYNjTh2I97bsjKKTUGj3DdB04MxQwsmyk_bwKFkcP2LSMSd4LMQ0h314xm_YMv-CzzZ7FMLLX7KZIKjYxOChOavXf1z-jnfpHRheB_JP99f5PrZP0GJQqRfU8SPN_N8edqw2MoLKQOuYK8SwEpXEkaLrO9WTIIfX_9bBr_0Fkpeofa1jBQkFOQbyfLhg7HWg4tnuiJXcZTKMSTsctCXMJy_bltFxVHCeXFf_Ndpfi0GgJzwG4c0cH5iUtS69lYCrP-09k0Iak6xOnDXQjP-EUMN3RqQ0WTkX3bHu_Xw1WnyrAWFilEMQ-5qMtrNlM-exXdbAvOrt46L81gFW-9G1oorYGrvaG3kOVXVdicSqZnYzlbCNoB4Yop2f7cWQWcQ-pZricg1dZJeIPD4f7zbS3EikwavplzyVa5QKR_oeM3r5LsmPsi9tN97t1YEY69N8oRKAI2xtzK3YbOXkC-s7tF22_p1_PMHCYOa57mBu7f8P5iJ7P8TH41bkS-IfFbImX8LvD58E0iD-GdMDxEP0Jj6ztQ6ljfk_1uYRXsB3Z6Cw8izrgd5Eqo5SYOC9eyxfZneiZnAcy7Fc1kp-vlPa2d95-oFYwnfLFASQP7_KjbW7wpVXZvTpq5eONgeCYFvIlr1KRwUWv6m42ITZI3X0iLzzdbEchgq7ichGjz4J4nQEPIY9Qp6Cg46z2AIeLLUps25RgQiCRBw2qUTO8fPZY4NdlRPHXoLyaMuhRK9SkpQTLhHVES54wrl55JxnrZjX8SI1M6aGoq9I5SeeJ1LfI6nTKMK4gpucFLafBK3g1UUJZGEHeGvralPsYD2RlyfxKW2AABWYKSZhcPPJ-CRJ1hWcs5xGa0QstX2eoNo3I3lgeIwv5zDKFEEBoT5r848AldH0-31EcJTGv5XSC6zrnFUa6an8YtpVBZYO4Os7T8JRcmGNcCAc-oLSN7gizI4y2m2t2sKl2NxrrnYDJSq8zXyOfTUOh0CKXWBkeIOtcpDQfA2_4OrApH08ccQnUlRCkFUu9Pi9H1WAKuwYsIQdtCl1ySWkdaniAr0mqjGQluzK7tvPRQpJ45e2rs7Rh8ehIhzXVcZDTrxAC7pLc8rgZNZ8oveDtfczddi0toNHG5lXHUNTwUWAkGtjQxljXsyR8HXtiLCssAycRjbR4bIHUrNDeU3Sv9Gx8sdWAHy9dRRl5ESIX0Ysqp3gOuWM8CznelSMaW-eig8VEqOQC4gknACTYs9zxP1FWoL0D-3R0pJyer2MW7BeNRc3WOdBUQN8mXF6tAqbzgGm_TpFtPTZZ4j24A0Hhl0FJ5in6E0i7ocVwP4Sg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC02LjEtc29sLTIwMjYwOTI5fG9wZW5haSJ9",
+                      "format": "openai-responses-v1",
+                      "id": "rs_0febe2d3bf285e95016ae814af0d1087d19c1fffd2521885e6",
+                      "index": 1
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 172,
+              "completion_tokens": 46,
+              "total_tokens": 218,
+              "cost": 0.000804,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000804,
+                "upstream_inference_prompt_cost": 0.000344,
+                "upstream_inference_completions_cost": 0.00046
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 38,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594544-PbUyMrSOHLFtVhXOKtKV",
+            "object": "chat.completion",
+            "created": 1793594544,
+            "model": "openai/gpt-6.1-sol",
+            "provider": "OpenAI",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "completed",
+                "message": {
+                  "role": "assistant",
+                  "content": "4000",
+                  "refusal": null,
+                  "reasoning": "**Calculating unused storage costs**\n\nI need to calculate the unused storage for the days from June 21 to 30. I figure it as team90 multiplied by 10, then divided by 30, which gives me 30. For the second part, it's storage20 multiplied by 10, divided by 20, resulting in 10. So, total storage is 40, and I've converted euros to cents, which amounts to 4000 cents. I need to focus on just the numbers in this calculation!",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.summary",
+                      "summary": "**Calculating unused storage costs**\n\nI need to calculate the unused storage for the days from June 21 to 30. I figure it as team90 multiplied by 10, then divided by 30, which gives me 30. For the second part, it's storage20 multiplied by 10, divided by 20, resulting in 10. So, total storage is 40, and I've converted euros to cents, which amounts to 4000 cents. I need to focus on just the numbers in this calculation!",
+                      "format": "openai-responses-v1",
+                      "index": 0
+                    },
+                    {
+                      "type": "reasoning.encrypted",
+                      "data": "gAAAAABq6BSzkUEHNpvAUiqCQ4aIPKOjdsiF0-D0tYfqKzKXuRYKfHtee98mhZLQpLpUISaBdeseFKDkqZotcZwlr9vpVKO44vVqg5Ao8rDPYQ7_JQH1dAW5KyPrRoZcyUEqMDP6oDOb65PGHmiiEWzNUuZq-p2dRdgzoU4AJz3gGpwKY8ZPWrkivKbVfPzyTHKiWjSD5FNFCkZ_ujG9pR5VaLCoqVJYxCnKWh5WU5P_ext462HOZKb9GEe3DwtkAfEc9drMhwsuUMVIpLNxnUGIDRkXmv7Pb3TUPqz44-5exwteBc2xkNPd-JlBrAgz_-t_gmKFtiHm00tEQ9CT61RYc7t1G-QAeBefaMzTZJKa41nNn4lhl5x9GhbZHIcp1rmA1i3PRFp3uLpn66nZbHT6b5ZUCrFf9wLuKfM2wlgKB3I278G9J1USRvJ5DGxcDnAw8xqGLJgyzW4uyxQA3D6ty2sSpsJMJb8DzFTwenOI_UnBMpxw_7oLvjNBdQA3zmFHk5v37GjBUgfHSU1mPTu06_S2-kWMB8r55t3MnU6-3B1IrpPCA3VbeNdnDOgEjRnZ8VDHiMwPrVwLH6eBl4wkcd8lgrcoixOvb_aLrftIyHLjeuurio2HrgOOeBkkWdRKbdUtOqQ9Tz9JjWZFG_jX9JzvkeK-MCA1pHVYbZau81oAQ5usIkepWTIky44DFih_OxQk9Kx5vcvDX5DzGFDGtd0i2MDbXuffQ4GPBJCMaSpoZz8KoZWDWsOzAPuatoQ67fuHYFzRvl3fPRcsc4pCS_D-9P8IWwV4bUDgnr7oa1rlKQjY6a6rjBEXdz7cUElZ8APVpXyJQavf0Uo1ucg67voHaKDEzPvBotnpkBPoaHpecCr8ncc5RV6brapV7NyPl2KGZV9AzUa2mJXGAPhL9Hf-3rjF0LtAgn2kRPb63uBOJmfvm5tRaghoyu--plUgm7LWrNKmispHMGSCLCVNv1CTFU3Vc9NaWo_0O0RD6RgHBpMT5M9XCcTEeD8raRqiIj3qToW3cntwTxgRNJ8eYGBP0nP2UhcYnZF1QCjNOXTh8-4AjHLaiA4PzZXS6Lo-GrIdsrIbnH3322DzAc2s-t4E5i3GbeyF58TY_vJRxEYMLmR8JKMSUccHjZLG3J48LE5Jid1oB5eV4_x0vnXkQ1O3LSNsxW9FV4iKAGWOpjeDA4HgLu54XQa0DBukF3yAdjp9xT4KHXiwjlcEdBxQpsWjsVqerPqYqwMIeZpq-jCovm81KrSmnXeWRFcM0n_Egut2-_kWm-8qaQOk4yoCTakJ_KKFJLBA6FoH75qoYC-FUBghzjxQcHpLS11xMtt2v0lJHB3yptooJoDZDpBrt6b8paTuwOYDhqHlUcdPw7iTJyLF9cBmW4X1sp1CM5wm53Bt7BmrimQSQLFas9l-b0eizfQpB8EGCn1w82-I61k-lxSdvA8mf4mStZTG5abNhN5SayhfZoGmOUlEzu8mulJoMx4D2FL1lr3BRr9KJG9YSyfi_oxFaQFPrQWHDCoLTa12m2YobiQ5RobPyOd8SDDjExFWGhoM4-vJFif5-w2-pbBXfnGC_K7_HR-_HYUa2lmrrZnb0vIgWGMdXdZC8ioRno2o7zOIrED1qkigdeXxYc-P5mUwGUf0KggWNdLoWkiQnMibiQJJt2SnuF4UptAZ5QX-U_OUyn9A-IUimjGrMZHykwjbxykcSUuJjv0wPVxsUxHdpOA1j69e1evohBqNhyApCrgOe2HG4Btg5A89GyxtaIF5mskki4ECjBCxciucoPw2GsiXmswdAFlWycreZbZSgOFA7cM68FYMacsxc9D5SN6JerFeAbByF6OaE6MKreh_K96AWNjJ2WprH99h0mItdEqF6pwzgk_z0ZNnEQxo8DHuXPNcAuPSgHqdqpf31oHRO6d6tL66KoE4UKPNDJcbMI-oIOC4gJD57iPAvhii41Q8xG6yQEZufKoyc_utHIcIK7JQYTPfg2orUxhKIfyTDw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC02LjEtc29sLTIwMjYwOTI5fG9wZW5haSJ9",
+                      "format": "openai-responses-v1",
+                      "id": "rs_0831975bdc210e3e016ae814b1fbf487d1b7e481df2950087e",
+                      "index": 1
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 172,
+              "completion_tokens": 51,
+              "total_tokens": 223,
+              "cost": 0.000854,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000854,
+                "upstream_inference_prompt_cost": 0.000344,
+                "upstream_inference_completions_cost": 0.00051
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 43,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594539-QxKwyVDOTHFgs3ewD3Cx",
-          "object": "chat.completion",
-          "created": 1793594540,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Azure",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "other",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 173,
-            "completion_tokens": 3,
-            "total_tokens": 176,
-            "cost": 0.000376,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000376,
-              "upstream_inference_prompt_cost": 0.000346,
-              "upstream_inference_completions_cost": 0.00003
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Refund rule: when a customer cancels, each line of the invoice is refunded for its unused whole days: price × unused days ÷ days of the period of the line. A setup fee is not refunded.\nInvoice in EUR, 1 to 30 June:\n- Team plan, 1 to 30 June (30 days): 90.00\n- Extra storage, 11 to 30 June (20 days): 20.00\n- Setup fee: 40.00\nThe customer cancels at the end of 20 June.\nHow much is refunded? Reply with the amount in euro cents, digits only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594538-BcjzUNrZrGXNF0aqbk3J",
-          "object": "chat.completion",
-          "created": 1793594538,
-          "model": "openai/gpt-6.1-sol",
-          "provider": "OpenAI",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "4000",
-                "refusal": null,
-                "reasoning": "**Calculating unused values**\n\nI'm trying to compute the unused values for June 21 to 30. First, I take the value from June 30, which is 90, and do the calculation: 90 * 10 divided by 30, which equals 30. Then, I take the next value, 20, multiply that by 10 and divide by 20, which gives me 10. When I total these up, I get 40. Altogether, that's 4000.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.summary",
-                    "summary": "**Calculating unused values**\n\nI'm trying to compute the unused values for June 21 to 30. First, I take the value from June 30, which is 90, and do the calculation: 90 * 10 divided by 30, which equals 30. Then, I take the next value, 20, multiply that by 10 and divide by 20, which gives me 10. When I total these up, I get 40. Altogether, that's 4000.",
-                    "format": "openai-responses-v1",
-                    "index": 0
-                  },
-                  {
-                    "type": "reasoning.encrypted",
-                    "data": "gAAAAABq6BStVJ82cPIFGTcBjoGb2gbzmikZJIcqkf_H3NrHfW0PvCtxD2ww4L2OQjckda5i3FAajcXKemi1VE67d-yG0zJ-w0rbw_dGjYlAwvvKBvVARxMWBcrmcwVRYpH3p0tZWgJ-Hu815WU4WwiJcX-AscxQ0QzRinfqoV8Rv1fwUE0bLVSX6tP5enpIwcgJ5WOxWjX7l-yIdf80Pj3YqFfl6K3xbyzlctj_e0M5ytWmyfqDJjmFfo5wEhbZn7mpZgCfg2hFoNBQ03VHSv4-AlLawqb1v8GV1gJ2S5y2dzOnl-h46yR7SfJbkl6DPuQOnbCEafMvAurDrhE0tfNCxy19ZfWDbhMbTB6Z5IpT_DVK-st0K2RJ5Fxbcm_fkoatnzekrWnJhbM3MH3eMLVl9P3JqGrSbE35MbzFIOoZEOMlwR7AevO-ISViE__5G_ELiyl5rdar6gzpM_9Zv8CtGA6hvnXb6Jyh1RPUVGXAEwOjf2X3zNRkqsRfFc05jzhf7bpiHF4P09qERG0KcjrpLMIFr0xgjJjIBqpxZSVjtn1wNfLxBIHqXSWlNqERu_75PZAG8ocOqZE7NvxXe16EL7aveRbVAhi6d581W61Ui3f8h4OYRWFy5bMUwJL1qXdpV_bEsI1iRedrqWjhN6feHHOICJf_QcW3lh-sOOgg0wioyhp5DP0ZElWrtWmJE4x3T7lsmPuUnqRa01pcOeSmHviJ9j-UIJhWJAURgX6Bp6RzkqiFzqt3TF3KhEj2Eusxc81N9_-NVvaQEKsUfy173dqisCDipoVJGVqyVWK-74HoO_ayp05cvDPoJtaiASH9iX1lhWPxGNY83qPLjYEvppsTDCw9gf3l6McTl1LSMvKo-iWm7sC9RsMECWWC4QndCegexj9XYJGrPRvL2uZA04lWRZHYXtWK1DNkQqUrQ2ZfDNoKKlPwo0pbmFYKZNubj_fRjNT9-Gzs6kcE7H3t5tuLXpUBCPJ6WrPYDRDUuYjmyJtihwGjDaS1P3BPk8iQhiHc2cJ7H57QwRrIMwVXgkw1r3JQTj0oNh7E61lRdEtenJqsGeUei9O-9qDQQWMeAn236LYanx_psFMurMEqWYaeDbE1dzJ3RNGydcN4eFje8HgSBHkTrKnY73Mkm0tCTbnVi1ZwTKDvlYouiWxMqRCFQ7tbHGeq_U68t-oHuCgehE7m3l2C25lZ0AdNGE1AHvtlKOXPGksYubd_-U4SUGbZ_tsGuYV7s0pcqg84VPLBHmr7b1YRJm1GJ4QvGbiXNb85Pj6eZ2qog90CVXrRQK2Gn31a2YAbR28khFyeY8yC3gxGe7vP50zsixSMdWx2xMLW_FR-_wtA3kI4W1Rj3kR5WTw4VIUERLqz30xdp-WhSzFSzMEzPjKJS6E76pLMdojaUGstEL3ZYzGlByGNhEp-xPrO8ikwXSkR-gx7_pL0ElT8wTmozwpSzkvfl-MAUhPhtCitNz6vl6Q-ORATguAwKAXyruc1U7slv_Kxngr0VydomxFjjt8xmk902FvgpchjlBU2SMsx5RUfQoYPIIAvxjLr8cT8xTsBXSo8ttdRw39wMXn9CZJv2OEqpFxfqQt2-dKWDpzEbHnB4c9GYVnWpis4Vg2hqH8DSxLNyberJKzD_7BWsIiEn-vckYWMprJTYr0Aslxhma97gK4cpeypXptF83YNAWm23MNgEBHr_HxdKOmpXNTHbVpHC_XSaRR61KB5v4AANtFGVDdi5o7WN3r0TaWdtH1EQgwVoUD2j1Z5z3Hk0ZRNTv-wRfeN8G15BcUjK-u4k1Bo5OWzQDpnvKkaZ1P9t7e5iuDvF1Cs266A8n_UTaTYaHq_JtOvbgjrfpOU2eV5KBPlVQmGc75NprwrWmdeEs2BBgDd4rGq7A1uDfM=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC02LjEtc29sLTIwMjYwOTI5fG9wZW5haSJ9",
-                    "format": "openai-responses-v1",
-                    "id": "rs_0e63ea399b2fc901016ae814abe67487d1acd5fdc5c16b27c5",
-                    "index": 1
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 172,
-            "completion_tokens": 44,
-            "total_tokens": 216,
-            "cost": 0.000784,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.000784,
-              "upstream_inference_prompt_cost": 0.000344,
-              "upstream_inference_completions_cost": 0.00044
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 36,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Refund rule: when a customer cancels, each line of the invoice is refunded for its unused whole days: net price × unused days ÷ days of the period. The net price is the price minus the credit that the invoice applied to the line. A setup fee is not refunded.\nInvoice in GBP, 1 to 30 April (30 days):\n- Team plan, 6 seats × 8.00: 48.00, credit applied: 12.00\n- Archive add-on: 15.00\n- Setup fee: 30.00\nThe customer cancels at the end of 12 April.\nHow much is refunded? Reply with the amount in pence, digits only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594541-xwqIuLa452xCx2oL6pYk",
-          "object": "chat.completion",
-          "created": 1793594541,
-          "model": "openai/gpt-6.1-sol",
-          "provider": "OpenAI",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "4000",
-                "refusal": null,
-                "reasoning": "**Calculating unused days**\n\nI need to calculate the unused days from June 21 to June 30, which is 10 days. For team 90, it seems the calculation is 10 divided by 30, giving me an extra of 30. Then for the extra team, it looks like it's 10 divided by 20, resulting in 10. Adding these gives me a sum of 40. In total, I’m estimating it to be 4000 euros. Let's check to ensure everything adds up correctly!",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.summary",
-                    "summary": "**Calculating unused days**\n\nI need to calculate the unused days from June 21 to June 30, which is 10 days. For team 90, it seems the calculation is 10 divided by 30, giving me an extra of 30. Then for the extra team, it looks like it's 10 divided by 20, resulting in 10. Adding these gives me a sum of 40. In total, I’m estimating it to be 4000 euros. Let's check to ensure everything adds up correctly!",
-                    "format": "openai-responses-v1",
-                    "index": 0
-                  },
-                  {
-                    "type": "reasoning.encrypted",
-                    "data": "gAAAAABq6BSwIPg5nVCDvgd6Zsie8Mpa0enP1wzdx2teNxkrG2cnBMLE9816eaMMesoz295zpxkSUyv7d4kKxkkXG0xG1oysW0xE6N4W-CIbH4VsVvlp5quDL4WLcfs-POaMYKt5qylbesmq_sZu8bx1eX1y7YLvDh5wVYD0ChzRr4PV8BciKAzho7oNc-7ep4kll71ccTJDuhpXADSddJ8j_8FHhz9N1hHGCbkkdkTxk_1J3eUrIHQeKNIo2kFV7NAGxwojAWT6p8-SoZoiI9Tmph7pH7Cu4ZbVICXdIArI-Ipx1t_8p2PCo1lru6IJd8o3zsNNe8b5N_0DuKzCeGuCQoOgXWvqc0N-4JzwQ7ZiqJK-ioaEpol7u7VYD7SkghLz48y0lyBHVvPuhxhxZVUXqIEpggTbAo-QOYKDi_sGQzQnfCTGh-wpGOA3OTBjGIIP7GSr7tWrOzeA4Tdgm--dCRhkT5Zl4T-6wRDgilCjiMX55O9SrCIoTQNbjCRroRpJYkIgfNToCVHv_J-WXtXU-AkymHDx6Z4AfBCv5sJIkG0xOJTBnESWcLcO-Wto7W7ZTNUgm_T_O5WetGXs8IExyCuHRjjdYKn0bx85eQBEQDyAkjYNjTh2I97bsjKKTUGj3DdB04MxQwsmyk_bwKFkcP2LSMSd4LMQ0h314xm_YMv-CzzZ7FMLLX7KZIKjYxOChOavXf1z-jnfpHRheB_JP99f5PrZP0GJQqRfU8SPN_N8edqw2MoLKQOuYK8SwEpXEkaLrO9WTIIfX_9bBr_0Fkpeofa1jBQkFOQbyfLhg7HWg4tnuiJXcZTKMSTsctCXMJy_bltFxVHCeXFf_Ndpfi0GgJzwG4c0cH5iUtS69lYCrP-09k0Iak6xOnDXQjP-EUMN3RqQ0WTkX3bHu_Xw1WnyrAWFilEMQ-5qMtrNlM-exXdbAvOrt46L81gFW-9G1oorYGrvaG3kOVXVdicSqZnYzlbCNoB4Yop2f7cWQWcQ-pZricg1dZJeIPD4f7zbS3EikwavplzyVa5QKR_oeM3r5LsmPsi9tN97t1YEY69N8oRKAI2xtzK3YbOXkC-s7tF22_p1_PMHCYOa57mBu7f8P5iJ7P8TH41bkS-IfFbImX8LvD58E0iD-GdMDxEP0Jj6ztQ6ljfk_1uYRXsB3Z6Cw8izrgd5Eqo5SYOC9eyxfZneiZnAcy7Fc1kp-vlPa2d95-oFYwnfLFASQP7_KjbW7wpVXZvTpq5eONgeCYFvIlr1KRwUWv6m42ITZI3X0iLzzdbEchgq7ichGjz4J4nQEPIY9Qp6Cg46z2AIeLLUps25RgQiCRBw2qUTO8fPZY4NdlRPHXoLyaMuhRK9SkpQTLhHVES54wrl55JxnrZjX8SI1M6aGoq9I5SeeJ1LfI6nTKMK4gpucFLafBK3g1UUJZGEHeGvralPsYD2RlyfxKW2AABWYKSZhcPPJ-CRJ1hWcs5xGa0QstX2eoNo3I3lgeIwv5zDKFEEBoT5r848AldH0-31EcJTGv5XSC6zrnFUa6an8YtpVBZYO4Os7T8JRcmGNcCAc-oLSN7gizI4y2m2t2sKl2NxrrnYDJSq8zXyOfTUOh0CKXWBkeIOtcpDQfA2_4OrApH08ccQnUlRCkFUu9Pi9H1WAKuwYsIQdtCl1ySWkdaniAr0mqjGQluzK7tvPRQpJ45e2rs7Rh8ehIhzXVcZDTrxAC7pLc8rgZNZ8oveDtfczddi0toNHG5lXHUNTwUWAkGtjQxljXsyR8HXtiLCssAycRjbR4bIHUrNDeU3Sv9Gx8sdWAHy9dRRl5ESIX0Ysqp3gOuWM8CznelSMaW-eig8VEqOQC4gknACTYs9zxP1FWoL0D-3R0pJyer2MW7BeNRc3WOdBUQN8mXF6tAqbzgGm_TpFtPTZZ4j24A0Hhl0FJ5in6E0i7ocVwP4Sg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC02LjEtc29sLTIwMjYwOTI5fG9wZW5haSJ9",
-                    "format": "openai-responses-v1",
-                    "id": "rs_0febe2d3bf285e95016ae814af0d1087d19c1fffd2521885e6",
-                    "index": 1
-                  }
-                ]
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594540-XuGCXafnEe9LIKJEZ8bl",
+            "object": "chat.completion",
+            "created": 1793594540,
+            "model": "deepseek/deepseek-v4.1-flash-1017",
+            "provider": "Relace",
+            "system_fingerprint": null,
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "3060",
+                  "refusal": null,
+                  "reasoning": "We need answer only amount pence digits. Need parse refund rule. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? Used days 1-12 inclusive =12 days, unused whole days = 30-12=18 days. Each line refunded for unused whole days: net price × unused days ÷ days period. Net price price minus credit applied to line. Setup not refunded.\n\nLines: Team plan 48.00 credit 12 => net 36.00 = 3600p. Refund = 3600*18/30 = 2160p? 3600*0.6=2160. Archive add-on 15.00=1500p *18/30=900p. Setup 0. Total 3060p. Need digits only.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "We need answer only amount pence digits. Need parse refund rule. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? Used days 1-12 inclusive =12 days, unused whole days = 30-12=18 days. Each line refunded for unused whole days: net price × unused days ÷ days period. Net price price minus credit applied to line. Setup not refunded.\n\nLines: Team plan 48.00 credit 12 => net 36.00 = 3600p. Refund = 3600*18/30 = 2160p? 3600*0.6=2160. Archive add-on 15.00=1500p *18/30=900p. Setup 0. Total 3060p. Need digits only.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 211,
+              "completion_tokens": 180,
+              "total_tokens": 391,
+              "cost": 0.000097385,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000097385,
+                "upstream_inference_prompt_cost": 0.000007385,
+                "upstream_inference_completions_cost": 0.00009
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 135,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 172,
-            "completion_tokens": 46,
-            "total_tokens": 218,
-            "cost": 0.000804,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000804,
-              "upstream_inference_prompt_cost": 0.000344,
-              "upstream_inference_completions_cost": 0.00046
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 38,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594542-BhAlUnfQAQrvBZBsucKl",
+            "object": "chat.completion",
+            "created": 1793594542,
+            "model": "deepseek/deepseek-v4.1-flash-1017",
+            "provider": "Relace",
+            "system_fingerprint": null,
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "3060",
+                  "refusal": null,
+                  "reasoning": "We need answer only amount pence digits. Need parse. Need calculate refund. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? If service through end 12, unused days 13-30 inclusive = 18 days. Need each line refunded net price × unused days ÷ days period. Setup fee not refunded. Need net price = price minus credit applied to line. Team: price 48 credit 12 net 36. Refund 36*18/30 = 21.6. Archive: 15*18/30=9. Setup no. Total 30.6 GBP = 3060 pence? Need be careful rounding? \"amount in pence\" maybe 3060. Let's verify no per-line rounding? In pence: Team 4800-1200=3600; *18/30 = 2160 pence exactly. Archive 1500*18/30=900. Total 3060. Digits only.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "We need answer only amount pence digits. Need parse. Need calculate refund. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? If service through end 12, unused days 13-30 inclusive = 18 days. Need each line refunded net price × unused days ÷ days period. Setup fee not refunded. Need net price = price minus credit applied to line. Team: price 48 credit 12 net 36. Refund 36*18/30 = 21.6. Archive: 15*18/30=9. Setup no. Total 30.6 GBP = 3060 pence? Need be careful rounding? \"amount in pence\" maybe 3060. Let's verify no per-line rounding? In pence: Team 4800-1200=3600; *18/30 = 2160 pence exactly. Archive 1500*18/30=900. Total 3060. Digits only.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 211,
+              "completion_tokens": 217,
+              "total_tokens": 428,
+              "cost": 0.000115885,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000115885,
+                "upstream_inference_prompt_cost": 0.000007385,
+                "upstream_inference_completions_cost": 0.0001085
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 169,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594545-sX4DWfrhGBN6Jiper89R",
+            "object": "chat.completion",
+            "created": 1793594545,
+            "model": "deepseek/deepseek-v4.1-flash-1017",
+            "provider": "Relace",
+            "system_fingerprint": null,
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "3060",
+                  "refusal": null,
+                  "reasoning": "We need answer. Need parse refund rule. Invoice 1 to 30 April 30 days. Cancels at end of 12 April. Need unused whole days? If cancels at end of 12 April, used days = 12? Unused whole days = 30-12=18. Refund each line net price * unused days / days period. Net price price minus credit applied to line. Setup fee not refunded.\n\nLines:\nTeam plan 48.00 credit 12 -> net 36. Refund 36 *18/30 = 36*0.6=21.6 = 2160 pence.\nArchive add-on 15 no credit -> 15*18/30=9 =900 pence.\nSetup 0.\nTotal 30.6 GBP = 3060 pence. Need digits only. Ensure if \"end of 12 April\" unused whole days maybe 18 days (13-30 inclusive =18). yes. Final 3060.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "We need answer. Need parse refund rule. Invoice 1 to 30 April 30 days. Cancels at end of 12 April. Need unused whole days? If cancels at end of 12 April, used days = 12? Unused whole days = 30-12=18. Refund each line net price * unused days / days period. Net price price minus credit applied to line. Setup fee not refunded.\n\nLines:\nTeam plan 48.00 credit 12 -> net 36. Refund 36 *18/30 = 36*0.6=21.6 = 2160 pence.\nArchive add-on 15 no credit -> 15*18/30=9 =900 pence.\nSetup 0.\nTotal 30.6 GBP = 3060 pence. Need digits only. Ensure if \"end of 12 April\" unused whole days maybe 18 days (13-30 inclusive =18). yes. Final 3060.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 211,
+              "completion_tokens": 209,
+              "total_tokens": 420,
+              "cost": 0.000111885,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000111885,
+                "upstream_inference_prompt_cost": 0.000007385,
+                "upstream_inference_completions_cost": 0.0001045
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 158,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594544-PbUyMrSOHLFtVhXOKtKV",
-          "object": "chat.completion",
-          "created": 1793594544,
-          "model": "openai/gpt-6.1-sol",
-          "provider": "OpenAI",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "completed",
-              "message": {
-                "role": "assistant",
-                "content": "4000",
-                "refusal": null,
-                "reasoning": "**Calculating unused storage costs**\n\nI need to calculate the unused storage for the days from June 21 to 30. I figure it as team90 multiplied by 10, then divided by 30, which gives me 30. For the second part, it's storage20 multiplied by 10, divided by 20, resulting in 10. So, total storage is 40, and I've converted euros to cents, which amounts to 4000 cents. I need to focus on just the numbers in this calculation!",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.summary",
-                    "summary": "**Calculating unused storage costs**\n\nI need to calculate the unused storage for the days from June 21 to 30. I figure it as team90 multiplied by 10, then divided by 30, which gives me 30. For the second part, it's storage20 multiplied by 10, divided by 20, resulting in 10. So, total storage is 40, and I've converted euros to cents, which amounts to 4000 cents. I need to focus on just the numbers in this calculation!",
-                    "format": "openai-responses-v1",
-                    "index": 0
-                  },
-                  {
-                    "type": "reasoning.encrypted",
-                    "data": "gAAAAABq6BSzkUEHNpvAUiqCQ4aIPKOjdsiF0-D0tYfqKzKXuRYKfHtee98mhZLQpLpUISaBdeseFKDkqZotcZwlr9vpVKO44vVqg5Ao8rDPYQ7_JQH1dAW5KyPrRoZcyUEqMDP6oDOb65PGHmiiEWzNUuZq-p2dRdgzoU4AJz3gGpwKY8ZPWrkivKbVfPzyTHKiWjSD5FNFCkZ_ujG9pR5VaLCoqVJYxCnKWh5WU5P_ext462HOZKb9GEe3DwtkAfEc9drMhwsuUMVIpLNxnUGIDRkXmv7Pb3TUPqz44-5exwteBc2xkNPd-JlBrAgz_-t_gmKFtiHm00tEQ9CT61RYc7t1G-QAeBefaMzTZJKa41nNn4lhl5x9GhbZHIcp1rmA1i3PRFp3uLpn66nZbHT6b5ZUCrFf9wLuKfM2wlgKB3I278G9J1USRvJ5DGxcDnAw8xqGLJgyzW4uyxQA3D6ty2sSpsJMJb8DzFTwenOI_UnBMpxw_7oLvjNBdQA3zmFHk5v37GjBUgfHSU1mPTu06_S2-kWMB8r55t3MnU6-3B1IrpPCA3VbeNdnDOgEjRnZ8VDHiMwPrVwLH6eBl4wkcd8lgrcoixOvb_aLrftIyHLjeuurio2HrgOOeBkkWdRKbdUtOqQ9Tz9JjWZFG_jX9JzvkeK-MCA1pHVYbZau81oAQ5usIkepWTIky44DFih_OxQk9Kx5vcvDX5DzGFDGtd0i2MDbXuffQ4GPBJCMaSpoZz8KoZWDWsOzAPuatoQ67fuHYFzRvl3fPRcsc4pCS_D-9P8IWwV4bUDgnr7oa1rlKQjY6a6rjBEXdz7cUElZ8APVpXyJQavf0Uo1ucg67voHaKDEzPvBotnpkBPoaHpecCr8ncc5RV6brapV7NyPl2KGZV9AzUa2mJXGAPhL9Hf-3rjF0LtAgn2kRPb63uBOJmfvm5tRaghoyu--plUgm7LWrNKmispHMGSCLCVNv1CTFU3Vc9NaWo_0O0RD6RgHBpMT5M9XCcTEeD8raRqiIj3qToW3cntwTxgRNJ8eYGBP0nP2UhcYnZF1QCjNOXTh8-4AjHLaiA4PzZXS6Lo-GrIdsrIbnH3322DzAc2s-t4E5i3GbeyF58TY_vJRxEYMLmR8JKMSUccHjZLG3J48LE5Jid1oB5eV4_x0vnXkQ1O3LSNsxW9FV4iKAGWOpjeDA4HgLu54XQa0DBukF3yAdjp9xT4KHXiwjlcEdBxQpsWjsVqerPqYqwMIeZpq-jCovm81KrSmnXeWRFcM0n_Egut2-_kWm-8qaQOk4yoCTakJ_KKFJLBA6FoH75qoYC-FUBghzjxQcHpLS11xMtt2v0lJHB3yptooJoDZDpBrt6b8paTuwOYDhqHlUcdPw7iTJyLF9cBmW4X1sp1CM5wm53Bt7BmrimQSQLFas9l-b0eizfQpB8EGCn1w82-I61k-lxSdvA8mf4mStZTG5abNhN5SayhfZoGmOUlEzu8mulJoMx4D2FL1lr3BRr9KJG9YSyfi_oxFaQFPrQWHDCoLTa12m2YobiQ5RobPyOd8SDDjExFWGhoM4-vJFif5-w2-pbBXfnGC_K7_HR-_HYUa2lmrrZnb0vIgWGMdXdZC8ioRno2o7zOIrED1qkigdeXxYc-P5mUwGUf0KggWNdLoWkiQnMibiQJJt2SnuF4UptAZ5QX-U_OUyn9A-IUimjGrMZHykwjbxykcSUuJjv0wPVxsUxHdpOA1j69e1evohBqNhyApCrgOe2HG4Btg5A89GyxtaIF5mskki4ECjBCxciucoPw2GsiXmswdAFlWycreZbZSgOFA7cM68FYMacsxc9D5SN6JerFeAbByF6OaE6MKreh_K96AWNjJ2WprH99h0mItdEqF6pwzgk_z0ZNnEQxo8DHuXPNcAuPSgHqdqpf31oHRO6d6tL66KoE4UKPNDJcbMI-oIOC4gJD57iPAvhii41Q8xG6yQEZufKoyc_utHIcIK7JQYTPfg2orUxhKIfyTDw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC02LjEtc29sLTIwMjYwOTI5fG9wZW5haSJ9",
-                    "format": "openai-responses-v1",
-                    "id": "rs_0831975bdc210e3e016ae814b1fbf487d1b7e481df2950087e",
-                    "index": 1
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 172,
-            "completion_tokens": 51,
-            "total_tokens": 223,
-            "cost": 0.000854,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000854,
-              "upstream_inference_prompt_cost": 0.000344,
-              "upstream_inference_completions_cost": 0.00051
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 43,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Refund rule: when a customer cancels, each line of the invoice is refunded for its unused whole days: net price × unused days ÷ days of the period. The net price is the price minus the credit that the invoice applied to the line. A setup fee is not refunded.\nInvoice in GBP, 1 to 30 April (30 days):\n- Team plan, 6 seats × 8.00: 48.00, credit applied: 12.00\n- Archive add-on: 15.00\n- Setup fee: 30.00\nThe customer cancels at the end of 12 April.\nHow much is refunded? Reply with the amount in pence, digits only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594540-XuGCXafnEe9LIKJEZ8bl",
-          "object": "chat.completion",
-          "created": 1793594540,
-          "model": "deepseek/deepseek-v4.1-flash-1017",
-          "provider": "Relace",
-          "system_fingerprint": null,
-          "service_tier": null,
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "3060",
-                "refusal": null,
-                "reasoning": "We need answer only amount pence digits. Need parse refund rule. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? Used days 1-12 inclusive =12 days, unused whole days = 30-12=18 days. Each line refunded for unused whole days: net price × unused days ÷ days period. Net price price minus credit applied to line. Setup not refunded.\n\nLines: Team plan 48.00 credit 12 => net 36.00 = 3600p. Refund = 3600*18/30 = 2160p? 3600*0.6=2160. Archive add-on 15.00=1500p *18/30=900p. Setup 0. Total 3060p. Need digits only.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer only amount pence digits. Need parse refund rule. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? Used days 1-12 inclusive =12 days, unused whole days = 30-12=18 days. Each line refunded for unused whole days: net price × unused days ÷ days period. Net price price minus credit applied to line. Setup not refunded.\n\nLines: Team plan 48.00 credit 12 => net 36.00 = 3600p. Refund = 3600*18/30 = 2160p? 3600*0.6=2160. Archive add-on 15.00=1500p *18/30=900p. Setup 0. Total 3060p. Need digits only.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 211,
-            "completion_tokens": 180,
-            "total_tokens": 391,
-            "cost": 0.000097385,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.000097385,
-              "upstream_inference_prompt_cost": 0.000007385,
-              "upstream_inference_completions_cost": 0.00009
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 135,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Refund rules of a file-sharing service (extract):\n4.1 Monthly plan: a refund is made within 7 days of the first payment, if the customer used less than 1 GB.\n4.2 Monthly plan: after 7 days, or after 1 GB of use, there is no refund. The plan runs to the end of its month.\n4.3 Yearly plan: a full refund is made within 30 days of the first payment, whatever the use.\n4.4 Yearly plan: after 30 days, the refund is the unused full months, minus a fee of 10% of the yearly price.\n4.5 When a customer upgrades from a monthly plan to a yearly plan, the yearly rules apply from the day of the upgrade, as if the yearly plan began that day.\nA customer paid for a monthly plan on 2 January and upgraded to a yearly plan on 20 January. On 15 February she asks for a refund.\nWhich clause gives the amount of her refund? Reply with the clause number only, for example 4.2."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594542-BhAlUnfQAQrvBZBsucKl",
-          "object": "chat.completion",
-          "created": 1793594542,
-          "model": "deepseek/deepseek-v4.1-flash-1017",
-          "provider": "Relace",
-          "system_fingerprint": null,
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "3060",
-                "refusal": null,
-                "reasoning": "We need answer only amount pence digits. Need parse. Need calculate refund. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? If service through end 12, unused days 13-30 inclusive = 18 days. Need each line refunded net price × unused days ÷ days period. Setup fee not refunded. Need net price = price minus credit applied to line. Team: price 48 credit 12 net 36. Refund 36*18/30 = 21.6. Archive: 15*18/30=9. Setup no. Total 30.6 GBP = 3060 pence? Need be careful rounding? \"amount in pence\" maybe 3060. Let's verify no per-line rounding? In pence: Team 4800-1200=3600; *18/30 = 2160 pence exactly. Archive 1500*18/30=900. Total 3060. Digits only.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer only amount pence digits. Need parse. Need calculate refund. Invoice 1-30 April 30 days. Cancels at end of 12 April. Unused whole days? If service through end 12, unused days 13-30 inclusive = 18 days. Need each line refunded net price × unused days ÷ days period. Setup fee not refunded. Need net price = price minus credit applied to line. Team: price 48 credit 12 net 36. Refund 36*18/30 = 21.6. Archive: 15*18/30=9. Setup no. Total 30.6 GBP = 3060 pence? Need be careful rounding? \"amount in pence\" maybe 3060. Let's verify no per-line rounding? In pence: Team 4800-1200=3600; *18/30 = 2160 pence exactly. Archive 1500*18/30=900. Total 3060. Digits only.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594540-czzDIT3Umy9yevUmijhk",
+            "object": "chat.completion",
+            "created": 1793594541,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Claude Platform on AWS",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "Yearly plan began 20 January. 15 February is 26 days later, which is within 30 days, so a full refund under 4.3.\n\nBut the question asks which clause gives the amount: 4.3 (with 4.5 applying the start date). The amount is given by 4.3.\n\n**4.3**",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 375,
+              "completion_tokens": 94,
+              "total_tokens": 469,
+              "cost": 0.00169,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.00169,
+                "upstream_inference_prompt_cost": 0.00075,
+                "upstream_inference_completions_cost": 0.00094
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 211,
-            "completion_tokens": 217,
-            "total_tokens": 428,
-            "cost": 0.000115885,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000115885,
-              "upstream_inference_prompt_cost": 0.000007385,
-              "upstream_inference_completions_cost": 0.0001085
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 169,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594542-PVIODyEqp5M3I1t4g402",
+            "object": "chat.completion",
+            "created": 1793594542,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Claude Platform on AWS",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "The yearly plan began on 20 January (clause 4.5). On 15 February, 26 days have passed (11 days left in January after the 20th, plus 15 days in February), which is within 30 days. A full refund therefore applies under clause 4.3.\n\n**4.3**",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 375,
+              "completion_tokens": 88,
+              "total_tokens": 463,
+              "cost": 0.00163,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.00163,
+                "upstream_inference_prompt_cost": 0.00075,
+                "upstream_inference_completions_cost": 0.00088
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594544-XlEe2foUMw1QLLd8u0dU",
+            "object": "chat.completion",
+            "created": 1793594544,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Claude Platform on AWS",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "Yearly plan began 20 January; 15 February is 26 days later, which is within 30 days, so a full refund applies under 4.3.\n\n**4.3**",
+                  "refusal": null,
+                  "reasoning": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 375,
+              "completion_tokens": 52,
+              "total_tokens": 427,
+              "cost": 0.00127,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.00127,
+                "upstream_inference_prompt_cost": 0.00075,
+                "upstream_inference_completions_cost": 0.00052
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594545-sX4DWfrhGBN6Jiper89R",
-          "object": "chat.completion",
-          "created": 1793594545,
-          "model": "deepseek/deepseek-v4.1-flash-1017",
-          "provider": "Relace",
-          "system_fingerprint": null,
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "3060",
-                "refusal": null,
-                "reasoning": "We need answer. Need parse refund rule. Invoice 1 to 30 April 30 days. Cancels at end of 12 April. Need unused whole days? If cancels at end of 12 April, used days = 12? Unused whole days = 30-12=18. Refund each line net price * unused days / days period. Net price price minus credit applied to line. Setup fee not refunded.\n\nLines:\nTeam plan 48.00 credit 12 -> net 36. Refund 36 *18/30 = 36*0.6=21.6 = 2160 pence.\nArchive add-on 15 no credit -> 15*18/30=9 =900 pence.\nSetup 0.\nTotal 30.6 GBP = 3060 pence. Need digits only. Ensure if \"end of 12 April\" unused whole days maybe 18 days (13-30 inclusive =18). yes. Final 3060.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer. Need parse refund rule. Invoice 1 to 30 April 30 days. Cancels at end of 12 April. Need unused whole days? If cancels at end of 12 April, used days = 12? Unused whole days = 30-12=18. Refund each line net price * unused days / days period. Net price price minus credit applied to line. Setup fee not refunded.\n\nLines:\nTeam plan 48.00 credit 12 -> net 36. Refund 36 *18/30 = 36*0.6=21.6 = 2160 pence.\nArchive add-on 15 no credit -> 15*18/30=9 =900 pence.\nSetup 0.\nTotal 30.6 GBP = 3060 pence. Need digits only. Ensure if \"end of 12 April\" unused whole days maybe 18 days (13-30 inclusive =18). yes. Final 3060.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 211,
-            "completion_tokens": 209,
-            "total_tokens": 420,
-            "cost": 0.000111885,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000111885,
-              "upstream_inference_prompt_cost": 0.000007385,
-              "upstream_inference_completions_cost": 0.0001045
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 158,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Refund rules of a file-sharing service (extract):\n4.1 Monthly plan: a refund is made within 7 days of the first payment, if the customer used less than 1 GB.\n4.2 Monthly plan: after 7 days, or after 1 GB of use, there is no refund. The plan runs to the end of its month.\n4.3 Yearly plan: a full refund is made within 30 days of the first payment, whatever the use.\n4.4 Yearly plan: after 30 days, the refund is the unused full months, minus a fee of 10% of the yearly price.\n4.5 When a customer upgrades from a monthly plan to a yearly plan, the yearly rules apply from the day of the upgrade, as if the yearly plan began that day.\nA customer paid for a monthly plan on 2 January and upgraded to a yearly plan on 20 January. On 15 February she asks for a refund.\nWhich clause gives the amount of her refund? Reply with the clause number only, for example 4.2."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594540-czzDIT3Umy9yevUmijhk",
-          "object": "chat.completion",
-          "created": 1793594541,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Claude Platform on AWS",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "Yearly plan began 20 January. 15 February is 26 days later, which is within 30 days, so a full refund under 4.3.\n\nBut the question asks which clause gives the amount: 4.3 (with 4.5 applying the start date). The amount is given by 4.3.\n\n**4.3**",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 375,
-            "completion_tokens": 94,
-            "total_tokens": 469,
-            "cost": 0.00169,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.00169,
-              "upstream_inference_prompt_cost": 0.00075,
-              "upstream_inference_completions_cost": 0.00094
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Refund rule: when a customer cancels, each line of the invoice is refunded for its unused whole days: price × unused days ÷ days of the period. A setup fee is not refunded. The refund is paid in euros at 1 USD = 0.91 EUR, and rounded down to the cent once, on the total.\nInvoice in USD, 1 to 31 July (31 days):\n- Business plan, 4 seats × 25.00: 100.00\n- Priority support: 31.00\n- Setup fee: 50.00\nThe customer cancels at the end of 9 July.\nHow much is refunded? Reply with the amount in euro cents, digits only."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594542-PVIODyEqp5M3I1t4g402",
-          "object": "chat.completion",
-          "created": 1793594542,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Claude Platform on AWS",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "The yearly plan began on 20 January (clause 4.5). On 15 February, 26 days have passed (11 days left in January after the 20th, plus 15 days in February), which is within 30 days. A full refund therefore applies under clause 4.3.\n\n**4.3**",
-                "refusal": null,
-                "reasoning": null
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594539-8czRBc6V6RkXvnaxNYXr",
+            "object": "chat.completion",
+            "created": 1793594539,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Claude Platform on AWS",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "8460",
+                  "refusal": null,
+                  "reasoning": "With cancellation at the end of July 9th out of a 31-day July period, that's 9 days used and 22 unused for refund. Prorating business access (100) and support (31) by 22/31 gives roughly 70.97 and 22 respectively, totaling about 92.97 USD, which converts to around 84.58-84.60 EUR at the 0.91 rate.\n\n",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "With cancellation at the end of July 9th out of a 31-day July period, that's 9 days used and 22 unused for refund. Prorating business access (100) and support (31) by 22/31 gives roughly 70.97 and 22 respectively, totaling about 92.97 USD, which converts to around 84.58-84.60 EUR at the 0.91 rate.\n\n",
+                      "format": "anthropic-claude-v1",
+                      "index": 0,
+                      "signature": "CAQSqAgKEAgTGAI4AUIIdGhpbmtpbmcSDJQJPDuQBXIeS3ezYhoMGr+V5Qvb/jdbjDW7IjCiKW3fyMhCssqy3YycEpJ1ERYtsWUeUe+8qUvEyzm8eBAr+1rhLPTycAWJf+5j2AIqxQdzcl9ykOYAWJxTOF/c93ltbCgMwXtO31b7zPC/gC51YYJS8Z5l3N1eobT5H5AXD0a9NQwX2sPthYBhtXhgtuZiXiNQ4p+Li9aA05hh1RJN948I6etsdihy0aH5qw9T76FaiZ86z6jhk5AWYTobyf35z9omiEFUmNLwfIlmYix6MbiGppujYhPox8svcprLWFdWWheZBR++ZWMBhEZ8PeYo6VVcXiZUaNTe5ns7vxwOb0Kdo+MSwCeIdusDHy71aGEmtsS0Y3oTj1aoo7JWVvxfRmOsaajIAj9zep81rxpoadQXmsKPOr4E/h56lox9vNZ7GaqlccJh6I25FuTaiayLtJKygrqfqw35nw5EfE00YyhmSJ9wFIQzEXiBH9M0KDZYQYWZXd0Uc7D1Ik0gH+2N8klkwRnzIjTJhGQMKHyiIBJWodPmQd1TOroCRpE7SFhNL6SdDC5bnEEy4OLuNJeBKEGFw5F8oiA5TWX43f2vK9ArA9fn+sixbmVNHoE+4E47qGu7wk+g8Dvty2QCPEwi91+1oVp1CJ+O6evfRPZgr5NJ1lQEN5rbv6Kd86f9oHSDKY8kUKuyA492ouLp3rYCrRurVHAwH7k37DHeJbcrYqfKzwubdAe8DSsz8kQBqp86qwHWVZZ66UEfE822hQr+am/vkvUwXqE6oSQZyDs9NVTmaz06iCOCmnUxeeJnFxkeo3IpSR9fzS91jP5+6Pwp1hVKZm2y7h/gWxZZrK1rbOVMn2BE6nPrxgZ51RyCHdqOSp2cAh2G8ioPUR6yvFHcTBjnKd2/8g/BogVpCizIHGxUsashq1kijLQVHcC2OlzZdke6M0rZKskx/9C5zBUl/4XCQ6/9s5pziku3Ep2alRm85CjSaofW7VRwdtM5sa6YPY28KyIWZDhoEmOyv+HnYceCaA96pmYZUoJclhAdo5DBI8n1+GZUXxXnjfqxWWF0VF7vSJD+MIdNZsfy7pWNuE5MCsIoMTzniY/bPxrZY5MsAX1XwoSOeSRpUv8ABljUaUawv7EA3wD3kBnrKINUUppolEgs+qBvsQ+UEcw0p9d4LjGbagIiVj7PGo2GV5XDlKa0ZibHWDVGx0z5qjmh94tF72rJSK8xCqQRbEYRq4rEWLgqF5owrRwBw+V2QcZQKG4jZcj9Bts6WvpJwCZ4pR9oIcufZsigMtyml6Aum8BuJCaskOZzsvEg53g2n/nQgWxNoxHrENliCi4LJOaNP6MknkGtyJ1Gl19XCbeZ8UI9fazMKC306A4WJUOre/GNzhboLRgB.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1zb25uZXQtNS41LTIwMjYwOTI4fGNsYXVkZS1vbi1hd3MifQ"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 259,
+              "completion_tokens": 246,
+              "total_tokens": 505,
+              "cost": 0.002978,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.002978,
+                "upstream_inference_prompt_cost": 0.000518,
+                "upstream_inference_completions_cost": 0.00246
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 242,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 375,
-            "completion_tokens": 88,
-            "total_tokens": 463,
-            "cost": 0.00163,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.00163,
-              "upstream_inference_prompt_cost": 0.00075,
-              "upstream_inference_completions_cost": 0.00088
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594544-TwEbAIXcdpscLYXyeSth",
+            "object": "chat.completion",
+            "created": 1793594544,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Claude Platform on AWS",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "8460",
+                  "refusal": null,
+                  "reasoning": "With cancellation at day 9 of a 31-day July, 22 days go unused, so I'm prorating refunds: business at 100×22/31 ≈ 70.97 and support at 31×22/31 = 22, totaling roughly 92.97 USD, then converting to EUR at 0.91 giving about 84.6 EUR.\n\nWorking the exact fraction, 2882/31 × 0.91 = 2622.62/31 ≈ 84.60 EUR, which rounds to 8460 cents.\n\n",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "With cancellation at day 9 of a 31-day July, 22 days go unused, so I'm prorating refunds: business at 100×22/31 ≈ 70.97 and support at 31×22/31 = 22, totaling roughly 92.97 USD, then converting to EUR at 0.91 giving about 84.6 EUR.\n\nWorking the exact fraction, 2882/31 × 0.91 = 2622.62/31 ≈ 84.60 EUR, which rounds to 8460 cents.\n\n",
+                      "format": "anthropic-claude-v1",
+                      "index": 0,
+                      "signature": "CAQS6wgKEAgTGAI4AUIIdGhpbmtpbmcSDFV3ZGTk0+kiE0NrVxoMGPaoCUNg2I4vjh2fIjB12N6fg+BhidvwYFlX+DzqGrRMy0TeeVwMPY9pASsVyHuo6CN1Hx7CSGiz2FhyKFwqiAiBy0KHgoWF65j6EHrY9J5eVQBV5f4uqihWKItYEqZngNgvXqzBSdol98pRBfCMlDl2xtNmUzsqs0+NMVb+F00GHqnN2nWt6dlwtA1aVJ2sKTR4sjXrYMWY6kkErW/O8++51iA73sfrG7kbopfrikSr679l5Y6hjbkCKFgIw2rbpNryvqJOeYxaOKso351HjQcyMiRW8Chdk25x4Xaa7rg48avToCe/u5ji1S/B3vCz6R5/8m6WU8MB+3u5IGlzB+TMdTVgUffBJ/iMCp570CpBcmZCsAr5/cXATyS7My2HaOfmGX2QyWiSR9kvsCMz5Neu/mS/uOEimsUnjNWIG455ALckJ5IPMkU5SO96l2wzEoBngLuYoBZ9V1zwJprp1y8rslz+1eL0LFjCWLIicAhke8YS0ekTn2qcJOz1ktCjr6/DKgQWH3am5Xf8xE7oQH9zcIW2cMrnfrsLXXVoXKlXDrBX4SSPfxMbUDuJM2RCRQqSfRZjz1BUaJ4qiq04T6zdCdHtzfdM7s3SPVr2qU/T1eoRDysshHOrbni3LTciyom+L+gwDj9LJT/sbU7rHmx5unZ8Wn1TfigoCXo1KvM66rv41o99ck95qd3WsUcTTXWGbD9KkkRpH85w9hu/9n2xT95UXrlnQpbzef6x/viZGMJi3B6rA3aDKCm3CWjlx7kDCfNRz5gI80fvPUYdNfrpf2K4e20n2hGEZMorX5OKLEj/VkFi8nKtn+mCNm+K/rgLSmhrTjDKdwxSBlUxFCKBiI+UPALqF8AbeQuVCTGpD0jUjj6QbSsMkMEaHLlh/fkVN9swTmqkE6mwaqAHc8VTLcFXqs+z0eB3hT0im/yij52/H6kJRDdqfcvCwyhFhHK0UUTL0GYdNwJVuzoxHEp7zX1SiNzRJ7o8tr6BtAl+nL35VlfmQgB+oSdzcxBL5uREY5euQHN2ffEX5GhNoD4eO0zjPhVDMVKXoQbZ0mjjhOkhPj5+eOPOWcjFm2RwSN6Y/m3CJGrSKxVetuHH5wDBpJGFLy2sqJFU7gxslfBg2nY+YusIWTYC7ZRNkC4uAhYvVDfpZ8Pd5Eb0S50sTRYMQ1D3srpLVnrl3F4RtlcoXu+wxUJwnbPVUGD6iG7Wtddqp2waK2Js8a/e3MoVlBaq1311OklJwPD7OgOcB2KrW/VqQHNPVY3aCaDr8qAbYh9kNZZxD85+b/jDtwheIZzJ6oAED2CtoBBh92TAZ/pIebNHVvS7y9NfAz/SkNjIDcltT5fxhA2RLT9rWykuou2KYyQQ7Z/+bZalio7vRG11AKThEAkTECZ5sd1pVmSqeAC3n4quzLHNW0h4bt/Vx38Rx04lCTCHUqhQEUSfqaWsHyQrMvdhvbUYAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1zb25uZXQtNS41LTIwMjYwOTI4fGNsYXVkZS1vbi1hd3MifQ"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 259,
+              "completion_tokens": 293,
+              "total_tokens": 552,
+              "cost": 0.003448,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.003448,
+                "upstream_inference_prompt_cost": 0.000518,
+                "upstream_inference_completions_cost": 0.00293
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 289,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594549-chzhcV9lcpKbugx2pIiH",
+            "object": "chat.completion",
+            "created": 1793594549,
+            "model": "anthropic/claude-sonnet-5.5",
+            "provider": "Claude Platform on AWS",
+            "system_fingerprint": null,
+            "service_tier": "default",
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "end_turn",
+                "message": {
+                  "role": "assistant",
+                  "content": "8460",
+                  "refusal": null,
+                  "reasoning": "With 31 days in July and cancellation after 9 days used, 22 days remain unused. I'm calculating the refund: business fee prorated gives 100×22/31≈70.97, priority fee prorated gives 31×22/31=22, totaling about 92.97 USD, then converting to EUR at 0.91 gives roughly 84.60.\n\n",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "With 31 days in July and cancellation after 9 days used, 22 days remain unused. I'm calculating the refund: business fee prorated gives 100×22/31≈70.97, priority fee prorated gives 31×22/31=22, totaling about 92.97 USD, then converting to EUR at 0.91 gives roughly 84.60.\n\n",
+                      "format": "anthropic-claude-v1",
+                      "index": 0,
+                      "signature": "CAQSgAgKEAgTGAI4AUIIdGhpbmtpbmcSDEmfNJeXVUZ6qrX3lxoMAXTUZn4TBsPyBhh5IjDOF+kaXYhdQ4vM20BeDmf6Ea8O1dCQgqE7Y4mFcryRB2Z96VMWihICo3owtFOAelgqnQdNh/y/ee95f1RtPMRdW9fNv0lGKsPsCf/hnmUvJ18YG0/t0YTbhmfdEYyj56dcx2VTIr3PaKf2eo/aHBcgXVBK1w4AF7jDuGXFzYIOlSHvxZr+R79go8PLEgdaZr0bWMQwG+8WcmbZiaxn62pXCCAlkrmFZJrT7MKPj8k/6icQ0SN9fqUMoZfpTa5VXimlmTmttP+zQhXeNZ60CoojsowORERwheoJ3onRKPmBajz3sVqh7j+ZLs1u1d0plIHbZc/BaSKjMO5Ygu3X80TgsLT4Ipzt3dqjRpCu5/pN32DhBzcMc4sJ2YbX/fz86L17lQQj4JTjcKWfIzNcJrPoX0yvIa2klMWGeDkPy7gzX5b9iZBKARL1wcES4geh99u6WtIQheqhCXeQvVzSqSZZSK9aoe7Buso2IQqN/eL+RthKC6XXvh3wNit5XZfQokXAkg5uV1AhzF6cNNs1zrb81LpNPtqTx6Nefmp5+BLbWD7pymv7Fj3LLLfJb+ZrvIZrVIvUwaz5/G33PCKddgFFajp1RambFP+GoOPMGAsBYBd9pI/NrN3k7IAPsfQuCnMQLmN1pyrv6uAeT39XRGK6f3Jhij7ooIOoTDBvCd6MfitC/YbV3MGnmtk2a312jYXb9Jz1smNDGYqNeonRXAHMGeNeUKzRhmIHmReyxRaIn27OPjQRnxMCzYOAh36NCIBhDtjtmFToV4HP1TiA5xImILlfCzTaFkoZokUNohO9/vv47niETNvHSymEwL8DKcjBzNue2stLg00Q+KL/c7vyhhUKU/ThvS0pepMAMH7cHT2FdWcvmIyR9xJakbJ3J4GaOIZK5CERBb8H6HAPpywWOsmoFiD45j+JvyKOaqqnt7zuFWrQ/rKS22NjHQGizIx3IEFDi7sreSrvxd2c3V6CXHnbWhHtJH+kujBc/lHR0P8ihW027WNcFdm6I4Z8+jtt1NsmSazQSkIEDuDv5lOpfLyhQhbrh9o+NMtgnKXF2q5wM+MZDTfDjfCQ66XTZnMVWbMISAAFdNvad45CVUnTY206npqW4krZCOrnyOxjwLQPCdXa/0J27cmkIwDwCj+sKKFcvHw2xOC6y7EyZLGFwUsyJ9R4e+6TOJ8Y6gEgVpg8ZgHfaYJoUZpJZTJ9zM0y24K7l0cmPTXmVkkLP6LSdbrB4f28+LinCucuEB6cIERWUCTGW4ycaBtAmkdwq7Qqj0xqBRV+kB8Op6CT6/g2GAE=.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1zb25uZXQtNS41LTIwMjYwOTI4fGNsYXVkZS1vbi1hd3MifQ"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 259,
+              "completion_tokens": 236,
+              "total_tokens": 495,
+              "cost": 0.002878,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.002878,
+                "upstream_inference_prompt_cost": 0.000518,
+                "upstream_inference_completions_cost": 0.00236
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 232,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594544-XlEe2foUMw1QLLd8u0dU",
-          "object": "chat.completion",
-          "created": 1793594544,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Claude Platform on AWS",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "Yearly plan began 20 January; 15 February is 26 days later, which is within 30 days, so a full refund applies under 4.3.\n\n**4.3**",
-                "refusal": null,
-                "reasoning": null
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 375,
-            "completion_tokens": 52,
-            "total_tokens": 427,
-            "cost": 0.00127,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.00127,
-              "upstream_inference_prompt_cost": 0.00075,
-              "upstream_inference_completions_cost": 0.00052
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 0,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Refund rule: when a customer cancels, each line of the invoice is refunded for its unused whole days: price × unused days ÷ days of the period. A setup fee is not refunded. The refund is paid in euros at 1 USD = 0.91 EUR, and rounded down to the cent once, on the total.\nInvoice in USD, 1 to 31 July (31 days):\n- Business plan, 4 seats × 25.00: 100.00\n- Priority support: 31.00\n- Setup fee: 50.00\nThe customer cancels at the end of 9 July.\nHow much is refunded? Reply with the amount in euro cents, digits only."
-          }
-        ]
-      }
+      ]
     },
-    "responses": [
-      {
-        "status": 200,
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
         "body": {
-          "id": "gen-1793594539-8czRBc6V6RkXvnaxNYXr",
-          "object": "chat.completion",
-          "created": 1793594539,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Claude Platform on AWS",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
+          "model": "typesafe/jev-router",
+          "messages": [
             {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "8460",
-                "refusal": null,
-                "reasoning": "With cancellation at the end of July 9th out of a 31-day July period, that's 9 days used and 22 unused for refund. Prorating business access (100) and support (31) by 22/31 gives roughly 70.97 and 22 respectively, totaling about 92.97 USD, which converts to around 84.58-84.60 EUR at the 0.91 rate.\n\n",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "With cancellation at the end of July 9th out of a 31-day July period, that's 9 days used and 22 unused for refund. Prorating business access (100) and support (31) by 22/31 gives roughly 70.97 and 22 respectively, totaling about 92.97 USD, which converts to around 84.58-84.60 EUR at the 0.91 rate.\n\n",
-                    "format": "anthropic-claude-v1",
-                    "index": 0,
-                    "signature": "CAQSqAgKEAgTGAI4AUIIdGhpbmtpbmcSDJQJPDuQBXIeS3ezYhoMGr+V5Qvb/jdbjDW7IjCiKW3fyMhCssqy3YycEpJ1ERYtsWUeUe+8qUvEyzm8eBAr+1rhLPTycAWJf+5j2AIqxQdzcl9ykOYAWJxTOF/c93ltbCgMwXtO31b7zPC/gC51YYJS8Z5l3N1eobT5H5AXD0a9NQwX2sPthYBhtXhgtuZiXiNQ4p+Li9aA05hh1RJN948I6etsdihy0aH5qw9T76FaiZ86z6jhk5AWYTobyf35z9omiEFUmNLwfIlmYix6MbiGppujYhPox8svcprLWFdWWheZBR++ZWMBhEZ8PeYo6VVcXiZUaNTe5ns7vxwOb0Kdo+MSwCeIdusDHy71aGEmtsS0Y3oTj1aoo7JWVvxfRmOsaajIAj9zep81rxpoadQXmsKPOr4E/h56lox9vNZ7GaqlccJh6I25FuTaiayLtJKygrqfqw35nw5EfE00YyhmSJ9wFIQzEXiBH9M0KDZYQYWZXd0Uc7D1Ik0gH+2N8klkwRnzIjTJhGQMKHyiIBJWodPmQd1TOroCRpE7SFhNL6SdDC5bnEEy4OLuNJeBKEGFw5F8oiA5TWX43f2vK9ArA9fn+sixbmVNHoE+4E47qGu7wk+g8Dvty2QCPEwi91+1oVp1CJ+O6evfRPZgr5NJ1lQEN5rbv6Kd86f9oHSDKY8kUKuyA492ouLp3rYCrRurVHAwH7k37DHeJbcrYqfKzwubdAe8DSsz8kQBqp86qwHWVZZ66UEfE822hQr+am/vkvUwXqE6oSQZyDs9NVTmaz06iCOCmnUxeeJnFxkeo3IpSR9fzS91jP5+6Pwp1hVKZm2y7h/gWxZZrK1rbOVMn2BE6nPrxgZ51RyCHdqOSp2cAh2G8ioPUR6yvFHcTBjnKd2/8g/BogVpCizIHGxUsashq1kijLQVHcC2OlzZdke6M0rZKskx/9C5zBUl/4XCQ6/9s5pziku3Ep2alRm85CjSaofW7VRwdtM5sa6YPY28KyIWZDhoEmOyv+HnYceCaA96pmYZUoJclhAdo5DBI8n1+GZUXxXnjfqxWWF0VF7vSJD+MIdNZsfy7pWNuE5MCsIoMTzniY/bPxrZY5MsAX1XwoSOeSRpUv8ABljUaUawv7EA3wD3kBnrKINUUppolEgs+qBvsQ+UEcw0p9d4LjGbagIiVj7PGo2GV5XDlKa0ZibHWDVGx0z5qjmh94tF72rJSK8xCqQRbEYRq4rEWLgqF5owrRwBw+V2QcZQKG4jZcj9Bts6WvpJwCZ4pR9oIcufZsigMtyml6Aum8BuJCaskOZzsvEg53g2n/nQgWxNoxHrENliCi4LJOaNP6MknkGtyJ1Gl19XCbeZ8UI9fazMKC306A4WJUOre/GNzhboLRgB.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1zb25uZXQtNS41LTIwMjYwOTI4fGNsYXVkZS1vbi1hd3MifQ"
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 259,
-            "completion_tokens": 246,
-            "total_tokens": 505,
-            "cost": 0.002978,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
+              "role": "system",
+              "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
             },
-            "cost_details": {
-              "upstream_inference_cost": 0.002978,
-              "upstream_inference_prompt_cost": 0.000518,
-              "upstream_inference_completions_cost": 0.00246
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 242,
-              "image_tokens": 0,
-              "audio_tokens": 0
+            {
+              "role": "user",
+              "content": "Refund rules of a file-sharing service (extract):\n4.1 Monthly plan: a refund is made within 7 days of the first payment, if the customer used less than 1 GB.\n4.2 Monthly plan: after 7 days, or after 1 GB of use, there is no refund. The plan runs to the end of its month.\n4.3 Yearly plan: a full refund is made within 30 days of the first payment, whatever the use.\n4.4 Yearly plan: after 30 days, the refund is the unused full months, minus a fee of 10% of the yearly price.\n4.5 When a customer upgrades from a monthly plan to a yearly plan, the yearly rules apply from the day of the upgrade, as if the yearly plan began that day.\nA customer paid for a monthly plan on 10 March and upgraded to a yearly plan on 5 April. On 6 May he asks for a refund.\nWhich clause gives the amount of his refund? Reply with the clause number only, for example 4.2."
             }
-          }
+          ]
         }
       },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594544-TwEbAIXcdpscLYXyeSth",
-          "object": "chat.completion",
-          "created": 1793594544,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Claude Platform on AWS",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "8460",
-                "refusal": null,
-                "reasoning": "With cancellation at day 9 of a 31-day July, 22 days go unused, so I'm prorating refunds: business at 100×22/31 ≈ 70.97 and support at 31×22/31 = 22, totaling roughly 92.97 USD, then converting to EUR at 0.91 giving about 84.6 EUR.\n\nWorking the exact fraction, 2882/31 × 0.91 = 2622.62/31 ≈ 84.60 EUR, which rounds to 8460 cents.\n\n",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "With cancellation at day 9 of a 31-day July, 22 days go unused, so I'm prorating refunds: business at 100×22/31 ≈ 70.97 and support at 31×22/31 = 22, totaling roughly 92.97 USD, then converting to EUR at 0.91 giving about 84.6 EUR.\n\nWorking the exact fraction, 2882/31 × 0.91 = 2622.62/31 ≈ 84.60 EUR, which rounds to 8460 cents.\n\n",
-                    "format": "anthropic-claude-v1",
-                    "index": 0,
-                    "signature": "CAQS6wgKEAgTGAI4AUIIdGhpbmtpbmcSDFV3ZGTk0+kiE0NrVxoMGPaoCUNg2I4vjh2fIjB12N6fg+BhidvwYFlX+DzqGrRMy0TeeVwMPY9pASsVyHuo6CN1Hx7CSGiz2FhyKFwqiAiBy0KHgoWF65j6EHrY9J5eVQBV5f4uqihWKItYEqZngNgvXqzBSdol98pRBfCMlDl2xtNmUzsqs0+NMVb+F00GHqnN2nWt6dlwtA1aVJ2sKTR4sjXrYMWY6kkErW/O8++51iA73sfrG7kbopfrikSr679l5Y6hjbkCKFgIw2rbpNryvqJOeYxaOKso351HjQcyMiRW8Chdk25x4Xaa7rg48avToCe/u5ji1S/B3vCz6R5/8m6WU8MB+3u5IGlzB+TMdTVgUffBJ/iMCp570CpBcmZCsAr5/cXATyS7My2HaOfmGX2QyWiSR9kvsCMz5Neu/mS/uOEimsUnjNWIG455ALckJ5IPMkU5SO96l2wzEoBngLuYoBZ9V1zwJprp1y8rslz+1eL0LFjCWLIicAhke8YS0ekTn2qcJOz1ktCjr6/DKgQWH3am5Xf8xE7oQH9zcIW2cMrnfrsLXXVoXKlXDrBX4SSPfxMbUDuJM2RCRQqSfRZjz1BUaJ4qiq04T6zdCdHtzfdM7s3SPVr2qU/T1eoRDysshHOrbni3LTciyom+L+gwDj9LJT/sbU7rHmx5unZ8Wn1TfigoCXo1KvM66rv41o99ck95qd3WsUcTTXWGbD9KkkRpH85w9hu/9n2xT95UXrlnQpbzef6x/viZGMJi3B6rA3aDKCm3CWjlx7kDCfNRz5gI80fvPUYdNfrpf2K4e20n2hGEZMorX5OKLEj/VkFi8nKtn+mCNm+K/rgLSmhrTjDKdwxSBlUxFCKBiI+UPALqF8AbeQuVCTGpD0jUjj6QbSsMkMEaHLlh/fkVN9swTmqkE6mwaqAHc8VTLcFXqs+z0eB3hT0im/yij52/H6kJRDdqfcvCwyhFhHK0UUTL0GYdNwJVuzoxHEp7zX1SiNzRJ7o8tr6BtAl+nL35VlfmQgB+oSdzcxBL5uREY5euQHN2ffEX5GhNoD4eO0zjPhVDMVKXoQbZ0mjjhOkhPj5+eOPOWcjFm2RwSN6Y/m3CJGrSKxVetuHH5wDBpJGFLy2sqJFU7gxslfBg2nY+YusIWTYC7ZRNkC4uAhYvVDfpZ8Pd5Eb0S50sTRYMQ1D3srpLVnrl3F4RtlcoXu+wxUJwnbPVUGD6iG7Wtddqp2waK2Js8a/e3MoVlBaq1311OklJwPD7OgOcB2KrW/VqQHNPVY3aCaDr8qAbYh9kNZZxD85+b/jDtwheIZzJ6oAED2CtoBBh92TAZ/pIebNHVvS7y9NfAz/SkNjIDcltT5fxhA2RLT9rWykuou2KYyQQ7Z/+bZalio7vRG11AKThEAkTECZ5sd1pVmSqeAC3n4quzLHNW0h4bt/Vx38Rx04lCTCHUqhQEUSfqaWsHyQrMvdhvbUYAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1zb25uZXQtNS41LTIwMjYwOTI4fGNsYXVkZS1vbi1hd3MifQ"
-                  }
-                ]
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594545-MaOyV31YDqDAVS46TGhj",
+            "object": "chat.completion",
+            "created": 1793594545,
+            "model": "deepseek/deepseek-v4.1-flash-1017",
+            "provider": "Ionstream",
+            "system_fingerprint": null,
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "4.4",
+                  "refusal": null,
+                  "reasoning": "We need answer. Need parse. Customer monthly paid Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Which clause gives amount? Clause 4.5 says yearly rules apply from day of upgrade as if yearly began that day. Refund request May 6. From Apr 5 to May 6 = 31 days? Need determine within 30 days? Apr 5 day upgrade, May 6. If counting 30 days: Apr 5 + 30 days = May 5? Depending inclusive. On May 6 after 30 days. So yearly after 30 days: 4.4 refund unused full months minus fee. Question asks which clause gives amount of refund. Could be 4.4. But maybe 4.5 is relevant to apply yearly rules. Need answer clause number only. It asks \"Which clause gives the amount of his refund?\" Since upgrade monthly to yearly, 4.5 determines yearly rules apply from upgrade. Then refund amount after 30 days under 4.4. Need reply clause number. Likely 4.4. Let's ensure no trick: On 6 May, upgrade Apr 5. Within 30 days? If date of upgrade as day 1, Apr 5 to May 4 = 30 days? May 5 = 31? Let's compute: Apr 5 to Apr 6 one day. Apr 5 to May 5 = 30 days (Apr has 30 days: Apr 5->May5 = 30). May 6 = 31 days. So after 30 days. Thus 4.4. If within 30 days full refund 4.3 via 4.5, but not. Final only clause number. 4.4.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "We need answer. Need parse. Customer monthly paid Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Which clause gives amount? Clause 4.5 says yearly rules apply from day of upgrade as if yearly began that day. Refund request May 6. From Apr 5 to May 6 = 31 days? Need determine within 30 days? Apr 5 day upgrade, May 6. If counting 30 days: Apr 5 + 30 days = May 5? Depending inclusive. On May 6 after 30 days. So yearly after 30 days: 4.4 refund unused full months minus fee. Question asks which clause gives amount of refund. Could be 4.4. But maybe 4.5 is relevant to apply yearly rules. Need answer clause number only. It asks \"Which clause gives the amount of his refund?\" Since upgrade monthly to yearly, 4.5 determines yearly rules apply from upgrade. Then refund amount after 30 days under 4.4. Need reply clause number. Likely 4.4. Let's ensure no trick: On 6 May, upgrade Apr 5. Within 30 days? If date of upgrade as day 1, Apr 5 to May 4 = 30 days? May 5 = 31? Let's compute: Apr 5 to Apr 6 one day. Apr 5 to May 5 = 30 days (Apr has 30 days: Apr 5->May5 = 30). May 6 = 31 days. So after 30 days. Thus 4.4. If within 30 days full refund 4.3 via 4.5, but not. Final only clause number. 4.4.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 286,
+              "completion_tokens": 373,
+              "total_tokens": 659,
+              "cost": 0.000231825,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.000231825,
+                "upstream_inference_prompt_cost": 0.00004719,
+                "upstream_inference_completions_cost": 0.000184635
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 369,
+                "image_tokens": 0,
+                "audio_tokens": 0
               }
             }
-          ],
-          "usage": {
-            "prompt_tokens": 259,
-            "completion_tokens": 293,
-            "total_tokens": 552,
-            "cost": 0.003448,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.003448,
-              "upstream_inference_prompt_cost": 0.000518,
-              "upstream_inference_completions_cost": 0.00293
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 289,
-              "image_tokens": 0,
-              "audio_tokens": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594549-eNSmcVepclD1mfrjABDc",
+            "object": "chat.completion",
+            "created": 1793594549,
+            "model": "deepseek/deepseek-v4.1-flash-1017",
+            "provider": "Ionstream",
+            "system_fingerprint": null,
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "4.4",
+                  "refusal": null,
+                  "reasoning": "We need answer only clause number. Need parse. Customer monthly Mar10, upgraded yearly Apr5. Refund request May6. Need determine clause gives amount. Upgrade: yearly rules apply from day of upgrade, as if yearly plan began that day. So yearly plan began Apr5. Request May6 = 31 days after Apr5? Apr5 to May5 =30 days? Let's count: Apr5 to Apr6 1 day, ... Apr5 to May5 30 days, May6 31 days. After 30 days. Thus 4.4 gives amount (unused full months minus 10%). Need answer 4.4. Ensure only clause number.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "We need answer only clause number. Need parse. Customer monthly Mar10, upgraded yearly Apr5. Refund request May6. Need determine clause gives amount. Upgrade: yearly rules apply from day of upgrade, as if yearly plan began that day. So yearly plan began Apr5. Request May6 = 31 days after Apr5? Apr5 to May5 =30 days? Let's count: Apr5 to Apr6 1 day, ... Apr5 to May5 30 days, May6 31 days. After 30 days. Thus 4.4 gives amount (unused full months minus 10%). Need answer 4.4. Ensure only clause number.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 286,
+              "completion_tokens": 144,
+              "total_tokens": 430,
+              "cost": 0.00011847,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.00011847,
+                "upstream_inference_prompt_cost": 0.00004719,
+                "upstream_inference_completions_cost": 0.00007128
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 140,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "gen-1793594551-gqDQFct6Vi1vJX6EPErw",
+            "object": "chat.completion",
+            "created": 1793594551,
+            "model": "deepseek/deepseek-v4.1-flash-1017",
+            "provider": "Ionstream",
+            "system_fingerprint": null,
+            "service_tier": null,
+            "choices": [
+              {
+                "index": 0,
+                "logprobs": null,
+                "finish_reason": "stop",
+                "native_finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "4.4",
+                  "refusal": null,
+                  "reasoning": "We need answer only clause number. Need parse. Customer paid monthly Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Need which clause gives amount. Clause 4.5 says when upgrades monthly to yearly, yearly rules apply from day of upgrade, as if yearly plan began that day. So from Apr 5 yearly. On May 6 is 31 days after Apr 5? Apr 5 to May 6: Apr 5->May 5 =30 days, May 6 =31 days. Within 30 days? If counting days, after 30 days. Clause 4.4 after 30 days refund unused full months minus fee. So amount by 4.4. Need consider if within 30 days? On May 6, 31 days after Apr 5, so after 30. Thus 4.4. Clause 4.3 if within 30 days full refund. Since 31 days, 4.4. Reply 4.4 only.",
+                  "reasoning_details": [
+                    {
+                      "type": "reasoning.text",
+                      "text": "We need answer only clause number. Need parse. Customer paid monthly Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Need which clause gives amount. Clause 4.5 says when upgrades monthly to yearly, yearly rules apply from day of upgrade, as if yearly plan began that day. So from Apr 5 yearly. On May 6 is 31 days after Apr 5? Apr 5 to May 6: Apr 5->May 5 =30 days, May 6 =31 days. Within 30 days? If counting days, after 30 days. Clause 4.4 after 30 days refund unused full months minus fee. So amount by 4.4. Need consider if within 30 days? On May 6, 31 days after Apr 5, so after 30. Thus 4.4. Clause 4.3 if within 30 days full refund. Since 31 days, 4.4. Reply 4.4 only.",
+                      "format": "unknown",
+                      "index": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 286,
+              "completion_tokens": 216,
+              "total_tokens": 502,
+              "cost": 0.00015411,
+              "is_byok": false,
+              "prompt_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "audio_tokens": 0,
+                "video_tokens": 0
+              },
+              "cost_details": {
+                "upstream_inference_cost": 0.00015411,
+                "upstream_inference_prompt_cost": 0.00004719,
+                "upstream_inference_completions_cost": 0.00010692
+              },
+              "completion_tokens_details": {
+                "reasoning_tokens": 212,
+                "image_tokens": 0,
+                "audio_tokens": 0
+              }
             }
           }
         }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594549-chzhcV9lcpKbugx2pIiH",
-          "object": "chat.completion",
-          "created": 1793594549,
-          "model": "anthropic/claude-sonnet-5.5",
-          "provider": "Claude Platform on AWS",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "end_turn",
-              "message": {
-                "role": "assistant",
-                "content": "8460",
-                "refusal": null,
-                "reasoning": "With 31 days in July and cancellation after 9 days used, 22 days remain unused. I'm calculating the refund: business fee prorated gives 100×22/31≈70.97, priority fee prorated gives 31×22/31=22, totaling about 92.97 USD, then converting to EUR at 0.91 gives roughly 84.60.\n\n",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "With 31 days in July and cancellation after 9 days used, 22 days remain unused. I'm calculating the refund: business fee prorated gives 100×22/31≈70.97, priority fee prorated gives 31×22/31=22, totaling about 92.97 USD, then converting to EUR at 0.91 gives roughly 84.60.\n\n",
-                    "format": "anthropic-claude-v1",
-                    "index": 0,
-                    "signature": "CAQSgAgKEAgTGAI4AUIIdGhpbmtpbmcSDEmfNJeXVUZ6qrX3lxoMAXTUZn4TBsPyBhh5IjDOF+kaXYhdQ4vM20BeDmf6Ea8O1dCQgqE7Y4mFcryRB2Z96VMWihICo3owtFOAelgqnQdNh/y/ee95f1RtPMRdW9fNv0lGKsPsCf/hnmUvJ18YG0/t0YTbhmfdEYyj56dcx2VTIr3PaKf2eo/aHBcgXVBK1w4AF7jDuGXFzYIOlSHvxZr+R79go8PLEgdaZr0bWMQwG+8WcmbZiaxn62pXCCAlkrmFZJrT7MKPj8k/6icQ0SN9fqUMoZfpTa5VXimlmTmttP+zQhXeNZ60CoojsowORERwheoJ3onRKPmBajz3sVqh7j+ZLs1u1d0plIHbZc/BaSKjMO5Ygu3X80TgsLT4Ipzt3dqjRpCu5/pN32DhBzcMc4sJ2YbX/fz86L17lQQj4JTjcKWfIzNcJrPoX0yvIa2klMWGeDkPy7gzX5b9iZBKARL1wcES4geh99u6WtIQheqhCXeQvVzSqSZZSK9aoe7Buso2IQqN/eL+RthKC6XXvh3wNit5XZfQokXAkg5uV1AhzF6cNNs1zrb81LpNPtqTx6Nefmp5+BLbWD7pymv7Fj3LLLfJb+ZrvIZrVIvUwaz5/G33PCKddgFFajp1RambFP+GoOPMGAsBYBd9pI/NrN3k7IAPsfQuCnMQLmN1pyrv6uAeT39XRGK6f3Jhij7ooIOoTDBvCd6MfitC/YbV3MGnmtk2a312jYXb9Jz1smNDGYqNeonRXAHMGeNeUKzRhmIHmReyxRaIn27OPjQRnxMCzYOAh36NCIBhDtjtmFToV4HP1TiA5xImILlfCzTaFkoZokUNohO9/vv47niETNvHSymEwL8DKcjBzNue2stLg00Q+KL/c7vyhhUKU/ThvS0pepMAMH7cHT2FdWcvmIyR9xJakbJ3J4GaOIZK5CERBb8H6HAPpywWOsmoFiD45j+JvyKOaqqnt7zuFWrQ/rKS22NjHQGizIx3IEFDi7sreSrvxd2c3V6CXHnbWhHtJH+kujBc/lHR0P8ihW027WNcFdm6I4Z8+jtt1NsmSazQSkIEDuDv5lOpfLyhQhbrh9o+NMtgnKXF2q5wM+MZDTfDjfCQ66XTZnMVWbMISAAFdNvad45CVUnTY206npqW4krZCOrnyOxjwLQPCdXa/0J27cmkIwDwCj+sKKFcvHw2xOC6y7EyZLGFwUsyJ9R4e+6TOJ8Y6gEgVpg8ZgHfaYJoUZpJZTJ9zM0y24K7l0cmPTXmVkkLP6LSdbrB4f28+LinCucuEB6cIERWUCTGW4ycaBtAmkdwq7Qqj0xqBRV+kB8Op6CT6/g2GAE=.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1zb25uZXQtNS41LTIwMjYwOTI4fGNsYXVkZS1vbi1hd3MifQ"
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 259,
-            "completion_tokens": 236,
-            "total_tokens": 495,
-            "cost": 0.002878,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.002878,
-              "upstream_inference_prompt_cost": 0.000518,
-              "upstream_inference_completions_cost": 0.00236
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 232,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "request": {
-      "method": "POST",
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "typesafe/jev-router",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You answer the questions of the support team of a file-sharing app. Reply with the answer only, in the form that the question asks for. Do not explain."
-          },
-          {
-            "role": "user",
-            "content": "Refund rules of a file-sharing service (extract):\n4.1 Monthly plan: a refund is made within 7 days of the first payment, if the customer used less than 1 GB.\n4.2 Monthly plan: after 7 days, or after 1 GB of use, there is no refund. The plan runs to the end of its month.\n4.3 Yearly plan: a full refund is made within 30 days of the first payment, whatever the use.\n4.4 Yearly plan: after 30 days, the refund is the unused full months, minus a fee of 10% of the yearly price.\n4.5 When a customer upgrades from a monthly plan to a yearly plan, the yearly rules apply from the day of the upgrade, as if the yearly plan began that day.\nA customer paid for a monthly plan on 10 March and upgraded to a yearly plan on 5 April. On 6 May he asks for a refund.\nWhich clause gives the amount of his refund? Reply with the clause number only, for example 4.2."
-          }
-        ]
-      }
-    },
-    "responses": [
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594545-MaOyV31YDqDAVS46TGhj",
-          "object": "chat.completion",
-          "created": 1793594545,
-          "model": "deepseek/deepseek-v4.1-flash-1017",
-          "provider": "Ionstream",
-          "system_fingerprint": null,
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "4.4",
-                "refusal": null,
-                "reasoning": "We need answer. Need parse. Customer monthly paid Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Which clause gives amount? Clause 4.5 says yearly rules apply from day of upgrade as if yearly began that day. Refund request May 6. From Apr 5 to May 6 = 31 days? Need determine within 30 days? Apr 5 day upgrade, May 6. If counting 30 days: Apr 5 + 30 days = May 5? Depending inclusive. On May 6 after 30 days. So yearly after 30 days: 4.4 refund unused full months minus fee. Question asks which clause gives amount of refund. Could be 4.4. But maybe 4.5 is relevant to apply yearly rules. Need answer clause number only. It asks \"Which clause gives the amount of his refund?\" Since upgrade monthly to yearly, 4.5 determines yearly rules apply from upgrade. Then refund amount after 30 days under 4.4. Need reply clause number. Likely 4.4. Let's ensure no trick: On 6 May, upgrade Apr 5. Within 30 days? If date of upgrade as day 1, Apr 5 to May 4 = 30 days? May 5 = 31? Let's compute: Apr 5 to Apr 6 one day. Apr 5 to May 5 = 30 days (Apr has 30 days: Apr 5->May5 = 30). May 6 = 31 days. So after 30 days. Thus 4.4. If within 30 days full refund 4.3 via 4.5, but not. Final only clause number. 4.4.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer. Need parse. Customer monthly paid Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Which clause gives amount? Clause 4.5 says yearly rules apply from day of upgrade as if yearly began that day. Refund request May 6. From Apr 5 to May 6 = 31 days? Need determine within 30 days? Apr 5 day upgrade, May 6. If counting 30 days: Apr 5 + 30 days = May 5? Depending inclusive. On May 6 after 30 days. So yearly after 30 days: 4.4 refund unused full months minus fee. Question asks which clause gives amount of refund. Could be 4.4. But maybe 4.5 is relevant to apply yearly rules. Need answer clause number only. It asks \"Which clause gives the amount of his refund?\" Since upgrade monthly to yearly, 4.5 determines yearly rules apply from upgrade. Then refund amount after 30 days under 4.4. Need reply clause number. Likely 4.4. Let's ensure no trick: On 6 May, upgrade Apr 5. Within 30 days? If date of upgrade as day 1, Apr 5 to May 4 = 30 days? May 5 = 31? Let's compute: Apr 5 to Apr 6 one day. Apr 5 to May 5 = 30 days (Apr has 30 days: Apr 5->May5 = 30). May 6 = 31 days. So after 30 days. Thus 4.4. If within 30 days full refund 4.3 via 4.5, but not. Final only clause number. 4.4.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 286,
-            "completion_tokens": 373,
-            "total_tokens": 659,
-            "cost": 0.000231825,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.000231825,
-              "upstream_inference_prompt_cost": 0.00004719,
-              "upstream_inference_completions_cost": 0.000184635
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 369,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594549-eNSmcVepclD1mfrjABDc",
-          "object": "chat.completion",
-          "created": 1793594549,
-          "model": "deepseek/deepseek-v4.1-flash-1017",
-          "provider": "Ionstream",
-          "system_fingerprint": null,
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "4.4",
-                "refusal": null,
-                "reasoning": "We need answer only clause number. Need parse. Customer monthly Mar10, upgraded yearly Apr5. Refund request May6. Need determine clause gives amount. Upgrade: yearly rules apply from day of upgrade, as if yearly plan began that day. So yearly plan began Apr5. Request May6 = 31 days after Apr5? Apr5 to May5 =30 days? Let's count: Apr5 to Apr6 1 day, ... Apr5 to May5 30 days, May6 31 days. After 30 days. Thus 4.4 gives amount (unused full months minus 10%). Need answer 4.4. Ensure only clause number.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer only clause number. Need parse. Customer monthly Mar10, upgraded yearly Apr5. Refund request May6. Need determine clause gives amount. Upgrade: yearly rules apply from day of upgrade, as if yearly plan began that day. So yearly plan began Apr5. Request May6 = 31 days after Apr5? Apr5 to May5 =30 days? Let's count: Apr5 to Apr6 1 day, ... Apr5 to May5 30 days, May6 31 days. After 30 days. Thus 4.4 gives amount (unused full months minus 10%). Need answer 4.4. Ensure only clause number.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 286,
-            "completion_tokens": 144,
-            "total_tokens": 430,
-            "cost": 0.00011847,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.00011847,
-              "upstream_inference_prompt_cost": 0.00004719,
-              "upstream_inference_completions_cost": 0.00007128
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 140,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793594551-gqDQFct6Vi1vJX6EPErw",
-          "object": "chat.completion",
-          "created": 1793594551,
-          "model": "deepseek/deepseek-v4.1-flash-1017",
-          "provider": "Ionstream",
-          "system_fingerprint": null,
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "4.4",
-                "refusal": null,
-                "reasoning": "We need answer only clause number. Need parse. Customer paid monthly Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Need which clause gives amount. Clause 4.5 says when upgrades monthly to yearly, yearly rules apply from day of upgrade, as if yearly plan began that day. So from Apr 5 yearly. On May 6 is 31 days after Apr 5? Apr 5 to May 6: Apr 5->May 5 =30 days, May 6 =31 days. Within 30 days? If counting days, after 30 days. Clause 4.4 after 30 days refund unused full months minus fee. So amount by 4.4. Need consider if within 30 days? On May 6, 31 days after Apr 5, so after 30. Thus 4.4. Clause 4.3 if within 30 days full refund. Since 31 days, 4.4. Reply 4.4 only.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer only clause number. Need parse. Customer paid monthly Mar 10, upgraded to yearly Apr 5. On May 6 asks refund. Need which clause gives amount. Clause 4.5 says when upgrades monthly to yearly, yearly rules apply from day of upgrade, as if yearly plan began that day. So from Apr 5 yearly. On May 6 is 31 days after Apr 5? Apr 5 to May 6: Apr 5->May 5 =30 days, May 6 =31 days. Within 30 days? If counting days, after 30 days. Clause 4.4 after 30 days refund unused full months minus fee. So amount by 4.4. Need consider if within 30 days? On May 6, 31 days after Apr 5, so after 30. Thus 4.4. Clause 4.3 if within 30 days full refund. Since 31 days, 4.4. Reply 4.4 only.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 286,
-            "completion_tokens": 216,
-            "total_tokens": 502,
-            "cost": 0.00015411,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.00015411,
-              "upstream_inference_prompt_cost": 0.00004719,
-              "upstream_inference_completions_cost": 0.00010692
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 212,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      }
-    ]
-  }
-]
+      ]
+    }
+  ]
+}

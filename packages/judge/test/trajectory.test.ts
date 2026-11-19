@@ -210,22 +210,17 @@ describe('trajectoryJudge', () => {
 
   it('takes explicit undefined defaults and never exposes an output/context picker', async () => {
     const model = fakeModel([verdictText(true)]);
-    const extra = {
-      output: () => {
-        throw new Error('not a trajectory option');
-      },
-      context: () => {
-        throw new Error('not a trajectory option');
-      },
-    };
+    for (const key of ['output', 'context']) {
+      const options = { model, rubric: 'r', [key]: undefined } as TrajectoryJudgeOptions;
+      expect(() => trajectoryJudge(options)).toThrow(`trajectoryJudge: "${key}" is not an option`);
+    }
     const judge = trajectoryJudge({
       model,
       rubric: 'r',
       name: undefined,
       expected: undefined,
       temperature: undefined,
-      ...extra,
-    } as unknown as TrajectoryJudgeOptions);
+    });
     await judge.score({
       evalCase: aCase('case', 'q'),
       output: 'not graded',
@@ -362,13 +357,12 @@ describe('trajectoryJudge', () => {
   });
 });
 
-// tsc checks this test (`pnpm --filter @trialkit/judge typecheck`). `TrajectoryJudgeOptions<E>` had
-// one parameter, the `expected` type, before `input` joined it: a caller's first argument stays that.
-it('takes the expected type first and the input type second', () => {
-  expectTypeOf<TrajectoryJudgeOptions<number>['expected']>().toEqualTypeOf<
+// tsc checks the input-first generic order of the trajectory options.
+it('takes the input type first and the expected type second', () => {
+  expectTypeOf<TrajectoryJudgeOptions<boolean, number>['expected']>().toEqualTypeOf<
     string | ((expected: number) => string | undefined) | undefined
   >();
-  expectTypeOf<TrajectoryJudgeOptions<number, boolean>['input']>().toEqualTypeOf<
+  expectTypeOf<TrajectoryJudgeOptions<boolean, number>['input']>().toEqualTypeOf<
     ((input: boolean) => string | undefined) | undefined
   >();
 });

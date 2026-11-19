@@ -1,7 +1,7 @@
 """The evidence of each assistant decision of a conversation, for the metrics that grade one.
 
-`retrieval_turns` gives the evidence of the retrieval metrics, such as `faithfulness_v2`, and
-`tool_decisions` gives the evidence of `tool_appropriateness_v2`.
+`retrieval_turns` gives the evidence of the retrieval metrics, such as `faithfulness_v1`, and
+`tool_decisions` gives the evidence of `tool_appropriateness_v1`.
 """
 
 from __future__ import annotations
@@ -10,14 +10,9 @@ from collections.abc import Mapping, Sequence
 from typing import Any, NotRequired, TypedDict, cast
 
 from trialkit.core import Span
-from trialkit.core.errors import misuse
-from trialkit.core.util import (
-    canonical_json,
-    describe_value,
-    is_plain_object,
-    trim_text,
-    validate_spans,
-)
+from trialkit.core.adapter import misuse
+from trialkit.core.internal import validate_spans
+from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
 from ._conversation import Conversation, ConversationProblem, conversation_text, read_conversation
 from ._templates import Tool
@@ -44,7 +39,7 @@ class RetrievalTurn(TypedDict):
 
 
 class ToolDecision(TypedDict):
-    """The evidence of one assistant decision, for `tool_appropriateness_v2`.
+    """The evidence of one assistant decision, for `tool_appropriateness_v1`.
 
     The metric reads `request` and `tools`. It also grades the `spans` of the decision, which a
     judge reads from the trial, not from the evidence: record them with `ctx.span`, or give them to
@@ -88,10 +83,10 @@ def retrieval_turns(
     has the full dialogue before the turn as `request`, the snapshot of the turn alone as `sources`
     and its content as `answer`: earlier snapshots are never pooled, and no later turn is shown.
     Give a result to a metric as it is, for example
-    `await score(metric_judge(faithfulness_v2, model=model), turn)`, and keep each verdict apart.
+    `await score(metric_judge(faithfulness_v1, model=model), turn)`, and keep each verdict apart.
 
     With `references` (the factual reference answer of each turn, by turn ID), each result also has
-    `reference`, for `context_ranking_v2` and `reference_coverage_v2`. A turn without a nonblank
+    `reference`, for `context_ranking_v1` and `reference_coverage_v1`. A turn without a nonblank
     reference is misuse. So is a conversation that is invalid or has no turn with a snapshot.
     """
     fn = "retrieval_turns"
@@ -134,7 +129,7 @@ def tool_decisions(conversation: Conversation, spans: Sequence[Span]) -> list[To
     Each result has the full dialogue before the decision as `request`, the `availableTools` of the
     decision as `tools`, and the spans that the decision and its tool results map through `spanIds`,
     in the order of `spans`. A span whose parent is not among them has no parent. Give the evidence
-    to `tool_appropriateness_v2` as it is, in a trial that records the `spans` of its decision. Keep
+    to `tool_appropriateness_v1` as it is, in a trial that records the `spans` of its decision. Keep
     each verdict apart.
 
     `spans` are the recorded spans of the whole conversation, valid as `ctx.span` takes them. The

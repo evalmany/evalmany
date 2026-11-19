@@ -143,7 +143,7 @@ describe('test-file Studio runs', () => {
       );
       expect(recorded).toContainEqual(
         expect.objectContaining({
-          type: 'Attachment',
+          type: 'AttachmentAdded',
           caseId: 'a',
           name: 'run',
           value: { input: 'edited', output: 'draft:edited' },

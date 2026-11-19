@@ -38,7 +38,7 @@ describe('the MLflow prompt fixtures', () => {
 
     // Exactly one of the two says what the call must do.
     expect((fixture.result === undefined) !== (fixture.error === undefined)).toBe(true);
-    const outcome = await loadPrompt(options as LoadPromptOptions).then(
+    const outcome = await loadPrompt(options as unknown as LoadPromptOptions).then(
       (prompt) => ({ prompt }),
       (error: Error) => ({ error }),
     );

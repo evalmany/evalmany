@@ -125,7 +125,7 @@ function judgeFor(
   return pairwiseJudge({
     model,
     rubric,
-    ...(passing !== null && { pass: (label: PairwiseLabel) => passing.includes(label) }),
+    ...(passing !== null && { passLabel: (label: PairwiseLabel) => passing.includes(label) }),
     ...(temperature !== null && { temperature }),
   });
 }
@@ -239,7 +239,7 @@ describe('the pass rule', () => {
     const judge = pairwiseJudge({
       model,
       rubric,
-      pass: (label) => {
+      passLabel: (label) => {
         asked.push(label);
         return label !== 'baseline';
       },
@@ -408,8 +408,8 @@ describe('calibration', () => {
       { evalCase: aCase('b', 'input'), output: evidence, label: 'tie' },
     ]);
     expect(report.results).toEqual([
-      { caseId: 'a', human: 'candidate', judge: 'candidate' },
-      { caseId: 'b', human: 'tie', judge: 'candidate' },
+      { caseId: 'a', human: 'candidate', judgeLabel: 'candidate' },
+      { caseId: 'b', human: 'tie', judgeLabel: 'candidate' },
     ]);
     expect(report.judge?.template).toBe('preference@1');
     expect(model.requests).toHaveLength(4);
@@ -425,7 +425,7 @@ describe('order flips in calibration', () => {
       { evalCase: aCase('c', 'input'), output: evidence, label: 'baseline' },
     ]);
     expect(report.orderFlips).toEqual(['a', 'b', 'c']);
-    expect(report.results.map(({ judge }) => judge)).toEqual(['tie', 'tie', 'tie']);
+    expect(report.results.map(({ judgeLabel }) => judgeLabel)).toEqual(['tie', 'tie', 'tie']);
     expect(model.requests).toHaveLength(6);
   });
 });
@@ -436,9 +436,9 @@ describe('creation', () => {
     for (const [key, value] of Object.entries(row.options ?? {})) {
       options[key] = value === null ? undefined : value;
     }
-    if (row.passReturns !== undefined) options['pass'] = () => row.passReturns;
+    if (row.passReturns !== undefined) options['passLabel'] = () => row.passReturns;
     if (row.passThrows) {
-      options['pass'] = () => {
+      options['passLabel'] = () => {
         throw new Error('the pass rule ran');
       };
     }

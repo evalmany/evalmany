@@ -2,22 +2,39 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
-import { loadCassette, saveCassette } from '../src/node/index.js';
+import { readCassette, writeCassette } from '../src/node/index.js';
 import { ask, entryOf, json, numberedFetch, startServer, tempFolder } from './helpers.js';
 
 const dir = tempFolder('trialkit-replay-');
 
-describe('saveCassette and loadCassette', () => {
+describe('writeCassette and readCassette', () => {
+  it('writes a versioned envelope and reads existing bare arrays', () => {
+    const path = join(dir, 'versioned.json');
+    const cassette = [entryOf('a', 'a1')];
+    writeCassette(path, cassette);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, entries: cassette });
+    writeFileSync(path, JSON.stringify(cassette));
+    expect(readCassette(path)).toEqual(cassette);
+  });
+
+  it('rejects an unsupported cassette version', () => {
+    const path = join(dir, 'future.json');
+    writeFileSync(path, JSON.stringify({ version: 2, entries: [] }));
+    expect(() => readCassette(path)).toThrow(
+      `readCassette: ${path}: unsupported cassette version 2`,
+    );
+  });
+
   it('write a cassette as JSON with two spaces of indent and a line feed at the end, and read it back', () => {
     const path = join(dir, 'round-trip.json');
     const cassette: Cassette = [entryOf('a', { reply: 1 }, { reply: 2 }), entryOf('b', 'b1')];
 
-    saveCassette(path, cassette);
+    writeCassette(path, cassette);
 
     const text = readFileSync(path, 'utf8');
-    expect(text).toBe(`${JSON.stringify(cassette, null, 2)}\n`);
-    expect(text).toContain('\n  {\n    "request": {');
-    expect(loadCassette(path)).toEqual(cassette);
+    expect(text).toBe(`${JSON.stringify({ version: 1, entries: cassette }, null, 2)}\n`);
+    expect(text).toContain('\n    {\n      "request": {');
+    expect(readCassette(path)).toEqual(cassette);
   });
 
   // A cassette in memory can hold -0 and Infinity (from 1e400 in a response). `JSON.stringify` writes
@@ -26,49 +43,51 @@ describe('saveCassette and loadCassette', () => {
     const path = join(dir, 'doubles.json');
     const cassette: Cassette = [entryOf('a', { zero: -0, huge: Number.POSITIVE_INFINITY })];
 
-    saveCassette(path, cassette);
+    writeCassette(path, cassette);
 
-    expect(loadCassette(path)).toEqual([entryOf('a', { zero: 0, huge: null })]);
+    expect(readCassette(path)).toEqual([entryOf('a', { zero: 0, huge: null })]);
   });
 
   it('make the missing folders, and replace a file that exists', () => {
     const path = join(dir, 'new', 'folders', 'cassette.json');
 
-    saveCassette(path, [entryOf('a', 'a1')]);
-    saveCassette(path, [entryOf('b', 'b1')]);
+    writeCassette(path, [entryOf('a', 'a1')]);
+    writeCassette(path, [entryOf('b', 'b1')]);
 
-    expect(loadCassette(path)).toEqual([entryOf('b', 'b1')]);
+    expect(readCassette(path)).toEqual([entryOf('b', 'b1')]);
   });
 
   it('write an empty cassette, and read it as one', () => {
     const path = join(dir, 'empty.json');
 
-    saveCassette(path, []);
+    writeCassette(path, []);
 
-    expect(readFileSync(path, 'utf8')).toBe('[]\n');
-    expect(loadCassette(path)).toEqual([]);
+    expect(readFileSync(path, 'utf8')).toBe(
+      `${JSON.stringify({ version: 1, entries: [] }, null, 2)}\n`,
+    );
+    expect(readCassette(path)).toEqual([]);
   });
 
-  it('refuse a cassette that loadCassette would refuse, and leave the file as it was', () => {
+  it('refuse a cassette that readCassette would refuse, and leave the file as it was', () => {
     const path = join(dir, 'kept.json');
-    saveCassette(path, [entryOf('a', 'a1')]);
+    writeCassette(path, [entryOf('a', 'a1')]);
 
     expect(() =>
-      saveCassette(path, [{ request: {}, responses: [] }] as unknown as Cassette),
-    ).toThrow('saveCassette: cassette[0].request.method must be an HTTP method');
-    expect(() => saveCassette(path, {} as unknown as Cassette)).toThrow(
-      'saveCassette: the cassette must be an array of entries, got {}',
+      writeCassette(path, [{ request: {}, responses: [] }] as unknown as Cassette),
+    ).toThrow('writeCassette: cassette[0].request.method must be an HTTP method');
+    expect(() => writeCassette(path, {} as unknown as Cassette)).toThrow(
+      'writeCassette: the cassette must be an array of entries, got {}',
     );
 
-    expect(loadCassette(path)).toEqual([entryOf('a', 'a1')]);
+    expect(readCassette(path)).toEqual([entryOf('a', 'a1')]);
   });
 
   it('refuse a path that is not a non-empty string', () => {
-    expect(() => saveCassette('', [])).toThrow(
-      'saveCassette: path must be a non-empty string, got ""',
+    expect(() => writeCassette('', [])).toThrow(
+      'writeCassette: path must be a non-empty string, got ""',
     );
-    expect(() => loadCassette(5 as unknown as string)).toThrow(
-      'loadCassette: path must be a non-empty string, got 5',
+    expect(() => readCassette(5 as unknown as string)).toThrow(
+      'readCassette: path must be a non-empty string, got 5',
     );
   });
 
@@ -76,35 +95,35 @@ describe('saveCassette and loadCassette', () => {
     const path = join(dir, 'bom.json');
     writeFileSync(path, `\uFEFF${JSON.stringify([entryOf('a', 'a1')])}`);
 
-    expect(loadCassette(path)).toEqual([entryOf('a', 'a1')]);
+    expect(readCassette(path)).toEqual([entryOf('a', 'a1')]);
   });
 
   // Only a mark at the start of the file is a byte order mark. In a value, U+FEFF is part of the text.
   it('keep a U+FEFF that is inside a value', () => {
     const path = join(dir, 'bom-inside.json');
     const cassette: Cassette = [entryOf('a', { text: 'a\uFEFFb' })];
-    saveCassette(path, cassette);
+    writeCassette(path, cassette);
 
-    expect(loadCassette(path)).toEqual(cassette);
+    expect(readCassette(path)).toEqual(cassette);
   });
 
   it('throw, with the path in the message, for a file that does not exist', () => {
     const path = join(dir, 'missing', 'nope.json');
 
-    expect(() => loadCassette(path)).toThrow(`loadCassette: ${path} does not exist`);
+    expect(() => readCassette(path)).toThrow(`readCassette: ${path} does not exist`);
   });
 
   it('throw, with the path in the message, for a file that is not JSON', () => {
     const path = join(dir, 'not-json.json');
     writeFileSync(path, '[{"request":');
 
-    expect(() => loadCassette(path)).toThrow(`loadCassette: ${path} is not valid JSON: `);
+    expect(() => readCassette(path)).toThrow(`readCassette: ${path} is not valid JSON: `);
   });
 
   it('keep the error of the file system, and the error of the parser, as the cause', () => {
     const causeOf = (path: string): unknown => {
       try {
-        loadCassette(path);
+        readCassette(path);
       } catch (caught) {
         return caught instanceof Error ? caught.cause : 'not an error';
       }
@@ -123,11 +142,11 @@ describe('saveCassette and loadCassette', () => {
     const wrongEntry = join(dir, 'wrong-entry.json');
     writeFileSync(wrongEntry, JSON.stringify([entryOf('a', 'a1'), { request: null }]));
 
-    expect(() => loadCassette(path)).toThrow(
-      `loadCassette: ${path}: the cassette must be an array of entries, got {"sha256:abc":{"responses":[]}}`,
+    expect(() => readCassette(path)).toThrow(
+      `readCassette: ${path}: the cassette must be an array of entries, got {"sha256:abc":{"responses":[]}}`,
     );
-    expect(() => loadCassette(wrongEntry)).toThrow(
-      `loadCassette: ${wrongEntry}: cassette[1].request must be an object, got null`,
+    expect(() => readCassette(wrongEntry)).toThrow(
+      `readCassette: ${wrongEntry}: cassette[1].request must be an object, got null`,
     );
   });
 
@@ -137,7 +156,7 @@ describe('saveCassette and loadCassette', () => {
     let error: unknown;
 
     try {
-      loadCassette(folder);
+      readCassette(folder);
     } catch (caught) {
       error = caught;
     }
@@ -156,14 +175,14 @@ describe('recording to a file', () => {
     try {
       const cassette: Cassette = [];
       const recording = recordingFetch(globalThis.fetch, cassette, {
-        save: () => saveCassette(path, cassette),
+        save: () => writeCassette(path, cassette),
       });
       const url = `${server.url}/v1/chat`;
 
       expect(existsSync(path)).toBe(false);
       const first = await recording(url, { method: 'POST', body: '{"question":"a"}' });
       // The file is there when the call returns: a run that stops now loses nothing.
-      expect(loadCassette(path)).toHaveLength(1);
+      expect(readCassette(path)).toHaveLength(1);
       await first.text();
       await recording(url, { method: 'POST', body: '{"question":"a"}' });
       await recording(url, { method: 'POST', body: '{"question":"b"}' });
@@ -171,7 +190,7 @@ describe('recording to a file', () => {
       await server.close();
 
       // The server is closed. The replay answers from the file.
-      const replay = replayFetch(loadCassette(path));
+      const replay = replayFetch(readCassette(path));
       const answers: unknown[] = [];
       for (const question of ['a', 'a', 'b', 'a']) {
         const response = await replay(url, { method: 'POST', body: JSON.stringify({ question }) });
@@ -195,14 +214,14 @@ describe('recording to a file', () => {
     const fetch = recordingFetch(numberedFetch(), cassette, {
       save: () => {
         if (++saves === 2) throw new Error('disk is full');
-        saveCassette(path, cassette);
+        writeCassette(path, cassette);
       },
     });
 
     await ask(fetch, 'a');
     await expect(ask(fetch, 'b')).rejects.toThrow('disk is full');
 
-    expect(loadCassette(path)).toEqual([entryOf('a', { reply: 1 })]);
+    expect(readCassette(path)).toEqual([entryOf('a', { reply: 1 })]);
   });
 
   it('does not write a file for a run that records nothing', async () => {
@@ -210,7 +229,7 @@ describe('recording to a file', () => {
     const cassette: Cassette = [];
     const real = async () => json({ error: 'overloaded' }, { status: 503 });
 
-    await ask(recordingFetch(real, cassette, { save: () => saveCassette(path, cassette) }), 'a');
+    await ask(recordingFetch(real, cassette, { save: () => writeCassette(path, cassette) }), 'a');
 
     expect(existsSync(path)).toBe(false);
   });

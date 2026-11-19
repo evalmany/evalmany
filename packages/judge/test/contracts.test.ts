@@ -11,7 +11,7 @@ import {
   trajectoryJudge,
 } from '../src/index.js';
 import * as metrics from '../src/metrics.js';
-import { type OpenAIChatReply, openaiModel } from '../src/openai.js';
+import { type OpenaiChatReply, openaiModel } from '../src/openai.js';
 import { parseChoice, parseVerdict } from '../src/reply.js';
 import * as templates from '../src/templates.js';
 import { aCase, fakeContext, fakeModel, verdictText } from './helpers.js';
@@ -70,7 +70,7 @@ const contractTemplates = {
 const replies = fixture<{
   verdict: ReplyRow[];
   choice: ReplyRow[];
-  openai: { id: string; body: OpenAIChatReply; error: string }[];
+  openai: { id: string; body: OpenaiChatReply; error: string }[];
 }>('judge-replies');
 const options = fixture<{
   rubrics: Row[];
@@ -125,7 +125,7 @@ function judgeOf(
   const { choices, temperature } = settings;
   const common = { model, rubric: 'r', ...(temperature !== null && { temperature }) };
   if (choices !== undefined) {
-    return classifierJudge({ ...common, choices, ...(custom && { pass }) });
+    return classifierJudge({ ...common, choices, ...(custom && { passLabel: pass }) });
   }
   return kind === 'trajectory' ? trajectoryJudge(common) : rubricJudge(common);
 }
@@ -275,7 +275,7 @@ describe('shared judge options', () => {
           model,
           rubric: 'r',
           choices: { yes: 1, no: 0 },
-          pass,
+          passLabel: pass,
           ...(template && { template: contractTemplates['fixed-labels'] }),
           ...patch,
         } as never);
@@ -428,7 +428,12 @@ it('rejects invalid and throwing pass rules at creation', () => {
   const model = fakeModel([]);
   for (const value of [undefined, null, 1, 'yes']) {
     expect(() =>
-      classifierJudge({ model, rubric: 'r', choices: { ok: 1 }, pass: (() => value) as never }),
+      classifierJudge({
+        model,
+        rubric: 'r',
+        choices: { ok: 1 },
+        passLabel: (() => value) as never,
+      }),
     ).toThrow('must return a boolean');
   }
   expect(() =>
@@ -436,7 +441,7 @@ it('rejects invalid and throwing pass rules at creation', () => {
       model,
       rubric: 'r',
       choices: { ok: 1 },
-      pass: () => {
+      passLabel: () => {
         throw new Error('pass rule broke');
       },
     }),

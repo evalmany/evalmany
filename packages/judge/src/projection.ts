@@ -1,13 +1,13 @@
 // The evidence of each assistant decision of a conversation, for the metrics that grade one
 // decision: the retrieval metrics (`retrievalTurns`) and tool appropriateness (`toolDecisions`).
 import type { Span } from '@trialkit/core';
+import { validateSpans } from '@trialkit/core/internal';
 import {
   canonicalJson,
   describeValue,
   isPlainObject,
   misuseError,
   trimText,
-  validateSpans,
 } from '@trialkit/core/util';
 import {
   type Conversation,
@@ -18,8 +18,8 @@ import {
 import type { Tool } from './template.js';
 
 /**
- * The evidence of one assistant turn that has a retrieval snapshot, for `faithfulnessV2`,
- * `contextRelevanceV2` and the other metrics that read these fields. `turnId` names the turn, and
+ * The evidence of one assistant turn that has a retrieval snapshot, for `faithfulnessV1`,
+ * `contextRelevanceV1` and the other metrics that read these fields. `turnId` names the turn, and
  * no metric reads it.
  */
 export interface RetrievalTurn {
@@ -38,7 +38,7 @@ export interface ReferencedRetrievalTurn extends RetrievalTurn {
 }
 
 /**
- * The evidence of one assistant decision, for `toolAppropriatenessV2`. The metric reads `request`
+ * The evidence of one assistant decision, for `toolAppropriatenessV1`. The metric reads `request`
  * and `tools`. It also grades the `spans` of the decision, which a judge reads from the trial, not
  * from the evidence: record them with `ctx.span`, or give them to `calibrate` as `spans`.
  */
@@ -77,10 +77,10 @@ function turnsOf(fn: string, conversation: unknown): readonly ConversationTurn[]
  * order. A turn without the field has no retrieval to grade. Each result has the full dialogue
  * before the turn as `request`, the turn's own snapshot as `sources` and its content as `answer`:
  * earlier snapshots are never pooled, and no later turn is shown. Give it to a metric as it is, for
- * example `score(metricJudge(faithfulnessV2, { model }), turn)`. Keep each verdict apart.
+ * example `score(metricJudge(faithfulnessV1, { model }), turn)`. Keep each verdict apart.
  *
  * With `references` (the factual reference answer of each turn, by turn ID), each result also has
- * `reference` for `contextRankingV2` and `referenceCoverageV2`. A turn without a nonblank
+ * `reference` for `contextRankingV1` and `referenceCoverageV1`. A turn without a nonblank
  * reference is misuse. So is a conversation that is invalid or has no turn with a snapshot.
  */
 export function retrievalTurns(
@@ -140,7 +140,7 @@ function referenceOf(fn: string, references: References, turnId: string): string
  * full dialogue before the decision as `request`, the decision's own `availableTools` as `tools`
  * and the spans that the decision and its tool results map through `spanIds`, in the order of
  * `spans`. A span whose parent is not among them has no parent. Give the evidence to
- * `toolAppropriatenessV2` as it is, in a trial that records the `spans` of its decision. Keep each
+ * `toolAppropriatenessV1` as it is, in a trial that records the `spans` of its decision. Keep each
  * verdict apart.
  *
  * `spans` are the recorded spans of the whole conversation, valid as `ctx.span` takes them. The

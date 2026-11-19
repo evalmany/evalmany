@@ -1,17 +1,23 @@
 // Checks the options when `recordingFetch` or `replayFetch` is called, so that a mistake never waits
 // for the first request.
+import { rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { CREDENTIAL_HEADERS, queryKey } from './credentials.js';
 
 /** A header name, as RFC 9110 writes a token. */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-/** The options object: `undefined`, or a plain object. */
-export function optionsObject(options: unknown, who: string): Record<string, unknown> {
+/** The options object: `undefined`, or a plain object with no key but `names`. */
+export function optionsObject(
+  options: unknown,
+  who: string,
+  names: readonly string[],
+): Record<string, unknown> {
   if (options === undefined) return {};
   if (!isPlainObject(options)) {
     throw new TypeError(`${who}: options must be an object, got ${describeValue(options)}`);
   }
+  rejectUnknownKeys(who, options, names);
   return options;
 }
 

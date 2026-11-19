@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from mlflow_support import asynctest
 
-from trialkit.core.util import call_in_thread
+from trialkit.core.internal import call_in_thread
 
 
 def workers() -> list[threading.Thread]:

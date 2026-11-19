@@ -4,7 +4,8 @@ import { type FileHandle, mkdir, open, readFile, writeFile } from 'node:fs/promi
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import type { CaseCompleted, EvalCase, TrialkitEvent } from '@trialkit/core';
-import { canonicalJson, isPlainObject, MAX_TIMER_MS } from '@trialkit/core/util';
+import { MAX_TIMER_MS } from '@trialkit/core/internal';
+import { canonicalJson, isPlainObject } from '@trialkit/core/util';
 import { inputHash } from '../case-hash.js';
 import type { StudioRunOptions, StudioTestDefinition } from '../index.js';
 import {
@@ -408,7 +409,7 @@ function discoverCases(events: TrialkitEvent[]): JsonObject[] {
       discovered.set(event.caseId, { id: event.caseId, input: null });
     }
     if (
-      event.type === 'Attachment' &&
+      event.type === 'AttachmentAdded' &&
       event.name === 'run' &&
       isPlainObject(event.value) &&
       Object.hasOwn(event.value, 'input')

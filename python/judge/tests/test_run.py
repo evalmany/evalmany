@@ -13,6 +13,7 @@ from trialkit.core import (
     EvalCase,
     EvalDefinition,
     ScoreValue,
+    TokenUsage,
     TrialContext,
     run_eval,
     scorer,
@@ -34,7 +35,7 @@ def test_bad_reply_usage_is_attributed_to_scorers() -> None:
     model = from_function(
         "fake:judge",
         lambda _: ModelReply(
-            text="bad", model="fake", usage={"input_tokens": 7, "output_tokens": 2, "cost": 0.01}
+            text="bad", model="fake", usage=TokenUsage(input_tokens=7, output_tokens=2, cost=0.01)
         ),
     )
     judge = rubric_judge(model=model, rubric="Be correct")

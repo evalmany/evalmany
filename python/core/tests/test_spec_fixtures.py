@@ -42,8 +42,8 @@ from trialkit.core import (
     read_runs,
     run_eval,
 )
+from trialkit.core._report import TestReport, case_report, checks_report, problems, trial_counts
 from trialkit.core.adapter import create_suite, start_run
-from trialkit.core.report import TestReport, case_report, checks_report, problems, trial_counts
 from trialkit.core.util import describe_value
 
 # --- validation.json ---------------------------------------------------------------------------
@@ -126,7 +126,6 @@ def definition_of(value: Any) -> Any:
         return value
     scorers: Any = value.get("scorers")
     checks: Any = value.get("checks")
-    removed = {"policy": value["policy"]} if "policy" in value else {}
     return EvalDefinition(
         name=value.get("name"),  # type: ignore[arg-type]
         dataset=dataset_of(value.get("dataset")),
@@ -134,7 +133,6 @@ def definition_of(value: Any) -> Any:
         scorers=[namespace(s) for s in scorers] if isinstance(scorers, list) else scorers,
         checks=[check_of(c) for c in checks] if isinstance(checks, list) else checks,
         **policy_fields_of(value),
-        **removed,
     )
 
 

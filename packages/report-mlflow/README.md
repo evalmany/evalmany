@@ -48,6 +48,8 @@ await runEval(triageEval, {
 
 The reporter validates options at construction; `host`, experiment selector, `runName`, and literal tokens must be non-empty, and invalid types throw `TypeError` or `RangeError`. It keeps state per core run, so one reporter can serve concurrent runs. It looks up a named experiment once; if another process creates it first, it looks it up again.
 
+The reporter, uploader and prompt loader reject option keys they do not declare before any request.
+
 ## MLflow mapping
 
 On `RunStarted`, the reporter creates the MLflow run and logs initial params. On `RunCompleted`, it logs final tags, metrics, judge params, marks the run `FINISHED`, then sends trace assessments. A reporter failure stops reporting that core run, records a reporter error, and never changes its eval outcome.

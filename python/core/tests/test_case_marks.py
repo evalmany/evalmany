@@ -18,8 +18,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
+from trialkit.core._hashing import canonical_cases
 from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings
-from trialkit.core.hashing import canonical_cases
 
 FIXTURE = read_spec("fixtures/case-marks.json")
 

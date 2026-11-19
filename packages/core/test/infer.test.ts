@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { createTestSuite } from '../src/adapter.js';
+import { createTestSuite, type SuiteOptions } from '../src/adapter.js';
 import {
   defineEval,
   type EvalDefinition,
@@ -8,7 +8,7 @@ import {
   type Scorer,
   type Span,
   type TrialContext,
-  toolCalls,
+  toolCallsOf,
 } from '../src/index.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/core typecheck`): a type error fails them.
@@ -116,6 +116,22 @@ async function capital(country: string, { signal }: TrialContext): Promise<strin
 }
 
 describe('createTestSuite (describeEval) without generic arguments', () => {
+  it('accepts explicit undefined adapter options', async () => {
+    const suiteOptions: SuiteOptions = { name: undefined, concurrency: undefined };
+    expect(suiteOptions.name).toBeUndefined();
+    const suite = createTestSuite(
+      'capitals',
+      { task: capital, name: undefined, checks: undefined },
+      (evalIt) => {
+        evalIt('france', async ({ run }) => {
+          expect(await run('France')).toBe('FRANCE');
+        });
+      },
+    );
+    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    await suite.close();
+  });
+
   it('takes the types of run and score from the task', async () => {
     const suite = createTestSuite('capitals', { task: capital, trials: 2 }, (evalIt) => {
       evalIt('france', async ({ run, score }) => {
@@ -176,8 +192,8 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
           },
           status: 'ok',
         });
-        expect(toolCalls(ctx.spans)[0]?.name).toBe('capital');
-        expectTypeOf(toolCalls(ctx.spans)[0]?.arguments).not.toBeAny();
+        expect(toolCallsOf(ctx.spans)[0]?.name).toBe('capital');
+        expectTypeOf(toolCallsOf(ctx.spans)[0]?.arguments).not.toBeAny();
         const output = await ctx.run('France');
         expectTypeOf(output).toEqualTypeOf<string>();
         await ctx.score(
@@ -187,7 +203,7 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
             score: ({ spans, output: scored }) => {
               expectTypeOf(spans).toEqualTypeOf<readonly Span[] | undefined>();
               expectTypeOf(scored).toEqualTypeOf<string>();
-              return { value: 1, pass: toolCalls(spans ?? []).length === 1 };
+              return { value: 1, pass: toolCallsOf(spans ?? []).length === 1 };
             },
           },
           output,

@@ -149,6 +149,37 @@
   ],
   "templates": [
     {
+      "id": "unknown-verdict-placeholder",
+      "base": "verdict",
+      "patch": { "user": "{{typo}}" },
+      "error": "judge template rubric@1: unknown placeholder {{typo}} in \"user\". A verdict template knows {{input}}, {{output}}, {{expected}}, {{rubric}}, {{context}}"
+    },
+    {
+      "id": "unknown-choice-placeholder",
+      "base": "choice",
+      "patch": { "system": "{{typo}}" },
+      "error": "judge template classifier@1: unknown placeholder {{typo}} in \"system\". A choice template knows {{input}}, {{output}}, {{expected}}, {{rubric}}, {{context}}, {{choices}}"
+    },
+    {
+      "id": "unknown-metric-user-placeholder",
+      "base": "verdict",
+      "patch": { "evidence": ["request", "answer"], "rubric": "optional", "user": "{{typo}}" },
+      "error": "judge template rubric@1: unknown placeholder {{typo}} in \"user\". This metric template knows {{request}}, {{answer}} in \"user\""
+    },
+    {
+      "id": "unknown-metric-system-placeholder",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "system": "{{typo}}",
+        "labels": ["yes"],
+        "choices": { "yes": 1 }
+      },
+      "error": "judge template classifier@1: unknown placeholder {{typo}} in \"system\". This metric template knows {{rubric}}, {{choices}} in \"system\""
+    },
+    {
       "id": "unknown-key",
       "base": "choice",
       "patch": { "lables": ["ok"] },

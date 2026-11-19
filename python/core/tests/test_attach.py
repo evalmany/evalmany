@@ -120,7 +120,7 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
         events = events_of(file)
         assert events[-1]["type"] == "RunCompleted"
         assert events[-1]["summary"]["ok"] is False
-        assert "Attachment" not in {event["type"] for event in events_of_the_task(events)}
+        assert "AttachmentAdded" not in {event["type"] for event in events_of_the_task(events)}
         (found,) = read_runs([file])
         assert found.problems == []
         assert found.runs[0].complete is True
@@ -158,7 +158,7 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
         (file,) = tmp_path.iterdir()
         events = events_of(file)
         assert events[-1]["type"] == "RunCompleted"
-        run = next(e for e in events if e["type"] == "Attachment" and e["name"] == "run")
+        run = next(e for e in events if e["type"] == "AttachmentAdded" and e["name"] == "run")
         # The output is not JSON, so the attachment has its text, as for any value that is not JSON.
         assert run["value"] == {"input": 2000, "output": "Infinity"}
         (found,) = read_runs([file])
@@ -263,7 +263,7 @@ class TestAttachAcceptsEveryJsonValue:
         written = {
             e["name"]: e["value"]
             for e in events_of_the_task(events_of(file))
-            if e["type"] == "Attachment"
+            if e["type"] == "AttachmentAdded"
         }
         # The file writes a number as ECMAScript does, so that TypeScript reads the same number:
         # `10**30` is not a double, and the file holds the double that it becomes.
@@ -301,7 +301,7 @@ class TestAnEventThatHasALoneSurrogate:
         assert b"\\ud83d" in raw
         events = events_of(file)
         assert events[-1]["type"] == "RunCompleted"
-        attachment = next(e for e in events_of_the_task(events) if e["type"] == "Attachment")
+        attachment = next(e for e in events_of_the_task(events) if e["type"] == "AttachmentAdded")
         assert attachment["value"] == self.CUT
         assert events[0]["labels"] == {"note": self.CUT}
         (found,) = read_runs([file])
@@ -471,7 +471,7 @@ def levels_of(value: Any) -> int:
 # must have the 500 levels that the reader takes, no fewer: a writer that is too strict would lose
 # levels that a user may have. The mirror of `read-runs-corpus.test.ts` in TypeScript.
 PLACES = [
-    ("the value of ctx.attach", 499, "Attachment"),
+    ("the value of ctx.attach", 499, "AttachmentAdded"),
     ("the data of a scorer", 497, "TrialCompleted"),
     ("the data of a set check", 499, "CheckCompleted"),
 ]

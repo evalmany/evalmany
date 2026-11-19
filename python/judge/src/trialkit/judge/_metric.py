@@ -42,7 +42,7 @@ def _read_metric(metric: object) -> tuple[JudgeTemplate, tuple[str, ...]]:
     """The template of a metric and its evidence fields."""
     if not isinstance(metric, Metric):
         raise TypeError(
-            f"{_JUDGE}: metric must be a Metric (for example faithfulness_v2), "
+            f"{_JUDGE}: metric must be a Metric (for example faithfulness_v1), "
             f"got {describe_value(metric)}"
         )
     template = load_template(metric.template)
@@ -136,16 +136,16 @@ def metric_judge(  # noqa: PLR0913 - documented options
     pass_label: Callable[[str], bool] | None = None,
     prompt: Mapping[str, str] | None = None,
 ) -> Scorer[Any, Any, Any]:
-    """Grade one property of the evidence with a metric, such as `faithfulness_v2`.
+    """Grade one property of the evidence with a metric, such as `faithfulness_v1`.
 
     The metric fixes the evidence fields, how each is rendered and the reply. Without `evidence`,
     the task output is the evidence: a mapping with these fields. With `evidence(case, output)`,
     the mapping that it returns is the evidence. A field that is missing or of the wrong kind is
     misuse, before the model call; the `target` of a conversation metric is the one field that can
     be left out (or `None`), and then every assistant reply is graded. A metric of a process
-    (`task_completion_v2`) also grades the spans that the trial recorded: they are not part of the
+    (`task_completion_v1`) also grades the spans that the trial recorded: they are not part of the
     evidence, and a trial without spans is misuse. `rubric` adds your constraints to the prompt, and
-    a metric can require it (`instruction_following_v2`). `pass_label` is for a metric with labels.
+    a metric can require it (`instruction_following_v1`). `pass_label` is for a metric with labels.
 
     `prompt` is a mapping with the keys `system` and `user`. It replaces the text of the template
     of the metric, and everything above stays. `system` needs `{{rubric}}` (and `{{choices}}` for a

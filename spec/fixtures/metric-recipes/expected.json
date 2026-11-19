@@ -69,7 +69,7 @@
         "replyModels": ["fake-model-1"],
         "complete": false,
         "judge": {
-          "template": "context-sufficiency@2",
+          "template": "context-sufficiency@1",
           "model": "fake:judge",
           "promptHash": "sha256:e1917576f4d7aba41917c124478923d1dbf28418111693bc14258348cc34ba17",
           "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b",
@@ -101,27 +101,27 @@
           {
             "caseId": "context-sufficiency-01",
             "human": "sufficient",
-            "judge": "insufficient"
+            "judgeLabel": "insufficient"
           },
           {
             "caseId": "context-sufficiency-03",
             "human": "insufficient",
-            "judge": "insufficient"
+            "judgeLabel": "insufficient"
           },
           {
             "caseId": "context-sufficiency-04",
             "human": "insufficient",
-            "judge": "insufficient"
+            "judgeLabel": "insufficient"
           },
           {
             "caseId": "context-sufficiency-05",
             "human": "conflicting",
-            "judge": "conflicting"
+            "judgeLabel": "conflicting"
           },
           {
             "caseId": "context-sufficiency-06",
             "human": "conflicting",
-            "judge": "conflicting"
+            "judgeLabel": "conflicting"
           }
         ],
         "orderFlips": [],
@@ -129,7 +129,7 @@
           {
             "caseId": "context-sufficiency-01",
             "human": "sufficient",
-            "judge": "insufficient",
+            "judgeLabel": "insufficient",
             "reason": "Recorded evidence."
           }
         ],
@@ -191,7 +191,7 @@
           ]
         },
         "judge": {
-          "template": "tool-appropriateness@2",
+          "template": "tool-appropriateness@1",
           "model": "fake:judge",
           "promptHash": "sha256:36247d004d67812a15cc75567aa9a80ed485e64f816b4b5db846935d7f386727",
           "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
@@ -216,27 +216,27 @@
           {
             "caseId": "conversation-tool-use-01::a3",
             "human": true,
-            "judge": false
+            "judgeLabel": false
           },
           {
             "caseId": "conversation-tool-use-03::a3",
             "human": true,
-            "judge": true
+            "judgeLabel": true
           },
           {
             "caseId": "conversation-tool-use-04::a3",
             "human": false,
-            "judge": false
+            "judgeLabel": false
           },
           {
             "caseId": "conversation-tool-use-05::a2",
             "human": false,
-            "judge": false
+            "judgeLabel": false
           },
           {
             "caseId": "conversation-tool-use-06::a3",
             "human": false,
-            "judge": false
+            "judgeLabel": false
           }
         ],
         "orderFlips": [],
@@ -244,7 +244,7 @@
           {
             "caseId": "conversation-tool-use-01::a3",
             "human": true,
-            "judge": false,
+            "judgeLabel": false,
             "reason": "Recorded evidence."
           }
         ],
@@ -264,7 +264,7 @@
         "replyModels": ["fake-model-1"],
         "complete": false,
         "judge": {
-          "template": "summary-quality@2",
+          "template": "summary-quality@1",
           "model": "fake:judge",
           "promptHash": "sha256:731c7782ece798b67992acb3f525f87c8412a342747f901016c1a171307823b7",
           "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
@@ -289,27 +289,27 @@
           {
             "caseId": "summary-quality-01",
             "human": true,
-            "judge": false
+            "judgeLabel": false
           },
           {
             "caseId": "summary-quality-03",
             "human": true,
-            "judge": true
+            "judgeLabel": true
           },
           {
             "caseId": "summary-quality-04",
             "human": false,
-            "judge": false
+            "judgeLabel": false
           },
           {
             "caseId": "summary-quality-05",
             "human": false,
-            "judge": false
+            "judgeLabel": false
           },
           {
             "caseId": "summary-quality-06",
             "human": false,
-            "judge": false
+            "judgeLabel": false
           }
         ],
         "orderFlips": [],
@@ -317,7 +317,7 @@
           {
             "caseId": "summary-quality-01",
             "human": true,
-            "judge": false,
+            "judgeLabel": false,
             "reason": "Recorded evidence."
           }
         ],

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readConversation } from '../src/conversation.js';
 import * as api from '../src/index.js';
 import { type Conversation, metricJudge } from '../src/index.js';
-import { completenessV2, goalAccuracyV2, knowledgeRetentionV2 } from '../src/metrics.js';
+import { completenessV1, goalAccuracyV1, knowledgeRetentionV1 } from '../src/metrics.js';
 import { aCase, fakeContext, fakeModel, looseMetricJudge, verdictText } from './helpers.js';
 
 // spec/fixtures/conversations.json pins what a conversation is, and the text that a judge shows for
@@ -80,7 +80,7 @@ describe('a conversation', () => {
 });
 
 describe('a conversation metric in a test-form run', () => {
-  it.each([completenessV2, goalAccuracyV2])(
+  it.each([completenessV1, goalAccuracyV1])(
     'scores the completed transcript with $template.id',
     async (metric) => {
       const seed: Conversation = {
@@ -118,7 +118,7 @@ describe('a conversation metric in a test-form run', () => {
   it('ends the trial in error before a model call for a conversation that is not valid', async () => {
     const seed: Conversation = { turns: [{ id: 'u', role: 'user', content: 'Look up a time.' }] };
     const model = fakeModel([]);
-    const judge = metricJudge(completenessV2, { model });
+    const judge = metricJudge(completenessV1, { model });
     const suite = createTestSuite(
       'invalid-conversation-form',
       {
@@ -163,7 +163,7 @@ describe('the target of a conversation metric', () => {
   };
   const grade = async (evidence: object) => {
     const model = fakeModel([verdictText(true)]);
-    await looseMetricJudge(knowledgeRetentionV2, { model }).score({
+    await looseMetricJudge(knowledgeRetentionV1, { model }).score({
       evalCase: aCase('c', 'input'),
       output: evidence,
       ctx: fakeContext(),
@@ -195,7 +195,7 @@ describe('the target of a conversation metric', () => {
       ],
     };
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(knowledgeRetentionV2, { model });
+    const judge = metricJudge(knowledgeRetentionV1, { model });
     await expect(
       judge.score({
         evalCase: aCase('c', 'input'),

@@ -23,14 +23,14 @@ import {
   trajectoryJudge,
 } from '../src/index.js';
 import {
-  contextRankingV2,
-  contextSufficiencyV2,
-  faithfulnessV2,
-  instructionFollowingV2,
-  planAdherenceV2,
-  planQualityV2,
-  taskCompletionV2,
-  toolAppropriatenessV2,
+  contextRankingV1,
+  contextSufficiencyV1,
+  faithfulnessV1,
+  instructionFollowingV1,
+  planAdherenceV1,
+  planQualityV1,
+  taskCompletionV1,
+  toolAppropriatenessV1,
 } from '../src/metrics.js';
 import type { EvidenceField, Metric } from '../src/template.js';
 import {
@@ -68,19 +68,19 @@ function thrownBy(make: () => unknown): Error {
 describe('the score of a verdict metric', () => {
   it('has the name and the version of the template, and the reason of the model', async () => {
     const model = fakeModel([verdictText(true, 'Cites [1].')]);
-    const judge = metricJudge(faithfulnessV2, { model });
-    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@2']);
+    const judge = metricJudge(faithfulnessV1, { model });
+    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@1']);
     const score = await judge.score({
       evalCase: aCase('c', 'input'),
       output: grounded,
       ctx: fakeContext(),
     });
     expect(score).toMatchObject({ value: 1, pass: true, reason: 'Cites [1].' });
-    expect(metricJudge(faithfulnessV2, { model, name: 'grounded' }).name).toBe('grounded');
+    expect(metricJudge(faithfulnessV1, { model, name: 'grounded' }).name).toBe('grounded');
   });
 
   it('is 0 for a fail', async () => {
-    const judge = metricJudge(faithfulnessV2, { model: fakeModel([verdictText(false)]) });
+    const judge = metricJudge(faithfulnessV1, { model: fakeModel([verdictText(false)]) });
     const score = await judge.score({
       evalCase: aCase('c', 'input'),
       output: grounded,
@@ -96,7 +96,7 @@ describe('the score of a verdict metric', () => {
       sources = grounded.sources;
     }
     const model = fakeModel([verdictText(true)]);
-    await metricJudge(faithfulnessV2, { model }).score({
+    await metricJudge(faithfulnessV1, { model }).score({
       evalCase: aCase('c', 'input'),
       output: new Grounded(),
       ctx: fakeContext(),
@@ -106,7 +106,7 @@ describe('the score of a verdict metric', () => {
 
   it('records the judge, as the other judges do, and the rule that made the evidence text', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, { model });
+    const judge = metricJudge(faithfulnessV1, { model });
     const score = await judge.score({
       evalCase: aCase('c', 'input'),
       output: grounded,
@@ -115,7 +115,7 @@ describe('the score of a verdict metric', () => {
     expect(judgeData(score)).toEqual({
       model: 'fake:judge',
       replyModel: 'fake-model-1',
-      template: 'faithfulness@2',
+      template: 'faithfulness@1',
       promptHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
       promptSource: 'built-in',
       temperature: null,
@@ -129,13 +129,13 @@ describe('the score of a verdict metric', () => {
     const model = fakeModel([verdictText(true), verdictText(true), verdictText(true)]);
     const ctx = fakeContext();
     const evalCase = aCase('c', 'input');
-    await metricJudge(faithfulnessV2, { model }).score({ evalCase, output: grounded, ctx });
-    await metricJudge(faithfulnessV2, { model, temperature: 0 }).score({
+    await metricJudge(faithfulnessV1, { model }).score({ evalCase, output: grounded, ctx });
+    await metricJudge(faithfulnessV1, { model, temperature: 0 }).score({
       evalCase,
       output: grounded,
       ctx,
     });
-    const hot = await metricJudge(faithfulnessV2, { model, temperature: 2 }).score({
+    const hot = await metricJudge(faithfulnessV1, { model, temperature: 2 }).score({
       evalCase,
       output: grounded,
       ctx,
@@ -143,7 +143,7 @@ describe('the score of a verdict metric', () => {
     const [unset, zero, two] = model.requests;
     expect(unset?.jsonSchema).toEqual({
       name: 'faithfulness',
-      schema: faithfulnessV2.template.schema,
+      schema: faithfulnessV1.template.schema,
     });
     expect(unset).not.toHaveProperty('temperature');
     expect(zero?.temperature).toBe(0);
@@ -153,7 +153,7 @@ describe('the score of a verdict metric', () => {
 
   it('adds the token usage of the reply to the trial, also when the reply is unreadable', async () => {
     const usage = { inputTokens: 30, outputTokens: 4 };
-    const judge = metricJudge(faithfulnessV2, {
+    const judge = metricJudge(faithfulnessV1, {
       model: fakeModel([
         { text: verdictText(true), usage },
         { text: 'not json', usage },
@@ -168,7 +168,7 @@ describe('the score of a verdict metric', () => {
 
   it('gives each case its own prompt and the same system prompt hash', async () => {
     const model = fakeModel([verdictText(true), verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, { model, rubric: 'Treat dates as claims.' });
+    const judge = metricJudge(faithfulnessV1, { model, rubric: 'Treat dates as claims.' });
     const first = await judge.score({
       evalCase: aCase('a', 'input'),
       output: grounded,
@@ -195,8 +195,8 @@ describe('the score of a label metric', () => {
   it('is the score of the label, and passes at 0.5 or more by default', async () => {
     const labels = ['sufficient', 'insufficient', 'conflicting'];
     const model = fakeModel(labels.map((label) => choiceText(label)));
-    const judge = metricJudge(contextSufficiencyV2, { model });
-    expect([judge.name, judge.version]).toEqual(['context-sufficiency', 'context-sufficiency@2']);
+    const judge = metricJudge(contextSufficiencyV1, { model });
+    expect([judge.name, judge.version]).toEqual(['context-sufficiency', 'context-sufficiency@1']);
     const scores = [];
     for (const _label of labels) scores.push(await score(judge));
     expect(scores.map(({ value, pass }) => [value, pass])).toEqual([
@@ -209,9 +209,9 @@ describe('the score of a label metric', () => {
 
   it('records the choices and which label passes', async () => {
     const model = fakeModel([choiceText('insufficient')]);
-    const judge = metricJudge(contextSufficiencyV2, { model });
+    const judge = metricJudge(contextSufficiencyV1, { model });
     expect(judgeData(await score(judge))).toMatchObject({
-      template: 'context-sufficiency@2',
+      template: 'context-sufficiency@1',
       choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
       passByLabel: { sufficient: true, insufficient: false, conflicting: false },
     });
@@ -220,10 +220,10 @@ describe('the score of a label metric', () => {
     );
   });
 
-  it('takes the rule of `pass`, asked once for each label in order when the judge is made', async () => {
+  it('takes the rule of `passLabel`, asked once for each label in order when the judge is made', async () => {
     const pass = vi.fn((label: string) => label !== 'conflicting');
     const model = fakeModel([choiceText('insufficient')]);
-    const judge = metricJudge(contextSufficiencyV2, { model, pass });
+    const judge = metricJudge(contextSufficiencyV1, { model, passLabel: pass });
     expect(pass.mock.calls.flat()).toEqual(['sufficient', 'insufficient', 'conflicting']);
     const scored = await score(judge);
     expect(scored).toMatchObject({ value: 0, pass: true });
@@ -238,7 +238,7 @@ describe('the score of a label metric', () => {
   it('refuses a label that the template does not have, as an error', async () => {
     const model = fakeModel([choiceText('unknown')]);
     const error = await rejection(
-      Promise.resolve(score(metricJudge(contextSufficiencyV2, { model }))),
+      Promise.resolve(score(metricJudge(contextSufficiencyV1, { model }))),
     );
     expect(isInfrastructureError(error)).toBe(true);
     expect(error.message).toContain(
@@ -253,7 +253,7 @@ describe('what ends the trial in error', () => {
       { text: '{"reason":"r","pass":"yes"}' },
       { text: '{"reason":"r","pass":true,"extra":1}' },
     ];
-    const judge = metricJudge(faithfulnessV2, { model: fakeModel(replies) });
+    const judge = metricJudge(faithfulnessV1, { model: fakeModel(replies) });
     for (const _reply of replies) {
       const error = await rejection(
         Promise.resolve(
@@ -263,7 +263,7 @@ describe('what ends the trial in error', () => {
       expect(isInfrastructureError(error)).toBe(true);
       expect(error.message).toContain('judge reply unreadable');
     }
-    const down = metricJudge(faithfulnessV2, {
+    const down = metricJudge(faithfulnessV1, {
       model: fakeModel(() => {
         throw new Error('HTTP 502');
       }),
@@ -280,20 +280,20 @@ describe('what ends the trial in error', () => {
 
 describe('creation', () => {
   const model = fakeModel([]);
-  const sufficiency = contextSufficiencyV2;
+  const sufficiency = contextSufficiencyV1;
 
   // The message of each refusal, with the class of the error. No refusal asks the model.
   it.each([
     [
       'a metric that is a template',
       rubricV1,
-      'metric must be a Metric (for example faithfulnessV2), got {',
+      'metric must be a Metric (for example faithfulnessV1), got {',
     ],
-    ['no metric', undefined, 'metric must be a Metric (for example faithfulnessV2), got undefined'],
+    ['no metric', undefined, 'metric must be a Metric (for example faithfulnessV1), got undefined'],
     [
       'a metric that is a string',
       'faithfulness',
-      'metric must be a Metric (for example faithfulnessV2), got "faithfulness"',
+      'metric must be a Metric (for example faithfulnessV1), got "faithfulness"',
     ],
     [
       'a template that declares no evidence',
@@ -302,7 +302,7 @@ describe('creation', () => {
     ],
     [
       'a template that has a placeholder that it does not declare',
-      { template: { ...faithfulnessV2.template, user: '{{request}} {{input}}' } },
+      { template: { ...faithfulnessV1.template, user: '{{request}} {{input}}' } },
       'unknown placeholder {{input}} in "user"',
     ],
   ])('refuses %s', (_name, metric, message) => {
@@ -357,12 +357,16 @@ describe('creation', () => {
     [{ evidence: 'request' }, TypeError, 'metricJudge: evidence must be a function, got "request"'],
     [{ evidence: null }, TypeError, 'metricJudge: evidence must be a function, got null'],
     [{ rubric: 5 }, TypeError, 'metricJudge: rubric must be a non-empty string, got 5'],
-    [{ pass: 'sufficient' }, TypeError, 'metricJudge: pass must be a function, got "sufficient"'],
-    [{ pass: null }, TypeError, 'metricJudge: pass must be a function, got null'],
     [
-      { pass: () => 1 },
+      { passLabel: 'sufficient' },
       TypeError,
-      'metricJudge: pass must return a boolean for label "sufficient", got 1',
+      'metricJudge: passLabel must be a function, got "sufficient"',
+    ],
+    [{ passLabel: null }, TypeError, 'metricJudge: passLabel must be a function, got null'],
+    [
+      { passLabel: () => 1 },
+      TypeError,
+      'metricJudge: passLabel must return a boolean for label "sufficient", got 1',
     ],
   ])('refuses the options %j', (options, errorClass, message) => {
     const error = thrownBy(() =>
@@ -375,10 +379,10 @@ describe('creation', () => {
 
   it('refuses a pass rule for a metric that has no labels', () => {
     const pass = vi.fn(() => true);
-    const error = thrownBy(() => looseMetricJudge(faithfulnessV2, { model, pass }));
+    const error = thrownBy(() => looseMetricJudge(faithfulnessV1, { model, passLabel: pass }));
     expect(error).toBeInstanceOf(TypeError);
     expect(error.message).toBe(
-      'metricJudge: template faithfulness@2 has no labels, so the pass option has no effect',
+      'metricJudge: template faithfulness@1 has no labels, so the passLabel option has no effect',
     );
     expect(pass).not.toHaveBeenCalled();
   });
@@ -387,47 +391,49 @@ describe('creation', () => {
     const rule = () => {
       throw new Error('pass rule broke');
     };
-    expect(() => metricJudge(sufficiency, { model, pass: rule })).toThrow('pass rule broke');
+    expect(() => metricJudge(sufficiency, { model, passLabel: rule })).toThrow('pass rule broke');
   });
 
   it('asks the pass rule last, after every check that needs none of it', () => {
     const pass = vi.fn(() => true);
-    const error = thrownBy(() => looseMetricJudge(sufficiency, { model, pass, rubric: ' ' }));
+    const error = thrownBy(() =>
+      looseMetricJudge(sufficiency, { model, passLabel: pass, rubric: ' ' }),
+    );
     expect(error.message).toBe('metricJudge: rubric must be a non-empty string, got " "');
     expect(pass).not.toHaveBeenCalled();
   });
 
   it('takes an explicit undefined, and a null rubric, as an option that is not given', async () => {
     const judges = [
-      looseMetricJudge(faithfulnessV2, {
+      looseMetricJudge(faithfulnessV1, {
         model: fakeModel([verdictText(true)]),
         name: undefined,
         rubric: undefined,
         temperature: undefined,
-        pass: undefined,
+        passLabel: undefined,
         evidence: undefined,
       }),
-      looseMetricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]), rubric: null }),
+      looseMetricJudge(faithfulnessV1, { model: fakeModel([verdictText(true)]), rubric: null }),
     ];
     for (const judge of judges) {
       expect(judge.name).toBe('faithfulness');
       await judge.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() });
     }
-    const label = looseMetricJudge(sufficiency, { model, pass: undefined });
+    const label = looseMetricJudge(sufficiency, { model, passLabel: undefined });
     expect(label.name).toBe('context-sufficiency');
     const required = thrownBy(() =>
-      looseMetricJudge(instructionFollowingV2, { model, rubric: null }),
+      looseMetricJudge(instructionFollowingV1, { model, rubric: null }),
     );
-    expect(required.message).toBe('metricJudge: instruction-following@2 requires a rubric');
+    expect(required.message).toBe('metricJudge: instruction-following@1 requires a rubric');
   });
 
   it('checks a template that someone wrote by hand', async () => {
     const mine: Metric<{ request: string; sources: readonly string[]; answer: string }> = {
       template: loadTemplate({
-        ...faithfulnessV2.template,
+        ...faithfulnessV1.template,
         id: 'my-faithfulness',
         version: '1',
-        system: faithfulnessV2.template.system.replace('faithfulness', 'my faithfulness'),
+        system: faithfulnessV1.template.system.replace('faithfulness', 'my faithfulness'),
       }),
     };
     const asked = fakeModel([verdictText(true)]);
@@ -463,7 +469,7 @@ describe('the evidence picker', () => {
       sources: output.passages,
     }));
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, { model, evidence: pick });
+    const judge = metricJudge(faithfulnessV1, { model, evidence: pick });
     await judge.score({ evalCase: phone, output: reply, ctx: fakeContext() });
     expect(pick).toHaveBeenCalledTimes(1);
     expect(pick.mock.calls[0]).toEqual([phone, reply]);
@@ -476,7 +482,7 @@ describe('the evidence picker', () => {
 
   it('sends no other key of what it returns', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, {
+    const judge = metricJudge(faithfulnessV1, {
       model,
       evidence: ({ input }: EvalCase<Question, Reference>, output: Reply) => ({
         request: input.question,
@@ -491,7 +497,7 @@ describe('the evidence picker', () => {
 
   it('reads the reference from the expected value of the case', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(contextRankingV2, {
+    const judge = metricJudge(contextRankingV1, {
       model,
       evidence: ({ input, expected }: EvalCase<Question, Reference>, output: Reply) => ({
         request: input.question,
@@ -506,7 +512,7 @@ describe('the evidence picker', () => {
   it('is called for a case without `expected` when the metric needs no reference', async () => {
     const pick = vi.fn(() => grounded);
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, { model, evidence: pick });
+    const judge = metricJudge(faithfulnessV1, { model, evidence: pick });
     await judge.score({ evalCase: aCase('c', 'input'), output: reply, ctx: fakeContext() });
     expect(pick).toHaveBeenCalledTimes(1);
     expect(model.requests).toHaveLength(1);
@@ -514,7 +520,7 @@ describe('the evidence picker', () => {
 
   it('is a quality fail when it throws, as for the other judges', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, {
+    const judge = metricJudge(faithfulnessV1, {
       model,
       evidence: () => {
         throw new Error('the reply has no passages');
@@ -561,7 +567,7 @@ describe('in an eval', () => {
         passages: input.question.includes('free') ? [] : ['Pro includes phone support.'],
       }),
       scorers: [
-        metricJudge(faithfulnessV2, {
+        metricJudge(faithfulnessV1, {
           model,
           evidence: ({ input }: EvalCase<Question>, output: Reply) => ({
             request: input.question.includes('free') ? '' : input.question,
@@ -578,7 +584,7 @@ describe('in an eval', () => {
       ['broken', 'error'],
     ]);
     expect(result.cases[2]?.reason).toContain(
-      'metricJudge: faithfulness@2: evidence.request must be a nonblank string for case broken, got ""',
+      'metricJudge: faithfulness@1: evidence.request must be a nonblank string for case broken, got ""',
     );
     expect(model.requests).toHaveLength(2);
   });
@@ -596,7 +602,7 @@ describe('the prompt option', () => {
   it('is read when the judge is made: a later change of the object does nothing', async () => {
     const mutable = { ...prompt };
     const asked = fakeModel([verdictText(true)]);
-    const judge = metricJudge(faithfulnessV2, { model: asked, prompt: mutable });
+    const judge = metricJudge(faithfulnessV1, { model: asked, prompt: mutable });
     mutable.system = 'Changed.\n{{rubric}}';
     await aScore(judge);
     expect(asked.systemPrompt()).toBe('Grade faithfulness.\n(none)');
@@ -604,14 +610,14 @@ describe('the prompt option', () => {
 
   it('records the override, keeps the metric as the template and adds the hash of the user text to the settings', async () => {
     const built = await aScore(
-      metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]) }),
+      metricJudge(faithfulnessV1, { model: fakeModel([verdictText(true)]) }),
     );
-    const judge = metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]), prompt });
+    const judge = metricJudge(faithfulnessV1, { model: fakeModel([verdictText(true)]), prompt });
     const overridden = await aScore(judge);
-    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@2']);
+    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@1']);
     expect(judgeData(built)['promptSource']).toBe('built-in');
     expect(judgeData(overridden)).toMatchObject({
-      template: 'faithfulness@2',
+      template: 'faithfulness@1',
       promptSource: 'override',
     });
     // The prompt hash tells the text apart. The settings hash does not cover the source.
@@ -626,12 +632,12 @@ describe('the prompt option', () => {
   });
 
   it('has the hash of the built-in judge for the text of the template, and still records the override', async () => {
-    const { system, user } = faithfulnessV2.template;
+    const { system, user } = faithfulnessV1.template;
     const built = await aScore(
-      metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]) }),
+      metricJudge(faithfulnessV1, { model: fakeModel([verdictText(true)]) }),
     );
     const same = await aScore(
-      metricJudge(faithfulnessV2, {
+      metricJudge(faithfulnessV1, {
         model: fakeModel([verdictText(true)]),
         prompt: { system, user },
       }),
@@ -645,7 +651,7 @@ describe('the prompt option', () => {
     for (const user of [prompt.user, `${prompt.user}\nBe brief.`]) {
       const asked = fakeModel([verdictText(true)]);
       scored.push(
-        await aScore(metricJudge(faithfulnessV2, { model: asked, prompt: { ...prompt, user } })),
+        await aScore(metricJudge(faithfulnessV1, { model: asked, prompt: { ...prompt, user } })),
       );
     }
     const [first, second] = scored;
@@ -660,12 +666,12 @@ describe('the prompt option', () => {
       user = prompt.user;
     }
     const asked = fakeModel([verdictText(true)]);
-    await aScore(metricJudge(faithfulnessV2, { model: asked, prompt: new Texts() }));
+    await aScore(metricJudge(faithfulnessV1, { model: asked, prompt: new Texts() }));
     expect(asked.systemPrompt()).toBe('Grade faithfulness.\n(none)');
   });
 
   it('ends in error, not in fail, for a reply that the strict reader refuses', async () => {
-    const judge = metricJudge(faithfulnessV2, { model: fakeModel(['not json']), prompt });
+    const judge = metricJudge(faithfulnessV1, { model: fakeModel(['not json']), prompt });
     const error = await rejection(Promise.resolve(aScore(judge)));
     expect(isInfrastructureError(error)).toBe(true);
   });
@@ -675,9 +681,9 @@ describe('the prompt option', () => {
     const labelPrompt = { system: '{{rubric}}\n{{choices}}', user: '{{request}}\n{{sources}}' };
     const rule = vi.fn((label: string) => label === 'insufficient');
     const settingsHash = async (options: object) => {
-      const judge = looseMetricJudge(contextSufficiencyV2, {
+      const judge = looseMetricJudge(contextSufficiencyV1, {
         model: fakeModel([choiceText('insufficient')]),
-        pass: rule,
+        passLabel: rule,
         ...options,
       });
       const scored = await judge.score({
@@ -703,13 +709,15 @@ describe('the prompt option', () => {
     const bad = { system: 'S', user: 'U' };
     const pass = vi.fn(() => true);
     const temperature = thrownBy(() =>
-      looseMetricJudge(faithfulnessV2, { model, temperature: 3, prompt: bad }),
+      looseMetricJudge(faithfulnessV1, { model, temperature: 3, prompt: bad }),
     );
     expect(temperature).toBeInstanceOf(RangeError);
     // A verdict metric has no labels, and the pass rule of a label metric runs last.
-    for (const metric of [faithfulnessV2, contextSufficiencyV2]) {
-      const error = thrownBy(() => looseMetricJudge(metric, { model, pass, prompt: bad }));
-      expect(error.message.startsWith(`metricJudge: ${metric.template.id}@2: prompt.system`)).toBe(
+    for (const metric of [faithfulnessV1, contextSufficiencyV1]) {
+      const error = thrownBy(() =>
+        looseMetricJudge(metric, { model, passLabel: pass, prompt: bad }),
+      );
+      expect(error.message.startsWith(`metricJudge: ${metric.template.id}@1: prompt.system`)).toBe(
         true,
       );
     }
@@ -720,7 +728,7 @@ describe('the prompt option', () => {
     const schemaFile = new URL('../../../spec/schemas/events.schema.json', import.meta.url);
     const { $defs } = JSON.parse(readFileSync(schemaFile, 'utf8')) as { $defs: { score: object } };
     const validate = new Ajv2020({ strict: false }).compile($defs.score);
-    const judge = metricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]), prompt });
+    const judge = metricJudge(faithfulnessV1, { model: fakeModel([verdictText(true)]), prompt });
     const scored = await aScore(judge);
     const score = { name: judge.name, version: judge.version, ...scored };
     expect(validate(score)).toBe(true);
@@ -778,7 +786,7 @@ describe('a metric of the agent process', () => {
       scorers: [judge],
     });
   const toolUse = (model: FakeModel) =>
-    metricJudge(toolAppropriatenessV2, {
+    metricJudge(toolAppropriatenessV1, {
       model,
       evidence: ({ input }: EvalCase<Task>) => ({ request: input.task, tools }),
     });
@@ -819,14 +827,14 @@ describe('a metric of the agent process', () => {
     const result = await grade(toolUse(model), []);
     expect(result.cases[0]).toMatchObject({ outcome: 'error' });
     expect(result.cases[0]?.reason).toContain(
-      'metricJudge: tool-appropriateness@2: recorded spans are required',
+      'metricJudge: tool-appropriateness@1: recorded spans are required',
     );
     expect(model.requests).toEqual([]);
   });
 
   it('needs no span when the template declares none', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = metricJudge(planQualityV2, {
+    const judge = metricJudge(planQualityV1, {
       model,
       evidence: ({ input }: EvalCase<Task>) => ({
         request: input.task,
@@ -852,7 +860,7 @@ describe('a metric of the agent process', () => {
       (evalIt) => {
         evalIt('shelf', async ({ run, score }) => {
           await run({ task: 'Report the tin count of K-3.' });
-          await score(metricJudge(taskCompletionV2, { model }), {
+          await score(metricJudge(taskCompletionV1, { model }), {
             request: 'Report the tin count of K-3.',
             successCriteria: ['The count is reported.'],
           });
@@ -864,7 +872,7 @@ describe('a metric of the agent process', () => {
   });
 
   it('takes the saved spans in calibration, and lists a case without spans as an error', async () => {
-    const judge = metricJudge(taskCompletionV2, { model: fakeModel(() => verdictText(true)) });
+    const judge = metricJudge(taskCompletionV1, { model: fakeModel(() => verdictText(true)) });
     const output = {
       request: 'Report the tin count.',
       successCriteria: ['The count is reported.'],
@@ -877,7 +885,7 @@ describe('a metric of the agent process', () => {
     expect(report.errors).toEqual([
       {
         caseId: 'without',
-        message: 'metricJudge: task-completion@2: recorded spans are required',
+        message: 'metricJudge: task-completion@1: recorded spans are required',
       },
     ]);
   });
@@ -890,7 +898,7 @@ describe('a metric of the agent process', () => {
       apiKey = 'PRIVATE TOOL KEY MUST NOT BE SENT';
     }
     const model = fakeModel([verdictText(true)]);
-    await metricJudge(planQualityV2, { model }).score({
+    await metricJudge(planQualityV1, { model }).score({
       evalCase: aCase('c', 'input'),
       output: { request: 'Report the count.', tools: [new RegistryTool()], plan: '1. Read it.' },
       ctx: fakeContext(),
@@ -917,13 +925,13 @@ describe('a metric of the agent process', () => {
       const model = fakeModel([verdictText(true)]);
       const tool = { name: 'readShelf', description: 'Read.', inputSchema: schema() };
       await expect(
-        metricJudge(planQualityV2, { model }).score({
+        metricJudge(planQualityV1, { model }).score({
           evalCase: aCase('c', 'input'),
           output: { request: 'Report the count.', tools: [tool], plan: '1. Read it.' },
           ctx: fakeContext(),
         }),
       ).rejects.toThrow(
-        'metricJudge: plan-quality@2: evidence.tools[0].inputSchema must be a JSON object for case c, got ',
+        'metricJudge: plan-quality@1: evidence.tools[0].inputSchema must be a JSON object for case c, got ',
       );
       expect(model.requests).toEqual([]);
     },
@@ -931,7 +939,7 @@ describe('a metric of the agent process', () => {
 
   it('does not check that the plan span exists: the model judges a missing one', async () => {
     const model = fakeModel([verdictText(false)]);
-    const judge = metricJudge(planAdherenceV2, {
+    const judge = metricJudge(planAdherenceV1, {
       model,
       evidence: ({ input }: EvalCase<Task>) => ({
         request: input.task,
@@ -1010,7 +1018,7 @@ describe('every built-in metric', () => {
       const [label] = Object.keys(template.choices ?? {});
       const model = fakeModel([label === undefined ? verdictText(true) : choiceText(label)]);
       const judge = looseMetricJudge(metric, { model, rubric: 'Judge it kindly.' });
-      expect(judge.version).toBe(`${template.id}@2`);
+      expect(judge.version).toBe(`${template.id}@1`);
       const evidence = Object.fromEntries(
         fields
           .filter((field) => field !== 'spans')
@@ -1054,8 +1062,8 @@ describe('the other judges', () => {
   it.each([
     [
       'rubricJudge',
-      () => rubricJudge({ model, rubric: 'r', template: faithfulnessV2.template }),
-      'rubricJudge: template faithfulness@2 is a metric template, so use metricJudge',
+      () => rubricJudge({ model, rubric: 'r', template: faithfulnessV1.template }),
+      'rubricJudge: template faithfulness@1 is a metric template, so use metricJudge',
     ],
     [
       'classifierJudge',
@@ -1063,15 +1071,15 @@ describe('the other judges', () => {
         classifierJudge({
           model,
           rubric: 'r',
-          template: contextSufficiencyV2.template,
+          template: contextSufficiencyV1.template,
           choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
         }),
-      'classifierJudge: template context-sufficiency@2 is a metric template, so use metricJudge',
+      'classifierJudge: template context-sufficiency@1 is a metric template, so use metricJudge',
     ],
     [
       'trajectoryJudge',
-      () => trajectoryJudge({ model, rubric: 'r', template: faithfulnessV2.template }),
-      'trajectoryJudge: template faithfulness@2 is a metric template, so use metricJudge',
+      () => trajectoryJudge({ model, rubric: 'r', template: faithfulnessV1.template }),
+      'trajectoryJudge: template faithfulness@1 is a metric template, so use metricJudge',
     ],
   ])('%s refuses a metric template when it is made', (_name, make, message) => {
     const error = thrownBy(make);
@@ -1086,7 +1094,7 @@ describe('calibration', () => {
     const model = fakeModel((request) =>
       verdictText(request.messages[1]?.content.includes('[1]') ?? false),
     );
-    const judge = metricJudge(faithfulnessV2, { model });
+    const judge = metricJudge(faithfulnessV1, { model });
     const report = await calibrate(judge, [
       { evalCase: aCase('cited', 'input'), output: grounded, label: true },
       {

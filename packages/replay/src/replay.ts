@@ -1,3 +1,4 @@
+import { optionNames } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import {
   type Cassette,
@@ -16,7 +17,7 @@ export interface ReplayOptions {
    * recorded. The option refuses a header that holds a credential, as the option of `recordingFetch`
    * does. Default: no header.
    */
-  matchHeaders?: readonly string[];
+  matchHeaders?: readonly string[] | undefined;
   /**
    * The names of the query parameters of the URL whose values are not part of the request: a
    * request is the same whatever value they have. Use the same names as when you recorded. A
@@ -24,13 +25,15 @@ export interface ReplayOptions {
    * `access_token` or `sig`) is refused, unless this option names the parameter. Default: no
    * parameter.
    */
-  redactQuery?: readonly string[];
+  redactQuery?: readonly string[] | undefined;
   /**
    * Text that ends the message of the 404 answer for a request without a recording. Say which
    * cassette this is and how to record it again, for example the command. Default: no text.
    */
-  hint?: string;
+  hint?: string | undefined;
 }
+
+const OPTIONS = optionNames<ReplayOptions>({ matchHeaders: true, redactQuery: true, hint: true });
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
@@ -50,7 +53,7 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
  */
 export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch {
   const who = 'replayFetch';
-  const { matchHeaders, redactQuery, hint: hintOption } = optionsObject(options, who);
+  const { matchHeaders, redactQuery, hint: hintOption } = optionsObject(options, who, OPTIONS);
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
   const hint = checkHint(hintOption, who);

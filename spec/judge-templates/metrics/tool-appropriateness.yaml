@@ -1,5 +1,5 @@
 id: tool-appropriateness
-version: "2"
+version: "1"
 description: >-
   Checks whether recorded tool decisions, arguments and results fit the task and explicit tool
   capabilities.

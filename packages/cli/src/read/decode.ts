@@ -139,7 +139,7 @@ export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
 
 /**
  * The call that a `run` attachment records, or undefined when the event is not a valid one. The
- * reader does not check the fields of an `Attachment` event, and a report shows less rather than
+ * reader does not check the fields of an `AttachmentAdded` event, and a report shows less rather than
  * fail.
  */
 export function decodeRunAttachment(event: AttachmentAdded): RunCall | undefined {

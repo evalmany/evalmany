@@ -1,5 +1,5 @@
 id: reference-coverage
-version: "2"
+version: "1"
 description: >-
   Checks whether the retrieved passages jointly support every factual reference assertion without
   unresolved contradiction.

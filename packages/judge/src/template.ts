@@ -71,7 +71,7 @@ export interface Tool {
 declare const metricTypes: unique symbol;
 
 /**
- * A metric template with the types of its evidence and its labels, for example `faithfulnessV2`.
+ * A metric template with the types of its evidence and its labels, for example `faithfulnessV1`.
  * `metricJudge` takes one. To use a template of your own, write `{ template: loadTemplate(data) }`
  * and give it the type of its evidence: `Metric<{ request: string; answer: string }>`.
  */

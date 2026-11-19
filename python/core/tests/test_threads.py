@@ -43,7 +43,7 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.events import EventBus
+from trialkit.core._events import EventBus
 
 RIGHT = "right"
 WAIT = 10
@@ -165,7 +165,7 @@ class TestAPlainTask:
         assert await asyncio.to_thread(recorded.wait, WAIT)
 
         assert reporter.events[-1]["type"] == "RunCompleted"
-        assert "Attachment" not in reporter.types()
+        assert "AttachmentAdded" not in reporter.types()
         trial = result.cases[0].trials[0]
         assert trial.outcome == "error"
         assert (trial.attachments, trial.usage, trial.metrics, trial.trace_id) == (
@@ -281,9 +281,9 @@ class TestTheContextFromThreads:
             "RunStarted",
             "CaseStarted",
             "TrialStarted",
-            "Attachment",
-            "Attachment",
-            "Attachment",  # the `run` attachment of the task call
+            "AttachmentAdded",
+            "AttachmentAdded",
+            "AttachmentAdded",  # the `run` attachment of the task call
             "TrialCompleted",
             "CaseCompleted",
             "RunCompleted",
@@ -304,7 +304,9 @@ class TestTheContextFromThreads:
 
         assert result.reporter_errors == ()
         assert result.cases[0].trials[0].usage == TokenUsage(3, 4)
-        attachments = [e for e in events_of_the_task(reporter.events) if e["type"] == "Attachment"]
+        attachments = [
+            e for e in events_of_the_task(reporter.events) if e["type"] == "AttachmentAdded"
+        ]
         assert [(a["name"], a["value"]) for a in attachments] == [("from-thread", [1, 2])]
 
     @asynctest
@@ -319,12 +321,12 @@ class TestTheContextFromThreads:
         await run_eval(single_case_eval(attaches), reporters=[reporter])
 
         types = reporter.types()
-        first = types.index("Attachment")
-        assert types[first : first + 30] == ["Attachment"] * 30
+        first = types.index("AttachmentAdded")
+        assert types[first : first + 30] == ["AttachmentAdded"] * 30
         assert types[first - 1] == "TrialStarted"
         # The `run` attachment follows the ones of the task, and the trial ends after it.
-        assert types[first + 30 : first + 32] == ["Attachment", "TrialCompleted"]
-        names = [e["name"] for e in reporter.events if e["type"] == "Attachment"]
+        assert types[first + 30 : first + 32] == ["AttachmentAdded", "TrialCompleted"]
+        names = [e["name"] for e in reporter.events if e["type"] == "AttachmentAdded"]
         assert names == [*(f"a{number}" for number in range(30)), "run"]
 
     @asynctest

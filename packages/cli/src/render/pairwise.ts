@@ -1,4 +1,4 @@
-import { percent } from '@trialkit/core/util';
+import { percent } from '@trialkit/core/internal';
 import type { PairwiseSummary } from '../read/types.js';
 
 export const PAIRWISE_NOTE =

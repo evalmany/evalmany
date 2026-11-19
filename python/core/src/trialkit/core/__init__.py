@@ -1,12 +1,13 @@
-from trialkit.core.cases import cases_from_rows, read_cases
-from trialkit.core.checks import rate, tag
-from trialkit.core.context import TrialContext
-from trialkit.core.definitions import (
+from trialkit.core._cases import cases_from_rows, read_cases
+from trialkit.core._checks import rate, tag
+from trialkit.core._context import TrialContext
+from trialkit.core._definitions import (
     AtLeast,
     CasePredicate,
     Dataset,
     EvalCase,
     EvalDefinition,
+    Metadata,
     PartialChecks,
     Scorer,
     ScoreValue,
@@ -15,8 +16,8 @@ from trialkit.core.definitions import (
     Verdict,
     scorer,
 )
-from trialkit.core.errors import InfrastructureError, is_infrastructure_error
-from trialkit.core.events import (
+from trialkit.core._errors import InfrastructureError, is_infrastructure_error
+from trialkit.core._events import (
     SCHEMA_VERSION,
     AttachmentAdded,
     CaseCompleted,
@@ -31,10 +32,18 @@ from trialkit.core.events import (
     TrialCompleted,
     TrialStarted,
 )
-from trialkit.core.hashing import dataset_hash
-from trialkit.core.read import FileRuns, ReadEvent, ReadProblem, ReadRun, read_runs
-from trialkit.core.reporters import console_reporter, jsonl_file
-from trialkit.core.results import (
+from trialkit.core._hashing import dataset_hash
+from trialkit.core._model import (
+    JsonSchema,
+    ModelClient,
+    ModelMessage,
+    ModelReply,
+    ModelRequest,
+    from_function,
+)
+from trialkit.core._read import FileRuns, ReadEvent, ReadProblem, ReadRun, read_runs
+from trialkit.core._reporters import console_reporter, jsonl_file
+from trialkit.core._results import (
     Attachment,
     CaseOutcome,
     CaseResult,
@@ -49,8 +58,16 @@ from trialkit.core.results import (
     TrialResult,
     UsageBy,
 )
-from trialkit.core.run import run_eval
-from trialkit.core.spans import ModelCall, Span, SpanAttributes, ToolCall, model_calls, tool_calls
+from trialkit.core._run import run_eval
+from trialkit.core._spans import (
+    ModelCall,
+    Span,
+    SpanAttributes,
+    ToolCall,
+    model_calls_of,
+    tool_calls_of,
+)
+from trialkit.core._with_usage import with_usage
 from trialkit.core.stats import (
     Interval,
     PassRates,
@@ -62,7 +79,6 @@ from trialkit.core.stats import (
     rate_difference,
     wilson,
 )
-from trialkit.core.with_usage import with_usage
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -86,7 +102,13 @@ __all__ = [
     "FileRuns",
     "InfrastructureError",
     "Interval",
+    "JsonSchema",
+    "Metadata",
     "ModelCall",
+    "ModelClient",
+    "ModelMessage",
+    "ModelReply",
+    "ModelRequest",
     "PartialChecks",
     "PassRates",
     "Rate",
@@ -119,9 +141,10 @@ __all__ = [
     "cases_from_rows",
     "console_reporter",
     "dataset_hash",
+    "from_function",
     "is_infrastructure_error",
     "jsonl_file",
-    "model_calls",
+    "model_calls_of",
     "pass_at_k",
     "pass_hat_k",
     "pass_rates",
@@ -132,7 +155,7 @@ __all__ = [
     "run_eval",
     "scorer",
     "tag",
-    "tool_calls",
+    "tool_calls_of",
     "wilson",
     "with_usage",
 ]

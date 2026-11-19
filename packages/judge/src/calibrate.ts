@@ -10,6 +10,7 @@ import {
   type TokenUsage,
   wilson,
 } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { isPromptSource, type PromptSource } from './engine.js';
 
@@ -32,17 +33,17 @@ export interface LabeledOutput<I = unknown, O = unknown, E = unknown> {
 
 export interface CalibrateOptions {
   /** Judge calls at the same time. An integer >= 1, or Infinity. Default: 4. */
-  concurrency?: number;
+  concurrency?: number | undefined;
   /**
    * Aborts the calibration: running judge calls stop, no new call starts, and `calibrate` rejects
    * with the reason of the signal.
    */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   /**
    * Aborts a judge call that takes longer. The case is then listed in `errors`. An integer from 1
    * to 2147483647. Default: 120000 (2 minutes).
    */
-  trialTimeoutMs?: number;
+  trialTimeoutMs?: number | undefined;
   /**
    * How many times the judge scores each output. An integer from 1 to 20. Default: 1. With more
    * than 1, the report has a `stability` block. The outputs stay fixed, so the spread is the
@@ -51,14 +52,21 @@ export interface CalibrateOptions {
    * interval of `stability` narrows with the number of outputs, not with the repeats, so a
    * larger count only multiplies the cost, and a mistyped one must not spend it.
    */
-  repeats?: number;
+  repeats?: number | undefined;
 }
+
+const OPTIONS = optionNames<CalibrateOptions>({
+  concurrency: true,
+  signal: true,
+  trialTimeoutMs: true,
+  repeats: true,
+});
 
 /** A case that the judge scored: the human label and the label of the judge. */
 export interface CalibrationResult {
   caseId: string;
   human: boolean | string;
-  judge: boolean | string;
+  judgeLabel: boolean | string;
 }
 
 /** A case where the judge and the human gave different labels. */
@@ -80,7 +88,7 @@ export interface CalibrationError {
 export interface UnstableCase {
   caseId: string;
   human: boolean | string;
-  judge: (boolean | string)[];
+  judgeLabels: (boolean | string)[];
 }
 
 /**
@@ -118,7 +126,7 @@ export interface Stability {
  * may answer with a dated snapshot of the model that you asked for.
  */
 export interface JudgeIdentity {
-  /** `<id>@<version>` of the template, for example `faithfulness@2`. */
+  /** `<id>@<version>` of the template, for example `faithfulness@1`. */
   template: string;
   /** The `id` of the model client. */
   model: string;
@@ -140,8 +148,7 @@ export interface CalibrationReport {
   /**
    * The judge that gave the n verdicts, as its scores record it in `data.judge`. Compare it with
    * `data.judge` of the scores of an eval to check that they come from the calibrated
-   * configuration. `null` when n is 0, or when the scorer records no judge. (The `judge` of a
-   * result is a label, not this.)
+   * configuration. `null` when n is 0, or when the scorer records no judge.
    */
   judge: JudgeIdentity | null;
   /** The cases that the judge scored. A case in `errors` is not counted. */
@@ -236,8 +243,10 @@ interface Scored {
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
   labeled: readonly LabeledOutput<I, O, E>[],
-  { concurrency = DEFAULT_CONCURRENCY, repeats = 1, ...options }: CalibrateOptions = {},
+  options: CalibrateOptions = {},
 ): Promise<CalibrationReport> {
+  rejectUnknownKeys('calibrate', options, OPTIONS);
+  const { concurrency = DEFAULT_CONCURRENCY, repeats = 1, signal, trialTimeoutMs } = options;
   if (!Number.isInteger(repeats) || repeats < 1 || repeats > MAX_REPEATS) {
     throw new RangeError(
       `repeats must be an integer from 1 to ${MAX_REPEATS}, got ${describeValue(repeats)}`,
@@ -289,10 +298,10 @@ export async function calibrate<I, O, E>(
       trials: repeats,
       earlyStop: false,
     },
-    { concurrency, ...options },
+    { concurrency, signal, trialTimeoutMs },
   );
   // The cases that the abort cut short have no score. A report over the rest would mislead.
-  options.signal?.throwIfAborted();
+  signal?.throwIfAborted();
   const results = new Map(run.cases.map((result) => [result.caseId, result] as const));
   const compared = labeled.map(({ evalCase, label }) =>
     compare(evalCase.id, label, results.get(evalCase.id), threwAt.get(evalCase.id), repeats),
@@ -302,8 +311,12 @@ export async function calibrate<I, O, E>(
   return {
     judge: sharedJudge(scored),
     ...agreementStats(pairs),
-    results: pairs.map(({ caseId, human, judge: label }) => ({ caseId, human, judge: label })),
-    disagreements: pairs.filter((pair) => pair.human !== pair.judge),
+    results: pairs.map(({ caseId, human, judgeLabel: label }) => ({
+      caseId,
+      human,
+      judgeLabel: label,
+    })),
+    disagreements: pairs.filter((pair) => pair.human !== pair.judgeLabel),
     orderFlips: scored.filter(({ flipped }) => flipped).map(({ pair }) => pair.caseId),
     errors: compared.filter((result): result is CalibrationError => 'message' in result),
     usage: run.summary.usage,
@@ -335,7 +348,7 @@ function compare(
   }
   const { reason } = first.score;
   return {
-    pair: { caseId, human, judge: first.label, ...(reason !== undefined && { reason }) },
+    pair: { caseId, human, judgeLabel: first.label, ...(reason !== undefined && { reason }) },
     calls,
     missing,
     flipped: orderFlipped(first.score),
@@ -392,7 +405,7 @@ function stabilityOf(scored: readonly Scored[], repeats: number): Stability {
     .map(({ pair, calls }) => ({
       caseId: pair.caseId,
       human: pair.human,
-      judge: calls.map(({ label }) => label),
+      judgeLabels: calls.map(({ label }) => label),
     }));
   const n = complete.length;
   const stable = n - unstable.length;
@@ -514,9 +527,9 @@ function agreementStats(
   const cells = new Map<string, Map<string, number>>();
   const humanTotals = new Map<string, number>();
   const judgeTotals = new Map<string, number>();
-  for (const { human, judge } of pairs) {
+  for (const { human, judgeLabel: label } of pairs) {
     const row = String(human);
-    const column = String(judge);
+    const column = String(label);
     const rowCells = cells.get(row) ?? new Map<string, number>();
     rowCells.set(column, (rowCells.get(column) ?? 0) + 1);
     cells.set(row, rowCells);

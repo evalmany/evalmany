@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../src/errors.js';
-import { jsonl, runEval } from '../src/index.js';
+import { jsonlSink, runEval } from '../src/index.js';
 import { type ReadableSpan, type SpanContext, spansOf } from '../src/otel.js';
 import { readSpec } from './helpers.js';
 
@@ -287,7 +287,7 @@ describe('OpenTelemetry spansOf', () => {
       },
       {
         reporters: [
-          jsonl({
+          jsonlSink({
             write: (line) => {
               lines.push(line);
             },

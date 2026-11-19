@@ -8,7 +8,8 @@ from __future__ import annotations
 import json
 from typing import Any, TypedDict
 
-from trialkit.core.util import describe_value, is_plain_object, whole_number
+from trialkit.core.internal import whole_number
+from trialkit.core.util import describe_value, is_plain_object
 
 from ._api import MAX_VERSION, MlflowApi, ModelVersion, Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, check_connection, check_text

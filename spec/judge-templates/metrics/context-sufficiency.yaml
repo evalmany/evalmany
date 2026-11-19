@@ -1,5 +1,5 @@
 id: context-sufficiency
-version: "2"
+version: "1"
 description: >-
   Classifies source evidence as sufficient, insufficient or conflicting for the question, without
   inspecting an answer.

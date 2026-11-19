@@ -11,7 +11,19 @@ from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value
 
 T = TypeVar("T")
-UNSET = object()
+
+
+class _Unset:
+    """The default of `expected` and of other options that the caller may leave out."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        # `help()` and `inspect.signature` show the default: a fixed text, not an address.
+        return "UNSET"
+
+
+UNSET: Any = _Unset()
 
 
 def expected_from(

@@ -1,0 +1,26 @@
+[
+  {
+    "why": "a tuple output compares as an array",
+    "output": [1, "A"],
+    "expected": [1, "a"],
+    "outputTuple": true,
+    "expectedTuple": false,
+    "pass": true
+  },
+  {
+    "why": "nested tuples compare as arrays on both sides",
+    "output": [[1, "A"], [2]],
+    "expected": [[1, "a"], [2]],
+    "outputTuple": true,
+    "expectedTuple": true,
+    "pass": true
+  },
+  {
+    "why": "a different array element does not match a tuple",
+    "output": [1, "A"],
+    "expected": [1, "b"],
+    "outputTuple": false,
+    "expectedTuple": true,
+    "pass": false
+  }
+]

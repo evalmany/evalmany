@@ -91,7 +91,7 @@ describe('classifierJudge', () => {
       model: fakeModel([choiceText('neutral'), choiceText('polite')]),
       rubric: 'r',
       choices: CHOICES,
-      pass: (label) => label === 'polite',
+      passLabel: (label) => label === 'polite',
     });
     const ctx = fakeContext();
     const neutral = await judge.score({ evalCase: refund, output: 'x', ctx });

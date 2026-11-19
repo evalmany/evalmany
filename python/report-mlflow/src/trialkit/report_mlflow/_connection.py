@@ -10,7 +10,8 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import TypeGuard, cast
 
-from trialkit.core.util import describe_value, whole_number
+from trialkit.core.internal import whole_number
+from trialkit.core.util import describe_value
 
 from ._api import Token
 from ._http import Transport, urllib_transport

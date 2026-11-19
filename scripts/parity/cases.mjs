@@ -27,7 +27,7 @@ const quoted = (text) => `"${text.replaceAll('"', '""')}"`;
 
 async function nodeAnswer(path) {
   try {
-    const cases = await readCases(path);
+    const cases = readCases(path);
     return {
       ok: {
         cases: JSON.parse(JSON.stringify(hashedCases({ cases }))),

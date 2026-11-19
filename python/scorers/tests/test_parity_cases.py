@@ -89,6 +89,16 @@ def test_numeric_bounds_and_partial_credit() -> None:
         score(numeric(), math.nan, 1)
 
 
+def test_explicit_match_mode_names() -> None:
+    actual = [{"name": "find", "args": {"id": 1, "extra": True}, "result": 2}]
+    expected = [{"name": "find", "args": {"id": 1}, "result": 2}]
+    assert score(tool_calls(args_match="subset", results_match="equal"), actual, expected).passed
+    for key, value in (("args", "subset"), ("results", "equal")):
+        options: dict[str, Any] = {key: value}
+        with pytest.raises(TypeError, match=key):
+            tool_calls(**options)
+
+
 @pytest.mark.parametrize("order", ["exact", "in_order", "any"])
 @pytest.mark.parametrize("args", ["equal", "subset", "ignore"])
 def test_tool_argument_modes_across_orders(
@@ -96,14 +106,14 @@ def test_tool_argument_modes_across_orders(
 ) -> None:
     wanted = [{"name": "find", "args": {"filter": {"status": "paid"}}}]
     actual = [{"name": "find", "args": {"filter": {"status": "paid", "since": "2024"}}}]
-    result = score(tool_calls(order=order, args=args), actual, wanted)
+    result = score(tool_calls(order=order, args_match=args), actual, wanted)
     assert result.passed is (args != "equal")
 
 
 def test_tool_calls_preserve_duplicates_and_maximum_pairing() -> None:
     loose = {"name": "find", "args": {"status": "paid"}}
     strict = {"name": "find", "args": {"status": "paid", "customer": "c"}}
-    scorer = tool_calls(order="any", args="subset")
+    scorer = tool_calls(order="any", args_match="subset")
     assert score(scorer, [strict, loose], [loose, strict]).passed
     assert not score(scorer, [strict], [loose, strict]).passed
     assert score(tool_calls(), [], []).passed
@@ -112,4 +122,6 @@ def test_tool_calls_preserve_duplicates_and_maximum_pairing() -> None:
 def test_tool_call_arguments_must_be_json_unless_ignored() -> None:
     with pytest.raises(TypeError):
         score(tool_calls(), [{"name": "x", "args": None}], [{"name": "x"}])
-    assert score(tool_calls(args="ignore"), [{"name": "x", "args": None}], [{"name": "x"}]).passed
+    assert score(
+        tool_calls(args_match="ignore"), [{"name": "x", "args": None}], [{"name": "x"}]
+    ).passed

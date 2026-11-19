@@ -73,7 +73,7 @@ describe('toolCalls with recorded spans', () => {
   it.each(['equal', 'subset', 'ignore'] as const)(
     'treats absent arguments as {} with %s',
     async (args) => {
-      const scorer = toolCalls({ args, expected: [{ name: 'lookup', args: {} }] });
+      const scorer = toolCalls({ argsMatch: args, expected: [{ name: 'lookup', args: {} }] });
       expect(
         await scorer.score({ evalCase: caseOf(), output: null, ctx, spans: [tool()] }),
       ).toMatchObject({
@@ -84,7 +84,7 @@ describe('toolCalls with recorded spans', () => {
   );
 
   it.each(['equal', 'subset'] as const)('refuses explicit null arguments with %s', (args) => {
-    const scorer = toolCalls({ args, expected: [{ name: 'lookup' }] });
+    const scorer = toolCalls({ argsMatch: args, expected: [{ name: 'lookup' }] });
     expect(() =>
       scorer.score({
         evalCase: caseOf(),
@@ -96,7 +96,7 @@ describe('toolCalls with recorded spans', () => {
   });
 
   it('ignores explicit null arguments when only names are compared', async () => {
-    const scorer = toolCalls({ args: 'ignore', expected: [{ name: 'lookup' }] });
+    const scorer = toolCalls({ argsMatch: 'ignore', expected: [{ name: 'lookup' }] });
     expect(
       await scorer.score({
         evalCase: caseOf(),
@@ -110,7 +110,7 @@ describe('toolCalls with recorded spans', () => {
   it.each(['equal', 'subset', 'ignore'] as const)(
     'keeps malformed tool names visible with %s',
     (args) => {
-      const scorer = toolCalls({ args, expected: [{ name: 'lookup' }] });
+      const scorer = toolCalls({ argsMatch: args, expected: [{ name: 'lookup' }] });
       expect(() =>
         scorer.score({
           evalCase: caseOf(),
@@ -128,7 +128,7 @@ describe('toolCalls with recorded spans', () => {
     const spans = [first, second];
     const result = await toolCalls({
       order: 'exact',
-      args: 'subset',
+      argsMatch: 'subset',
       expected: [{ name: 'lookup', args: { id: '42' } }, { name: 'lookup' }],
     }).score({ evalCase: caseOf(), output: 1, ctx, spans });
     expect(result).toMatchObject({ pass: true, value: 1 });

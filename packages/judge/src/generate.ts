@@ -9,14 +9,19 @@ import {
   type TokenUsage,
 } from '@trialkit/core';
 import {
-  canonicalJson,
   caseRowTooDeep,
+  MAX_CASE_FILE_DEPTH,
+  MAX_TIMER_MS,
+  optionNames,
+  rejectUnknownKeys,
+  requireText,
+  validateSignal,
+} from '@trialkit/core/internal';
+import {
+  canonicalJson,
   describeValue,
   errorMessage,
   isPlainObject,
-  MAX_CASE_FILE_DEPTH,
-  MAX_TIMER_MS,
-  requireText,
   sha256Hex,
 } from '@trialkit/core/util';
 import { casesV1 } from './generation-templates.js';
@@ -71,22 +76,36 @@ export interface GenerateCasesOptions {
    * Cases that the new rows must not repeat, for example the dataset that the draft joins. They
    * are checked here and never sent to the model. Seed cases count as existing. Default: none.
    */
-  existing?: readonly EvalCase<unknown, unknown>[];
+  existing?: readonly EvalCase<unknown, unknown>[] | undefined;
   /**
    * An integer from 0 to 4294967295 that the prompt shows, so that two requests differ. It is a
    * nonce for the prompt and does not seed the model's random numbers. Default: 0.
    */
-  seed?: number;
+  seed?: number | undefined;
   /** An integer from 1 to 32768, sent as `maxOutputTokens`. Default: 4096. */
-  maxOutputTokens?: number;
+  maxOutputTokens?: number | undefined;
   /** A number from 0 to 2. Default: none, so the request has no `temperature`. */
-  temperature?: number;
+  temperature?: number | undefined;
   /**
    * Aborts the call, and ignores a late reply, when it takes longer. A number above 0 and at most
    * 2147483647. Default: 120000 (2 minutes).
    */
-  requestTimeoutMs?: number;
+  requestTimeoutMs?: number | undefined;
+  /** Stops generation and rejects with the abort reason. Default: no caller cancellation. */
+  signal?: AbortSignal | undefined;
 }
+
+const OPTIONS = optionNames<GenerateCasesOptions>({
+  model: true,
+  source: true,
+  count: true,
+  existing: true,
+  seed: true,
+  maxOutputTokens: true,
+  temperature: true,
+  requestTimeoutMs: true,
+  signal: true,
+});
 
 export interface GeneratedCases {
   /**
@@ -131,6 +150,7 @@ interface Settings {
   maxOutputTokens: number;
   temperature: number | undefined;
   requestTimeoutMs: number;
+  signal: AbortSignal | undefined;
 }
 
 interface Prompt {
@@ -159,8 +179,15 @@ interface Candidate {
  */
 export async function generateCases(options: GenerateCasesOptions): Promise<GeneratedCases> {
   const settings = checkOptions(options);
+  settings.signal?.throwIfAborted();
   const prompt = await renderPrompt(settings);
-  const reply = await askModel(settings.model, prompt.request, settings.requestTimeoutMs);
+  settings.signal?.throwIfAborted();
+  const reply = await askModel(
+    settings.model,
+    prompt.request,
+    settings.requestTimeoutMs,
+    settings.signal,
+  );
   return readReply(reply, settings, prompt);
 }
 
@@ -169,9 +196,12 @@ function checkOptions(options: unknown): Settings {
   if (!isPlainObject(options)) {
     throw new TypeError(`${WHO}: options must be an object, got ${describeValue(options)}`);
   }
+  rejectUnknownKeys(WHO, options, OPTIONS);
   const { model, source, count, temperature } = options;
   const { existing = [], seed = 0, maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS } = options;
   const { requestTimeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const { signal } = options;
+  validateSignal(signal);
   if (!isModelClient(model)) {
     throw new TypeError(
       `${WHO}: model must be a ModelClient (an id and a generate function), got ${describeValue(model)}`,
@@ -188,6 +218,7 @@ function checkOptions(options: unknown): Settings {
     maxOutputTokens: integerOption('maxOutputTokens', maxOutputTokens, 1, MAX_OUTPUT_TOKENS),
     temperature: temperatureOption(WHO, temperature),
     requestTimeoutMs: timeoutOption(requestTimeoutMs),
+    signal: signal == null ? undefined : (signal as AbortSignal),
   };
 }
 
@@ -325,9 +356,15 @@ async function askModel(
   model: ModelClient,
   request: ModelRequest,
   timeoutMs: number,
+  signal: AbortSignal | undefined,
 ): Promise<ModelReply> {
   const controller = new AbortController();
   const { promise: deadline, reject } = Promise.withResolvers<never>();
+  const onAbort = () => {
+    reject(signal?.reason);
+    controller.abort(signal?.reason);
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => {
     controller.abort();
     reject(new Error(`timed out after ${timeoutMs} ms`));
@@ -335,9 +372,11 @@ async function askModel(
   try {
     return await Promise.race([model.generate(request, controller.signal), deadline]);
   } catch (error) {
+    signal?.throwIfAborted();
     throw modelCallFailed(SUBJECT, error);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 

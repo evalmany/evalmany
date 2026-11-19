@@ -24,10 +24,11 @@ from trialkit.core import (
     InfrastructureError,
     Scorer,
     ScoreValue,
+    TokenUsage,
     TrialContext,
     run_eval,
 )
-from trialkit.core.errors import error_class
+from trialkit.core._errors import error_class
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.judge import (
     LabeledOutput,
@@ -62,8 +63,8 @@ def _snake(key: str) -> str:
     return re.sub(r"[A-Z]", lambda match: "_" + match[0].lower(), key)
 
 
-def _usage(row: Mapping[str, float] | None) -> dict[str, float] | None:
-    return None if row is None else {_snake(key): value for key, value in row.items()}
+def _usage(row: Mapping[str, Any] | None) -> TokenUsage | None:
+    return None if row is None else TokenUsage(**{_snake(key): value for key, value in row.items()})
 
 
 def _step(row: Mapping[str, Any]) -> ModelReply | Exception:
@@ -108,10 +109,26 @@ class _UsageLog:
     """A stand-in for the trial context that keeps each `add_usage` call, in order."""
 
     def __init__(self) -> None:
-        self.calls: list[dict[str, float]] = []
+        self.calls: list[TokenUsage] = []
 
-    def add_usage(self, **usage: float) -> None:
-        self.calls.append(dict(usage))
+    def add_usage(
+        self,
+        input_tokens: float | None = None,
+        output_tokens: float | None = None,
+        *,
+        cached_input_tokens: float | None = None,
+        reasoning_tokens: float | None = None,
+        cost: float | None = None,
+    ) -> None:
+        self.calls.append(
+            TokenUsage(
+                int(input_tokens or 0),
+                int(output_tokens or 0),
+                None if cached_input_tokens is None else int(cached_input_tokens),
+                None if reasoning_tokens is None else int(reasoning_tokens),
+                cost,
+            )
+        )
 
 
 def _ctx() -> TrialContext:
@@ -258,7 +275,7 @@ def test_bad_evidence_is_misuse_before_the_first_call(row: dict[str, Any], *, pi
 def _creation_options(row: Mapping[str, Any], asked: list[str]) -> dict[str, Any]:
     options: dict[str, Any] = {"model": _scripted()[0], "rubric": RUBRIC}
     for key, value in row.get("options", {}).items():
-        options["pass_label" if key == "pass" else key] = value
+        options["pass_label" if key == "passLabel" else key] = value
     if "passReturns" in row:
         options["pass_label"] = lambda _label: row["passReturns"]
     if row.get("passThrows"):
@@ -469,7 +486,7 @@ def test_a_picker_that_raises_is_a_failure_and_not_an_error() -> None:
 def _by_content(request: ModelRequest) -> ModelReply:
     """A judge that prefers the response that starts with `GOOD`, and finds a tie otherwise."""
     user = request.messages[1].content
-    usage = {"input_tokens": 1}
+    usage = TokenUsage(input_tokens=1)
     label, reason = (
         ("A", "A is good.")
         if "<responseA>\nGOOD" in user
@@ -496,7 +513,7 @@ def test_calibrate_reads_the_evidence_as_the_output_and_the_label_as_the_human_l
     report = asyncio.run(calibrate(judge, labeled))
     assert (report.n, report.errors) == (4, [])
     assert report.agreement == 0.75
-    assert [(item.case_id, item.human, item.judge) for item in report.disagreements] == [
+    assert [(item.case_id, item.human, item.judge_label) for item in report.disagreements] == [
         ("miss", "tie", "baseline")
     ]
     assert report.disagreements[0].reason is not None
@@ -515,7 +532,7 @@ def test_a_boolean_human_label_is_checked_against_the_pass_of_the_score() -> Non
     ]
     report = asyncio.run(calibrate(judge, labeled))
     # A tie passes by default, so a human who failed it disagrees with the judge.
-    assert [(item.case_id, item.human, item.judge) for item in report.disagreements] == [
+    assert [(item.case_id, item.human, item.judge_label) for item in report.disagreements] == [
         ("same", False, True)
     ]
 
@@ -523,10 +540,10 @@ def test_a_boolean_human_label_is_checked_against_the_pass_of_the_score() -> Non
 def test_an_eval_runs_the_judge_without_generic_arguments_and_counts_both_calls() -> None:
     model, requests = _scripted(
         ModelReply(
-            text="", model="m", json={"reason": "r", "label": "B"}, usage={"input_tokens": 3}
+            text="", model="m", json={"reason": "r", "label": "B"}, usage=TokenUsage(input_tokens=3)
         ),
         ModelReply(
-            text="", model="m", json={"reason": "r", "label": "A"}, usage={"input_tokens": 4}
+            text="", model="m", json={"reason": "r", "label": "A"}, usage=TokenUsage(input_tokens=4)
         ),
     )
 

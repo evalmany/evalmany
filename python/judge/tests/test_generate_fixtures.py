@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError
-from trialkit.core.util import case_row
+from trialkit.core import InfrastructureError, TokenUsage
+from trialkit.core.internal import case_row
 from trialkit.judge import ModelReply, ModelRequest, from_function
 from trialkit.judge.generate import generate_cases
 
@@ -63,8 +63,10 @@ def _keywords(options: dict[str, Any]) -> dict[str, Any]:
     return {_OPTIONS.get(key, key): _revive(value) for key, value in options.items()}
 
 
-def _usage(usage: dict[str, Any] | None) -> dict[str, Any] | None:
-    return None if usage is None else {_USAGE[key]: value for key, value in usage.items()}
+def _usage(usage: dict[str, Any] | None) -> TokenUsage | None:
+    if usage is None:
+        return None
+    return TokenUsage(**{_USAGE[key]: value for key, value in usage.items()})
 
 
 def _message(text: str) -> str:

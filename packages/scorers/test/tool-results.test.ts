@@ -19,7 +19,7 @@ interface ResultCase {
 const fixture = readFixture<{
   version: string;
   cases: ResultCase[];
-  invalidOptions: { results: unknown; error: string }[];
+  invalidOptions: { resultsMatch: unknown; error: string }[];
 }>('tool-results.json');
 
 const lookup: ToolCallSpec = { name: 'lookup', result: 42 };
@@ -59,10 +59,13 @@ describe('toolCalls shared result contract', () => {
     }
   });
 
-  it.each(fixture.invalidOptions)('rejects results=$results at creation', ({ results, error }) => {
-    expect(() => toolCalls({ results: results as never })).toThrow(TypeError);
-    expect(() => toolCalls({ results: results as never })).toThrow(error);
-  });
+  it.each(fixture.invalidOptions)(
+    'rejects resultsMatch=$resultsMatch at creation',
+    ({ resultsMatch, error }) => {
+      expect(() => toolCalls({ resultsMatch: resultsMatch as never })).toThrow(TypeError);
+      expect(() => toolCalls({ resultsMatch: resultsMatch as never })).toThrow(error);
+    },
+  );
 
   it.each(fixture.cases.filter((row) => row.outcome !== undefined))(
     '$name under runEval',
@@ -84,7 +87,7 @@ describe('toolCalls shared result contract', () => {
 describe('toolCalls result options', () => {
   it('uses ignore for an explicit undefined results option', async () => {
     const options = {};
-    Object.assign(options, { results: undefined });
+    Object.assign(options, { resultsMatch: undefined });
     expect(await scoreOf(toolCalls(options), [{ name: 'lookup' }], [lookup])).toMatchObject({
       value: 1,
       pass: true,
@@ -103,7 +106,7 @@ describe('toolCalls result options', () => {
 
   it.each([null, false, 0, '', [], {}])('accepts the JSON result %j', async (result) => {
     const call = { name: 'lookup', result };
-    expect(await scoreOf(toolCalls({ results: 'equal' }), [call], [call])).toMatchObject({
+    expect(await scoreOf(toolCalls({ resultsMatch: 'equal' }), [call], [call])).toMatchObject({
       value: 1,
       pass: true,
     });
@@ -115,7 +118,7 @@ describe('toolCalls result options', () => {
       result: { at: new Date('2024-05-01T10:00:00.000Z'), omitted: undefined },
     };
     const wanted = { name: 'lookup', result: { at: '2024-05-01T10:00:00.000Z' } };
-    expect(await scoreOf(toolCalls({ results: 'equal' }), [actual], [wanted])).toMatchObject({
+    expect(await scoreOf(toolCalls({ resultsMatch: 'equal' }), [actual], [wanted])).toMatchObject({
       pass: true,
     });
   });
@@ -123,7 +126,7 @@ describe('toolCalls result options', () => {
   it('snapshots a fixed expected result', async () => {
     const value = { id: 42 };
     const expected = [{ name: 'lookup', result: value }];
-    const scorer = toolCalls({ results: 'equal', expected });
+    const scorer = toolCalls({ resultsMatch: 'equal', expected });
     value.id = 43;
     expect(await scoreOf(scorer, [{ name: 'lookup', result: { id: 42 } }])).toMatchObject({
       pass: true,
@@ -132,7 +135,7 @@ describe('toolCalls result options', () => {
 
   it('reads result fields from the output and expected pickers', async () => {
     const scorer = toolCalls({
-      results: 'equal',
+      resultsMatch: 'equal',
       output: (output: { calls: ToolCallSpec[] }) => output.calls,
       expected: (expected: { calls: ToolCallSpec[] }) => expected.calls,
     });
@@ -143,7 +146,7 @@ describe('toolCalls result options', () => {
 
   it('uses recorded results without calling the output picker', async () => {
     const scorer = toolCalls({
-      results: 'equal',
+      resultsMatch: 'equal',
       expected: [lookup],
       output: () => {
         throw new Error('output picker was called');
@@ -161,14 +164,14 @@ describe('toolCalls result options', () => {
 
   it('does not treat an extra output error field as a span status', async () => {
     const call = { ...lookup, error: true };
-    expect(await scoreOf(toolCalls({ results: 'equal' }), [call], [lookup])).toMatchObject({
+    expect(await scoreOf(toolCalls({ resultsMatch: 'equal' }), [call], [lookup])).toMatchObject({
       pass: true,
     });
   });
 
   it('clips both result descriptions in mismatch reasons', async () => {
     const result = await scoreOf(
-      toolCalls({ results: 'equal' }),
+      toolCalls({ resultsMatch: 'equal' }),
       [{ name: 'lookup', result: 'a'.repeat(1000) }],
       [{ name: 'lookup', result: 'b'.repeat(1000) }],
     );
@@ -181,8 +184,8 @@ describe('toolCalls result options', () => {
 
   it('runs the result-checking README example', async () => {
     const requiredResult = toolCalls({
-      args: 'ignore',
-      results: 'subset',
+      argsMatch: 'ignore',
+      resultsMatch: 'subset',
       expected: [{ name: 'lookup', result: { found: true } }],
     });
     expect(
@@ -213,17 +216,20 @@ describe('toolCalls result validation', () => {
     ['deep value', deep],
   ])('refuses a non-JSON %s result', async (_label, result) => {
     const call = { name: 'lookup', result };
-    const scorer = toolCalls({ results: 'equal' });
+    const scorer = toolCalls({ resultsMatch: 'equal' });
     await expect(scoreOf(scorer, [call], [lookup])).rejects.toThrow(
       /^tool-calls: output call 1 \(lookup\): result is not JSON:/,
     );
-    expect(() => toolCalls({ results: 'subset', expected: [call] })).toThrow(
+    expect(() => toolCalls({ resultsMatch: 'subset', expected: [call] })).toThrow(
       /^tool-calls: expected call 1 \(lookup\): result is not JSON:/,
     );
   });
 
   it('does not convert an invalid recorded undefined result to null', async () => {
-    const scorer = toolCalls({ results: 'equal', expected: [{ name: 'lookup', result: null }] });
+    const scorer = toolCalls({
+      resultsMatch: 'equal',
+      expected: [{ name: 'lookup', result: null }],
+    });
     await expect(async () =>
       scorer.score({
         evalCase: caseOf(),
@@ -268,8 +274,8 @@ describe.each(['args', 'result'] as const)('toolCalls deep %s', (field) => {
     const wantedCall = { name: 'lookup', [field]: wantedValue };
     const actualCall = { name: 'lookup', [field]: actualValue };
     const scorer = toolCalls({
-      args: field === 'args' ? mode : 'ignore',
-      results: field === 'result' ? mode : 'ignore',
+      argsMatch: field === 'args' ? mode : 'ignore',
+      resultsMatch: field === 'result' ? mode : 'ignore',
     });
     expect(await scoreOf(scorer, [actualCall], [wantedCall])).toMatchObject({
       value: 1,
@@ -317,7 +323,7 @@ describe('toolCalls results under runEval', () => {
         },
         scorers: [
           toolCalls({
-            results: 'equal',
+            resultsMatch: 'equal',
             output: (output: { calls: ToolCallSpec[] }) => output.calls,
           }),
         ],
@@ -345,7 +351,7 @@ describe('toolCalls results under runEval', () => {
         task: () => [lookup],
         scorers: [
           toolCalls({
-            results: 'equal',
+            resultsMatch: 'equal',
             expected: (value: number) => [{ name: 'lookup', result: BigInt(value) }],
           }),
         ],

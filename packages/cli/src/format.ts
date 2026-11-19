@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { percent, plural } from '@trialkit/core/util';
+import { percent, plural } from '@trialkit/core/internal';
 import type { CaseRecord, JudgeFields, RateEstimate, RunPolicy } from './read/types.js';
 import { label, SEPARATOR } from './util.js';
 
@@ -45,8 +45,8 @@ export function shortHash(text: string): string {
 }
 
 /**
- * The template of a judge, as the reports show it: `faithfulness@2` for a built-in prompt, and
- * `faithfulness@2 · override sha256:<hash>` for a prompt that replaced it, with the whole prompt
+ * The template of a judge, as the reports show it: `faithfulness@1` for a built-in prompt, and
+ * `faithfulness@1 · override sha256:<hash>` for a prompt that replaced it, with the whole prompt
  * hash (`shortHashes` cuts it where a page shows it).
  */
 export function judgeTemplateText({

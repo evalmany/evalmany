@@ -19,7 +19,7 @@ from typing import Any, ClassVar, NamedTuple
 import pytest
 
 from python.core.tests.support import nested, read_spec
-from trialkit.core.jsontext import (
+from trialkit.core._jsontext import (
     ATTACHMENT_LEVELS,
     CHECK_DATA_LEVELS,
     CONFIG_LEVELS,

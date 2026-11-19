@@ -23,7 +23,7 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 ```
 
 - Declare at the top level and run `jest`; CommonJS can use `require('@trialkit/jest')`.
-- Exports: `describeEval`, `evalSuite`, `evalMatchers`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
+- Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
 - The default reporter writes `eval-results/<eval name>.<run id>.jsonl`; `reporters: []` writes nothing.
 
 ## Reference
@@ -43,6 +43,8 @@ declare module 'expect' {
   }
 }
 ```
+
+Vitest uses its own `vitest` module augmentation, which differs between versions 4 and 5; see the [Vitest matcher declaration](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#optional-topass-matcher).
 
 Always `await expect(output).toPass(scorer, expected?)` inside a running `describeEval` trial. It records the same score as `score`; `.not`, outside-trial and late calls are errors. Jest consumes discarded matcher promises, so use `score` for strict await checks.
 

@@ -30,11 +30,11 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 
 ## Reference
 
-Exports: `describeEval`, `evalSuite`, `evalMatchers`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
+Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
 
 ## Options of `describeEval`
 
-`describeEval(name, options, declare)` uses `name` as eval name and dataset id. Its `options` is `EvalOptions` from `@trialkit/core/adapter`. The table also lists `evalSuite` options; its task, trial policy and checks come from the definition.
+`describeEval(name, options, declare)` uses `name` as eval name and dataset id. Its `options` is `EvalOptions` from `@trialkit/vitest`. The table also lists `evalSuite` options; its task, trial policy and checks come from the definition.
 
 | Option           | Default                       | Meaning                                                                                                                                             |
 | ---------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,6 +101,8 @@ declare module 'vitest' {
 ```
 
 For Vitest 4 replace `interface Matchers<R extends void | Promise<void>, T = unknown>` with `interface Matchers<T = any>`.
+
+Jest uses its own `expect` module augmentation; see the [Jest matcher declaration](https://github.com/lzehrung/trialkit/blob/main/packages/jest/README.md#optional-topass-matcher).
 
 `await expect(output).toPass(scorer, expected?)` records the same score as `score`. It is valid only inside an active `describeEval` trial; `.not`, outside-trial calls, and calls after the trial ends are errors. Always await it: Vitest consumes discarded matcher promises, so use `score` for strict await checks.
 

@@ -16,7 +16,7 @@ from python.core.tests.support import (
     event_problems,
     read_spec,
 )
-from trialkit.core.spans import validate_spans
+from trialkit.core._spans import validate_spans
 
 BASE = {"schemaVersion": 1, "runId": "run-1", "time": "2026-11-01T10:11:12.345Z"}
 
@@ -85,7 +85,7 @@ def test_accepts_every_kind_of_event() -> None:
     events: list[dict[str, Any]] = [
         {**BASE, "type": "CaseStarted", "caseId": "a", "tags": ["x"]},
         {**BASE, "type": "TrialStarted", "caseId": "a", "trial": 1},
-        {**BASE, "type": "Attachment", "caseId": "a", "trial": 1, "name": "n", "value": None},
+        {**BASE, "type": "AttachmentAdded", "caseId": "a", "trial": 1, "name": "n", "value": None},
         {
             **BASE,
             "type": "CaseCompleted",

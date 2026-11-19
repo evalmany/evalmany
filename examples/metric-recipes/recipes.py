@@ -40,27 +40,27 @@ from trialkit.judge import (
     tool_decisions,
 )
 from trialkit.judge.metrics import (
-    answer_relevance_v2,
-    citation_grounding_v2,
-    completeness_v2,
-    context_alignment_v2,
-    context_ranking_v2,
-    context_relevance_v2,
-    context_sufficiency_v2,
-    faithfulness_v2,
-    goal_accuracy_v2,
-    instruction_following_v2,
-    knowledge_retention_v2,
-    plan_adherence_v2,
-    plan_quality_v2,
-    reference_coverage_v2,
-    role_adherence_v2,
-    step_efficiency_v2,
-    summary_quality_v2,
-    task_completion_v2,
-    tool_appropriateness_v2,
-    topic_adherence_v2,
-    turn_relevance_v2,
+    answer_relevance_v1,
+    citation_grounding_v1,
+    completeness_v1,
+    context_alignment_v1,
+    context_ranking_v1,
+    context_relevance_v1,
+    context_sufficiency_v1,
+    faithfulness_v1,
+    goal_accuracy_v1,
+    instruction_following_v1,
+    knowledge_retention_v1,
+    plan_adherence_v1,
+    plan_quality_v1,
+    reference_coverage_v1,
+    role_adherence_v1,
+    step_efficiency_v1,
+    summary_quality_v1,
+    task_completion_v1,
+    tool_appropriateness_v1,
+    topic_adherence_v1,
+    turn_relevance_v1,
 )
 
 MAX_REQUEST_BYTES = 64 * 1024
@@ -301,45 +301,45 @@ def _turn_target(row: Row) -> None:
 # --- The recipes --------------------------------------------------------------------------------
 
 RECIPES: tuple[Recipe, ...] = (
-    _picks("faithfulness", faithfulness_v2, _grounded),
+    _picks("faithfulness", faithfulness_v1, _grounded),
     _picks(
         "answer-relevance",
-        answer_relevance_v2,
+        answer_relevance_v1,
         lambda case, output: {
             "request": case.input.get("question"),
             "answer": output.get("answer"),
         },
     ),
-    _picks("context-sufficiency", context_sufficiency_v2, _retrieved),
-    _picks("context-relevance", context_relevance_v2, _retrieved),
-    _picks("context-ranking", context_ranking_v2, _referenced),
-    _picks("reference-coverage", reference_coverage_v2, _referenced),
+    _picks("context-sufficiency", context_sufficiency_v1, _retrieved),
+    _picks("context-relevance", context_relevance_v1, _retrieved),
+    _picks("context-ranking", context_ranking_v1, _referenced),
+    _picks("reference-coverage", reference_coverage_v1, _referenced),
     # Alignment grades the answer against curated ideal contexts, not against retrieved passages.
     _picks(
         "context-alignment",
-        context_alignment_v2,
+        context_alignment_v1,
         lambda case, output: {
             "request": case.input.get("question"),
             "sources": case.input.get("idealContexts"),
             "answer": output.get("answer"),
         },
     ),
-    _picks("citation-grounding", citation_grounding_v2, _grounded),
+    _picks("citation-grounding", citation_grounding_v1, _grounded),
     # The agent-process metrics also grade the spans of the case, which `calibrate` replays: no
     # evidence field names them.
     _picks(
         "task-completion",
-        task_completion_v2,
+        task_completion_v1,
         lambda case, _output: {
             "request": case.input.get("task"),
             "successCriteria": case.input.get("successCriteria"),
         },
     ),
-    _picks("tool-appropriateness", tool_appropriateness_v2, _task_tools),
-    _picks("step-efficiency", step_efficiency_v2, _task_tools),
+    _picks("tool-appropriateness", tool_appropriateness_v1, _task_tools),
+    _picks("step-efficiency", step_efficiency_v1, _task_tools),
     _picks(
         "plan-quality",
-        plan_quality_v2,
+        plan_quality_v1,
         lambda case, output: {
             "request": case.input.get("task"),
             "tools": case.input.get("tools"),
@@ -349,33 +349,33 @@ RECIPES: tuple[Recipe, ...] = (
     # The plan is the public planner response in the recorded span that `planSpanId` names.
     _picks(
         "plan-adherence",
-        plan_adherence_v2,
+        plan_adherence_v1,
         lambda case, _output: {
             "request": case.input.get("task"),
             "tools": case.input.get("tools"),
             "planSpanId": case.input.get("planSpanId"),
         },
     ),
-    _picks("knowledge-retention", knowledge_retention_v2, _dialogue, _seed_prefix),
-    _picks("role-adherence", role_adherence_v2, _dialogue, _seed_prefix),
-    _picks("turn-relevance", turn_relevance_v2, _dialogue, _seed_prefix),
-    _picks("completeness", completeness_v2, _dialogue, _seed_prefix),
-    _picks("goal-accuracy", goal_accuracy_v2, _dialogue, _seed_prefix),
-    _picks("topic-adherence", topic_adherence_v2, _dialogue, _seed_prefix),
-    _picks("conversation-turn-knowledge-retention", knowledge_retention_v2, _aimed, _turn_target),
-    _picks("conversation-turn-role-adherence", role_adherence_v2, _aimed, _turn_target),
-    _decides("conversation-turn-faithfulness", faithfulness_v2, _retrieval_turn),
-    _decides("conversation-turn-context-ranking", context_ranking_v2, _referenced_turn),
-    _decides("conversation-turn-reference-coverage", reference_coverage_v2, _referenced_turn),
-    _decides("conversation-turn-context-relevance", context_relevance_v2, _retrieval_turn),
+    _picks("knowledge-retention", knowledge_retention_v1, _dialogue, _seed_prefix),
+    _picks("role-adherence", role_adherence_v1, _dialogue, _seed_prefix),
+    _picks("turn-relevance", turn_relevance_v1, _dialogue, _seed_prefix),
+    _picks("completeness", completeness_v1, _dialogue, _seed_prefix),
+    _picks("goal-accuracy", goal_accuracy_v1, _dialogue, _seed_prefix),
+    _picks("topic-adherence", topic_adherence_v1, _dialogue, _seed_prefix),
+    _picks("conversation-turn-knowledge-retention", knowledge_retention_v1, _aimed, _turn_target),
+    _picks("conversation-turn-role-adherence", role_adherence_v1, _aimed, _turn_target),
+    _decides("conversation-turn-faithfulness", faithfulness_v1, _retrieval_turn),
+    _decides("conversation-turn-context-ranking", context_ranking_v1, _referenced_turn),
+    _decides("conversation-turn-reference-coverage", reference_coverage_v1, _referenced_turn),
+    _decides("conversation-turn-context-relevance", context_relevance_v1, _retrieval_turn),
     _decides(
         "conversation-tool-use",
-        tool_appropriateness_v2,
+        tool_appropriateness_v1,
         lambda row: _decision_item(row, tool_decisions(_completed(row), row.get("spans") or [])),
     ),
     _picks(
         "summary-quality",
-        summary_quality_v2,
+        summary_quality_v1,
         lambda case, output: {
             "request": case.input.get("request"),
             # The source is one text. A blank one is misuse: there is nothing to grade against.
@@ -385,7 +385,7 @@ RECIPES: tuple[Recipe, ...] = (
     ),
     _picks(
         "instruction-following",
-        instruction_following_v2,
+        instruction_following_v1,
         lambda case, output: {
             "request": case.input.get("request"),
             "answer": output.get("answer"),
@@ -618,14 +618,14 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
         "kappaInterval": {"low": report.kappa_interval.low, "high": report.kappa_interval.high},
         "confusion": report.confusion,
         "results": [
-            {"caseId": item.case_id, "human": item.human, "judge": item.judge}
+            {"caseId": item.case_id, "human": item.human, "judgeLabel": item.judge_label}
             for item in report.results
         ],
         "disagreements": [
             {
                 "caseId": item.case_id,
                 "human": item.human,
-                "judge": item.judge,
+                "judgeLabel": item.judge_label,
                 **({} if item.reason is None else {"reason": item.reason}),
             }
             for item in report.disagreements
@@ -638,7 +638,7 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
 
 def _coverage(rows: Sequence[Row], report: CalibrationReport) -> dict[str, Any]:
     """One verdict for each graded target: the label of the judge, or null after an error."""
-    judged = {item.case_id: item.judge for item in report.results}
+    judged = {item.case_id: item.judge_label for item in report.results}
     targets = []
     for row in rows:
         parent = row["evalCase"]["id"]

@@ -11,15 +11,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { type Cassette, indexCassette } from '../cassette.js';
 
 /**
  * Reads a cassette from a JSON file, and checks it. It throws when the file does not exist, when it
  * is not valid JSON, and when the JSON is not a cassette; the message names the file.
  */
-export function loadCassette(path: string): Cassette {
-  const who = 'loadCassette';
+export function readCassette(path: string): Cassette {
+  const who = 'readCassette';
   checkPath(path, who);
   let text: string;
   try {
@@ -38,6 +38,18 @@ export function loadCassette(path: string): Cassette {
   } catch (error) {
     throw new Error(`${who}: ${path} is not valid JSON: ${errorMessage(error)}`, { cause: error });
   }
+  if (
+    isPlainObject(cassette) &&
+    (Object.hasOwn(cassette, 'version') || Object.hasOwn(cassette, 'entries'))
+  ) {
+    const { version, entries } = cassette;
+    if (version !== 1) {
+      throw new TypeError(
+        `${who}: ${path}: unsupported cassette version ${describeValue(version)}`,
+      );
+    }
+    cassette = entries;
+  }
   indexCassette(cassette, `${who}: ${path}`);
   return cassette as Cassette;
 }
@@ -50,11 +62,11 @@ export function loadCassette(path: string): Cassette {
  * It is synchronous, so that two responses that arrive together never write the file at the same
  * time, and so that a recording is on disk before `recordingFetch` gives its response to the app.
  */
-export function saveCassette(path: string, cassette: Cassette): void {
-  const who = 'saveCassette';
+export function writeCassette(path: string, cassette: Cassette): void {
+  const who = 'writeCassette';
   checkPath(path, who);
   indexCassette(cassette, who);
-  const text = `${JSON.stringify(cassette, null, 2)}\n`;
+  const text = `${JSON.stringify({ version: 1, entries: cassette }, null, 2)}\n`;
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
   const file = openSync(temporary, 'wx');
@@ -78,7 +90,7 @@ export function saveCassette(path: string, cassette: Cassette): void {
         )
       ) {
         throw new Error(
-          `saveCassette: cannot remove temporary cassette ${temporary}: ${errorMessage(cleanup)}`,
+          `writeCassette: cannot remove temporary cassette ${temporary}: ${errorMessage(cleanup)}`,
           { cause: error },
         );
       }

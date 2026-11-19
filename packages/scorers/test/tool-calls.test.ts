@@ -15,7 +15,7 @@ describe('toolCalls with the order exact', () => {
     Object.assign(options, {
       name: undefined,
       order: undefined,
-      args: undefined,
+      argsMatch: undefined,
       output: undefined,
       expected: undefined,
     });
@@ -165,7 +165,7 @@ describe('toolCalls with the order any', () => {
 
   it('does not let one call serve two expected calls', async () => {
     const result = await scoreOf(
-      toolCalls({ order: 'any', args: 'subset' }),
+      toolCalls({ order: 'any', argsMatch: 'subset' }),
       [find],
       [
         { name: 'find_order', args: { status: 'paid' } },
@@ -178,7 +178,7 @@ describe('toolCalls with the order any', () => {
   it('pairs calls so that as many as possible match, whatever the order of the lists', async () => {
     const loose = { name: 'find_order', args: { status: 'paid' } };
     const strict = { name: 'find_order', args: { status: 'paid', customer: 'c-1' } };
-    const subset = toolCalls({ order: 'any', args: 'subset' });
+    const subset = toolCalls({ order: 'any', argsMatch: 'subset' });
     // The loose call matches both output calls, and the strict call matches only the first. A pass
     // that gives the first output call to the loose call leaves the strict call without a pair.
     for (const output of [
@@ -248,7 +248,7 @@ describe('toolCalls argument matching', () => {
   });
 
   it('with subset, accepts more arguments in the output, at any depth', async () => {
-    const scorer = toolCalls({ args: 'subset' });
+    const scorer = toolCalls({ argsMatch: 'subset' });
     const want = [{ name: 'find_order', args: { customer: 'c-1', filter: { status: 'paid' } } }];
     const got = [
       {
@@ -261,7 +261,7 @@ describe('toolCalls argument matching', () => {
   });
 
   it('with subset, still needs the listed values to be equal, and arrays to be equal', async () => {
-    const scorer = toolCalls({ args: 'subset' });
+    const scorer = toolCalls({ argsMatch: 'subset' });
     expect(
       (await scoreOf(scorer, [found], [{ name: 'find_order', args: { status: 'open' } }])).pass,
     ).toBe(false);
@@ -278,12 +278,12 @@ describe('toolCalls argument matching', () => {
 
   it('with subset, expects no arguments to accept any arguments', async () => {
     expect(
-      (await scoreOf(toolCalls({ args: 'subset' }), [found], [{ name: 'find_order' }])).pass,
+      (await scoreOf(toolCalls({ argsMatch: 'subset' }), [found], [{ name: 'find_order' }])).pass,
     ).toBe(true);
   });
 
   it('with ignore, compares the names only, and shows the names only', async () => {
-    const scorer = toolCalls({ args: 'ignore' });
+    const scorer = toolCalls({ argsMatch: 'ignore' });
     expect(await scoreOf(scorer, [found, refund], [{ name: 'find_order' }, refund])).toMatchObject({
       value: 1,
       pass: true,
@@ -293,7 +293,7 @@ describe('toolCalls argument matching', () => {
   });
 
   it('with ignore, does not look at the arguments, so they need not be JSON', async () => {
-    const scorer = toolCalls({ args: 'ignore' });
+    const scorer = toolCalls({ argsMatch: 'ignore' });
     const result = await scoreOf(
       scorer,
       [{ name: 'f', args: { run() {} } }],
@@ -324,14 +324,23 @@ describe('toolCalls argument matching', () => {
     const want = [{ name: 'find_order', args: { customer: 'c-1' } }];
     const got = [{ name: 'noise' }, found];
     for (const order of ['inOrder', 'any'] as const) {
-      expect((await scoreOf(toolCalls({ order, args: 'equal' }), got, want)).pass).toBe(false);
-      expect((await scoreOf(toolCalls({ order, args: 'subset' }), got, want)).pass).toBe(true);
-      expect((await scoreOf(toolCalls({ order, args: 'ignore' }), got, want)).pass).toBe(true);
+      expect((await scoreOf(toolCalls({ order, argsMatch: 'equal' }), got, want)).pass).toBe(false);
+      expect((await scoreOf(toolCalls({ order, argsMatch: 'subset' }), got, want)).pass).toBe(true);
+      expect((await scoreOf(toolCalls({ order, argsMatch: 'ignore' }), got, want)).pass).toBe(true);
     }
   });
 });
 
 describe('toolCalls options', () => {
+  it('uses explicit match-mode option names and rejects the old names', async () => {
+    const scorer = toolCalls({ argsMatch: 'subset', resultsMatch: 'equal' } as never);
+    const actual = [{ name: 'find', args: { id: 1, extra: true }, result: 2 }];
+    const expected = [{ name: 'find', args: { id: 1 }, result: 2 }];
+    expect(await scoreOf(scorer, actual, expected)).toMatchObject({ pass: true });
+    expect(() => toolCalls({ args: 'subset' } as never)).toThrow('"args" is not an option');
+    expect(() => toolCalls({ results: 'equal' } as never)).toThrow('"results" is not an option');
+  });
+
   it('reads the calls from the output picker, and the expected calls as a literal', async () => {
     const scorer = toolCalls({
       output: (output: { reply: string; calls: ToolCallSpec[] }) => output.calls,
@@ -357,8 +366,8 @@ describe('toolCalls options', () => {
       'tool-calls: order must be "exact", "inOrder" or "any", got "sorted"',
     );
     expect(() => toolCalls({ order: 'toString' as never })).toThrow(TypeError);
-    expect(() => toolCalls({ args: 'loose' as never })).toThrow(
-      'tool-calls: args must be "equal", "subset" or "ignore", got "loose"',
+    expect(() => toolCalls({ argsMatch: 'loose' as never })).toThrow(
+      'tool-calls: argsMatch must be "equal", "subset" or "ignore", got "loose"',
     );
   });
 

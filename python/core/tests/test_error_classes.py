@@ -30,7 +30,7 @@ from trialkit.core import (
     pass_rates,
     run_eval,
 )
-from trialkit.core.errors import error_class, is_misuse, misuse
+from trialkit.core._errors import error_class, is_misuse, misuse
 
 FIXTURE = read_spec("fixtures/error-classes.json")
 ROWS = [row for row in FIXTURE["cases"] if row.get("only", "python") == "python"]

@@ -1,9 +1,9 @@
-import { type Html, html, percent, plural, raw } from '@trialkit/core/util';
+import { type Html, html, percent, plural, raw } from '@trialkit/core/internal';
 import { commitText, intervalText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';
 import { usageText } from '../model/usage.js';
-import type { RateEstimate, Trials } from '../read/types.js';
+import type { RateEstimate, TrialRecordsByRun } from '../read/types.js';
 import { compareNames, label } from '../util.js';
 import { type ChartSeries, histogram, maxShare, seriesKey, trendChart } from './charts.js';
 import { type Inline, type Span, spans, type Table } from './document.js';
@@ -50,7 +50,7 @@ interface EvalPart {
  * a page in the same file, which the start time of the run links to: its cases with their trials.
  * A page shows when its link targets it (CSS `:target`), so the file needs no script and no other file.
  */
-export function renderHtml(summary: HistorySummary, trials?: Trials): string {
+export function renderHtml(summary: HistorySummary, trials?: TrialRecordsByRun): string {
   // A series has the same color in each eval.
   const names = [
     ...new Set(summary.evals.flatMap((e) => e.series.map((series) => series.name))),
@@ -108,7 +108,7 @@ ${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omitte
  * The anchors of the pages, `run-0`, `run-1` and so on, in the order of the page. A run has a page
  * when `trials` has its trials.
  */
-function pageAnchors(summary: HistorySummary, trials: Trials | undefined): Anchors {
+function pageAnchors(summary: HistorySummary, trials: TrialRecordsByRun | undefined): Anchors {
   const runs = summaryRuns(summary).filter((run) => trials?.has(run.runId));
   return new Map(runs.map((run, index) => [run.runId, `run-${index}`]));
 }
@@ -207,7 +207,7 @@ function runPages(
   evalName: string,
   items: readonly ChartSeries[],
   context: Context,
-  trials: Trials,
+  trials: TrialRecordsByRun,
   budget: TraceBudget,
 ): Html {
   return html`${items.flatMap((item) => {

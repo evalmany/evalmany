@@ -11,6 +11,7 @@ from typing import Any
 
 from recipes import Recipe
 
+from trialkit.core import TokenUsage
 from trialkit.judge import ModelClient, ModelReply, ModelRequest, from_function
 
 SPEC = Path(__file__).resolve().parents[3] / "spec/fixtures"
@@ -53,7 +54,7 @@ def reply_for(*, label: bool | str) -> ModelReply:
         text="",
         model="fake-model-1",
         json=verdict,
-        usage={"input_tokens": 3, "output_tokens": 2, "cost": 0.25},
+        usage=TokenUsage(input_tokens=3, output_tokens=2, cost=0.25),
     )
 
 

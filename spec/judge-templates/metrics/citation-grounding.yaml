@@ -1,5 +1,5 @@
 id: citation-grounding
-version: "2"
+version: "1"
 description: >-
   Checks answer claim support and the target of every numbered citation against retrieved passages.
 output: verdict

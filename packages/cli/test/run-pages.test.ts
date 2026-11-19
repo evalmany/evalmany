@@ -4,17 +4,17 @@ import { type EvalCase, type EvalDefinition, runEval, type Scorer } from '@trial
 import { jsonlFile } from '@trialkit/core/node';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  type CaseRecord,
   type History,
   readHistory,
   readTrials,
   renderReport,
   summarizeHistory,
   type TrialRecord,
-  type Trials,
+  type TrialRecordsByRun,
 } from '../src/index.js';
 import { summaryRuns } from '../src/model/summary.js';
 import { decodeRunAttachment } from '../src/read/decode.js';
+import type { CaseRecord } from '../src/read/types.js';
 import { caseList } from '../src/render/run-cases.js';
 import { withClock } from './compare-history.js';
 import { FIXTURE_LIMIT_MS, useFixtures, visibleText } from './helpers.js';
@@ -123,7 +123,7 @@ it('bounds recorded input and output in the HTML report', () => {
     caseId: `large-${index}`,
   }));
   const run = { ...original, cases };
-  const trials: Trials = new Map([
+  const trials: TrialRecordsByRun = new Map([
     [
       run.runId,
       new Map(
@@ -273,7 +273,8 @@ describe('readTrials', () => {
     const lines = (await readFile(file, 'utf8')).trimEnd().split('\n');
     const attachments = (caseId: string) =>
       lines.filter(
-        (line) => line.includes('"type":"Attachment"') && line.includes(`"caseId":"${caseId}"`),
+        (line) =>
+          line.includes('"type":"AttachmentAdded"') && line.includes(`"caseId":"${caseId}"`),
       );
     const [firstFlaky, secondFlaky] = attachments('flaky');
     const edited = lines
@@ -329,7 +330,7 @@ describe('decodeRunAttachment', () => {
     schemaVersion: 1 as const,
     runId: 'r',
     time: '2026-10-01T00:00:00.000Z',
-    type: 'Attachment' as const,
+    type: 'AttachmentAdded' as const,
     caseId: 'a',
     trial: 2,
     name: 'run',
@@ -449,7 +450,7 @@ describe('readHistory: the fields of a trial', () => {
 });
 
 describe('the pages of the HTML report', () => {
-  let trials: Trials;
+  let trials: TrialRecordsByRun;
   let page: string;
 
   beforeAll(async () => {

@@ -37,6 +37,7 @@ function validPackage() {
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory: 'packages/thing' },
     homepage: `${REPOSITORY}/tree/main/packages/thing#readme`,
     bugs: { url: `${REPOSITORY}/issues` },
+    license: 'MIT',
     publishConfig: { access: 'public' },
     keywords: ['trialkit'],
     engines: { node: '>=22.23.4' },
@@ -84,6 +85,8 @@ describe('the package rules', () => {
       'publishConfig.access is not "public"',
     ],
     ['no keyword trialkit', { keywords: ['eval'] }, 'keywords do not include "trialkit"'],
+    ['no license', { license: undefined }, 'license is undefined, expected "MIT"'],
+    ['another license', { license: 'ISC' }, 'license is "ISC", expected "MIT"'],
     [
       'an entry without a require condition',
       {

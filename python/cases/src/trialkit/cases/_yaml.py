@@ -17,7 +17,8 @@ from trialkit.cases._common import (
     read_text,
 )
 from trialkit.core import EvalCase
-from trialkit.core.util import MAX_CASE_FILE_DEPTH, describe_value
+from trialkit.core.internal import MAX_CASE_FILE_DEPTH
+from trialkit.core.util import describe_value
 
 _TAG = "tag:yaml.org,2002:"
 _INTEGER = re.compile(r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$")

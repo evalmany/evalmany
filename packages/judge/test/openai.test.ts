@@ -6,7 +6,7 @@ import OpenAI6 from 'openai6';
 import OpenAI6Min from 'openai6-min';
 import OpenAI7Min from 'openai7-min';
 import { describe, expect, it, vi } from 'vitest';
-import { type OpenAIChatClient, type OpenAIModelOptions, openaiModel } from '../src/openai.js';
+import { type OpenaiChatClient, type OpenaiModelOptions, openaiModel } from '../src/openai.js';
 import {
   chatCompletion,
   completionWithContent,
@@ -23,7 +23,7 @@ interface Connection {
 
 // The adapter takes the app's own client. The real SDK classes build every request; the return type
 // also checks each installed major and floor against the structural client type.
-const sdks: [name: string, connect: (connection: Connection) => OpenAIChatClient][] = [
+const sdks: [name: string, connect: (connection: Connection) => OpenaiChatClient][] = [
   ['openai 7', (connection) => new OpenAI7({ apiKey: 'sk-test', maxRetries: 0, ...connection })],
   ['openai 6', (connection) => new OpenAI6({ apiKey: 'sk-test', maxRetries: 0, ...connection })],
   [
@@ -466,7 +466,7 @@ describe('openaiModel with a hand-written client', () => {
           },
         },
       },
-    }) satisfies OpenAIChatClient;
+    }) satisfies OpenaiChatClient;
 
   it('calls chat.completions.create with the body and the signal', async () => {
     const calls: { body: unknown; signal: AbortSignal | undefined }[] = [];
@@ -511,7 +511,7 @@ describe('openaiModel with a hand-written client', () => {
 });
 
 describe('openaiModel options', () => {
-  const client: OpenAIChatClient = {
+  const client: OpenaiChatClient = {
     chat: { completions: { create: async () => ({ model: 'double', choices: [] }) } },
   };
 
@@ -522,7 +522,7 @@ describe('openaiModel options', () => {
     [{ model: 'z-ai/glm-5.3-flash', id: '' }, 'id must be a non-empty string, got ""'],
     [{ model: 'z-ai/glm-5.3-flash', id: 7 }, 'id must be a non-empty string, got 7'],
   ])('rejects the options %j when it makes the model', (options, message) => {
-    const make = () => openaiModel({ client, ...(options as object) } as OpenAIModelOptions);
+    const make = () => openaiModel({ client, ...(options as object) } as OpenaiModelOptions);
 
     expect(make).toThrow(TypeError);
     expect(make).toThrow(`openaiModel: ${message}`);

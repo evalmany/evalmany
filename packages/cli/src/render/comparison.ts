@@ -1,4 +1,5 @@
-import { describeValue, percent, plural } from '@trialkit/core/util';
+import { percent, plural } from '@trialkit/core/internal';
+import { describeValue } from '@trialkit/core/util';
 import { caseText, evalText, shortCommit, shortHashes, signedPoints, timeText } from '../format.js';
 import { byText } from '../model/config.js';
 import { unpairedRegression } from '../model/gate.js';
@@ -12,7 +13,7 @@ import type {
   NotCompared,
   PassKComparison,
   PassKValues,
-  PassRates,
+  PassRateChanges,
   RateChange,
   RunRef,
 } from '../model/types.js';
@@ -538,8 +539,8 @@ function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[]
 }
 
 function rateTable(
-  scopes: readonly { scope: string; rates: PassRates }[],
-  measure: keyof PassRates,
+  scopes: readonly { scope: string; rates: PassRateChanges }[],
+  measure: keyof PassRateChanges,
 ): Block {
   const cell = (rate: RateEstimate | null) =>
     rate ? `${percent(rate.rate)} (${rate.passes}/${rate.n})` : '–';

@@ -17,7 +17,15 @@ from ._calibrate import (
 from ._conversation import Conversation, ConversationTurn
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._metric import metric_judge
-from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest, from_function, openai_model
+from ._model import (
+    JsonSchema,
+    ModelClient,
+    ModelMessage,
+    ModelReply,
+    ModelRequest,
+    from_function,
+    openai_model,
+)
 from ._pairwise import PairwiseEvidence, PairwiseLabel, pairwise_judge
 from ._projection import RetrievalTurn, ToolDecision, retrieval_turns, tool_decisions
 from ._templates import (
@@ -40,6 +48,7 @@ __all__ = [
     "Conversation",
     "ConversationTurn",
     "Disagreement",
+    "JsonSchema",
     "JudgeIdentity",
     "JudgeTemplate",
     "LabeledOutput",

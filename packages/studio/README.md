@@ -147,6 +147,8 @@ describeEval(
 - Select cases by id. Edited or new cases require a row-driven test such as `it.for(cases)`; the studio cannot change hard-coded inputs. Without `cases`, the first Run without comparing runs the whole file and discovers its read-only cases.
 - The studio verifies the run's config, labels, trial count and selected input hashes, and requires exactly one completed run. Mismatches, missing cases, crashes and an unexplained runner exit are errors. A limit-stopped run may have unstarted selected cases and a runner exit code of 1; it remains partial. The event stream cannot verify that the test applied the token and error limits.
 
+`studioDraft<C, I, E>(path)` cannot infer config or case types from a path. Supply the config, input and expected type arguments when you need typed values; otherwise config is `Record<string, unknown>`.
+
 ## The page
 
 The page edits config and, when `cases.save` is supplied, cases. Initially all loaded cases are selected; the trial count comes from the saved eval's policy, or starts at 1 when the policy is unknown. Reset restores saved values while keeping the trial count and selection of remaining cases. The page shows trial results and [trajectories](#trajectories); changes made after a run are marked.

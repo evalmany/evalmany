@@ -1,3 +1,4 @@
+import { optionNames } from '@trialkit/core/internal';
 import { isPlainObject } from '@trialkit/core/util';
 import {
   type Cassette,
@@ -27,7 +28,7 @@ export interface RecordingOptions {
    * and a header that an SDK adds (`user-agent`, `x-stainless-retry-count`) do not change the
    * request.
    */
-  matchHeaders?: readonly string[];
+  matchHeaders?: readonly string[] | undefined;
   /**
    * The names of the query parameters of the URL whose values the cassette must not keep. The
    * cassette keeps `REDACTED` as the value, and a replay with the same names finds the request
@@ -35,23 +36,30 @@ export interface RecordingOptions {
    * `api_key`, `token`, `access_token` or `sig`; case, `_` and `-` do not count) is refused, unless
    * this option names the parameter. Use the same names when you replay. Default: no parameter.
    */
-  redactQuery?: readonly string[];
+  redactQuery?: readonly string[] | undefined;
   /**
    * `record` calls `fetch` and records every recordable response. `auto` replays a response that
    * the cassette holds, and calls `fetch` only for a request that it does not hold. Default:
    * `record`.
    */
-  mode?: 'record' | 'auto';
+  mode?: 'record' | 'auto' | undefined;
   /**
    * Called with the cassette after each response that the cassette gets. Write the cassette here,
-   * for example with `saveCassette` of `@trialkit/replay/node`, so that no recording is lost when
+   * for example with `writeCassette` of `@trialkit/replay/node`, so that no recording is lost when
    * the run ends early. A streamed response calls it after its final chunk. The function can run
    * again before an earlier call has ended, when the app makes calls at the same time. A function
    * that throws, or rejects, makes the call of `fetch` reject. For a stream, reading its end
    * rejects. Default: nothing is called.
    */
-  save?: (cassette: Cassette) => void | Promise<void>;
+  save?: ((cassette: Cassette) => void | Promise<void>) | undefined;
 }
+
+const OPTIONS = optionNames<RecordingOptions>({
+  matchHeaders: true,
+  redactQuery: true,
+  mode: true,
+  save: true,
+});
 
 /**
  * Wraps `fetch` and adds each response that it gets to `cassette`, with its request. A JSON
@@ -81,7 +89,7 @@ export function recordingFetch(
     redactQuery,
     mode: modeOption,
     save: saveOption,
-  } = optionsObject(options, who);
+  } = optionsObject(options, who, OPTIONS);
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
   const mode = recordingMode(modeOption, who);

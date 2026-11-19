@@ -72,9 +72,11 @@ def made_by_the_task(attachments: Sequence[Attachment]) -> tuple[Attachment, ...
 
 
 def events_of_the_task(events: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The events, without the `Attachment` events of `run`, which core records for each call."""
+    """The events, except the `run` attachments that core records for each call."""
     return [
-        event for event in events if not (event["type"] == "Attachment" and event["name"] == "run")
+        event
+        for event in events
+        if not (event["type"] == "AttachmentAdded" and event["name"] == "run")
     ]
 
 

@@ -1384,15 +1384,6 @@
       }
     },
     {
-      "title": "policy, which was removed: the four fields are at the top level of the definition",
-      "put": "definition.policy",
-      "values": [null, {}, { "trials": 3 }, 5],
-      "error": {
-        "kind": "type",
-        "message": "policy was removed: put trials at the top level"
-      }
-    },
-    {
       "title": "trials",
       "put": "definition.trials",
       "values": [

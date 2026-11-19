@@ -13,11 +13,11 @@ import {
   toolDecisions,
 } from '../src/index.js';
 import {
-  contextRankingV2,
-  contextRelevanceV2,
-  faithfulnessV2,
-  referenceCoverageV2,
-  toolAppropriatenessV2,
+  contextRankingV1,
+  contextRelevanceV1,
+  faithfulnessV1,
+  referenceCoverageV1,
+  toolAppropriatenessV1,
 } from '../src/metrics.js';
 import { aCase, fakeContext, fakeModel, looseMetricJudge, verdictText } from './helpers.js';
 
@@ -230,11 +230,11 @@ describe('the evidence of the helpers in the metrics', () => {
   it('is accepted by faithfulness as it is: the prefix, the answer and the own snapshot only', async () => {
     const [first, second] = retrievalTurns(conversation);
     if (first === undefined || second === undefined) throw new Error('Missing turn');
-    const firstPrompt = await promptOf(faithfulnessV2, first);
+    const firstPrompt = await promptOf(faithfulnessV1, first);
     expect(firstPrompt).toContain('EARLIER_ONLY');
     expect(firstPrompt).not.toContain('CURRENT');
     expect(firstPrompt).not.toContain('FUTURE_PRIVATE');
-    const secondPrompt = await promptOf(faithfulnessV2, second);
+    const secondPrompt = await promptOf(faithfulnessV1, second);
     expect(secondPrompt).toContain('<answer>\nCURRENT_ANSWER\n</answer>');
     expect(secondPrompt).toContain('"id":2,"text":"CURRENT"');
     expect(secondPrompt).not.toContain('EARLIER_ONLY');
@@ -245,12 +245,12 @@ describe('the evidence of the helpers in the metrics', () => {
   it('is accepted by context relevance as it is, without the answer of the turn', async () => {
     const [, second] = retrievalTurns(conversation);
     if (second === undefined) throw new Error('Missing turn');
-    const prompt = await promptOf(contextRelevanceV2, second);
+    const prompt = await promptOf(contextRelevanceV1, second);
     expect(prompt).toContain('"id":2,"text":"CURRENT"');
     expect(prompt).not.toContain('CURRENT_ANSWER');
   });
 
-  it.each([contextRankingV2, referenceCoverageV2])(
+  it.each([contextRankingV1, referenceCoverageV1])(
     'is accepted by $template.id as it is, with the reference of its own turn',
     async (metric) => {
       const [first, second] = retrievalTurns(conversation, references);
@@ -266,7 +266,7 @@ describe('the evidence of the helpers in the metrics', () => {
 
   it('is accepted by tool appropriateness in a child trial that records the decision spans', async () => {
     const model = fakeModel(() => verdictText(true));
-    const judge = metricJudge(toolAppropriatenessV2, { model });
+    const judge = metricJudge(toolAppropriatenessV1, { model });
     for (const decision of toolDecisions(conversation, spans)) {
       const suite = createTestSuite(
         decision.turnId,

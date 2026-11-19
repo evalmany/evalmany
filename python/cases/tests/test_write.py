@@ -19,7 +19,8 @@ from hypothesis import strategies as st
 
 from trialkit.cases import read_yaml_cases, write_cases
 from trialkit.core import EvalCase, read_cases
-from trialkit.core.util import canonical_json, case_row
+from trialkit.core.internal import case_row
+from trialkit.core.util import canonical_json
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/write-cases/expected.json").read_text(

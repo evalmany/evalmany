@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type { Scorer } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { calibrate, type JudgeIdentity, type Stability } from '../src/index.js';
+import {
+  type CalibrationReport,
+  calibrate,
+  type JudgeIdentity,
+  type Stability,
+} from '../src/index.js';
 import {
   choiceText,
   fakeModel,
@@ -62,13 +67,14 @@ interface Row {
     errors: string[];
     calls?: number;
     orderFlips?: string[];
+    results?: { caseId: string; human: boolean | string; judgeLabel: boolean | string }[];
     stability?: {
       repeats: number;
       n: number;
       stable: number;
       rate: number | null;
       interval: Interval;
-      unstable: { caseId: string; human: boolean | string; judge: (boolean | string)[] }[];
+      unstable: { caseId: string; human: boolean | string; judgeLabels: (boolean | string)[] }[];
       errors: { caseId: string; call: number }[];
     };
   };
@@ -215,6 +221,21 @@ function expectStability(stability: Stability | undefined, expected: Expected['s
   for (const { message } of stability.errors) expect(message).toEqual(expect.any(String));
 }
 
+/** Checks the fields pinned by a calibration report fixture. */
+function expectReport(report: CalibrationReport, expected: Expected) {
+  expect(report.judge).toEqual(expected.judge === null ? null : fixture.identities[expected.judge]);
+  expect(report.n).toBe(expected.n);
+  expect(Number.isNaN(report.agreement) ? null : report.agreement).toBe(expected.agreement);
+  expect(report.agreementInterval).toEqual(expected.agreementInterval);
+  if (expected.kappaInterval !== undefined) {
+    expect(report.kappaInterval).toEqual(expected.kappaInterval);
+  }
+  expect(report.errors.map(({ caseId }) => caseId)).toEqual(expected.errors);
+  expect(report.orderFlips).toEqual(expected.orderFlips ?? []);
+  if (expected.results !== undefined) expect(report.results).toEqual(expected.results);
+  expectStability(report.stability, expected.stability);
+}
+
 describe('the calibration report fixture', () => {
   it('has rows that report, rows that refuse, and a row for each kind of judge record', () => {
     expect(fixture.rows.some((row) => row.report?.judge === null && row.report.n === 0)).toBe(true);
@@ -247,19 +268,8 @@ describe('the calibration report fixture', () => {
     const expected = row.report;
     if (expected === undefined) throw new Error('a row has a report or an error');
     const report = await calibrate(scorer, labeled, options);
-    expect(report.judge).toEqual(
-      expected.judge === null ? null : fixture.identities[expected.judge],
-    );
-    expect(report.n).toBe(expected.n);
-    expect(Number.isNaN(report.agreement) ? null : report.agreement).toBe(expected.agreement);
-    expect(report.agreementInterval).toEqual(expected.agreementInterval);
-    if (expected.kappaInterval !== undefined) {
-      expect(report.kappaInterval).toEqual(expected.kappaInterval);
-    }
-    expect(report.errors.map(({ caseId }) => caseId)).toEqual(expected.errors);
-    expect(report.orderFlips).toEqual(expected.orderFlips ?? []);
+    expectReport(report, expected);
     if (expected.calls !== undefined) expect(calls()).toBe(expected.calls);
-    expectStability(report.stability, expected.stability);
   });
 
   it.each(fixture.refusals)('refuses repeats of $why before any call', async (refusal) => {

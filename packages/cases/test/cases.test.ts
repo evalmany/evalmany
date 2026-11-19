@@ -1,9 +1,9 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EvalCase } from '@trialkit/core';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { readTomlCases } from '../src/toml.js';
 import { readYamlCases, readYamlMapping } from '../src/yaml.js';
 import { tempFolder } from './helpers.js';
@@ -25,6 +25,11 @@ interface Fixture {
 
 const fixtures = JSON.parse(readFileSync(join(folder, 'expected.json'), 'utf8')) as {
   files: Record<string, Fixture>;
+};
+
+const unreadable = JSON.parse(readFileSync(join(folder, 'errors.json'), 'utf8')) as {
+  message: string;
+  rows: { reader: 'yaml' | 'mapping' | 'toml'; suffix: string; entry: 'missing' | 'directory' }[];
 };
 
 function inDirectory<T>(directory: string, action: () => T): T {
@@ -104,6 +109,30 @@ function checkMappingFixture(
 }
 
 describe('YAML and TOML case-file corpus', () => {
+  it('types case-file inputs and expected values at the read boundary', () => {
+    interface Ticket {
+      subject: string;
+    }
+    expectTypeOf(readYamlCases<Ticket, string>(join(folder, 'valid.yaml'))).toEqualTypeOf<
+      EvalCase<Ticket, string>[]
+    >();
+    expectTypeOf(readTomlCases<Ticket, string>(join(folder, 'valid.toml'))).toEqualTypeOf<
+      EvalCase<Ticket, string>[]
+    >();
+  });
+
+  it.each(unreadable.rows)('$reader retains the cause of an unreadable $entry', (row) => {
+    const directory = tempFolder('trialkit-case-error-');
+    const file = join(directory, `entry${row.suffix}`);
+    if (row.entry === 'directory') mkdirSync(file);
+    const readers = { yaml: readYamlCases, mapping: readYamlMapping, toml: readTomlCases };
+    const error = errorFrom(() => readers[row.reader](file));
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(unreadable.message.replace('{file}', file));
+    expect((error as Error).cause).toBeDefined();
+  });
+
   it('covers every case file in the corpus', () => {
     const names = readdirSync(folder).filter((name) => /\.(yaml|toml)$/.test(name));
     expect(names.sort()).toEqual(Object.keys(fixtures.files).sort());

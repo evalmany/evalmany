@@ -1,4 +1,5 @@
 import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import {
   canonicalJson,
   describeValue,
@@ -40,7 +41,7 @@ const EVIDENCE = 'canonical-json';
 
 export interface JudgeOptions<I, O, E> {
   /** The name of the scorer. Default: `rubric` for a rubric judge, `classifier` for a classifier. */
-  name?: string;
+  name?: string | undefined;
   /** The model that judges. Each score records its `id`. */
   model: ModelClient;
   /**
@@ -55,20 +56,20 @@ export interface JudgeOptions<I, O, E> {
    * exactly when you set `context`, else the judge throws when it is made. It throws for a metric
    * template too (one with `evidence`): use `metricJudge`.
    */
-  template?: JudgeTemplate;
+  template?: JudgeTemplate | undefined;
   /**
    * The input that the judge sees, picked from the input of the case. Default: the case input. A
    * string stays as it is; any other value becomes canonical JSON (sorted keys). Misuse ends the
    * trial in `error` before the model call: a `null`, `undefined` or unrenderable input without a
    * picker, and a picker that returns `undefined` or a non-string.
    */
-  input?: (input: I) => string | undefined;
+  input?: ((input: I) => string | undefined) | undefined;
   /**
    * The text that the judge grades, picked from the output. Default: the output, written as for
    * `input`. Misuse ends the trial in `error` before the model call: a `null`, `undefined` or
    * unrenderable output without a picker, and a picker that returns `undefined` or a non-string.
    */
-  output?: (output: O) => string | undefined;
+  output?: ((output: O) => string | undefined) | undefined;
   /**
    * The background that the output is checked against, for example the sources that a retrieval
    * found. The prompt shows it in a `<context>` tag, apart from the output, so the judge does not
@@ -77,7 +78,7 @@ export interface JudgeOptions<I, O, E> {
    * The score records the template version (`rubric@2`), and the prompt hash covers the text that
    * explains the context.
    */
-  context?: (evalCase: EvalCase<I, E>, output: O) => string | undefined;
+  context?: ((evalCase: EvalCase<I, E>, output: O) => string | undefined) | undefined;
   /**
    * The reference answer: a string for every case, or a function of the `expected` of the case. The
    * function is not called for a case whose `expected` is `undefined` or `null`: `null` means no
@@ -85,16 +86,16 @@ export interface JudgeOptions<I, O, E> {
    * `error`. Default: the `expected` of the case when it is a string. Any other value is not sent:
    * the judge shows `(none)`.
    */
-  expected?: string | ((expected: E) => string | undefined);
+  expected?: string | ((expected: E) => string | undefined) | undefined;
   /**
    * A number from 0 to 2. Default: none, so the request has no `temperature` and the model uses its
    * own (a reasoning model such as gpt-5 rejects `temperature: 0`).
    */
-  temperature?: number;
+  temperature?: number | undefined;
 }
 
 /** A process judge always grades recorded spans, not an output picker or separate context. */
-export type TrajectoryJudgeOptions<E = unknown, I = unknown> = Pick<
+export type TrajectoryJudgeOptions<I = unknown, E = unknown> = Pick<
   JudgeOptions<I, unknown, E>,
   'model' | 'rubric' | 'name' | 'template' | 'input' | 'expected' | 'temperature'
 >;
@@ -103,13 +104,47 @@ export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
   /** The labels that the judge can pick, each with its score from 0 to 1. */
   choices: Readonly<Record<string, number>>;
   /** Pure label rule, resolved once per label at creation. Default: score at least 0.5. */
-  pass?: (label: string) => boolean;
+  passLabel?: ((label: string) => boolean) | undefined;
 }
+
+const RUBRIC_OPTIONS = optionNames<JudgeOptions<unknown, unknown, unknown>>({
+  name: true,
+  model: true,
+  rubric: true,
+  template: true,
+  input: true,
+  output: true,
+  context: true,
+  expected: true,
+  temperature: true,
+});
+const TRAJECTORY_OPTIONS = optionNames<TrajectoryJudgeOptions>({
+  name: true,
+  model: true,
+  rubric: true,
+  template: true,
+  input: true,
+  expected: true,
+  temperature: true,
+});
+const CLASSIFIER_OPTIONS = optionNames<ClassifierJudgeOptions<unknown, unknown, unknown>>({
+  name: true,
+  model: true,
+  rubric: true,
+  template: true,
+  input: true,
+  output: true,
+  context: true,
+  expected: true,
+  temperature: true,
+  choices: true,
+  passLabel: true,
+});
 
 /** The labels of a classifier with their scores, and the rule that tells which labels pass. */
 interface ClassifierSetup {
   scores: ReadonlyMap<string, number>;
-  pass: ((label: string) => boolean) | undefined;
+  passLabel: ((label: string) => boolean) | undefined;
 }
 
 interface Setup {
@@ -132,6 +167,7 @@ interface Setup {
 export function rubricJudge<I = unknown, O = unknown, E = unknown>(
   options: JudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
+  rejectUnknownKeys('rubricJudge', options, RUBRIC_OPTIONS);
   return judgeScorer(options, {
     judge: 'rubricJudge',
     name: options.name ?? 'rubric',
@@ -146,8 +182,9 @@ export function rubricJudge<I = unknown, O = unknown, E = unknown>(
 
 /** Grades the ordered recorded trajectory with the rubric judge's strict verdict pipeline. */
 export function trajectoryJudge<I = unknown, O = unknown, E = unknown>(
-  options: TrajectoryJudgeOptions<E, I>,
+  options: TrajectoryJudgeOptions<I, E>,
 ): Scorer<I, O, E> {
+  rejectUnknownKeys('trajectoryJudge', options, TRAJECTORY_OPTIONS);
   const selected: JudgeOptions<I, string, E> = { model: options.model, rubric: options.rubric };
   if (options.name !== undefined) selected.name = options.name;
   if (options.input !== undefined) selected.input = options.input;
@@ -176,6 +213,7 @@ export function trajectoryJudge<I = unknown, O = unknown, E = unknown>(
 export function classifierJudge<I = unknown, O = unknown, E = unknown>(
   options: ClassifierJudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
+  rejectUnknownKeys('classifierJudge', options, CLASSIFIER_OPTIONS);
   const scores = readChoices(options.choices);
   return judgeScorer(options, {
     judge: 'classifierJudge',
@@ -185,7 +223,7 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
       options.template ?? (options.context === undefined ? classifierV1 : classifierV2),
       'choice',
     ),
-    classifier: { scores, pass: options.pass },
+    classifier: { scores, passLabel: options.passLabel },
     vars: {
       rubric: rubricText('classifierJudge', options.rubric),
       choices: choicesText(scores),
@@ -253,17 +291,21 @@ function referenceFrom<I, O, E>(
 }
 
 /**
- * Checks the types of the options, so that a bad option throws when the judge is made. `pass` is
+ * Checks the types of the options, so that a bad option throws when the judge is made. `passLabel` is
  * the rule of a classifier; another judge has none.
  */
-function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>, pass: unknown): void {
+function checkOptions<I, O, E>(
+  judge: string,
+  options: JudgeOptions<I, O, E>,
+  passLabel: unknown,
+): void {
   const { name, model, input, output, expected, context } = options;
   checkName(judge, name);
   checkModel(judge, model);
   checkFunction(judge, 'input', input);
   checkFunction(judge, 'output', output);
   checkFunction(judge, 'context', context);
-  checkFunction(judge, 'pass', pass);
+  checkFunction(judge, 'passLabel', passLabel);
   if (expected !== undefined && typeof expected !== 'string' && typeof expected !== 'function') {
     throw new TypeError(
       `${judge}: expected must be a string or a function, got ${describeValue(expected)}`,
@@ -273,7 +315,7 @@ function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>, pa
 
 function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Scorer<I, O, E> {
   const { judge, name, template, vars, classifier } = setup;
-  checkOptions(judge, options, classifier?.pass);
+  checkOptions(judge, options, classifier?.passLabel);
   const { model, temperature, input, output, context } = options;
   temperatureOption(judge, temperature);
   checkContextPlaceholder(judge, template, context);
@@ -283,7 +325,7 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
   const resolved: ResolvedClassifier | undefined = classifier && {
     scores: classifier.scores,
-    passByLabel: resolvePassByLabel(judge, classifier.scores, classifier.pass),
+    passByLabel: resolvePassByLabel(judge, classifier.scores, classifier.passLabel),
   };
   const templateName = `${template.id}@${template.version}`;
   return runJudge({

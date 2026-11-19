@@ -134,7 +134,9 @@ describe('pythonDocCodeProblems', () => {
   });
 
   it('refuses a function with no types, also a test that takes fixtures', () => {
-    const code = ['def test_billing(run):', '    assert run("a") == "billing"'].join('\n');
+    const code = ['def test_billing(eval_run):', '    assert eval_run("a") == "billing"'].join(
+      '\n',
+    );
 
     const problems = problemsOf({ 'docs/a.md': doc(code) });
 
@@ -167,12 +169,12 @@ describe('pythonDocCodeProblems', () => {
       'from trialkit.pytest import AsyncRunFixture, RunFixture',
       '',
       '',
-      'def test_sync(run: RunFixture) -> None:',
-      '    assert run("a") == "a"',
+      'def test_sync(eval_run: RunFixture) -> None:',
+      '    assert eval_run("a") == "a"',
       '',
       '',
-      'async def test_async(run: AsyncRunFixture) -> None:',
-      '    assert await run("a") == "a"',
+      'async def test_async(eval_run: AsyncRunFixture) -> None:',
+      '    assert await eval_run("a") == "a"',
     ].join('\n');
 
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
@@ -185,8 +187,8 @@ describe('pythonDocCodeProblems', () => {
       'from trialkit.pytest import AsyncRunFixture',
       '',
       '',
-      'async def test_async(run: AsyncRunFixture) -> None:',
-      '    assert run("a") == "a"',
+      'async def test_async(eval_run: AsyncRunFixture) -> None:',
+      '    assert eval_run("a") == "a"',
     ].join('\n');
 
     const problems = problemsOf({ 'docs/a.md': doc(code) });

@@ -9,7 +9,8 @@ from datetime import date, time
 from typing import Any
 
 from trialkit.core import EvalCase, cases_from_rows
-from trialkit.core.util import MAX_CASE_FILE_DEPTH, describe_value
+from trialkit.core.internal import MAX_CASE_FILE_DEPTH
+from trialkit.core.util import describe_value
 
 NESTING_ERROR = f"nested deeper than {MAX_CASE_FILE_DEPTH} levels"
 
@@ -22,7 +23,7 @@ def read_text(path: str | os.PathLike[str], reader: str) -> tuple[str, str]:
         with open(file, encoding="utf-8-sig", errors="replace", newline="") as source:
             return file, source.read()
     except OSError as error:
-        raise OSError(f"{file}: cannot read the file ({error})") from error
+        raise OSError(f"{file}: cannot read the file") from error
 
 
 def document_cases(

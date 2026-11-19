@@ -16,6 +16,7 @@ from trialkit.core import (
     EvalDefinition,
     InfrastructureError,
     Span,
+    TokenUsage,
     TrialContext,
     run_eval,
 )
@@ -271,7 +272,7 @@ def test_run_outcomes_metadata_and_scorer_usage(
     def reply(request: ModelRequest) -> ModelReply:
         requests.append(request)
         return ModelReply(
-            text=text, model="offline", usage={"input_tokens": 7, "output_tokens": 2, "cost": 0.01}
+            text=text, model="offline", usage=TokenUsage(input_tokens=7, output_tokens=2, cost=0.01)
         )
 
     def task(input: dict[str, str], ctx: TrialContext) -> int:

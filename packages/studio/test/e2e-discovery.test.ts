@@ -109,7 +109,7 @@ it('runs edited rows from a test-file case source and skips the unselected rows'
     .map((line) => JSON.parse(line) as unknown);
   expect(events).toContainEqual(
     expect.objectContaining({
-      type: 'Attachment',
+      type: 'AttachmentAdded',
       caseId: 'a',
       name: 'run',
       value: { input: 'edited', output: 'draft:edited' },

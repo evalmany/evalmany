@@ -48,7 +48,7 @@
     "faithfulness-strict.yaml": {
       "template": {
         "id": "faithfulness",
-        "version": "2",
+        "version": "1",
         "description": "Checks that every claim of the answer follows from the sources.",
         "system": "You grade faithfulness. Every claim of the answer must follow from the sources, and a doubtful\nclaim fails.\n\nApplication rubric:\n{{rubric}}\n\nReply with a JSON object containing exactly \"reason\" (a string) and \"pass\" (a boolean).",
         "user": "<request>\n{{request}}\n</request>\n\n<sources>\n{{sources}}\n</sources>\n\n<answer>\n{{answer}}\n</answer>",

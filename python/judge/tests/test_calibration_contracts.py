@@ -55,7 +55,7 @@ def test_multilabel_and_negative_kappa(
     assert report.agreement == agreement
     assert report.kappa == pytest.approx(kappa)
     assert sum(sum(row.values()) for row in report.confusion.values()) == report.n
-    assert [(item.case_id, item.human, item.judge) for item in report.results] == [
+    assert [(item.case_id, item.human, item.judge_label) for item in report.results] == [
         (str(index), human, predicted) for index, (human, predicted) in enumerate(table)
     ]
     assert [item.case_id for item in report.disagreements] == [
@@ -91,7 +91,7 @@ def test_results_list_each_scored_case_in_order_and_no_error() -> None:
         for case_id, human in (("a", True), ("err", True), ("b", False))
     ]
     report = asyncio.run(calibrate(judge, labeled, concurrency=1))
-    assert [(item.case_id, item.human, item.judge) for item in report.results] == [
+    assert [(item.case_id, item.human, item.judge_label) for item in report.results] == [
         ("a", True, True),
         ("b", False, True),
     ]
@@ -142,7 +142,7 @@ def test_a_case_with_invalid_spans_is_an_error_and_not_a_result() -> None:
     assert report.n == 1
     assert [item.case_id for item in report.errors] == ["a"]
     assert "spanId must be unique" in report.errors[0].message
-    assert [(item.case_id, item.human, item.judge) for item in report.results] == [
+    assert [(item.case_id, item.human, item.judge_label) for item in report.results] == [
         ("b", True, True)
     ]
 
@@ -279,7 +279,7 @@ def test_agreement_and_the_matrix_come_from_the_first_call_only() -> None:
     report = asyncio.run(calibrate(judge, _humans(2), repeats=3))
     assert report.n == 2
     assert report.agreement == 0.5
-    assert [(r.case_id, r.human, r.judge) for r in report.results] == [
+    assert [(r.case_id, r.human, r.judge_label) for r in report.results] == [
         ("c1", True, True),
         ("c2", True, False),
     ]
@@ -288,7 +288,7 @@ def test_agreement_and_the_matrix_come_from_the_first_call_only() -> None:
     stability = report.stability
     assert stability is not None
     assert (stability.repeats, stability.n, stability.stable, stability.rate) == (3, 2, 0, 0)
-    assert [(u.case_id, u.human, u.judge) for u in stability.unstable] == [
+    assert [(u.case_id, u.human, u.judge_labels) for u in stability.unstable] == [
         ("c1", True, [True, False, False]),
         ("c2", True, [False, True, True]),
     ]

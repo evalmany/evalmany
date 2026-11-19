@@ -6,13 +6,14 @@ import {
   type ModelRequest,
   type TokenUsage,
 } from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 
 /**
  * The request body that `openaiModel` sends. It is a local type, so the declarations of this module
  * do not import `openai`.
  */
-export interface OpenAIChatBody {
+export interface OpenaiChatBody {
   model: string;
   messages: ModelMessage[];
   temperature?: number;
@@ -25,7 +26,7 @@ export interface OpenAIChatBody {
 }
 
 /** The fields of a chat completion that `openaiModel` reads. */
-export interface OpenAIChatReply {
+export interface OpenaiChatReply {
   model: string;
   /** A compatible server can omit `choices`, for example in an error reply with status 200. */
   choices?:
@@ -44,7 +45,7 @@ export interface OpenAIChatReply {
 }
 
 /** The request options that `openaiModel` sets. */
-export interface OpenAIRequestOptions {
+export interface OpenaiRequestOptions {
   signal?: AbortSignal | undefined;
 }
 
@@ -52,24 +53,24 @@ export interface OpenAIRequestOptions {
  * The part of an `openai` client (v4.55 to v7) that `openaiModel` calls. The SDK's `OpenAI` class fits
  * it, and so does a hand-written test double.
  */
-export interface OpenAIChatClient {
+export interface OpenaiChatClient {
   /** The server that the client calls, for example `https://openrouter.ai/api/v1`. */
   baseURL?: string;
   chat: {
     completions: {
-      create(body: OpenAIChatBody, options?: OpenAIRequestOptions): Promise<OpenAIChatReply>;
+      create(body: OpenaiChatBody, options?: OpenaiRequestOptions): Promise<OpenaiChatReply>;
     };
   };
 }
 
 export type MaxOutputTokensParam = 'max_tokens' | 'max_completion_tokens';
 
-export interface OpenAIModelOptions {
+export interface OpenaiModelOptions {
   /**
    * The app's `openai` client. Its `baseURL` selects the server: OpenAI, Databricks Unity Gateway
    * (`<workspace URL>/ai-gateway/mlflow/v1`), OpenRouter, vLLM or another compatible server.
    */
-  client: OpenAIChatClient;
+  client: OpenaiChatClient;
   /** The model name that the server expects, for example `z-ai/glm-5.3-flash`. */
   model: string;
   /**
@@ -78,13 +79,20 @@ export interface OpenAIModelOptions {
    * `databricks` (a Databricks workspace), or else the first label of the host, for example
    * `localhost`. A client without a `baseURL` gives `openai`. Set `id` to name the server yourself.
    */
-  id?: string;
+  id?: string | undefined;
   /**
    * The request field that carries `maxOutputTokens`. Default: `max_completion_tokens`.
    * Use `max_tokens` for a server that does not accept the newer field.
    */
-  maxOutputTokensParam?: MaxOutputTokensParam;
+  maxOutputTokensParam?: MaxOutputTokensParam | undefined;
 }
+
+const OPTIONS = optionNames<OpenaiModelOptions>({
+  client: true,
+  model: true,
+  id: true,
+  maxOutputTokensParam: true,
+});
 
 /** A domain, which also covers its subdomains, and the name that ids give to its servers. */
 const SERVERS: readonly (readonly [domain: string, name: string])[] = [
@@ -98,7 +106,8 @@ const SERVERS: readonly (readonly [domain: string, name: string])[] = [
  * Makes a `ModelClient` that calls Chat Completions through the app's `openai` client.
  * It does not retry and does not stream: the SDK owns transport retries.
  */
-export function openaiModel(options: OpenAIModelOptions): ModelClient {
+export function openaiModel(options: OpenaiModelOptions): ModelClient {
+  rejectUnknownKeys('openaiModel', options, OPTIONS);
   const { client, model, maxOutputTokensParam = 'max_completion_tokens' } = options;
   const id = options.id ?? `${serverName(client.baseURL)}:${model}`;
   for (const [option, value] of [
@@ -141,9 +150,9 @@ function toBody(
   model: string,
   maxOutputTokensParam: MaxOutputTokensParam,
   request: ModelRequest,
-): OpenAIChatBody {
+): OpenaiChatBody {
   const { messages, jsonSchema, temperature, maxOutputTokens } = request;
-  const body: OpenAIChatBody = {
+  const body: OpenaiChatBody = {
     model,
     messages: messages.map(({ role, content }) => ({ role, content })),
   };
@@ -158,7 +167,7 @@ function toBody(
   return body;
 }
 
-function toReply(id: string, completion: OpenAIChatReply, wantsJson: boolean): ModelReply {
+function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): ModelReply {
   // The SDK returns a body that is not JSON (a proxy's error page) as a string, so the shape is not
   // guaranteed, whatever the types say. Such a reply is no answer of the model: it is about
   // infrastructure, so a trial that ends with it is in `error`, not in `fail`.
@@ -201,7 +210,7 @@ function parseJson(text: string): { value: unknown } | undefined {
   }
 }
 
-function toUsage(usage: OpenAIChatReply['usage']): TokenUsage | undefined {
+function toUsage(usage: OpenaiChatReply['usage']): TokenUsage | undefined {
   const inputTokens = usage?.prompt_tokens;
   const outputTokens = usage?.completion_tokens;
   const result: TokenUsage = {};

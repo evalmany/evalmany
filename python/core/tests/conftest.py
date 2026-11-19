@@ -13,7 +13,7 @@ import pytest
 
 from python.core.tests.support import event_problems
 from trialkit.core import Event, Reporter
-from trialkit.core.events import EventBus
+from trialkit.core._events import EventBus
 
 
 class _CheckedBus(EventBus):
@@ -33,6 +33,6 @@ class _Checker:
 @pytest.fixture(autouse=True)
 def every_event_is_valid(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _CheckedBus.invalid = []
-    monkeypatch.setattr("trialkit.core.run.EventBus", _CheckedBus)
+    monkeypatch.setattr("trialkit.core._run.EventBus", _CheckedBus)
     yield
     assert not _CheckedBus.invalid, f"events that do not match the schema: {_CheckedBus.invalid}"

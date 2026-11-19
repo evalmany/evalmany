@@ -2,7 +2,7 @@
 // run or for the two runs of a pair side by side.
 
 import type { TrialCompleted, TrialkitEvent } from '@trialkit/core';
-import { type Html, html } from '@trialkit/core/util';
+import { type Html, html } from '@trialkit/core/internal';
 import type { CaseFlip } from 'trialkit';
 import type { JsonObject } from '../protocol.js';
 import { clip, excerpt, oob } from './html.js';
@@ -81,7 +81,7 @@ function indexTrials(events: readonly TrialkitEvent[]): RunTrials {
   for (const event of events) {
     if (event.type === 'TrialStarted') entryOf(run, event);
     if (event.type === 'TrialCompleted') entryOf(run, event).completed = event;
-    if (event.type === 'Attachment' && event.name === 'run') {
+    if (event.type === 'AttachmentAdded' && event.name === 'run') {
       const output = runOutput(event.value);
       if (output) entryOf(run, event).output = output;
     }

@@ -6,7 +6,7 @@
 //   record  live, and each reply goes into the cassette. Costs money.
 import { fileURLToPath } from 'node:url';
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import { readCassette, writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 
 export type Mode = 'replay' | 'live' | 'record';
@@ -15,11 +15,11 @@ const CASSETTE = fileURLToPath(new URL('./cassette.json', import.meta.url));
 
 function modelFetch(mode: Mode): typeof fetch {
   if (mode === 'replay') {
-    return replayFetch(loadCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
+    return replayFetch(readCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
   }
   if (mode === 'live') return fetch;
   const cassette: Cassette = [];
-  return recordingFetch(fetch, cassette, { save: () => saveCassette(CASSETTE, cassette) });
+  return recordingFetch(fetch, cassette, { save: () => writeCassette(CASSETTE, cassette) });
 }
 
 export function clientFor(mode: Mode): OpenAI {

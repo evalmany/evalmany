@@ -1,11 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
-import {
-  describeValue,
-  errorMessage,
-  isPlainObject,
-  MAX_CASE_FILE_DEPTH,
-} from '@trialkit/core/util';
+import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/internal';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { requireFromModule } from './parser.cjs';
 
 export const CASE_FILE_TOO_DEEP = `nested deeper than ${MAX_CASE_FILE_DEPTH} levels`;
@@ -20,15 +16,15 @@ export function readCaseText(reader: string, path: string): string {
   try {
     return readFileSync(path, 'utf8');
   } catch (error) {
-    throw problem(path, 1, `cannot read the file (${errorMessage(error)})`);
+    throw new Error(`${path}: cannot read the file`, { cause: error });
   }
 }
 
-export function casesFromDocument(
+export function casesFromDocument<I = unknown, E = unknown>(
   value: unknown,
   path: string,
   lines?: readonly number[],
-): EvalCase<unknown, unknown>[] {
+): EvalCase<I, E>[] {
   if (!(isPlainObject(value) && Object.hasOwn(value, 'cases'))) {
     throw problem(path, 1, 'the document must be a mapping with a cases array');
   }
@@ -37,7 +33,7 @@ export function casesFromDocument(
       throw problem(path, 1, `the document has unknown key ${JSON.stringify(key)}`);
   }
   const { cases } = value;
-  return casesFromRows(cases, { source: path, ...(lines !== undefined && { lines }) });
+  return casesFromRows<I, E>(cases, { source: path, ...(lines !== undefined && { lines }) });
 }
 
 export function optionalParser<T>(reader: string, name: string, install: string): T {

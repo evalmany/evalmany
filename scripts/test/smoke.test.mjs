@@ -95,8 +95,8 @@ describe('the checks of the smoke test', () => {
     const answer = () => async () => new Response('{"answer":42}');
     const replay = {
       recordingFetch: answer,
-      saveCassette: () => {},
-      loadCassette: () => ({}),
+      writeCassette: () => {},
+      readCassette: () => ({}),
       replayFetch: answer,
     };
 
@@ -154,7 +154,7 @@ describe('the file readers check of the smoke test', () => {
         readTemplate: () => ({ id: 'polite', system: 'Grade politeness. Rubric: {{rubric}}' }),
         readPrompt: () => prompt,
       },
-      metrics: { faithfulnessV2: {} },
+      metrics: { faithfulnessV1: {} },
       judge: {
         // A judge that sends its prompt to the model, with the placeholders filled in.
         metricJudge: (_metric, { model, prompt: given, evidence }) => ({

@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from trialkit.core import InfrastructureError, is_infrastructure_error
-from trialkit.core.errors import SkipSignal, to_error_info
+from trialkit.core._errors import SkipSignal, to_error_info
 
 
 class TestInfrastructureError:

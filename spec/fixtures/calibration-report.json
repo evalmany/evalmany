@@ -2,14 +2,14 @@
   "description": "The `judge`, the `agreementInterval` (`agreement_interval` in Python), the `kappaInterval` (`kappa_interval`) and the `orderFlips` (`order_flips`) of a calibration report, and the refusal of a calibration that mixes judges. A row is one call of `calibrate`. A case has the judge that scores it (`judge`, else the `judge` of the row), the human `label`, and the `reply` of that judge: a boolean (a verdict), a string (a class label) or { text } (a reply that the strict reader refuses, so the case is an error). `judges` names the judges. One with a `metric` (`<id>@<version>`) is a built-in metric judge with a fake model of the id `model`, which names `replyModel` as the model that replied when the judge has that key, and the options `rubric`, `temperature` and `prompt`; the output of a case is its evidence, with `request` set to `[<case id>]`. One without a `metric` is a scorer that makes no model call: it passes a case when its reply is true, and the data of its score is { judge: record } when it has `record`, else none. A reply { label, orderConsistent } makes it a judge of labels like the pairwise judge: the data of its score is { label, orderConsistent }. A record without `promptSource` has a built-in prompt, so its identity has `promptSource` `built-in`. `identities` names the `judge` that a report has. A row has the `report` of the call (`judge` is a key of `identities`, or null; `agreement` is null when it is NaN; `kappaInterval`, when the row has it, is compared to the last bit; `errors` are case IDs; `orderFlips`, default [], are the case IDs whose first score has `orderConsistent` false), or the `error`: the message of the TypeError that the call rejects with. A row may have `repeats` (default 1), the option of `calibrate`. A case then has `calls` instead of `reply`: one entry for each call of the judge, in order, each a reply (as `reply`) or `{ judge, reply }` that names the judge of that call (else the judge of the case). A reply `{ throw: <message> }` makes a scorer without `metric` throw an error that is not about infrastructure. The report of a row has `calls`, the number of times the judge was called in all, which pins that an error ends the calls of its case, and `stability`, which is absent when the row has none (repeats of 1). Its `rate` is `null` for NaN, and its `errors` list `caseId` and `call`. `refusals` lists values of `repeats` that `calibrate` refuses, with the whole message of the `RangeError` (`ValueError` in Python), before any call: `{ number: \"NaN\" }` and `{ number: \"Infinity\" }` stand for numbers that JSON cannot hold.",
   "identities": {
     "base": {
-      "template": "answer-relevance@2",
+      "template": "answer-relevance@1",
       "model": "fake:judge",
       "promptHash": "sha256:34319ccec36c4cdef6958035844535f62f170376b1f254bc86408b0b32467503",
       "settingsHash": "sha256:381e3833be05c312cd503debd66d7e7f60243f6d24917cce0322ada01bbd0d3d",
       "promptSource": "built-in"
     },
     "labels": {
-      "template": "context-sufficiency@2",
+      "template": "context-sufficiency@1",
       "model": "fake:judge",
       "promptHash": "sha256:8bdb25732f043224571463c30f29462ca9d6a769c3fb22ddaadb08fc0dedaf9d",
       "settingsHash": "sha256:0f3b3ce95335d7491e074830dc2dc5611e748d435ec9df0e30c5926bfb76771b",
@@ -23,7 +23,7 @@
       "promptSource": "built-in"
     },
     "override": {
-      "template": "answer-relevance@2",
+      "template": "answer-relevance@1",
       "model": "fake:judge",
       "promptHash": "sha256:51e8d52bf52d444711b57f10c9ef1679597d0182d0072e8c8790cdf4175f0c3c",
       "settingsHash": "sha256:4e0b37ba90b27e969030a5092b9ba1fd49778bda893051f5d7dec7dedd84ad36",
@@ -31,27 +31,27 @@
     }
   },
   "judges": {
-    "base": { "metric": "answer-relevance@2", "model": "fake:judge" },
+    "base": { "metric": "answer-relevance@1", "model": "fake:judge" },
     "snapshot": {
-      "metric": "answer-relevance@2",
+      "metric": "answer-relevance@1",
       "model": "fake:judge",
       "replyModel": "fake-model-2"
     },
-    "other-model": { "metric": "answer-relevance@2", "model": "fake:other" },
+    "other-model": { "metric": "answer-relevance@1", "model": "fake:other" },
     "rubric": {
-      "metric": "answer-relevance@2",
+      "metric": "answer-relevance@1",
       "model": "fake:judge",
       "rubric": "Answer in plain words."
     },
     "model-and-rubric": {
-      "metric": "answer-relevance@2",
+      "metric": "answer-relevance@1",
       "model": "fake:other",
       "rubric": "Answer in plain words."
     },
-    "temperature": { "metric": "answer-relevance@2", "model": "fake:judge", "temperature": 0.2 },
-    "other-template": { "metric": "faithfulness@2", "model": "fake:judge" },
-    "quoted-model": { "metric": "answer-relevance@2", "model": "a\"b" },
-    "labels": { "metric": "context-sufficiency@2", "model": "fake:judge" },
+    "temperature": { "metric": "answer-relevance@1", "model": "fake:judge", "temperature": 0.2 },
+    "other-template": { "metric": "faithfulness@1", "model": "fake:judge" },
+    "quoted-model": { "metric": "answer-relevance@1", "model": "a\"b" },
+    "labels": { "metric": "context-sufficiency@1", "model": "fake:judge" },
     "unrecorded": {},
     "partial": { "record": { "template": "t@1", "model": "m", "promptHash": "sha256:a" } },
     "not-text": {
@@ -121,7 +121,7 @@
       }
     },
     "override-other-user": {
-      "metric": "answer-relevance@2",
+      "metric": "answer-relevance@1",
       "model": "fake:judge",
       "prompt": {
         "system": "Grade whether the answer is relevant.\n{{rubric}}",
@@ -129,7 +129,7 @@
       }
     },
     "override": {
-      "metric": "answer-relevance@2",
+      "metric": "answer-relevance@1",
       "model": "fake:judge",
       "prompt": {
         "system": "Grade whether the answer is relevant.\n{{rubric}}",
@@ -173,6 +173,12 @@
         "agreement": 0.75,
         "agreementInterval": { "low": 0.30064184258240184, "high": 0.9544127391902995 },
         "kappaInterval": { "low": -0.3987163148351963, "high": 0.9088254783805989 },
+        "results": [
+          { "caseId": "c1", "human": true, "judgeLabel": true },
+          { "caseId": "c2", "human": true, "judgeLabel": false },
+          { "caseId": "c3", "human": false, "judgeLabel": false },
+          { "caseId": "c4", "human": false, "judgeLabel": false }
+        ],
         "errors": []
       }
     },
@@ -371,7 +377,7 @@
         { "id": "c1", "label": true, "reply": true },
         { "id": "c2", "judge": "other-template", "label": false, "reply": false }
       ],
-      "error": "calibrate: the judge changed between cases: template is \"answer-relevance@2\" for case \"c1\" and \"faithfulness@2\" for case \"c2\""
+      "error": "calibrate: the judge changed between cases: template is \"answer-relevance@1\" for case \"c1\" and \"faithfulness@1\" for case \"c2\""
     },
     {
       "why": "one score records its judge and the next does not",
@@ -568,8 +574,8 @@
           "rate": 0.6,
           "interval": { "low": 0.2307242812760128, "high": 0.882379225767352 },
           "unstable": [
-            { "caseId": "c2", "human": true, "judge": [true, false, true] },
-            { "caseId": "c4", "human": true, "judge": [false, true, true] }
+            { "caseId": "c2", "human": true, "judgeLabels": [true, false, true] },
+            { "caseId": "c4", "human": true, "judgeLabels": [false, true, true] }
           ],
           "errors": []
         }
@@ -626,7 +632,7 @@
           "rate": 0.6666666666666666,
           "interval": { "low": 0.2076596008020477, "high": 0.9385080552796037 },
           "unstable": [
-            { "caseId": "c1", "human": "sufficient", "judge": ["sufficient", "insufficient"] }
+            { "caseId": "c1", "human": "sufficient", "judgeLabels": ["sufficient", "insufficient"] }
           ],
           "errors": []
         }

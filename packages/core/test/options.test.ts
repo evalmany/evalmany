@@ -69,11 +69,7 @@ describe('a key that the call does not take', () => {
       { concurrency: 4 },
       '"concurrency" is not an option; concurrency is an option of evalSuite and runEval; test bodies run in runner order',
     ],
-    [
-      'describeEval',
-      { policy: { trials: 3 } },
-      '"policy" is not an option; give trials, verdict, earlyStop and errorRetries as options of describeEval',
-    ],
+    ['describeEval', { policy: { trials: 3 } }, '"policy" is not an option'],
     [
       'describeEval',
       { signal: new AbortController().signal },
@@ -129,10 +125,12 @@ describe('a key that the call does not take', () => {
     ['startRun', () => startRun(definition, null as unknown as StartRunOptions)],
     ['runEval', () => runEval(definition, null as unknown as RunOptions)],
     ['evalSuite', () => createSuite(definition, 5 as unknown as SuiteOptions)],
-  ] as const)('%s refuses options that are not an object', async (_, call) => {
+  ] as const)('%s refuses options that are not an object, and names itself', async (name, call) => {
     const thrown = await rejectedBy(call);
     expect(thrown).toBeInstanceOf(TypeError);
-    expect((thrown as Error).message).toMatch(/^options must be an object, got /);
+    expect((thrown as Error).message).toMatch(
+      new RegExp(`^${name}: options must be an object, got `),
+    );
   });
 
   it('takes every option of each call', async () => {

@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit.runs import DECLARATION_ATTRIBUTE, Declaration
+from pytest_trialkit._runs import DECLARATION_ATTRIBUTE, Declaration
 from trialkit.core import EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
 from trialkit.pytest import eval_suite
 
@@ -24,6 +24,8 @@ from trialkit.pytest import eval_suite
 HEADER = '''
 import asyncio
 import signal
+
+import pytest
 
 from trialkit.core import (
     Dataset,
@@ -39,6 +41,17 @@ from trialkit.pytest import eval_suite
 
 # One reporter for all suites of the module: it writes one file for each run.
 RECORD = jsonl_file(dir="results")
+
+
+# The tests call the fixtures `eval_run` and `eval_score` by these short names.
+@pytest.fixture
+def run(eval_run):
+    return eval_run
+
+
+@pytest.fixture
+def score(eval_score):
+    return eval_score
 
 
 @scorer(name="exact", version="1")

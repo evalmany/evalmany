@@ -109,12 +109,12 @@ export interface Score extends ScoreValue {
   version: string;
 }
 
-export interface ScoreArgs<I, O, E> {
+export interface ScoreArgs<I, O, E = unknown> {
   evalCase: EvalCase<I, E>;
   output: O;
   ctx: TrialContext;
   /** Core always supplies this list. Optional for direct calls of a scorer. */
-  spans?: readonly Span[];
+  spans?: readonly Span[] | undefined;
 }
 
 export interface Scorer<I, O, E = unknown> {
@@ -133,19 +133,19 @@ export type Verdict = 'all' | 'majority' | { atLeast: number };
  */
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
-  trials?: number;
+  trials?: number | undefined;
   /**
    * How many of the trials must pass. `{ atLeast: n }` needs an integer `n` from 1 to `trials`.
    * Default: `'all'`.
    */
-  verdict?: Verdict;
+  verdict?: Verdict | undefined;
   /** Stop when the remaining trials cannot change the verdict. A boolean. Default: true. */
-  earlyStop?: boolean;
+  earlyStop?: boolean | undefined;
   /**
    * Extra trials for trials that end in `error` (a timeout, an HTTP error, a network error). They
    * do not count toward `trials`. Default: 0.
    */
-  errorRetries?: number;
+  errorRetries?: number | undefined;
 }
 
 /** Selects cases. Core uses the result as a boolean: a falsy result leaves the case out. */
@@ -155,7 +155,7 @@ export type CasePredicate = (evalCase: EvalCase<unknown, unknown>) => boolean;
 export interface SetCheck {
   name: string;
   /** The cases that the check covers. Default: all cases. Cases with `skip` are never covered. */
-  where?: CasePredicate;
+  where?: CasePredicate | undefined;
   /**
    * Gets the results of the covered cases that ran to a verdict; `xfail` and `xpass` cases are left
    * out. Core decides missing, skipped and errored cases before it calls this function. Core checks
@@ -176,7 +176,7 @@ export interface EvalDefinition<I, O, E = unknown> extends TrialPolicy {
    * so a scorer from a factory whose generics default to `unknown` cannot widen them.
    */
   scorers: readonly Scorer<NoInfer<I>, NoInfer<O>, NoInfer<E>>[];
-  checks?: readonly SetCheck[];
+  checks?: readonly SetCheck[] | undefined;
 }
 
 export type TrialOutcome = 'pass' | 'fail' | 'error';

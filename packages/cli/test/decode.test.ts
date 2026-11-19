@@ -169,7 +169,7 @@ describe('decodeEvent', () => {
       const decoded = (judge: Record<string, unknown>) =>
         decode(trialCompleted({ scores: [score({ data: { judge } })] }));
       const sourceIs = (source: string) => ({ scores: [{ judge: { promptSource: source } }] });
-      const record = { template: 'faithfulness@2', model: 'm', promptHash: 'sha256:1' };
+      const record = { template: 'faithfulness@1', model: 'm', promptHash: 'sha256:1' };
       expect(decoded(record)).toMatchObject(sourceIs('built-in'));
       expect(decoded({ ...record, promptSource: 'built-in' })).toMatchObject(sourceIs('built-in'));
       expect(decoded({ ...record, promptSource: 'override' })).toMatchObject(sourceIs('override'));
@@ -263,7 +263,7 @@ describe('decodeEvent', () => {
       });
     });
 
-    it.each(['TrialStarted', 'Attachment', 'FutureEvent'])(
+    it.each(['TrialStarted', 'AttachmentAdded', 'FutureEvent'])(
       'gives nothing for %s, which no report uses',
       (type) => {
         expect(decode({ ...common, type })).toBeUndefined();

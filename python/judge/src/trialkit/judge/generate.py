@@ -12,19 +12,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from trialkit.core import EvalCase, InfrastructureError, cases_from_rows
-from trialkit.core.util import (
+from trialkit.core import EvalCase, InfrastructureError, TokenUsage, cases_from_rows
+from trialkit.core.internal import (
     MAX_CASE_FILE_DEPTH,
-    canonical_json,
     case_row,
     case_row_too_deep,
-    describe_value,
-    error_message,
     js_number,
     retrieve_exception,
-    sha256_hex,
     whole_number,
 )
+from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex
 
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
 from ._reply import (
@@ -64,9 +61,9 @@ class GeneratedCases:
     rows: list[EvalCase[Any, Any]]
     # How many candidates were dropped because they repeated an existing case or an earlier one.
     discarded: int
-    # The usage that the reply reported (`input_tokens`, `output_tokens`, ...). `None` when it
-    # reported none: the cost is then unknown, never zero.
-    usage: Mapping[str, float] | None = None
+    # The usage that the reply reported. `None` when it reported none: the cost is then unknown,
+    # never zero.
+    usage: TokenUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)
