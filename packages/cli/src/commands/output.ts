@@ -5,6 +5,14 @@ import { dirname } from 'node:path';
 export interface Io {
   stdout(text: string): void;
   stderr(text: string): void;
+  /** Available only when the launcher has interactive input and output. */
+  prompt?(question: string, choices: readonly string[], defaultValue: string): Promise<string>;
+  /** Package-manager user agent supplied by the launcher. */
+  launcher?: string;
+  /** A source-level test can supply the commit that a package build embeds. */
+  actionCommit?: string;
+  /** An install runner supplied by an embedding caller. */
+  install?(manager: string, args: readonly string[], cwd: string): Promise<void>;
 }
 
 /** Writes a warning about the input, such as an invalid line, to stderr. */

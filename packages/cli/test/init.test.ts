@@ -1,0 +1,658 @@
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+import { main } from '../src/cli.js';
+import { ACTION_REPOSITORY, BRAND } from '../src/commands/init/branding.js';
+import { FLOORS } from '../src/commands/init/detect.js';
+import { ignoresResults, updateGitignore } from '../src/commands/init/gitignore.js';
+import { packageScripts } from '../src/commands/init/package-json.js';
+import { writePlan } from '../src/commands/init/plan.js';
+import type { Io } from '../src/commands/output.js';
+
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+function scratch(): string {
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-')));
+  folders.push(folder);
+  return folder;
+}
+function put(root: string, path: string, text: string): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+function files(root: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const entry of readdirSync(root, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    result[relative(root, path).replaceAll('\\', '/')] = readFileSync(path, 'utf8');
+  }
+  return result;
+}
+async function run(root: string, args: string[] = [], extra: Partial<Io> = {}) {
+  let stdout = '';
+  let stderr = '';
+  const io: Io = {
+    stdout: (text) => {
+      stdout += text;
+    },
+    stderr: (text) => {
+      stderr += text;
+    },
+    actionCommit: SHA,
+    ...extra,
+  };
+  const code = await main(['init', '--dir', root, ...args], io);
+  return { code, stdout, stderr };
+}
+
+describe('trialkit init', () => {
+  it('plans without writing, then creates files and is unchanged on a second run', async () => {
+    const root = scratch();
+    const dry = await run(root, ['--yes', '--dry-run', '--install'], {
+      install: async () => {
+        throw new Error('dry run must not install');
+      },
+    });
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain('--- /dev/null');
+    expect(files(root)).toEqual({});
+    const first = await run(root, ['--yes']);
+    expect(first.code).toBe(0);
+    const before = files(root);
+    expect(Object.keys(before)).toEqual(
+      expect.arrayContaining([
+        'package.json',
+        '.gitignore',
+        'evals/example.eval.test.mjs',
+        '.github/workflows/trialkit.yml',
+      ]),
+    );
+    const again = await run(root, ['--yes']);
+    expect(again.code).toBe(0);
+    expect(again.stdout.match(/^unchanged/gm)).toHaveLength(4);
+    expect(files(root)).toEqual(before);
+  });
+
+  it('refuses all writes on a file or script conflict, and force replaces only those values', async () => {
+    const root = scratch();
+    put(root, 'evals/example.eval.test.mjs', 'mine\n');
+    put(root, 'package.json', '{\n  "scripts": { "eval": "my command", "test": "existing" }\n}\n');
+    const before = files(root);
+    const conflict = await run(root, ['--yes']);
+    expect(conflict.code).toBe(1);
+    expect(conflict.stderr).toContain('nothing written');
+    expect(files(root)).toEqual(before);
+    const dryConflict = await run(root, ['--yes', '--dry-run']);
+    expect(dryConflict.code).toBe(1);
+    expect(dryConflict.stdout).toContain('--- a/evals/example.eval.test.mjs');
+    expect(dryConflict.stdout).toContain('Dry run: nothing written.');
+    expect(files(root)).toEqual(before);
+    const forced = await run(root, ['--yes', '--force']);
+    expect(forced.code).toBe(0);
+    expect(JSON.parse(files(root)['package.json'] ?? '{}').scripts.test).toBe('existing');
+    expect(files(root)['evals/example.eval.test.mjs']).toContain('describeEval');
+  });
+
+  it.each(['evals/example.eval.test.mjs', '.github/workflows/trialkit.yml'])(
+    'refuses an isolated generated-file conflict in %s',
+    async (path) => {
+      const root = scratch();
+      put(root, path, 'user content\n');
+      const before = files(root);
+      const conflict = await run(root, ['--yes']);
+      expect(conflict.code).toBe(1);
+      expect(conflict.stdout).toContain(`conflict  ${path}`);
+      expect(files(root)).toEqual(before);
+      expect((await run(root, ['--yes', '--force'])).code).toBe(0);
+      expect((await run(root, ['--yes'])).stdout.match(/^unchanged/gm)).toHaveLength(4);
+    },
+  );
+
+  it('refuses an isolated script conflict and replaces it only with --force', async () => {
+    const root = scratch();
+    put(root, 'package.json', '{"scripts":{"eval":"my command","test":"keep"}}\n');
+    const before = files(root);
+    const conflict = await run(root, ['--yes']);
+    expect(conflict.code).toBe(1);
+    expect(conflict.stdout).toContain('scripts.eval is "my command"');
+    expect(files(root)).toEqual(before);
+    expect((await run(root, ['--yes', '--force'])).code).toBe(0);
+    const pkg = JSON.parse(files(root)['package.json'] ?? '{}');
+    expect(pkg.scripts).toEqual({
+      eval: 'vitest run evals',
+      'eval:report': 'trialkit report eval-results --out eval-results/report.html',
+      test: 'keep',
+    });
+  });
+
+  it.each([
+    [['--runner', 'pytest'], 'uvx trialkit init'],
+    [['--runner', 'unknown'], '--runner'],
+    [['--model', 'unknown'], '--model'],
+    [['--ci', 'unknown'], '--ci'],
+    [['--pm', 'unknown'], '--pm'],
+    [['--replay', '--no-replay'], '--replay'],
+    [['unexpected'], 'positional'],
+    [['--wat'], '--wat'],
+  ])('rejects invalid arguments %s', async (args, message) => {
+    const root = scratch();
+    const result = await run(root, args);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(message);
+    expect(files(root)).toEqual({});
+  });
+
+  it('uses explicit answers without prompting and runs the requested install', async () => {
+    const root = scratch();
+    const calls: unknown[] = [];
+    const result = await run(
+      root,
+      ['--runner', 'node-test', '--model', 'fake', '--pm', 'yarn', '--ci', 'none', '--install'],
+      {
+        prompt: async () => {
+          throw new Error('must not prompt');
+        },
+        install: async (...args) => {
+          calls.push(args);
+        },
+      },
+    );
+    expect(result.code).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual([
+      'yarn',
+      expect.arrayContaining(['add', '--dev', '@trialkit/node-test@^0.1.0']),
+      root,
+    ]);
+    expect(existsSync(join(root, '.github'))).toBe(false);
+  });
+
+  it.each(['29.7.0', '30.0.0'])(
+    'plans matching Jest and globals majors for installed %s',
+    async (version) => {
+      const root = scratch();
+      put(root, 'node_modules/jest/package.json', JSON.stringify({ version }));
+      const result = await run(root, ['--yes', '--runner', 'jest', '--dry-run']);
+      const major = version.split('.')[0];
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain(`jest@^${major}.0.0 @jest/globals@^${major}.0.0`);
+    },
+  );
+
+  it('refuses a stale generated workflow for a live model, then removes it with --force', async () => {
+    const root = scratch();
+    expect((await run(root, ['--yes', '--model', 'openai'])).code).toBe(0);
+    const before = files(root);
+    const workflow = '.github/workflows/trialkit.yml';
+    const conflict = await run(root, ['--yes', '--model', 'openai', '--no-replay']);
+    expect(conflict.code).toBe(1);
+    expect(conflict.stdout).toContain(`conflict  ${workflow}`);
+    expect(conflict.stdout).toContain('live model');
+    expect(conflict.stdout).not.toContain('No workflow');
+    expect(files(root)).toEqual(before);
+    const dry = await run(root, [
+      '--yes',
+      '--model',
+      'openai',
+      '--no-replay',
+      '--force',
+      '--dry-run',
+    ]);
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain(`remove    ${workflow}`);
+    expect(dry.stdout).toContain('+++ /dev/null');
+    expect(dry.stdout).not.toContain('No workflow');
+    expect(files(root)).toEqual(before);
+    const forced = await run(root, ['--yes', '--model', 'openai', '--no-replay', '--force']);
+    expect(forced.code).toBe(0);
+    expect(forced.stdout).toContain(`removed   ${workflow}`);
+    expect(existsSync(join(root, workflow))).toBe(false);
+    expect((await run(root, ['--yes', '--model', 'openai', '--no-replay'])).code).toBe(0);
+  });
+
+  it('also removes a generated workflow when CI is set to none', async () => {
+    const root = scratch();
+    expect((await run(root, ['--yes'])).code).toBe(0);
+    const before = files(root);
+    const conflict = await run(root, ['--yes', '--ci', 'none']);
+    expect(conflict.code).toBe(1);
+    expect(conflict.stdout).toContain('conflict  .github/workflows/trialkit.yml');
+    expect(files(root)).toEqual(before);
+    expect((await run(root, ['--yes', '--ci', 'none', '--force'])).code).toBe(0);
+    expect(existsSync(join(root, '.github/workflows/trialkit.yml'))).toBe(false);
+  });
+
+  it('marks a workflow with a SHA-256 of its exact generated content', async () => {
+    const root = scratch();
+    expect((await run(root, ['--yes'])).code).toBe(0);
+    const text = readFileSync(join(root, '.github/workflows/trialkit.yml'), 'utf8');
+    const newline = text.indexOf('\n');
+    const body = text.slice(newline + 1);
+    const hash = createHash('sha256').update(body, 'utf8').digest('hex');
+    expect(text.slice(0, newline)).toBe(`# Generated by ${BRAND} init. SHA-256: ${hash}`);
+  });
+
+  it('refuses to remove a generated nested workflow whose line endings were edited', async () => {
+    const root = scratch();
+    mkdirSync(join(root, '.git'));
+    const project = join(root, 'packages', 'demo');
+    mkdirSync(project, { recursive: true });
+    expect((await run(project, ['--yes'])).code).toBe(0);
+    const path = join(root, '.github/workflows/trialkit-demo.yml');
+    const changed = readFileSync(path, 'utf8').replaceAll('\n', '\r\n');
+    writeFileSync(path, changed);
+    const result = await run(project, ['--yes', '--ci', 'none', '--force']);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain('conflict  .github/workflows/trialkit-demo.yml');
+    expect(result.stdout).toContain('edited');
+    expect(readFileSync(path, 'utf8')).toBe(changed);
+  });
+
+  it.each([
+    ['--ci', 'none'],
+    ['--ci', 'none', '--force'],
+    ['--ci', 'none', '--force', '--dry-run'],
+    ['--model', 'openai', '--no-replay'],
+    ['--model', 'openai', '--no-replay', '--force'],
+  ])('refuses an edited generated workflow with %s', async (...args) => {
+    const root = scratch();
+    expect((await run(root, ['--yes'])).code).toBe(0);
+    const path = '.github/workflows/trialkit.yml';
+    const changed = `${readFileSync(join(root, path), 'utf8')}# user edit\n`;
+    put(root, path, changed);
+    const before = files(root);
+    const result = await run(root, ['--yes', ...args]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain(`conflict  ${path}`);
+    expect(result.stdout).toContain('edited');
+    expect(result.stdout).toContain('manually');
+    expect(result.stdout).not.toContain('No workflow');
+    expect(result.stderr).not.toContain('Run again with --force');
+    expect(result.stdout).not.toContain('+++ /dev/null');
+    expect(files(root)).toEqual(before);
+  });
+
+  it.each([
+    ['--ci', 'none'],
+    ['--ci', 'none', '--force'],
+    ['--ci', 'none', '--force', '--dry-run'],
+    ['--model', 'openai', '--no-replay'],
+    ['--model', 'openai', '--no-replay', '--force'],
+  ])('refuses an unmarked look-alike workflow with %s', async (...args) => {
+    const root = scratch();
+    const path = '.github/workflows/trialkit.yml';
+    put(
+      root,
+      path,
+      `name: trialkit\non: pull_request\npermissions:\n  contents: read\njobs:\n  comment:\n    steps:\n      - uses: ${ACTION_REPOSITORY}@${SHA}\n# custom\n`,
+    );
+    const before = files(root);
+    const result = await run(root, ['--yes', ...args]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain(`conflict  ${path}`);
+    expect(result.stdout).toContain('unrecognized');
+    expect(result.stdout).toContain('manually');
+    expect(result.stdout).not.toContain('No workflow');
+    expect(result.stderr).not.toContain('Run again with --force');
+    expect(result.stdout).not.toContain('+++ /dev/null');
+    expect(files(root)).toEqual(before);
+  });
+
+  it.each([
+    ['missing marker', (text: string) => text.slice(text.indexOf('\n') + 1), 'unrecognized'],
+    [
+      'changed hash',
+      (text: string) => text.replace(/SHA-256: [a-f0-9]{64}/, `SHA-256: ${'0'.repeat(64)}`),
+      'edited',
+    ],
+    ['truncated marker', (text: string) => text.slice(0, text.indexOf('\n')), 'edited'],
+  ])(
+    'refuses a workflow with a %s even with --force',
+    async (_description, edit, classification) => {
+      const root = scratch();
+      expect((await run(root, ['--yes'])).code).toBe(0);
+      const path = '.github/workflows/trialkit.yml';
+      put(root, path, edit(readFileSync(join(root, path), 'utf8')));
+      const before = files(root);
+      const result = await run(root, ['--yes', '--ci', 'none', '--force']);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toContain(classification);
+      expect(result.stdout).toContain('manually');
+      expect(files(root)).toEqual(before);
+    },
+  );
+
+  it('never removes an unrecognized workflow, even with --force', async () => {
+    const root = scratch();
+    const path = '.github/workflows/trialkit.yml';
+    put(root, path, 'name: trialkit\non: pull_request\npermissions:\n  contents: read\n# custom\n');
+    const before = files(root);
+    const result = await run(root, ['--yes', '--model', 'openai', '--no-replay', '--force']);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain(`conflict  ${path}`);
+    expect(result.stdout).toContain('manually');
+    expect(result.stdout).not.toContain('No workflow');
+    expect(result.stderr).not.toContain('Run again with --force');
+    expect(files(root)).toEqual(before);
+  });
+
+  it('asks only unanswered questions, and --yes never asks', async () => {
+    const root = scratch();
+    const asked: string[] = [];
+    const result = await run(root, ['--runner', 'node-test', '--pm', 'npm'], {
+      prompt: async (question) => {
+        asked.push(question);
+        if (question === 'Model client') return 'openai';
+        if (question === 'Replay model calls') return 'no';
+        if (question === 'CI') return 'none';
+        return 'no';
+      },
+    });
+    expect(result.code).toBe(0);
+    expect(asked).toEqual(['Model client', 'Replay model calls', 'CI', 'Install dependencies']);
+    expect(files(root)['evals/example.eval.test.mjs']).toContain('OPENROUTER_API_KEY');
+    const second = await run(scratch(), ['--yes'], {
+      prompt: async () => {
+        throw new Error('must not prompt');
+      },
+    });
+    expect(second.code).toBe(0);
+  });
+
+  it('omits a workflow for a live model even if CI is selected', async () => {
+    const root = scratch();
+    const result = await run(root, ['--yes', '--model', 'ai-sdk', '--no-replay']);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('No workflow');
+    expect(files(root)['evals/example.eval.test.mjs']).toContain(
+      'createGateway({ apiKey, fetch: modelFetch })',
+    );
+    expect(existsSync(join(root, '.github'))).toBe(false);
+  });
+
+  it.each(['openai', 'ai-sdk'])('uses an explicit record switch for %s replay', async (model) => {
+    const root = scratch();
+    const result = await run(root, ['--yes', '--model', model]);
+    expect(result.code).toBe(0);
+    const example = files(root)['evals/example.eval.test.mjs'] ?? '';
+    expect(example).toContain("process.env.TRIALKIT_RECORD === '1'");
+    expect(example).toContain('is missing: run with TRIALKIT_RECORD=1');
+    expect(example).toContain('recordingFetch(fetch, cassette');
+    expect(example).toContain('replayFetch(cassette');
+    expect(example).toContain('{ readCassette, writeCassette }');
+    expect(example).toContain('readCassette(CASSETTE)');
+    expect(example).toContain('writeCassette(CASSETTE, cassette)');
+    expect(example).toContain("record ? '' : 'replay:'");
+    expect(result.stdout).toContain('@trialkit/replay@^0.1.0');
+    if (model === 'ai-sdk') {
+      expect(example).toContain('AI_GATEWAY_API_KEY');
+      expect(example).toContain('aiSdkModel({ model: gateway(MODEL) })');
+      expect(result.stdout).toContain('ai@^7.0.4');
+    } else {
+      expect(example).toContain('OPENROUTER_API_KEY');
+      expect(example).toContain('https://openrouter.ai/api/v1');
+    }
+  });
+});
+
+describe('detection', () => {
+  it('uses packageManager before locks and the launcher; ambiguous locks need --pm', async () => {
+    const root = scratch();
+    put(root, 'package.json', '{"packageManager":"yarn@4.1.0"}');
+    put(root, 'pnpm-lock.yaml', '');
+    put(root, 'package-lock.json', '{}');
+    expect((await run(root, ['--yes', '--dry-run'], { launcher: 'bun/1.0' })).stdout).toContain(
+      'yarn (packageManager)',
+    );
+    put(root, 'package.json', '{}');
+    const conflict = await run(root, ['--yes']);
+    expect(conflict.code).toBe(2);
+    expect(conflict.stderr).toContain('multiple lockfiles');
+    expect((await run(root, ['--yes', '--pm', 'npm', '--dry-run'])).code).toBe(0);
+  });
+
+  it('falls back to the package-manager launcher, then npm', async () => {
+    const root = scratch();
+    expect(
+      (await run(root, ['--yes', '--dry-run'], { launcher: 'pnpm/12.16.1 npm/?' })).stdout,
+    ).toContain('pnpm (launcher)');
+    expect((await run(root, ['--yes', '--dry-run'])).stdout).toContain('npm (default)');
+  });
+
+  it('detects the workspace manager at the Git root before nearer lockfiles', async () => {
+    const root = scratch();
+    mkdirSync(join(root, '.git'));
+    put(root, 'package.json', '{"packageManager":"pnpm@12.16.1"}');
+    put(root, 'apps/demo/package-lock.json', '{}');
+    const result = await run(join(root, 'apps/demo'), ['--yes', '--dry-run']);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('pnpm (packageManager)');
+  });
+
+  it('checks a runner installed at the workspace root', async () => {
+    const root = scratch();
+    mkdirSync(join(root, '.git'));
+    put(root, 'apps/demo/package.json', '{"devDependencies":{"vitest":"^4"}}');
+    put(root, 'node_modules/vitest/package.json', '{"version":"4.1.11"}');
+    const result = await run(join(root, 'apps/demo'), ['--yes']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('4.1.11');
+  });
+
+  it.each(['vitest', 'jest'] as const)(
+    'uses the peer ranges declared by @trialkit/%s',
+    (runner) => {
+      const manifest = JSON.parse(
+        readFileSync(new URL(`../../${runner}/package.json`, import.meta.url), 'utf8'),
+      );
+      expect(FLOORS[runner].map((floor) => `^${floor.join('.')}`).join(' || ')).toBe(
+        manifest.peerDependencies[runner],
+      );
+    },
+  );
+
+  it.each([
+    ['vitest', '4.1.11', 1],
+    ['vitest', '4.1.12', 0],
+    ['vitest', '5.0.2', 1],
+    ['vitest', '5.0.3', 0],
+    ['vitest', '6.0.0', 1],
+    ['vitest', '5.0.3-beta.1', 1],
+    ['jest', '29.0.0', 0],
+    ['jest', '30.0.0', 0],
+    ['jest', '31.0.0', 1],
+  ])('checks the installed %s %s against the adapter peer range', async (runner, version, code) => {
+    const root = scratch();
+    put(root, `node_modules/${runner}/package.json`, JSON.stringify({ version }));
+    expect((await run(root, ['--yes', '--runner', runner, '--dry-run'])).code).toBe(code);
+  });
+
+  it('detects an existing test extension, tsconfig, and the Jest CommonJS default', async () => {
+    const fromTest = scratch();
+    put(fromTest, 'src/app.test.cts', '');
+    expect((await run(fromTest, ['--yes', '--runner', 'node-test'])).code).toBe(0);
+    expect(existsSync(join(fromTest, 'evals/example.eval.test.cts'))).toBe(true);
+    const fromTs = scratch();
+    put(fromTs, 'tsconfig.json', '{}');
+    expect((await run(fromTs, ['--yes'])).code).toBe(0);
+    expect(existsSync(join(fromTs, 'evals/example.eval.test.ts'))).toBe(true);
+    const jest = scratch();
+    put(jest, 'jest.config.cjs', '');
+    expect((await run(jest, ['--yes'])).code).toBe(0);
+    expect(existsSync(join(jest, 'evals/example.eval.test.cjs'))).toBe(true);
+  });
+});
+
+describe('preserving edits', () => {
+  it('preserves tabs, CRLF, unrelated values and the absence of a final newline', () => {
+    const text = '{\r\n\t"name": "x",\r\n\t"scripts": {\r\n\t\t"test": "run"\r\n\t}\r\n}';
+    const result = packageScripts(
+      text,
+      { eval: 'jest evals', 'eval:report': 'trialkit report eval-results' },
+      false,
+    );
+    expect(result.conflicts).toEqual([]);
+    expect(result.text.endsWith('\n')).toBe(false);
+    expect(result.text.replaceAll('\r\n', '')).not.toContain('\n');
+    expect(result.text).toContain('\r\n\t\t"eval":');
+    expect(JSON.parse(result.text).scripts).toEqual({
+      test: 'run',
+      eval: 'jest evals',
+      'eval:report': 'trialkit report eval-results',
+    });
+  });
+
+  it.each(['{"scripts":{},"scripts":{}}', '{"scripts":{"eval":"one","eval":"two"}}'])(
+    'refuses ambiguous duplicate package keys without writing',
+    async (text) => {
+      const root = scratch();
+      put(root, 'package.json', text);
+      const result = await run(root, ['--yes']);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('duplicate key');
+      expect(files(root)).toEqual({ 'package.json': text });
+    },
+  );
+
+  it('implements the shared gitignore rows and retains final newline style', () => {
+    const rows: { text: string; ignored: boolean }[] = JSON.parse(
+      readFileSync(new URL('../../../spec/fixtures/init/gitignore.json', import.meta.url), 'utf8'),
+    );
+    for (const row of rows) expect(ignoresResults(row.text), row.text).toBe(row.ignored);
+    expect(updateGitignore('node_modules/\r\n')).toBe('node_modules/\r\neval-results/\r\n');
+    expect(updateGitignore('node_modules/')).toBe('node_modules/\neval-results/');
+  });
+
+  it('names completed files and removes staged files when a rename fails', async () => {
+    const root = scratch();
+    const first = join(root, 'first');
+    const blocked = join(root, 'blocked');
+    mkdirSync(blocked);
+    await expect(
+      writePlan([
+        { path: first, display: 'first', action: 'create', before: undefined, after: 'first' },
+        { path: blocked, display: 'blocked', action: 'create', before: undefined, after: 'second' },
+      ]),
+    ).rejects.toThrow('init write failed for blocked; already written: first');
+    expect(readFileSync(first, 'utf8')).toBe('first');
+    expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
+  });
+
+  it('reports an already removed workflow if a later rename fails', async () => {
+    const root = scratch();
+    const workflow = join(root, 'workflow.yml');
+    const blocked = join(root, 'blocked');
+    put(root, 'workflow.yml', 'old');
+    mkdirSync(blocked);
+    await expect(
+      writePlan([
+        { path: workflow, display: 'workflow.yml', action: 'remove', before: 'old', after: '' },
+        { path: blocked, display: 'blocked', action: 'create', before: undefined, after: 'new' },
+      ]),
+    ).rejects.toThrow('already removed: workflow.yml');
+    expect(existsSync(workflow)).toBe(false);
+    expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
+  });
+
+  it('does not remove a workflow that changed after planning', async () => {
+    const root = scratch();
+    const workflow = join(root, 'workflow.yml');
+    const output = join(root, 'output');
+    put(root, 'workflow.yml', 'edited after planning');
+    await expect(
+      writePlan([
+        { path: workflow, display: 'workflow.yml', action: 'remove', before: 'planned', after: '' },
+        { path: output, display: 'output', action: 'create', before: undefined, after: 'new' },
+      ]),
+    ).rejects.toThrow('workflow workflow.yml changed since planning');
+    expect(readFileSync(workflow, 'utf8')).toBe('edited after planning');
+    expect(existsSync(output)).toBe(false);
+    expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
+  });
+});
+
+describe('generated workflows', () => {
+  it('uses the Git-root workflow for a nested project and the root pnpm version', async () => {
+    const root = scratch();
+    mkdirSync(join(root, '.git'));
+    put(root, 'package.json', '{"packageManager":"pnpm@12.16.1"}');
+    put(root, 'apps/demo/package.json', '{}');
+    const result = await run(join(root, 'apps/demo'), ['--yes', '--runner', 'node-test']);
+    expect(result.code).toBe(0);
+    const text = readFileSync(join(root, '.github/workflows/trialkit-demo.yml'), 'utf8');
+    const workflow = parseYaml(text);
+    const steps = workflow.jobs.compare.steps as {
+      uses?: string;
+      with?: unknown;
+      name?: string;
+      'working-directory'?: string;
+      env?: Record<string, string>;
+    }[];
+    const setup = steps.find((step) => step.uses?.startsWith('pnpm/action-setup@'));
+    expect(setup?.with).toBeUndefined();
+    const base = steps.find((step) => step.name === 'Install the base');
+    expect(base?.['working-directory']).toBe('.trialkit-base');
+    expect(base?.env?.['PROJECT']).toBe('apps/demo');
+    expect(base?.env?.['WORKFLOW']).toBe('.github/workflows/trialkit-demo.yml');
+  });
+
+  it('pins the nested project pnpm version when the root has no packageManager', async () => {
+    const root = scratch();
+    mkdirSync(join(root, '.git'));
+    put(root, 'package.json', '{}');
+    put(root, 'apps/demo/package.json', '{"packageManager":"pnpm@9.15.0"}');
+    expect((await run(join(root, 'apps/demo'), ['--yes', '--runner', 'node-test'])).code).toBe(0);
+    const text = readFileSync(join(root, '.github/workflows/trialkit-demo.yml'), 'utf8');
+    const steps = parseYaml(text).jobs.compare.steps as { uses?: string; with?: unknown }[];
+    const setup = steps.find((step) => step.uses?.startsWith('pnpm/action-setup@'));
+    expect(setup?.with).toEqual({ version: '9.15.0' });
+  });
+
+  it.each(['npm', 'pnpm', 'yarn', 'bun'])(
+    'pins actions, isolates comments and replays before the base with %s',
+    async (pm) => {
+      const root = scratch();
+      const result = await run(root, ['--yes', '--pm', pm]);
+      expect(result.code).toBe(0);
+      const content = files(root)['.github/workflows/trialkit.yml'] ?? '';
+      const workflow = parseYaml(content);
+      expect(workflow.permissions).toEqual({ contents: 'read' });
+      expect(workflow.on).toBe('pull_request');
+      const compare = workflow.jobs.compare.steps as {
+        uses?: string;
+        name?: string;
+        run?: string;
+        with?: Record<string, unknown>;
+      }[];
+      const comment = workflow.jobs.comment.steps as {
+        uses?: string;
+        with?: Record<string, unknown>;
+      }[];
+      expect(compare.findIndex((step) => step.name === 'Replay the head evals')).toBeLessThan(
+        compare.findIndex((step) => step.name === 'Replay the base evals'),
+      );
+      expect(compare.some((step) => step.run?.includes('--fail-on-regression'))).toBe(true);
+      expect(comment.every((step) => !step.uses?.startsWith('actions/checkout'))).toBe(true);
+      expect(comment.at(-1)?.uses).toBe(`${ACTION_REPOSITORY}@${SHA}`);
+      expect(content).not.toMatch(/API_KEY|pull_request_target/);
+      for (const step of [...compare, ...comment])
+        if (step.uses) expect(step.uses).toMatch(/@[a-f0-9]{40}$/);
+    },
+  );
+});

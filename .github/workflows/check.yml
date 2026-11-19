@@ -52,6 +52,8 @@ jobs:
     timeout-minutes: 45
     env:
       EVAL_GATE: ${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.runtime.gate }}
+      # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
+      ACTIONLINT_VERSION: 1.7.12
     steps:
       # Every checkout here has `persist-credentials: false`: nothing in this job pushes, and the
       # token must not sit in .git/config while the steps run code of the pull request.
@@ -116,6 +118,42 @@ jobs:
         timeout-minutes: 10
       - run: uv sync --locked
         timeout-minutes: 10
+      # actionlint lints the workflows of this repository and those that `trialkit init` writes
+      # (scripts/actionlint.mjs, which `pnpm test` runs). A missing actionlint fails that test in CI,
+      # so the lint cannot skip here. Each archive is pinned by its SHA-256, as gitleaks is in
+      # secrets.yml: no action stands between the repository and the lint. To update, run
+      # `gh release download <tag> --repo rhysd/actionlint --pattern '*_linux_amd64.tar.gz' --pattern '*_windows_amd64.zip' --pattern '*_checksums.txt'`,
+      # check the archives against the checksums file, and copy the version (above, in `env`) and
+      # the two SHA-256 below.
+      - name: Install actionlint (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        env:
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          name="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/$name" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$name"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$name" | sha256sum --check
+          mkdir "$RUNNER_TEMP/actionlint"
+          tar --extract --gzip --file "$RUNNER_TEMP/$name" --directory "$RUNNER_TEMP/actionlint" actionlint
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+      - name: Install actionlint (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          ACTIONLINT_SHA256: 6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9
+        run: |
+          $name = "actionlint_${env:ACTIONLINT_VERSION}_windows_amd64.zip"
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -MaximumRetryCount 3 -RetryIntervalSec 5 -OutFile $archive -Uri "https://github.com/rhysd/actionlint/releases/download/v${env:ACTIONLINT_VERSION}/$name"
+          if ((Get-FileHash -Algorithm SHA256 -Path $archive).Hash -ne $env:ACTIONLINT_SHA256) {
+            throw "The SHA-256 of $name is not $env:ACTIONLINT_SHA256"
+          }
+          $folder = Join-Path $env:RUNNER_TEMP 'actionlint'
+          Expand-Archive -Path $archive -DestinationPath $folder
+          Add-Content -Path $env:GITHUB_PATH -Value $folder
       # Includes package policy, packed-app typechecks with TypeScript 5.4 and 7, and strict
       # npm/pnpm runner consumers. SDK tests use local fakes; pnpm peer resolution may use the registry.
       - run: pnpm check
@@ -199,19 +237,28 @@ jobs:
           path: ${{ runner.temp }}/comparison.md
           if-no-files-found: ignore
 
-  # One comment, which each run updates: it starts with a marker that the next run looks for. It
-  # waits for every leg of `check`, runs also when a leg failed, and not for a pull request from a
-  # fork, whose token cannot write. This job has no checkout and runs no code of the pull request.
-  # The number of the pull request comes from the event, never from the artifact. A comment that
-  # fails to post does not fail the check: the job summary of the gate has the same text.
+  # One comment, which each run updates: the action of this repository (action/) finds it by its
+  # first line. The job waits for every leg of `check`, runs also when a leg failed, and not for a
+  # pull request from a fork, whose token cannot write. The number of the pull request comes from
+  # the event, never from the artifact. The job runs no script. Its only code is that action, from
+  # a checkout of the commit under test, so a pull request that changes the action tries it. A
+  # comment that fails to post does not fail the check: the job summary of the gate has the same
+  # text.
   comment:
     needs: check
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # to check out the folder of the action; a job that lists a right drops the others
       pull-requests: write # to post and update the one comment
     steps:
+      # Only the folder of the action, and no token in .git/config.
+      - name: Check out the action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: action
+          persist-credentials: false
       - name: Get the comparison
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -220,26 +267,6 @@ jobs:
           path: ${{ runner.temp }}/comparison
       - name: Post the comparison to the pull request
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          comparison="$RUNNER_TEMP/comparison/comparison.md"
-          [ -s "$comparison" ] || exit 0
-          marker='<!-- trialkit-compare -->'
-          {
-            echo "$marker"
-            cat "$comparison"
-            echo
-            echo "<sub>The evals of the examples, replayed from recorded model replies (no model call): this pull request (\`${HEAD_SHA:0:7}\`) against its base (\`${BASE_SHA:0:7}\`).</sub>"
-          } > "$RUNNER_TEMP/comment.md"
-          comments="repos/$GITHUB_REPOSITORY/issues"
-          id=$(gh api --paginate "$comments/$PR_NUMBER/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
-          if [ -n "$id" ]; then
-            gh api --method PATCH "$comments/comments/$id" --field body=@"$RUNNER_TEMP/comment.md"
-          else
-            gh api --method POST "$comments/$PR_NUMBER/comments" --field body=@"$RUNNER_TEMP/comment.md"
-          fi
+        uses: ./action
+        with:
+          file: ${{ runner.temp }}/comparison/comparison.md

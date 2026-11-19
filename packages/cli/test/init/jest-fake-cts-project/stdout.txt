@@ -1,0 +1,6 @@
+Detected: npm (--pm), jest, cjs (existing.test.cts; Jest needs a TypeScript transformer)
+create    evals/example.eval.test.cjs
+create    .github/workflows/trialkit.yml
+create    .gitignore
+update    package.json
+install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/jest@^0.1.0 trialkit@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0

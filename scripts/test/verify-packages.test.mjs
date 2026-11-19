@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  actionPinProblems,
   entriesImportingPeer,
   packedFilesProblems,
   peerRangeProblems,
@@ -305,6 +306,33 @@ describe('the files of a tarball', () => {
     const [problem] = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'missing.tgz'));
 
     expect(problem).toMatch(/^could not list the tarball of @trialkit\/studio/);
+  });
+});
+
+describe('the packed CLI action pin', () => {
+  it('accepts a commit with the action and rejects bad or absent pins', () => {
+    const root = scratch('verify-action-pin-');
+    const git = (...args) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+    git('init');
+    writeFiles(root, { 'action/action.yml': 'name: test\n' });
+    git('add', 'action/action.yml');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'fixture');
+    const sha = git('rev-parse', 'HEAD').trim();
+    const pin = 'package/dist/esm/commands/init/action-commit.js';
+    const tarball = join(root, 'cli.tgz');
+    const pack = (value) => {
+      writeFiles(root, { [pin]: `export const ACTION_COMMIT = '${value}';\n` });
+      execFileSync('tar', ['-czf', 'cli.tgz', pin], { cwd: root, stdio: 'pipe' });
+    };
+    pack(sha);
+    expect(actionPinProblems(tarball, root)).toEqual([]);
+    pack('f'.repeat(40));
+    expect(actionPinProblems(tarball, root)[0]).toContain('does not contain action/action.yml');
+    pack('not-a-commit');
+    expect(actionPinProblems(tarball, root)).toEqual([
+      'packed trialkit action pin is not a 40-hex commit',
+    ]);
   });
 });
 

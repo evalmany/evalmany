@@ -25,6 +25,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -293,7 +294,8 @@ function installConsumers(root, tarballs, manifests, problems) {
       prepareConsumer(dir, { manager, fixture, runner, adapter }, packed);
       noModelSdks(dir);
       for (const verdict of ['pass', 'fail']) runConsumer(dir, runner, verdict);
-      return `${label}: strict peers ✓, pass ✓, quality failure ✓, no model SDKs ✓`;
+      runInitConsumer(dir, manager, runner);
+      return `${label}: strict peers ✓, pass ✓, quality failure ✓, init ✓, no model SDKs ✓`;
     } catch (error) {
       problems.push(`${label} failed:\n${output(error)}`);
       return `${label}: ✗`;
@@ -403,6 +405,114 @@ function runConsumer(dir, runner, verdict) {
   checkConsumerEvents(results, runner, verdict);
 }
 
+/** Initialize the already-installed consumer, then run and compare its generated fake-model eval. */
+function runInitConsumer(dir, manager, runner) {
+  const cli = join(dir, 'node_modules', CLI, 'dist', 'esm', 'bin.js');
+  // The earlier contract-only configs select files at the project root, not generated evals.
+  for (const file of ['vitest.config.mjs', 'jest.config.cjs'])
+    rmSync(join(dir, file), { force: true });
+  rmSync(join(dir, 'eval-results'), { recursive: true, force: true });
+  execFile(
+    process.execPath,
+    [
+      cli,
+      'init',
+      '--runner',
+      runner,
+      '--model',
+      'fake',
+      '--no-replay',
+      '--yes',
+      '--ci',
+      'github',
+      '--pm',
+      manager,
+    ],
+    {
+      cwd: dir,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    },
+  );
+  exec('npm run eval', { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+  checkInitEvents(join(dir, 'eval-results'), runner);
+  renameSync(join(dir, 'eval-results'), join(dir, 'init-base-results'));
+  exec('npm run eval', { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+  checkInitEvents(join(dir, 'eval-results'), runner);
+  execFile(
+    process.execPath,
+    [cli, 'compare', 'init-base-results', 'eval-results', '--fail-on-regression'],
+    {
+      cwd: dir,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    },
+  );
+  runCommonjsInit(dir, cli, runner);
+}
+
+/** Check CommonJS projects against the real packed runner, including Vitest's ESM choice. */
+function runCommonjsInit(dir, cli, runner) {
+  const manifestPath = join(dir, 'package.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.type = 'commonjs';
+  writeFiles(dir, { 'package.json': manifest });
+  const extensions = runner === 'vitest' ? ['cjs', 'cts'] : ['ts', 'cts'];
+  for (const extension of extensions) {
+    rmSync(join(dir, 'evals'), { recursive: true, force: true });
+    rmSync(join(dir, 'eval-results'), { recursive: true, force: true });
+    const marker = `aaa.test.${extension}`;
+    writeFiles(dir, { [marker]: '' });
+    try {
+      execFile(
+        process.execPath,
+        [cli, 'init', '--runner', runner, '--model', 'fake', '--yes', '--force', '--ci', 'none'],
+        {
+          cwd: dir,
+          stdio: 'pipe',
+          encoding: 'utf8',
+        },
+      );
+      let expected = extension;
+      if (runner === 'vitest') expected = extension === 'cts' ? 'ts' : 'mjs';
+      if (runner === 'jest') expected = 'cjs';
+      if (!existsSync(join(dir, 'evals', `example.eval.test.${expected}`)))
+        throw new Error(`${runner} ${extension} project did not get a ${expected} eval`);
+      exec('npm run eval', { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+      checkInitEvents(join(dir, 'eval-results'), runner);
+    } finally {
+      rmSync(join(dir, marker), { force: true });
+    }
+  }
+}
+
+/** A passing command is insufficient: the generated eval must complete all three trials. */
+export function checkInitEvents(results, runner) {
+  const files = existsSync(results)
+    ? readdirSync(results).filter((file) => file.endsWith('.jsonl'))
+    : [];
+  if (files.length !== 1)
+    throw new Error(`${runner} init wrote ${files.length} JSONL runs, expected one`);
+  const events = readFileSync(join(results, files[0]), 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  const cases = events.filter((event) => event.type === 'CaseCompleted');
+  const completed = events.filter((event) => event.type === 'RunCompleted');
+  if (
+    cases.length !== 1 ||
+    cases[0].caseId !== 'double-charge' ||
+    cases[0].outcome !== 'pass' ||
+    cases[0].passes !== 3 ||
+    cases[0].failures !== 0 ||
+    cases[0].errors !== 0 ||
+    completed.length !== 1 ||
+    completed[0].summary.ok !== true
+  ) {
+    throw new Error(`${runner} init produced an incomplete or failing run`);
+  }
+}
+
 function consumerCommand(dir, runner, file, reporter) {
   if (runner === 'node-test') {
     return ['--test', `--test-reporter=${pathToFileURL(reporter).href}`, file];
@@ -423,7 +533,9 @@ function consumerCommand(dir, runner, file, reporter) {
 function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
   const coreTarball = packed.get('@trialkit/core');
   const adapterTarball = packed.get(adapter);
-  if (!(coreTarball && adapterTarball)) throw new Error('a packed adapter or core is missing');
+  const cliTarball = packed.get(CLI);
+  if (!(coreTarball && adapterTarball && cliTarball))
+    throw new Error('a packed adapter, core or CLI is missing');
   // Resolve packed peers with an empty metadata cache, as on a clean CI machine.
   const cache = join(dir, '..', `${runner}-metadata`);
   if (fixture) {
@@ -440,6 +552,7 @@ function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
   manifest.devDependencies['@trialkit/core'] =
     `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`;
   manifest.devDependencies[adapter] = `file:${relative(dir, adapterTarball).replaceAll('\\', '/')}`;
+  manifest.devDependencies[CLI] = `file:${relative(dir, cliTarball).replaceAll('\\', '/')}`;
   delete manifest.dependenciesMeta;
   writeFiles(dir, { 'package.json': manifest });
   const install =

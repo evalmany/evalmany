@@ -101,6 +101,7 @@ The npm packages and Python distributions release together under one version, fr
 ### CI and package verification
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists the steps of the gate, and the [workflow](../.github/workflows/check.yml) holds versions and limits. Tools have exact versions, so a release cannot change a run that nobody touched, and CI fails, not skips, when a tool is missing. Packed consumers install the adapters with strict peer checks, because `--legacy-peer-deps` proves declarations only.
+The gate checks the generated init goldens, and each packed runner consumer initializes and runs its fake eval offline before comparing two distinct runs.
 
 ### Shared contracts and parity
 

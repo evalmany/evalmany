@@ -1,0 +1,14 @@
+[
+  { "text": "", "ignored": false },
+  { "text": "# eval-results/\nnode_modules/\n", "ignored": false },
+  { "text": "eval-results/\n", "ignored": true },
+  { "text": "/eval-results/\r\n", "ignored": true },
+  { "text": "eval-results\n", "ignored": true },
+  { "text": "**/eval-results/\n", "ignored": true },
+  { "text": "eval-*/\n", "ignored": true },
+  { "text": "*\n", "ignored": true },
+  { "text": "eval-results/\n!eval-results/\n", "ignored": false },
+  { "text": "!eval-results/\neval-results/\n", "ignored": true },
+  { "text": "elsewhere/eval-results/\n", "ignored": false },
+  { "text": "eval-results/*.jsonl\n", "ignored": false }
+]

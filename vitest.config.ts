@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { workspaceAliases } from './scripts/typecheck-paths.mjs';
 
 export default defineConfig({
@@ -12,6 +12,9 @@ export default defineConfig({
   resolve: { alias: workspaceAliases(fileURLToPath(new URL('.', import.meta.url))) },
   test: {
     include: ['packages/*/test/**/*.test.ts', 'scripts/test/**/*.test.mjs'],
+    // The goldens of `trialkit init` are sample projects, with test files of their own: data, not
+    // tests of this repository (`scripts/generate-init.mjs` writes them).
+    exclude: [...configDefaults.exclude, 'packages/cli/test/init/**'],
     // Forked processes, which is Vitest's default. Tests call `process.chdir`, and a worker thread
     // cannot: `--pool=threads` fails 39 tests. A flag on the command line still wins over this.
     pool: 'forks',

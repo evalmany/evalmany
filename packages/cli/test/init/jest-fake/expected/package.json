@@ -1,0 +1,8 @@
+{
+  "name": "init-example",
+  "private": true,
+  "scripts": {
+    "eval": "jest evals",
+    "eval:report": "trialkit report eval-results --out eval-results/report.html"
+  }
+}

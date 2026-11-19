@@ -245,6 +245,8 @@ async function verify(scratchDir) {
       tarballs.push(packed.tarball);
       problems.push(...attw(pkg, packed.tarball));
       problems.push(...packedFilesProblems(pkg, packed.tarball));
+      if (pkg.name === 'trialkit')
+        problems.push(...actionPinProblems(packed.tarball, process.cwd()));
     }
     report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
   }
@@ -376,6 +378,35 @@ export function packedFilesProblems(pkg, tarball) {
   return wanted
     .filter((file) => !files.has(`package/${file}`))
     .map((file) => `packed ${pkg.name} is missing ${file}`);
+}
+
+/** The packed CLI must pin a commit that actually contains the action. */
+export function actionPinProblems(tarball, repository) {
+  let source;
+  try {
+    source = execFile(
+      'tar',
+      ['-xOzf', basename(tarball), 'package/dist/esm/commands/init/action-commit.js'],
+      {
+        cwd: dirname(tarball),
+        encoding: 'utf8',
+        stdio: 'pipe',
+      },
+    );
+  } catch (error) {
+    return [`packed trialkit action pin cannot be read: ${error.message}`];
+  }
+  const match = /export const ACTION_COMMIT = ['"]([a-f0-9]{40})['"];/.exec(source);
+  if (!match) return ['packed trialkit action pin is not a 40-hex commit'];
+  try {
+    execFile('git', ['cat-file', '-e', `${match[1]}:action/action.yml`], {
+      cwd: repository,
+      stdio: 'pipe',
+    });
+  } catch {
+    return [`packed trialkit action pin ${match[1]} does not contain action/action.yml`];
+  }
+  return [];
 }
 
 /**

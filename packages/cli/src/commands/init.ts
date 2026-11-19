@@ -1,0 +1,229 @@
+import { spawnSync } from 'node:child_process';
+import { VERSION } from '../version.js';
+import { UsageError } from './args.js';
+import { ACTION_COMMIT } from './init/action-commit.js';
+import { BRAND } from './init/branding.js';
+import type { Project } from './init/detect.js';
+import { installedRunner, packageManager, project, runners, syntax } from './init/detect.js';
+import type { InitArgs, Model, PackageManager, Runner, Syntax } from './init/options.js';
+import { diff, type FilePlan, filePlan, writePlan } from './init/plan.js';
+import type { Io } from './output.js';
+
+async function ask<T extends string>(
+  io: Io,
+  question: string,
+  choices: readonly T[],
+  fallback: T,
+): Promise<T> {
+  if (!io.prompt) return fallback;
+  const value = (await io.prompt(question, choices, fallback)).trim() || fallback;
+  if (!choices.includes(value as T))
+    throw new UsageError(`${question}: choose ${choices.join(', ')}`);
+  return value as T;
+}
+
+async function chooseRunner(p: Project, args: InitArgs, io: Io): Promise<Runner> {
+  if (args.runner && args.runner !== 'pytest') return args.runner;
+  const found = runners(p);
+  if (found.length > 1 && !io.prompt)
+    throw new UsageError('multiple runners detected; choose --runner');
+  return ask(io, 'Runner', ['vitest', 'jest', 'node-test'] as const, found[0] ?? 'vitest');
+}
+
+async function chooseManager(
+  p: Project,
+  args: InitArgs,
+  io: Io,
+): Promise<{ value: PackageManager; source: string }> {
+  try {
+    const detected = packageManager(p, args.pm, io.launcher);
+    if (args.pm || !io.prompt) return detected;
+    const value = await ask(
+      io,
+      'Package manager',
+      ['npm', 'pnpm', 'yarn', 'bun'] as const,
+      detected.value,
+    );
+    return { value, source: value === detected.value ? detected.source : 'prompt' };
+  } catch (error) {
+    if (!(error instanceof UsageError && io.prompt)) throw error;
+    return {
+      value: await ask(io, 'Package manager', ['npm', 'pnpm', 'yarn', 'bun'] as const, 'npm'),
+      source: 'prompt',
+    };
+  }
+}
+
+function runnerDependencies(
+  declared: object,
+  runner: Runner,
+  version: string | undefined,
+  result: string[],
+): void {
+  if (runner === 'vitest' && !Object.hasOwn(declared, 'vitest'))
+    result.push(`vitest@^${version ?? '5.0.3'}`);
+  if (runner !== 'jest') return;
+  const major = version?.split('.')[0] ?? '30';
+  if (!Object.hasOwn(declared, 'jest')) result.push(`jest@^${major}.0.0`);
+  if (!Object.hasOwn(declared, '@jest/globals')) result.push(`@jest/globals@^${major}.0.0`);
+}
+
+function modelDependencies(
+  declared: object,
+  model: Model,
+  replay: boolean,
+  result: string[],
+): void {
+  if (model !== 'fake' && replay) result.push(`@${BRAND}/replay@^${VERSION}`);
+  if (model === 'openai' && !Object.hasOwn(declared, 'openai')) result.push('openai@^7.0.0');
+  if (model === 'ai-sdk') {
+    result.push(`@${BRAND}/judge@^${VERSION}`);
+    if (!Object.hasOwn(declared, 'ai')) result.push('ai@^7.0.4');
+  }
+}
+
+function dependencies(
+  p: Project,
+  runner: Runner,
+  version: string | undefined,
+  model: Model,
+  replay: boolean,
+): string[] {
+  const result = [
+    `@${BRAND}/core@^${VERSION}`,
+    `@${BRAND}/${runner}@^${VERSION}`,
+    `${BRAND}@^${VERSION}`,
+  ];
+  const declared = {
+    ...((p.packageJson['dependencies'] as object) ?? {}),
+    ...((p.packageJson['devDependencies'] as object) ?? {}),
+  };
+  runnerDependencies(declared, runner, version, result);
+  modelDependencies(declared, model, replay, result);
+  return result;
+}
+
+function installArgs(pm: PackageManager, packages: string[]): string[] {
+  if (pm === 'npm') return ['install', '--save-dev', ...packages];
+  return ['add', pm === 'pnpm' ? '--save-dev' : '--dev', ...packages];
+}
+
+async function install(io: Io, pm: PackageManager, args: string[], cwd: string): Promise<void> {
+  if (io.install) return io.install(pm, args, cwd);
+  const result = spawnSync(pm, args, {
+    cwd,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw new Error(`${pm} install failed (${result.status ?? result.signal})`);
+}
+
+interface Selections {
+  runner: Runner;
+  version: string | undefined;
+  model: Model;
+  replay: boolean;
+  pm: { value: PackageManager; source: string };
+  ci: 'github' | 'none';
+  shouldInstall: boolean;
+  detectedSyntax: { value: Syntax; source: string };
+}
+
+async function selections(p: Project, args: InitArgs, io: Io): Promise<Selections> {
+  const runner = await chooseRunner(p, args, io);
+  const version = installedRunner(p, runner);
+  const model =
+    args.model ?? (await ask(io, 'Model client', ['fake', 'openai', 'ai-sdk'] as const, 'fake'));
+  const replay =
+    args.replay ??
+    (model === 'fake'
+      ? true
+      : (await ask(io, 'Replay model calls', ['yes', 'no'] as const, 'yes')) === 'yes');
+  const pm = await chooseManager(p, args, io);
+  const ci = args.ci ?? (await ask(io, 'CI', ['github', 'none'] as const, 'github'));
+  const shouldInstall =
+    args.install || (await ask(io, 'Install dependencies', ['yes', 'no'] as const, 'no')) === 'yes';
+  return {
+    runner,
+    version,
+    model,
+    replay,
+    pm,
+    ci,
+    shouldInstall,
+    detectedSyntax: syntax(p, runner),
+  };
+}
+
+function printDiff(io: Io, files: FilePlan[]): void {
+  for (const file of files) {
+    if (
+      file.action !== 'unchanged' &&
+      file.before !== file.after &&
+      file.workflowRemoval !== 'manual'
+    )
+      io.stdout(diff(file));
+  }
+}
+
+function printPlan(
+  io: Io,
+  choice: Selections,
+  files: FilePlan[],
+  commandArgs: string[],
+  dryRun: boolean,
+): number {
+  const { pm, runner, version, detectedSyntax, ci, model, replay } = choice;
+  io.stdout(
+    `Detected: ${pm.value} (${pm.source}), ${runner}${version ? ` ${version} (installed)` : ''}, ${detectedSyntax.value} (${detectedSyntax.source})\n`,
+  );
+  if (ci === 'github' && model !== 'fake' && !replay && !files.some((file) => file.workflowRemoval))
+    io.stdout('No workflow: live model calls require a key.\n');
+  for (const file of files)
+    io.stdout(`${file.action.padEnd(9)} ${file.display}${file.detail ? `  ${file.detail}` : ''}\n`);
+  io.stdout(`install   ${pm.value} ${commandArgs.join(' ')}\n`);
+  if (dryRun) {
+    printDiff(io, files);
+    io.stdout('Dry run: nothing written.\n');
+  }
+  const conflicts = files.filter((file) => file.action === 'conflict');
+  if (conflicts.length) {
+    const hint = conflicts.some((file) => file.workflowRemoval === 'manual')
+      ? 'Remove or edit the workflow manually.'
+      : 'Run again with --force to replace them.';
+    io.stderr(`${BRAND}: ${conflicts.length} conflict(s); nothing written. ${hint}\n`);
+    return 1;
+  }
+  return 0;
+}
+
+export async function init(args: InitArgs, supplied: Io): Promise<number> {
+  if (args.runner === 'pytest')
+    throw new UsageError('pytest uses the Python CLI: run uvx trialkit init');
+  const io: Io = { ...supplied };
+  if (args.yes) delete io.prompt;
+  const p = project(args.dir);
+  const choice = await selections(p, args, io);
+  const { runner, version, model, replay, pm, ci, shouldInstall, detectedSyntax } = choice;
+  const files = filePlan(p, {
+    runner,
+    model,
+    replay,
+    pm: pm.value,
+    ci,
+    syntax: detectedSyntax.value,
+    force: args.force,
+    sha: io.actionCommit ?? ACTION_COMMIT,
+  });
+  const commandArgs = installArgs(pm.value, dependencies(p, runner, version, model, replay));
+  const status = printPlan(io, choice, files, commandArgs, args.dryRun);
+  if (status !== 0 || args.dryRun) return status;
+  await writePlan(files);
+  for (const file of files) {
+    if (file.action === 'remove') io.stdout(`removed   ${file.display}\n`);
+  }
+  if (shouldInstall) await install(io, pm.value, commandArgs, p.dir);
+  return 0;
+}

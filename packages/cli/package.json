@@ -42,7 +42,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/build-package.mjs",
+    "build": "node ./scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {

@@ -1,0 +1,1 @@
+["--yes", "--pm", "npm", "--runner", "node-test", "--model", "ai-sdk"]

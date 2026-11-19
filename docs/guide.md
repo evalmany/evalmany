@@ -526,7 +526,7 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 - Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes.
 - `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a significant fall of the trial pass rate, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. A changed early-stop policy can make trial rates incomparable, so the rate rule is skipped with a reason while other rules still gate.
 
-A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request.
+A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request. The [comment action](../action/README.md) posts `comparison.md` to the pull request as one comment that each push updates; pin it by commit SHA.
 
 ### Gate a config change
 

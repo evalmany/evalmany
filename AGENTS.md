@@ -18,6 +18,7 @@ pnpm docs:reports       # write the report blocks of the docs from the histories
 pnpm docs:comparison    # write the README comparison block from docs/comparison.json; refreshing the evidence is manual, with no network
 pnpm test:comparison    # tests of the comparison generator and pages (also in pnpm test)
 pnpm generate:templates # write what the templates of spec/ determine; run pnpm build first and pnpm format after (--check lists stale files)
+node scripts/generate-init.mjs # regenerate init goldens after a template change (build first; --check verifies)
 ```
 
 ## Areas
@@ -32,6 +33,7 @@ Each area has an `AGENTS.md` with the pitfalls of its code and a `CLAUDE.md` tha
 - [`spec/AGENTS.md`](spec/AGENTS.md): the shared fixtures, schemas and templates: readers, case files, numbers, `null`, scenarios, judge options, MLflow, case reasons.
 - [`examples/AGENTS.md`](examples/AGENTS.md): the example apps and their recordings.
 - [`scripts/AGENTS.md`](scripts/AGENTS.md): the build, packaging, typecheck, contract and docs scripts, and the CI workflows.
+- [`action/AGENTS.md`](action/AGENTS.md): the pull-request comment action: one file with no dependencies, the marker and its author, the size limit, read-only tokens.
 
 ## Rules
 
@@ -115,6 +117,7 @@ Update the docs in the same change as the code. `pnpm check:docs` catches a miss
 - **An open question that got an answer:** remove it from `docs/design.md` §14 and record the decision where it applies
 - **A `pnpm check` step or a script:** the check table of `CONTRIBUTING.md` and Commands above; `docs/design.md` §5, "CI and package verification"
 - **A top-level directory, or a workflow in `.github/workflows/`:** the layout table of `CONTRIBUTING.md`; for a workflow, also the root `README.md` and `docs/design.md` where they describe it
+- **The comment action (`action/`: an input, an output, the default marker or the text of the comment):** `action/action.yml`, `action/README.md` (including "Pin the action by commit SHA"), `scripts/test/action-*.test.mjs`; the `comment` job of `.github/workflows/check.yml`, the workflow that `trialkit init` writes (`packages/cli/src/commands/init/workflow.ts`) and the "Pull-request eval gate" of `CONTRIBUTING.md`
 - **Runner adapter behavior (`vitest`, `jest`, `node-test`, `packages/core/src/adapter.ts`, `test-form.ts`, `test-body.ts`):** `fixtures/contract/expected.mjs`, `definitions.ts` and the harness of the runner; the README of each adapter; "Runner adapters" in `packages/core/README.md`; `docs/design.md` §10 only when a decision or its reason changes
 - **The classification of thrown values (`packages/core/src/errors.ts`, `python/core/src/trialkit/core/errors.py`):** `spec/fixtures/error-classes.json` and `spec/errors.md`, which state the rule once; "Errors" in `packages/core/README.md`; "Errors and failures" in `docs/guide.md`; the "Errors are not failures" rule above; `docs/design.md` §6 (Errors) and §7 only when a decision or its reason changes
 - **The studio (`packages/studio`: the studio file, the page, the child protocol, the security rules):** the protocol in `spec/` first (`schemas/studio-protocol.schema.json`, `fixtures/studio-protocol/`, `studio-protocol.md`); `packages/studio/README.md`, where the Studio docs live; the studio file and README of `examples/config-from-db`; `docs/design.md` §15 only when a decision or its reason changes

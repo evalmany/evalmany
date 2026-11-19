@@ -65,6 +65,16 @@ describe('typecheck paths', () => {
       'packages/thing/tsconfig.json: no path for @trialkit/core/internal',
     ]);
   });
+
+  it('reads no file that the tsconfig excludes', () => {
+    const root = repo({ imports: [], paths: {} });
+    const dir = join(root, 'packages', 'thing');
+    const config = `{ "compilerOptions": { "paths": {} }, "exclude": ["goldens"] }\n`;
+    writeFileSync(join(dir, 'tsconfig.json'), config);
+    mkdirSync(join(dir, 'goldens'));
+    writeFileSync(join(dir, 'goldens', 'x.ts'), "import { a } from '@trialkit/core';");
+    expect(missingPaths(root)).toEqual([]);
+  });
 });
 
 describe('workspace aliases', () => {

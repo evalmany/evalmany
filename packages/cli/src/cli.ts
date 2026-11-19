@@ -1,6 +1,8 @@
 import { errorMessage } from '@trialkit/core/util';
 import { parse, USAGE, UsageError } from './commands/args.js';
 import { compare } from './commands/compare.js';
+import { INIT_USAGE, parseInit } from './commands/init/options.js';
+import { init } from './commands/init.js';
 import type { Io } from './commands/output.js';
 import { report } from './commands/report.js';
 import { VERSION } from './version.js';
@@ -17,6 +19,14 @@ const processIo: Io = {
 /** Runs the command line with the arguments after the program name. Returns the exit code. */
 export async function main(argv: readonly string[], io: Io = processIo): Promise<number> {
   try {
+    if (argv[0] === 'init') {
+      const args = parseInit(argv.slice(1));
+      if (args === 'help') {
+        io.stdout(INIT_USAGE);
+        return 0;
+      }
+      return await init(args, io);
+    }
     const args = parse(argv);
     if (args === 'help') {
       io.stdout(USAGE);

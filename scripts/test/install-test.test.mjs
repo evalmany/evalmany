@@ -6,6 +6,7 @@ import {
   cell,
   checkConsumerEvents,
   checkConsumerReport,
+  checkInitEvents,
   compile,
   noModelSdks,
   packedManifestProblems,
@@ -16,6 +17,32 @@ import { scratchFolders, writeFiles } from './helpers.mjs';
 // would otherwise show only when a real violation landed.
 
 const scratch = scratchFolders();
+
+describe('the initialized packed consumer', () => {
+  it('requires exactly one complete, passing three-trial run', () => {
+    const dir = scratch('install-init-');
+    const completed = { type: 'RunCompleted', summary: { ok: true } };
+    const result = {
+      type: 'CaseCompleted',
+      caseId: 'double-charge',
+      outcome: 'pass',
+      passes: 3,
+      failures: 0,
+      errors: 0,
+    };
+    const save = (events) =>
+      writeFiles(dir, {
+        'run.jsonl': `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
+      });
+    expect(() => checkInitEvents(dir, 'node-test')).toThrow('expected one');
+    save([result, completed]);
+    expect(() => checkInitEvents(dir, 'node-test')).not.toThrow();
+    save([{ ...result, passes: 2 }, completed]);
+    expect(() => checkInitEvents(dir, 'node-test')).toThrow('incomplete or failing');
+    save([result, { ...completed, summary: { ok: false } }]);
+    expect(() => checkInitEvents(dir, 'node-test')).toThrow('incomplete or failing');
+  });
+});
 
 describe('a cell of the table of compilers', () => {
   const SETTING = { name: 'node16, CommonJS app' };

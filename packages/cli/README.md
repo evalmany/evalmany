@@ -10,6 +10,37 @@ npm install --save-dev trialkit @trialkit/core
 
 Node.js 22.23.4 or later; ESM only. `trialkit --version` writes the version and exits 0.
 
+## Init
+
+`trialkit init` creates an example eval, portable npm scripts, an `eval-results/` ignore rule and a GitHub pull-request comparison workflow. The default fake model runs offline without a key.
+
+```sh
+npx trialkit init --yes --install
+npm run eval
+npm run eval:report
+```
+
+The command prints the dependency installation command. Pass `--install` to run it; otherwise install those packages before running the eval. It detects the package manager and runner, and asks questions when both input and output are terminals unless `--yes` is set. An explicit flag answers that question.
+Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in CommonJS projects. For Jest, init assumes that an existing Jest config handles TypeScript. With no config, it selects a runnable JavaScript extension and explains why. ESM Jest scripts enable Node.js VM modules.
+
+| Option                    | Default                 | Meaning                                                                         |
+| ------------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `--dir <path>`            | Current folder          | Project to initialize.                                                          |
+| `--runner <name>`         | Detected, else `vitest` | `vitest`, `jest`, `node-test` or `pytest`. For pytest, use `uvx trialkit init`. |
+| `--model <name>`          | `fake`                  | `fake`, `openai`, or `ai-sdk`.                                                  |
+| `--replay`, `--no-replay` | Replay                  | Record or replay real model calls.                                              |
+| `--pm <name>`             | Detected, else `npm`    | `npm`, `pnpm`, `yarn`, or `bun`.                                                |
+| `--ci <name>`             | `github`                | `github` or `none`.                                                             |
+| `--install`               | Off                     | Install the named development dependencies.                                     |
+| `--dry-run`               | Off                     | Show the file plan and diffs without writing or installing.                     |
+| `--force`                 | Off                     | Replace conflicting generated files or scripts.                                 |
+| `--yes`                   | Off                     | Do not ask questions.                                                           |
+
+The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job. For a real model, first record the cassette with `TRIALKIT_RECORD=1` and the provider key; this can cost money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its own gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; setting a key alone does not enable live calls. A real model with `--no-replay` gets no workflow, because pull-request jobs must not have a key.
+If a workflow exists at the generated path when CI is disabled or a real model no longer uses replay, init reports a conflict. `--force` removes it only if its generated marker and content hash still match. An edited or unrecognized workflow must be removed or edited manually; even a line-ending change counts as an edit.
+
+Exit 0 means files were written or were already current. Exit 1 means a conflict, an unsupported installed runner version, or another error. Exit 2 means invalid arguments or an ambiguous choice. A conflict writes nothing; use `--dry-run` to review it and `--force` for replaceable conflicts.
+
 ## Example
 
 ```sh

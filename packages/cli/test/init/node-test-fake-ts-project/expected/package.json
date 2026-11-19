@@ -1,0 +1,9 @@
+{
+  "name": "init-example",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "eval": "node --test \"evals/**/*.test.ts\"",
+    "eval:report": "trialkit report eval-results --out eval-results/report.html"
+  }
+}

@@ -185,3 +185,55 @@ describe('the version of uv in CI', () => {
     expect(allows(specifier, version)).toBe(expected);
   });
 });
+
+describe('actionlint in CI', () => {
+  // `pnpm test` runs scripts/actionlint.mjs, which fails in CI when actionlint is missing (a lint
+  // that skips would pass a workflow that nobody checked). Each leg installs it from its release
+  // archive, pinned by an exact version and by the SHA-256 of the archive, as secrets.yml pins
+  // gitleaks. The steps are read from the parsed workflow.
+  const installs = checkSteps.filter((step) => /^Install actionlint/.test(step.name ?? ''));
+  const gate = checkSteps.findIndex((step) => step.run === 'pnpm check');
+
+  it('is installed on each OS of the matrix, before the gate that runs it', () => {
+    expect(installs.map((step) => step.if)).toEqual([
+      "runner.os == 'Linux'",
+      "runner.os == 'Windows'",
+    ]);
+    expect([...new Set(checkJob.strategy.matrix.os)].sort()).toEqual([
+      'ubuntu-latest',
+      'windows-latest',
+    ]);
+    for (const step of installs) expect(checkSteps.indexOf(step), step.name).toBeLessThan(gate);
+  });
+
+  it('has an exact version, which the archive names and the download addresses come from', () => {
+    const [linux, windows] = installs.map((step) => step.run);
+
+    expect(checkJob.env.ACTIONLINT_VERSION).toMatch(EXACT);
+    expect(linux).toMatch(/actionlint_\$\{ACTIONLINT_VERSION\}_linux_amd64\.tar\.gz/);
+    expect(linux).toMatch(/\/download\/v\$\{ACTIONLINT_VERSION\}\//);
+    expect(windows).toMatch(/actionlint_\$\{env:ACTIONLINT_VERSION\}_windows_amd64\.zip/);
+    expect(windows).toMatch(/\/download\/v\$\{env:ACTIONLINT_VERSION\}\//);
+  });
+
+  it('has one SHA-256 for the archive of each OS', () => {
+    const hashes = installs.map((step) => step.env?.ACTIONLINT_SHA256);
+
+    for (const hash of hashes) expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Set(hashes).size).toBe(installs.length);
+  });
+
+  it('checks the SHA-256 of the archive before it unpacks the archive', () => {
+    const [linux, windows] = installs.map((step) => step.run);
+
+    expect(linux).toMatch(/sha256sum --check[\s\S]*tar --extract/);
+    expect(windows).toMatch(/Get-FileHash[\s\S]*throw[\s\S]*Expand-Archive/);
+  });
+
+  it('puts the folder of actionlint on the PATH of the steps after it', () => {
+    const [linux, windows] = installs.map((step) => step.run);
+
+    expect(linux).toContain('>> "$GITHUB_PATH"');
+    expect(windows).toContain('$env:GITHUB_PATH');
+  });
+});
