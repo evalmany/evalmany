@@ -20,6 +20,12 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
+// `spawnSync` blocks the worker, so Vitest's test timer cannot fire while a runner runs. The
+// `timeout` of each spawn is what stops a hung runner (it kills the process and the test fails with
+// ETIMEDOUT). A test spawns two runners, so two timeouts fit under the 180 s test limit, which is
+// the outer net for everything else. All are far above the 0.3-2 s of a runner on an idle machine
+// and far below a hang: they are not bounds on speed.
+const RUNNER_TIMEOUT_MS = 80_000;
 function response(model: string): object {
   if (model === 'openai') {
     return {
@@ -122,8 +128,14 @@ it.each([
       OPENROUTER_API_KEY: 'test-only',
       AI_GATEWAY_API_KEY: 'test-only',
     };
-    const recorded = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
-    expect(recorded.status, recorded.stderr + recorded.stdout).toBe(0);
+    const recorded = spawnSync(process.execPath, args, {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      timeout: RUNNER_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    });
+    expect(recorded.status, `${recorded.error ?? ''}${recorded.stderr}${recorded.stdout}`).toBe(0);
     assertPassingRun(root);
     const cassettePath = join(root, 'evals/cassette.json');
     const cassetteText = readFileSync(cassettePath, 'utf8');
@@ -137,10 +149,18 @@ it.each([
     delete env['TRIALKIT_RECORD'];
     delete env['OPENROUTER_API_KEY'];
     delete env['AI_GATEWAY_API_KEY'];
-    const replayed = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
-    expect(replayed.status, replayed.stderr + replayed.stdout).toBe(0);
+    const replayed = spawnSync(process.execPath, args, {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      timeout: RUNNER_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    });
+    expect(replayed.status, `${replayed.error ?? ''}${replayed.stderr}${replayed.stdout}`).toBe(0);
     assertPassingRun(root);
     expect(readFileSync(cassettePath, 'utf8')).toBe(cassetteText);
     expect(readFileSync(join(root, 'fetch.log'), 'utf8')).toBe(fetchLog);
   },
+  // The outer net, above the two spawn timeouts: see RUNNER_TIMEOUT_MS.
+  180_000,
 );

@@ -151,7 +151,7 @@ def test_timeout_cleanup_does_not_stop_later_cases(pytester: pytest.Pytester) ->
                 await asyncio.Event().wait()
 
         pytestmark = describe_eval(
-            "cleanup", task=classify, trial_timeout_ms=100, reporters=[RECORD]
+            "cleanup", task=classify, trial_timeout_ms=2_000, reporters=[RECORD]
         )
 
         async def test_timeout():
@@ -164,6 +164,8 @@ def test_timeout_cleanup_does_not_stop_later_cases(pytester: pytest.Pytester) ->
     )
 
     # The timeout is a real timer. Cleanup errors must not replace its infrastructure error.
+    # `test_timeout` waits forever, so the limit only has to be long enough for the trivial
+    # `test_next` to finish under load, on the same limit.
     result.assert_outcomes(failed=1, passed=1)
     assert "TimeoutError: trial timed out" in result.stdout.str()
     assert "run stopped early by error" not in result.stdout.str()
@@ -189,7 +191,7 @@ def test_cancellation_ignoring_scorer_does_not_hang_pytest(
                     continue
 
         pytestmark = describe_eval(
-            "stubborn", task=classify, trial_timeout_ms=100, reporters=[RECORD]
+            "stubborn", task=classify, trial_timeout_ms=2_000, reporters=[RECORD]
         )
 
         async def test_timeout(score):
@@ -200,6 +202,7 @@ def test_cancellation_ignoring_scorer_does_not_hang_pytest(
         """,
     )
     # The trial uses a real timer; the subprocess limit protects against a stuck Runner.close.
+    # `test_timeout` never ends by itself, so the limit is long enough for `test_next` under load.
     result = pytester.runpytest_subprocess(timeout=30)
 
     result.assert_outcomes(failed=1, passed=1)

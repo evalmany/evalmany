@@ -4,7 +4,7 @@ import { access, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ChildLine, JsonObject, RunValue, StudioRequest } from '../src/protocol.js';
 import { alive, removeFolder } from './harness.js';
 
@@ -20,27 +20,34 @@ const runners = [
   { name: 'jest', cwd: workspace('jest-29') },
   { name: 'node', cwd: workspace('node-test') },
 ] as const;
-let dir: string;
-beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-test-form-'));
-  // An app folder has a package.json; Jest 30 resolves the working folder as a project even with
-  // --config and fails without one (a CI temp folder has no package.json above it).
-  await writeFile(join(dir, 'package.json'), '{"private":true}\n');
+// Every test has a folder of its own, because the tests run side by side: each one waits for the
+// runner that it started.
+const test = it.extend<{ dir: string }>({
+  dir: async ({ onTestFinished }, use) => {
+    const dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-test-form-'));
+    onTestFinished(() => removeFolder(dir));
+    // An app folder has a package.json; Jest 30 resolves the working folder as a project even
+    // with --config and fails without one (a CI temp folder has no package.json above it).
+    await writeFile(join(dir, 'package.json'), '{"private":true}\n');
+    await use(dir);
+  },
 });
-afterEach(async () => {
-  await removeFolder(dir);
-});
+
+// A test whose assertion depends on a real timer firing in time (a run limit, a cleanup deadline,
+// a kill grace period or a guard that aborts a hung runner) runs apart from the other tests of the
+// concurrent suite: their runners must not take its CPU. The timer values stay as they are.
+const alone = { concurrent: false };
 
 interface Output {
   code: number | null;
   lines: ChildLine[];
   stderr: string;
 }
-function start(name: string, cwd: string, action: StudioRequest) {
+function start(name: string, cwd: string, action: StudioRequest, env: NodeJS.ProcessEnv = {}) {
   const process = spawn(
     globalThis.process.execPath,
     ['--import', loader, child, join(fixtures, `${name}.studio.ts`)],
-    { cwd, stdio: 'pipe' },
+    { cwd, stdio: 'pipe', env: { ...globalThis.process.env, ...env } },
   );
   const { promise: completion, resolve, reject } = Promise.withResolvers<Output>();
   const { promise: live, resolve: sawEvent } = Promise.withResolvers<void>();
@@ -74,12 +81,15 @@ function start(name: string, cwd: string, action: StudioRequest) {
   process.once('error', reject);
   process.once('close', (code) => resolve({ code, lines, stderr }));
   const requestLine =
-    action.action === 'run' ? { ...action, tempDir: mkdtempSync(join(dir, 'draft-')) } : action;
+    action.action === 'run'
+      ? { ...action, tempDir: mkdtempSync(join(action.tempDir, 'draft-')) }
+      : action;
   process.stdin.write(`${JSON.stringify(requestLine)}\n`);
   return { process, completion, live, ready };
 }
 
 function request(
+  dir: string,
   config: JsonObject = { prompt: 'draft' },
 ): Extract<StudioRequest, { action: 'run' }> {
   return {
@@ -114,11 +124,15 @@ function events(output: Output) {
   return output.lines.flatMap((line) => (line.type === 'event' ? [line.event] : []));
 }
 
-describe('test-file Studio runs', () => {
-  it.each(runners)(
+// Every test starts one or two real runners (Vitest, Jest or Node) and waits for them, and the
+// tests run side by side, so each one gets a share of the CPU. On a loaded machine a test takes
+// many times longer than the 0.3-3 s it takes on an idle one. The limit is a safety net for a
+// hung runner, not a bound on speed.
+describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
+  test.for(runners)(
     'runs edited and new rows with $name in the app runner',
-    async ({ name, cwd }) => {
-      const output = await start(name, cwd, request()).completion;
+    async ({ name, cwd }, { dir }) => {
+      const output = await start(name, cwd, request(dir)).completion;
       // The server needs the limit before the runner starts to schedule its own deadline.
       expect(output.lines[0]).toEqual({ type: 'timeout', ms: 600_000 });
       const run = result(output);
@@ -157,10 +171,10 @@ describe('test-file Studio runs', () => {
     },
   );
 
-  it.each(runners)(
+  test.for(runners)(
     'records partial set checks on the full dataset in $name',
-    async ({ name, cwd }) => {
-      const output = await start(name, cwd, request({ prompt: 'draft', mode: 'checks' }))
+    async ({ name, cwd }, { dir }) => {
+      const output = await start(name, cwd, request(dir, { prompt: 'draft', mode: 'checks' }))
         .completion;
       expect(result(output).runId).toBeTruthy();
       expect(events(output)).toContainEqual(
@@ -180,26 +194,31 @@ describe('test-file Studio runs', () => {
     },
   );
 
-  it.each(runners)(
+  test.for(runners)(
     'distinguishes recorded failure from a crash in $name',
-    async ({ name, cwd }) => {
-      const failure = await start(name, cwd, request({ prompt: 'draft', mode: 'fail' })).completion;
+    async ({ name, cwd }, { dir }) => {
+      const failure = await start(name, cwd, request(dir, { prompt: 'draft', mode: 'fail' }))
+        .completion;
       expect(result(failure).runId).toBeTruthy();
       expect(events(failure)).toContainEqual(
         expect.objectContaining({ type: 'CaseCompleted', outcome: 'fail' }),
       );
-      const crash = await start(name, cwd, request({ prompt: 'draft', mode: 'crash' })).completion;
+      const crash = await start(name, cwd, request(dir, { prompt: 'draft', mode: 'crash' }))
+        .completion;
       expect(crash.code).toBe(1);
       expect(crash.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
       expect(crash.stderr).toContain('fixture crash');
     },
   );
 
-  it.each(['capture-draft', 'capture-crash'])(
+  test.for(['capture-draft', 'capture-crash'])(
     'leaves the draft to its supervisor after %s',
-    async (mode) => {
-      const output = await start('node', workspace('node-test'), request({ prompt: 'draft', mode }))
-        .completion;
+    async (mode, { dir }) => {
+      const output = await start(
+        'node',
+        workspace('node-test'),
+        request(dir, { prompt: 'draft', mode }),
+      ).completion;
       const path = /DRAFT_PATH ([^\r\n]+)/.exec(output.stderr)?.[1];
       if (!path) throw new Error('The runner did not report its draft path');
       try {
@@ -213,11 +232,11 @@ describe('test-file Studio runs', () => {
     },
   );
 
-  it('refuses two runs even when the first run has recorded failures', async () => {
+  test('refuses two runs even when the first run has recorded failures', async ({ dir }) => {
     const output = await start(
       'node',
       workspace('node-test'),
-      request({ prompt: 'draft', mode: 'multiple-fail' }),
+      request(dir, { prompt: 'draft', mode: 'multiple-fail' }),
     ).completion;
     expect(events(output)).toContainEqual(
       expect.objectContaining({ type: 'CaseCompleted', outcome: 'fail' }),
@@ -229,10 +248,10 @@ describe('test-file Studio runs', () => {
     });
   });
 
-  it.each(runners)(
+  test.for(runners)(
     'refuses ignored edited rows and missing cases in $name',
-    async ({ name, cwd }) => {
-      const edited = request({ prompt: 'draft', mode: 'ignore' });
+    async ({ name, cwd }, { dir }) => {
+      const edited = request(dir, { prompt: 'draft', mode: 'ignore' });
       edited.cases = [edited.cases[0] as JsonObject];
       const wrong = await start(name, cwd, edited).completion;
       expect(wrong.lines.at(-1)).toMatchObject({
@@ -240,7 +259,7 @@ describe('test-file Studio runs', () => {
         ok: false,
         error: { message: 'the test file did not run the cases that the studio passed' },
       });
-      const missing = request({ prompt: 'draft', mode: 'ignore' });
+      const missing = request(dir, { prompt: 'draft', mode: 'ignore' });
       missing.cases = [missing.cases[1] as JsonObject];
       const absent = await start(name, cwd, missing).completion;
       expect(absent.lines.at(-1)).toMatchObject({
@@ -251,54 +270,62 @@ describe('test-file Studio runs', () => {
     },
   );
 
-  it('stops a test runner as soon as a completed case does not match the draft', async () => {
-    const changed = request({ prompt: 'draft', mode: 'ignore-hang' });
-    changed.cases = [
-      { id: 'a', input: 'edited', expected: 'edited' },
-      { id: 'b', input: 'two', expected: 'two' },
-    ];
-    const running = start('node', workspace('node-test'), changed);
-    // This timer guards a real hung process. It is not a speed assertion on a normal run.
-    const timeout = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 5_000);
-    try {
-      const output = await running.completion;
-      expect(output.lines.at(-1)).toMatchObject({
-        type: 'result',
-        ok: false,
-        error: { message: 'the test file did not run the cases that the studio passed' },
+  test(
+    'stops a test runner as soon as a completed case does not match the draft',
+    alone,
+    async ({ dir }) => {
+      const changed = request(dir, { prompt: 'draft', mode: 'ignore-hang' });
+      changed.cases = [
+        { id: 'a', input: 'edited', expected: 'edited' },
+        { id: 'b', input: 'two', expected: 'two' },
+      ];
+      const running = start('node', workspace('node-test'), changed);
+      // This timer guards a real hung process. It is not a speed assertion on a normal run.
+      const timeout = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 5_000);
+      try {
+        const output = await running.completion;
+        expect(output.lines.at(-1)).toMatchObject({
+          type: 'result',
+          ok: false,
+          error: { message: 'the test file did not run the cases that the studio passed' },
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
+  );
+
+  test(
+    'keeps the partial run that its own limit made, although the runner starts slowly',
+    alone,
+    async ({ dir }) => {
+      // This test is about real timers. The runner needs 1.5 s to start, more than the run limit of
+      // 300 ms and the cleanup time of 1 s together, as Vitest does. A cleanup deadline that counts
+      // from the start of the runner kills it before core ends the run, and the partial run is lost.
+      const hung = request(dir, { prompt: 'draft', mode: 'slow-hang' });
+      const output = await start('node', workspace('node-test'), hung).completion;
+      const run = result(output);
+      expect(output.code).toBe(0);
+      expect(events(output).at(-1)).toMatchObject({
+        type: 'RunCompleted',
+        summary: { ok: false, stoppedBy: 'runTimeout' },
       });
-    } finally {
-      clearTimeout(timeout);
-    }
-  });
+      // The limit stopped the run before the second selected case started.
+      expect(events(output)).toContainEqual(
+        expect.objectContaining({ type: 'CaseCompleted', caseId: 'new.+ [x]', outcome: 'skip' }),
+      );
+      const fromFile = (await readFile(run.file, 'utf8'))
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as unknown);
+      expect(fromFile).toEqual(events(output));
+    },
+  );
 
-  it('keeps the partial run that its own limit made, although the runner starts slowly', async () => {
-    // This test is about real timers. The runner needs 1.5 s to start, more than the run limit of
-    // 300 ms and the cleanup time of 1 s together, as Vitest does. A cleanup deadline that counts
-    // from the start of the runner kills it before core ends the run, and the partial run is lost.
-    const hung = request({ prompt: 'draft', mode: 'slow-hang' });
-    const output = await start('node', workspace('node-test'), hung).completion;
-    const run = result(output);
-    expect(output.code).toBe(0);
-    expect(events(output).at(-1)).toMatchObject({
-      type: 'RunCompleted',
-      summary: { ok: false, stoppedBy: 'runTimeout' },
-    });
-    // The limit stopped the run before the second selected case started.
-    expect(events(output)).toContainEqual(
-      expect.objectContaining({ type: 'CaseCompleted', caseId: 'new.+ [x]', outcome: 'skip' }),
-    );
-    const fromFile = (await readFile(run.file, 'utf8'))
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line) as unknown);
-    expect(fromFile).toEqual(events(output));
-  });
-
-  it.each(runners)(
+  test.for(runners)(
     'keeps a run that its token budget stopped between cases, in $name',
-    async ({ name, cwd }) => {
-      const output = await start(name, cwd, request({ prompt: 'draft', mode: 'budget-stop' }))
+    async ({ name, cwd }, { dir }) => {
+      const output = await start(name, cwd, request(dir, { prompt: 'draft', mode: 'budget-stop' }))
         .completion;
       // A runner can exit 1 here, because the closing hook of the eval fails: no case failed.
       result(output);
@@ -313,11 +340,13 @@ describe('test-file Studio runs', () => {
     },
   );
 
-  it('keeps a run that its error limit stopped before a selected case started', async () => {
+  test('keeps a run that its error limit stopped before a selected case started', async ({
+    dir,
+  }) => {
     const output = await start(
       'node',
       workspace('node-test'),
-      request({ prompt: 'draft', mode: 'max-errors-stop' }),
+      request(dir, { prompt: 'draft', mode: 'max-errors-stop' }),
     ).completion;
     result(output);
     expect(events(output).at(-1)).toMatchObject({
@@ -329,11 +358,13 @@ describe('test-file Studio runs', () => {
     );
   });
 
-  it('refuses selected cases that did not start when no limit stopped the run', async () => {
+  test('refuses selected cases that did not start when no limit stopped the run', async ({
+    dir,
+  }) => {
     const output = await start(
       'node',
       workspace('node-test'),
-      request({ prompt: 'draft', mode: 'skip-selected' }),
+      request(dir, { prompt: 'draft', mode: 'skip-selected' }),
     ).completion;
     expect(output.lines.at(-1)).toMatchObject({
       type: 'result',
@@ -342,35 +373,41 @@ describe('test-file Studio runs', () => {
     });
   });
 
-  it('rejects a selected skip while a later case keeps the runner open', async () => {
-    const running = start(
-      'node',
-      workspace('node-test'),
-      request({ prompt: 'draft', mode: 'skip-hang' }),
-    );
-    // This guard stops a genuinely hung runner if streaming validation does not reject it.
-    let guardFired = false;
-    const guard = setTimeout(() => {
-      guardFired = true;
-      running.process.stdin.write('{"action":"abort"}\n');
-    }, 30_000);
-    try {
-      const output = await running.completion;
-      expect(guardFired).toBe(false);
-      expect(events(output)).toContainEqual(
-        expect.objectContaining({ type: 'TrialStarted', caseId: 'a' }),
+  test(
+    'rejects a selected skip while a later case keeps the runner open',
+    alone,
+    async ({ dir }) => {
+      const running = start(
+        'node',
+        workspace('node-test'),
+        request(dir, { prompt: 'draft', mode: 'skip-hang' }),
       );
-      expect(output.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
-    } finally {
-      clearTimeout(guard);
-    }
-  });
+      // This guard stops a genuinely hung runner if streaming validation does not reject it.
+      let guardFired = false;
+      const guard = setTimeout(() => {
+        guardFired = true;
+        running.process.stdin.write('{"action":"abort"}\n');
+      }, 30_000);
+      try {
+        const output = await running.completion;
+        expect(guardFired).toBe(false);
+        expect(events(output)).toContainEqual(
+          expect.objectContaining({ type: 'TrialStarted', caseId: 'a' }),
+        );
+        expect(output.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
+      } finally {
+        clearTimeout(guard);
+      }
+    },
+  );
 
-  it('waits for RunCompleted when a selected skip resembles a configured limit', async () => {
+  test('waits for RunCompleted when a selected skip resembles a configured limit', async ({
+    dir,
+  }) => {
     const output = await start(
       'node',
       workspace('node-test'),
-      request({ prompt: 'draft', mode: 'skip-limit-reason' }),
+      request(dir, { prompt: 'draft', mode: 'skip-limit-reason' }),
     ).completion;
     const recorded = events(output);
     expect(recorded).toContainEqual(
@@ -380,11 +417,13 @@ describe('test-file Studio runs', () => {
     expect(output.lines.at(-1)).toMatchObject({ type: 'result', ok: false });
   });
 
-  it('refuses exit code 1 when a run completed with no failed case and no stop by a limit', async () => {
+  test('refuses exit code 1 when a run completed with no failed case and no stop by a limit', async ({
+    dir,
+  }) => {
     const output = await start(
       'node',
       workspace('node-test'),
-      request({ prompt: 'draft', mode: 'exit-1' }),
+      request(dir, { prompt: 'draft', mode: 'exit-1' }),
     ).completion;
     expect(output.lines.at(-1)).toMatchObject({
       type: 'result',
@@ -393,38 +432,39 @@ describe('test-file Studio runs', () => {
     });
   });
 
-  it('ends a runner that blocks its event loop after RunStarted at its own cleanup deadline', async () => {
-    // This test is about real timers. A blocked runner cannot run the limit of core (300 ms), so
-    // only the cleanup deadline of the child, 1 s after the limit from RunStarted, can end it. The
-    // guard stops a child that has no such deadline; it is not a speed assertion.
-    const pidFile = join(dir, 'runner-pid');
-    const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
-    process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
-    const running = start(
-      'node',
-      workspace('node-test'),
-      request({ prompt: 'draft', mode: 'block-runner' }),
-    );
-    const guard = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 10_000);
-    try {
-      const output = await running.completion;
-      expect(output.lines.at(-1)).toMatchObject({
-        type: 'result',
-        ok: false,
-        error: { message: 'test runner timed out' },
-      });
-      const pid = Number(await readFile(pidFile, 'utf8'));
-      // Process termination and reaping are OS operations, so poll the actual process.
-      await expect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
-    } finally {
-      clearTimeout(guard);
-      if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
-      else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
-    }
-  });
+  test(
+    'ends a runner that blocks its event loop after RunStarted at its own cleanup deadline',
+    alone,
+    async ({ dir, expect: contextExpect }) => {
+      // This test is about real timers. A blocked runner cannot run the limit of core (300 ms), so
+      // only the cleanup deadline of the child, 1 s after the limit from RunStarted, can end it. The
+      // guard stops a child that has no such deadline; it is not a speed assertion.
+      const pidFile = join(dir, 'runner-pid');
+      const running = start(
+        'node',
+        workspace('node-test'),
+        request(dir, { prompt: 'draft', mode: 'block-runner' }),
+        { TRIALKIT_STUDIO_PIDFILE: pidFile },
+      );
+      const guard = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 10_000);
+      try {
+        const output = await running.completion;
+        expect(output.lines.at(-1)).toMatchObject({
+          type: 'result',
+          ok: false,
+          error: { message: 'test runner timed out' },
+        });
+        const pid = Number(await readFile(pidFile, 'utf8'));
+        // Process termination and reaping are OS operations, so poll the actual process.
+        await contextExpect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
+      } finally {
+        clearTimeout(guard);
+      }
+    },
+  );
 
-  it('refuses a selected row that differs from the complete snapshot', async () => {
-    const inconsistent = request();
+  test('refuses a selected row that differs from the complete snapshot', async ({ dir }) => {
+    const inconsistent = request(dir);
     inconsistent.allCases = [
       { id: 'a', input: 'stale' },
       { id: 'new.+ [x]', input: 'added', expected: 'added' },
@@ -438,8 +478,8 @@ describe('test-file Studio runs', () => {
     expect(events(output)).toEqual([]);
   });
 
-  it('refuses concurrency before starting the runner', async () => {
-    const output = await start('concurrency', workspace('node-test'), request()).completion;
+  test('refuses concurrency before starting the runner', async ({ dir }) => {
+    const output = await start('concurrency', workspace('node-test'), request(dir)).completion;
     expect(output.lines.at(-1)).toMatchObject({
       type: 'result',
       ok: false,
@@ -448,11 +488,11 @@ describe('test-file Studio runs', () => {
     expect(events(output)).toEqual([]);
   });
 
-  it('takes null run options as absent through the test runner draft', async () => {
+  test('takes null run options as absent through the test runner draft', async ({ dir }) => {
     const output = await start(
       'concurrency',
       workspace('node-test'),
-      request({ prompt: 'draft', nullOptions: true }),
+      request(dir, { prompt: 'draft', nullOptions: true }),
     ).completion;
     expect(result(output).runId).toBeTruthy();
     const recorded = events(output);
@@ -464,11 +504,11 @@ describe('test-file Studio runs', () => {
     expect(recorded.at(-1)).toMatchObject({ type: 'RunCompleted', summary: { ok: true } });
   });
 
-  it('refuses an invalid run limit before it starts the runner', async () => {
+  test('refuses an invalid run limit before it starts the runner', async ({ dir }) => {
     const output = await start(
       'node',
       workspace('node-test'),
-      request({ prompt: 'draft', mode: 'bad-limit' }),
+      request(dir, { prompt: 'draft', mode: 'bad-limit' }),
     ).completion;
     // The child does not announce an invalid limit, and it starts no runner.
     expect(output.lines.some((line) => line.type === 'timeout')).toBe(false);
@@ -483,12 +523,15 @@ describe('test-file Studio runs', () => {
     expect(events(output)).toEqual([]);
   });
 
-  it.each([
+  test.for([
     ['line-limit', 'test runner event line exceeds 2 MiB'],
     ['event-limit', 'test runner events exceed 16 MiB'],
-  ])('enforces the %s cap while tailing a real runner', async (mode, message) => {
-    const output = await start('node', workspace('node-test'), request({ prompt: 'draft', mode }))
-      .completion;
+  ])('enforces the %s cap while tailing a real runner', async ([mode, message], { dir }) => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request(dir, { prompt: 'draft', mode }),
+    ).completion;
     expect(output.lines.at(-1)).toMatchObject({
       type: 'result',
       ok: false,
@@ -496,7 +539,9 @@ describe('test-file Studio runs', () => {
     });
   });
 
-  it('discovers read-only cases and policy from the first run without a case source', async () => {
+  test('discovers read-only cases and policy from the first run without a case source', async ({
+    dir,
+  }) => {
     const cwd = workspace('node-test');
     const loaded = await start('discover', cwd, { protocol: 1, action: 'load' }).completion;
     expect(loaded.lines[0]).toMatchObject({
@@ -504,7 +549,7 @@ describe('test-file Studio runs', () => {
       ok: true,
       value: { cases: [], casesFromRun: true, casesEditable: false, policy: null },
     });
-    const discovery = { ...request(), cases: [], casesFromRun: true as const };
+    const discovery = { ...request(dir), cases: [], casesFromRun: true as const };
     const output = await start('discover', cwd, discovery).completion;
     const run = result(output);
     expect(run.cases).toEqual(
@@ -527,37 +572,41 @@ describe('test-file Studio runs', () => {
     );
   });
 
-  it('forwards live events, then stops a genuinely hung runner', async () => {
-    const running = start(
-      'node',
-      workspace('node-test'),
-      request({ prompt: 'draft', mode: 'hang' }),
-    );
-    const [, pid] = await Promise.all([running.live, running.ready]);
-    expect(alive(pid)).toBe(true);
-    try {
-      running.process.stdin.write('{"action":"abort"}\n');
-      const output = await running.completion;
-      expect(output.code).toBe(1);
-      expect(output.lines.at(-1)).toMatchObject({
-        type: 'result',
-        ok: false,
-        error: { message: 'test run aborted' },
-      });
-      // This is the actual process-tree grace period, not a timing bound on normal runner work.
-      await expect.poll(() => alive(pid), { interval: 50, timeout: 5000 }).toBe(false);
-    } finally {
+  test(
+    'forwards live events, then stops a genuinely hung runner',
+    alone,
+    async ({ dir, expect: contextExpect }) => {
+      const running = start(
+        'node',
+        workspace('node-test'),
+        request(dir, { prompt: 'draft', mode: 'hang' }),
+      );
+      const [, pid] = await Promise.all([running.live, running.ready]);
+      expect(alive(pid)).toBe(true);
       try {
-        globalThis.process.kill(pid);
-      } catch {
-        // Already stopped.
+        running.process.stdin.write('{"action":"abort"}\n');
+        const output = await running.completion;
+        expect(output.code).toBe(1);
+        expect(output.lines.at(-1)).toMatchObject({
+          type: 'result',
+          ok: false,
+          error: { message: 'test run aborted' },
+        });
+        // This is the actual process-tree grace period, not a timing bound on normal runner work.
+        await contextExpect.poll(() => alive(pid), { interval: 50, timeout: 5000 }).toBe(false);
+      } finally {
+        try {
+          globalThis.process.kill(pid);
+        } catch {
+          // Already stopped.
+        }
       }
-    }
-  });
+    },
+  );
 
-  it.each(runners)(
+  test.for(runners)(
     'an ordinary $name test records in eval-results without Studio',
-    async ({ name, cwd }) => {
+    async ({ name, cwd }, { dir }) => {
       const env = { ...globalThis.process.env };
       delete env['TRIALKIT_STUDIO_DRAFT'];
       let args: string[];

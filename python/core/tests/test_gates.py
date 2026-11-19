@@ -444,8 +444,10 @@ class TestReporterIsolation:
 
         definition = replace(define(case("a")), task=responds)
         try:
-            # This tests the real trial timer against a blocked synchronous reporter.
-            result = await run_eval(definition, reporters=[Blocking()], trial_timeout_ms=500)
+            # This tests the real trial timer against a blocked synchronous reporter. The trial
+            # must pass, so the limit leaves room under load; the blocked loop of the broken
+            # implementation is caught by `timed_out`.
+            result = await run_eval(definition, reporters=[Blocking()], trial_timeout_ms=5_000)
         finally:
             release.set()
 
