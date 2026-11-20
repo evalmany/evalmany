@@ -560,6 +560,12 @@ Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real c
 
 The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.
 
+### Draft cases from production traces
+
+Use `trialkit cases from-traces` to select error traces from an OTLP/JSON, Phoenix or Langfuse export. For exports with GenAI evaluation events, `--score-below` also selects low scores. Langfuse scores are a separate export and are not read by this option. Supply a redaction module, or explicitly opt out with `--no-redact`. The command writes a draft and a separate evidence file with the observed output and spans; it does not turn a potentially wrong answer into `expected`. Review both before committing.
+
+The [CLI reference](../packages/cli/README.md#cases-from-trace-exports) lists the flags. The [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs also accept custom pickers and redactors.
+
 ### Agent sessions
 
 Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.

@@ -1,0 +1,486 @@
+import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import type { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  casesFromTraces,
+  readTraces,
+  type TraceContent,
+  writeTraceEvidence,
+} from '../src/traces.js';
+import { writeCases } from '../src/write.js';
+
+vi.mock('../src/parser.cjs', async () => {
+  const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
+  return { requireFromModule: runtime.createRequire(import.meta.url) };
+});
+
+const folder = fileURLToPath(new URL('../../../spec/fixtures/traces/', import.meta.url));
+const expected = JSON.parse(await readFile(join(folder, 'expected.json'), 'utf8')) as Record<
+  string,
+  {
+    traceId: string;
+    rootId: string;
+    inputSpanId: string;
+    id: string;
+    start: string;
+    normalizedSpans: unknown[];
+    input: unknown;
+    output: unknown;
+    spans: number;
+    service?: string;
+    score?: number;
+  }
+>;
+const temporary: string[] = [];
+async function scratch(): Promise<string> {
+  const path = await mkdtemp(join(tmpdir(), 'trialkit-traces-'));
+  temporary.push(path);
+  return path;
+}
+afterEach(async () => {
+  await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+});
+
+describe('trace fixtures', () => {
+  for (const [file, row] of Object.entries(expected)) {
+    it(`reads and projects ${file}`, async () => {
+      const found = await readTraces([join(folder, file)]);
+      expect(found.problems).toEqual([]);
+      expect(found.traces).toHaveLength(1);
+      const trace = found.traces[0];
+      expect(trace?.traceId).toBe(row.traceId);
+      expect(trace?.rootSpanId).toBe(row.rootId);
+      expect(trace?.spans).toHaveLength(row.spans);
+      expect(trace?.start).toBe(row.start);
+      expect(trace?.spans).toEqual(row.normalizedSpans);
+      expect(trace?.spans[0]?.spanId).toBe(row.rootId);
+      const result = await casesFromTraces(found.traces, { redact: null });
+      const id = `trace-${await sha256Hex(canonicalJson(row.input))}`;
+      expect(id).toBe(row.id);
+      expect(result.cases).toHaveLength(1);
+      expect(result.cases[0]).toMatchObject({
+        id,
+        input: row.input,
+        tags: ['trace'],
+        metadata: {
+          'trace.id': row.traceId,
+          'trace.spanId': row.inputSpanId,
+          'trace.file': file,
+        },
+      });
+      expect(result.cases[0]).not.toHaveProperty('expected');
+      if (row.service) expect(result.cases[0]?.metadata?.['trace.service']).toBe(row.service);
+      expect(result.evidence[0]).toMatchObject({ id, traceId: row.traceId, output: row.output });
+      if (row.score !== undefined) expect(result.evidence[0]?.scores['quality']).toBe(row.score);
+    });
+  }
+
+  it('reports invalid lines and invalid traces without returning them', async () => {
+    const result = await readTraces([join(folder, 'invalid.jsonl')]);
+    expect(result.traces).toEqual([]);
+    expect(result.problems).toHaveLength(3);
+    expect(result.problems.every((problem) => problem.file === join(folder, 'invalid.jsonl'))).toBe(
+      true,
+    );
+    expect(result.problems[0]?.line).toBe(1);
+    expect(result.problems.map((item) => item.traceId).filter(Boolean)).toEqual([
+      'dddddddddddddddddddddddddddddddd',
+      'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    ]);
+  });
+
+  it('applies the shared JSON text depth limit before parsing', async () => {
+    const file = join(await scratch(), 'depth.jsonl');
+    const deep = `{"data":[],"ignored":${'['.repeat(500)}0${']'.repeat(500)}}`;
+    const quoted = JSON.stringify({ data: [], note: '['.repeat(600) });
+    const valid = await readFile(join(folder, 'phoenix.jsonl'), 'utf8');
+    await writeFile(file, `${deep}\n${quoted}\n${valid}`);
+    const found = await readTraces([file]);
+    expect(found.problems).toHaveLength(1);
+    expect(found.problems[0]).toMatchObject({
+      line: 1,
+      reason: 'invalid JSON: nested deeper than 500 levels',
+    });
+    expect(found.traces).toHaveLength(1);
+  });
+
+  it('reports excessive nesting in embedded OTLP and Langfuse JSON', async () => {
+    const found = await readTraces([join(folder, 'embedded-depth.jsonl')]);
+    expect(found.traces).toEqual([]);
+    expect(found.problems).toHaveLength(4);
+    expect(found.problems.map((problem) => problem.reason)).toEqual(
+      Array(4).fill('invalid JSON: nested deeper than 500 levels'),
+    );
+  });
+
+  it('distinguishes deep JSON from plaintext in each embedded input and output', async () => {
+    const rows = JSON.parse(await readFile(join(folder, 'embedded-json-syntax.json'), 'utf8')) as {
+      name: string;
+      text: string;
+      expect: 'plaintext' | 'too-deep' | 'parsed';
+      value?: unknown;
+    }[];
+    const variants = ['langfuse-input', 'langfuse-output', 'otel-input', 'otel-output'] as const;
+    const entries = rows.flatMap((row, index) =>
+      variants.map((variant, variantIndex) => {
+        const id = (index * variants.length + variantIndex + 1).toString(16);
+        const traceId = id.padStart(32, '0');
+        const spanId = id.padStart(16, '0');
+        const field = variant.endsWith('input') ? 'input' : 'output';
+        const source = variant.startsWith('langfuse')
+          ? {
+              traceId,
+              id: spanId,
+              name: row.name,
+              startTime: '2023-11-14T22:13:20Z',
+              endTime: '2023-11-14T22:13:21Z',
+              [field]: row.text,
+            }
+          : {
+              trace_id: traceId,
+              span_id: spanId,
+              name: row.name,
+              start_time_unix_nano: '1700000000000000000',
+              end_time_unix_nano: '1700000001000000000',
+              attributes: [
+                { key: `${field}.value`, value: { string_value: row.text } },
+                { key: `${field}.mime_type`, value: { string_value: 'application/json' } },
+              ],
+            };
+        return { row, traceId, field, variant, source };
+      }),
+    );
+    const file = join(await scratch(), 'embedded.jsonl');
+    await writeFile(file, `${entries.map((entry) => JSON.stringify(entry.source)).join('\n')}\n`);
+    const found = await readTraces([file]);
+    const traces = new Map(found.traces.map((trace) => [trace.traceId, trace]));
+    const problems = new Map(found.problems.map((problem) => [problem.traceId, problem]));
+    for (const { row, traceId, field, variant } of entries) {
+      const label = `${row.name}: ${variant}`;
+      if (row.expect === 'too-deep') {
+        expect(problems.get(traceId)?.reason, label).toBe(
+          'invalid JSON: nested deeper than 500 levels',
+        );
+        expect(traces.has(traceId), label).toBe(false);
+      } else {
+        expect(problems.has(traceId), label).toBe(false);
+        expect(traces.get(traceId)?.spans[0]?.attributes[`${field}.value`], label).toEqual(
+          row.expect === 'parsed' ? row.value : row.text,
+        );
+      }
+    }
+  });
+
+  it('rejects duplicate IDs, multiple roots and cycles, and does not invent an input', async () => {
+    const result = await readTraces([join(folder, 'odd.jsonl')]);
+    expect(result.problems.map((item) => item.traceId)).toEqual([
+      '11111111111111111111111111111111',
+      '22222222222222222222222222222222',
+      '33333333333333333333333333333333',
+    ]);
+    expect(result.traces).toHaveLength(1);
+    const draft = await casesFromTraces(result.traces, { redact: null });
+    expect(draft.cases).toEqual([]);
+    expect(draft.skipped[0]?.reason).toBe('no input.value');
+  });
+
+  it('reports the core span count and size limits as trace problems', async () => {
+    const dir = await scratch();
+    const traceId = '1234567890abcdef1234567890abcdef';
+    const span = (index: number) => ({
+      trace_id: traceId,
+      span_id: (index + 1).toString(16).padStart(16, '0'),
+      ...(index === 0 ? {} : { parent_span_id: '0000000000000001' }),
+      name: 'span',
+      start_time_unix_nano: '1700000000000000000',
+      end_time_unix_nano: '1700000000000000001',
+      attributes: [],
+    });
+    const file = join(dir, 'many.jsonl');
+    await writeFile(
+      file,
+      JSON.stringify({ data: Array.from({ length: 1001 }, (_, index) => span(index)) }),
+    );
+    expect((await readTraces([file])).problems[0]?.reason).toContain('1000');
+    const large = {
+      ...span(0),
+      attributes: [{ key: 'body', value: { string_value: 'x'.repeat(1_048_576) } }],
+    };
+    await writeFile(file, JSON.stringify({ data: [large] }));
+    expect((await readTraces([file])).problems[0]?.reason).toContain('1048576');
+  });
+
+  it('enforces the 128 MiB limit across input files', async () => {
+    const dir = await scratch();
+    for (const [name, size] of [
+      ['a.jsonl', 64 * 1024 * 1024],
+      ['b.jsonl', 64 * 1024 * 1024 + 1],
+    ] as const) {
+      const file = await open(join(dir, name), 'w');
+      try {
+        await file.truncate(size);
+      } finally {
+        await file.close();
+      }
+    }
+    await expect(readTraces([dir])).rejects.toThrow('134217728 bytes');
+  });
+
+  it('uses AND filters and redacts input, output and spans before hashing', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    const selected = await casesFromTraces(traces, {
+      where: { error: true, attributes: { deployment: 'prod' }, scoreBelow: { quality: 0.5 } },
+      redact: (content) => ({
+        ...content,
+        input: 'redacted',
+        output: 'safe',
+        spans: content.spans.map((span) => ({ ...span, attributes: {} })),
+      }),
+    });
+    expect(selected.cases[0]?.id).toBe(`trace-${await sha256Hex('"redacted"')}`);
+    expect(selected.cases[0]?.input).toBe('redacted');
+    expect(selected.evidence[0]?.output).toBe('safe');
+    expect(
+      selected.evidence[0]?.spans.every((span) => Object.keys(span.attributes).length === 0),
+    ).toBe(true);
+    expect(
+      (await casesFromTraces(traces, { redact: null, where: { scoreBelow: { quality: 0.2 } } }))
+        .matched,
+    ).toBe(0);
+    expect(
+      (
+        await casesFromTraces(traces, {
+          redact: null,
+          where: { attributes: { deployment: 'test' } },
+        })
+      ).matched,
+    ).toBe(0);
+  });
+
+  it('selects on the original scores before a redactor removes them', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    let calls = 0;
+    const redact = (content: TraceContent): TraceContent => {
+      calls++;
+      const redacted = { ...content, scores: {} };
+      delete redacted.service;
+      return redacted;
+    };
+    const result = await casesFromTraces(traces, {
+      where: { scoreBelow: { quality: 0.5 } },
+      redact,
+    });
+    expect(result.matched).toBe(1);
+    expect(result.cases).toHaveLength(1);
+    expect(Object.hasOwn(result.cases[0]?.metadata ?? {}, 'trace.service')).toBe(false);
+    expect(result.evidence[0]?.scores).toEqual({});
+    expect(calls).toBe(1);
+    expect(
+      (await casesFromTraces(traces, { where: { scoreBelow: { quality: 0.1 } }, redact })).matched,
+    ).toBe(0);
+    expect(calls).toBe(1);
+  });
+
+  it('preserves ordinary numeric input semantics while keeping timestamp tokens exact', async () => {
+    const { traces, problems } = await readTraces([join(folder, 'langfuse-numeric-payload.jsonl')]);
+    expect(problems).toEqual([]);
+    const result = await casesFromTraces(traces, { redact: null });
+    expect(result.cases[0]?.input).toEqual({
+      start_time_unix_nano: 9007199254740992,
+      nested: [9007199254740992],
+    });
+  });
+
+  it('redacts provenance and score names before writing either file', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    const trace = traces[0];
+    if (trace === undefined) throw new Error('fixture has no trace');
+    const sensitive = {
+      ...trace,
+      traceId: 'secret-trace',
+      file: 'secret-file',
+      start: 'secret-time',
+      resource: { 'service.name': 'secret-service' },
+      scores: { 'secret-score': 0.2 },
+    };
+    const result = await casesFromTraces([sensitive], {
+      redact: (content) => ({
+        ...content,
+        input: 'safe',
+        output: 'safe',
+        spans: [],
+        traceId: 'safe-trace',
+        spanId: 'safe-span',
+        start: 'safe-start',
+        file: 'safe-file',
+        service: 'safe-service',
+        scores: { 'safe-score': 0.2 },
+      }),
+    });
+    const directory = await scratch();
+    const casesFile = join(directory, 'cases.jsonl');
+    const evidenceFile = join(directory, 'cases.evidence.jsonl');
+    await writeCases(casesFile, result.cases);
+    await writeTraceEvidence(evidenceFile, result.evidence);
+    const text = (await readFile(casesFile, 'utf8')) + (await readFile(evidenceFile, 'utf8'));
+    expect(text).not.toContain('secret');
+    expect(result.cases[0]?.metadata).toMatchObject({
+      'trace.id': 'safe-trace',
+      'trace.spanId': 'safe-span',
+      'trace.start': 'safe-start',
+      'trace.file': 'safe-file',
+      'trace.service': 'safe-service',
+    });
+    expect(result.evidence[0]).toMatchObject({
+      traceId: 'safe-trace',
+      scores: { 'safe-score': 0.2 },
+    });
+  });
+
+  it('drops duplicates, skips missing inputs, and stops only for another new case', async () => {
+    const { traces } = await readTraces(
+      ['langfuse.jsonl', 'phoenix.jsonl', 'otel.jsonl'].map((name) => join(folder, name)),
+    );
+    const limited = await casesFromTraces(traces, { redact: null, limit: 1 });
+    expect(limited.cases[0]?.input).toEqual({ ticket: 'langfuse' });
+    expect(limited.stoppedBy).toBe('limit');
+    const repeated = await casesFromTraces(traces, { redact: null, input: () => 'same', limit: 1 });
+    expect(repeated.cases).toHaveLength(1);
+    expect(repeated.discarded).toBe(2);
+    expect(repeated.stoppedBy).toBeUndefined();
+    const existing = await casesFromTraces(traces, { redact: null, existing: limited.cases });
+    expect(existing.discarded).toBe(1);
+    const missing = await casesFromTraces(traces, { redact: null, input: 'does.not.exist' });
+    expect(missing.skipped).toHaveLength(3);
+    expect(missing.cases).toEqual([]);
+  });
+
+  it('validates redaction and options before producing a result', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    await expect(casesFromTraces(traces, {} as never)).rejects.toThrow('redact');
+    await expect(
+      casesFromTraces(traces, {
+        redact: () => {
+          throw new Error('no');
+        },
+      }),
+    ).rejects.toThrow('no');
+    await expect(
+      casesFromTraces(traces, { redact: (content) => ({ ...content, input: NaN }) }),
+    ).rejects.toThrow();
+    await expect(
+      casesFromTraces(traces, { redact: (content) => ({ ...content, scores: { bad: NaN } }) }),
+    ).rejects.toThrow('redact.scores');
+    await expect(
+      casesFromTraces(traces, { redact: (content) => ({ ...content, traceId: '' }) }),
+    ).rejects.toThrow('redact.traceId');
+    await expect(
+      casesFromTraces(traces, { redact: (content) => ({ ...content, service: 42 as never }) }),
+    ).rejects.toThrow('redact.service');
+    await expect(casesFromTraces(traces, { redact: null, limit: 0 })).rejects.toThrow('limit');
+    await expect(
+      casesFromTraces(traces, { redact: null, where: { error: null } as never }),
+    ).rejects.toThrow('where.error');
+  });
+
+  it('reports malformed redactor fields as misuse and never accepts local paths', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    const invalid: Array<[string, Partial<TraceContent>]> = [
+      ['traceId', { traceId: ' \uFEFF ' }],
+      ['spanId', { spanId: '\t' }],
+      ['start', { start: '' }],
+      ['file', { file: '/home/user/trace.jsonl' }],
+      ['file', { file: 'C:\\Users\\user\\trace.jsonl' }],
+      ['file', { file: 'C:trace.jsonl' }],
+      ['service', { service: ' ' }],
+      ['scores', { scores: { ' ': 1 } }],
+      ['scores', { scores: { quality: NaN } }],
+      ['scores', { scores: null as never }],
+      ['spans', { spans: 'bad' as never }],
+      ['input', { input: NaN }],
+      ['output', { output: NaN }],
+    ];
+    for (const [field, change] of invalid) {
+      const error = await casesFromTraces(traces, {
+        redact: (content) => ({ ...content, ...change }),
+      }).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      if (!(error instanceof TypeError))
+        throw new Error(`expected ${field} misuse`, { cause: error });
+      expect(error.message).toContain(`redact.${field}`);
+      expect(Reflect.get(error, Symbol.for('trialkit'))).toBe('misuse');
+    }
+  });
+
+  it('names every missing required redactor field as misuse', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    for (const field of [
+      'input',
+      'spans',
+      'scores',
+      'traceId',
+      'spanId',
+      'start',
+      'file',
+    ] as const) {
+      const error = await casesFromTraces(traces, {
+        redact: (content) => {
+          const partial: Partial<TraceContent> = { ...content };
+          delete partial[field];
+          return partial as TraceContent;
+        },
+      }).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      if (!(error instanceof TypeError))
+        throw new Error(`expected missing ${field} misuse`, { cause: error });
+      expect(error.message).toContain(`redact.${field}`);
+      expect(Reflect.get(error, Symbol.for('trialkit'))).toBe('misuse');
+    }
+  });
+
+  it('writes canonical evidence exclusively', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+    const { evidence } = await casesFromTraces(traces, { redact: null });
+    const path = join(await scratch(), 'draft.evidence.jsonl');
+    await writeTraceEvidence(path, evidence);
+    expect(await readFile(path, 'utf8')).toBe(`${canonicalJson(evidence[0])}\n`);
+    await expect(writeTraceEvidence(path, evidence)).rejects.toThrow('already exists');
+  });
+
+  it('groups a trace across files in path order and reads a repeated file once', async () => {
+    const path = await scratch();
+    const traceId = '1234567890abcdef1234567890abcdef';
+    const span = (id: string, parent?: string) => ({
+      trace_id: traceId,
+      span_id: id,
+      parent_span_id: parent,
+      name: id,
+      start_time_unix_nano: '1700000000000000000',
+      end_time_unix_nano: '1700000000000000001',
+      attributes: [],
+    });
+    await writeFile(
+      join(path, 'a.jsonl'),
+      `${JSON.stringify({ data: [span('2222222222222222', '1111111111111111')] })}\n`,
+    );
+    await writeFile(
+      join(path, 'b.jsonl'),
+      `${JSON.stringify({ data: [span('1111111111111111')] })}\n`,
+    );
+    const result = await readTraces([path, join(path, 'a.jsonl')]);
+    expect(result.problems).toEqual([]);
+    expect(result.traces[0]?.recordOrder).toEqual(['2222222222222222', '1111111111111111']);
+    expect(result.traces[0]?.spans.map((item) => item.spanId)).toEqual([
+      '1111111111111111',
+      '2222222222222222',
+    ]);
+  });
+});

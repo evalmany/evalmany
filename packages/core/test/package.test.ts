@@ -4,6 +4,8 @@ import * as adapter from '../src/adapter.js';
 import * as aiSdk from '../src/ai-sdk.js';
 import * as core from '../src/index.js';
 import { infrastructureError, isInfrastructureError } from '../src/index.js';
+import * as internal from '../src/internal.js';
+import { nestsTooDeep } from '../src/json.js';
 import * as otel from '../src/otel.js';
 import { VERSION } from '../src/version.js';
 
@@ -25,6 +27,11 @@ describe('package', () => {
     expect(typeof aiSdk.spansOfAiSdk).toBe('function');
     expect(Object.hasOwn(aiSdk, 'spansOf')).toBe(false);
     expect(typeof otel.spansOf).toBe('function');
+  });
+
+  it('shares the JSON text depth scanner only through the internal subpath', () => {
+    expect(internal.nestsTooDeep).toBe(nestsTooDeep);
+    expect(Object.hasOwn(core, 'nestsTooDeep')).toBe(false);
   });
 });
 

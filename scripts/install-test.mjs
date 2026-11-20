@@ -159,6 +159,7 @@ import { anthropicModel } from '@trialkit/judge/anthropic';
 import { openaiModel } from '@trialkit/judge/openai';
 import { generateCases } from '@trialkit/judge/generate';
 import { writeCases } from '@trialkit/cases/write';
+import { readTraces, casesFromTraces, writeTraceEvidence } from '@trialkit/cases/traces';
 import {
   editDistance,
   exact,
@@ -208,6 +209,8 @@ export const draftRows = async () =>
   (await generateCases({ model, source: { description: 'Short tickets.' }, count: 1 })).rows;
 export const saveDraft = (rows: Awaited<ReturnType<typeof draftRows>>) =>
   writeCases('draft.jsonl', rows);
+export const traceDraft = async () => casesFromTraces((await readTraces([])).traces, { redact: null });
+export const saveEvidence = async () => writeTraceEvidence('evidence.jsonl', (await traceDraft()).evidence);
 `;
 
 /**
@@ -501,6 +504,7 @@ function runConsumer(dir, runner, verdict) {
 /** Initialize the already-installed consumer, then run and compare its generated fake-model eval. */
 function runInitConsumer(dir, manager, runner) {
   const cli = join(dir, 'node_modules', CLI, 'dist', 'esm', 'bin.js');
+  checkMissingCasesPeer(dir, cli);
   // The earlier contract-only configs select files at the project root, not generated evals.
   for (const file of ['vitest.config.mjs', 'jest.config.cjs'])
     rmSync(join(dir, file), { force: true });
@@ -542,6 +546,27 @@ function runInitConsumer(dir, manager, runner) {
     },
   );
   runCommonjsInit(dir, cli, runner);
+}
+
+/** The optional cases peer must not be required by the rest of the packed CLI. */
+function checkMissingCasesPeer(dir, cli) {
+  if (existsSync(join(dir, 'node_modules', '@trialkit', 'cases'))) {
+    throw new Error('runner-only consumer unexpectedly installed @trialkit/cases');
+  }
+  try {
+    execFile(
+      process.execPath,
+      [cli, 'cases', 'from-traces', 'missing.jsonl', '--out', 'draft.jsonl', '--no-redact'],
+      {
+        cwd: dir,
+        stdio: 'pipe',
+        encoding: 'utf8',
+      },
+    );
+    throw new Error('cases from-traces accepted a missing @trialkit/cases peer');
+  } catch (error) {
+    if (error.status !== 2 || !output(error).includes('npm i @trialkit/cases')) throw error;
+  }
 }
 
 /** Check CommonJS projects against the real packed runner, including Vitest's ESM choice. */
@@ -1009,6 +1034,10 @@ function cliLine(flat, manifests, problems) {
  * parser can be found from the scratch folder, and else names the parser that is missing.
  */
 function casegenLine(flat, problems) {
+  copyFileSync(
+    join(import.meta.dirname, '..', 'spec', 'fixtures', 'traces', 'otel.jsonl'),
+    join(flat, 'trace.jsonl'),
+  );
   const results = [];
   for (const kind of ['import', 'require']) {
     const load = (name) => (kind === 'import' ? `await import('${name}')` : `require('${name}')`);
@@ -1017,12 +1046,16 @@ function casegenLine(flat, problems) {
   const model = { id: 'fake:cases', generate: async () => ({ model: 'fake-1', text: JSON.stringify(reply) }) };
   const { generateCases } = ${load('@trialkit/judge/generate')};
   const { writeCases } = ${load('@trialkit/cases/write')};
+  const { readTraces, casesFromTraces, writeTraceEvidence } = ${load('@trialkit/cases/traces')};
   const { readCases } = ${load('@trialkit/core/node')};
   const { rows, discarded } = await generateCases({ model, source: { description: 'Tickets.' }, count: 2 });
   await writeCases('draft-${kind}.jsonl', rows);
   const read = readCases('draft-${kind}.jsonl');
+  const traces = await readTraces(['trace.jsonl']);
+  const traceCases = await casesFromTraces(traces.traces, { redact: null, where: { error: true } });
+  await writeTraceEvidence('trace-evidence-${kind}.jsonl', traceCases.evidence);
   const yaml = await writeCases('draft-${kind}.yaml', rows).then(() => 'written', (error) => error.message);
-  console.log(JSON.stringify({ ids: read.map((row) => row.id), discarded, yaml }));
+  console.log(JSON.stringify({ ids: read.map((row) => row.id), discarded, yaml, traceId: traceCases.cases[0]?.id, traceProblems: traces.problems.length }));
 })();
 `;
     const file = kind === 'import' ? 'casegen.mjs' : 'casegen.cjs';
@@ -1033,10 +1066,14 @@ function casegenLine(flat, problems) {
         encoding: 'utf8',
         stdio: 'pipe',
       });
-      const { ids, discarded, yaml } = JSON.parse(stdout.trim().split('\n').at(-1));
+      const { ids, discarded, yaml, traceId, traceProblems } = JSON.parse(
+        stdout.trim().split('\n').at(-1),
+      );
       const ok =
         discarded === 0 &&
         ids.length === 2 &&
+        /^trace-[0-9a-f]{64}$/.test(traceId) &&
+        traceProblems === 0 &&
         ids.every((id) => /^generated-[0-9a-f]{64}$/.test(id)) &&
         (yaml === 'written' || yaml.includes('npm i yaml'));
       if (!ok) problems.push(`case generation through ${kind} gave ${stdout.trim()}`);

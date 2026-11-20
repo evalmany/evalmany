@@ -1,6 +1,6 @@
 # @trialkit/cases
 
-Read trialkit eval cases from YAML or TOML files, and write draft cases to YAML or JSON Lines. The readers are synchronous, so a runner test can declare cases without top-level `await`.
+Read trialkit eval cases from YAML or TOML files, write drafts, and turn trace exports into cases. Case-file readers are synchronous, so a runner test can declare cases without top-level `await`.
 
 ## Install
 
@@ -77,14 +77,45 @@ await writeCases('draft.yaml', result.rows); // rows from generateCases in @tria
 - Numbers follow ECMAScript doubles. A whole number that is no safe integer (2^53 or more) is written in exponent notation, for example `1.152921504606847e+18` for 2^60, because the readers refuse an integer that is not exactly a double. The Python writer keeps an integer that a double holds exactly, so the text of a number can differ between the two drafts. Both readers recover the same numeric value.
 - `readYamlCases` and `readCases` read the file back. Review and edit it, then copy the approved rows into your dataset.
 
+## Cases from traces
+
+```ts
+import { readTraces, casesFromTraces, writeTraceEvidence } from '@trialkit/cases/traces';
+import { writeCases } from '@trialkit/cases/write';
+
+const found = await readTraces(['otel/']);
+const draft = await casesFromTraces(found.traces, { redact: null, where: { error: true } });
+if (draft.cases.length > 0) {
+  await writeCases('draft.jsonl', draft.cases);
+  await writeTraceEvidence('draft.evidence.jsonl', draft.evidence);
+}
+```
+
+Review `found.problems` before using the draft. `readTraces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. Trace spans use core's `spansOf` converter.
+
+Each `Trace` has `traceId`, `rootSpanId`, `start`, `startUnixNano`, `file`, `resource`, `scores`, `spans` and `recordOrder`. Core spans are parent-first; `recordOrder` gives their IDs in source order. The file is a base name, and the start is UTC.
+
+`redact` is required. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `null` only when retaining the data is intentional. A thrown or invalid redactor produces no result. The example opts out; do not commit its output without review.
+
+For example, `redact: (content) => ({ ...content, scores: {} })` drops scores; redact the other fields too.
+
+- `where` defaults to all traces. Its `error`, `attributes` and `scoreBelow` clauses all must match. Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
+- `input` and `output` default to the first span in source order with `input.value` and `output.value`. Each can be an attribute name or a `(trace) => value` picker. Missing input is listed in `skipped`; `null` is a value.
+- `existing` defaults to no cases and removes duplicate inputs. `limit` defaults to 50 new cases, newest first. The result has `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
+
+Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `writeTraceEvidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. The [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) defines formats and limits.
+
 ## Reference
 
-| Export                                                | Behavior                                                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readYamlCases(path)` from `@trialkit/cases/yaml`     | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
-| `readYamlMapping(path)` from `@trialkit/cases/yaml`   | Synchronously reads one UTF-8 YAML file whose root is a mapping and returns it as plain data, `Record<string, unknown>`, by the YAML rules of the case files. It reports a problem as `TypeError` with path, source line, and reason.                                |
-| `readTomlCases(path)` from `@trialkit/cases/toml`     | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
-| `writeCases(path, rows)` from `@trialkit/cases/write` | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
+| Export                                                             | Behavior                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readYamlCases(path)` from `@trialkit/cases/yaml`                  | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
+| `readYamlMapping(path)` from `@trialkit/cases/yaml`                | Synchronously reads one UTF-8 YAML file whose root is a mapping and returns it as plain data, `Record<string, unknown>`, by the YAML rules of the case files. It reports a problem as `TypeError` with path, source line, and reason.                                |
+| `readTomlCases(path)` from `@trialkit/cases/toml`                  | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
+| `writeCases(path, rows)` from `@trialkit/cases/write`              | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
+| `readTraces(paths)` from `@trialkit/cases/traces`                  | Reads trace exports and returns valid traces and problems.                                                                                                                                                                                                           |
+| `casesFromTraces(traces, options)` from `@trialkit/cases/traces`   | Selects and redacts traces into cases and evidence.                                                                                                                                                                                                                  |
+| `writeTraceEvidence(path, evidence)` from `@trialkit/cases/traces` | Writes canonical evidence lines exclusively.                                                                                                                                                                                                                         |
 
 The case readers accept optional input and expected type parameters, for example `readYamlCases<Ticket, string>(path)`. These state the caller's trust in the file; they do not validate its values against those types.
 

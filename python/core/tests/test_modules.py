@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 import trialkit.core
+from trialkit.core import internal
+from trialkit.core._jsontext import nests_too_deep
 
 ROOT = Path(__file__).resolve().parents[3]
 PUBLIC = ["adapter", "internal", "otel", "stats", "testing", "util"]
@@ -30,6 +32,11 @@ def test_a_public_module_lists_what_it_exports(name: str) -> None:
     assert exported
     assert len(exported) == len(set(exported))
     assert all(hasattr(module, item) for item in exported)
+
+
+def test_internal_exports_the_json_text_depth_scanner() -> None:
+    assert "nests_too_deep" in internal.__all__
+    assert internal.nests_too_deep is nests_too_deep
 
 
 def test_sibling_packages_import_only_public_modules_of_core() -> None:

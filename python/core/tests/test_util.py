@@ -79,6 +79,7 @@ class TestModule:
             "case_row_too_deep",
             "check_paths",
             "js_number",
+            "nests_too_deep",
             "retrieve_exception",
             "utf16_order",
             "validate_spans",

@@ -7,7 +7,7 @@ change or remove any of them without notice, and the packages require the same r
 that are for custom scorers. TypeScript separates these helpers in `@trialkit/core/internal`.
 """
 
-from trialkit.core._jsontext import js_number, utf16_order, whole_number
+from trialkit.core._jsontext import js_number, nests_too_deep, utf16_order, whole_number
 from trialkit.core._spans import validate_spans
 from trialkit.core._util import (
     MAX_CASE_FILE_DEPTH,
@@ -25,6 +25,7 @@ __all__ = [
     "case_row_too_deep",
     "check_paths",
     "js_number",
+    "nests_too_deep",
     "retrieve_exception",
     "utf16_order",
     "validate_spans",

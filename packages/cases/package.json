@@ -32,6 +32,9 @@
       ],
       "write": [
         "./dist/cjs/write.d.ts"
+      ],
+      "traces": [
+        "./dist/cjs/traces.d.ts"
       ]
     }
   },
@@ -64,6 +67,16 @@
       "require": {
         "types": "./dist/cjs/write.d.ts",
         "default": "./dist/cjs/write.js"
+      }
+    },
+    "./traces": {
+      "import": {
+        "types": "./dist/esm/traces.d.ts",
+        "default": "./dist/esm/traces.js"
+      },
+      "require": {
+        "types": "./dist/cjs/traces.d.ts",
+        "default": "./dist/cjs/traces.js"
       }
     },
     "./package.json": "./package.json"

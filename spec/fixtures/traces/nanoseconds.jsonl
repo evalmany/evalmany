@@ -1,0 +1,1 @@
+{"resource_spans":[{"resource":{"attributes":[]},"scope_spans":[{"spans":[{"trace_id":"ffffffffffffffffffffffffffffffff","span_id":"1234567890abcdef","name":"nano","start_time_unix_nano":"1700000000020000001","end_time_unix_nano":"1700000000020000003","attributes":[{"key":"input.value","value":{}},{"key":"output.value","value":{}}]}]}]}]}

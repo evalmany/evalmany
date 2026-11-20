@@ -46,9 +46,16 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
+    "@trialkit/cases": "workspace:^",
     "@trialkit/core": "workspace:^"
   },
+  "peerDependenciesMeta": {
+    "@trialkit/cases": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@trialkit/cases": "workspace:*",
     "@trialkit/core": "workspace:*"
   }
 }

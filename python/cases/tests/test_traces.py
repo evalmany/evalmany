@@ -1,0 +1,435 @@
+"""The TypeScript and Python trace readers share these export fixtures."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from trialkit.cases import (
+    TraceContent,
+    cases_from_traces,
+    read_traces,
+    write_cases,
+    write_trace_evidence,
+)
+from trialkit.core.util import canonical_json, sha256_hex
+
+FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "traces"
+EXPECTED: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("file", list(EXPECTED))
+def test_shared_trace(file: str) -> None:
+    row = EXPECTED[file]
+    found = read_traces([FOLDER / file])
+    assert found.problems == []
+    assert len(found.traces) == 1
+    trace = found.traces[0]
+    assert trace.trace_id == row["traceId"]
+    assert trace.root_span_id == row["rootId"]
+    assert len(trace.spans) == row["spans"]
+    assert trace.start == row["start"]
+    assert list(trace.spans) == row["normalizedSpans"]
+    assert trace.spans[0]["spanId"] == row["rootId"]
+    result = cases_from_traces(found.traces, redact=None)
+    assert len(result.cases) == 1
+    case = result.cases[0]
+    case_id = "trace-" + sha256_hex(canonical_json(row["input"]))
+    assert case_id == row["id"]
+    assert case.id == case_id
+    assert case.input == row["input"]
+    assert list(case.tags) == ["trace"]
+    assert case.expected is None
+    assert case.metadata["trace.id"] == row["traceId"]
+    assert case.metadata["trace.spanId"] == row["inputSpanId"]
+    assert case.metadata["trace.file"] == file
+    if "service" in row:
+        assert case.metadata["trace.service"] == row["service"]
+    evidence = result.evidence[0]
+    assert evidence["id"] == case_id
+    assert evidence["traceId"] == row["traceId"]
+    assert evidence["output"] == row["output"]
+    if "score" in row:
+        assert evidence["scores"]["quality"] == row["score"]
+
+
+def test_invalid_lines_and_traces_are_problems() -> None:
+    found = read_traces([FOLDER / "invalid.jsonl"])
+    assert found.traces == []
+    assert len(found.problems) == 3
+    assert all(problem.file == str(FOLDER / "invalid.jsonl") for problem in found.problems)
+    assert found.problems[0].line == 1
+    assert [problem.trace_id for problem in found.problems[1:]] == [
+        "dddddddddddddddddddddddddddddddd",
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    ]
+
+
+def test_shared_json_text_depth_limit(tmp_path: Path) -> None:
+    file = tmp_path / "depth.jsonl"
+    deep = '{"data":[],"ignored":' + "[" * 500 + "0" + "]" * 500 + "}"
+    quoted = json.dumps({"data": [], "note": "[" * 600})
+    valid = (FOLDER / "phoenix.jsonl").read_text("utf-8")
+    file.write_text(f"{deep}\n{quoted}\n{valid}", "utf-8")
+    found = read_traces([file])
+    assert len(found.problems) == 1
+    assert found.problems[0].line == 1
+    assert found.problems[0].reason == "invalid JSON: nested deeper than 500 levels"
+    assert len(found.traces) == 1
+
+
+def test_embedded_json_depth_is_reported() -> None:
+    found = read_traces([FOLDER / "embedded-depth.jsonl"])
+    assert found.traces == []
+    assert len(found.problems) == 4
+    assert [problem.reason for problem in found.problems] == [
+        "invalid JSON: nested deeper than 500 levels"
+    ] * 4
+
+
+def _syntax_source(row: dict[str, Any], index: int, variant: str) -> dict[str, Any]:
+    trace_id, span_id = f"{index:032x}", f"{index:016x}"
+    field = "input" if variant.endswith("input") else "output"
+    if variant.startswith("langfuse"):
+        return {
+            "traceId": trace_id,
+            "id": span_id,
+            "name": row["name"],
+            "startTime": "2023-11-14T22:13:20Z",
+            "endTime": "2023-11-14T22:13:21Z",
+            field: row["text"],
+        }
+    return {
+        "trace_id": trace_id,
+        "span_id": span_id,
+        "name": row["name"],
+        "start_time_unix_nano": "1700000000000000000",
+        "end_time_unix_nano": "1700000001000000000",
+        "attributes": [
+            {"key": f"{field}.value", "value": {"string_value": row["text"]}},
+            {"key": f"{field}.mime_type", "value": {"string_value": "application/json"}},
+        ],
+    }
+
+
+def test_embedded_json_syntax_and_plaintext(tmp_path: Path) -> None:
+    rows: list[dict[str, Any]] = json.loads(
+        (FOLDER / "embedded-json-syntax.json").read_text("utf-8")
+    )
+    variants = ("langfuse-input", "langfuse-output", "otel-input", "otel-output")
+    entries = [
+        (row, variant, index * len(variants) + variant_index + 1)
+        for index, row in enumerate(rows)
+        for variant_index, variant in enumerate(variants)
+    ]
+    file = tmp_path / "embedded.jsonl"
+    file.write_text(
+        "".join(
+            json.dumps(_syntax_source(row, index, variant)) + "\n"
+            for row, variant, index in entries
+        ),
+        "utf-8",
+    )
+    found = read_traces([file])
+    traces = {trace.trace_id: trace for trace in found.traces}
+    problems = {problem.trace_id: problem for problem in found.problems}
+    for row, variant, index in entries:
+        trace_id = f"{index:032x}"
+        label = f"{row['name']}: {variant}"
+        if row["expect"] == "too-deep":
+            assert problems[trace_id].reason == "invalid JSON: nested deeper than 500 levels", label
+            assert trace_id not in traces, label
+        else:
+            assert trace_id not in problems, label
+            field = "input" if variant.endswith("input") else "output"
+            value = row["value"] if row["expect"] == "parsed" else row["text"]
+            assert traces[trace_id].spans[0]["attributes"][f"{field}.value"] == value, label
+
+
+def test_invalid_trees_and_missing_mime_input() -> None:
+    found = read_traces([FOLDER / "odd.jsonl"])
+    assert [item.trace_id for item in found.problems] == [
+        "11111111111111111111111111111111",
+        "22222222222222222222222222222222",
+        "33333333333333333333333333333333",
+    ]
+    assert len(found.traces) == 1
+    draft = cases_from_traces(found.traces, redact=None)
+    assert draft.cases == []
+    assert draft.skipped[0].reason == "no input.value"
+
+
+def test_core_span_count_and_size_limits(tmp_path: Path) -> None:
+    trace_id = "1234567890abcdef1234567890abcdef"
+
+    def span(index: int) -> dict[str, Any]:
+        row: dict[str, Any] = {
+            "trace_id": trace_id,
+            "span_id": f"{index + 1:016x}",
+            "name": "span",
+            "start_time_unix_nano": "1700000000000000000",
+            "end_time_unix_nano": "1700000000000000001",
+            "attributes": [],
+        }
+        if index:
+            row["parent_span_id"] = "0000000000000001"
+        return row
+
+    file = tmp_path / "many.jsonl"
+    file.write_text(json.dumps({"data": [span(index) for index in range(1001)]}), "utf-8")
+    assert "1000" in read_traces([file]).problems[0].reason
+    large = span(0)
+    large["attributes"] = [{"key": "body", "value": {"string_value": "x" * 1_048_576}}]
+    file.write_text(json.dumps({"data": [large]}), "utf-8")
+    assert "1048576" in read_traces([file]).problems[0].reason
+
+
+def test_input_limit_across_files(tmp_path: Path) -> None:
+    for name, size in (("a.jsonl", 64 * 1024 * 1024), ("b.jsonl", 64 * 1024 * 1024 + 1)):
+        with (tmp_path / name).open("wb") as stream:
+            stream.truncate(size)
+    with pytest.raises(ValueError, match="134217728 bytes"):
+        read_traces([tmp_path])
+
+
+def test_filter_and_redact_before_hashing() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+
+    def redact(content: TraceContent) -> TraceContent:
+        return {
+            **content,
+            "input": "redacted",
+            "output": "safe",
+            "spans": [{**span, "attributes": {}} for span in content["spans"]],
+        }
+
+    result = cases_from_traces(
+        traces,
+        redact=redact,
+        where={
+            "error": True,
+            "attributes": {"deployment": "prod"},
+            "score_below": {"quality": 0.5},
+        },
+    )
+    assert result.cases[0].id == "trace-" + sha256_hex('"redacted"')
+    assert result.cases[0].input == "redacted"
+    assert result.evidence[0]["output"] == "safe"
+    assert all(not span["attributes"] for span in result.evidence[0]["spans"])
+    assert (
+        cases_from_traces(traces, redact=None, where={"score_below": {"quality": 0.2}}).matched == 0
+    )
+    assert (
+        cases_from_traces(traces, redact=None, where={"attributes": {"deployment": "test"}}).matched
+        == 0
+    )
+
+
+def test_selects_original_scores_before_redactor_removes_them() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    calls = 0
+
+    def redact(content: TraceContent) -> TraceContent:
+        nonlocal calls
+        calls += 1
+        redacted: TraceContent = {**content, "scores": {}}
+        redacted.pop("service", None)
+        return redacted
+
+    result = cases_from_traces(traces, redact=redact, where={"score_below": {"quality": 0.5}})
+    assert result.matched == 1
+    assert len(result.cases) == 1
+    assert "trace.service" not in result.cases[0].metadata
+    assert result.evidence[0]["scores"] == {}
+    assert calls == 1
+    assert (
+        cases_from_traces(traces, redact=redact, where={"score_below": {"quality": 0.1}}).matched
+        == 0
+    )
+    assert calls == 1
+
+
+def test_numeric_payload_is_normalized_without_losing_timestamp_tokens() -> None:
+    found = read_traces([FOLDER / "langfuse-numeric-payload.jsonl"])
+    assert found.problems == []
+    result = cases_from_traces(found.traces, redact=None)
+    assert result.cases[0].input == {
+        "start_time_unix_nano": 9007199254740992,
+        "nested": [9007199254740992],
+    }
+
+
+def test_redacts_provenance_and_score_names_in_written_files(tmp_path: Path) -> None:
+    trace = read_traces([FOLDER / "otel.jsonl"]).traces[0]
+    sensitive = replace(
+        trace,
+        trace_id="secret-trace",
+        file="secret-file",
+        start="secret-time",
+        resource={"service.name": "secret-service"},
+        scores={"secret-score": 0.2},
+    )
+
+    def redact(content: TraceContent) -> TraceContent:
+        return {
+            **content,
+            "input": "safe",
+            "output": "safe",
+            "spans": [],
+            "traceId": "safe-trace",
+            "spanId": "safe-span",
+            "start": "safe-start",
+            "file": "safe-file",
+            "service": "safe-service",
+            "scores": {"safe-score": 0.2},
+        }
+
+    result = cases_from_traces([sensitive], redact=redact)
+    cases_file = tmp_path / "cases.jsonl"
+    evidence_file = tmp_path / "cases.evidence.jsonl"
+    write_cases(cases_file, result.cases)
+    write_trace_evidence(evidence_file, result.evidence)
+    assert "secret" not in cases_file.read_text("utf-8") + evidence_file.read_text("utf-8")
+    metadata = result.cases[0].metadata
+    assert metadata["trace.id"] == "safe-trace"
+    assert metadata["trace.spanId"] == "safe-span"
+    assert metadata["trace.start"] == "safe-start"
+    assert metadata["trace.file"] == "safe-file"
+    assert metadata["trace.service"] == "safe-service"
+    assert result.evidence[0]["traceId"] == "safe-trace"
+    assert result.evidence[0]["scores"] == {"safe-score": 0.2}
+
+
+def test_limit_duplicates_and_missing_input() -> None:
+    traces = read_traces(
+        [FOLDER / name for name in ("langfuse.jsonl", "phoenix.jsonl", "otel.jsonl")]
+    ).traces
+    limited = cases_from_traces(traces, redact=None, limit=1)
+    assert limited.cases[0].input == {"ticket": "langfuse"}
+    assert limited.stopped_by == "limit"
+    repeated = cases_from_traces(traces, redact=None, input=lambda _: "same", limit=1)
+    assert len(repeated.cases) == 1
+    assert repeated.discarded == 2
+    assert repeated.stopped_by is None
+    assert cases_from_traces(traces, redact=None, existing=limited.cases).discarded == 1
+    missing = cases_from_traces(traces, redact=None, input="does.not.exist")
+    assert len(missing.skipped) == 3
+    assert missing.cases == []
+
+
+def test_options_redaction_and_exclusive_evidence(tmp_path: Path) -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    with pytest.raises(TypeError, match="redact"):
+        cases_from_traces(traces, redact=42)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="limit"):
+        cases_from_traces(traces, redact=None, limit=0)
+    with pytest.raises(TypeError, match=r"where\.error"):
+        cases_from_traces(traces, redact=None, where={"error": None})  # type: ignore[arg-type]
+
+    def bad(content: TraceContent) -> TraceContent:
+        return {**content, "input": float("nan"), "spans": []}
+
+    with pytest.raises((TypeError, ValueError)):
+        cases_from_traces(traces, redact=bad)
+
+    def bad_score(content: TraceContent) -> TraceContent:
+        return {**content, "scores": {"bad": float("nan")}}
+
+    def bad_id(content: TraceContent) -> TraceContent:
+        return {**content, "traceId": ""}
+
+    def bad_service(content: TraceContent) -> TraceContent:
+        return {**content, "service": 42}  # type: ignore[typeddict-item]
+
+    with pytest.raises(TypeError, match=r"redact\.scores"):
+        cases_from_traces(traces, redact=bad_score)
+    with pytest.raises(TypeError, match=r"redact\.traceId"):
+        cases_from_traces(traces, redact=bad_id)
+    with pytest.raises(TypeError, match=r"redact\.service"):
+        cases_from_traces(traces, redact=bad_service)
+    result = cases_from_traces(traces, redact=None)
+    path = tmp_path / "draft.evidence.jsonl"
+    write_trace_evidence(path, result.evidence)
+    assert path.read_text("utf-8") == canonical_json(result.evidence[0]) + "\n"
+    with pytest.raises(FileExistsError):
+        write_trace_evidence(path, result.evidence)
+
+
+def test_invalid_redactor_fields_are_misuse_and_local_paths_are_refused() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    invalid: list[tuple[str, dict[str, Any]]] = [
+        ("traceId", {"traceId": " \ufeff "}),
+        ("spanId", {"spanId": "\t"}),
+        ("start", {"start": ""}),
+        ("file", {"file": "/home/user/trace.jsonl"}),
+        ("file", {"file": "C:\\Users\\user\\trace.jsonl"}),
+        ("file", {"file": "C:trace.jsonl"}),
+        ("service", {"service": " "}),
+        ("scores", {"scores": {" ": 1}}),
+        ("scores", {"scores": {"quality": float("nan")}}),
+        ("scores", {"scores": None}),
+        ("spans", {"spans": "bad"}),
+        ("input", {"input": float("nan")}),
+        ("output", {"output": float("nan")}),
+    ]
+    change: dict[str, Any] = {}
+
+    def redact(content: TraceContent) -> TraceContent:
+        return cast(TraceContent, {**content, **change})
+
+    for name, current in invalid:
+        change = current
+        with pytest.raises(TypeError) as caught:
+            cases_from_traces(traces, redact=redact)
+        assert f"redact.{name}" in str(caught.value)
+        assert getattr(caught.value, "trialkit", None) == "misuse"
+
+
+def test_missing_required_redactor_fields_are_misuse() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    missing = ""
+
+    def redact(content: TraceContent) -> TraceContent:
+        partial: dict[str, Any] = dict(content)
+        del partial[missing]
+        return cast(TraceContent, partial)
+
+    for name in ("input", "spans", "scores", "traceId", "spanId", "start", "file"):
+        missing = name
+        with pytest.raises(TypeError) as caught:
+            cases_from_traces(traces, redact=redact)
+        assert f"redact.{name}" in str(caught.value)
+        assert getattr(caught.value, "trialkit", None) == "misuse"
+
+
+def test_groups_across_files_in_record_order(tmp_path: Path) -> None:
+    trace_id = "1234567890abcdef1234567890abcdef"
+
+    def span(span_id: str, parent: str | None = None) -> dict[str, Any]:
+        return {
+            "trace_id": trace_id,
+            "span_id": span_id,
+            "parent_span_id": parent,
+            "name": span_id,
+            "start_time_unix_nano": "1700000000000000000",
+            "end_time_unix_nano": "1700000000000000001",
+            "attributes": [],
+        }
+
+    (tmp_path / "a.jsonl").write_text(
+        json.dumps({"data": [span("2222222222222222", "1111111111111111")]}) + "\n", "utf-8"
+    )
+    (tmp_path / "b.jsonl").write_text(
+        json.dumps({"data": [span("1111111111111111")]}) + "\n", "utf-8"
+    )
+    found = read_traces([tmp_path, tmp_path / "a.jsonl"])
+    assert found.problems == []
+    assert found.traces[0].record_order == ("2222222222222222", "1111111111111111")
+    assert [item["spanId"] for item in found.traces[0].spans] == [
+        "1111111111111111",
+        "2222222222222222",
+    ]

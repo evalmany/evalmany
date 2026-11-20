@@ -86,24 +86,24 @@ def _yaml_document(cases: Sequence[dict[str, Any]]) -> str:
     return yaml_document(cases)
 
 
-def _create_with(file: str, text: str) -> None:
+def _create_with(file: str, text: str, who: str = _WHO) -> None:
     """Creates the file and writes the text. A failed write deletes the file that this call made."""
     try:
         # `newline=""` writes `\n` as it is, also on Windows. The `with` below closes the file.
         handle = open(file, "x", encoding="utf-8", newline="")  # noqa: SIM115
     except FileExistsError as error:
         raise FileExistsError(
-            f"{_WHO}: {file} already exists; write to a new path, or delete the file first"
+            f"{who}: {file} already exists; write to a new path, or delete the file first"
         ) from error
     try:
         with handle:
             handle.write(text)
     except BaseException as error:
-        _delete_draft(file, error)
+        _delete_draft(file, error, who)
         raise
 
 
-def _delete_draft(file: str, write_error: BaseException) -> None:
+def _delete_draft(file: str, write_error: BaseException, who: str) -> None:
     """Deletes the draft that a failed write left, or reports the draft that stays.
 
     A draft that is gone already is no failure. A draft that stays blocks the next `write_cases`
@@ -117,7 +117,7 @@ def _delete_draft(file: str, write_error: BaseException) -> None:
         return
     except OSError as error:
         report = (
-            f"{_WHO}: the write failed ({error_message(write_error)}), and the partial draft "
+            f"{who}: the write failed ({error_message(write_error)}), and the partial draft "
             f"{file} could not be deleted ({error_message(error)}); delete it by hand"
         )
         if not isinstance(write_error, Exception):

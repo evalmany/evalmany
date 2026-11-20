@@ -40,7 +40,7 @@ const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
 /** Required dual entries, with ESM and CommonJS types and code. */
 const REQUIRED_SUBPATHS = {
   '@trialkit/judge': ['./generate', './anthropic'],
-  '@trialkit/cases': ['./write'],
+  '@trialkit/cases': ['./write', './traces'],
 };
 // The packages that run in every JavaScript runtime (AGENTS.md). Their declarations name no Node.js
 // module, so an app that has no `@types/node` compiles them. A `node/` folder of `dist` may.
@@ -84,6 +84,10 @@ const PACKED_FILES = {
     'dist/esm/write.d.ts',
     'dist/cjs/write.js',
     'dist/cjs/write.d.ts',
+    'dist/esm/traces.js',
+    'dist/esm/traces.d.ts',
+    'dist/cjs/traces.js',
+    'dist/cjs/traces.d.ts',
   ],
 };
 

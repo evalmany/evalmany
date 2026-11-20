@@ -454,7 +454,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/core@file:packages/core)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -496,7 +496,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/core@file:packages/core)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -534,7 +534,7 @@ importers:
         version: file:packages/scorers(@trialkit/core@file:packages/core)
       '@trialkit/studio':
         specifier: workspace:*
-        version: file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/core@file:packages/core))
+        version: file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core))
       '@trialkit/vitest':
         specifier: workspace:*
         version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
@@ -543,7 +543,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/core@file:packages/core)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -602,7 +602,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/core@file:packages/core)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -667,7 +667,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/core@file:packages/core)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -743,7 +743,7 @@ importers:
         version: 22.20.5
       trialkit:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/core@file:packages/core)
+        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -922,6 +922,9 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@trialkit/cases':
+        specifier: workspace:*
+        version: link:../cases
       '@trialkit/core':
         specifier: workspace:*
         version: link:../core
@@ -6228,7 +6231,11 @@ packages:
     engines: {node: '>=22.23.4'}
     hasBin: true
     peerDependencies:
+      '@trialkit/cases': workspace:^
       '@trialkit/core': workspace:^
+    peerDependenciesMeta:
+      '@trialkit/cases':
+        optional: true
 
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
@@ -8731,10 +8738,10 @@ snapshots:
     dependencies:
       '@trialkit/core': file:packages/core
 
-  '@trialkit/studio@file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/core@file:packages/core))':
+  '@trialkit/studio@file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core))':
     dependencies:
       '@trialkit/core': file:packages/core
-      trialkit: file:packages/cli(@trialkit/core@file:packages/core)
+      trialkit: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)
 
   '@trialkit/vitest@file:packages/vitest(@trialkit/core@file:packages/core)(vitest@4.1.12)':
     dependencies:
@@ -13501,9 +13508,11 @@ snapshots:
     dependencies:
       punycode: 2.3.1
 
-  trialkit@file:packages/cli(@trialkit/core@file:packages/core):
+  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core):
     dependencies:
       '@trialkit/core': file:packages/core
+    optionalDependencies:
+      '@trialkit/cases': link:packages/cases
 
   trim-lines@3.0.1: {}
 

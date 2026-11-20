@@ -1,9 +1,9 @@
-import { type FileHandle, open, unlink } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
 import { caseRowTooDeep } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
+import { canonicalJson, describeValue } from '@trialkit/core/util';
 import type * as YAML from 'yaml';
+import { createWith } from './create.js';
 import { CASE_FILE_TOO_DEEP, optionalParser } from './shared.js';
 
 type YamlModule = typeof YAML;
@@ -37,7 +37,7 @@ export async function writeCases(
   const format = formatOf(path);
   const cases = checkedRows(rows, format);
   const text = format === 'jsonl' ? jsonLines(cases) : yamlDocument(cases);
-  await createWith(path, text);
+  await createWith(path, text, WHO);
 }
 
 function formatOf(path: string): Format {
@@ -163,50 +163,4 @@ function isUnsafe(character: string): boolean {
     code === 0xfffe ||
     code === 0xffff
   );
-}
-
-/**
- * Creates the file and writes the text. A failed write deletes the file that this call made. A
- * draft that stays, because the delete failed, is reported with its path, and the write error is
- * the cause: a person must delete it, as `writeCases` never overwrites a file.
- */
-async function createWith(path: string, text: string): Promise<void> {
-  const file = await createNew(path);
-  try {
-    await file.writeFile(text, 'utf8');
-    await file.close();
-  } catch (error) {
-    await file.close().catch(() => undefined);
-    await deleteDraft(path, error);
-    throw error;
-  }
-}
-
-async function deleteDraft(path: string, writeError: unknown): Promise<void> {
-  try {
-    await unlink(path);
-  } catch (error) {
-    // A draft that is gone already is no failure. Node.js, Bun and Deno all set `code`.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-    throw new Error(
-      `${WHO}: the write failed (${errorMessage(writeError)}), and the partial draft ${path} could not be deleted (${errorMessage(error)}); delete it by hand`,
-      { cause: writeError },
-    );
-  }
-}
-
-async function createNew(path: string): Promise<FileHandle> {
-  try {
-    return await open(path, 'wx');
-  } catch (error) {
-    // Node.js and Bun set `code`; Deno sets the name `AlreadyExists`.
-    const { code, name } = error as NodeJS.ErrnoException;
-    if (code !== 'EEXIST' && name !== 'AlreadyExists') throw error;
-    throw new Error(
-      `${WHO}: ${path} already exists; write to a new path, or delete the file first`,
-      {
-        cause: error,
-      },
-    );
-  }
 }

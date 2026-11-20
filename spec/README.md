@@ -16,6 +16,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [generated-cases.md](generated-cases.md)                     | `generateCases` and `writeCases`: options, errors, rows and files                             |
 | [model-clients.md](model-clients.md)                         | Model request and reply mappings, errors and shared provider fixtures                         |
 | [agent-spans.md](agent-spans.md)                             | Span rules, tool-call projections and OpenTelemetry imports                                   |
+| [traces.md](traces.md)                                       | Trace export imports, case selection, redaction and evidence                                  |
 | [trial-logs.md](trial-logs.md)                               | `ctx.log` entries, their limits and their display                                             |
 | [scorers.md](scorers.md)                                     | Scorer strings and values, tool-call checks and trajectory scoring                            |
 | [conversation.md](conversation.md)                           | The conversation value, and the evidence that its helpers make for one decision               |

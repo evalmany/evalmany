@@ -41,6 +41,7 @@ export const USAGE = `Usage: trialkit <command> [options]
 
 Commands:
   init                   Create an eval, scripts and a pull-request workflow.
+  cases from-traces      Draft cases from trace exports.
   report <paths...>      Show how the results change over time.
   compare <base> <head>  Show what changed between two sets of results.
 

@@ -1,6 +1,6 @@
 # trialkit-cases
 
-Read eval cases from YAML or TOML files, and write draft cases to YAML or JSON Lines. TOML needs no extra dependency; YAML needs the optional `ruamel.yaml` parser.
+Read eval cases from YAML or TOML, write drafts, and turn trace exports into cases. TOML needs no extra dependency; YAML needs the optional `ruamel.yaml` parser.
 
 ## Install
 
@@ -80,10 +80,36 @@ write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.j
 - A failed write deletes the file that it created, and no other. When the delete fails for another reason, the call raises an `OSError` that names the draft that stays, with the write error as its cause (a `KeyboardInterrupt` or a `SystemExit` goes on as it is, with that report as a note).
 - A YAML draft has no aliases and no folded lines. Text that a reader could take for another type (a date, a number, `yes`), text with control characters, and multi-line text that starts with a space or a line break are double-quoted; other multi-line text is a literal block. A whole number that a double holds exactly (`2**60`) stays an integer, and one that no double holds (`2**63 - 1`) is written as the float it rounds to. The [draft-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md) has the rules.
 
+## Cases from traces
+
+```python
+from trialkit.cases import cases_from_traces, read_traces, write_cases, write_trace_evidence
+
+found = read_traces(["otel/"])
+draft = cases_from_traces(found.traces, redact=None, where={"error": True})
+if draft.cases:
+    write_cases("draft.jsonl", draft.cases)
+    write_trace_evidence("draft.evidence.jsonl", draft.evidence)
+```
+
+Review `found.problems` before using the draft. `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. It converts spans with `spans_of`.
+
+Each `Trace` has `trace_id`, `root_span_id`, `start`, `start_unix_nano`, `file`, `resource`, `scores`, `spans` and `record_order`. Core spans are parent-first; `record_order` gives their IDs in source order. The file is a base name, and the start is UTC.
+
+`redact` is a required keyword. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `None` only to retain the original. A thrown or invalid redactor produces no result. The example opts out; do not commit its output without review.
+
+For example, `redact=lambda content: {**content, "scores": {}}` drops scores; redact the other fields too.
+
+- `where` defaults to all traces. `error`, `attributes` and `score_below` clauses all must match. Scores come from `gen_ai.evaluation.result` events, not the separate Langfuse scores export.
+- `input` and `output` default to the first span in source order with `input.value` and `output.value`. Each accepts an attribute name or a function of the trace. Missing input appears in `skipped`; `None` is a value.
+- `existing` defaults to no cases and removes duplicate inputs. `limit` defaults to 50 new cases, newest first. The result has `cases`, `evidence`, `matched`, `discarded`, `skipped` and `stopped_by` (`"limit"` only if the limit excluded a new case).
+
+Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `write_trace_evidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).
+
 ## Differences from TypeScript
 
 The twin is [`@trialkit/cases`](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md); both follow the [case-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md).
 
-- One module, `trialkit.cases`, replaces the subpaths `/yaml`, `/toml` and `/write`.
+- One module, `trialkit.cases`, replaces the subpaths `/yaml`, `/toml`, `/write` and `/traces`.
 - TOML comes from the standard library (`tomllib`), and YAML from `ruamel.yaml`. TypeScript uses the optional peers `smol-toml` and `yaml`.
 - `write_cases` is synchronous. The text of a number can differ in a draft: TypeScript writes a whole number from 2^53 on in exponent notation. Both readers recover the same value.

@@ -1,0 +1,2 @@
+not json
+{"data":[{"trace_id":"dddddddddddddddddddddddddddddddd","span_id":"6666666666666666","parent_span_id":"7777777777777777","name":"orphan","start_time_unix_nano":"1700000000000000000","end_time_unix_nano":"1700000000001000000","attributes":[]},{"trace_id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","span_id":"8888888888888888","name":"bad-number","start_time_unix_nano":"1700000000000000000","end_time_unix_nano":"1700000000001000000","attributes":[{"key":"x","value":{"double_value":"NaN"}}]}]}

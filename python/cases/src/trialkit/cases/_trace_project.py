@@ -1,0 +1,372 @@
+"""Select redacted trace inputs and keep outputs as separate evidence."""
+
+from __future__ import annotations
+
+import math
+import os
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath, PureWindowsPath
+from typing import Any, Literal, NotRequired, TypedDict
+
+from trialkit.cases._trace_read import Trace
+from trialkit.cases._write import _create_with
+from trialkit.core import EvalCase, Span, cases_from_rows
+from trialkit.core.adapter import misuse
+from trialkit.core.internal import case_row, validate_spans
+from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
+
+
+class TraceContent(TypedDict):
+    """Data a redactor receives and returns; output is absent when the trace has none."""
+
+    input: Any
+    output: NotRequired[Any]
+    traceId: str
+    spanId: str
+    start: str
+    file: str
+    service: NotRequired[str]
+    scores: Mapping[str, float]
+    spans: Sequence[Span]
+
+
+class TraceWhere(TypedDict, total=False):
+    error: bool
+    attributes: Mapping[str, Any]
+    score_below: Mapping[str, float]
+
+
+class TraceEvidence(TypedDict):
+    id: str
+    traceId: str
+    output: NotRequired[Any]
+    scores: Mapping[str, float]
+    spans: Sequence[Span]
+
+
+@dataclass(frozen=True, slots=True)
+class SkippedTrace:
+    trace_id: str
+    reason: str
+
+
+@dataclass(slots=True)
+class TraceCasesResult:
+    cases: list[EvalCase[Any, Any]] = field(default_factory=list)
+    evidence: list[TraceEvidence] = field(default_factory=list)
+    matched: int = 0
+    discarded: int = 0
+    skipped: list[SkippedTrace] = field(default_factory=list)
+    stopped_by: Literal["limit"] | None = None
+
+
+Picker = str | Callable[[Trace], Any]
+Redactor = Callable[[TraceContent], TraceContent]
+_MISSING = object()
+
+
+def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
+    traces: Sequence[Trace],
+    *,
+    redact: Redactor | None,
+    where: TraceWhere | None = None,
+    input: Picker = "input.value",
+    output: Picker = "output.value",
+    existing: Sequence[EvalCase[Any, Any]] = (),
+    limit: int = 50,
+) -> TraceCasesResult:
+    """Select traces and redact their contents before hashing their inputs into draft cases."""
+    _check_options(traces, redact, where, input, output, existing, limit)
+    previous = (
+        cases_from_rows(
+            [case_row(row) if isinstance(row, EvalCase) else row for row in existing],
+            source="existing",
+        )
+        if existing
+        else []
+    )
+    taken = {canonical_json(row.input) for row in previous}
+    result = TraceCasesResult()
+    for trace in sorted(traces, key=lambda item: int(item.start_unix_nano), reverse=True):
+        if not _matches(trace, where or {}):
+            continue
+        result.matched += 1
+        selected, span_id = _pick(trace, input)
+        if selected is _MISSING:
+            name = input if isinstance(input, str) else "input"
+            result.skipped.append(SkippedTrace(trace.trace_id, f"no {name}"))
+            continue
+        output_value, _ = _pick(trace, output)
+        content: TraceContent = {
+            "input": selected,
+            "spans": trace.spans,
+            "traceId": trace.trace_id,
+            "spanId": span_id,
+            "start": trace.start,
+            "file": trace.file,
+            "scores": trace.scores,
+        }
+        service = trace.resource.get("service.name")
+        if isinstance(service, str):
+            content["service"] = service
+        if output_value is not _MISSING:
+            content["output"] = output_value
+        checked = _check_content(content if redact is None else redact(content))
+        canonical = canonical_json(checked["input"])
+        if canonical in taken:
+            result.discarded += 1
+            continue
+        taken.add(canonical)
+        if len(result.cases) >= limit:
+            result.stopped_by = "limit"
+            continue
+        _append(result, checked, canonical)
+    return result
+
+
+def _append(result: TraceCasesResult, content: TraceContent, canonical: str) -> None:
+    case_id = "trace-" + sha256_hex(canonical)
+    metadata = {
+        "trace.id": content["traceId"],
+        "trace.spanId": content["spanId"],
+        "trace.start": content["start"],
+        "trace.file": content["file"],
+    }
+    if "service" in content:
+        metadata["trace.service"] = content["service"]
+    rows = cases_from_rows(
+        [{"id": case_id, "input": content["input"], "tags": ["trace"], "metadata": metadata}],
+        source="cases_from_traces",
+    )
+    result.cases.append(rows[0])
+    evidence: TraceEvidence = {
+        "id": case_id,
+        "traceId": content["traceId"],
+        "scores": content["scores"],
+        "spans": content["spans"],
+    }
+    if "output" in content:
+        evidence["output"] = content["output"]
+    result.evidence.append(evidence)
+
+
+def _check_options(  # noqa: PLR0913 - validates the public options together
+    traces: object,
+    redact: object,
+    where: object,
+    input: object,
+    output: object,
+    existing: object,
+    limit: object,
+) -> None:
+    if not isinstance(traces, (list, tuple)):
+        raise TypeError(f"cases_from_traces: traces must be an array, got {describe_value(traces)}")
+    if redact is not None and not callable(redact):
+        raise TypeError(
+            f"cases_from_traces: redact must be a function or None, got {describe_value(redact)}"
+        )
+    for name, value in (("input", input), ("output", output)):
+        if not callable(value) and not (isinstance(value, str) and value):
+            raise TypeError(
+                f"cases_from_traces: {name} must be a non-empty attribute name or function, "
+                f"got {describe_value(value)}"
+            )
+    if not isinstance(existing, (list, tuple)):
+        raise TypeError(
+            f"cases_from_traces: existing must be an array, got {describe_value(existing)}"
+        )
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, (int, float))
+        or not math.isfinite(limit)
+        or limit != int(limit)
+        or not 1 <= limit <= 2**53 - 1
+    ):
+        raise ValueError(
+            f"cases_from_traces: limit must be a positive safe integer, got {describe_value(limit)}"
+        )
+    _check_where(where)
+
+
+def _check_where(where: object) -> None:
+    if where is None:
+        return
+    if not isinstance(where, dict):
+        raise TypeError(f"cases_from_traces: where must be an object, got {describe_value(where)}")
+    unknown = set(where) - {"error", "attributes", "score_below"}
+    if unknown:
+        raise TypeError(
+            f"cases_from_traces: where has unknown field {describe_value(sorted(unknown)[0])}"
+        )
+    error = where.get("error")
+    if "error" in where and not isinstance(error, bool):
+        raise TypeError(
+            f"cases_from_traces: where.error must be a boolean, got {describe_value(error)}"
+        )
+    attributes = where.get("attributes")
+    if "attributes" in where:
+        if not isinstance(attributes, Mapping):
+            raise TypeError(
+                "cases_from_traces: where.attributes must be an object, "
+                f"got {describe_value(attributes)}"
+            )
+        for name, value in attributes.items():
+            if not isinstance(name, str):
+                raise TypeError("cases_from_traces: where.attributes keys must be strings")
+            canonical_json(value)
+    scores = where.get("score_below")
+    if "score_below" in where:
+        if not isinstance(scores, Mapping):
+            raise TypeError(
+                "cases_from_traces: where.score_below must be an object, "
+                f"got {describe_value(scores)}"
+            )
+        for name, value in scores.items():
+            if (
+                not isinstance(name, str)
+                or not name
+                or isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise TypeError(
+                    f"cases_from_traces: where.score_below.{name} must be finite, "
+                    f"got {describe_value(value)}"
+                )
+
+
+def _matches(trace: Trace, where: TraceWhere) -> bool:
+    if where.get("error") and not any(span["status"] == "error" for span in trace.spans):
+        return False
+    for name, value in where.get("attributes", {}).items():
+        expected = canonical_json(value)
+        candidates = [trace.resource, *(span["attributes"] for span in trace.spans)]
+        if not any(
+            name in attrs and canonical_json(attrs[name]) == expected for attrs in candidates
+        ):
+            return False
+    for name, threshold in where.get("score_below", {}).items():
+        if name not in trace.scores or trace.scores[name] >= threshold:
+            return False
+    return True
+
+
+def _pick(trace: Trace, picker: Picker) -> tuple[Any, str]:
+    if callable(picker):
+        return picker(trace), trace.root_span_id
+    by_id = {span["spanId"]: span for span in trace.spans}
+    for span_id in trace.record_order:
+        span = by_id.get(span_id)
+        if span is not None and picker in span["attributes"]:
+            return span["attributes"][picker], span_id
+    return _MISSING, trace.root_span_id
+
+
+def _check_content(value: object) -> TraceContent:
+    if not isinstance(value, dict):
+        raise misuse(
+            TypeError(
+                f"cases_from_traces: redact must return an object, got {describe_value(value)}"
+            )
+        )
+    if "input" not in value:
+        raise misuse(TypeError("cases_from_traces: redact.input is required"))
+    _checked_json(value["input"], "input")
+    if "output" in value:
+        _checked_json(value["output"], "output")
+    spans = validate_spans(value.get("spans"), "cases_from_traces: redact.spans")
+    result: TraceContent = {
+        "input": value["input"],
+        "spans": spans,
+        "traceId": _checked_text(value.get("traceId"), "traceId"),
+        "spanId": _checked_text(value.get("spanId"), "spanId"),
+        "start": _checked_text(value.get("start"), "start"),
+        "file": _checked_text(value.get("file"), "file"),
+        "scores": _checked_scores(value.get("scores")),
+    }
+    file = result["file"]
+    if (
+        file in (".", "..")
+        or PurePosixPath(file).name != file
+        or PureWindowsPath(file).name != file
+    ):
+        raise misuse(
+            TypeError(
+                f"cases_from_traces: redact.file must be a base name, got {describe_value(file)}"
+            )
+        )
+    if "service" in value:
+        result["service"] = _checked_text(value["service"], "service")
+    if "output" in value:
+        result["output"] = value["output"]
+    return result
+
+
+def _checked_text(value: object, name: str) -> str:
+    if not isinstance(value, str) or not trim_text(value):
+        raise misuse(
+            TypeError(
+                f"cases_from_traces: redact.{name} must be a nonblank string, "
+                f"got {describe_value(value)}"
+            )
+        )
+    _checked_json(value, name)
+    return value
+
+
+def _checked_scores(value: object) -> dict[str, float]:
+    if not isinstance(value, Mapping):
+        raise misuse(
+            TypeError(
+                f"cases_from_traces: redact.scores must be an object, got {describe_value(value)}"
+            )
+        )
+    result: dict[str, float] = {}
+    for name, score in value.items():
+        if not isinstance(name, str) or not trim_text(name) or not _finite_score(score):
+            raise misuse(
+                TypeError(
+                    f"cases_from_traces: redact.scores.{name} must be finite with a nonblank name, "
+                    f"got {describe_value(score)}"
+                )
+            )
+        result[name] = score
+    _checked_json(result, "scores")
+    return result
+
+
+def _finite_score(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _checked_json(value: object, name: str) -> None:
+    try:
+        canonical_json(value)
+    except (TypeError, ValueError) as error:
+        raise misuse(
+            TypeError(
+                f"cases_from_traces: redact.{name} must be JSON, got "
+                f"{describe_value(value)}: {error_message(error)}"
+            )
+        ) from error
+
+
+def write_trace_evidence(path: str | os.PathLike[str], evidence: Sequence[TraceEvidence]) -> None:
+    """Write redacted evidence as canonical JSON Lines to a new file."""
+    file = os.fspath(path) if isinstance(path, os.PathLike) else path
+    if not isinstance(file, str) or not file:
+        raise TypeError(
+            f"write_trace_evidence: path must be a non-empty string, got {describe_value(file)}"
+        )
+    if not isinstance(evidence, (list, tuple)):
+        raise TypeError(
+            f"write_trace_evidence: evidence must be an array, got {describe_value(evidence)}"
+        )
+    text = "".join(f"{canonical_json(row)}\n" for row in evidence)
+    _create_with(file, text, "write_trace_evidence")

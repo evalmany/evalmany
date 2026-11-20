@@ -1,0 +1,372 @@
+import { posix, win32 } from 'node:path';
+import { casesFromRows, type EvalCase, type Span } from '@trialkit/core';
+import { rejectUnknownKeys, validateSpans } from '@trialkit/core/internal';
+import {
+  canonicalJson,
+  describeValue,
+  errorMessage,
+  isPlainObject,
+  misuseError,
+  sha256Hex,
+  trimText,
+} from '@trialkit/core/util';
+import { createWith } from './create.js';
+import type { Trace } from './trace-read.js';
+
+/** Values passed to and returned by the required redactor. */
+export interface TraceContent {
+  input: unknown;
+  output?: unknown;
+  traceId: string;
+  spanId: string;
+  start: string;
+  file: string;
+  service?: string;
+  scores: Readonly<Record<string, number>>;
+  spans: readonly Span[];
+}
+
+export interface TraceWhere {
+  error?: boolean;
+  attributes?: Readonly<Record<string, unknown>>;
+  scoreBelow?: Readonly<Record<string, number>>;
+}
+
+export interface CasesFromTracesOptions {
+  redact: ((content: TraceContent) => TraceContent | Promise<TraceContent>) | null;
+  where?: TraceWhere;
+  input?: string | ((trace: Trace) => unknown);
+  output?: string | ((trace: Trace) => unknown);
+  existing?: readonly EvalCase<unknown, unknown>[];
+  limit?: number;
+}
+
+/** One redacted trace, kept outside the case because its output may be wrong. */
+export interface TraceEvidence {
+  id: string;
+  traceId: string;
+  output?: unknown;
+  scores: Readonly<Record<string, number>>;
+  spans: readonly Span[];
+}
+
+export interface TraceCasesResult {
+  cases: EvalCase<unknown, unknown>[];
+  evidence: TraceEvidence[];
+  matched: number;
+  discarded: number;
+  skipped: { traceId: string; reason: string }[];
+  stoppedBy?: 'limit';
+}
+
+interface Picked {
+  value: unknown;
+  spanId: string;
+}
+
+/** Selects and redacts traces before hashing their inputs into draft cases. */
+export async function casesFromTraces(
+  traces: readonly Trace[],
+  options: CasesFromTracesOptions,
+): Promise<TraceCasesResult> {
+  if (!Array.isArray(traces))
+    throw new TypeError(`casesFromTraces: traces must be an array, got ${describeValue(traces)}`);
+  checkOptions(options);
+  const {
+    redact,
+    where = {},
+    input = 'input.value',
+    output = 'output.value',
+    existing = [],
+    limit = 50,
+  } = options;
+  const previous = existing.length === 0 ? [] : casesFromRows(existing, { source: 'existing' });
+  const taken = new Set(previous.map((row) => canonicalJson(row.input)));
+  const result: TraceCasesResult = {
+    cases: [],
+    evidence: [],
+    matched: 0,
+    discarded: 0,
+    skipped: [],
+  };
+  const ordered = traces
+    .filter((trace) => matches(trace, where))
+    .sort((a, b) => {
+      const left = BigInt(a.startUnixNano);
+      const right = BigInt(b.startUnixNano);
+      return left > right ? -1 : Number(left < right);
+    });
+  result.matched = ordered.length;
+  for (const trace of ordered) {
+    const selected = pick(trace, input);
+    if (selected === undefined) {
+      result.skipped.push({
+        traceId: trace.traceId,
+        reason: `no ${typeof input === 'string' ? input : 'input'}`,
+      });
+      continue;
+    }
+    const content = contentOf(trace, selected, pick(trace, output));
+    const redacted = redact === null ? content : await redact(content);
+    const checked = checkContent(redacted);
+    const canonical = canonicalJson(checked.input);
+    if (taken.has(canonical)) {
+      result.discarded++;
+      continue;
+    }
+    taken.add(canonical);
+    if (result.cases.length >= limit) {
+      result.stoppedBy = 'limit';
+      continue;
+    }
+    await appendCase(result, checked, canonical);
+  }
+  return result;
+}
+
+function contentOf(trace: Trace, selected: Picked, output: Picked | undefined): TraceContent {
+  const service = trace.resource['service.name'];
+  return {
+    input: selected.value,
+    ...(output === undefined ? {} : { output: output.value }),
+    spans: trace.spans,
+    traceId: trace.traceId,
+    spanId: selected.spanId,
+    start: trace.start,
+    file: trace.file,
+    ...(typeof service === 'string' ? { service } : {}),
+    scores: trace.scores,
+  };
+}
+
+async function appendCase(
+  result: TraceCasesResult,
+  checked: TraceContent,
+  canonical: string,
+): Promise<void> {
+  const id = `trace-${await sha256Hex(canonical)}`;
+  const metadata = {
+    'trace.id': checked.traceId,
+    'trace.spanId': checked.spanId,
+    'trace.start': checked.start,
+    'trace.file': checked.file,
+    ...(checked.service === undefined ? {} : { 'trace.service': checked.service }),
+  };
+  const rows = casesFromRows([{ id, input: checked.input, tags: ['trace'], metadata }], {
+    source: 'casesFromTraces',
+  });
+  result.cases.push(rows[0] as EvalCase<unknown, unknown>);
+  result.evidence.push({
+    id,
+    traceId: checked.traceId,
+    ...(checked.output === undefined ? {} : { output: checked.output }),
+    scores: checked.scores,
+    spans: checked.spans,
+  });
+}
+
+function checkOptions(options: CasesFromTracesOptions): void {
+  rejectUnknownKeys('casesFromTraces', options, [
+    'redact',
+    'where',
+    'input',
+    'output',
+    'existing',
+    'limit',
+  ]);
+  if (
+    !Object.hasOwn(options, 'redact') ||
+    (options.redact !== null && typeof options.redact !== 'function')
+  ) {
+    throw new TypeError(
+      `casesFromTraces: redact must be a function or null, got ${describeValue(options.redact)}`,
+    );
+  }
+  checkPicker('input', options.input);
+  checkPicker('output', options.output);
+  if (options.existing !== undefined && !Array.isArray(options.existing)) {
+    throw new TypeError(
+      `casesFromTraces: existing must be an array, got ${describeValue(options.existing)}`,
+    );
+  }
+  if (options.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1)) {
+    throw new TypeError(
+      `casesFromTraces: limit must be a positive safe integer, got ${describeValue(options.limit)}`,
+    );
+  }
+  checkWhere(options.where);
+}
+
+function checkPicker(name: string, value: unknown): void {
+  if (
+    value !== undefined &&
+    !(typeof value === 'function' || (typeof value === 'string' && value !== ''))
+  ) {
+    throw new TypeError(
+      `casesFromTraces: ${name} must be a non-empty attribute name or function, got ${describeValue(value)}`,
+    );
+  }
+}
+
+function checkWhere(where: TraceWhere | undefined): void {
+  if (where === undefined) return;
+  rejectUnknownKeys('casesFromTraces: where', where, ['error', 'attributes', 'scoreBelow']);
+  const { error, attributes, scoreBelow } = where;
+  if (error !== undefined && typeof error !== 'boolean')
+    throw new TypeError(
+      `casesFromTraces: where.error must be a boolean, got ${describeValue(error)}`,
+    );
+  if (attributes !== undefined) {
+    if (!isPlainObject(attributes))
+      throw new TypeError(
+        `casesFromTraces: where.attributes must be an object, got ${describeValue(attributes)}`,
+      );
+    for (const value of Object.values(attributes)) canonicalJson(value);
+  }
+  checkScores(scoreBelow);
+}
+
+function checkScores(scoreBelow: TraceWhere['scoreBelow']): void {
+  if (scoreBelow === undefined) return;
+  if (!isPlainObject(scoreBelow))
+    throw new TypeError(
+      `casesFromTraces: where.scoreBelow must be an object, got ${describeValue(scoreBelow)}`,
+    );
+  for (const [name, value] of Object.entries(scoreBelow)) {
+    if (name === '' || typeof value !== 'number' || !Number.isFinite(value))
+      throw new TypeError(
+        `casesFromTraces: where.scoreBelow.${name} must be finite, got ${describeValue(value)}`,
+      );
+  }
+}
+
+function matches(trace: Trace, where: TraceWhere): boolean {
+  if (where.error && !trace.spans.some((span) => span.status === 'error')) return false;
+  for (const [name, value] of Object.entries(where.attributes ?? {})) {
+    const expected = canonicalJson(value);
+    const candidates = [trace.resource, ...trace.spans.map((span) => span.attributes)];
+    if (
+      !candidates.some(
+        (attributes) =>
+          Object.hasOwn(attributes, name) && canonicalJson(attributes[name]) === expected,
+      )
+    )
+      return false;
+  }
+  for (const [name, threshold] of Object.entries(where.scoreBelow ?? {})) {
+    if (!(Object.hasOwn(trace.scores, name) && (trace.scores[name] as number) < threshold))
+      return false;
+  }
+  return true;
+}
+
+function pick(trace: Trace, picker: string | ((trace: Trace) => unknown)): Picked | undefined {
+  if (typeof picker === 'function') {
+    const value = picker(trace);
+    return value === undefined ? undefined : { value, spanId: trace.rootSpanId };
+  }
+  const byId = new Map(trace.spans.map((span) => [span.spanId, span]));
+  for (const id of trace.recordOrder) {
+    const span = byId.get(id);
+    if (span !== undefined && Object.hasOwn(span.attributes, picker))
+      return { value: span.attributes[picker], spanId: id };
+  }
+  return undefined;
+}
+
+function checkContent(value: unknown): TraceContent {
+  if (!isPlainObject(value)) {
+    throw misuseError(`casesFromTraces: redact must return an object, got ${describeValue(value)}`);
+  }
+  const input = Object.hasOwn(value, 'input') ? value['input'] : undefined;
+  const output = value['output'];
+  if (input === undefined)
+    throw misuseError('casesFromTraces: redact.input must be JSON, got undefined');
+  checkedJson(input, 'input');
+  if (output !== undefined) checkedJson(output, 'output');
+  const spans = validateSpans(value['spans'], 'casesFromTraces: redact.spans');
+  const traceId = checkedText(value['traceId'], 'traceId');
+  const spanId = checkedText(value['spanId'], 'spanId');
+  const start = checkedText(value['start'], 'start');
+  const file = checkedText(value['file'], 'file');
+  if (
+    file === '.' ||
+    file === '..' ||
+    posix.basename(file) !== file ||
+    win32.basename(file) !== file
+  ) {
+    throw misuseError(
+      `casesFromTraces: redact.file must be a base name, got ${describeValue(file)}`,
+    );
+  }
+  const rawService = value['service'];
+  const service = rawService === undefined ? undefined : checkedText(rawService, 'service');
+  const scores = checkedScores(value['scores']);
+  return {
+    input,
+    ...(output === undefined ? {} : { output }),
+    spans,
+    traceId,
+    spanId,
+    start,
+    file,
+    ...(service === undefined ? {} : { service }),
+    scores,
+  };
+}
+
+function checkedText(value: unknown, name: string): string {
+  if (typeof value !== 'string' || trimText(value) === '') {
+    throw misuseError(
+      `casesFromTraces: redact.${name} must be a nonblank string, got ${describeValue(value)}`,
+    );
+  }
+  checkedJson(value, name);
+  return value;
+}
+
+function checkedScores(value: unknown): Readonly<Record<string, number>> {
+  if (!isPlainObject(value))
+    throw misuseError(
+      `casesFromTraces: redact.scores must be an object, got ${describeValue(value)}`,
+    );
+  const entries = Object.entries(value);
+  for (const [name, score] of entries) {
+    if (trimText(name) === '' || typeof score !== 'number' || !Number.isFinite(score)) {
+      throw misuseError(
+        `casesFromTraces: redact.scores.${name} must be finite with a nonblank name, got ${describeValue(score)}`,
+      );
+    }
+  }
+  const scores = Object.fromEntries(entries) as Record<string, number>;
+  checkedJson(scores, 'scores');
+  return scores;
+}
+
+function checkedJson(value: unknown, name: string): void {
+  try {
+    canonicalJson(value);
+  } catch (error) {
+    throw misuseError(
+      `casesFromTraces: redact.${name} must be JSON, got ${describeValue(value)}: ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+/** Writes redacted evidence as canonical JSON Lines to a new file. */
+export async function writeTraceEvidence(
+  path: string,
+  evidence: readonly TraceEvidence[],
+): Promise<void> {
+  if (typeof path !== 'string' || path === '')
+    throw new TypeError(
+      `writeTraceEvidence: path must be a non-empty string, got ${describeValue(path)}`,
+    );
+  if (!Array.isArray(evidence))
+    throw new TypeError(
+      `writeTraceEvidence: evidence must be an array, got ${describeValue(evidence)}`,
+    );
+  const text = evidence.map((row) => `${canonicalJson(row)}\n`).join('');
+  await createWith(path, text, 'writeTraceEvidence');
+}

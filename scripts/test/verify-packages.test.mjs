@@ -265,6 +265,13 @@ describe('the package rules', () => {
       '@trialkit/judge must expose ./anthropic with ESM and CommonJS types and code',
     );
   });
+
+  it('requires the trace dual subpath', () => {
+    const { pkg, dir } = validPackage();
+    expect(problemsOf({ ...pkg, name: '@trialkit/cases' }, dir)).toContain(
+      '@trialkit/cases must expose ./traces with ESM and CommonJS types and code',
+    );
+  });
 });
 
 describe('the peer ranges', () => {

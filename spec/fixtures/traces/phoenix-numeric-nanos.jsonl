@@ -1,0 +1,1 @@
+{"data":[{"trace_id":"77777777777777777777777777777777","span_id":"7777777777777777","name":"numeric-nanos","start_time_unix_nano":1700000000020000001,"end_time_unix_nano":1700000000020000002,"attributes":[{"key":"input.value","value":{}},{"key":"output.value","value":{}}]}]}

@@ -43,6 +43,18 @@ If a workflow exists at the generated path when CI is disabled or a real model n
 
 Exit 0 means files were written or were already current. Exit 1 means a conflict, an unsupported installed runner version, or another error. Exit 2 means invalid arguments or an ambiguous choice. A conflict writes nothing; use `--dry-run` to review it and `--force` for replaceable conflicts.
 
+## Cases from trace exports
+
+Install the optional peer with `npm install --save-dev @trialkit/cases`; add `yaml` when writing YAML. The other CLI commands do not need the cases peer.
+
+```sh
+trialkit cases from-traces traces/ --out evals/draft.jsonl --redact ./redact.mjs --error
+```
+
+The redaction module exports a default function that takes and returns `TraceContent`: `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Redact provenance and score names as well as input, output and spans. You may omit `service` or remove scores; the other provenance fields must remain nonblank strings and `file` must remain a base name. Pass `--no-redact` only when retaining production data is intentional. The command reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows, with at most 128 MiB of input. It writes the new case file and `<name>.evidence.jsonl` without overwriting either. Outputs are evidence, not expected answers; review both files before committing.
+
+`--attribute key=value` and `--score-below name=number` can be repeated; all filters, including `--error`, must match. Attribute values are parsed as JSON when possible. `--input` and `--output` choose attribute names (defaults: `input.value` and `output.value`); `--existing` names a case file whose inputs must not repeat; `--limit` sets the number of new cases (default: 50, newest first). The command reports malformed input, duplicates and skipped traces. It exits 1 when it writes no case, and 2 for invalid arguments or a missing cases peer.
+
 ## Example
 
 ```sh

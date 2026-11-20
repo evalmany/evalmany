@@ -4,9 +4,14 @@
     "noEmit": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
+      "@trialkit/cases/traces": ["../cases/src/traces.ts"],
+      "@trialkit/cases/write": ["../cases/src/write.ts"],
+      "@trialkit/cases/yaml": ["../cases/src/yaml.ts"],
+      "@trialkit/cases/toml": ["../cases/src/toml.ts"],
       "@trialkit/core": ["../core/src/index.ts"],
       "@trialkit/core/internal": ["../core/src/internal.ts"],
       "@trialkit/core/node": ["../core/src/node/index.ts"],
+      "@trialkit/core/otel": ["../core/src/otel.ts"],
       "@trialkit/core/util": ["../core/src/util.ts"]
     }
   },
