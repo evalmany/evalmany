@@ -3,6 +3,8 @@
 // is the command that uses it, and the tests import it.
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { EvalCase, ModelClient, ModelRequest } from '@trialkit/core';
 import {
   canonicalJson,
@@ -65,6 +67,31 @@ export const MAX_REQUEST_BYTES = 64 * 1024;
 const SPLITS = ['development', 'holdout'] as const;
 
 export type Split = (typeof SPLITS)[number];
+/** What a run does: one split of the fixtures, or the pilot, which runs 20 development cases. */
+export type Mode = Split | 'pilot';
+
+/** How a run is made: what it runs, and how many model calls it makes at the same time. */
+export interface Run {
+  mode: Mode;
+  /** Calls at the same time. Default: 1. The check before the run always makes one at a time. */
+  concurrency?: number | undefined;
+}
+
+/** A real fixture has at least this many cases in each split: the size of the pilot. */
+export const MIN_REAL_CASES = 20;
+/** The cases that the pilot runs for each of its recipes. */
+export const PILOT_CASES = 20;
+/** The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels. */
+export const PILOT_RECIPES = ['faithfulness', 'citation-grounding', 'context-sufficiency'] as const;
+/** The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings. */
+const PROVENANCE_KEYS = [
+  'dataset',
+  'revision',
+  'license',
+  'attribution',
+  'group',
+  'mapping',
+] as const;
 /** Flat JSON that the person who runs the command supplies; `temperature` also goes to each judge. */
 export type Settings = Record<string, unknown> & { temperature?: number | null };
 
@@ -100,6 +127,8 @@ interface RecipeOutput {
 export interface RecipeFixture {
   id: string;
   rubric: string;
+  /** Present, and `true`, for a fixture of public data: it has the rules of a real fixture. */
+  real?: true;
   cases: RecipeCase[];
 }
 
@@ -450,24 +479,67 @@ export function projectedCase(recipe: Recipe, item: RecipeCase): LabeledOutput {
 
 const fixtureDirectory = new URL('../../spec/fixtures/metric-recipes/', import.meta.url);
 
-/** The fixture of each recipe, in the order of `RECIPES`. A fixture file without a recipe is an error. */
+const FIXTURE_FILE = /\.v\d+\.json$/;
+
+/**
+ * The fixtures of one folder, in the order of `RECIPES`. A fixture file without a recipe is an
+ * error. A folder of real fixtures has some of the recipes; a folder without the marker `real` has
+ * all of them, and a folder cannot have both kinds.
+ */
 export async function readFixtures(directory: URL = fixtureDirectory): Promise<LoadedRecipe[]> {
   const files = RECIPES.map(({ id, template }) => ({
     id,
     name: `${id}.v${template.version}.json`,
   }));
-  const unknown = (await readdir(directory)).filter(
-    (file) => /\.v\d+\.json$/.test(file) && !files.some(({ name }) => name === file),
-  );
+  const found = (await readdir(directory)).filter((file) => FIXTURE_FILE.test(file)).sort();
+  const unknown = found.filter((file) => !files.some(({ name }) => name === file));
   if (unknown.length > 0) throw new Error(`No recipe for the fixture files ${unknown.join(', ')}`);
-  return Promise.all(
-    files.map(async ({ id, name }) => {
+  const present = files.filter(({ name }) => found.includes(name));
+  if (present.length === 0) throw new Error('Found no fixture file');
+  const loaded = await Promise.all(
+    present.map(async ({ id, name }) => {
       const bytes = await readFile(new URL(name, directory));
       const fixture = JSON.parse(bytes.toString('utf8')) as RecipeFixture;
       if (fixture.id !== id) throw new Error(`${name}: the id is ${describeValue(fixture.id)}`);
-      return { fixture, fixtureHash: `sha256:${createHash('sha256').update(bytes).digest('hex')}` };
+      const fixtureHash = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+      return { name, fixture, fixtureHash };
     }),
   );
+  const real = loaded.filter(({ fixture }) => fixture.real === true).map(({ name }) => name);
+  const fictional = loaded.filter(({ fixture }) => fixture.real !== true).map(({ name }) => name);
+  if (real.length > 0 && fictional.length > 0) {
+    throw new Error(
+      `A folder holds real fixtures (${real.join(', ')}) and fictional fixtures (${fictional.join(', ')})`,
+    );
+  }
+  const missing = files.filter(({ name }) => !found.includes(name)).map(({ name }) => name);
+  if (real.length === 0 && missing.length > 0) {
+    throw new Error(`Missing fixture files: ${missing.join(', ')}`);
+  }
+  return loaded.map(({ fixture, fixtureHash }) => ({ fixture, fixtureHash }));
+}
+
+/**
+ * The fixtures of several folders, in the order of `RECIPES`. A folder is a path, as the person gave
+ * it. A recipe in two folders is an error: a report has one verdict list for each recipe.
+ */
+export async function readFixtureFolders(folders: readonly string[]): Promise<LoadedRecipe[]> {
+  const folderOf = new Map<string, string>();
+  const loaded: LoadedRecipe[] = [];
+  for (const folder of folders) {
+    const here = await readFixtures(new URL(`${pathToFileURL(resolve(folder)).href}/`));
+    for (const item of here) {
+      const earlier = folderOf.get(item.fixture.id);
+      if (earlier !== undefined) {
+        throw new Error(
+          `The recipe ${item.fixture.id} is in two folders: ${earlier} and ${folder}`,
+        );
+      }
+      folderOf.set(item.fixture.id, folder);
+    }
+    loaded.push(...here);
+  }
+  return RECIPES.flatMap(({ id }) => loaded.filter(({ fixture }) => fixture.id === id));
 }
 
 /** A problem of one case, with the recipe and the case in the message. */
@@ -509,23 +581,103 @@ function checkCounts(fixture: RecipeFixture): void {
   }
 }
 
+/** True for a real fixture. The marker is `true` or absent: another value is a mistake. */
+function isReal({ id, real }: RecipeFixture): boolean {
+  if (real !== undefined && real !== true) {
+    throw new TypeError(`${id}: real must be true or absent, got ${describeValue(real)}`);
+  }
+  return real === true;
+}
+
+/** The counts of a real fixture: enough cases in each split, and two human labels in each. */
+function checkRealCounts(fixture: RecipeFixture): void {
+  for (const item of fixture.cases) {
+    if (!SPLITS.some((split) => split === item.split)) {
+      throw new Error(
+        `${fixture.id}: ${item.evalCase.id} split must be "development" or "holdout", got ${describeValue(item.split)}`,
+      );
+    }
+  }
+  for (const split of SPLITS) {
+    const count = fixture.cases.filter((item) => item.split === split).length;
+    if (count < MIN_REAL_CASES) {
+      throw new Error(
+        `${fixture.id}: expected at least ${MIN_REAL_CASES} ${split} cases, got ${count}`,
+      );
+    }
+  }
+  for (const split of SPLITS) {
+    const labels = new Set(
+      fixture.cases.filter((item) => item.split === split).map((item) => canonicalJson(item.label)),
+    );
+    if (labels.size < 2) {
+      throw new Error(`${fixture.id}: the ${split} cases need at least two different human labels`);
+    }
+  }
+}
+
+/**
+ * The provenance of a real case: `metadata` is an object with each key of `PROVENANCE_KEYS`, and
+ * every other key holds a flat value, as `EvalCase` asks.
+ */
+function checkProvenance({ evalCase }: RecipeCase): void {
+  const { metadata } = evalCase;
+  if (!isPlainObject(metadata)) throw new TypeError('metadata must be an object');
+  for (const key of PROVENANCE_KEYS) filledText(metadata[key], `metadata.${key}`);
+  for (const [key, value] of Object.entries(metadata)) {
+    const flat =
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value));
+    if (!flat) {
+      throw new TypeError(
+        `metadata.${key} must be a string, a finite number or a boolean, got ${describeValue(value)}`,
+      );
+    }
+  }
+}
+
+/** Cases of one group (of one dataset) stay in one split. The first case that breaks it is named. */
+function checkGroups(fixture: RecipeFixture): void {
+  const first = new Map<string, Partial<Record<Split, string>>>();
+  for (const { evalCase, split } of fixture.cases) {
+    const { dataset, group } = evalCase.metadata ?? {};
+    const key = `${String(dataset)}\u0000${String(group)}`;
+    const seen = first.get(key) ?? {};
+    seen[split] ??= evalCase.id;
+    first.set(key, seen);
+    if (seen.development !== undefined && seen.holdout !== undefined) {
+      throw new Error(
+        `${fixture.id}: group ${describeValue(group)} of dataset ${describeValue(dataset)} is in both splits (cases ${seen.development} and ${seen.holdout})`,
+      );
+    }
+  }
+}
+
 /**
  * Throws the first problem of a fixture, before anyone pays for a model call: the counts of the two
- * splits, each case (its input, spans, label and what the judge never reads), and every item that
- * the judge grades, sent to a local fake model. Returns the requests that the judge made for them,
- * so that a caller can hash what the judge sends. No request may have more than
- * `MAX_REQUEST_BYTES`; that is the one size rule.
+ * splits, each case (its input, spans, label, what the judge never reads and, for a real fixture,
+ * its provenance), the groups of a real fixture, and every item that the judge grades, sent to a
+ * local fake model. Returns the requests that the judge made for them, so that a caller can hash
+ * what the judge sends. No request may have more than `MAX_REQUEST_BYTES`; that is the one size
+ * rule.
  */
 export async function checkFixture(
   fixture: RecipeFixture,
   settings: Settings = {},
 ): Promise<ModelRequest[]> {
   const recipe = recipeOf(fixture.id);
-  checkCounts(fixture);
+  const real = isReal(fixture);
+  if (real) checkRealCounts(fixture);
+  else checkCounts(fixture);
   const labeled = fixture.cases.map((item) => {
-    inCase(recipe, item, '', () => checkCase(recipe, item));
+    inCase(recipe, item, '', () => {
+      checkCase(recipe, item);
+      if (real) checkProvenance(item);
+    });
     return inCase(recipe, item, 'invalid projection: ', () => projectedCase(recipe, item));
   });
+  if (real) checkGroups(fixture);
   return dryRun(recipe, fixture, labeled, settings);
 }
 
@@ -603,15 +755,63 @@ function coverageOf(items: RecipeCase[], report: CalibrationReport): Coverage {
   return { expected: items.length, scored: report.n, targets };
 }
 
+/**
+ * The development cases that the pilot runs for a recipe, in file order. It takes the first case of
+ * each label, in the order of the labels of the recipe (`true` and `false` for a verdict), then the
+ * second of each, and so on, until it has `PILOT_CASES`.
+ */
+export function pilotCases(recipe: Recipe, cases: readonly RecipeCase[]): RecipeCase[] {
+  const labels: (boolean | string)[] =
+    recipe.labels.length === 0 ? [true, false] : [...recipe.labels];
+  const lists = labels.map((label) =>
+    cases.filter((item) => item.split === 'development' && item.label === label),
+  );
+  const chosen = new Set<RecipeCase>();
+  const rounds = Math.max(...lists.map((list) => list.length));
+  for (let round = 0; round < rounds; round += 1) {
+    for (const list of lists) {
+      const item = list[round];
+      if (item !== undefined && chosen.size < PILOT_CASES) chosen.add(item);
+    }
+  }
+  return cases.filter((item) => chosen.has(item));
+}
+
+/**
+ * The fixtures that the pilot runs, in the order of `RECIPES`. Throws when one of its recipes has no
+ * fixture, or fewer than `PILOT_CASES` development cases.
+ */
+export function pilotFixtures(fixtures: readonly LoadedRecipe[]): LoadedRecipe[] {
+  const chosen = fixtures.filter(({ fixture }) => PILOT_RECIPES.some((id) => id === fixture.id));
+  const missing = PILOT_RECIPES.filter((id) => !chosen.some(({ fixture }) => fixture.id === id));
+  if (missing.length > 0) {
+    throw new Error(
+      `pilot needs a fixture of each of ${PILOT_RECIPES.join(', ')}; missing: ${missing.join(', ')}`,
+    );
+  }
+  for (const { fixture } of chosen) {
+    const count = fixture.cases.filter((item) => item.split === 'development').length;
+    if (count < PILOT_CASES) {
+      throw new Error(
+        `pilot needs ${PILOT_CASES} development cases of ${fixture.id}, found ${count}`,
+      );
+    }
+  }
+  return chosen;
+}
+
 /** Errors stay out of agreement. The report is complete when the judge scored every selected case. */
 export async function calibrateRecipe(
   fixture: RecipeFixture,
   model: ModelClient,
   settings: Settings,
-  split: Split,
+  run: Run,
 ): Promise<RecipeReport> {
   const recipe = recipeOf(fixture.id);
-  const items = fixture.cases.filter((item) => item.split === split);
+  const items =
+    run.mode === 'pilot'
+      ? pilotCases(recipe, fixture.cases)
+      : fixture.cases.filter((item) => item.split === run.mode);
   const labeled = items.map((item) => projectedCase(recipe, item));
   const replyModels = new Set<string>();
   const observed: ModelClient = {
@@ -623,7 +823,7 @@ export async function calibrateRecipe(
     },
   };
   const report = await calibrate(recipeJudge(fixture, observed, settings), labeled, {
-    concurrency: 1,
+    concurrency: run.concurrency ?? 1,
   });
   return {
     id: fixture.id,

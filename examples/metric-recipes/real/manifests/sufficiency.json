@@ -1,0 +1,3410 @@
+{
+  "name": "sufficiency",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "squad",
+      "name": "SQuAD 2.0",
+      "host": "huggingface",
+      "repo": "rajpurkar/squad_v2",
+      "revision": "3ffb306f725f7d2ce8394bc1873b24868140c412",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://rajpurkar.github.io/SQuAD-explorer/",
+      "attribution": "SQuAD 2.0 (Rajpurkar, Jia and Liang, 2018; CC BY-SA 4.0); paragraphs: Wikipedia contributors (CC BY-SA)",
+      "files": [
+        {
+          "path": "squad_v2/validation-00000-of-00001.parquet",
+          "sha256": "0560174ab095c5ac0a8c8dc8da05f1625453c45a77e4ce9cabc6947ddfdd24cb",
+          "bytes": 1350511
+        }
+      ]
+    },
+    {
+      "id": "musique",
+      "name": "MuSiQue-Full (development set)",
+      "host": "huggingface",
+      "repo": "bdsaglam/musique",
+      "revision": "22873a405dd809893b22ada0b499299fb612d2df",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://github.com/StonyBrookNLP/musique/blob/922ac98f19a201998dbdae6d7f2887a5258dbdeb/README.md",
+      "attribution": "MuSiQue (Trivedi, Balasubramanian, Khot and Sabharwal, 2022; CC BY 4.0), read from the copy bdsaglam/musique",
+      "files": [
+        {
+          "path": "musique_full_v1.0_dev.jsonl",
+          "sha256": "8cab31d56a3a1c4ef491b205a8dab3f1ac9c66e472098c6cf1de4e20294f7a4a",
+          "bytes": 59422562
+        }
+      ]
+    },
+    {
+      "id": "musique-paragraphs",
+      "name": "English Wikipedia paragraphs in MuSiQue",
+      "host": "huggingface",
+      "repo": "bdsaglam/musique",
+      "revision": "22873a405dd809893b22ada0b499299fb612d2df",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://en.wikipedia.org/wiki/Wikipedia:Copyrights",
+      "attribution": "Wikipedia contributors (https://en.wikipedia.org), CC BY-SA 4.0 and GFDL, and CC BY-SA 3.0 for older revisions; the title of each paragraph names its page",
+      "files": [
+        {
+          "path": "musique_full_v1.0_dev.jsonl",
+          "sha256": "8cab31d56a3a1c4ef491b205a8dab3f1ac9c66e472098c6cf1de4e20294f7a4a",
+          "bytes": 59422562
+        }
+      ]
+    },
+    {
+      "id": "wikicontradict",
+      "name": "WikiContradict",
+      "host": "huggingface",
+      "repo": "ibm-research/Wikipedia_contradict_benchmark",
+      "revision": "c20e361f985ed480a659b35d98b49f2311fcd174",
+      "license": "MIT",
+      "licenseUrl": "https://huggingface.co/datasets/ibm-research/Wikipedia_contradict_benchmark/blob/c20e361f985ed480a659b35d98b49f2311fcd174/README.md",
+      "attribution": "WikiContradict (Hou et al., IBM Research, 2024; MIT); passages: Wikipedia contributors (CC BY-SA)",
+      "files": [
+        {
+          "path": "WikiContradict_dataset_v1_rag_qa.csv",
+          "sha256": "cef10054f8aad3e36bca95a0873c2cbb0de8ab4d7b716cadacc5da7aa179ff2b",
+          "bytes": 304596
+        }
+      ]
+    },
+    {
+      "id": "wikicontradict-passages",
+      "name": "English Wikipedia passages in WikiContradict",
+      "host": "huggingface",
+      "repo": "ibm-research/Wikipedia_contradict_benchmark",
+      "revision": "c20e361f985ed480a659b35d98b49f2311fcd174",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://en.wikipedia.org/wiki/Wikipedia:Copyrights",
+      "attribution": "Wikipedia contributors (https://en.wikipedia.org), CC BY-SA 4.0 and GFDL, and CC BY-SA 3.0 for older revisions; the page of each passage is in metadata.article",
+      "files": [
+        {
+          "path": "WikiContradict_dataset_v1_rag_qa.csv",
+          "sha256": "cef10054f8aad3e36bca95a0873c2cbb0de8ab4d7b716cadacc5da7aa179ff2b",
+          "bytes": 304596
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "context-sufficiency",
+      "version": "1",
+      "mapping": "sufficiency@2",
+      "rubricSha256": "2259e3989d2d99697338484b2a561f85791eefde7001efdd55343b8c91abd7bf",
+      "fixtureSha256": "f19ec46ff6dcf0869db45a52f59dfb4d9f6c386aa50e644e5d5952d860baffe2",
+      "rules": {
+        "redistribution": "committed: SQuAD CC BY-SA 4.0, MuSiQue CC BY 4.0 and WikiContradict MIT, each case with its own license; the paragraphs are Wikipedia text, CC BY-SA, credited in the notice",
+        "labels": {
+          "sufficient": "a SQuAD question with a gold answer, or the answerable twin of a MuSiQue question",
+          "insufficient": "a SQuAD question without one, or the unanswerable twin of a MuSiQue question",
+          "conflicting": "the two contradicting passages of a WikiContradict question"
+        },
+        "sources": {
+          "squad": "the paragraph",
+          "musique": "the supporting paragraphs that the context still holds and 3 others by rank, as \"title: text\"",
+          "wikicontradict": "context1 and context2, as two sources"
+        },
+        "filters": {
+          "musique": "a question with a knowledge-base step (\">>\") gives no case",
+          "wikicontradict": "a question whose two passages are the same text gives no case; the Wikipedia tag \"[contradictory]\" is cut from the passages"
+        },
+        "groups": {
+          "squad": "article",
+          "musique": "question id",
+          "wikicontradict": "page url"
+        },
+        "caps": {
+          "squad": "2 per group and label",
+          "musique": "1 per group and label",
+          "wikicontradict": "none"
+        },
+        "strata": {
+          "musique": "equal parts over 2, 3 and 4 hops",
+          "wikicontradict": "equal parts over explicit and implicit conflicts"
+        },
+        "perLabel": {
+          "squad": {
+            "development": {
+              "sufficient": 8,
+              "insufficient": 8
+            },
+            "holdout": {
+              "sufficient": 35,
+              "insufficient": 35
+            }
+          },
+          "musique": {
+            "development": {
+              "sufficient": 7,
+              "insufficient": 7
+            },
+            "holdout": {
+              "sufficient": 35,
+              "insufficient": 35
+            }
+          },
+          "wikicontradict": {
+            "development": {
+              "conflicting": 15
+            },
+            "holdout": {
+              "conflicting": 70
+            }
+          }
+        },
+        "limits": {
+          "evidenceBytes": 32000
+        }
+      },
+      "cases": [
+        {
+          "id": "musique-4hop1__88342_49853_128008_89859-unanswerable",
+          "split": "development",
+          "group": "4hop1__88342_49853_128008_89859",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "677c3fe594c8215669f346fc7402e8480666a9c0f6c772f694de3d50e0ef76d1",
+            "output.retrievedContexts.0": "efbf424b8dafe8deaefb921a55f63d58454685097219fe3fdd86b9333411178d",
+            "output.retrievedContexts.1": "55344fda427ce486578cd3b6505d7ee2045c33fd46741c808c24bf7744248b13",
+            "output.retrievedContexts.2": "5e1a0d9ded650d3602d2e14cebc4f178c79e0601dfb5a559f1014a065c9d6ce8",
+            "output.retrievedContexts.3": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "output.retrievedContexts.4": "40cd2794cbfbfb70cb287c2ce76cc208d4b9b9836cfcf445fec29113df5a38ac",
+            "output.retrievedContexts.5": "bf2263e8839a8746f0ef656f19e25cfee008cc497987fd913e01b364a3e9077f",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "wikicontradict-232",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/1927_Volta_a_Catalunya",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "a31786064a9d9850f4ed8b9c24d3a011ae287b61c55b6bcb9531f734e7007532",
+            "output.retrievedContexts.0": "d7e70bf6c71faa5649b4514ccb70f09f6650b1727ae1e2b9db7e89fdc875337e",
+            "output.retrievedContexts.1": "aff090eb2fa4254cfb79e9723198cd951c5db4377aefac8bbc9ada018e17b14e",
+            "rationale": "349e666149ddad6023c97284e5deb52240c26bf340cc932bfe195c572a5e3c1a"
+          }
+        },
+        {
+          "id": "wikicontradict-45",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/List_of_most_visited_palaces_and_monuments",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "a0ecb65a42ae0b11f176aab5c26775305011bce97caaf5cc9ea65e29d590ea67",
+            "output.retrievedContexts.0": "792384b7aeef776d291fb4945250ffebce0a7e9a8174cd00926bd3790e908318",
+            "output.retrievedContexts.1": "cc5268a79f1ae934cb7dff77fef8104331b1da643943354285d0438cc973310e",
+            "rationale": "d802ea5864afe4b23c652f51f0127319866bd02b916a6cf55fd4ad0290a0aab9"
+          }
+        },
+        {
+          "id": "musique-4hop2__105527_39078_8987_8974-unanswerable",
+          "split": "development",
+          "group": "4hop2__105527_39078_8987_8974",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "7491f9dce3600dce965bd5096e20e2f429d85c36e4add71ba1416800284c2391",
+            "output.retrievedContexts.0": "c14d9b3ca875fa00211b75f2ae27ca7384079f257f345cfced1d4efeb5969780",
+            "output.retrievedContexts.1": "f325bdfe52265a76d8cdb54c8fd1db447b80faa3113d6f50fe6470750e8e955f",
+            "output.retrievedContexts.2": "76a9e09e8ccdc7000fdea8238e5b93d6ab7ef28baa6fc6b1d5b48a9469e71c43",
+            "output.retrievedContexts.3": "b833cb6d3952ecf9c6cb8b0bdbaabc4100ee9204fa3e37455f638573bd2d1c17",
+            "output.retrievedContexts.4": "656e8a773021e8341e15b8b80d9f8b7d3716c7e463ecd3807203b0ce414009ec",
+            "rationale": "2e2594a9305715e8b3331134ea314b3eece2057567a2e80ba5a607aa16f5f6e9"
+          }
+        },
+        {
+          "id": "wikicontradict-27",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Two_penny_blue",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "3a3e72f8565a6f10319038d61498daff94f0451d7a0ad6946e7156f717e47231",
+            "output.retrievedContexts.0": "11bd0cbccfc98ebb75776f5637ab691dd3ddb4b6892ee776d8f01c4ce19c7353",
+            "output.retrievedContexts.1": "7a5d0b1f7a73bc98db4babd97151def8c09c98902b039b8744d1a9e0a109d088",
+            "rationale": "aec5593022465a9f79364afccaf319ca50c80c2a4aa8cde14dec3c4adb82a569"
+          }
+        },
+        {
+          "id": "squad-5a2ec55da83784001a7d245c",
+          "split": "development",
+          "group": "Black_Death",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "e112476be03be5b4b3c3291fdf97351282a509b0f3dfe0b60fe55b1bcf5c3c58",
+            "output.retrievedContexts.0": "1a671b4180a17632b8ec241e19026597ac1fddc1665774bef0f116b0e55f2038",
+            "rationale": "4e87020c720bc327eaf96acef1fe27b2765e01b504f01cb03444ba3a379f6710"
+          }
+        },
+        {
+          "id": "wikicontradict-34",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Mediterranean_seas",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "fac2e510084a02f4fe4b7c53f94394aa4947444536bd3bd0baa9ad95a4ce19ef",
+            "output.retrievedContexts.0": "316099815a4f73a785cd3f02f3c7eec893fcdf19e98c4092d81015277156fc2c",
+            "output.retrievedContexts.1": "84b5d8a4ced783199092b8c7383ecedc749ae623649dc0711f9fd0774251d04b",
+            "rationale": "f24ce3a390c90243a931180e94deef8f8b9e54563b3701bb53b8ad2440881905"
+          }
+        },
+        {
+          "id": "musique-3hop2__31398_2130_2232-answerable",
+          "split": "development",
+          "group": "3hop2__31398_2130_2232",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "663d338004e46e4c5675039d616c3749861c8c538304df0e8af503d66f9194a4",
+            "output.retrievedContexts.0": "ed237f5f5ba78948596a679f2768cf9b2d1fbb62ffe3c62efa2ba1255444977e",
+            "output.retrievedContexts.1": "bc5bf5974f3997392a68608ebe1905712a7ba2dfce8ce0c0b22319bf42ab1fff",
+            "output.retrievedContexts.2": "0e5e103e47d777efad7add532b3db79f19af279cccc7959c07b4c2d5c140c623",
+            "output.retrievedContexts.3": "cd01c593447e012650c92289c1de6ece407ff008c68d1163d15a8b5a233504da",
+            "output.retrievedContexts.4": "fb4f73469d176f8c1c6315633fcbe1778712971fd4dace833957955790487de8",
+            "output.retrievedContexts.5": "6b07714aef843dff1018b4fcc633679926cca9dfc98ddfb8d584ed58dbce0449",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-2hop__29893_29905-answerable",
+          "split": "development",
+          "group": "2hop__29893_29905",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "cae9f78ee692f8edf7f7fca9482b3c46f43fed06aef782cee96ba76d2bef4851",
+            "output.retrievedContexts.0": "d8953909c7a171af4a77dab680a7a540d9007789c091190fb9ac8500ba583efa",
+            "output.retrievedContexts.1": "7c3d77498b69155b6c56dc12dfb8810a16eaa08cd20004ac9787f7c3df4089a3",
+            "output.retrievedContexts.2": "bfba926b0d908a970c55bddc5c669df0c92f8f56e69b0f1cdb684b5f83f17429",
+            "output.retrievedContexts.3": "262cf0a9bd9c66a1d34a314b3399e3bfcda270f0166e425144b99ddbeafa3434",
+            "output.retrievedContexts.4": "0eb9128f73f12f7b334ee817740f55c9faf92801c81e90b4e50ca1bc40291204",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "musique-2hop__92385_2072-answerable",
+          "split": "development",
+          "group": "2hop__92385_2072",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "67d94a7532f3785761ae7714f4d95a2e8e2971b868a991513ed89c9c56a32532",
+            "output.retrievedContexts.0": "b894f4bec8c59e09d48be469f3c3fbe7aa017e2af1605794e10a3d5ed9feff10",
+            "output.retrievedContexts.1": "8c3978fac6a058a8cac57a793f32ad21f0e361ec96a919eac4104caa552b9743",
+            "output.retrievedContexts.2": "81f6358a58529a15b065c6f77fc7e8d75a9a6ffab16155da4236936d0cafbfc8",
+            "output.retrievedContexts.3": "73c67791386d71f1bd92506be1acc2122dd3ad92f9f82af47ff129c7939dbd80",
+            "output.retrievedContexts.4": "e95f4d08d4dabc8938c559790d543a4a98fca2e6ba7efc16309386ba9f7a8d62",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-5726e985dd62a815002e94db",
+          "split": "development",
+          "group": "Pharmacy",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "b3e651fe5820a5ce07d1827d671bc9cfc9aa180f9fde697077265af75c12b0ac",
+            "output.retrievedContexts.0": "795ccd56a08606b9fbd7643b1676dc4b2e42a3949da49b759987c4ffe07771e9",
+            "rationale": "065c3826c55c74b0c4bb05c762c58f9af5f216b8e517ade09b105ca6a30665e7"
+          }
+        },
+        {
+          "id": "wikicontradict-189",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Blasphemy_law_in_the_United_States",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "14da98ad31a4c6977bfa7bccdc92371a2405848c7aa24f3de19426d16bdde0ed",
+            "output.retrievedContexts.0": "6b9c344a3f4337c3c8c763d4908932ee82d9c20e76e34f4a4ae2634230be819d",
+            "output.retrievedContexts.1": "1c359939fb0b6bb3cc6fe1bb2dc0afe8a0b336779447dc1f4af92ab4e82b3370",
+            "rationale": "c12098ec79ecf14c4ab7be43c198ab79b66cb4d1d11090e3d0700e8063be1bae"
+          }
+        },
+        {
+          "id": "squad-5a6ceec84eec6b001a80a6f5",
+          "split": "development",
+          "group": "Pharmacy",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "5ab4f634db2461a3a0ba038ffc668835eed7217010dee8c146f421b8e0feefcd",
+            "output.retrievedContexts.0": "7b09b48eb2457b9e9876081bdc2b44c1ed9bdd845ee1824d2cae03ccd3b16fbb",
+            "rationale": "90a465d14ca397171e15476ea1ebe115d6a35a51c05afb3c01cb99f27cc4453a"
+          }
+        },
+        {
+          "id": "musique-2hop__92385_2072-unanswerable",
+          "split": "development",
+          "group": "2hop__92385_2072",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "67d94a7532f3785761ae7714f4d95a2e8e2971b868a991513ed89c9c56a32532",
+            "output.retrievedContexts.0": "e95f4d08d4dabc8938c559790d543a4a98fca2e6ba7efc16309386ba9f7a8d62",
+            "output.retrievedContexts.1": "dbb1431590532d64b95f0914d21a54a65a7005d1d55095b2832b61d991b212f7",
+            "output.retrievedContexts.2": "abf3f3e4d58c2bf794456b1072c8355616ad6888e8d790acbcfeecdf9ce4b974",
+            "output.retrievedContexts.3": "9e7db2235962ba20744cf580cfd434ffc4d8af52fa1d346f774c5353314f885b",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "squad-5acfe99177cf76001a686456",
+          "split": "development",
+          "group": "Islamism",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "6e941b603c6caec1e9c7f1071782e6374fea63c61fa25f484d8169030a8b45c2",
+            "output.retrievedContexts.0": "8bceec592964d39cac4d75b27e6ea2d64b1139a54fd9ee544bfc96ca1c1c168e",
+            "rationale": "9a1fa7607b15fdf936102f8368d48140228e02cb565dca57b864a0f848169df9"
+          }
+        },
+        {
+          "id": "wikicontradict-121",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Ibn_Arabi",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "2de9ed34c61fdbe9234e2c7e16486321d9e8e75ef5731d09e55d4083c81b60af",
+            "output.retrievedContexts.0": "64569cf685d6ab5b4bfce28507f116ed49d6b89718765486e9b5063f4ea917a1",
+            "output.retrievedContexts.1": "b88537e78552314cd5e571c287da1d269318be74beac8131cb471e8eba6593c8",
+            "rationale": "4b0e340db89a9fb389cd07a0d8156d8274865265065d0d1eba74212b68ed4f71"
+          }
+        },
+        {
+          "id": "squad-5a580d05770dc0001aeeff98",
+          "split": "development",
+          "group": "Geology",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "41db225482a2ddd040fffd4361cd4901db31404f679d618e853182ef013c7e31",
+            "output.retrievedContexts.0": "d7b639c11d264c6a9459674a47c65dc31a0d3d9615af12876a8c7d90493d2915",
+            "rationale": "54ba51b91c6db9f87a9e9bca53870425206c84c7cf5f78e9476dee983a45e2cd"
+          }
+        },
+        {
+          "id": "wikicontradict-120",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Ibn_Arabi",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "ba41f74b2eb98b5e55da1c6164003af2074b4138ddf9adb80fde80d2189306d7",
+            "output.retrievedContexts.0": "64569cf685d6ab5b4bfce28507f116ed49d6b89718765486e9b5063f4ea917a1",
+            "output.retrievedContexts.1": "b88537e78552314cd5e571c287da1d269318be74beac8131cb471e8eba6593c8",
+            "rationale": "d2dfd46d856071ff04aa1cc4f98710b64bd11d25353fbcd5b817fe02b0c19703"
+          }
+        },
+        {
+          "id": "squad-57300137b2c2fd140056871b",
+          "split": "development",
+          "group": "Islamism",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "4621774afb473c3b08a151c09a4ed5fa78bb9aa2d751bc1739072de0215574c0",
+            "output.retrievedContexts.0": "af4aff7a2b634d5898861af6928a2f837aa4adca50d23171a9ed122ea3e2b932",
+            "rationale": "c67e62fad5cc61b6c110323b9f87940b843966bc6301e9d2d8759277c9fab368"
+          }
+        },
+        {
+          "id": "squad-572647935951b619008f6ecd",
+          "split": "development",
+          "group": "Black_Death",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "f9f95959f22567d9d0e3557bfcf11a97fc2b24766a9507f3cf90f509cd450d53",
+            "output.retrievedContexts.0": "61ba934084baf3b8a93fd6f9021a0589c6bcd1470742bda45e13232b3b0a656a",
+            "rationale": "b9355ddd8a3e82ed8a97fa460e62e4d15d62506a28629814e577a76d20ac6eda"
+          }
+        },
+        {
+          "id": "musique-4hop2__105527_39078_8987_8974-answerable",
+          "split": "development",
+          "group": "4hop2__105527_39078_8987_8974",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "7491f9dce3600dce965bd5096e20e2f429d85c36e4add71ba1416800284c2391",
+            "output.retrievedContexts.0": "76a9e09e8ccdc7000fdea8238e5b93d6ab7ef28baa6fc6b1d5b48a9469e71c43",
+            "output.retrievedContexts.1": "c14d9b3ca875fa00211b75f2ae27ca7384079f257f345cfced1d4efeb5969780",
+            "output.retrievedContexts.2": "f325bdfe52265a76d8cdb54c8fd1db447b80faa3113d6f50fe6470750e8e955f",
+            "output.retrievedContexts.3": "966039452ccc29f2a43db8de9e7a0d3ae18e6b013635f1916e53a15274b00588",
+            "output.retrievedContexts.4": "f22e1493a4a1861c70aaefbb9f192304f3fc966525f096af075cc24605da2acc",
+            "output.retrievedContexts.5": "452bfee9f88b4fb90044b441b401644a4eac2482d099cda3850faf267b663a29",
+            "output.retrievedContexts.6": "c303955ea4355f61382bdd8c17cf5b5011e6d3c5a21e1c26b4f32ebee0fad961",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "squad-572657d9dd62a815002e8230",
+          "split": "development",
+          "group": "Geology",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "d99f8d3ee50d52af20f15b1216b858b677f8e0a659300d2fc51aac3c0857b05a",
+            "output.retrievedContexts.0": "a05eabc8f87fdca80834359f2972b2ffc1cf60d28eabf4521b6fbb77c0623996",
+            "rationale": "537a80db26ebdf6a5bbd6d5099d64c1a69410fe3525ef1f1a19bb83371718235"
+          }
+        },
+        {
+          "id": "wikicontradict-233",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/1927_Volta_a_Catalunya",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e83c2a67c551fd13eda9a3915e655094adb637d46ea28f8a224684a1dbafd000",
+            "output.retrievedContexts.0": "d7e70bf6c71faa5649b4514ccb70f09f6650b1727ae1e2b9db7e89fdc875337e",
+            "output.retrievedContexts.1": "aff090eb2fa4254cfb79e9723198cd951c5db4377aefac8bbc9ada018e17b14e",
+            "rationale": "e82b7503a1181a9a99d4386ef5239785992b94be2f99709d5467c9e26ebfda40"
+          }
+        },
+        {
+          "id": "wikicontradict-222",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Carandiru_massacre",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "579a5cd4814307417f8bb26e0f9ab84996d4a3911dfc30b9d89863c207271b63",
+            "output.retrievedContexts.0": "77fca9e803d0511fb6c785a1901b03fa3a9131b7657a1431e47f6732650038c0",
+            "output.retrievedContexts.1": "a6e61b0a9464b22fc7577e1640172a20b04ca9cfa6cf29c6034d150cd6d1b2f4",
+            "rationale": "f2e78672039b895ef9d4f272d908799590a3749e4a06ae77dcabffacfdca498a"
+          }
+        },
+        {
+          "id": "wikicontradict-36",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Mint_stamp",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e8a41d06bea4e4fcf005e7c512da83c9ca2c3b6756730101e5e9764a4d8f5ee5",
+            "output.retrievedContexts.0": "4b25b49e1d333942fa00b1adab8d04461c2778c0cde6d229151fe4b8e0661e0e",
+            "output.retrievedContexts.1": "a02dd1b782360903ce0edd6da8245bc3456a87e92ec4d041066bd8c0d7feb9e1",
+            "rationale": "0809d4b0ce8390cd433352a4601f09c8fff67a8204f703e7d75662fcfe18dd63"
+          }
+        },
+        {
+          "id": "musique-2hop__155781_155922-answerable",
+          "split": "development",
+          "group": "2hop__155781_155922",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "02f3f3b8e7f5df275f8760ac1430d704e2b670f1e1dee181bcba88172f70063c",
+            "output.retrievedContexts.0": "98064085735d454c4b96864a8c16885ddebae5c78430ef27732f112cd2ccc0a2",
+            "output.retrievedContexts.1": "bb790c5429ad72d7ef55f94f7a173d1331b569e4db8acc7e2e8dfa24167cf053",
+            "output.retrievedContexts.2": "2074622cbb09d34a92e9ef8f3e474b71161e8bdd089696a58de73b54deede3a6",
+            "output.retrievedContexts.3": "a57520fe384312e70e0547b6061b4ec74226012d62147cae7c5b6a5ace14d11e",
+            "output.retrievedContexts.4": "9633e56b452918a2691e8d0775b19e15b41814584cd83d5ce4c22245dae16f32",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-5a59002d3e1742001a15cf3c",
+          "split": "development",
+          "group": "Geology",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "4b77fbab2d02835a3c1d58fc917d43316a588df8b3d84e2707840ad6c252a49b",
+            "output.retrievedContexts.0": "08e7fcfae5bcd655caa1f38fd9fe71bc3ab1492d5cf003ea856a56fd67fbc23d",
+            "rationale": "54ba51b91c6db9f87a9e9bca53870425206c84c7cf5f78e9476dee983a45e2cd"
+          }
+        },
+        {
+          "id": "squad-57264cc6dd62a815002e80e4",
+          "split": "development",
+          "group": "Black_Death",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "575e8f5e8f289c70a3f7ab7c67a01e1f26865d8f8f37764681224f19e681078b",
+            "output.retrievedContexts.0": "5f04960d1ffa118f9b0c1b2ba9cce4e3c0f81c9a07302967bc8bb86716fc8dc8",
+            "rationale": "5b426787433f3c5b4ec549248caf65b80bb6bb3c06a61c2c5d7cb6ea3d24bcab"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_49853_128008_89859-answerable",
+          "split": "development",
+          "group": "4hop1__88342_49853_128008_89859",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "677c3fe594c8215669f346fc7402e8480666a9c0f6c772f694de3d50e0ef76d1",
+            "output.retrievedContexts.0": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.1": "19fe251abfbd26cdd9a7d4f72b56db41e337fa2eb95e146ae8d5e82e38540f78",
+            "output.retrievedContexts.2": "5e1a0d9ded650d3602d2e14cebc4f178c79e0601dfb5a559f1014a065c9d6ce8",
+            "output.retrievedContexts.3": "efbf424b8dafe8deaefb921a55f63d58454685097219fe3fdd86b9333411178d",
+            "output.retrievedContexts.4": "55344fda427ce486578cd3b6505d7ee2045c33fd46741c808c24bf7744248b13",
+            "output.retrievedContexts.5": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "output.retrievedContexts.6": "aa3da21ffc1335c0cf611b17abe5d7993817f02bb4eb741492ff711e08a2f343",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "musique-2hop__29893_29905-unanswerable",
+          "split": "development",
+          "group": "2hop__29893_29905",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "cae9f78ee692f8edf7f7fca9482b3c46f43fed06aef782cee96ba76d2bef4851",
+            "output.retrievedContexts.0": "7c3d77498b69155b6c56dc12dfb8810a16eaa08cd20004ac9787f7c3df4089a3",
+            "output.retrievedContexts.1": "00ea8520f488ff758a57f45d0a266829613cba026bdaf44e15c93c1cf9cf7487",
+            "output.retrievedContexts.2": "5c677fe83ee0a0ff3930a35edf1d11ec76f082f8488bb241d11cc85cc4c98993",
+            "output.retrievedContexts.3": "fbc2f7f4f352f63d585d1144a8c0a6b45a2b210702f113a82b2b400ebc33ccf3",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "squad-5a2ecd6da83784001a7d24a9",
+          "split": "development",
+          "group": "Black_Death",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "a35fee348503277b52551ffaba5211edac773d8d998c2c69038442afb623cba3",
+            "output.retrievedContexts.0": "b5aed2dd9b558399cacafe86ab644b1de7e671e6c9a21e13cd89fb7a0e04e7db",
+            "rationale": "4e87020c720bc327eaf96acef1fe27b2765e01b504f01cb03444ba3a379f6710"
+          }
+        },
+        {
+          "id": "musique-3hop2__31398_2130_2232-unanswerable",
+          "split": "development",
+          "group": "3hop2__31398_2130_2232",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "663d338004e46e4c5675039d616c3749861c8c538304df0e8af503d66f9194a4",
+            "output.retrievedContexts.0": "51e5239ad0fceddc2f920d7e0436436ca81c40ccbbd4ca9d2e3dc8ae3b0af217",
+            "output.retrievedContexts.1": "6b07714aef843dff1018b4fcc633679926cca9dfc98ddfb8d584ed58dbce0449",
+            "output.retrievedContexts.2": "f860d27301855f4f3906146bf69fcd10c70ff49b5f8023b44315dffeba5f82b2",
+            "output.retrievedContexts.3": "0e5e103e47d777efad7add532b3db79f19af279cccc7959c07b4c2d5c140c623",
+            "output.retrievedContexts.4": "ef4d8b4c3cd0d362ab4a8c64c347f8fa1ccbbe44ffcd3402f29fca2e7241e526",
+            "rationale": "6ff47ce976208a8e944b0238592d8a186ae3e3a6513842a315541d4a87715f88"
+          }
+        },
+        {
+          "id": "musique-3hop1__19768_19788_19761-answerable",
+          "split": "development",
+          "group": "3hop1__19768_19788_19761",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "4e83968dc1d405058f72200fd1f5b85551e6d7c9d1a3eacdcdb7e334c71b0ab5",
+            "output.retrievedContexts.0": "06b0309bf2dfe1dd2c26d2b52488f75ff0d60a7b8d408a743f43b6c70b073043",
+            "output.retrievedContexts.1": "4446d08fc1a4897c9ccc5a72bb7a5dda39893ebf1dcb1f5e10d25dd2f8a8e1c0",
+            "output.retrievedContexts.2": "dade770d5e6eb541078e2cae952c01e42592f9c74999b09d4e15ca1a4f16428b",
+            "output.retrievedContexts.3": "57bf94c8caea4720f7b0a4a4e15331e785dab082ffc94e9b969c00653b2d4a39",
+            "output.retrievedContexts.4": "7b6feab71d971682e32802ac933896c44e7ce7c724d4bac8ab0323eaecaeb742",
+            "output.retrievedContexts.5": "a01a4b8996cabbfcec39fe8580c322934ee3924f30104c2cebb5507828a83809",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-2hop__155781_155922-unanswerable",
+          "split": "development",
+          "group": "2hop__155781_155922",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "02f3f3b8e7f5df275f8760ac1430d704e2b670f1e1dee181bcba88172f70063c",
+            "output.retrievedContexts.0": "59415653906c579f52d29f26a3da89fdc97a81a8d22acfea6e7ee19e0e27a889",
+            "output.retrievedContexts.1": "98064085735d454c4b96864a8c16885ddebae5c78430ef27732f112cd2ccc0a2",
+            "output.retrievedContexts.2": "a57520fe384312e70e0547b6061b4ec74226012d62147cae7c5b6a5ace14d11e",
+            "output.retrievedContexts.3": "0106fdb1b2d133642a46b60e8eaa26f1beebaaccfe9650523d78fb4039b12eaf",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "squad-57302efe04bcaa1900d772f5",
+          "split": "development",
+          "group": "Islamism",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "1662628776536395a440313ed33a333cd53e395d5879cab88b809cb04398bdc2",
+            "output.retrievedContexts.0": "7816ed95a3a075f7465b32f2629c5ffe989081c15b7e3e5d43c8253591c70cfd",
+            "rationale": "7039d3c904cf9a71df63dd4ecbcb1771651d281c5871d120f20de44feac4862d"
+          }
+        },
+        {
+          "id": "wikicontradict-44",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Moscow_Peace_Treaty",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "6806be6b5f701598782f0d25e833431bdc89b7da8a4f9eb6bf7fb89ca5c2ee17",
+            "output.retrievedContexts.0": "23d9e7bcc388f27b1d505ebadeee6c3d6691673d7b4da532d87018e098206b34",
+            "output.retrievedContexts.1": "af92ab14a1c1e397e5d511ac839040519b45ff9c7ae604fd612445dd2fb4ad15",
+            "rationale": "e7fa80ff33fafe83cf87cd38886bd52c00c86c86394966f0985ae729ed79e891"
+          }
+        },
+        {
+          "id": "squad-5acfef9577cf76001a6865a4",
+          "split": "development",
+          "group": "Islamism",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "0df845bd82c0804773b079396fb09c512ce938238da7294fef1bdee40ca9b4b1",
+            "output.retrievedContexts.0": "7816ed95a3a075f7465b32f2629c5ffe989081c15b7e3e5d43c8253591c70cfd",
+            "rationale": "9a1fa7607b15fdf936102f8368d48140228e02cb565dca57b864a0f848169df9"
+          }
+        },
+        {
+          "id": "squad-5726ddf6f1498d1400e8ee06",
+          "split": "development",
+          "group": "Pharmacy",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "b8523e581f52a48c26abce9f03ce26aee44e70f93fc8b46e3d7e22a6364d4f55",
+            "output.retrievedContexts.0": "d0c3193100a2c9cefa5efa046ca711a3a7943ddbb731e1aa29b247fe5eb27c7c",
+            "rationale": "ec2cbc26e84ba3e502bd9e8bd7bd05ea953c4955c14ca5a2b27cb01b77d9b527"
+          }
+        },
+        {
+          "id": "wikicontradict-37",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Mint_stamp",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "75ab50ba96ca9e93ed130da59ac99c53cdae02791d57715f552f35fb25d59ca4",
+            "output.retrievedContexts.0": "4b25b49e1d333942fa00b1adab8d04461c2778c0cde6d229151fe4b8e0661e0e",
+            "output.retrievedContexts.1": "a02dd1b782360903ce0edd6da8245bc3456a87e92ec4d041066bd8c0d7feb9e1",
+            "rationale": "d5da7cb99c14359d7dfb80d7cca600e6f9419143ebdd18b29dd03cfa6807a9fe"
+          }
+        },
+        {
+          "id": "musique-3hop1__19768_19788_19761-unanswerable",
+          "split": "development",
+          "group": "3hop1__19768_19788_19761",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "4e83968dc1d405058f72200fd1f5b85551e6d7c9d1a3eacdcdb7e334c71b0ab5",
+            "output.retrievedContexts.0": "57bf94c8caea4720f7b0a4a4e15331e785dab082ffc94e9b969c00653b2d4a39",
+            "output.retrievedContexts.1": "1c759d7f60c8eb6f270c6b907dce4441edbb9b007cb63ad720d9baf1689eddb4",
+            "output.retrievedContexts.2": "558452aa29e09743b84d6c91b7bfa83fda9621cf02ca144a172116c12b311ebf",
+            "rationale": "86e109b8fdc80b39016dabc4b34857d03962de40550e89e17a75f90a74d2e956"
+          }
+        },
+        {
+          "id": "squad-572673f5708984140094c69f",
+          "split": "development",
+          "group": "Geology",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "669f9721bc46f21ad3c26f7589193349231fb965cf7964f3cbaa3fe669a0fa26",
+            "output.retrievedContexts.0": "76d92e92a6a95722d2402d8f47c5e55073f4f0002468a06046899e2b337d5a02",
+            "rationale": "bb6253a96a2bace3f233214bf7817a2fde98d3eeb4eb9e94e90483ae0d9433f8"
+          }
+        },
+        {
+          "id": "wikicontradict-187",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Blasphemy_law_in_the_United_States",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "caf0c4a0bde2fcb0c4ee10054b4f49c81d311686dcc49be9243df3f6159be3ad",
+            "output.retrievedContexts.0": "6b9c344a3f4337c3c8c763d4908932ee82d9c20e76e34f4a4ae2634230be819d",
+            "output.retrievedContexts.1": "1c359939fb0b6bb3cc6fe1bb2dc0afe8a0b336779447dc1f4af92ab4e82b3370",
+            "rationale": "121a919430d2d33ca5cc96b0dcbea4bc6f0e0df73b0d3ede3cf7f6e47fff3c8b"
+          }
+        },
+        {
+          "id": "wikicontradict-221",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Carandiru_massacre",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "bc3ed4f90d64dddbe10bb4de1d763c37e9f9917b3f3f884712a81aaaf506ccc0",
+            "output.retrievedContexts.0": "77fca9e803d0511fb6c785a1901b03fa3a9131b7657a1431e47f6732650038c0",
+            "output.retrievedContexts.1": "a6e61b0a9464b22fc7577e1640172a20b04ca9cfa6cf29c6034d150cd6d1b2f4",
+            "rationale": "04b340f9d78ae539ffae95e88d1f58dd265d3c03cccfa0eb542c3b007b9df637"
+          }
+        },
+        {
+          "id": "wikicontradict-188",
+          "split": "development",
+          "group": "https://en.wikipedia.org/wiki/Blasphemy_law_in_the_United_States",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "a87aa88c5c70b90320bcac50e936bbe987e98929ebe06524bbe6b93d3fb69bb9",
+            "output.retrievedContexts.0": "6b9c344a3f4337c3c8c763d4908932ee82d9c20e76e34f4a4ae2634230be819d",
+            "output.retrievedContexts.1": "1c359939fb0b6bb3cc6fe1bb2dc0afe8a0b336779447dc1f4af92ab4e82b3370",
+            "rationale": "b941702f9836a42d52c108378994e81312ca8471902be7cce234fc2390662100"
+          }
+        },
+        {
+          "id": "squad-5a6cecdb4eec6b001a80a6d8",
+          "split": "development",
+          "group": "Pharmacy",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "b9be1a7e5872aeef21afa6a695b154eb4b69feb623d79e52d602fa334a6108bd",
+            "output.retrievedContexts.0": "ba71a4259a62247db3f4e9130708c3bd7ff3d84f900927a591bddb688e7ad277",
+            "rationale": "90a465d14ca397171e15476ea1ebe115d6a35a51c05afb3c01cb99f27cc4453a"
+          }
+        },
+        {
+          "id": "musique-2hop__21103_16335-unanswerable",
+          "split": "holdout",
+          "group": "2hop__21103_16335",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "d67249428661ce6a21c781b35f4e2a0c33b2bbe6e088117caeeecac4390a778a",
+            "output.retrievedContexts.0": "37361f9f26ca43eb2205f486980ef784db1db571284921cbf6621a93c5d1b5eb",
+            "output.retrievedContexts.1": "e8a039d501cf9ae629ddac2ce1766ef33429b11e8deeb4ea3f832a0ef87037c5",
+            "output.retrievedContexts.2": "e97f065a2d442549e6287ce3cb88e313c0b93fabc168a4fd266d00dc16da52f0",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "squad-5a668b1df038b7001ab0bf88",
+          "split": "holdout",
+          "group": "Packet_switching",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "31bed021ec92b74afbe3c65f782e67e2c8ed5f522350061e2136091cbabf0cf1",
+            "output.retrievedContexts.0": "aeb98d5feda0ab3efc8296ff3f73372e13a699fa97064d33bb575deef3451fe3",
+            "rationale": "d1678140570dc8e99308f0b02c0ba417401d19005983aac06039e9f115869e68"
+          }
+        },
+        {
+          "id": "wikicontradict-217",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Canarium_luzonicum",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "6567853c999d9995e5ecdc7e9ce87d62c11e13171f93e86534a59bed2119553b",
+            "output.retrievedContexts.0": "d271e75d5c09c7ef53e553775b5f19060c7acb9a7e1e148bef5d8d074204cf81",
+            "output.retrievedContexts.1": "2a53a0f4de40e6c2ec763683dd6322d2991ef71684fbb09bae7e331afe2fe616",
+            "rationale": "6a1fbcf5c9f9c99d3bcf259ae116726b48f3385c12b768dd00a909da748c1c6c"
+          }
+        },
+        {
+          "id": "musique-4hop1__105401_17130_70784_79935-answerable",
+          "split": "holdout",
+          "group": "4hop1__105401_17130_70784_79935",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "55bae43774bdfe39ea8229fb0323737b4952c0ea2e926c37c5f3b0dec3282784",
+            "output.retrievedContexts.0": "07e49a7a1e45f582195601f565bed719577ea7f58ab28b30dc2b0fb0ed659044",
+            "output.retrievedContexts.1": "fb22299277e30e85036bd744b6f3be3a66a7ee836d50d0bbd65aa6e240665e72",
+            "output.retrievedContexts.2": "e86b878676874cee04f6d831ac344cd39551fa0e7eddacacbb73e8a1e8a87ccd",
+            "output.retrievedContexts.3": "53a809db1dcfc99155f433c82f625392f07f847eddfed846295c07e104f44c45",
+            "output.retrievedContexts.4": "4533a3c8a2ab0953436bd17e8908b408d6cd58e3baff7c9a7025abe18b4eda68",
+            "output.retrievedContexts.5": "1a69c576b18b92fbb3647fd8f076ac6e9ae1e17ef54e9ff6b4b28eb7a63384a4",
+            "output.retrievedContexts.6": "258e9c8fb46b50da9c16cf9c01b2f14967ee5b5f4c42d097ad1f951eb38c6348",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "squad-571cc6f85efbb31900334de6",
+          "split": "holdout",
+          "group": "Oxygen",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "246f179c934c0bafccb48746d826233854d12f14680f6bc4099fe3db06a54ed0",
+            "output.retrievedContexts.0": "c456b31b38f7b3d656d571ec7289b0630f5f2d8ce31a3965fddb4291053d73ef",
+            "rationale": "3f8c7d71a34260eefb9428d3b0a30b3b0a4619f96d1ee0762451d60909ba77a6"
+          }
+        },
+        {
+          "id": "wikicontradict-53",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/14th_Street_bridges",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "bbc4999ad5117a44807f4d424694da1bf87d3703842be2812121123f7610ea33",
+            "output.retrievedContexts.0": "28a51ea7d340438535933a01ab68db110bc262aacad22a13367aca993d3ae693",
+            "output.retrievedContexts.1": "f5342a16d7b598020fa350afc24d24a377a70068dd2404f6dc986028de022240",
+            "rationale": "8c2aae3a1c71e3388acfefd59f541883df07f2b6c29f6736ee8443e6bacfe6b0"
+          }
+        },
+        {
+          "id": "wikicontradict-164",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Branch_theory",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "b3138551edb4263d45656c210ea006920081274e5f3061e928db52f5cc3747ec",
+            "output.retrievedContexts.0": "82cd6f733f056e5c766ba159b8533ec218132dabb4d79a44c92591ae386ae529",
+            "output.retrievedContexts.1": "f2f720085ca9b1bd89bd9a8b31b6664bba60584e9f401e5a7dfedab6dca6f173",
+            "rationale": "583100f65fa80f4e62a50e6b4d677120f7b455ad47e9ce96832eda63dfd1d633"
+          }
+        },
+        {
+          "id": "wikicontradict-62",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Back-to-back_house",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "0d3714153326d83651cf40eb08c7409d3f5de3f99b377f735552f5c6eaa85786",
+            "output.retrievedContexts.0": "d8b740a0862d400c4e73eb8eea14225976a85d4a04872a15f6039bb597ac4271",
+            "output.retrievedContexts.1": "30aceb72b7f09af221868b7eb99d6ae0010807b988f20f34ffc664424ed38e8b",
+            "rationale": "877e515b83b61b8dce6756aacab28749bb45c514c08247e58921179439036116"
+          }
+        },
+        {
+          "id": "wikicontradict-93",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Battle_of_Fort_Ében-Émael",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "05bd6bdc6f5e7ebdfc1f68f57b7108a1c54f6535eebc9483ebb10645cc1dac49",
+            "output.retrievedContexts.0": "edb6963e65a6f0068e3ac796db3e7c705fa0c61b5291ea8cbff5014a40f3ef0a",
+            "output.retrievedContexts.1": "3c7c44e9201596ab53fe18f9e0457bc52acdf083a4e23268748d9348e1b61f36",
+            "rationale": "a6b398cb5142df7128383b565c2478eee416b5328e77d252438649dcf94809ae"
+          }
+        },
+        {
+          "id": "squad-571c9074dd7acb1400e4c104",
+          "split": "holdout",
+          "group": "Oxygen",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "208fde77125df071382c34ec0ca323769b3bb1891a7d212729a06ee5304ecf3f",
+            "output.retrievedContexts.0": "069f593a47b1c7d532212a62aba1e27bdd08d0259cb3e0a96bc73f362f4036e4",
+            "rationale": "b9210a1cebc38ec616919d1cd3c176d81822043c750a3e13ef7e1c9e728cab02"
+          }
+        },
+        {
+          "id": "squad-5ad03f8077cf76001a686ee6",
+          "split": "holdout",
+          "group": "Scottish_Parliament",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "03ac92c62bd1c18f0554683920c35d19bf251711ecc2caceb9124a411aa8f658",
+            "output.retrievedContexts.0": "fa0feedc832b261e84790b92d403185cafe2458b7c2be43092115d6d482e83d1",
+            "rationale": "638dfd6fc1bcac517d14536a786a0f47b2a9b1eb512abf74d37f8d1acbda6944"
+          }
+        },
+        {
+          "id": "squad-57293d6d1d046914007791b9",
+          "split": "holdout",
+          "group": "Intergovernmental_Panel_on_Climate_Change",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "51569498571f658a745e44fe1f2ec21923436a63b4d3d538904dc54edd76a66c",
+            "output.retrievedContexts.0": "efe5bfaa2f3946825a1254df02525dc6072ac5e90eefa486ff41db2f7edfd51b",
+            "rationale": "4bbf526147d82a8ed4c14985d0dafca4a94ee7eaf89177d1a984fabcb6ff5a61"
+          }
+        },
+        {
+          "id": "squad-5ad15676645df0001a2d17f7",
+          "split": "holdout",
+          "group": "European_Union_law",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "a21439782d6e368167a87572ce4121a289f22af4481442b98f8aad10ddd5dd96",
+            "output.retrievedContexts.0": "9b37608c96e15deba5be60fd99f3bbf701e5b780225fc1b43915af95af47077c",
+            "rationale": "a171b1291f5396e69c8603e48b8bda3ad2d0ab8434659a6f6b932561f9122627"
+          }
+        },
+        {
+          "id": "musique-2hop__158247_71142-answerable",
+          "split": "holdout",
+          "group": "2hop__158247_71142",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "c12bbe150aa83258e4ce36ed60e3eac8806b6bfd6b62f3f223409a20dc2bf061",
+            "output.retrievedContexts.0": "36445b9d3d86204f4c48944fdace0560ab2da3c03e77dbba1e0e8f1d00119206",
+            "output.retrievedContexts.1": "ce7a7080a49d7d74853e5688feb9cb905bee9ea08aa2ac6facedd6cb601c1e29",
+            "output.retrievedContexts.2": "27f604c6d2c264860b156d468aa0b7e873123db510a84654cfda256023b47062",
+            "output.retrievedContexts.3": "377158a677a6b89a784b1c7ecc8fdd02a2c6d632709d9db8c03d5374384838e3",
+            "output.retrievedContexts.4": "761638a465efa85d3f6e2285c8a778f2d9be9491b1c6f0989bb45fb29ecc2cc4",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-84",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Charles_D'Oyly",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "94d26aa0d1f47c9bfc40e1af61f666f73d420588c6cb6d3234164eae62f6027c",
+            "output.retrievedContexts.0": "986891a401f289639bc7e703167b5ab53a958d42ffc493667d5ee39430daf5d1",
+            "output.retrievedContexts.1": "926c83cbeb530f4a6d6e15316f70201551ae55d4f0600395070a2b1373d9a828",
+            "rationale": "a53641a701e553cc332a71de8c01068c68acd8e7986e19850552e336ae6b2f1b"
+          }
+        },
+        {
+          "id": "squad-5a7b44ae21c2de001afe9e20",
+          "split": "holdout",
+          "group": "Fresno,_California",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "ae83b13aff51901a0eed37d83345bc4458ec60f5f9848e66523c8c40771d51e3",
+            "output.retrievedContexts.0": "299ff1ed613c902a0d3c399c29504dfc2e962c96788b96f369e957d800ff7651",
+            "rationale": "84f73a58cdb629d7ccbf41b68cce97aea4b8d1104c0060004860e5e6b4f1761c"
+          }
+        },
+        {
+          "id": "wikicontradict-247",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Alexandria",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "036a5cd622c95301a80dc2c216e9ba19cc9fcd78bdb7874f8c82645d603275fc",
+            "output.retrievedContexts.0": "6fba552e4c7e08822a6ae2b7e7f4a18738d0f097dde43bf5f21089f0a1318dc4",
+            "output.retrievedContexts.1": "5f107ecaedaccd60abee96adac5e0237ed0e82a73171dc161dd436243346985a",
+            "rationale": "50f453c80de074f1240a53cc076658dd88784b3c56a3c460e72995f39ff4fd26"
+          }
+        },
+        {
+          "id": "musique-4hop1__105401_17130_70784_79935-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__105401_17130_70784_79935",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "55bae43774bdfe39ea8229fb0323737b4952c0ea2e926c37c5f3b0dec3282784",
+            "output.retrievedContexts.0": "53a809db1dcfc99155f433c82f625392f07f847eddfed846295c07e104f44c45",
+            "output.retrievedContexts.1": "04dd38659577cd743892b91b04dbf59178d61be0965c704d4b5c99ca21ed3e4f",
+            "output.retrievedContexts.2": "1a69c576b18b92fbb3647fd8f076ac6e9ae1e17ef54e9ff6b4b28eb7a63384a4",
+            "output.retrievedContexts.3": "e11ed7d1978121ab77784f43300e22157a16f8ef65e486d1456854151d02a645",
+            "output.retrievedContexts.4": "b385b8c0300457f11280c5e161a643fba1ebe0a36b95152e4b541574897eb5a5",
+            "output.retrievedContexts.5": "fb22299277e30e85036bd744b6f3be3a66a7ee836d50d0bbd65aa6e240665e72",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "musique-2hop__39954_65371-answerable",
+          "split": "holdout",
+          "group": "2hop__39954_65371",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "f17afcc75f7654e1cdfc9cee672a6d72dece6d4e92b48d50ba606e5c9f28ff2d",
+            "output.retrievedContexts.0": "dc2e07a50acd333d659c298a7f44c1eea337cdfcdbe47f0556697404ae53aa14",
+            "output.retrievedContexts.1": "587d68085fe1510308715901ff8b72d0610665354b134a85a97ed381b2430e56",
+            "output.retrievedContexts.2": "17a44ee47695f264546578fbac9bdcf6e95efd76114af74d56ef3e49b61c0ed6",
+            "output.retrievedContexts.3": "3d1667e451814a872fd2bebeed6ee876cf3c962e3169a8f718afccfaea47feac",
+            "output.retrievedContexts.4": "af518a93ec698eaa580c5b82bd8850a84b9819dbffc3789a800b9a6671b251bd",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-67",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Cesar_Barone",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "84a5bf0eecb19aae420c6477a64165fc9c53b9643bb1b2219c4517340a48cd35",
+            "output.retrievedContexts.0": "f6538182c3bd29b61786779e825ebee59c1ff714095b9d4cdf9518aaeb8000f2",
+            "output.retrievedContexts.1": "aca59598dd96d7832ba1b164a23096c994217c8ae67d17d67bd283df3e1d3fb3",
+            "rationale": "6ed220d17bae6b25d4f6fd74da88cfac2d95e78dc4ee4742ae90c5a80a3ca8a7"
+          }
+        },
+        {
+          "id": "musique-4hop2__105527_14670_8987_8974-answerable",
+          "split": "holdout",
+          "group": "4hop2__105527_14670_8987_8974",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "d44be9e926a41cc5ad121cf81e36bd871199697ea35312c8ad29aec2b56187ad",
+            "output.retrievedContexts.0": "957383a659812a826bcb9299da0609167fc139f44356b8a7438d43b2d99e5081",
+            "output.retrievedContexts.1": "8773f5d863456b5daa8bb3e9a03c1d7ae9964139747572879dbe712cc1122e94",
+            "output.retrievedContexts.2": "966039452ccc29f2a43db8de9e7a0d3ae18e6b013635f1916e53a15274b00588",
+            "output.retrievedContexts.3": "13e0fab32e7149a728d80a6725972732dcafc6094102febd8827e94326cfb2de",
+            "output.retrievedContexts.4": "c303955ea4355f61382bdd8c17cf5b5011e6d3c5a21e1c26b4f32ebee0fad961",
+            "output.retrievedContexts.5": "c14d9b3ca875fa00211b75f2ae27ca7384079f257f345cfced1d4efeb5969780",
+            "output.retrievedContexts.6": "0fde78d3219a4fcf59010701f0c60b9f6a96598fd8c32a4f0f151961cf517a36",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "musique-3hop2__127483_76623_10557-unanswerable",
+          "split": "holdout",
+          "group": "3hop2__127483_76623_10557",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "30f6f6638b47757b0820f342ec1d935ec48a336bda9efca837285153baa146c4",
+            "output.retrievedContexts.0": "1aea06fb73edcc6b167729b76ebdd0fdcb139d1b18a34e4ee40d759ba88c9459",
+            "output.retrievedContexts.1": "94f764a79c4151e4ea6460eded7af5bbbeecbc5ef1a67f91162a67d9b40d59a1",
+            "output.retrievedContexts.2": "bed5d0825bb83e511541cd845023a87deb938802fd40ba8c84563e7b01a5fd6b",
+            "output.retrievedContexts.3": "9ae8eb05f097fbcd11cd6b2c580f1df0cf6668f2083b60d6c234627c056684a7",
+            "output.retrievedContexts.4": "9857b0d293f7382bc3afe4f962483bbe3c286d04a875b13b9635afd27895c68a",
+            "rationale": "6ff47ce976208a8e944b0238592d8a186ae3e3a6513842a315541d4a87715f88"
+          }
+        },
+        {
+          "id": "wikicontradict-10",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Imidazoline_receptor",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "0363021d0e2e3dcb7c6e426fdb99293f9e6446ff4db553c5265d12f81bc482c9",
+            "output.retrievedContexts.0": "a13ee4b85f0bd8eba1e5d82290b7657c582d016103d813189900b1cc7ba28a07",
+            "output.retrievedContexts.1": "726e063826b6c652879f615cfb408cc312e8a088e780e68c96e5b963c6983397",
+            "rationale": "c5af020a350aa4038112af782303be984cba68f62b79b6988852f6f4118bb35b"
+          }
+        },
+        {
+          "id": "wikicontradict-225",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Castle_Donington",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "edc8e0a4090e13d08c2cc69d6ab78e44c196ea2bacfe2edfda07c7c9a230fadd",
+            "output.retrievedContexts.0": "1035cf9c5f4f7bc7701736be03ce1ef13cbe6009cf3d5139562847a164953f38",
+            "output.retrievedContexts.1": "8df27d46803f8698f58118eddc1fce88abefdebe03b6712212e02eaf588e0a59",
+            "rationale": "5eb76ed0fe8032b41175d402af07ec20e373c79bec4e9fc74244bde968378a55"
+          }
+        },
+        {
+          "id": "squad-5a837549e60761001a2eb73a",
+          "split": "holdout",
+          "group": "Ctenophora",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "15bc0a6703f2ae1f8228cb12e98fe337b92ba9f290c5ab92e0e82f105d4d4344",
+            "output.retrievedContexts.0": "50dc97ced70e63660fd5569a0f37ced144e103640987962571dfdb558ed06c6b",
+            "rationale": "0ba75e12816cd9e93110b81dc21883fa2db1a93dbcd9c90fec93c5b27dc20851"
+          }
+        },
+        {
+          "id": "musique-3hop1__128865_30587_83479-answerable",
+          "split": "holdout",
+          "group": "3hop1__128865_30587_83479",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "b3aad028a9c406b680749e192481362413093383760f20fe78e2be7221969461",
+            "output.retrievedContexts.0": "a85524a5be42fed8a7ce4fc6398248c8325193afae2117e2275524c0dfc3d642",
+            "output.retrievedContexts.1": "535aee0eaf5b7652fe3921925af33a608a9560ae8de522598d81b7c37157432a",
+            "output.retrievedContexts.2": "f25fab121d49ad51c35da5dda612e10aed0233945f26cc35754c1b8c0cacf478",
+            "output.retrievedContexts.3": "8ce7c64354b90af13d174b8eb4f0805b6d3de442a8ff92ffc7100db13e070b62",
+            "output.retrievedContexts.4": "c49fb82f013f1ea9630b6b4a067fe45a93a031a0532fe9877f14a6880049b524",
+            "output.retrievedContexts.5": "ffa387ad028ac03139c74fb818f545fddd1fe393ca64b1db92f8189feb4f5138",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "squad-5725c63438643c19005acca2",
+          "split": "holdout",
+          "group": "Amazon_rainforest",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "f1575d6e3cf0e6598b5964674c2fa26fff0b23c6d12cd708fd88aafd7b17d615",
+            "output.retrievedContexts.0": "6490f518fe350da9641471f3a1a36ab4a64fb7a97f05b88e0eee6eef8ff7e18f",
+            "rationale": "f22e7e36ea4fd3e0cc0ba496f232dfb1ed261d9c624512f1bfdb5f7e35e8f847"
+          }
+        },
+        {
+          "id": "squad-5ad3f4b1604f3c001a3ff952",
+          "split": "holdout",
+          "group": "Normans",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "7765098a556881a2727dfc773dc8d09cb9f86c8410b8d2f42ff55fc385f1a2f1",
+            "output.retrievedContexts.0": "b0cc267c558cbacbae71b948e32e72786e48630b11fbacff7f754248d31c02ee",
+            "rationale": "3bd1d0d6f0fa984e399fd1a5f169220a893c8f1b8b4c847711d9ed039e0cda54"
+          }
+        },
+        {
+          "id": "squad-5725d662ec44d21400f3d687",
+          "split": "holdout",
+          "group": "Fresno,_California",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "337913a2305005b79ac0ae593831b4c30bfdb0a60bd3e30f1f4a8ffe0a0e5923",
+            "output.retrievedContexts.0": "325b9415640f2472970fc17f76f5003bc1bbc570f4683d899e36f754823a82a7",
+            "rationale": "080cff2ebe151be00f1cef793977d1704e82bebc0cc7245bdeb33373242fc992"
+          }
+        },
+        {
+          "id": "squad-5ad4d1785b96ef001a10a1b2",
+          "split": "holdout",
+          "group": "Warsaw",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "03dc34f524550b352976c5aaea7f7a47ef7a966d7766614959e99d7580be75d0",
+            "output.retrievedContexts.0": "fd5a552211149231e544e6442834ce1d4e83af381af05c00db894e1c2c8cc09b",
+            "rationale": "507ea73387e4b60aa54c64a5f7e82475b393ffaaaaa949b2d5ffd097d37b01f7"
+          }
+        },
+        {
+          "id": "squad-572683075951b619008f7516",
+          "split": "holdout",
+          "group": "Ctenophora",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "e8b0c67f410918d5b53a18a18a2bbb085575e7c4b28d052f5706c271ad996ff0",
+            "output.retrievedContexts.0": "d4b179250b58e123f79fcec3b8e4b94ca1557ab9a7cbe408bc322ced828f1efe",
+            "rationale": "b1fe46fa9dad4c69f40d733995a1b7f9e25326928439e6e1c90d00784005283b"
+          }
+        },
+        {
+          "id": "squad-5ad567055b96ef001a10adec",
+          "split": "holdout",
+          "group": "Computational_complexity_theory",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "bfb8ea6e7f92d6127f10bcbe8918bdf1cee5632d5164f085b3089284871bbbeb",
+            "output.retrievedContexts.0": "c38ef516e41c288e48baaa51d99898d601d4e886bb759f38af5399abc02dfc4d",
+            "rationale": "7c3b0aa2f4f2c42ff5edc355b904f10033d47a48565eddb923a3109384a273d3"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_49853_128008_46748-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__88342_49853_128008_46748",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "24d85e1e5d6b7f15b62de7773175bfbbe812cf2c894498d2c8fa121a730be41e",
+            "output.retrievedContexts.0": "ec3aee876b4b7562c4d216ce0b20b4391a53bc7289ac5c3dcacc577e73b35652",
+            "output.retrievedContexts.1": "4710dd7acd9727a00c17fca5f903b00ee0373d40b316646df932576f80b0f311",
+            "output.retrievedContexts.2": "5e1a0d9ded650d3602d2e14cebc4f178c79e0601dfb5a559f1014a065c9d6ce8",
+            "output.retrievedContexts.3": "f92c00106790753f03bd21ea86375a76334706a8d898e7e263eb31f5dbc36213",
+            "output.retrievedContexts.4": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.5": "523e03f23f9d33df2319963c98f7908fed90705169c2618d87897bb34268d883",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "squad-56e202e9e3433e1400423243",
+          "split": "holdout",
+          "group": "Computational_complexity_theory",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "9c0a598b86380eb3b4ff8553c219d95d7cd33c7ed0cb8b9163e63991e272e39f",
+            "output.retrievedContexts.0": "03eb6accc47f8f37613f49787d90a7cde1808cd11e3eca574b283b3e63a9aa56",
+            "rationale": "b4ee908bf8b12a2ecd3096ab34cf3f1a488102ba6bcc3c4ecf410ab9f56658a2"
+          }
+        },
+        {
+          "id": "musique-3hop1__141138_2053_5289-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__141138_2053_5289",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "be6b6b509de44c01bad0822b96774f58cf7695d95b12842a4230083e073205b3",
+            "output.retrievedContexts.0": "9c1740e8eae21cb7cc4b44dd5ae9450e3a6f2b99401e42f59568d6027cb7a01b",
+            "output.retrievedContexts.1": "0991f07cbdc1a3bc8442f2a5c3e79924e071737426a6d4d204098c960b7dadd6",
+            "output.retrievedContexts.2": "42b085fa5cb5385e41f3e8885676661f636b78b4af3dc7379cf425c8b601c627",
+            "output.retrievedContexts.3": "028ab950336f2bcb8a5b476c75dc0e22db28a498ee80b94a3ec2c6a07bfd5100",
+            "output.retrievedContexts.4": "207e6a73acca524bd86c3823282f7ca5290343ae1e22dbd0034664730634fb3e",
+            "rationale": "6ff47ce976208a8e944b0238592d8a186ae3e3a6513842a315541d4a87715f88"
+          }
+        },
+        {
+          "id": "squad-570d28bdb3d812140066d4a7",
+          "split": "holdout",
+          "group": "Victoria_(Australia)",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "5d5804a8be0204b33773d81e073574d84bca32b61eca8133afd46de6edc4f562",
+            "output.retrievedContexts.0": "1f0fc4793c092f70c224c8914502cf9b4ed7474bba7dcc89bbcfafda36029ad9",
+            "rationale": "8dd52434b3660d39dc85f8747595edefe71e807b9d3c41ba21e4b551fdd43bd2"
+          }
+        },
+        {
+          "id": "wikicontradict-100",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Aedes_albopictus",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "bc4c69f4b39c650371187c9b1fb6e4aad42e10c8cc6bbc4f50f3cd486a533e8b",
+            "output.retrievedContexts.0": "755f3191d6c47c25520ce3190422d5a945eef802cbe9d73a187d03ea929d5e95",
+            "output.retrievedContexts.1": "042ae1823a9ee23959081b153a852e23b9604a585aaee91bfcb437c85223a2be",
+            "rationale": "8a50666fa8b28149b9be6f05ef815b7b356873f06ae8f72b67b34cac46845eab"
+          }
+        },
+        {
+          "id": "musique-4hop1__105002_17130_70784_61381-answerable",
+          "split": "holdout",
+          "group": "4hop1__105002_17130_70784_61381",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "7e7948ddb0e979005275a45d6a5d9be358d009537e6e5b96d1020b831fe21d27",
+            "output.retrievedContexts.0": "b6bfb9256361acb868643d84757f063c863ea638c27f63a749bbaa3fbce058ef",
+            "output.retrievedContexts.1": "1a69c576b18b92fbb3647fd8f076ac6e9ae1e17ef54e9ff6b4b28eb7a63384a4",
+            "output.retrievedContexts.2": "53a809db1dcfc99155f433c82f625392f07f847eddfed846295c07e104f44c45",
+            "output.retrievedContexts.3": "d543d459bcee20a537229ba61433a36a9edd000fe3c7ce715bb2561a225ee47b",
+            "output.retrievedContexts.4": "98d9fa2b416c621c954a7891fbe6434b6a148b236080320bcae423e2276b8b1b",
+            "output.retrievedContexts.5": "07e49a7a1e45f582195601f565bed719577ea7f58ab28b30dc2b0fb0ed659044",
+            "output.retrievedContexts.6": "76bdcaed592410788a6d19b4ee56000c6d946ca6f25ee8ad599e2df6fb1914f1",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "musique-3hop2__19639_90098_10557-unanswerable",
+          "split": "holdout",
+          "group": "3hop2__19639_90098_10557",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "4ac1a62c74071df22a2f86ba0ac2e56b502995ddf4b1e15a2246c0bb43bee621",
+            "output.retrievedContexts.0": "1bb6bf4c43b3da1ee7917cac716ed560a34307f34286e738d75dc708e30e3a87",
+            "output.retrievedContexts.1": "b1b1a6cb5d97096b1e1acf6e00fe44ee5fb835589974462912d749740387bb48",
+            "output.retrievedContexts.2": "d2d16305abf8f64535d3dfb898ec7fdc5f07f3e4a33312908efbeeb438d4dc67",
+            "output.retrievedContexts.3": "23710f534c7998609bbf3fbeebec5de5b739fb0a3e55833e7e6d75e3cdc09a62",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_49853_128008_46748-answerable",
+          "split": "holdout",
+          "group": "4hop1__88342_49853_128008_46748",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "24d85e1e5d6b7f15b62de7773175bfbbe812cf2c894498d2c8fa121a730be41e",
+            "output.retrievedContexts.0": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.1": "bec1a2005678d65a579c0640ae8bfba6a32d1c17feb15d1578b827bec312b072",
+            "output.retrievedContexts.2": "b40b345666c3c1ea793e9c77d0368a8130bf6804ccabc330e6c6228d0ea5aaa0",
+            "output.retrievedContexts.3": "523e03f23f9d33df2319963c98f7908fed90705169c2618d87897bb34268d883",
+            "output.retrievedContexts.4": "5e1a0d9ded650d3602d2e14cebc4f178c79e0601dfb5a559f1014a065c9d6ce8",
+            "output.retrievedContexts.5": "2174f05ddfb1daca44434d07532cc3d30d3c8cf108514042e6660210fd58e8b4",
+            "output.retrievedContexts.6": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "squad-5ad500e95b96ef001a10a912",
+          "split": "holdout",
+          "group": "Warsaw",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "450ce900d6b9b196c7d397682351ee782f73676be22aa6d302a77a38f2a2ad6f",
+            "output.retrievedContexts.0": "cb5ae64f4a40d66719685e8c2bb610700b700b4a88b81e771cd6a21e092bd04d",
+            "rationale": "507ea73387e4b60aa54c64a5f7e82475b393ffaaaaa949b2d5ffd097d37b01f7"
+          }
+        },
+        {
+          "id": "wikicontradict-145",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Building_98",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "50f907b240eaaad8c4b32620680f985284cf0cb11f804d7b54b40c11db13b50f",
+            "output.retrievedContexts.0": "f797fc6a9ca7133f27e76f4d2e0ba166370214fa5a3bd37ae15398408aa2c079",
+            "output.retrievedContexts.1": "da759700d84f30395360fa72ae6ab6a2db144c14e675f800f44b7c05f379bb8e",
+            "rationale": "3e2951e4caf70f7c0e6bc74703291b40c46c6aac460f80fa4ac98b2fbfa37124"
+          }
+        },
+        {
+          "id": "musique-3hop1__6379_42197_18397-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__6379_42197_18397",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "6d4ee32367035a148c1986d38be664d43313308db81ab3928b1e42d68740adbc",
+            "output.retrievedContexts.0": "f6662e4b87ad5511a9c88071ce7c5f8587f0ae9b70d2c70f31d154614dafeb88",
+            "output.retrievedContexts.1": "31b033fcd13bba2f57a7f31dfa72f2703616660aa0d587efc636c7b5035c4768",
+            "output.retrievedContexts.2": "006035a7be56b29f35e67b50e3ecab04c240add5ca822d3df1fe2c77687869c8",
+            "output.retrievedContexts.3": "f0d5fa94a845f829be5fb28320d9360febfda066960c2de18af85bedffa6dfe4",
+            "output.retrievedContexts.4": "afca668ec9697383a60c9b1c878818da6590bdaf8d4e495f169e81a14ad47c5b",
+            "rationale": "6ff47ce976208a8e944b0238592d8a186ae3e3a6513842a315541d4a87715f88"
+          }
+        },
+        {
+          "id": "squad-5ad21646d7d075001a4283c4",
+          "split": "holdout",
+          "group": "Oxygen",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "3f09de81b7013a50db394e8a7fabad28e9c133aa7d8c5e4958852756c71f24ad",
+            "output.retrievedContexts.0": "e1e68b90e348d860a1f3c0cfe6e1367d9c8c8a57ad577d564b36e00900222682",
+            "rationale": "a570ed8e84d1184ba469dcee0babca6ecbc24787b19aa4f97298cecd12ad2bae"
+          }
+        },
+        {
+          "id": "wikicontradict-165",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Branch_theory",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "c09fdb5e112f08e2c0f8ef74308281c43276463dd4093f9a85c75d41b911216e",
+            "output.retrievedContexts.0": "82cd6f733f056e5c766ba159b8533ec218132dabb4d79a44c92591ae386ae529",
+            "output.retrievedContexts.1": "f2f720085ca9b1bd89bd9a8b31b6664bba60584e9f401e5a7dfedab6dca6f173",
+            "rationale": "c69fcfd8813a72b8cc28c732567850525892659caf44261fb8ff3daee9072f27"
+          }
+        },
+        {
+          "id": "squad-572fdb17b2c2fd1400568520",
+          "split": "holdout",
+          "group": "Scottish_Parliament",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "e10a041c4f6990b0a2e29a345d5027551b8cd4d417559edcdf971112b44ceb7f",
+            "output.retrievedContexts.0": "1c7faebb317f0204acbe7dc29fd2a0485558974e592b85d53d495bfd21592427",
+            "rationale": "204cb41c5eea045628a1f1a216d265a640a37ab5acab317c48119e2f1c41818b"
+          }
+        },
+        {
+          "id": "squad-57269424dd62a815002e8a20",
+          "split": "holdout",
+          "group": "European_Union_law",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "16d0e2d0d1b18337a98def0409166a1f3374cb29a9bb107f634c7029ed933f01",
+            "output.retrievedContexts.0": "dd04072038d1a3ede59bf62dd3dc9ade4227b046627d4885431216fa66204dee",
+            "rationale": "a0fb5b4441f26b40b49c8a4e1c47a96b8e466382273e7f74524ca93393513418"
+          }
+        },
+        {
+          "id": "wikicontradict-118",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Anti-Catalanism",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "899d9f99e9305b4da8289e7cff555c6b519277643c229649b45e7c45d14a5c25",
+            "output.retrievedContexts.0": "796a3d5657269baddc359d0f64b3848309137184b5935e1c8640e0155c969c61",
+            "output.retrievedContexts.1": "3c06cf1ff73e11f9999531ac5ba5946be5059f390b98c236af117d3ab30c5f74",
+            "rationale": "6b7e35e592d062b2c72da3a74d1e51f15609a5c1faf5c06107bdef905e24a50f"
+          }
+        },
+        {
+          "id": "squad-57338160d058e614000b5bfa",
+          "split": "holdout",
+          "group": "Warsaw",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "900598026e4a715d705cb62d272dabe154926cc9ceb3ef6f8c78caf3756650fb",
+            "output.retrievedContexts.0": "1ccdc3ecc98f2ce8281960f061b48c4e568a881f46f589eec7f333b13afb85de",
+            "rationale": "26ea4221467bd91bf7a1a86b320c05ec2d6e464450f41a1a86b52f37084126dd"
+          }
+        },
+        {
+          "id": "wikicontradict-151",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/April_1555_papal_conclave",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e99e20c82c2eac5625af38e86cd9c87c333594e1adc3290547bbbddc672b724a",
+            "output.retrievedContexts.0": "41f07e3172766a0cb681e201040cf998d70943345be1471ad6562d72f03d93af",
+            "output.retrievedContexts.1": "c7f3f5914c1e2e22ed8a668f5a89fa79ee94f6fe364d01eab9f2023df66611f3",
+            "rationale": "67a32790e036034fa8e10de99ff241af9cc8e1e2ec029edad4bce42066f3ed2d"
+          }
+        },
+        {
+          "id": "squad-572756265951b619008f886e",
+          "split": "holdout",
+          "group": "Private_school",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "a9d23df0905dd721ec22a4a2c8d5f7d19d40f19c6f3685432a0058703ec4dbf6",
+            "output.retrievedContexts.0": "ce72fed7b084941e90079823ae33cc19adb21829e9f5aa99491ba4d96d782570",
+            "rationale": "a43e4ad9c01885e1864390d35ba6ccce6bcde9968152523eb6616bea0f54ca7b"
+          }
+        },
+        {
+          "id": "wikicontradict-3",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Phobos_(moon)",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "8cc8f2b69700d38666e3b735a6481efbd3d2e0e71c38912ca884b9a9cee0d8bf",
+            "output.retrievedContexts.0": "b6b5a24e016e1f26bb82a7ed03bdb38ca1e8036dc61645bd06895e0a55e244cc",
+            "output.retrievedContexts.1": "50df8ccd0f5096bc0fbfe625b5d817b1453cd143eaec4e3a7c29dc1ac52d4b16",
+            "rationale": "abf1a03ae5f4b175445ec6e395b25aa86562655924cfd76f3ce27dadb0ad9fb2"
+          }
+        },
+        {
+          "id": "squad-5ad2b1e1d7d075001a429f6a",
+          "split": "holdout",
+          "group": "Rhine",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "342126e25dcba6b48af054c6775f4a289336180e6f284c51bcfaea8d0b9bd4ad",
+            "output.retrievedContexts.0": "d206c39c98d46bd01f841c82284343c93a112882c53094883d72423bafd6ee01",
+            "rationale": "cca583ff1a3a4505b43379bf7c41c275a06b2d3991646b7471d34af23b2e2d29"
+          }
+        },
+        {
+          "id": "wikicontradict-227",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Castle_Donington",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "39fd1f384a6892cb7a9389b21a1fea536db0a96d2ddfb0c0469e71bda8890ce0",
+            "output.retrievedContexts.0": "1035cf9c5f4f7bc7701736be03ce1ef13cbe6009cf3d5139562847a164953f38",
+            "output.retrievedContexts.1": "8df27d46803f8698f58118eddc1fce88abefdebe03b6712212e02eaf588e0a59",
+            "rationale": "d9de639b7a90d17863d2745829c63c6c4acf98022b10a8e10e47ba537330548e"
+          }
+        },
+        {
+          "id": "wikicontradict-74",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/David_Brady",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "7c50f0ce22c61afd6bed750248901a9b011709984ae7148630038de0341a0693",
+            "output.retrievedContexts.0": "3a0bb98d3273b8dec2325088abc9924dbe6ada51fe0cece40f0cdafce71be65e",
+            "output.retrievedContexts.1": "ef429ca38f0eaa681dc58dc690a32215645552c7e59c58beb4444bdfeb686fb0",
+            "rationale": "a060030ff4b603336fd2662d510ce04fd5850218998d46413ad462ba6f1f47d0"
+          }
+        },
+        {
+          "id": "squad-5a67b759f038b7001ab0c43b",
+          "split": "holdout",
+          "group": "Private_school",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "0a4f8514c07b8e9f3b642b08231457ab050c61579c148cd088fa4ff1a465cf3f",
+            "output.retrievedContexts.0": "7f5c1af34a119abe54f9f2a403725d6cbdc1db530373505faf8cd53f11cad720",
+            "rationale": "fdf75f358f099a707cd0e470cf3de73e4663e1074a85e1fc13665508270370de"
+          }
+        },
+        {
+          "id": "squad-56e1c3e1e3433e1400423148",
+          "split": "holdout",
+          "group": "Computational_complexity_theory",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "f3bea06da922b3e99669cf33c327f3d6f053a3ac960286831141d7ef1b71f00b",
+            "output.retrievedContexts.0": "836fc4670df58e0f64317be9b717f3d2d78b471dc16251d4f836c660af6a3216",
+            "rationale": "e918d4045c0c7eec612ed902cca481c3207d9b17e5251f2b50d6c3ef4c08564c"
+          }
+        },
+        {
+          "id": "wikicontradict-228",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/1920_Volta_a_Catalunya",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "c6bf559a47b38fde3b6b81b46fdf1e279d1067e49a1eed58fad8bc32e095b7b9",
+            "output.retrievedContexts.0": "8fe90f12081900c6c06f76403ab17b172fb10933d0949f6cfa888182d40ed17b",
+            "output.retrievedContexts.1": "3cafa96c6bfc3c39d55d4ca6d03ee7ade77ef1d36102ed3d11b43de6441916c0",
+            "rationale": "f93c3b13b9ec81146cce300995e086f44f952b6c2ae856580603432b245e1816"
+          }
+        },
+        {
+          "id": "wikicontradict-123",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Architecture_of_Lebanon",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "ef5b8dc567145faf9a50d3ae95b672a2c80ddbf785f82ae74e016bcb26d051f1",
+            "output.retrievedContexts.0": "ee06d648f6ba7c401b18dcfce833fc8639de2f68850e5eed416d6df7decdb0e3",
+            "output.retrievedContexts.1": "bb0f895e2217969808a956607fed153df2e9a9efb6fed65b8649506a89b6adc9",
+            "rationale": "9aebedcd7fcf558e1f63c64ae2764011ec4e19a77480c14b34f34a663b8f0a0b"
+          }
+        },
+        {
+          "id": "musique-2hop__34495_85544-unanswerable",
+          "split": "holdout",
+          "group": "2hop__34495_85544",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "7195a5735554257a0fdca35629a547544c6577284fc25aedf28ccd32be57b760",
+            "output.retrievedContexts.0": "a211ad5a44810d1f5252351804e5e78583d5ae12533882c1c9851c2ba48d010b",
+            "output.retrievedContexts.1": "b3277e2b29a1527a93c307822b646eb54a2a8ab81e7cbdcd2f9ab7fd8981a779",
+            "output.retrievedContexts.2": "3a5a3332b0fc21b8c5438427510f7f11314f750c26c7bf970a860b6599dec2b3",
+            "output.retrievedContexts.3": "6ed088a49f73dda447625948fa54f7e5ca96c32e6aa1a4f2ca8cef4fcd71384a",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "wikicontradict-23",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Tauhinukorokio_/_Mount_Pleasant",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e45a6334f5277f66ddecaeb6955ab296125344c2a72435f9f3e0f27adde79e3c",
+            "output.retrievedContexts.0": "59ce161bef53140e0099b1bb5cc161d3462993b36c11f262b0a7361b6970f084",
+            "output.retrievedContexts.1": "153b2eae3bd002ff289390af9c742192cfe8fe7ac7b723d023026ae114cdc149",
+            "rationale": "7890748dabd4e349959790cf7a1e67f20f4981b10a40f8768fe503efce57c011"
+          }
+        },
+        {
+          "id": "squad-5ad27081d7d075001a429457",
+          "split": "holdout",
+          "group": "Huguenot",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "48784f327ebfae8f0fd2755cc74868c2ca3ad11b2c7561000a816a0e01854da6",
+            "output.retrievedContexts.0": "2630c31b6e02b983acacd9e9cc11de9883a153a58a5fbfc9865686c0c21c8892",
+            "rationale": "57fc543fe30f7df2be588e0b9369f586e2dfca4691be9c3c4698fa32e1cc91c1"
+          }
+        },
+        {
+          "id": "wikicontradict-198",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/List_of_association_football_stadiums_by_country",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "91636f97ed5b7e759793be8a86575c78c461221951c1de65eb48688b6fdb8ad1",
+            "output.retrievedContexts.0": "b8d5da6d83414a456d9f430df1b64175031b40292fba721e1df5cfaf66bd0523",
+            "output.retrievedContexts.1": "2fd7c14855c5845b7187be4f30ceb1db779f46dd0a3da08bf6094297ce67b7e2",
+            "rationale": "29fe62cf257edc3906be0ee60dafecc5674a8fb14a77cbaef06bb177e7b9759b"
+          }
+        },
+        {
+          "id": "musique-4hop2__105527_14670_8987_8974-unanswerable",
+          "split": "holdout",
+          "group": "4hop2__105527_14670_8987_8974",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "d44be9e926a41cc5ad121cf81e36bd871199697ea35312c8ad29aec2b56187ad",
+            "output.retrievedContexts.0": "0fde78d3219a4fcf59010701f0c60b9f6a96598fd8c32a4f0f151961cf517a36",
+            "output.retrievedContexts.1": "51fd57c90c9c7c34ad02400ae2049c7088ea0bf56c31b7545b59d6925fd67b7b",
+            "output.retrievedContexts.2": "13e0fab32e7149a728d80a6725972732dcafc6094102febd8827e94326cfb2de",
+            "output.retrievedContexts.3": "ff3f902edc2faf8e5e5be5e6184f6815396384a7c6ec7f0ef7448c9f2f5fd80c",
+            "output.retrievedContexts.4": "c303955ea4355f61382bdd8c17cf5b5011e6d3c5a21e1c26b4f32ebee0fad961",
+            "output.retrievedContexts.5": "c14d9b3ca875fa00211b75f2ae27ca7384079f257f345cfced1d4efeb5969780",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "musique-2hop__123214_22402-answerable",
+          "split": "holdout",
+          "group": "2hop__123214_22402",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "99582d5616a8543ffcb642c4934af2f79ba46d46d2f6e1bfaaa115408a03e190",
+            "output.retrievedContexts.0": "f60c692147e4fc4fc6e945619166c1dd88a4625057f8866c22f12dd55e51dea8",
+            "output.retrievedContexts.1": "ceb1013fe007a9ab41146b3386d6b969ecbbe87a382beb35f585088031071a54",
+            "output.retrievedContexts.2": "64f3a7fe7bd7ff5336a0382c777b20dcfdccc373f8506608a19c6fbd8c4aaea7",
+            "output.retrievedContexts.3": "74fdcff7b7f77640cdff50c06d230e9e4f89127dcae9cac62e05e5094178ad9a",
+            "output.retrievedContexts.4": "af4477bf91d5fc5b78e620c47280684f35d999fe8ea3a60cb75f1987698d2c20",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-6",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Kodimunai",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "414ba4490d8b56eb84076fabd1b46f87bfe701ce9ece1d38861ec8113d659205",
+            "output.retrievedContexts.0": "421c6ff7b5773b273c1041ec7a1907c9ec7166524ab0355febf0f73403aee916",
+            "output.retrievedContexts.1": "d2a04206b38f5d9eecae2dada68f1e3a5d36fce474e30d45062c4ec27af140a1",
+            "rationale": "1c82454506e82ad300d7fddfe37da6d297609fae14a1aaa4e7c08f3b77f3468f"
+          }
+        },
+        {
+          "id": "wikicontradict-119",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Anti-Catalanism",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "45f21e0fd19c667e340ac56c9f5241671364a82be99763c02e3d26d19eae5853",
+            "output.retrievedContexts.0": "796a3d5657269baddc359d0f64b3848309137184b5935e1c8640e0155c969c61",
+            "output.retrievedContexts.1": "3c06cf1ff73e11f9999531ac5ba5946be5059f390b98c236af117d3ab30c5f74",
+            "rationale": "a068a09024c8107bc279bc9585880e4af657220877e123dd37f3453df5473fd4"
+          }
+        },
+        {
+          "id": "squad-5ad3f187604f3c001a3ff86f",
+          "split": "holdout",
+          "group": "Normans",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "66a4c893946af311dc4ed86c18c3dba3b07330b329edf88f3462b3aa404c5f4e",
+            "output.retrievedContexts.0": "2040b02c1c6b01d5338300b80a1c0ae71f9b266eb95d141e6f008328e7ad6251",
+            "rationale": "3bd1d0d6f0fa984e399fd1a5f169220a893c8f1b8b4c847711d9ed039e0cda54"
+          }
+        },
+        {
+          "id": "wikicontradict-125",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Argentovaria",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e8311d64d729754ba4ac5d6adad4ec0cac0db33a4bfbc015285acd76c0d8a44b",
+            "output.retrievedContexts.0": "1ce2fc22bb7526d65e2691de95c6a2f6bb194563c5d3278857d7c6809dfee1b9",
+            "output.retrievedContexts.1": "5885e042e8a70a3796fc2a2bda5e46020d385aa14ac73af4cadc0d7b0f2e6891",
+            "rationale": "a5ebee4bb750a8d6142f5b9ef80543d3e3b77ede1a676f2a207fed6128981e3c"
+          }
+        },
+        {
+          "id": "squad-572970c11d04691400779465",
+          "split": "holdout",
+          "group": "Prime_number",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "cd16d69ece89b47cbb6b9ec8062d5407739cc3076c52772a55e44cb92a5371e8",
+            "output.retrievedContexts.0": "03ea982f284d948986e37c976fdae843ae60b16e9bc2b2f30c5d51a7c1a4117f",
+            "rationale": "4c5a0c581463c83547bc410a7314add59b7a5edadffcc2939f67aa184305ae38"
+          }
+        },
+        {
+          "id": "squad-57280fd3ff5b5019007d9c26",
+          "split": "holdout",
+          "group": "Jacksonville,_Florida",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "359871f9e3a3fbd7fe07961825655ec82991850f3b155b6f86e60966adee39e1",
+            "output.retrievedContexts.0": "5723097f5c1a03b86b78cb5e77be7c8ee39ce75baf102b5a199e74dcbcbc32bb",
+            "rationale": "8a551287ec59480fd9b8a6961b1ff138e18566d1505c3dd603dd465dce5f0ada"
+          }
+        },
+        {
+          "id": "musique-2hop__21103_16335-answerable",
+          "split": "holdout",
+          "group": "2hop__21103_16335",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "d67249428661ce6a21c781b35f4e2a0c33b2bbe6e088117caeeecac4390a778a",
+            "output.retrievedContexts.0": "2f0eb294bb2fa60d0186ff739bda81291d91372b9ee69d152839bd636ea74bd4",
+            "output.retrievedContexts.1": "cc32f312000846503154c15aa08462609d3e1f4f76446b456e9a9a29de8e4e9a",
+            "output.retrievedContexts.2": "c2d71839b14c117ca139a807d74a09481a7dc5b8014d060feb8b4ed05af84f2b",
+            "output.retrievedContexts.3": "fd7790ef35821a46396a95a116ca808432bcc31e6583aa5118f9a6d97563c3ac",
+            "output.retrievedContexts.4": "bd5a696e48b180fb1a595a6872a27f8c8329699def71b5ce13113152611b6675",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-122",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Architecture_of_Lebanon",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "9c699925c09183d991bca1532f6c8c711dda5f4f2add3fbbf07a57d10bef849e",
+            "output.retrievedContexts.0": "ee06d648f6ba7c401b18dcfce833fc8639de2f68850e5eed416d6df7decdb0e3",
+            "output.retrievedContexts.1": "bb0f895e2217969808a956607fed153df2e9a9efb6fed65b8649506a89b6adc9",
+            "rationale": "9aebedcd7fcf558e1f63c64ae2764011ec4e19a77480c14b34f34a663b8f0a0b"
+          }
+        },
+        {
+          "id": "squad-5725db98ec44d21400f3d6c6",
+          "split": "holdout",
+          "group": "Fresno,_California",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "d37d76c78e7b06a0e7acb6037c1c7fdafcb1eaf83c25c8dc18a7fb05892237b2",
+            "output.retrievedContexts.0": "9a83164fe22168da561ee3f57125658d4ef64b378429778d40c67af0fbc052d7",
+            "rationale": "7a93321738d1b7f38a6e979ba9ededee8111229a9f671b1c5e2cf1b5b5fb47d2"
+          }
+        },
+        {
+          "id": "musique-4hop2__5206_14670_8987_8529-unanswerable",
+          "split": "holdout",
+          "group": "4hop2__5206_14670_8987_8529",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "e055d34d57079b6e77e3cdf3212c7fa1b59a7fc63f03f7fe78ed71f2faba52dc",
+            "output.retrievedContexts.0": "d8896956b07d1dce54b48c64782f6e4502458c54349f32ed87b774e47369933e",
+            "output.retrievedContexts.1": "c303955ea4355f61382bdd8c17cf5b5011e6d3c5a21e1c26b4f32ebee0fad961",
+            "output.retrievedContexts.2": "a8db80defe1edaa40a433ae0114690de7681692a4302586050cc27f595fe3593",
+            "output.retrievedContexts.3": "0fde78d3219a4fcf59010701f0c60b9f6a96598fd8c32a4f0f151961cf517a36",
+            "output.retrievedContexts.4": "b6e45a47b3e0cf4cc42d39466fe73d929bbf56121cfd7a99d888dd4f0f10d394",
+            "output.retrievedContexts.5": "76a9e09e8ccdc7000fdea8238e5b93d6ab7ef28baa6fc6b1d5b48a9469e71c43",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "squad-5a3e4c01378766001a00255a",
+          "split": "holdout",
+          "group": "Intergovernmental_Panel_on_Climate_Change",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "7f61fedc0f6e62bcc6836f5f178e540dec0b133fdba44c7a42627317e9df7c32",
+            "output.retrievedContexts.0": "2fae4c948d1afffe2006da4982e6c6de310d14a0d328a01906062fde6bcaa3a1",
+            "rationale": "caa37f99d9105cd0c662637157d608a9813d90eb6d724618e48cdd392d39766a"
+          }
+        },
+        {
+          "id": "musique-4hop2__161324_14670_8987_8529-answerable",
+          "split": "holdout",
+          "group": "4hop2__161324_14670_8987_8529",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "fc4b77ae336c4260573e03e07cf494f939896f915358c438d95ca4b94d8f572d",
+            "output.retrievedContexts.0": "0fde78d3219a4fcf59010701f0c60b9f6a96598fd8c32a4f0f151961cf517a36",
+            "output.retrievedContexts.1": "a8db80defe1edaa40a433ae0114690de7681692a4302586050cc27f595fe3593",
+            "output.retrievedContexts.2": "c303955ea4355f61382bdd8c17cf5b5011e6d3c5a21e1c26b4f32ebee0fad961",
+            "output.retrievedContexts.3": "8ff44db06db09ef5dcb5dc103db5df7780909f4a18cb726a15ffcd40ab6dd039",
+            "output.retrievedContexts.4": "b6e45a47b3e0cf4cc42d39466fe73d929bbf56121cfd7a99d888dd4f0f10d394",
+            "output.retrievedContexts.5": "13e0fab32e7149a728d80a6725972732dcafc6094102febd8827e94326cfb2de",
+            "output.retrievedContexts.6": "32c0e1cee60dd602720dc6174949dda4d7131511701ef3882d7b23ce48b59636",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "wikicontradict-111",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Battle_of_Monterrey",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e86cebd3fb79f8233de99442364712eebca0b4b407011faa8235af582ab8d2f7",
+            "output.retrievedContexts.0": "5e55ef713be86b7fbf13bc20d1d629a8b263aacad1f9f84d6c01525be6e9b21b",
+            "output.retrievedContexts.1": "2049df1f01fd2357e20501b68538140f28fa37da29a2f3af0db6c3c7deed299a",
+            "rationale": "a964f6b22f3dda43cebad78b94b626db724f1fa20a68b9a6261fb958b88eace8"
+          }
+        },
+        {
+          "id": "musique-4hop2__5206_14670_8987_8529-answerable",
+          "split": "holdout",
+          "group": "4hop2__5206_14670_8987_8529",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "e055d34d57079b6e77e3cdf3212c7fa1b59a7fc63f03f7fe78ed71f2faba52dc",
+            "output.retrievedContexts.0": "a8db80defe1edaa40a433ae0114690de7681692a4302586050cc27f595fe3593",
+            "output.retrievedContexts.1": "a1cc43870be24594697b5318d5bf23b87aa247b2245507a8d762f760f10f8eb3",
+            "output.retrievedContexts.2": "efe81741377d64c7d087ff85c1e8f7ca18bc0e36c6881cf380094597a2e89b25",
+            "output.retrievedContexts.3": "76a9e09e8ccdc7000fdea8238e5b93d6ab7ef28baa6fc6b1d5b48a9469e71c43",
+            "output.retrievedContexts.4": "c303955ea4355f61382bdd8c17cf5b5011e6d3c5a21e1c26b4f32ebee0fad961",
+            "output.retrievedContexts.5": "32c0e1cee60dd602720dc6174949dda4d7131511701ef3882d7b23ce48b59636",
+            "output.retrievedContexts.6": "0fde78d3219a4fcf59010701f0c60b9f6a96598fd8c32a4f0f151961cf517a36",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "musique-3hop1__52222_40769_64047-answerable",
+          "split": "holdout",
+          "group": "3hop1__52222_40769_64047",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "7789f3cc29c7c8913798790e9e953a8ad46a16a4e4d2786025b2b122fafec8da",
+            "output.retrievedContexts.0": "3f1a555579dd6cdfc7609014625e2126edc3b8ddb692103ecdb19dd57449131f",
+            "output.retrievedContexts.1": "b988281734d7e3f0487e7dd8b492e7eef2b7f9408e3de7052a67e72567896e1b",
+            "output.retrievedContexts.2": "41cdb548e3523dd2d0343d776d62065d3c539e6df828be1a145ca10bc8ac63c9",
+            "output.retrievedContexts.3": "cd788ec551f712e774a457a2d1f417b14d63782be392797249db6aa928f8011b",
+            "output.retrievedContexts.4": "aca2ebdea2c5ec3181a980a9997f2ed88e65bd02bdf6bb77f1c4c4e2de1050f3",
+            "output.retrievedContexts.5": "a690a6bd00d1bdad1c77cf84a2593fa6e9f236cc9db5de6cc7ae8cefda5ddfce",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-4hop1__105688_17130_70784_79935-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__105688_17130_70784_79935",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "dda50431b5be9d3123e9e6bb2ba3a958b15ce9b078ee7c03860333b88b4a9682",
+            "output.retrievedContexts.0": "76bdcaed592410788a6d19b4ee56000c6d946ca6f25ee8ad599e2df6fb1914f1",
+            "output.retrievedContexts.1": "2eb82a736658c37dd2b40bed4239081aefcc4772b625770bf51eed1ae5698258",
+            "output.retrievedContexts.2": "53a809db1dcfc99155f433c82f625392f07f847eddfed846295c07e104f44c45",
+            "output.retrievedContexts.3": "92be6d17b5ea14a9f74d79ef4a4110407fe0321bb2f5ca08c3ee4e85835c43dd",
+            "output.retrievedContexts.4": "6f77d5ef8a94a98948e67da2970eeb59479b50cf0bdb90eac06269e4582f2a9f",
+            "rationale": "2e2594a9305715e8b3331134ea314b3eece2057567a2e80ba5a607aa16f5f6e9"
+          }
+        },
+        {
+          "id": "squad-5ad3e8f6604f3c001a3ff66e",
+          "split": "holdout",
+          "group": "Steam_engine",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "0e758599dec64959f91b749b6311f0be500a33bfcda6b8f2a8244e5874ab61f3",
+            "output.retrievedContexts.0": "c3575becd21dc14844269008f4c0df552a9d85114cd7cf6ee48a0b11dd086cea",
+            "rationale": "af2e68cd545f8c58eb416250b2b456387d726997ecb0a23cf411e7055f3e1850"
+          }
+        },
+        {
+          "id": "squad-57107a3ea58dae1900cd69e0",
+          "split": "holdout",
+          "group": "Huguenot",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "75327f0c26ff216209ec43ecd5a2ea4558d89703c5ddac6826090c4bdf5dadfc",
+            "output.retrievedContexts.0": "7f50192eb7a5686105d400314c808341ce6c56c9f1ca7c4671b3ac6ae7badacb",
+            "rationale": "d6fd3e68b7ffdea035dd6f04f648761084a366de2bd1f3ba60c3aab1e7131d27"
+          }
+        },
+        {
+          "id": "wikicontradict-4",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Charles_D'Oyly",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "d3ddf2479a8eb9bd1ae4eaeb0ef07eff98ea1034edc324be1d94e065d8e4a20c",
+            "output.retrievedContexts.0": "65847e5b4d9544d7dea2aeb19369d6d675a9d949b1379e250e32d31f73e63444",
+            "output.retrievedContexts.1": "bea479f112918bb022d6d1c6291d7110148501790ecd68963adc5d6754653dd8",
+            "rationale": "a53641a701e553cc332a71de8c01068c68acd8e7986e19850552e336ae6b2f1b"
+          }
+        },
+        {
+          "id": "wikicontradict-113",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Battle_of_Panjwaii",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "79bbf9753d924dc1983a3f61305f313a88a575615569b20b89fe82374a238384",
+            "output.retrievedContexts.0": "f817c0cfaf3f5aa4969a862eeac52cbfd0d7f0427a33795b4f4b834a97dff1b8",
+            "output.retrievedContexts.1": "cbd7236d04a87717ccb7ad12a053da7b8c0ffcd5a1e7cd20d2645a2874ba1402",
+            "rationale": "f46b2b4b2a33ecb859321ed3868361c8ba9c5e03f0ee3d6faa03df3a226fdbfc"
+          }
+        },
+        {
+          "id": "musique-3hop1__147225_30587_83479-answerable",
+          "split": "holdout",
+          "group": "3hop1__147225_30587_83479",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "0162b385d5d80439937d6585302b8e73a02ac5e69ce1050ccc43a88567616341",
+            "output.retrievedContexts.0": "ffa387ad028ac03139c74fb818f545fddd1fe393ca64b1db92f8189feb4f5138",
+            "output.retrievedContexts.1": "ee7b54d8f8d300aded2fa6bec90f68e26f463fb36088538df90de3bd86aef23b",
+            "output.retrievedContexts.2": "c49fb82f013f1ea9630b6b4a067fe45a93a031a0532fe9877f14a6880049b524",
+            "output.retrievedContexts.3": "46e9de5b99d651c60ec285ff1f07de421bae03f11b83a1485d305437b502326f",
+            "output.retrievedContexts.4": "8ce7c64354b90af13d174b8eb4f0805b6d3de442a8ff92ffc7100db13e070b62",
+            "output.retrievedContexts.5": "6d0d0fb32be0d3c5a414ef3c6487621f0ece109c11ffc21ce6d4070eb142383c",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "wikicontradict-152",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/April_1555_papal_conclave",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "cf8f29b17faefd2d1289f29ca7d756bf3f900f9c164075ceab0477ebac192116",
+            "output.retrievedContexts.0": "41f07e3172766a0cb681e201040cf998d70943345be1471ad6562d72f03d93af",
+            "output.retrievedContexts.1": "c7f3f5914c1e2e22ed8a668f5a89fa79ee94f6fe364d01eab9f2023df66611f3",
+            "rationale": "67a32790e036034fa8e10de99ff241af9cc8e1e2ec029edad4bce42066f3ed2d"
+          }
+        },
+        {
+          "id": "musique-2hop__84847_148696-answerable",
+          "split": "holdout",
+          "group": "2hop__84847_148696",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "e49fc7479843e6d9397b2e67ff84f8cfe4205057d338825dfef43fe1467351d0",
+            "output.retrievedContexts.0": "8f83cc4abbeab50ecafef2993650bbaaa6d8ef9f4f342906e6bc5926bd29f943",
+            "output.retrievedContexts.1": "8fc63aa8ce0efb15badf7a9681e77f71f14a6d9e85aa43ce00f32728bb745088",
+            "output.retrievedContexts.2": "487445cb6f22ade0d33bc17dad558b4997e268b21c389f502a4c6ec0088bb90e",
+            "output.retrievedContexts.3": "0ac84a52916662185beb7b8a9f297ef8868acf075746ea14f37ddf5af97ce68d",
+            "output.retrievedContexts.4": "fdb2cd5d7fa954e1b8d759fba9034c84242496870e82410906358cf4a86c282b",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-82",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Dinigeer_Yilamujiang",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "100408744dd496d12a1dd39d7cfcb879990dbf691a87dad58a0b437158e56a53",
+            "output.retrievedContexts.0": "bf24062da2a4d56233f52390681e8470749314f3d6a5986ec65c10b76f6e9af2",
+            "output.retrievedContexts.1": "dd825f8169f051bc3f027cca3305f98818af8529956197fb923824fc6590c318",
+            "rationale": "cab8afcd5189f70e6de4e48914ba4e13bd0bbcad7636a944bca7f122f1a87b1e"
+          }
+        },
+        {
+          "id": "squad-56de3ebc4396321400ee26e7",
+          "split": "holdout",
+          "group": "Normans",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "53820a7cddfbcbf45d4e22a19bf8bd5a82d7539b9deb8d004c938b47bf914785",
+            "output.retrievedContexts.0": "d6b793bb23a351b7418793d96d8e3094c74522cf35f731653c539571da8529f6",
+            "rationale": "d4f3d2312e608dbcaa037a6758d9ed124b90972c8047861567a83978a3aed2a2"
+          }
+        },
+        {
+          "id": "wikicontradict-70",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Blaster_(flamethrower)",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "26ee4d7d0f1c914302c1bd537ffe4beb367774a2ab8ec22dc986602c72dcdf25",
+            "output.retrievedContexts.0": "01aaa32af1ee6922e92e574db826d77137a1f581acb1686a1bdb7a8f7df360c5",
+            "output.retrievedContexts.1": "1724d4b0b01818854795af39683d0bb2ed78ead3d20421035b50f495df36849a",
+            "rationale": "a9f5de2e8431bb2f2fb94ccc52ada07ddaeffa7f5d2cb9983cb45273cad8e811"
+          }
+        },
+        {
+          "id": "wikicontradict-18",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Sleep_in_animals",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "0f915d74cde1f0318396d8cd9d570a1412205e6c559547a9b95a619099a00d48",
+            "output.retrievedContexts.0": "0762abc2bdba4a2d477659ce8b063dbde85aec25908f189da403c10d801b18bd",
+            "output.retrievedContexts.1": "dcdeb2d471ac708a7c72fbcb9b855045c8fa8369af1055a4fd4f75d2e83afa70",
+            "rationale": "1e871ad75fb3cf2bee9d7531df8cf2a1a2288a519e12f09e84197a6f5f50c353"
+          }
+        },
+        {
+          "id": "wikicontradict-63",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Back-to-back_house",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "1f6d3672e743899a10000be5abdac8121c64111aef0af21a24acbb977fd8548d",
+            "output.retrievedContexts.0": "d8b740a0862d400c4e73eb8eea14225976a85d4a04872a15f6039bb597ac4271",
+            "output.retrievedContexts.1": "30aceb72b7f09af221868b7eb99d6ae0010807b988f20f34ffc664424ed38e8b",
+            "rationale": "877e515b83b61b8dce6756aacab28749bb45c514c08247e58921179439036116"
+          }
+        },
+        {
+          "id": "squad-57113c6da58dae1900cd6d33",
+          "split": "holdout",
+          "group": "Steam_engine",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "93ab829083cd6939317c8d38d729cd68383387e0d5608e0c4dd235750e21f92f",
+            "output.retrievedContexts.0": "73afbad581995770bafda2ce0aebd8167d519734331003f9017bf02a85371773",
+            "rationale": "256f79df4f68fc18222fb06ebeade330482bce9cb144f12c3e8c1c9749fcc2f9"
+          }
+        },
+        {
+          "id": "squad-5ad26235d7d075001a429080",
+          "split": "holdout",
+          "group": "Oxygen",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "5c7a34fbabca71753afa94db75f146e9caba5034177f88392308d20611a5dc90",
+            "output.retrievedContexts.0": "1bb8a054229137a9005ea877e0aa27b556891e3521788927c58348127564b154",
+            "rationale": "a570ed8e84d1184ba469dcee0babca6ecbc24787b19aa4f97298cecd12ad2bae"
+          }
+        },
+        {
+          "id": "wikicontradict-143",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Building_98",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "f96f809c9d048fc8f8091304c34d94f2cf5a2cecea731f1a177f6fe01d5bd051",
+            "output.retrievedContexts.0": "f797fc6a9ca7133f27e76f4d2e0ba166370214fa5a3bd37ae15398408aa2c079",
+            "output.retrievedContexts.1": "da759700d84f30395360fa72ae6ab6a2db144c14e675f800f44b7c05f379bb8e",
+            "rationale": "c77d304ea4266602b630485dd8b46c33b163b9586da7369e4af438b8bfba6871"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_75218_128008_46748-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__88342_75218_128008_46748",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "6f49d2c63303f9f118c6316eb3e60dc0be48078327d6f66aa1066e4e47e32ff6",
+            "output.retrievedContexts.0": "21747a565a5ea63cfce0e2c283ad113002e6b8409cd8b9be08bfd61e8d64a032",
+            "output.retrievedContexts.1": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.2": "655bed5b68da4978da4c09f0c347e32700babb51f4d8109580b1d1e4cc1a8172",
+            "output.retrievedContexts.3": "ad9a67bae03ad80fac217eb459801f3c878fcff72c5b9d30aad3da086cf31233",
+            "output.retrievedContexts.4": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "output.retrievedContexts.5": "b8fa5012faf66b2dae3a27af99701e3895587bac9900b9cf8ad6bda33980fa8c",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "wikicontradict-150",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/April_1555_papal_conclave",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "543994b315c33804c3a061bb7ac2aa98abd3aa5850d81f217a99a1069fc8f312",
+            "output.retrievedContexts.0": "03199257db3a76d21684f4eb6948c6e516e9bb62e6c5d0824c5bf0ad7031c030",
+            "output.retrievedContexts.1": "a77492b60fc3a212dce6114f63070727c92896eddb7cc537fa2e0ca6693f9265",
+            "rationale": "67a32790e036034fa8e10de99ff241af9cc8e1e2ec029edad4bce42066f3ed2d"
+          }
+        },
+        {
+          "id": "squad-57332a734776f41900660728",
+          "split": "holdout",
+          "group": "Warsaw",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "f0662c8e64810bba2879edd9bd3ba608270d6352d779d21da2f0b67d9b918bc4",
+            "output.retrievedContexts.0": "b37ba322136b8858601bb5358e7576cd8b84e6f3a8fd1363ee9b99f1196e5836",
+            "rationale": "e1b458ef4d85c605c1fa78963a4f4a8c127680e3f925f1e5eafb50807025986b"
+          }
+        },
+        {
+          "id": "musique-2hop__84847_148696-unanswerable",
+          "split": "holdout",
+          "group": "2hop__84847_148696",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "e49fc7479843e6d9397b2e67ff84f8cfe4205057d338825dfef43fe1467351d0",
+            "output.retrievedContexts.0": "6354820601539fb231c098922db6beb5db2ac7f06468f23eebd525ca4d90cf1f",
+            "output.retrievedContexts.1": "e3cb4722e6c7f54b8c558ea641d52d1f900d1cebfc307cad65168b28a2cd3563",
+            "output.retrievedContexts.2": "83cd63182558196e7eb3d70b61e7a204cedcaf3b2d419714015a4e49b4e67860",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "musique-3hop1__105837_160713_77246-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__105837_160713_77246",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "ad7718246d274ee0fe3d5779fa9b897be6a4817a72bdd94aeb8c3e7f69e8c449",
+            "output.retrievedContexts.0": "04336b2e57d055d15aee23893c642e0fb4af7db2903da5c313171ad516659ac8",
+            "output.retrievedContexts.1": "7d5d6d9aa54d99f2d92e8e03f0d5af9b358456e1708a23797ea44bfb8c27ba67",
+            "output.retrievedContexts.2": "285bc16e689a9ac07af5d2f29b9c0e3cb4e9d3fe54c109eb751dfd581ff73022",
+            "output.retrievedContexts.3": "f70422f5e0d45a274eb89cc444183a35159b8d4ef06f93bdfc1e6545a3417916",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "musique-3hop1__136129_87694_124169-answerable",
+          "split": "holdout",
+          "group": "3hop1__136129_87694_124169",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "577ff19b6921f9e96f816f26a5b2e39aba06a1e3e66718387e8b6c0f22b8f165",
+            "output.retrievedContexts.0": "59e43f35e2e77d838c2b92f73039f2b4bc1a944ab03f6b210dd5712d2f1e8fdc",
+            "output.retrievedContexts.1": "f9f5c8aa658d910cf0b4c6b30ff86f44ace5dc3dde5fce41776a25e4612c65c8",
+            "output.retrievedContexts.2": "4fd8efec917dff84870b46e2f81a8029aed1fc02555a56cac454146b6409a6f6",
+            "output.retrievedContexts.3": "7e88349fd2c1d239c2c1eabb901f9737891c7a4b78dde52ba7994222901ced89",
+            "output.retrievedContexts.4": "e209d55acef118174c7b8d483515c7a07db0da142601a7f603fef28b16c72d7e",
+            "output.retrievedContexts.5": "10a1a2852fb32530395aa722a9364eb93163fbb150f370af94e006ecbc3ce110",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-3hop1__52222_40769_64047-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__52222_40769_64047",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "7789f3cc29c7c8913798790e9e953a8ad46a16a4e4d2786025b2b122fafec8da",
+            "output.retrievedContexts.0": "41cdb548e3523dd2d0343d776d62065d3c539e6df828be1a145ca10bc8ac63c9",
+            "output.retrievedContexts.1": "de2c9963df2d6ae804065b98f3b04a6945a28026f855f6141d905eacf08d9082",
+            "output.retrievedContexts.2": "cca1550348bff7c3f9ae2b51660204f8d6f97a803c70eaae5667147fbbc7cf69",
+            "output.retrievedContexts.3": "d814aba1a252c5c95e43569e2efc109872c3d3573df3254f3763f973be94c1d5",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "musique-4hop1__105688_17130_70784_79935-answerable",
+          "split": "holdout",
+          "group": "4hop1__105688_17130_70784_79935",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "dda50431b5be9d3123e9e6bb2ba3a958b15ce9b078ee7c03860333b88b4a9682",
+            "output.retrievedContexts.0": "2eb82a736658c37dd2b40bed4239081aefcc4772b625770bf51eed1ae5698258",
+            "output.retrievedContexts.1": "53a809db1dcfc99155f433c82f625392f07f847eddfed846295c07e104f44c45",
+            "output.retrievedContexts.2": "b385b8c0300457f11280c5e161a643fba1ebe0a36b95152e4b541574897eb5a5",
+            "output.retrievedContexts.3": "07e49a7a1e45f582195601f565bed719577ea7f58ab28b30dc2b0fb0ed659044",
+            "output.retrievedContexts.4": "1a69c576b18b92fbb3647fd8f076ac6e9ae1e17ef54e9ff6b4b28eb7a63384a4",
+            "output.retrievedContexts.5": "4533a3c8a2ab0953436bd17e8908b408d6cd58e3baff7c9a7025abe18b4eda68",
+            "output.retrievedContexts.6": "6f77d5ef8a94a98948e67da2970eeb59479b50cf0bdb90eac06269e4582f2a9f",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "squad-5ad15676645df0001a2d17f8",
+          "split": "holdout",
+          "group": "European_Union_law",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "58d0b06b9739ac06f38aba41b5fec6f219b365885778a409cd5a1389b15fb747",
+            "output.retrievedContexts.0": "9b37608c96e15deba5be60fd99f3bbf701e5b780225fc1b43915af95af47077c",
+            "rationale": "a171b1291f5396e69c8603e48b8bda3ad2d0ab8434659a6f6b932561f9122627"
+          }
+        },
+        {
+          "id": "squad-5a3e51b6378766001a002582",
+          "split": "holdout",
+          "group": "Intergovernmental_Panel_on_Climate_Change",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "5790027a383d3614c4e10dca96b15612005ad02615890d40a81fc02bf052714c",
+            "output.retrievedContexts.0": "7097fc043d251726d390bf28a141cc5db92ff1ac8c84158fa8666531012e7385",
+            "rationale": "caa37f99d9105cd0c662637157d608a9813d90eb6d724618e48cdd392d39766a"
+          }
+        },
+        {
+          "id": "wikicontradict-1",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Nymphaea_nouchali_var._caerulea",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "2b2574761f9eca69eeccda1bd32cf3c499a36739adb070372869033fe19ff716",
+            "output.retrievedContexts.0": "72fa1bb6dfabdb7981e7e0a069826b1e81f230d3ec3d562edf6fa14eacf8a5d7",
+            "output.retrievedContexts.1": "7a7796dea91bae0f7fe9bc4bc6db8eb6dd5775dc017ababedd8ae3c040bc794b",
+            "rationale": "514d0d8ab721b3ce38165f35d43aaacff53a1d42ad1f0e1b0fe21f34487885ba"
+          }
+        },
+        {
+          "id": "squad-5a0c98fef5590b0018dab49d",
+          "split": "holdout",
+          "group": "Amazon_rainforest",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "3dab327e01c11853e896126c38353a8735aa7733815d67d11384f60e9a98080a",
+            "output.retrievedContexts.0": "329e2dd3e90bd25984d9c186e564a1d7ab4e07d619284ce70de287269ef4a9a8",
+            "rationale": "b3f4364e6a0c80ff24d3e22029ed85491fea059ebe95575c2b78db7f3d5119e7"
+          }
+        },
+        {
+          "id": "squad-57263ea0271a42140099d7c4",
+          "split": "holdout",
+          "group": "Packet_switching",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "84faa2fb100ad38f1828b8f30e3c2138bc39a0c6fc0177ae53887a6b91410d9b",
+            "output.retrievedContexts.0": "63be2650416e20d766eb5aad8897346cb4004a2c3df1e14ea035a76981989e30",
+            "rationale": "1aef1af4e3a1a35f94a2249132b1141d66e6475b183bb516b8a8ef2c81de0985"
+          }
+        },
+        {
+          "id": "wikicontradict-66",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Cesar_Barone",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "936ada034537f93ce838fa0c828f87466d46b3c1371767b15aba4f0c8645ea4c",
+            "output.retrievedContexts.0": "f6538182c3bd29b61786779e825ebee59c1ff714095b9d4cdf9518aaeb8000f2",
+            "output.retrievedContexts.1": "aca59598dd96d7832ba1b164a23096c994217c8ae67d17d67bd283df3e1d3fb3",
+            "rationale": "509ae7b6de2509c28a5ae17c83ee5b79593e0619cfcd2a6ed642d9340afe89ef"
+          }
+        },
+        {
+          "id": "wikicontradict-149",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/April_1555_papal_conclave",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "bc21a6fabcb03d5702ec9967649c3946d0447e4fc90b34e21d8b4ec3568dd570",
+            "output.retrievedContexts.0": "03199257db3a76d21684f4eb6948c6e516e9bb62e6c5d0824c5bf0ad7031c030",
+            "output.retrievedContexts.1": "a77492b60fc3a212dce6114f63070727c92896eddb7cc537fa2e0ca6693f9265",
+            "rationale": "67a32790e036034fa8e10de99ff241af9cc8e1e2ec029edad4bce42066f3ed2d"
+          }
+        },
+        {
+          "id": "musique-3hop1__6379_42197_18397-answerable",
+          "split": "holdout",
+          "group": "3hop1__6379_42197_18397",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "6d4ee32367035a148c1986d38be664d43313308db81ab3928b1e42d68740adbc",
+            "output.retrievedContexts.0": "3097089c59917d2085ef518571f8558eb1cb43cf346bab44e77e843ff62f183d",
+            "output.retrievedContexts.1": "5cec00f3bc7976380cc4e82ac7d06b568acf88bbe39d22a99f66954d67e61a9d",
+            "output.retrievedContexts.2": "366a30464904561eaa8e60539c78744f45cd3f7d6d61cbaeac6b8a4764cb1096",
+            "output.retrievedContexts.3": "afca668ec9697383a60c9b1c878818da6590bdaf8d4e495f169e81a14ad47c5b",
+            "output.retrievedContexts.4": "31b033fcd13bba2f57a7f31dfa72f2703616660aa0d587efc636c7b5035c4768",
+            "output.retrievedContexts.5": "006035a7be56b29f35e67b50e3ecab04c240add5ca822d3df1fe2c77687869c8",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "wikicontradict-229",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/1920_Volta_a_Catalunya",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "57e7875729c64ce173b6fd707c426ae3312fe46ede6ed4c1bb8692c046294ce3",
+            "output.retrievedContexts.0": "8fe90f12081900c6c06f76403ab17b172fb10933d0949f6cfa888182d40ed17b",
+            "output.retrievedContexts.1": "3cafa96c6bfc3c39d55d4ca6d03ee7ade77ef1d36102ed3d11b43de6441916c0",
+            "rationale": "3c96ed4458289560e348501dc9388c1fa5b70830379bbbd9204b6c629b21d186"
+          }
+        },
+        {
+          "id": "wikicontradict-219",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Canarium_luzonicum",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "825859196d0793a9c98fafdcce003c6c335e7f550fc66807d3f618097bc8dc06",
+            "output.retrievedContexts.0": "d271e75d5c09c7ef53e553775b5f19060c7acb9a7e1e148bef5d8d074204cf81",
+            "output.retrievedContexts.1": "2a53a0f4de40e6c2ec763683dd6322d2991ef71684fbb09bae7e331afe2fe616",
+            "rationale": "405e5778b68a1e75e96cf0f77bb87aa7233dceb252d5a4dfe888602462999e2b"
+          }
+        },
+        {
+          "id": "musique-3hop2__19639_90098_10557-answerable",
+          "split": "holdout",
+          "group": "3hop2__19639_90098_10557",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "4ac1a62c74071df22a2f86ba0ac2e56b502995ddf4b1e15a2246c0bb43bee621",
+            "output.retrievedContexts.0": "f4e3686c1ccb42248bc16b7ed207c549426871b4d7b80aac25527621892c27eb",
+            "output.retrievedContexts.1": "79ffcb8abd1454da354e9611c7022b6acde1e800c7fb633ddb9010b28a2df5c9",
+            "output.retrievedContexts.2": "e5a1a0c2f970e71d67a5e1dfa666e718e921d61f3d0ecbeb8d1dd76acbfe473c",
+            "output.retrievedContexts.3": "b3f00f1c16b0b170aec2282992779d593ff721af4a640b2d8573aff6e800803e",
+            "output.retrievedContexts.4": "23710f534c7998609bbf3fbeebec5de5b739fb0a3e55833e7e6d75e3cdc09a62",
+            "output.retrievedContexts.5": "1725d21bbb4ddd86ff94c88164882c1e94e9747e9f9772f6ee76a9161d440fdd",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-3hop1__857_846_7810-answerable",
+          "split": "holdout",
+          "group": "3hop1__857_846_7810",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "96ef05623d4310e1703adb2ea2db327ed5fad061961efa89ca9fd6eef00e4620",
+            "output.retrievedContexts.0": "94b708231325f8e1486b804f8ef8c7ac843ce800986ec56a4709af2ace238245",
+            "output.retrievedContexts.1": "6a7765424e9ae10367ab16a15a195a11829276050749b3ed211323e6e268268c",
+            "output.retrievedContexts.2": "7813ca787e7e1af947f068fa1469417f8667289a122fa52159c70d3e9f6818b8",
+            "output.retrievedContexts.3": "610261b39c10aba17d38218a2d757139b4cd42b92bb48d0757d690729b3e49b0",
+            "output.retrievedContexts.4": "59c7499706a72bcd93e4f9e431e5f3aa7d03f5ef21663e1bc624477bba67cc16",
+            "output.retrievedContexts.5": "e94d744bcfe6c8101a1242f65cb45d0b816deec108c1eb39707babc4a6aa7199",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "wikicontradict-87",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Emperor_discography",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "83139102dc6e639a66552c7f738467a7c37c3c146e1781d4202ed5a842d2ad64",
+            "output.retrievedContexts.0": "e27f689fc157484fb8efa1a688885e0a91f8426a9d027632de68bdb3e2eb90f6",
+            "output.retrievedContexts.1": "2b64a52c58a80ccc577f7cf5141d9718c4a63e963ad35ad1ddb00d782b1064d3",
+            "rationale": "16ab8207ae46de87c3ff486fc560f989a1684453b738ddf3940e6e180ba96bb2"
+          }
+        },
+        {
+          "id": "wikicontradict-230",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/1920_Volta_a_Catalunya",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "0a8617a9184ab171cd8e768216034e9f19e94e86c85eb8412f62a3659b7c5e5a",
+            "output.retrievedContexts.0": "8fe90f12081900c6c06f76403ab17b172fb10933d0949f6cfa888182d40ed17b",
+            "output.retrievedContexts.1": "3cafa96c6bfc3c39d55d4ca6d03ee7ade77ef1d36102ed3d11b43de6441916c0",
+            "rationale": "0900ccb84dd6ea52eee8af0fbea201c9ab9119f0c69c081981e2c8007dab27ae"
+          }
+        },
+        {
+          "id": "wikicontradict-190",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Bloodless_surgery",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "dc30fcf0caf9858cd22f116966e9f3db7203266df6f4dd4d75709e85a0413658",
+            "output.retrievedContexts.0": "a5e2c5fea6709dee2ebd05be6f748d09985b2189ce800b130b0c7909d1f8be27",
+            "output.retrievedContexts.1": "280f381b8660b4f649491f1183f6063734d113fe63ee3c2c9d7fa4f0109215ef",
+            "rationale": "587091d9bae4877c52a10f205ab42cc54155ba61347acf0550db2ddf45e16138"
+          }
+        },
+        {
+          "id": "musique-3hop1__857_846_7795-answerable",
+          "split": "holdout",
+          "group": "3hop1__857_846_7795",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "a6efcc68afcb77a4e02d791a09566397e5a98cf83f4dc790dda472f892bfec1c",
+            "output.retrievedContexts.0": "bd3da8f59fd640678584f2bb0e053e60f490e46bc19cdbfd51b2915f2c1e81d7",
+            "output.retrievedContexts.1": "6a7765424e9ae10367ab16a15a195a11829276050749b3ed211323e6e268268c",
+            "output.retrievedContexts.2": "7813ca787e7e1af947f068fa1469417f8667289a122fa52159c70d3e9f6818b8",
+            "output.retrievedContexts.3": "e43dfd02941543a498c2130b9fd6078b122c4f45f8e1a3164f91060762528a79",
+            "output.retrievedContexts.4": "a4a1ba5ff11508aa54fe3bf7ce8d8b8c3510dd0680c5f0632bcdc0d670abf825",
+            "output.retrievedContexts.5": "2e6d63302a5e0ffc000e350ed014661e30ad2d89329ba4d06c71e81bbea0bd68",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "wikicontradict-220",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Canarium_luzonicum",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "8bbc90d344adf11154099b16db25027d0aac261a75003dc7012d4ac522b7c31c",
+            "output.retrievedContexts.0": "d271e75d5c09c7ef53e553775b5f19060c7acb9a7e1e148bef5d8d074204cf81",
+            "output.retrievedContexts.1": "2a53a0f4de40e6c2ec763683dd6322d2991ef71684fbb09bae7e331afe2fe616",
+            "rationale": "98cafa7ab24279a5edabbd012bb99b3aed4db2effac4c25e455a1fbd1d730446"
+          }
+        },
+        {
+          "id": "wikicontradict-124",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Argentovaria",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "55f0fa5575e7ddb616d256d0b8e709b849cbe9be0f02c1aa7c46819625c32ba1",
+            "output.retrievedContexts.0": "1ce2fc22bb7526d65e2691de95c6a2f6bb194563c5d3278857d7c6809dfee1b9",
+            "output.retrievedContexts.1": "5885e042e8a70a3796fc2a2bda5e46020d385aa14ac73af4cadc0d7b0f2e6891",
+            "rationale": "06439588da47b4f25d3741d55c466bcaf0182f848eb621c37a2f4552c29e43d6"
+          }
+        },
+        {
+          "id": "squad-5ad3d3af604f3c001a3ff297",
+          "split": "holdout",
+          "group": "Steam_engine",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "040a7caeac3b8353ffc60a4e7db97309f2a64f4e6ee1e39704d392a3763822f7",
+            "output.retrievedContexts.0": "be940bee7bb45d696841d22ad78a71a2ca56bbe313476b871dcb65e93cbbc06a",
+            "rationale": "af2e68cd545f8c58eb416250b2b456387d726997ecb0a23cf411e7055f3e1850"
+          }
+        },
+        {
+          "id": "squad-5a1c8c34b4fb5d00187146b5",
+          "split": "holdout",
+          "group": "Jacksonville,_Florida",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "e45497eb691a9da24d64d57cc85bb73d0ec20676d680a5c962670e311ed09e14",
+            "output.retrievedContexts.0": "e1d77a1f9e7bd0b456cab2dbd3c49e298456069561cff9836fe9efbb7e0de51b",
+            "rationale": "4721d489b1c7978c5cf03b1f84e2aced438d76b5a99772fea7e69ee8f15b6c03"
+          }
+        },
+        {
+          "id": "squad-5ad26ba1d7d075001a429358",
+          "split": "holdout",
+          "group": "Huguenot",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "9ca8c1e4431eff8233807cad4cc1229588f88b9d460d80cde2f516e5d3c95d8e",
+            "output.retrievedContexts.0": "64586c5ebc23364070fb9d83b5dedb5d9c847f19daf128b303edc4490b3d3b89",
+            "rationale": "57fc543fe30f7df2be588e0b9369f586e2dfca4691be9c3c4698fa32e1cc91c1"
+          }
+        },
+        {
+          "id": "wikicontradict-112",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Battle_of_Panjwaii",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "b72ed826fd2930b12863bd4458155f74f6b83943f4aeca99aded0c01f6af493b",
+            "output.retrievedContexts.0": "f817c0cfaf3f5aa4969a862eeac52cbfd0d7f0427a33795b4f4b834a97dff1b8",
+            "output.retrievedContexts.1": "cbd7236d04a87717ccb7ad12a053da7b8c0ffcd5a1e7cd20d2645a2874ba1402",
+            "rationale": "b16f56111c552d4922d544af7600fb5e7db56e7c5770d7dba858065461547b70"
+          }
+        },
+        {
+          "id": "wikicontradict-197",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/List_of_association_football_stadiums_by_country",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "d3ee739598bbc5fa089b99bc6b5c59bfbf92972b418c0dae46974a81757ed0c0",
+            "output.retrievedContexts.0": "b8d5da6d83414a456d9f430df1b64175031b40292fba721e1df5cfaf66bd0523",
+            "output.retrievedContexts.1": "2fd7c14855c5845b7187be4f30ceb1db779f46dd0a3da08bf6094297ce67b7e2",
+            "rationale": "af2ed79a8c317d8b32930a1367c65f899e174301b36893379d76df6685141c2f"
+          }
+        },
+        {
+          "id": "squad-5a679db8f038b7001ab0c34f",
+          "split": "holdout",
+          "group": "Private_school",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "a0268c1a40b1de41d3ee457a3b8fee3db8307e1d76964c252dd7b7cdd31789e7",
+            "output.retrievedContexts.0": "2a88a6e435244f1025c628b748e860ab699fad659a4359c6fb5c85d3ee365576",
+            "rationale": "fdf75f358f099a707cd0e470cf3de73e4663e1074a85e1fc13665508270370de"
+          }
+        },
+        {
+          "id": "wikicontradict-196",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/List_of_association_football_stadiums_by_country",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "d60c049b30164e2d728502060086cc81f03d551413b2a82a8f949100f8b70e68",
+            "output.retrievedContexts.0": "b8d5da6d83414a456d9f430df1b64175031b40292fba721e1df5cfaf66bd0523",
+            "output.retrievedContexts.1": "2fd7c14855c5845b7187be4f30ceb1db779f46dd0a3da08bf6094297ce67b7e2",
+            "rationale": "85e460122f403cd604c4dfac276d108df01f84709ffcd8b11e2a2404919925da"
+          }
+        },
+        {
+          "id": "squad-5a637f8768151a001a92231c",
+          "split": "holdout",
+          "group": "Victoria_(Australia)",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "3d8241b8ca5795143b0bc58ef91cf0f8b50996b8ae8eb1ecf755f1d64a8ae6bc",
+            "output.retrievedContexts.0": "2ef6bc8b598c3ae95dea517f30b72d286a3c1ea1c56e1f73f6bd8f2ab9cb63ef",
+            "rationale": "6522f40e757991b0153c6a945c239ca2b8b761ebe4ce103b1bea98fc1688c5fa"
+          }
+        },
+        {
+          "id": "musique-2hop__123214_22402-unanswerable",
+          "split": "holdout",
+          "group": "2hop__123214_22402",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "99582d5616a8543ffcb642c4934af2f79ba46d46d2f6e1bfaaa115408a03e190",
+            "output.retrievedContexts.0": "ead451e663e039aaa1ae696e9573ef486f11290e780ec3fa642a5d48c5e62976",
+            "output.retrievedContexts.1": "710dfaeaeaabcf6781b152336a889408f3329478f8f8891a552abcfb21136d41",
+            "output.retrievedContexts.2": "d4e7fe4060627695adf4b4d018d433807fd894a7bfd26d3d5baefd52d14d4abc",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "squad-57264586f1498d1400e8dac7",
+          "split": "holdout",
+          "group": "Packet_switching",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "bde2653570a14aad80d8afcae4a6e9965f55ca58b7710c3d825889fceb18d263",
+            "output.retrievedContexts.0": "14212c40b27a0e19bf32e180538be5414b13cedcfeecb9acc491564a62569f91",
+            "rationale": "88933257a4fc5c71f444ddd89adb842bcb975e08b4d9929973b882c0aac61175"
+          }
+        },
+        {
+          "id": "squad-5a8913713b2508001a72a4a2",
+          "split": "holdout",
+          "group": "Prime_number",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "b394a4c4b9460ee2131d7d368873072ee9af299b3797873e793dc68aee90ecbe",
+            "output.retrievedContexts.0": "03ea982f284d948986e37c976fdae843ae60b16e9bc2b2f30c5d51a7c1a4117f",
+            "rationale": "996f461d0e9926191b6f8bb4b420251c058f643d70cf180a9fd756955291f388"
+          }
+        },
+        {
+          "id": "squad-57263eaa38643c19005ad373",
+          "split": "holdout",
+          "group": "Ctenophora",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "bf1deac1c22d5132d9d20be56ad79f2e44efa4fee8c33176e1b71a1813951d97",
+            "output.retrievedContexts.0": "f1fd21822238bc914acc770ffbb65f55d8c7f833cb4d0a1c420d323ecdd137dd",
+            "rationale": "3f15cdd5c59d096ead01094d1b3c1c2a84d3f3a52de66d3cb9d2370f1f8baabd"
+          }
+        },
+        {
+          "id": "musique-2hop__30741_85990-answerable",
+          "split": "holdout",
+          "group": "2hop__30741_85990",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "5494fde1754c9adb7358539486e99c24f27cc26ecc1570ef4b6dfdc9fcdc9844",
+            "output.retrievedContexts.0": "5f170eb9d6d110fa1fa042fe30ceffa8c72250bc1744292a7b55174626ae7eb8",
+            "output.retrievedContexts.1": "b5efabb25639638c6b07bd4d115330fe910278eacdfe0efff3ea3a6421d91329",
+            "output.retrievedContexts.2": "d27f414c2134fbd4a0050a933f5cd11c3729a2c91671fd54339554a7459b94ea",
+            "output.retrievedContexts.3": "480b8aaca4110ad3d3580191c4d9e8c7bd4375ff6474b609120b5ad5468555da",
+            "output.retrievedContexts.4": "f033d922bdc80bdee67bacf80e50071739dd2ed8b78ab24274596bf09fcc08d5",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-110",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Battle_of_Monterrey",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "277043c0e9399bb8730df3638707eb34ece49600fc443b7356d711338b3f5162",
+            "output.retrievedContexts.0": "5e55ef713be86b7fbf13bc20d1d629a8b263aacad1f9f84d6c01525be6e9b21b",
+            "output.retrievedContexts.1": "2049df1f01fd2357e20501b68538140f28fa37da29a2f3af0db6c3c7deed299a",
+            "rationale": "a54889af09ba4332a25151c47a1c000ef18eade7269f37e5c848edb34a53a84c"
+          }
+        },
+        {
+          "id": "musique-2hop__130867_54221-unanswerable",
+          "split": "holdout",
+          "group": "2hop__130867_54221",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "a871970e55c1a78d540523af0674512d590a819f77b96494f2da5f210dbc9022",
+            "output.retrievedContexts.0": "558d64389cb68787c3f19a90c2c522676a0fd8e44f6c40caf6bad06893c6c39c",
+            "output.retrievedContexts.1": "988f13a0a0bbe1b6b660129daddb16aa7866ffd1c3d1a3c91dbabcae650d2c82",
+            "output.retrievedContexts.2": "7b46077eabe7ef76e927c0ce49ec4f3f5dad7a156784c95b826f2add45f922bf",
+            "output.retrievedContexts.3": "c4e8b1aedb7179e6d25aa56f6dabdc461a8e35230742f19eb1445a911b3952d7",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "wikicontradict-71",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Blaster_(flamethrower)",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "ebe37682b156f7f3ff720510aa4b80f898a84a5d9816dbc649701c96561d841d",
+            "output.retrievedContexts.0": "01aaa32af1ee6922e92e574db826d77137a1f581acb1686a1bdb7a8f7df360c5",
+            "output.retrievedContexts.1": "1724d4b0b01818854795af39683d0bb2ed78ead3d20421035b50f495df36849a",
+            "rationale": "9012e85bb03f99f926ef72ce92d802e80e0d651258a8a2be8a487230eb2dd9fd"
+          }
+        },
+        {
+          "id": "squad-572f7b33947a6a140053c9a2",
+          "split": "holdout",
+          "group": "Rhine",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "989b089539e0fc8081d5f8340a252fce127f01733288b31167afc25ecd49a6c2",
+            "output.retrievedContexts.0": "804c25a5922e15803ee38548ababd1125916e39e9cd0153b28e6755ec55e9edc",
+            "rationale": "8d63284133607eedfe0aa3b634638dc6c0c41469d53df3b18fe0c709a1c4c150"
+          }
+        },
+        {
+          "id": "musique-2hop__23297_23366-answerable",
+          "split": "holdout",
+          "group": "2hop__23297_23366",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "066a8bd1d7c2ae1d575496f46c6ee6152a0480e621d29e6f5648a2383f1afa02",
+            "output.retrievedContexts.0": "76a9e09e8ccdc7000fdea8238e5b93d6ab7ef28baa6fc6b1d5b48a9469e71c43",
+            "output.retrievedContexts.1": "e80bfb2bd20f325b9c58221074b4d9deeb0fc50e78394503f2ac52f62be30921",
+            "output.retrievedContexts.2": "88b61adc7d742d8a716f5324934a3e2109de1797a090b797356eae0b37b4c0e7",
+            "output.retrievedContexts.3": "38b74e3ce899b4a693a9a58e8afeb02bfdf7d5a68e8b40d5cca01a4421ed2700",
+            "output.retrievedContexts.4": "85cb96a07d309db3f7d4c12854843497ac96183d4ee86e1a2aa413950f5e3004",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-5a63835a68151a001a92232f",
+          "split": "holdout",
+          "group": "Victoria_(Australia)",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "77f34bfab42259562fab0383b291045acea6a8d7b57773b248906a0a0a944964",
+            "output.retrievedContexts.0": "1dd13bf14660147737c3329dcbc515e988f9c216e86af57e2f8c27638569229b",
+            "rationale": "6522f40e757991b0153c6a945c239ca2b8b761ebe4ce103b1bea98fc1688c5fa"
+          }
+        },
+        {
+          "id": "wikicontradict-224",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Castle_Donington",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "a0b65165c4d70cb3dd53ceeb3d994b8a84c7005d5ea90bf2e320ac09c11d517f",
+            "output.retrievedContexts.0": "1035cf9c5f4f7bc7701736be03ce1ef13cbe6009cf3d5139562847a164953f38",
+            "output.retrievedContexts.1": "8df27d46803f8698f58118eddc1fce88abefdebe03b6712212e02eaf588e0a59",
+            "rationale": "4921f56dc5b470c3f978f28fdd09fe2fcf98741971e951385357019e4eeb5ae2"
+          }
+        },
+        {
+          "id": "musique-2hop__30741_85990-unanswerable",
+          "split": "holdout",
+          "group": "2hop__30741_85990",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "5494fde1754c9adb7358539486e99c24f27cc26ecc1570ef4b6dfdc9fcdc9844",
+            "output.retrievedContexts.0": "f7199f54fa71cdc69cdc57c27bffa1e981ae7cedf4ca849fb05aec2a5a59ed1f",
+            "output.retrievedContexts.1": "d38bbbc7a34ff0f7087498f160cfdc8fb8e1a1b777ee31fd8a94fdf979359153",
+            "output.retrievedContexts.2": "33bb5bc27e3fa6f515ae4a6ab1313e1b7c1f645a9f014a184d4a8d1c43731306",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "squad-572746addd62a815002e9a60",
+          "split": "holdout",
+          "group": "Private_school",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "72dc9c59672fd2a2d9102a4f074a314ea1475c7c151e2108313cf076af8fdf5d",
+            "output.retrievedContexts.0": "8a1e73994613f7c76c60df5b5fa0bbf0387c8c4c1fd6cdf6522691e28bc33d2d",
+            "rationale": "a13746611be2ae3f8536d80ef9a147393a07c6af16c878b03f80e0765e1ceda8"
+          }
+        },
+        {
+          "id": "musique-3hop1__105837_160713_77246-answerable",
+          "split": "holdout",
+          "group": "3hop1__105837_160713_77246",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "ad7718246d274ee0fe3d5779fa9b897be6a4817a72bdd94aeb8c3e7f69e8c449",
+            "output.retrievedContexts.0": "b6c1370f1fe91a8ce4d95b9a618519dd0e83b8538d75c150f2a83824613229b7",
+            "output.retrievedContexts.1": "f70422f5e0d45a274eb89cc444183a35159b8d4ef06f93bdfc1e6545a3417916",
+            "output.retrievedContexts.2": "04336b2e57d055d15aee23893c642e0fb4af7db2903da5c313171ad516659ac8",
+            "output.retrievedContexts.3": "3acf050415997921e8445e88f1b84e4db95e987e1cb569c7d567d0ed8102d3b7",
+            "output.retrievedContexts.4": "30083ff4b1e79189530f1495fb6abb0b445b85f285b3d0d2f2a3438d6d47af65",
+            "output.retrievedContexts.5": "74d9e852662545824607f2f70688f52042a1a90d74c47fc66d28a8a84b35d2cb",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_75218_128008_89859-answerable",
+          "split": "holdout",
+          "group": "4hop1__88342_75218_128008_89859",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "0f79d4f775ac2eaf8d51d6aef50bb41397f9562407901aea62ed54dec99d27ac",
+            "output.retrievedContexts.0": "e75ed68581f5c84f1487e63c9a69baee2e5dca86d4af1e424362a44287498db4",
+            "output.retrievedContexts.1": "efbf424b8dafe8deaefb921a55f63d58454685097219fe3fdd86b9333411178d",
+            "output.retrievedContexts.2": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "output.retrievedContexts.3": "55344fda427ce486578cd3b6505d7ee2045c33fd46741c808c24bf7744248b13",
+            "output.retrievedContexts.4": "e0a2285947d98f5d184e93d183516279bd5da7a2289e905527cfa954958f00e3",
+            "output.retrievedContexts.5": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.6": "21747a565a5ea63cfce0e2c283ad113002e6b8409cd8b9be08bfd61e8d64a032",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "musique-2hop__96812_130869-answerable",
+          "split": "holdout",
+          "group": "2hop__96812_130869",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "206ea2e1e60e3d2a2562e8070f8ca7a10140742e3ecaefd0f98de87771551458",
+            "output.retrievedContexts.0": "b258a9acf2b93924a5370d9295a2e0f4070beb32561a415c35dcc3e823fb15ad",
+            "output.retrievedContexts.1": "852d65c7a56e77bb20fa6dbeb7e7b4670a35dc2891ef94924d221496bccee112",
+            "output.retrievedContexts.2": "5b1eeec9c43a2699d280a65bb529d243e45c9c540ac0f70e50045db9fb4d0946",
+            "output.retrievedContexts.3": "aa9cac4a2d8b77d70d973aeee62c29cc50772f52126bfb150ad4f40b4cd8a653",
+            "output.retrievedContexts.4": "909895531944bb279042090229da0de97ca1a8c2acf90c1b186ccd08f7bec8b8",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-57269e3bf1498d1400e8e519",
+          "split": "holdout",
+          "group": "European_Union_law",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "11cbde552c26520c137c7de262cd012962f3f819f9f806153bb735a2d0648278",
+            "output.retrievedContexts.0": "bcb1003142eb15184ba0d74747c2dbc7e26be98c4f3660693e8dde9997d2101f",
+            "rationale": "f1e00649e326a035e0fd432a1744bc6362f808322835d01d2270c087ca755b5d"
+          }
+        },
+        {
+          "id": "musique-3hop2__89854_92991_76291-unanswerable",
+          "split": "holdout",
+          "group": "3hop2__89854_92991_76291",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "58f532da76890b0cf51b195e94e54c50b1962cc39141da96cf94d43fc6ab2ca9",
+            "output.retrievedContexts.0": "acaa15f3db4af1b8559c466781049980b3538119b4515d2e25619cf3832effb3",
+            "output.retrievedContexts.1": "e7cb5cd5f9fbd85914cf70d2a4adc30d48da0fb8a6c5244e4d998a2563d65002",
+            "output.retrievedContexts.2": "7adcc5438c9ed3d0dcbfa9b4fbd777e6673371a6086048bf15f5e198aca58234",
+            "output.retrievedContexts.3": "6d58871da8f61992fc30ab1b3a17ce03dd43f79fd393170986ad17b4d47c6bd4",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "wikicontradict-85",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Charles_D'Oyly",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "60bd7494b21b1f2145d7882bdbe1e319cb489879e0f8d15df7ec4f814b1355d7",
+            "output.retrievedContexts.0": "986891a401f289639bc7e703167b5ab53a958d42ffc493667d5ee39430daf5d1",
+            "output.retrievedContexts.1": "926c83cbeb530f4a6d6e15316f70201551ae55d4f0600395070a2b1373d9a828",
+            "rationale": "08dd0d01b3b4498b66f9f32e11f6625adf7e592a9e2d6dde496e9c2108e3eebb"
+          }
+        },
+        {
+          "id": "squad-572970c11d04691400779467",
+          "split": "holdout",
+          "group": "Prime_number",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "0ba5329825672984d843bec411e60b619e4d08e3980511e3d53573a86e23b6ca",
+            "output.retrievedContexts.0": "03ea982f284d948986e37c976fdae843ae60b16e9bc2b2f30c5d51a7c1a4117f",
+            "rationale": "d8375cb39793982a9fd973c7e3ea79ac457925fd3322c0a12f29275403407566"
+          }
+        },
+        {
+          "id": "wikicontradict-86",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Emperor_discography",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "79f110490b59d50329e85daa15232fb8072fe9dacfce6b96d53009115c701790",
+            "output.retrievedContexts.0": "e27f689fc157484fb8efa1a688885e0a91f8426a9d027632de68bdb3e2eb90f6",
+            "output.retrievedContexts.1": "2b64a52c58a80ccc577f7cf5141d9718c4a63e963ad35ad1ddb00d782b1064d3",
+            "rationale": "6167575f4437dff082e44bf48f93864f839960c484a0322dd775bcd6328f8712"
+          }
+        },
+        {
+          "id": "musique-2hop__156702_51769-unanswerable",
+          "split": "holdout",
+          "group": "2hop__156702_51769",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "9ff7a37b8ff6de8324355fbb32c539dc0effe0ebed66de70243e6cd62f8e1345",
+            "output.retrievedContexts.0": "c788620926d3ed40f9affb02866a0a5d7c1c122fc4f0bc51b3ab5e244ba9a465",
+            "output.retrievedContexts.1": "0c29cf1fc93e36be8baf257f963e5c98210a4f48f322d4496d4310bd264fe03f",
+            "output.retrievedContexts.2": "677e06d0bbd2f5710653a787369eea41aed67439d564da1e7699c629aae5c279",
+            "output.retrievedContexts.3": "5df565da5f9446fe85d71550de4aaf79ba0ff20fd2d827f7c63b4b434ab52a11",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "wikicontradict-17",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Heinrich_Marx",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "eb59215ce7bdb2d042ae582b8dee015a756f1095f12e4f40d6c114e2899aee06",
+            "output.retrievedContexts.0": "67ad82711303e15460cea9020f74fc29c7c034d2765535c52600db4e0397a438",
+            "output.retrievedContexts.1": "0622cdafc977c1e526adb9fddf194e9ea39ee27e4ffc41f14a5beb9d941d79c3",
+            "rationale": "62830853aeb7fba76caadd440344a7ee5dee33ceaf6992bc53021f618a51d8e0"
+          }
+        },
+        {
+          "id": "wikicontradict-160",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/2021_Carlow_Senior_Football_Championship",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "9434fe30ba7f39e8c94f95196779ea17de239c8a5baa0e442d5b374a8685e373",
+            "output.retrievedContexts.0": "55c5e30c5ab507b2218d7f15a172dc53adb5214b569b2e46f93e3f6b3c076ddc",
+            "output.retrievedContexts.1": "280b5fc3a0f8b7f5c2a7e76bb249d0fec5ff4e9915b180b456e801e4045ce3bb",
+            "rationale": "539b53954fbd1072056e85bc3fb4ccee6e3673f2a2db96805cdbbc54fc0c097a"
+          }
+        },
+        {
+          "id": "musique-2hop__23297_23366-unanswerable",
+          "split": "holdout",
+          "group": "2hop__23297_23366",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "066a8bd1d7c2ae1d575496f46c6ee6152a0480e621d29e6f5648a2383f1afa02",
+            "output.retrievedContexts.0": "3465f43f0278c71db8e11fd3185f3ba921b064c3098c108b02305a4fbca99f7f",
+            "output.retrievedContexts.1": "8f2f9af13886013d97acb51e49754320676f526cbb51f43cb384ef8325f652b9",
+            "output.retrievedContexts.2": "93faca53517027bccd7c8d12604c8794a2170a7946a7769b394505b846c73b75",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "squad-5728455bff5b5019007da07a",
+          "split": "holdout",
+          "group": "Amazon_rainforest",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "d5ad2ecc3a3c5aecf547a98729a2dab596e67ac65707da873f7dc4ef5e1ec275",
+            "output.retrievedContexts.0": "6490f518fe350da9641471f3a1a36ab4a64fb7a97f05b88e0eee6eef8ff7e18f",
+            "rationale": "515c44cfd073a164e8f5e64b954d6cff0616400fad04cc34f8d12651a8b46a2c"
+          }
+        },
+        {
+          "id": "squad-5a1c8753b4fb5d001871466a",
+          "split": "holdout",
+          "group": "Jacksonville,_Florida",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "4c4bd2625e33fc13d4178efdc1455bf0b23630113a34fbafedd8c610c5d558c1",
+            "output.retrievedContexts.0": "a35e1c42b814138bccc4c2e3471cae108b831e3a97eabed131e090b2af71e6fb",
+            "rationale": "4721d489b1c7978c5cf03b1f84e2aced438d76b5a99772fea7e69ee8f15b6c03"
+          }
+        },
+        {
+          "id": "wikicontradict-246",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Alexandria",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "460e3b2fc08937a447867cf95f7969b21a41025be81391512421454e91ca3786",
+            "output.retrievedContexts.0": "6fba552e4c7e08822a6ae2b7e7f4a18738d0f097dde43bf5f21089f0a1318dc4",
+            "output.retrievedContexts.1": "5f107ecaedaccd60abee96adac5e0237ed0e82a73171dc161dd436243346985a",
+            "rationale": "048bfad1e1a9e02b7e8a3f5df05297781a32e35698db279309c0db07a9bc4f51"
+          }
+        },
+        {
+          "id": "squad-5a55242b134fea001a0e197f",
+          "split": "holdout",
+          "group": "Packet_switching",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "c0168b5381793c9a8a51893d49372fd1fdca49655281eeb4c54829fa31089a24",
+            "output.retrievedContexts.0": "d9913b5e5e777efc0d65607a482cfaa5392fd55dcc60d25f59d9c976bb3b26a5",
+            "rationale": "d1678140570dc8e99308f0b02c0ba417401d19005983aac06039e9f115869e68"
+          }
+        },
+        {
+          "id": "musique-4hop2__71753_158985_70784_61381-answerable",
+          "split": "holdout",
+          "group": "4hop2__71753_158985_70784_61381",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "89414e74f3d58ab0923861428839f77682ece6f338c139e074bc1637264ce899",
+            "output.retrievedContexts.0": "d8390a61cf5fcb8ba7500dda312f2daebd07e8916e358b0f92374f43cba77957",
+            "output.retrievedContexts.1": "a508902800fcead9ff7083686801073724a0a09aef71303b5b755ddb6cde7c54",
+            "output.retrievedContexts.2": "406e377d359b17acca17ceb0dfe4800ec5f721f06d6b10692fa97036133d2c2d",
+            "output.retrievedContexts.3": "dcaa17eeb79bfa29f8250d0672c4c4bfd8b87400db84a1e9d56468e8f83a250d",
+            "output.retrievedContexts.4": "1a69c576b18b92fbb3647fd8f076ac6e9ae1e17ef54e9ff6b4b28eb7a63384a4",
+            "output.retrievedContexts.5": "b6bfb9256361acb868643d84757f063c863ea638c27f63a749bbaa3fbce058ef",
+            "output.retrievedContexts.6": "b9c0e84fdce8a21f79142e1083cb019e31cdc972d40e0b9dcf522435419e7f04",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "musique-2hop__31124_31093-unanswerable",
+          "split": "holdout",
+          "group": "2hop__31124_31093",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "02382bc234515e020d30a598fb8dc250faca4094b9f5824a1c977bdc8a1506b1",
+            "output.retrievedContexts.0": "ba6a6238aad0acb4bf35f63bea0f132f7d50feb7f414f3cd1168be500f207aa3",
+            "output.retrievedContexts.1": "e815a5a25700d316a2a8a414510ca2c2b256d0fb3ced7ba4c88dcb98150060fe",
+            "output.retrievedContexts.2": "225171f8b7e04d1e513ea82bea0448dbe760f4682b5faa18528dc73224de455e",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "musique-2hop__31124_31093-answerable",
+          "split": "holdout",
+          "group": "2hop__31124_31093",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "02382bc234515e020d30a598fb8dc250faca4094b9f5824a1c977bdc8a1506b1",
+            "output.retrievedContexts.0": "e815a5a25700d316a2a8a414510ca2c2b256d0fb3ced7ba4c88dcb98150060fe",
+            "output.retrievedContexts.1": "b9469b631ca03e195892d0eecf4c3c70457e89ce8e9adca185057f9d47a447f0",
+            "output.retrievedContexts.2": "3af37b6609e484bc4f2c5b6dfab976dde7d177b490f1e9b7b7c406f5ce290d1a",
+            "output.retrievedContexts.3": "6bf16b28397df24cc449e22f4a670fd5a9eb71b98f2a786bed456d1ea52f53b4",
+            "output.retrievedContexts.4": "29eebbb3c39ba004607e2496afcb89256d400374ae5ae9a37ca69eb75dfc56ad",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-5a8930573b2508001a72a505",
+          "split": "holdout",
+          "group": "Prime_number",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "0c9e273108d060ac5956660f075d0132757169a83a4fa3550a5db6d2fd0ec8d0",
+            "output.retrievedContexts.0": "32a0dfbb09ed32aec7e5781017443faf0d181dc3baf25713e1ccabb73b1ee77d",
+            "rationale": "996f461d0e9926191b6f8bb4b420251c058f643d70cf180a9fd756955291f388"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_49853_128008_46894-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__88342_49853_128008_46894",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "dd8cde17fe349d27e588782c212a89380bd4a127bf054e417decbcd1a3619d47",
+            "output.retrievedContexts.0": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.1": "020d586adb107ae49e06abbac9e3d6a96897ee995770b4121953f561f9e13784",
+            "output.retrievedContexts.2": "6d71d85e11b032ff8f3396fc7e5539767b64bf75fd554b9d0b01b45a3a739c1e",
+            "output.retrievedContexts.3": "2ba8e0098087652c26f9259632f3e5abdbe1c1dfdf661d04219227407c6bb83a",
+            "output.retrievedContexts.4": "73931394335551fc94f1194c8f65cd5685555046c8733ebf8f026b032fa32f8d",
+            "output.retrievedContexts.5": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_75218_128008_89859-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__88342_75218_128008_89859",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "0f79d4f775ac2eaf8d51d6aef50bb41397f9562407901aea62ed54dec99d27ac",
+            "output.retrievedContexts.0": "9da96f70fa8d8cb6e475a67dd17af82503c90bab5a0c882855b3d3fc41a96c4b",
+            "output.retrievedContexts.1": "776d107b394bdc3774988150879628a7735adb6d113d8e34b648e914a4d9b4d4",
+            "output.retrievedContexts.2": "55344fda427ce486578cd3b6505d7ee2045c33fd46741c808c24bf7744248b13",
+            "output.retrievedContexts.3": "6130d911b113f92eeb54929891aa85efa0fd5abb305b2fc7866d5253abcfa35e",
+            "output.retrievedContexts.4": "21747a565a5ea63cfce0e2c283ad113002e6b8409cd8b9be08bfd61e8d64a032",
+            "output.retrievedContexts.5": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "squad-57281ab63acd2414000df495",
+          "split": "holdout",
+          "group": "Jacksonville,_Florida",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "14ed66d8bcba784752da0b57279730f67dcdf1f3ae9d0958e20faaefdcaac9cf",
+            "output.retrievedContexts.0": "3d913b06d94a02376db7ad12801739d73c4412833b9f3a3d45390da376256d0d",
+            "rationale": "644f824feebbe9d9b3e304a61dc526f576f9e2de2a978e3e7e998aa3eb7fc05e"
+          }
+        },
+        {
+          "id": "musique-3hop1__857_846_7795-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__857_846_7795",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "a6efcc68afcb77a4e02d791a09566397e5a98cf83f4dc790dda472f892bfec1c",
+            "output.retrievedContexts.0": "7813ca787e7e1af947f068fa1469417f8667289a122fa52159c70d3e9f6818b8",
+            "output.retrievedContexts.1": "dc74db4efced34ec4981a5d4dbf816b5860e73e24c91a532a2ebd7f17707fa85",
+            "output.retrievedContexts.2": "3082d4c11f2ef38c0a432c8c9d909552c5cebcef4689bd044317476adbb28b6a",
+            "output.retrievedContexts.3": "0b42d633cfa4f2c9effee2022f2d0d1219091443ef40c68f427ae2a20d973bc3",
+            "output.retrievedContexts.4": "6a7765424e9ae10367ab16a15a195a11829276050749b3ed211323e6e268268c",
+            "rationale": "6ff47ce976208a8e944b0238592d8a186ae3e3a6513842a315541d4a87715f88"
+          }
+        },
+        {
+          "id": "musique-2hop__96812_130869-unanswerable",
+          "split": "holdout",
+          "group": "2hop__96812_130869",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "206ea2e1e60e3d2a2562e8070f8ca7a10140742e3ecaefd0f98de87771551458",
+            "output.retrievedContexts.0": "aa9cac4a2d8b77d70d973aeee62c29cc50772f52126bfb150ad4f40b4cd8a653",
+            "output.retrievedContexts.1": "0dbdaa20bb0750c0a9bd5cfc9b791d5412c4f073f17609061e0fd9798d0e7fd0",
+            "output.retrievedContexts.2": "8974a3e2cfabc536e72e6a684b7f879104001f1355107b9c9229809eabbac23f",
+            "output.retrievedContexts.3": "c8918867b75606f3bef0e2407104fb3a7aef7f862fe9927c851a4132039739cd",
+            "rationale": "882814eefd23b520389b2c81b0dfd686edab06fe199a93283c265c8e6004e6d1"
+          }
+        },
+        {
+          "id": "squad-5ad2b72fd7d075001a42a022",
+          "split": "holdout",
+          "group": "Rhine",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "3c43333e32b5f279e951743963a9889a53d8d4c080a817a2b465a8d7dad7f57c",
+            "output.retrievedContexts.0": "dd7857f10f7e487d744935798a225792743a3c103b1d4db8a14b1172c9682c3f",
+            "rationale": "cca583ff1a3a4505b43379bf7c41c275a06b2d3991646b7471d34af23b2e2d29"
+          }
+        },
+        {
+          "id": "musique-3hop2__89854_92991_76291-answerable",
+          "split": "holdout",
+          "group": "3hop2__89854_92991_76291",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "58f532da76890b0cf51b195e94e54c50b1962cc39141da96cf94d43fc6ab2ca9",
+            "output.retrievedContexts.0": "8302e955a81391ed2e28cdf72b2a441052b3a9fdc780974c7e79e07e5abd67e4",
+            "output.retrievedContexts.1": "6d58871da8f61992fc30ab1b3a17ce03dd43f79fd393170986ad17b4d47c6bd4",
+            "output.retrievedContexts.2": "acaa15f3db4af1b8559c466781049980b3538119b4515d2e25619cf3832effb3",
+            "output.retrievedContexts.3": "3418f52978285ca2be0fa12edef13f5ad6a3e1473ae1e5ece4fc5a2688132b67",
+            "output.retrievedContexts.4": "051fb058b5bfb5ef11fa03bf7bd1856b37ad7260dd031ed8b60e34831a2f08ee",
+            "output.retrievedContexts.5": "7adcc5438c9ed3d0dcbfa9b4fbd777e6673371a6086048bf15f5e198aca58234",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-2hop__156702_51769-answerable",
+          "split": "holdout",
+          "group": "2hop__156702_51769",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "9ff7a37b8ff6de8324355fbb32c539dc0effe0ebed66de70243e6cd62f8e1345",
+            "output.retrievedContexts.0": "c788620926d3ed40f9affb02866a0a5d7c1c122fc4f0bc51b3ab5e244ba9a465",
+            "output.retrievedContexts.1": "677e06d0bbd2f5710653a787369eea41aed67439d564da1e7699c629aae5c279",
+            "output.retrievedContexts.2": "2e4ea00a02187fba318c3ba41ed4b840bd3ea191943c4a9c88dd450d98a0dd43",
+            "output.retrievedContexts.3": "25c7d73ceb83abe6caa83a16580ec2e2e391cbe97412dff71bd7c50da9a17c6c",
+            "output.retrievedContexts.4": "05a4c063e989ff5fef22620e479ef3055441b661da7ecb5c8ea2f306a9611630",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-57294279af94a219006aa20d",
+          "split": "holdout",
+          "group": "Intergovernmental_Panel_on_Climate_Change",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "8c02acc323ae3cd063f5dbfd6b8414a8bb0dcd1fa0ffcb7a552298b4d61bcab0",
+            "output.retrievedContexts.0": "41e21fa726a42940bf952e16ff6c966f65aef98539bfab9974b8f54fbaa8f53c",
+            "rationale": "dee845f54a3bd8fcb23da5b939526bb8f980147caa36154a312893bf3824e49b"
+          }
+        },
+        {
+          "id": "musique-2hop__130867_54221-answerable",
+          "split": "holdout",
+          "group": "2hop__130867_54221",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "a871970e55c1a78d540523af0674512d590a819f77b96494f2da5f210dbc9022",
+            "output.retrievedContexts.0": "ff065e2a0c74ce07df49c8d87a08ae655bc9caa28de8ffe2d9fdb05315e38049",
+            "output.retrievedContexts.1": "88c932df56f713d0f9f7ca397dfeca41eadb70f8cd19f335671545d8fc4dce5b",
+            "output.retrievedContexts.2": "c4e8b1aedb7179e6d25aa56f6dabdc461a8e35230742f19eb1445a911b3952d7",
+            "output.retrievedContexts.3": "db16a6d26765357f29d0b56916d29fa3ca37ac6c9d04ec2aeb44a390c168642f",
+            "output.retrievedContexts.4": "6614b576922105716e55e37972743cc850f387bb9a94b7d21e31596615eee5f1",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "wikicontradict-83",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Dinigeer_Yilamujiang",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "79b610e919f1ae2564396344d10f41c6130d21cc9b80265cae1a32b576960be1",
+            "output.retrievedContexts.0": "bf24062da2a4d56233f52390681e8470749314f3d6a5986ec65c10b76f6e9af2",
+            "output.retrievedContexts.1": "dd825f8169f051bc3f027cca3305f98818af8529956197fb923824fc6590c318",
+            "rationale": "31f2697dd734c39d44792012c6980e78e063bd6d73038b1f4836d7e507f6c725"
+          }
+        },
+        {
+          "id": "wikicontradict-105",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Bandra_Terminus–Lucknow_Weekly_Superfast_Express",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "1156a6244a8961f3240b077ab7830b700c4d190cea334cd86e6e9be1138de9b5",
+            "output.retrievedContexts.0": "bff67e9f6d0574c2b64c0bf45dd12210fa45f1d5e9c8e1fac2f5cfab94f75456",
+            "output.retrievedContexts.1": "c4ee64644c648eef9c59e0de7b8b1a1045962159c4b944cba5a61e68c228ac8b",
+            "rationale": "8b60f9477ed1d87c2e9472651e8e5e88ed099c7f8137e24f603fe28b3d7a3cd5"
+          }
+        },
+        {
+          "id": "wikicontradict-159",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/2021_Carlow_Senior_Football_Championship",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "2c529e6e3d9e2b367ebafe23e3a626e13d689748acef43a1615d347f9abfccf5",
+            "output.retrievedContexts.0": "55c5e30c5ab507b2218d7f15a172dc53adb5214b569b2e46f93e3f6b3c076ddc",
+            "output.retrievedContexts.1": "280b5fc3a0f8b7f5c2a7e76bb249d0fec5ff4e9915b180b456e801e4045ce3bb",
+            "rationale": "6271691582c3a1b01070e0251a26791175a0b8952f166f369673c844db43a784"
+          }
+        },
+        {
+          "id": "wikicontradict-48",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Nymphaea_nouchali_var._caerulea",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "3b4b21dba6108f8ce1b6488506460df4f8fa1beb32ce789636da5959b18a81ce",
+            "output.retrievedContexts.0": "b5b26824ed747251f9355a8707a6928f347c08625c9f6a7d181897de3cca36e7",
+            "output.retrievedContexts.1": "4b716685983cdfab7640be3840b635d661be92e92a5d9d1ab77932bdf1aabdb1",
+            "rationale": "06d2aeebb0bfbc3019abcfa3e2f3b9ab7521d6083b7a03399f68094b0cb06e5c"
+          }
+        },
+        {
+          "id": "squad-56ddde6b9a695914005b962a",
+          "split": "holdout",
+          "group": "Normans",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "c2a38328c91e8828874f48bd9c54d751062676adeea1d5cda85c85c09f59025a",
+            "output.retrievedContexts.0": "dd5c8526091ce0e937a062da23833808b4e54d9ce41cdc101173265b6a718bbd",
+            "rationale": "85938205490f2f2a5d303955ba08a675a42d4208103e64842fa61805f4dc646c"
+          }
+        },
+        {
+          "id": "musique-3hop2__127483_76623_10557-answerable",
+          "split": "holdout",
+          "group": "3hop2__127483_76623_10557",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "30f6f6638b47757b0820f342ec1d935ec48a336bda9efca837285153baa146c4",
+            "output.retrievedContexts.0": "0073db46c20d0759a2e1bfc3da3fcb74753dc23631b2e5e18bc33d669c909ced",
+            "output.retrievedContexts.1": "9ae8eb05f097fbcd11cd6b2c580f1df0cf6668f2083b60d6c234627c056684a7",
+            "output.retrievedContexts.2": "64edc64a8121b3506c29ec236463172e7cae42a6b0a2e208086ed0fcc9bce181",
+            "output.retrievedContexts.3": "b7ca9f4ccd87e0c278874c585118cd47e4c11997911be5692636de2a0dddcdd1",
+            "output.retrievedContexts.4": "bed5d0825bb83e511541cd845023a87deb938802fd40ba8c84563e7b01a5fd6b",
+            "output.retrievedContexts.5": "b3f00f1c16b0b170aec2282992779d593ff721af4a640b2d8573aff6e800803e",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "wikicontradict-104",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Bandra_Terminus–Lucknow_Weekly_Superfast_Express",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "1dfd03704206c26c52c4098a00432c1b2f165b0b3940182ddef0098bc61745e0",
+            "output.retrievedContexts.0": "bff67e9f6d0574c2b64c0bf45dd12210fa45f1d5e9c8e1fac2f5cfab94f75456",
+            "output.retrievedContexts.1": "c4ee64644c648eef9c59e0de7b8b1a1045962159c4b944cba5a61e68c228ac8b",
+            "rationale": "13a34f56b2f93cabd3ff01189d61d059c8754a7a9d968ee2c1bc16f2a9ff552f"
+          }
+        },
+        {
+          "id": "musique-3hop1__128865_30587_83479-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__128865_30587_83479",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "b3aad028a9c406b680749e192481362413093383760f20fe78e2be7221969461",
+            "output.retrievedContexts.0": "f25fab121d49ad51c35da5dda612e10aed0233945f26cc35754c1b8c0cacf478",
+            "output.retrievedContexts.1": "ec31cac75fe199a458bf074c5336587d0d8c11f30760b7f9b45b5a1e25e6ed13",
+            "output.retrievedContexts.2": "c49fb82f013f1ea9630b6b4a067fe45a93a031a0532fe9877f14a6880049b524",
+            "output.retrievedContexts.3": "4c30f1d880729acde9a7ad37d48e251272e0a63043346e48a7980ecda1b463a7",
+            "output.retrievedContexts.4": "679fe72a765a181b9fbd0f68eaed64ef50093c5913e30f9e7da828496e9105fc",
+            "rationale": "6ff47ce976208a8e944b0238592d8a186ae3e3a6513842a315541d4a87715f88"
+          }
+        },
+        {
+          "id": "wikicontradict-191",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Bloodless_surgery",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "a124ec9191b082897b769858d249df77ed721d6689332b49c8b484afde1d4b3e",
+            "output.retrievedContexts.0": "a5e2c5fea6709dee2ebd05be6f748d09985b2189ce800b130b0c7909d1f8be27",
+            "output.retrievedContexts.1": "280f381b8660b4f649491f1183f6063734d113fe63ee3c2c9d7fa4f0109215ef",
+            "rationale": "773a166e6a7f3772bd8b504283d16ebb39b9aa472ca47c425620a372eb5ae235"
+          }
+        },
+        {
+          "id": "musique-2hop__39954_65371-unanswerable",
+          "split": "holdout",
+          "group": "2hop__39954_65371",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "f17afcc75f7654e1cdfc9cee672a6d72dece6d4e92b48d50ba606e5c9f28ff2d",
+            "output.retrievedContexts.0": "6c3f78cd438d576fba812fcd0d5672b2a0a636a6510804fdb1a1b0c8f9f10562",
+            "output.retrievedContexts.1": "3ba4444bb2b5e667c7bfb2e9b8c7559548ada424f7285c9f148a38561c4e9ced",
+            "output.retrievedContexts.2": "7699f1ed98ac78697ca47a67e6284d26792dbaeb914e101fa9e3154e4ee7ac0d",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "wikicontradict-101",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Aedes_albopictus",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "bcd6e43b63d3a8da169f9e009f1b3fb5b535488b5a4a50a34861d8b2056d0bfc",
+            "output.retrievedContexts.0": "755f3191d6c47c25520ce3190422d5a945eef802cbe9d73a187d03ea929d5e95",
+            "output.retrievedContexts.1": "042ae1823a9ee23959081b153a852e23b9604a585aaee91bfcb437c85223a2be",
+            "rationale": "7ffd4ab76528d9fb20e51ca2f555437d95006f1c5e213769a35c0b5fd8c823e4"
+          }
+        },
+        {
+          "id": "musique-3hop1__147225_30587_83479-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__147225_30587_83479",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "0162b385d5d80439937d6585302b8e73a02ac5e69ce1050ccc43a88567616341",
+            "output.retrievedContexts.0": "126014776d3cf614f797e66fdd00b5e7fb41f74fcedb587ce5dafa87c465c114",
+            "output.retrievedContexts.1": "4d1022ca0e4ccc8aa2f0c22e7f4d0f1b2a5c80cae244c421f0beabb7a2e48cad",
+            "output.retrievedContexts.2": "ffa387ad028ac03139c74fb818f545fddd1fe393ca64b1db92f8189feb4f5138",
+            "output.retrievedContexts.3": "ec31cac75fe199a458bf074c5336587d0d8c11f30760b7f9b45b5a1e25e6ed13",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "squad-5a7b064b21c2de001afe9ce2",
+          "split": "holdout",
+          "group": "Fresno,_California",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "88c33e46d0b341b5a2873c8735a6f496f8730b9745c7a7e80e82ee8e4e3d3812",
+            "output.retrievedContexts.0": "b55f93537b0ed64fd665fb8381827e663f16411f4848025713a9aaa3ac0af0d5",
+            "rationale": "84f73a58cdb629d7ccbf41b68cce97aea4b8d1104c0060004860e5e6b4f1761c"
+          }
+        },
+        {
+          "id": "squad-5ad53d705b96ef001a10abd2",
+          "split": "holdout",
+          "group": "Computational_complexity_theory",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "63228086e1d1a1085aefb848e23510d047b881c71e82832ddefd128cf2b1fe2f",
+            "output.retrievedContexts.0": "6233f5ff4a063a8401e5bbc7f802133992c089ea6b276dbbe6462d513f33c086",
+            "rationale": "7c3b0aa2f4f2c42ff5edc355b904f10033d47a48565eddb923a3109384a273d3"
+          }
+        },
+        {
+          "id": "wikicontradict-144",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Building_98",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "18e2f3ef198c39586d858af08a3347346784524facb293b1bf7e4f795cc86f74",
+            "output.retrievedContexts.0": "f797fc6a9ca7133f27e76f4d2e0ba166370214fa5a3bd37ae15398408aa2c079",
+            "output.retrievedContexts.1": "da759700d84f30395360fa72ae6ab6a2db144c14e675f800f44b7c05f379bb8e",
+            "rationale": "3e2951e4caf70f7c0e6bc74703291b40c46c6aac460f80fa4ac98b2fbfa37124"
+          }
+        },
+        {
+          "id": "musique-3hop1__141138_2053_5289-answerable",
+          "split": "holdout",
+          "group": "3hop1__141138_2053_5289",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "be6b6b509de44c01bad0822b96774f58cf7695d95b12842a4230083e073205b3",
+            "output.retrievedContexts.0": "9c1740e8eae21cb7cc4b44dd5ae9450e3a6f2b99401e42f59568d6027cb7a01b",
+            "output.retrievedContexts.1": "c6bceac9b85f28d63342b45800c5d0beca3b8ce9ca4b1691409c5d024f105fa8",
+            "output.retrievedContexts.2": "33b007939c9338e1279ba37acd678b8e4833fd61662255d3d9b91c59c93bdd64",
+            "output.retrievedContexts.3": "b2445ad8ff81bdfd0da87288d3df8dcbb40fe374636de96d4d1c79d8f2dfa40e",
+            "output.retrievedContexts.4": "2bc59e84b6c6ea7edf84c8ecc740c809d16178a5f5f4790d979be5304c6cf937",
+            "output.retrievedContexts.5": "42b085fa5cb5385e41f3e8885676661f636b78b4af3dc7379cf425c8b601c627",
+            "rationale": "a0d8b47ba75874fc47f59a1baf5e9c21c2721c263b530ced290fd602ef870a25"
+          }
+        },
+        {
+          "id": "musique-4hop2__161324_14670_8987_8529-unanswerable",
+          "split": "holdout",
+          "group": "4hop2__161324_14670_8987_8529",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "fc4b77ae336c4260573e03e07cf494f939896f915358c438d95ca4b94d8f572d",
+            "output.retrievedContexts.0": "07b4a5aabf8e5c414405955159ed9d03ee7db43d55f2c7cf568218edd18e7142",
+            "output.retrievedContexts.1": "8ff44db06db09ef5dcb5dc103db5df7780909f4a18cb726a15ffcd40ab6dd039",
+            "output.retrievedContexts.2": "0fde78d3219a4fcf59010701f0c60b9f6a96598fd8c32a4f0f151961cf517a36",
+            "output.retrievedContexts.3": "90b3873b9decbdb7b9ee9d760c0da6137b4886c703be749914fc84527c2b51ab",
+            "output.retrievedContexts.4": "d8896956b07d1dce54b48c64782f6e4502458c54349f32ed87b774e47369933e",
+            "rationale": "2e2594a9305715e8b3331134ea314b3eece2057567a2e80ba5a607aa16f5f6e9"
+          }
+        },
+        {
+          "id": "squad-57114dfb50c2381900b54a54",
+          "split": "holdout",
+          "group": "Steam_engine",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "cc5e106e9723f3b5c3cb71f9579c3a4ca8aacc4ca18311ba61c819aec2e131fe",
+            "output.retrievedContexts.0": "4b2a2a7e8bce520e5e42162e14db64c90808895b36ef2edfc527bbc3df66971c",
+            "rationale": "6e1ae75bd3e6bf838c500136cf6a51a050fb0b4d2a7e9d8abd6dbcf071a2f371"
+          }
+        },
+        {
+          "id": "wikicontradict-21",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Stop_Child_Trafficking_Now",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "aa28c01e10b78b219c30be73e213313f851231de60d12708d853a93ef2b39440",
+            "output.retrievedContexts.0": "78709b3f5e190db7f27207faf0b8675a5f2ac32f65bef3e8dc2e2999d3d741d1",
+            "output.retrievedContexts.1": "c4f156038c93e737bca461f38e72dcc93f8fd1c1e7713f1775aca71b7de44bbc",
+            "rationale": "390f171fc36da26fc3f85468e2f39de961ee65504eabe63a100dffabda5335fe"
+          }
+        },
+        {
+          "id": "wikicontradict-92",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Battle_of_Fort_Ében-Émael",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "e5976023e30f42e4cb2fad9ea2f3e8824affb0d31856e3ec586e0293360ca5b2",
+            "output.retrievedContexts.0": "edb6963e65a6f0068e3ac796db3e7c705fa0c61b5291ea8cbff5014a40f3ef0a",
+            "output.retrievedContexts.1": "3c7c44e9201596ab53fe18f9e0457bc52acdf083a4e23268748d9348e1b61f36",
+            "rationale": "a1048294b0301e5025a392efd3d8205fa26d96aa04ec1da0e125441f5416cead"
+          }
+        },
+        {
+          "id": "musique-3hop1__857_846_7810-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__857_846_7810",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "96ef05623d4310e1703adb2ea2db327ed5fad061961efa89ca9fd6eef00e4620",
+            "output.retrievedContexts.0": "7093a2e48d061ca4ec4f10318d17338c05fedbff3a1fea44d81429f4c0982d5f",
+            "output.retrievedContexts.1": "610261b39c10aba17d38218a2d757139b4cd42b92bb48d0757d690729b3e49b0",
+            "output.retrievedContexts.2": "40f5fd6fde6871e3c4ec9492d7efe189bfb77e170e679322fb3292ef3f440ff4",
+            "output.retrievedContexts.3": "3082d4c11f2ef38c0a432c8c9d909552c5cebcef4689bd044317476adbb28b6a",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "squad-571099b2b654c5140001f9b6",
+          "split": "holdout",
+          "group": "Huguenot",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "8c7326c7af185ab91e3b87c2a91e7087421bc13f59e61c659bed7817d135305c",
+            "output.retrievedContexts.0": "465f3a788653969dc5843bdf05150f974f547770065e89d57e06c202b8273776",
+            "rationale": "e0114c9291b7f6527fbaf2861873037c74157a6d67ea989ccc917daa3ed92214"
+          }
+        },
+        {
+          "id": "wikicontradict-8",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/List_of_defunct_newspapers_of_the_United_States",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "5e02259cdd15e69c4343799915cf439293967a98cdee62827b36e98469c0845d",
+            "output.retrievedContexts.0": "3d0853e183c6db45181dfef049b739c845857b9127ee50fdbf71b2b9790dabdb",
+            "output.retrievedContexts.1": "33837d4a68fdfc68179301372422db4a223064b25a29a6e7b124117201d928a0",
+            "rationale": "440631307d4ece2c51f4eddc92c3d655b0274791e5bb3105e98010f895487ecb"
+          }
+        },
+        {
+          "id": "musique-3hop1__136129_87694_124169-unanswerable",
+          "split": "holdout",
+          "group": "3hop1__136129_87694_124169",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "577ff19b6921f9e96f816f26a5b2e39aba06a1e3e66718387e8b6c0f22b8f165",
+            "output.retrievedContexts.0": "99fc68cf08642376a42e5ff110c0ee369679fae4081fb0132109609ec5ebf050",
+            "output.retrievedContexts.1": "aaf48229ac10c185b4617f68185de8582a9d5f461202bbee80cb20b36bc4325a",
+            "output.retrievedContexts.2": "f9f5c8aa658d910cf0b4c6b30ff86f44ace5dc3dde5fce41776a25e4612c65c8",
+            "output.retrievedContexts.3": "e3ba46a6d147bb1f3d16b9b452bda56af21da6a83007582273d4b6cc4246ed05",
+            "rationale": "08d38593e17a9d0fbaecbc251edad0184da4380846a0cf1ce06c95784197248e"
+          }
+        },
+        {
+          "id": "musique-2hop__158247_71142-unanswerable",
+          "split": "holdout",
+          "group": "2hop__158247_71142",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "c12bbe150aa83258e4ce36ed60e3eac8806b6bfd6b62f3f223409a20dc2bf061",
+            "output.retrievedContexts.0": "4fa2fe626da59246a51e820c5f4cd86ed1b3dba9a62be6f79353f2978224d5e0",
+            "output.retrievedContexts.1": "7aae8f4bcb6db12618ac1d6d388cf5c31fdcab06119a1f102d1f1fffa5810a15",
+            "output.retrievedContexts.2": "36445b9d3d86204f4c48944fdace0560ab2da3c03e77dbba1e0e8f1d00119206",
+            "rationale": "63fffc21745f38efe5033f2f6dd8e64730fb31823441aae4d1581a4241f45fba"
+          }
+        },
+        {
+          "id": "musique-4hop2__71753_158985_70784_61381-unanswerable",
+          "split": "holdout",
+          "group": "4hop2__71753_158985_70784_61381",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "89414e74f3d58ab0923861428839f77682ece6f338c139e074bc1637264ce899",
+            "output.retrievedContexts.0": "9fcaaa7bbfa4b702095291a2c978af7583de891b390cf3e021da6abb50992113",
+            "output.retrievedContexts.1": "619679debd4ffbfef28a7f87fcfbb47c6960373a421a5a51029d903398a7bed6",
+            "output.retrievedContexts.2": "a508902800fcead9ff7083686801073724a0a09aef71303b5b755ddb6cde7c54",
+            "output.retrievedContexts.3": "dcaa17eeb79bfa29f8250d0672c4c4bfd8b87400db84a1e9d56468e8f83a250d",
+            "output.retrievedContexts.4": "b6bfb9256361acb868643d84757f063c863ea638c27f63a749bbaa3fbce058ef",
+            "rationale": "2e2594a9305715e8b3331134ea314b3eece2057567a2e80ba5a607aa16f5f6e9"
+          }
+        },
+        {
+          "id": "squad-5a8397d0e60761001a2eb7fe",
+          "split": "holdout",
+          "group": "Ctenophora",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "eb1f6516fe37157121ea09c96a0715bb617df9bb80c72a77342ccb8aa2d4dfbf",
+            "output.retrievedContexts.0": "827c9ff031e0d998f3901455949a7349bbd03c9ee89635495a219c5ce6dc0e71",
+            "rationale": "0ba75e12816cd9e93110b81dc21883fa2db1a93dbcd9c90fec93c5b27dc20851"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_49853_128008_46894-answerable",
+          "split": "holdout",
+          "group": "4hop1__88342_49853_128008_46894",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "dd8cde17fe349d27e588782c212a89380bd4a127bf054e417decbcd1a3619d47",
+            "output.retrievedContexts.0": "2ba8e0098087652c26f9259632f3e5abdbe1c1dfdf661d04219227407c6bb83a",
+            "output.retrievedContexts.1": "b0432d6290f389d7b8257f62746cc27364de8b39d57fda168c2afaa28eba68de",
+            "output.retrievedContexts.2": "0f0541c3745a5452d8dc63a2273e3a9ee8f4f93dedd090bdfc0dd95ed86b4567",
+            "output.retrievedContexts.3": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "output.retrievedContexts.4": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.5": "276116c454bee808ccbf451b5183688b4f6bfe3786a3756bdd8952fb9bd72ebf",
+            "output.retrievedContexts.6": "5e1a0d9ded650d3602d2e14cebc4f178c79e0601dfb5a559f1014a065c9d6ce8",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        },
+        {
+          "id": "squad-572fb42904bcaa1900d76c17",
+          "split": "holdout",
+          "group": "Scottish_Parliament",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "a43b1fe485e2376d06d13d0122892d7a26758eb1fafae7ec35657c1ebc7f12e2",
+            "output.retrievedContexts.0": "9e9b2377fcb94d76f2e805157e0273125bd80e22843a3143f64f1a7f052bd4de",
+            "rationale": "5c51dc79bc5e26295676a89dcb5a7b715df7daa7a97a2f698b87f0a78133ed51"
+          }
+        },
+        {
+          "id": "squad-572fe1d404bcaa1900d76e3b",
+          "split": "holdout",
+          "group": "Rhine",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "df22e8e74797f0c9675dfae46238592af71c862549540c2edf7e3e4cff74e408",
+            "output.retrievedContexts.0": "7c28011f4adb5bc9518e20aa534136a5ab7d9e920f0263cb0d482a6ce7859ede",
+            "rationale": "c2d8f00fcce96bc43029821fbed9a891f9242d0db0dec440804d7ab5c3f069ad"
+          }
+        },
+        {
+          "id": "musique-4hop1__105002_17130_70784_61381-unanswerable",
+          "split": "holdout",
+          "group": "4hop1__105002_17130_70784_61381",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "7e7948ddb0e979005275a45d6a5d9be358d009537e6e5b96d1020b831fe21d27",
+            "output.retrievedContexts.0": "d543d459bcee20a537229ba61433a36a9edd000fe3c7ce715bb2561a225ee47b",
+            "output.retrievedContexts.1": "b6bfb9256361acb868643d84757f063c863ea638c27f63a749bbaa3fbce058ef",
+            "output.retrievedContexts.2": "98d9fa2b416c621c954a7891fbe6434b6a148b236080320bcae423e2276b8b1b",
+            "output.retrievedContexts.3": "ad0784988229f74653aff32b2bb28754af4bcd27e7da50d441fd07976dca7683",
+            "output.retrievedContexts.4": "1a69c576b18b92fbb3647fd8f076ac6e9ae1e17ef54e9ff6b4b28eb7a63384a4",
+            "output.retrievedContexts.5": "fe5f07a4ca0820622465063df5e51b866ec67e68b2d59059923fd84493298d1a",
+            "rationale": "08315e1cb68fdad387449e1ddcf796ebe2cfcf9c75d6936dec884d9ff32ebf70"
+          }
+        },
+        {
+          "id": "wikicontradict-22",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Synthetic_chord",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "b77349a7ad0e91f0753293394e0b3842bdc5cb91dd7596b6b47f1c080e1bf4f4",
+            "output.retrievedContexts.0": "fa9e9f40c1abea488be4a6b91dc3a4e316b17c6895bc666c8bcca3aae660be1d",
+            "output.retrievedContexts.1": "c821cf581bd762bb0f9e7f978dcc5189809344f69916d9c250a083659729ffb8",
+            "rationale": "65ef5674e12a3c586e00714b521215111adebc077ba061545865294103a0156f"
+          }
+        },
+        {
+          "id": "musique-2hop__34495_85544-answerable",
+          "split": "holdout",
+          "group": "2hop__34495_85544",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "7195a5735554257a0fdca35629a547544c6577284fc25aedf28ccd32be57b760",
+            "output.retrievedContexts.0": "72b02fdcc650f6a2ce3edd520bde8b2c976518ac6577e2a631d026e461160421",
+            "output.retrievedContexts.1": "6e415df313c9cd7b546c265366d873fba12d78fdf37e9c05d41cfc0b0d35b927",
+            "output.retrievedContexts.2": "3a5a3332b0fc21b8c5438427510f7f11314f750c26c7bf970a860b6599dec2b3",
+            "output.retrievedContexts.3": "93720f967feb8a6b1c8bef7336064b408fb1f5b3a2ce29b0c0804334131a5bae",
+            "output.retrievedContexts.4": "d9ce08d5d027a297dff4e4fa858d33d328720fa94537ed2612e549f14dcf207c",
+            "rationale": "e9b5214cbcaeb7665611456026afa822965d741e43714809830ecbfd2233f144"
+          }
+        },
+        {
+          "id": "squad-5ad0403c77cf76001a686eef",
+          "split": "holdout",
+          "group": "Scottish_Parliament",
+          "label": "insufficient",
+          "fields": {
+            "input.question": "cbe47916e88aefda72fb908ba16b19da4cd821de753d716d6e600217e4a9488c",
+            "output.retrievedContexts.0": "a39e17016b193219ad2d263fa5839b7f520034dd1f60ce7c364d0478c49964ca",
+            "rationale": "638dfd6fc1bcac517d14536a786a0f47b2a9b1eb512abf74d37f8d1acbda6944"
+          }
+        },
+        {
+          "id": "wikicontradict-218",
+          "split": "holdout",
+          "group": "https://en.wikipedia.org/wiki/Canarium_luzonicum",
+          "label": "conflicting",
+          "fields": {
+            "input.question": "adcbf9129510169dece17a5b9bb47b7de162a61b3a8cbdd54f0f869862a6f17d",
+            "output.retrievedContexts.0": "d271e75d5c09c7ef53e553775b5f19060c7acb9a7e1e148bef5d8d074204cf81",
+            "output.retrievedContexts.1": "2a53a0f4de40e6c2ec763683dd6322d2991ef71684fbb09bae7e331afe2fe616",
+            "rationale": "d47e954ab31d3ef86dc35920931a15d932b47f39865b4b6fd8d17dae1923b9ee"
+          }
+        },
+        {
+          "id": "musique-4hop1__88342_75218_128008_46748-answerable",
+          "split": "holdout",
+          "group": "4hop1__88342_75218_128008_46748",
+          "label": "sufficient",
+          "fields": {
+            "input.question": "6f49d2c63303f9f118c6316eb3e60dc0be48078327d6f66aa1066e4e47e32ff6",
+            "output.retrievedContexts.0": "75e843d524870af56ca7fdbb6db31684a7e29cb3124ff56be409ec01c5763bfb",
+            "output.retrievedContexts.1": "523e03f23f9d33df2319963c98f7908fed90705169c2618d87897bb34268d883",
+            "output.retrievedContexts.2": "2faec291a38d12bf8a05c0badec6cdf5f68523232c36c5d8064d83464e3dba4e",
+            "output.retrievedContexts.3": "d2ddaf7cd4cf0eb311f752347c44e7214c0b94394826c7e77e669b521f7c645e",
+            "output.retrievedContexts.4": "4710dd7acd9727a00c17fca5f903b00ee0373d40b316646df932576f80b0f311",
+            "output.retrievedContexts.5": "655bed5b68da4978da4c09f0c347e32700babb51f4d8109580b1d1e4cc1a8172",
+            "output.retrievedContexts.6": "21747a565a5ea63cfce0e2c283ad113002e6b8409cd8b9be08bfd61e8d64a032",
+            "rationale": "0949d964bc79de9037f2993853922157411d654fa2d2f49486b6395bb8e674b5"
+          }
+        }
+      ]
+    }
+  ]
+}

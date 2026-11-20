@@ -1,9 +1,9 @@
 // A person runs this file with an explicitly supplied model module. No CI entry calls main.
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync, lstatSync, statSync } from 'node:fs';
 import { open, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { ModelClient } from '@trialkit/core';
+import { type ModelClient, wilson } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -15,7 +15,12 @@ import {
   calibrateRecipe,
   checkFixture,
   type LoadedRecipe,
+  type Mode,
+  pilotFixtures,
+  type Recipe,
   type RecipeReport,
+  type Run,
+  readFixtureFolders,
   readFixtures,
   recipeOf,
   type Settings,
@@ -95,11 +100,13 @@ export async function snapshotOf(
   return { model: model.id, settings, recipes };
 }
 
-/** Freeze before holdout: the snapshot must equal the one that development saved. */
-export async function freezeSnapshot(snapshot: Snapshot, split: Split, freezePath: string) {
-  if (split === 'development' && !existsSync(freezePath)) {
-    await writeFile(freezePath, `${JSON.stringify(snapshot, null, 2)}\n`, { flag: 'wx' });
-  }
+/**
+ * Refuses a run that the freeze forbids, and writes nothing: the snapshot must equal the freeze that
+ * development saved, and a holdout without that freeze has no file to read. A development run
+ * without a freeze has nothing to compare.
+ */
+export async function checkFreeze(snapshot: Snapshot, split: Split, freezePath: string) {
+  if (split === 'development' && !existsSync(freezePath)) return;
   const frozen: unknown = JSON.parse(await readFile(freezePath, 'utf8'));
   if (canonicalJson(frozen) !== canonicalJson(snapshot)) {
     throw new Error(
@@ -108,40 +115,253 @@ export async function freezeSnapshot(snapshot: Snapshot, split: Split, freezePat
   }
 }
 
+/** Freeze before holdout: development saves the snapshot when no freeze exists, and each run checks it. */
+export async function freezeSnapshot(snapshot: Snapshot, split: Split, freezePath: string) {
+  await checkFreeze(snapshot, split, freezePath);
+  if (split === 'development' && !existsSync(freezePath)) {
+    await writeFile(freezePath, `${JSON.stringify(snapshot, null, 2)}\n`, { flag: 'wx' });
+  }
+}
+
 export interface RunReport extends Snapshot {
-  split: Split;
+  split: Mode;
   complete: boolean;
   reports: RecipeReport[];
 }
 
-/** Calibrates the snapshot's judges on one split, calling `onRecipe` as each recipe finishes. */
+/** Calibrates the snapshot's judges as `run` says, calling `onRecipe` as each recipe finishes. */
 export async function calibrateRecipes(
   fixtures: readonly LoadedRecipe[],
   model: ModelClient,
   snapshot: Snapshot,
-  split: Split,
+  run: Run,
   onRecipe?: (report: RecipeReport) => void,
 ): Promise<RunReport> {
   requireFixtures(fixtures);
   const reports: RecipeReport[] = [];
   for (const { fixture } of fixtures) {
-    const report = await calibrateRecipe(fixture, model, snapshot.settings, split);
+    const report = await calibrateRecipe(fixture, model, snapshot.settings, run);
     reports.push(report);
     onRecipe?.(report);
   }
-  return { ...snapshot, split, complete: reports.every((report) => report.complete), reports };
+  return {
+    ...snapshot,
+    split: run.mode,
+    complete: reports.every((report) => report.complete),
+    reports,
+  };
+}
+
+// --- The command line --------------------------------------------------------------------------
+
+/** The most calls at the same time: more makes rate-limit errors likely, and a run needs none. */
+export const MAX_CONCURRENCY = 32;
+
+const USAGE = [
+  'Usage: node examples/metric-recipes/calibrate.ts MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON [OPTIONS]',
+  '       node examples/metric-recipes/calibrate.ts MODEL_MODULE pilot REPORT_JSON [OPTIONS]',
+  `Options: --fixtures DIR (can repeat), --concurrency N (1 to ${MAX_CONCURRENCY}, default 1)`,
+].join('\n');
+
+export interface Arguments {
+  modulePath: string;
+  run: Run;
+  /** Where a development or holdout run keeps its freeze. The pilot has none. */
+  freezePath?: string;
+  reportPath: string;
+  /** The folders of fixtures. None means the shipped fixtures. */
+  fixtures: string[];
+}
+
+/** The text after the option at `index`, or a refusal when there is none. */
+function valueAfter(argv: readonly string[], index: number): string {
+  const value = argv[index + 1];
+  if (value === undefined || value.startsWith('--')) {
+    throw new TypeError(`${argv[index]} needs a value`);
+  }
+  return value;
+}
+
+/** The options and the positional arguments of the command line, with the options checked. */
+function readOptions(argv: readonly string[]) {
+  const positional: string[] = [];
+  const fixtures: string[] = [];
+  let concurrency: string | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index] ?? '';
+    if (!argument.startsWith('--')) {
+      positional.push(argument);
+    } else if (argument === '--fixtures') {
+      fixtures.push(valueAfter(argv, index));
+      index += 1;
+    } else if (argument === '--concurrency') {
+      const value = valueAfter(argv, index);
+      if (concurrency !== undefined) throw new TypeError('--concurrency is given twice');
+      concurrency = value;
+      index += 1;
+    } else {
+      throw new TypeError(`Unknown option ${describeValue(argument)}`);
+    }
+  }
+  return { positional, fixtures, concurrency };
+}
+
+/** The number of calls at the same time: one to three digits, from 1 to `MAX_CONCURRENCY`. Default 1. */
+function concurrencyOf(text: string | undefined): number {
+  if (text === undefined) return 1;
+  const value = /^[0-9]{1,3}$/.test(text) ? Number(text) : Number.NaN;
+  if (!(Number.isInteger(value) && value >= 1 && value <= MAX_CONCURRENCY)) {
+    throw new RangeError(
+      `--concurrency must be an integer from 1 to ${MAX_CONCURRENCY}, got ${describeValue(text)}`,
+    );
+  }
+  return value;
+}
+
+/** Reads the arguments of the command, and refuses a bad one before the command does anything. */
+export function parseArguments(argv: readonly string[]): Arguments {
+  const { positional, fixtures, concurrency } = readOptions(argv);
+  const [modulePath, mode, ...rest] = positional;
+  for (const folder of fixtures) {
+    if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new TypeError(`--fixtures must name a folder, got ${describeValue(folder)}`);
+    }
+  }
+  const run = (value: Mode): Run => ({ mode: value, concurrency: concurrencyOf(concurrency) });
+  if (modulePath && mode === 'pilot' && rest.length === 1) {
+    return { modulePath, run: run(mode), reportPath: rest[0] as string, fixtures };
+  }
+  if (modulePath && (mode === 'development' || mode === 'holdout') && rest.length === 2) {
+    const [freezePath, reportPath] = rest as [string, string];
+    return { modulePath, run: run(mode), freezePath, reportPath, fixtures };
+  }
+  throw new Error(USAGE);
+}
+
+// --- The summary of a run ----------------------------------------------------------------------
+
+/** The rate of a class: of the cases that a human gave the class, the share that the judge did too. */
+export interface ClassRate {
+  name: string;
+  hits: number;
+  total: number;
+  /** `undefined` when no human gave the class. */
+  rate: number | undefined;
+  low: number;
+  high: number;
+}
+
+export interface BalancedAccuracy {
+  rate: number;
+  low: number;
+  high: number;
+}
+
+/** The classes of a recipe: `true` and `false` for a verdict, else its labels. `key` is in `confusion`. */
+export function classesOf(recipe: Recipe): { name: string; key: string }[] {
+  return recipe.labels.length === 0
+    ? [
+        { name: 'TPR', key: 'true' },
+        { name: 'TNR', key: 'false' },
+      ]
+    : recipe.labels.map((label) => ({ name: label, key: label }));
+}
+
+/**
+ * The mean of the rates, when at least two classes have one. Its interval joins the intervals of the
+ * rates as Newcombe's hybrid-score method does for a difference ("The summary of a run" in
+ * spec/calibration.md). The sums run in class order, so both languages give the same bits.
+ */
+function balancedAccuracy(rows: readonly ClassRate[]): BalancedAccuracy | undefined {
+  const rated = rows.filter((row): row is ClassRate & { rate: number } => row.rate !== undefined);
+  const count = rated.length;
+  if (count < 2) return undefined;
+  let sum = 0;
+  let below = 0;
+  let above = 0;
+  for (const { rate, low, high } of rated) {
+    sum += rate;
+    below += (rate - low) * (rate - low);
+    above += (high - rate) * (high - rate);
+  }
+  const mean = sum / count;
+  return {
+    rate: mean,
+    low: mean - Math.sqrt(below) / count,
+    high: mean + Math.sqrt(above) / count,
+  };
+}
+
+/** The rate of each class from `confusion[human][judge]`, and the balanced accuracy. */
+export function classRates(
+  confusion: Record<string, Record<string, number>>,
+  classes: readonly { name: string; key: string }[],
+): { classes: ClassRate[]; balanced: BalancedAccuracy | undefined } {
+  const rows = classes.map(({ name, key }): ClassRate => {
+    const row = confusion[key] ?? {};
+    const hits = row[key] ?? 0;
+    const total = Object.values(row).reduce((sum, count) => sum + count, 0);
+    const { low, high } = wilson(hits, total);
+    return { name, hits, total, rate: total === 0 ? undefined : hits / total, low, high };
+  });
+  return { classes: rows, balanced: balancedAccuracy(rows) };
+}
+
+/** A number with three decimals, rounded half up on its exact value: `n/a` for none. */
+const fixed = (value: number | null | undefined, digits = 3) =>
+  value == null || Number.isNaN(value) ? 'n/a' : value.toFixed(digits);
+
+const span = (low: number, high: number) => `${fixed(low)} to ${fixed(high)}`;
+
+/** The three lines that a command prints for a recipe: the agreement, the rates, the usage. */
+export function summaryLines(report: RecipeReport): string[] {
+  const { id, n, errors, agreement, agreementInterval, kappa, usage } = report;
+  const verdicts =
+    n === 0
+      ? `n 0, errors ${errors.length}, agreement n/a, kappa n/a`
+      : `n ${n}, errors ${errors.length}, agreement ${fixed(agreement)} (${span(agreementInterval.low, agreementInterval.high)}), kappa ${fixed(kappa)}`;
+  const { classes, balanced } = classRates(report.confusion, classesOf(recipeOf(id)));
+  const rates = classes.map(({ name, hits, total, rate, low, high }) =>
+    rate === undefined
+      ? `${name} n/a (0/0)`
+      : `${name} ${fixed(rate)} (${span(low, high)}; ${hits}/${total})`,
+  );
+  rates.push(
+    balanced === undefined
+      ? 'balanced accuracy n/a'
+      : `balanced accuracy ${fixed(balanced.rate)} (${span(balanced.low, balanced.high)})`,
+  );
+  const cost = usage.cost === undefined ? 'n/a' : `$${fixed(usage.cost, 4)}`;
+  return [
+    `${id}: ${verdicts}`,
+    `${id}: ${rates.join(', ')}`,
+    `${id}: tokens in ${usage.inputTokens}, out ${usage.outputTokens}, reasoning ${usage.reasoningTokens ?? 'n/a'}, cost ${cost}`,
+  ];
+}
+
+/** What a complete run prints: the summary of each recipe, the order flips and where the report is. */
+function printSummary(completed: readonly RecipeReport[], reportPath: string, smoke: boolean) {
+  for (const done of completed) {
+    for (const line of summaryLines(done)) process.stdout.write(`${line}\n`);
+  }
+  // Where the two orders of the pairwise judge disagreed, its tie is position bias.
+  for (const done of completed.filter(({ id }) => recipeOf(id).calls > 1)) {
+    const ids = done.orderFlips.length > 0 ? `: ${done.orderFlips.join(', ')}` : '';
+    process.stdout.write(`${done.id}: ${done.orderFlips.length} order flips${ids}\n`);
+  }
+  const note = smoke ? ' This is smoke calibration, not accuracy validation.' : '';
+  process.stdout.write(`Saved ${reportPath}. Inspect every disagreement.${note}\n`);
+}
+
+/** The fixtures that the command reads: those of the folders, or the shipped ones; the pilot's three. */
+async function fixturesOf({ fixtures, run }: Arguments): Promise<LoadedRecipe[]> {
+  const loaded = fixtures.length > 0 ? await readFixtureFolders(fixtures) : await readFixtures();
+  return run.mode === 'pilot' ? pilotFixtures(loaded) : loaded;
 }
 
 async function main() {
-  const [modulePath, split, freezePath, reportPath, ...extra] = process.argv.slice(2);
-  if (
-    !(modulePath && (split === 'development' || split === 'holdout') && freezePath && reportPath) ||
-    extra.length > 0
-  ) {
-    throw new Error(
-      'Usage: node examples/metric-recipes/calibrate.ts MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON',
-    );
-  }
+  const args = parseArguments(process.argv.slice(2));
+  const { modulePath, reportPath, run } = args;
   // A person selects this module at run time; a static import cannot name their client.
   const supplied = (await import(pathToFileURL(resolve(modulePath)).href)) as {
     model: ModelClient;
@@ -151,6 +371,17 @@ async function main() {
   if (!supplied.model) {
     throw new TypeError('The supplied module must export model');
   }
+  // Whatever can refuse the run without a model call comes before the report exists: a refused run
+  // leaves no file, so its report path stays free.
+  const fixtures = await fixturesOf(args);
+  const smoke = !fixtures.some(({ fixture }) => fixture.real === true);
+  const snapshot = await snapshotOf(fixtures, supplied.model, settings);
+  // The pilot reads and writes no freeze.
+  const freeze =
+    run.mode === 'pilot' || args.freezePath === undefined
+      ? undefined
+      : { split: run.mode, path: args.freezePath };
+  if (freeze) await checkFreeze(snapshot, freeze.split, freeze.path);
   // Windows exclusive create can follow a dangling symlink; refuse that entry first.
   if (lstatSync(reportPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
     throw new Error(`reportPath must not already exist, got ${describeValue(reportPath)}`);
@@ -160,12 +391,9 @@ async function main() {
   try {
     let text: string;
     let failure: Error | undefined;
-    let snapshot: Snapshot | undefined;
     try {
-      const fixtures = await readFixtures();
-      snapshot = await snapshotOf(fixtures, supplied.model, settings);
-      await freezeSnapshot(snapshot, split, freezePath);
-      const report = await calibrateRecipes(fixtures, supplied.model, snapshot, split, (done) =>
+      if (freeze) await freezeSnapshot(snapshot, freeze.split, freeze.path);
+      const report = await calibrateRecipes(fixtures, supplied.model, snapshot, run, (done) =>
         completed.push(done),
       );
       if (!report.complete)
@@ -175,7 +403,7 @@ async function main() {
       text = JSON.stringify(report, null, 2);
     } catch (error) {
       text = JSON.stringify(
-        { ...snapshot, split, error: `Error: ${errorMessage(error)}`, completed },
+        { ...snapshot, split: run.mode, error: `Error: ${errorMessage(error)}`, completed },
         null,
         2,
       );
@@ -183,14 +411,7 @@ async function main() {
     }
     await stream.writeFile(`${text}\n`);
     if (failure) throw failure;
-    // Where the two orders of the pairwise judge disagreed, its tie is position bias.
-    for (const done of completed.filter(({ id }) => recipeOf(id).calls > 1)) {
-      const ids = done.orderFlips.length > 0 ? `: ${done.orderFlips.join(', ')}` : '';
-      process.stdout.write(`${done.id}: ${done.orderFlips.length} order flips${ids}\n`);
-    }
-    process.stdout.write(
-      `Saved ${reportPath}. Inspect every disagreement. This is smoke calibration, not accuracy validation.\n`,
-    );
+    printSummary(completed, reportPath, smoke);
   } finally {
     await stream.close();
   }

@@ -1,0 +1,186 @@
+"""The options of the command in a process of its own, with a fake model module.
+
+The pilot, the folders of fixtures and the calls at the same time. No paid client runs.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from recipes import PILOT_CASES, PILOT_RECIPES, recipe_of
+from support import real_fixture
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
+
+# A model module that passes every verdict, says `sufficient`, counts each call in `model.calls`
+# and writes the most calls that were open at once to `peak.txt`. It yields to the event loop only.
+MODULE = """
+import asyncio
+from pathlib import Path
+
+from trialkit.core import TokenUsage
+from trialkit.judge import ModelReply
+
+calls = Path(__file__).with_name("calls.txt")
+peak_file = Path(__file__).with_name("peak.txt")
+state = {"open": 0, "peak": 0}
+settings = {}
+
+
+class FakeModel:
+    id = "fake:cli"
+
+    async def generate(self, request):
+        state["open"] += 1
+        state["peak"] = max(state["peak"], state["open"])
+        with calls.open("a", encoding="utf-8") as stream:
+            stream.write("call\\n")
+        await asyncio.sleep(0)
+        state["open"] -= 1
+        peak_file.write_text(str(state["peak"]), encoding="utf-8")
+        if request.json_schema["name"] == "context-sufficiency":
+            verdict = {"reason": "Fake.", "label": "sufficient"}
+        else:
+            verdict = {"reason": "Fake.", "pass": True}
+        usage = TokenUsage(input_tokens=5, output_tokens=2, reasoning_tokens=1, cost=0.001)
+        return ModelReply(text="", model="fake-reply", json=verdict, usage=usage)
+
+
+model = FakeModel()
+"""
+
+
+def write_module(directory: Path) -> Path:
+    path = directory / "model.py"
+    path.write_text(MODULE, encoding="utf-8")
+    return path
+
+
+def write_real_folder(directory: Path, recipe_ids: tuple[str, ...] = PILOT_RECIPES) -> Path:
+    """A folder with the real fixtures of some recipes, 30 cases in each split."""
+    folder = directory / "real"
+    folder.mkdir()
+    for recipe_id in recipe_ids:
+        name = f"{recipe_id}.v{recipe_of(recipe_id).template.version}.json"
+        (folder / name).write_text(json.dumps(real_fixture(recipe_id), indent=2), encoding="utf-8")
+    return folder
+
+
+def run(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def calls_of(directory: Path) -> int:
+    path = directory / "calls.txt"
+    return len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
+
+
+def test_the_pilot_runs_20_development_cases_of_three_recipes_with_no_freeze_and_no_smoke_note(
+    tmp_path: Path,
+) -> None:
+    module_path = write_module(tmp_path)
+    folder = write_real_folder(tmp_path)
+    report_path = tmp_path / "report.json"
+    result = run(
+        str(module_path), "pilot", str(report_path), "--fixtures", str(folder), "--concurrency", "4"
+    )
+    assert result.returncode == 0, result.stderr
+    saved: dict[str, Any] = json.loads(report_path.read_text(encoding="utf-8"))
+    assert saved["split"] == "pilot"
+    assert saved["complete"]
+    assert [item["id"] for item in saved["reports"]] == [
+        "faithfulness",
+        "context-sufficiency",
+        "citation-grounding",
+    ]
+    for item in saved["reports"]:
+        assert item["n"] == PILOT_CASES
+        assert item["usage"]["reasoningTokens"] == PILOT_CASES
+        assert item["usage"]["cost"] == pytest.approx(PILOT_CASES * 0.001, abs=1e-12)
+    assert calls_of(tmp_path) == 3 * PILOT_CASES
+    assert not (tmp_path / "freeze.json").exists()
+    assert "faithfulness: tokens in 100, out 40, reasoning 20, cost $0.0200" in result.stdout
+    assert f"Saved {report_path}. Inspect every disagreement.\n" in result.stdout
+    assert "smoke calibration" not in result.stdout
+
+
+@pytest.mark.parametrize(("option", "peak"), [(None, 1), ("4", 4)])
+def test_a_development_run_has_that_many_calls_open_at_most(
+    tmp_path: Path, option: str | None, peak: int
+) -> None:
+    module_path = write_module(tmp_path)
+    folder = write_real_folder(tmp_path)
+    freeze = tmp_path / "freeze.json"
+    args = [str(module_path), "development", str(freeze), str(tmp_path / "r.json")]
+    result = run(*args, "--fixtures", str(folder), *(["--concurrency", option] if option else []))
+    assert result.returncode == 0, result.stderr
+    assert int((tmp_path / "peak.txt").read_text(encoding="utf-8")) == peak
+    # 30 development cases of each of three recipes, and the freeze of the folder that it read.
+    assert calls_of(tmp_path) == 90
+    frozen = json.loads(freeze.read_text(encoding="utf-8"))
+    assert [row["id"] for row in frozen["recipes"]] == [
+        "faithfulness",
+        "context-sufficiency",
+        "citation-grounding",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--concurrency", "0"], '--concurrency must be an integer from 1 to 32, got "0"'),
+        (["--concurrency", "many"], '--concurrency must be an integer from 1 to 32, got "many"'),
+        (["--fast"], 'Unknown option "--fast"'),
+        (["--fixtures"], "--fixtures needs a value"),
+    ],
+)
+def test_a_bad_option_is_refused_before_the_module_loads(
+    tmp_path: Path, options: list[str], message: str
+) -> None:
+    module_path = tmp_path / "model.py"
+    module_path.write_text('raise RuntimeError("the module must not load")', encoding="utf-8")
+    report_path = tmp_path / "report.json"
+    result = run(str(module_path), "pilot", str(report_path), *options)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert "the module must not load" not in result.stderr
+    assert not report_path.exists()
+
+
+def test_a_folder_that_is_no_folder_is_refused_before_the_module_loads(tmp_path: Path) -> None:
+    module_path = tmp_path / "model.py"
+    module_path.write_text('raise RuntimeError("the module must not load")', encoding="utf-8")
+    result = run(
+        str(module_path), "pilot", str(tmp_path / "report.json"), "--fixtures", str(tmp_path / "x")
+    )
+    assert result.returncode != 0
+    assert "--fixtures must name a folder" in result.stderr
+    assert "the module must not load" not in result.stderr
+
+
+def test_a_pilot_that_needs_a_recipe_the_folder_lacks_is_refused_before_the_report(
+    tmp_path: Path,
+) -> None:
+    module_path = write_module(tmp_path)
+    folder = write_real_folder(tmp_path, ("faithfulness",))
+    report_path = tmp_path / "report.json"
+    result = run(str(module_path), "pilot", str(report_path), "--fixtures", str(folder))
+    assert result.returncode != 0
+    assert (
+        "pilot needs a fixture of each of faithfulness, citation-grounding, context-sufficiency; "
+        "missing: citation-grounding, context-sufficiency"
+    ) in result.stderr
+    assert not report_path.exists()
+    assert calls_of(tmp_path) == 0

@@ -40,9 +40,9 @@ Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the l
 
 ## Metric recipe calibration
 
-`fixtures/metric-recipes/` has one `<id>.v<version>.json` for each recipe: 33 files for 25 metrics, seven turn applications and the pairwise judge (`preference`). The version is the template version; label metrics take their labels from the template, while `preference` reports `candidate`, `baseline` or `tie` and asks twice. Each verdict split has six cases, three passes and three failures. Each label split has two cases per label: six for three labels, eight for four. Each case has `evalCase`, saved `output`, optional spans, human `label`, `rationale` and `split`.
+`fixtures/metric-recipes/` has one `<id>.v<version>.json` for each recipe: 33 files for 25 metrics, seven turn applications and the pairwise judge (`preference`). The version is the template version; label metrics take their labels from the template, while `preference` reports `candidate`, `baseline` or `tie` and asks twice. Unless a fixture has the marker `real` ([real-data fixtures](#real-data-fixtures)), each verdict split has six cases, three passes and three failures, and each label split has two cases per label: six for three labels, eight for four. Each case has `evalCase`, saved `output`, optional spans, human `label`, `rationale` and `split`.
 
-The cases are original fictional text under the repository's MIT license, written with AI assistance. Labels came from the definitions, not model predictions. `expected.json` pins the labels in case order as `T` or `F` for verdicts, or the zero-based position in the recipe's label list. It also pins the first user prompt and a scripted report. `mutations.json` lists case changes and whether the fixture check refuses them.
+The shipped cases are original fictional text under the repository's MIT license, written with AI assistance. Labels came from the definitions, not model predictions. `expected.json` pins the labels in case order as `T` or `F` for verdicts, or the zero-based position in the recipe's label list. It also pins the first user prompt and a scripted report. `mutations.json` lists case changes and whether the fixture check refuses them.
 
 The labels and rationales had these reviews. None establishes judge accuracy: the corpus is smoke evidence.
 
@@ -77,7 +77,7 @@ The labels and rationales had these reviews. None establishes judge accuracy: th
 - `LabeledOutput.spans` is optional (`None` in Python). A fixture's `null` spans mean absent: plan quality accepts them, but a recipe whose metric declares `spans` requires recorded spans.
 - `calibrate` replays each saved span through `ctx.span` in record order before scoring. Core validates and snapshots the spans as in a task. Missing spans are valid for a judge that grades no spans; a metric that declares `spans` and the trajectory judge reject them before a model call. Invalid spans and model or reply errors are calibration `errors`, excluded from `n`, agreement, kappa and confusion, not false human/judge pairs.
 
-Fake-model tests in both languages prove the plumbing, not the semantic validity of a judge. A person runs `examples/metric-recipes/calibrate.ts` or `.py` with a supplied model: [the example](../examples/metric-recipes/README.md) has the commands and the cost. Use application-held-out data before a quality gate. Never run live calibration in CI.
+Fake-model tests in both languages prove the plumbing, not the semantic validity of a judge. A person runs `examples/metric-recipes/calibrate.ts` or `.py` with a supplied model: [the example](../examples/metric-recipes/README.md) has the commands and the cost, and [running a calibration](#running-a-calibration) lists the options. Use application-held-out data before a quality gate. Never run live calibration in CI.
 
 ### The report of a run
 
@@ -85,5 +85,94 @@ A report is JSON with the same keys in both languages.
 
 - It has the freeze (`model`, `settings` and `recipes`, whose rows have `id`, `template`, `templateHash`, `requestsHash` and `fixtureHash`), `split`, `complete` and `reports`.
 - The report of a recipe has `id`, `replyModels`, `complete`, `judge`, `n`, `agreement` and `agreementInterval`, `kappa` (`null` when undefined) and `kappaInterval`, `confusion`, `results` (`caseId`, `human` and `judgeLabel` of each scored case), `disagreements` (the results with different labels, with the `reason` of the judge), `orderFlips` (empty but for `preference`), `errors` (`caseId` and `message`), `usage` (`inputTokens`, `outputTokens`, and the other counts and `cost` when they are known) and, for a turn recipe, `coverage`. `judge`, `agreementInterval` and `kappaInterval` are those of the [calibration report](#calibration-report): `judge` is `null` when no case was scored, and each interval is `{ low, high }`, never `null`. Both commands print the count and the IDs of the order flips of `preference`.
-- A failure record has the freeze when it exists, `split`, `error` and `completed`, the reports that finished.
+- A failure record has the freeze, `split`, `error` and `completed`, the reports that finished. A run that is refused before its report is reserved leaves none ([the order](#running-a-calibration)).
 - `expected.json` pins the report of a scripted run, and both languages must write it.
+
+## Real-data fixtures
+
+A fixture can hold cases from a public dataset that people labeled, or that a program labeled (the verifiers of IFEval). It has `"real": true` next to `id`, `rubric` and `cases`, and each case carries its provenance. The marker changes only the rules below. A fixture without it keeps the rules of the [metric recipe fixtures](#metric-recipe-calibration), and the shipped fixtures never have it. Both languages read the same files with the same rules. Converters make the files and exist in TypeScript only (`examples/metric-recipes/real/`); Python runs what they write.
+
+### The rules of a real fixture
+
+The check refuses the first problem before any model call, in this order: marker, counts, labels, each case in file order, groups. Each message starts with the id of the recipe.
+
+- **Marker.** `real` is `true` or absent. Any other value refuses the fixture: `<id>: real must be true or absent, got <value>`.
+- **Counts.** A case whose split is neither `development` nor `holdout` stops the check first: `<id>: <caseId> split must be "development" or "holdout", got <value>`. Then each split must have at least 20 cases, the size of the pilot, with no upper limit: `<id>: expected at least 20 <split> cases, got <count>`. No rule fixes how many cases a label has.
+- **Labels.** Each split has at least two different human labels, because a split with one label cannot measure both rates of a judge: `<id>: the <split> cases need at least two different human labels`. The label rules of a case stay: a boolean for a verdict recipe, a label of the list for another recipe.
+- **Provenance.** The `evalCase.metadata` of each case is an object (`<id>: <caseId> metadata must be an object`) with these keys, each a nonblank string (`<id>: <caseId> metadata.<key> must be a nonblank string`): `dataset` (the id of the dataset), `revision` (the pinned revision), `license` (the SPDX id of its license), `attribution` (the credit line), `group` (the source group) and `mapping` (`<name>@<version>` of the conversion rule). Other keys are free flat values.
+- **Groups.** The group of a case is what it came from: a source document, a query or an article, or the case itself. Cases of one group stay in one split, because the holdout must not hold what the development run read. A group in both splits refuses the fixture at the first case, in file order, that makes it so: `<id>: group "<group>" of dataset "<dataset>" is in both splits (cases <caseId> and <caseId>)`. The two cases are the first of each split that have the group. Two datasets can use the same group text.
+- **Size.** Each request stays within 65,536 bytes, as for any fixture.
+
+### Folders of fixtures
+
+A folder has the files `<id>.v<version>.json`. A folder of real fixtures can have some of the recipes, because a dataset feeds only some of them. A folder without the marker has all of them, as before. Both commands read a folder this way, and refuse:
+
+- a file that no recipe uses: `No recipe for the fixture files <names>`;
+- a folder with no fixture file: `Found no fixture file`;
+- a folder that has real and fictional files: `A folder holds real fixtures (<names>) and fictional fixtures (<names>)`;
+- a folder of fictional fixtures that lacks a file: `Missing fixture files: <names>`;
+- a recipe in two of the folders of one run: `The recipe <id> is in two folders: <folder> and <folder>`.
+
+### Conversion
+
+A converter turns one dataset into the fixtures of its recipes. It calls no model and reads only a pinned revision. The same revision, seed and code give the same bytes.
+
+1. **Pin.** The converter names the source (`owner/name` on GitHub or Hugging Face, or the host name of a web page), a full commit hash of 40 hexadecimal characters (a release label for a web page, which has no commits) and the SHA-256 of each file that it reads. A file with other bytes stops the run.
+2. **Filter.** It keeps English text, at most 8,000 tokens of evidence (32,000 UTF-8 bytes in the texts of a case together: `evidenceFits` of `real/common.ts`) and a request under 65,536 bytes. It applies the label rule of its recipe and drops the items whose label is ambiguous.
+3. **Group and cap.** It names the group of each item and keeps at most the allowed number of items for each group, or for each group and label.
+4. **Rank.** The rank of an item is the lowercase hexadecimal SHA-256 of the UTF-8 text `<dataset>|<recipe>|<seed>|<id>`. Items sort by rank, smallest first. The seed is `trialkit-calibration-1`.
+5. **Split by group.** Groups go to a split, never single items. A group that the source puts in one split (`train` for development, `test` for holdout) goes there. Other groups, in rank order, go to the split where they add the most selected items, each label counted up to what the split still needs. On a tie the group goes to the split that still needs more items, and then to the holdout. A group that adds nothing is left out.
+6. **Balance.** Each split takes the first items of each label by rank: the same number for each label, or the counts that the rule of the recipe names. A split that cannot fill a count stops the run. Where a recipe has strata (a task, a domain or a source model), each label has the same count in each stratum, so that a stratum does not predict the label. Where one cap counts the items of a group over all labels, the scarcer label is filled first: a group that can give one label only gives that one.
+7. **Check.** The fixtures pass the check of the commands before they are written.
+
+A converter writes these files:
+
+| What                                                               | Where                                                                                                                   | Git             |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | --------------- |
+| The fixtures, `<id>.v<version>.json` for each recipe, and `NOTICE` | `examples/metric-recipes/real/samples/<name>/` when the license allows redistribution, else `eval-results/real/<name>/` | first: tracked  |
+| The manifest, `<name>.json`                                        | `examples/metric-recipes/real/manifests/`                                                                               | always: tracked |
+
+`<name>` is the id of the dataset. The downloads go to a cache outside the repository, and no committed file names a local path.
+
+- **License.** A license allows redistribution when its SPDX id is `MIT`, `Apache-2.0`, `CC0-1.0`, `CC-BY-<n>.0` or `CC-BY-SA-<n>.0` and it covers the text. A non-commercial, no-derivatives, gated or unstated license does not, and neither does a source without a license: such a set stays manifest-only, and the converter rebuilds it into `eval-results/real/`. The converter reads the license from the dataset that it declares, so no option moves a set.
+- **Bytes.** A file is UTF-8 with LF line ends and one final newline. JSON has two-space indentation, and each object keeps the key order that the converter wrote. The `fixtureHash` of a freeze is the SHA-256 of the bytes of a fixture, so Biome does not format `real/manifests/` and `real/samples/`.
+- **Manifest.** It holds what a person needs to rebuild and verify a fixture without its text: `name`, `seed` and `sample` (`committed` or `manifest-only`); `datasets`, each with `id`, `name`, `host` (`huggingface`, `github` or `web`), `repo`, `revision`, `license`, `licenseUrl`, `attribution` and `files` (`{ path, sha256, bytes }` of each file read); and `fixtures`, each with `recipe`, `version` (the version of the template, as text), `mapping`, `rubricSha256`, `fixtureSha256`, `rules` (the filters, caps and counts, as JSON) and `cases`. A case has `id`, `split`, `group`, `label` and `fields`: the SHA-256 of each text of the case, a string in `evalCase.input`, `evalCase.expected`, `output`, `spans` or `rationale`, by its path (`output.retrievedContexts.0`). Hashes are lowercase hexadecimal without a prefix.
+- **Notice.** `NOTICE` is plain text. It says that the texts belong to their authors under the licenses below, and lists each dataset with its name, source URL, revision, license, license URL and credit line.
+- **Verification.** A run refuses a manifest that differs from the committed one, unless it has `--rewrite-manifest`. `--check` rebuilds everything and compares it with the committed manifest and samples, byte for byte, and writes nothing.
+
+## Running a calibration
+
+```sh
+node examples/metric-recipes/calibrate.ts MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON [OPTIONS]
+node examples/metric-recipes/calibrate.ts MODEL_MODULE pilot REPORT_JSON [OPTIONS]
+```
+
+`calibrate.py` takes the same arguments and options (`uv run --no-sync python examples/metric-recipes/calibrate.py`). A bad option stops the command before it loads the module, reserves the report or calls the model.
+
+- **The order.** The command checks what can refuse a run without a model call before it creates the report: the options, the module and its settings, the fixtures with the check of every case, and the freeze (a holdout needs the freeze that development saved, and the snapshot must equal it). Then it reserves the report, which must not exist, and only then does a development run save a missing freeze and do the model calls start. A refused run leaves no file, so the same path serves the next try. A run that fails after the reservation keeps a failure record at the path.
+- **`--fixtures DIR`.** Reads the fixtures of a folder, and can repeat. The default is `spec/fixtures/metric-recipes/`. A real run freezes as before: development saves the freeze of the folders that it read, and holdout refuses a change. A value that is no folder stops the command: `--fixtures must name a folder, got <value>`.
+- **`--concurrency N`.** The number of model calls at the same time: an integer from 1 to 32, default 1. A larger value makes rate-limit errors more likely, and a run needs zero errors. The check before the run, which hashes the requests, always makes one call at a time, so the freeze does not depend on this option, and a report has the same cases, labels and order at any value. A bad value stops the command: `--concurrency must be an integer from 1 to 32, got <value>`.
+- **Other mistakes.** An option without a value: `<option> needs a value`. An option that the command does not know: `Unknown option <text>`. `--concurrency` twice: `--concurrency is given twice`. A wrong number of positional arguments prints the usage.
+- **The pilot.** `pilot` measures the tokens, the reasoning tokens, the cost and the errors of a model on real data before a full run. It runs `faithfulness`, `citation-grounding` and `context-sufficiency` and nothing else, on 20 development cases of each. From each recipe it takes the development cases in rounds: the first case of each label, in the order of the labels of the recipe (`true` and `false` for a verdict), then the second of each, and so on until it has 20; it runs them in file order. It writes no freeze, reads no freeze and never touches holdout, so it has no `FREEZE_JSON`. The report has `split` `pilot`, and the check of all cases of the three recipes comes first. A missing recipe stops the command: `pilot needs a fixture of each of faithfulness, citation-grounding, context-sufficiency; missing: <ids>`. A recipe with fewer than 20 development cases stops it too: `pilot needs 20 development cases of <id>, found <count>`. The shipped fixtures have six, so the pilot needs real fixtures.
+
+`split` in the report of a run is `development`, `holdout` or `pilot`.
+
+### The summary of a run
+
+When a run is complete, each command prints three lines for each recipe in table order, then the order flips of `preference`, then `Saved <path>. Inspect every disagreement.`, followed by `This is smoke calibration, not accuracy validation.` when no fixture of the run has the marker `real`. The lines come from the report of the recipe, and the rates come from `confusion` alone:
+
+```text
+faithfulness: n 300, errors 0, agreement 0.847 (0.802 to 0.883), kappa 0.693
+faithfulness: TPR 0.913 (0.857 to 0.949; 137/150), TNR 0.780 (0.707 to 0.839; 117/150), balanced accuracy 0.847 (0.801 to 0.881)
+faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215
+```
+
+- **Classes.** A verdict recipe has the classes `true`, named `TPR`, and `false`, named `TNR`. Another recipe has the labels of its list, in list order, each named by its label.
+- **Rate.** For a class `c`, `hits` is `confusion[c][c]` and `total` is the sum of `confusion[c]`: the cases that a human gave `c`. The rate is `hits / total` and its interval is `wilson(hits, total)` of core, shown with `hits/total`. A class that `confusion` lacks, or that has `total` 0, has no rate and shows `<name> n/a (0/0)`.
+- **Balanced accuracy.** It is the mean of the rates, when at least two classes have one, else `n/a`. Its interval joins the intervals of the rates as the hybrid-score method of Newcombe does for a difference: with `k` rates `r` that have the bounds `l` and `u`, the mean is `m = (Σ r) / k`, the lower bound is `m - sqrt(Σ (r - l)²) / k` and the upper bound is `m + sqrt(Σ (u - r)²) / k`. The sums run in class order from 0, add left to right, and square as `d * d`, so both languages give the same bits.
+- **Numbers.** A rate, a bound, `agreement` and `kappa` have three decimals, rounded half up on the exact value of the double (`toFixed(3)`; `Decimal` with `ROUND_HALF_UP` in Python: `format(0.3125, '.3f')` rounds half to even and gives `0.312`). A cost has `$` and four decimals, rounded the same way. A count is a whole number. A missing value (`agreement` and `kappa` without verdicts, `reasoningTokens` and `cost` that the model module did not report) is `n/a`; without verdicts the first line is `n 0, errors <count>, agreement n/a, kappa n/a`.
+- **Pinned.** `fixtures/metric-recipes/class-rates.json` has rows of `confusion` with the expected classes, rates, intervals and the three lines, to 1e-12 for the numbers and exactly for the text. Both languages test it.
+
+### The model module
+
+The module that a person supplies exports `model` and `settings`, as before. A reply that carries `usage.cost` and `usage.reasoningTokens` lets the report show the dollars and the hidden tokens of the run: `usage` of a recipe report has them when every reply gave them. OpenRouter reports both on every reply (`usage.cost` and `usage.completion_tokens_details.reasoning_tokens`). The example module also sends the provider pin, `reasoning: { effort: 'none' }` and a cap on the output tokens, and puts the provider that answered in `model` of the reply, so that `replyModels` of a report shows a provider that changed.

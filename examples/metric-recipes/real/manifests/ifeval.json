@@ -1,0 +1,2318 @@
+{
+  "name": "ifeval",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "ifeval",
+      "name": "IFEval",
+      "host": "huggingface",
+      "repo": "google/IFEval",
+      "revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/datasets/google/IFEval/blob/966cd89545d6b6acfd7638bc708b98261ca58e84/README.md",
+      "attribution": "IFEval (Zhou et al., Google, 2023; Apache-2.0), with verifiers ported from google-research/google-research instruction_following_eval at e2c3f9b85ff9 (Apache-2.0); each response was written by the model that metadata.model names, whose provider may set terms for its outputs",
+      "files": [
+        {
+          "path": "ifeval_input_data.jsonl",
+          "sha256": "6a85310ca8ce15eff755aa08a3a4ff931c7e273e7515ebb3c492ea85fd8288f2",
+          "bytes": 207111
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "instruction-following",
+      "version": "1",
+      "mapping": "ifeval-instruction-following@1",
+      "rubricSha256": "cc63efae28ad2ea5ec1ee2510ac40b986981e900d5971e2b0ddef915d97b9a2c",
+      "fixtureSha256": "3e86a1edc97a0e1bbf62db3d56b313901f0ab494adfda78e2d08fde08ab111d3",
+      "rules": {
+        "redistribution": "committed: Apache-2.0 prompts; each response is the output of the model that metadata.model names, whose provider may set terms for it",
+        "file": "ifeval_input_data.jsonl",
+        "responses": {
+          "file": "ifeval/responses.jsonl in the cache folder",
+          "sha256": "198cef6a5e89a2e173dbc89b00960989d3891f8e09e9c4b262c094c8f5b7b2b3",
+          "count": 772,
+          "models": [
+            "anthropic/claude-haiku-5.5",
+            "deepseek/deepseek-v4.1-flash-1017"
+          ]
+        },
+        "verifiers": "ifeval-verifiers.ts: strict and loose tests of e2c3f9b85ff9804147541060bf35d68bf14f2258 for 20 of the 25 instruction types",
+        "label": "pass when the strict and the loose test accept every instruction; fail when both refuse some; a response that only the loose test accepts is dropped",
+        "filters": [
+          "prompts whose instruction types the port verifies, and whose letter of keywords:letter_frequency is a letter",
+          "responses that the model finished (finish reason stop)"
+        ],
+        "group": "prompt key",
+        "cap": "none",
+        "strata": "none: the weak model gives most failing responses, so equal parts of each model are not possible",
+        "perLabel": {
+          "development": {
+            "pass": 17,
+            "fail": 17
+          },
+          "holdout": {
+            "pass": 85,
+            "fail": 85
+          }
+        },
+        "plan": {
+          "development": 30,
+          "holdout": 150
+        },
+        "limits": {
+          "evidenceBytes": 32000
+        }
+      },
+      "cases": [
+        {
+          "id": "ifeval-2246-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "2246",
+          "label": true,
+          "fields": {
+            "input.request": "054182dd7ccfbbec58a01c95d041d5e03a6398c7447d18f2a6b0800d5dabae32",
+            "output.answer": "2f4f063f9cc8dfc33501538d9bce11dbd38639898a1b9f7d3754891fa19bd395",
+            "rationale": "5f56d6cddaa43a1fd4c2042dcc3edd43455de5e416ff4ab45ec82ea6c05bfd86"
+          }
+        },
+        {
+          "id": "ifeval-3615-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "3615",
+          "label": true,
+          "fields": {
+            "input.request": "39ac5359c3b01fab28fec5eb47c791a99e306a08a9b369e5309bfcf912bb7e8b",
+            "output.answer": "0a1cb52505878584ea7e2e34b747ce3e41c0b824b42d066952712d524092123f",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-1738-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "1738",
+          "label": true,
+          "fields": {
+            "input.request": "ff5d7d67851be81e28a0270f011dafc6aaffdf91022b9bedb040d5ff2f45b85c",
+            "output.answer": "670671cd97404156226e507973f2ab8330d3022ca96e0c93bdbdb320c41adcaf",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-322-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "322",
+          "label": true,
+          "fields": {
+            "input.request": "e0cebd009322ca721a8a344c7ffde82170fcc9b9135f74e09803061227737bab",
+            "output.answer": "c8f42adab683986240b75563a6fc665b98444a9ad23023e3a230f528854263a7",
+            "rationale": "8921523253b7a793af78065585b8a023a544755f5ab095ca1e77ed80c1febc53"
+          }
+        },
+        {
+          "id": "ifeval-3425-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "3425",
+          "label": true,
+          "fields": {
+            "input.request": "9224a065a5f1d826aab9b42589bfb071718e6a58258a8f3396ac68f14b29309a",
+            "output.answer": "fbcb54053d2f87b62a143417a85fcfc67a8812f1865bab64636f232b9096ce31",
+            "rationale": "a39b4ff7d543be93ee44efae273269e0f87d59eb5ab99dac5f366756c2f9abd4"
+          }
+        },
+        {
+          "id": "ifeval-1508-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1508",
+          "label": true,
+          "fields": {
+            "input.request": "dbb32d584afad9f0dcdc9375f0e741729980881f9c2e3694f2295dd4475d9ea5",
+            "output.answer": "cc2f56f49c478215c90721ee6f36318a5b0150fe71e2e279bcae8197f00c0cc2",
+            "rationale": "6b2318697102ce9fde808e6956440314844293c195a7adbcd31195efd171399e"
+          }
+        },
+        {
+          "id": "ifeval-1537-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1537",
+          "label": true,
+          "fields": {
+            "input.request": "32a4eef076e2351f36f448411bc3a25639e7dae59416d129497d3cc14168881e",
+            "output.answer": "8fde1c104e8e758b3dafe9209ba182968ceb6de6354915652935a0461bc08863",
+            "rationale": "48f09920697e494a0cf67b8b7f1b12ce6ad07cd54157d43d236fc2569746c916"
+          }
+        },
+        {
+          "id": "ifeval-1537-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "1537",
+          "label": true,
+          "fields": {
+            "input.request": "32a4eef076e2351f36f448411bc3a25639e7dae59416d129497d3cc14168881e",
+            "output.answer": "dde4e12dc34045e6daebec9cda9f57120862f5b2ae8c0e1a56075b4671cc25cc",
+            "rationale": "48f09920697e494a0cf67b8b7f1b12ce6ad07cd54157d43d236fc2569746c916"
+          }
+        },
+        {
+          "id": "ifeval-3114-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "3114",
+          "label": true,
+          "fields": {
+            "input.request": "3f71b824e070c19c7d6a5e88ae05db82ff359db36ce25d1868390de46a5d3bbb",
+            "output.answer": "215ae7e28e261480325d06af71d8eb233517ffa3eeaa4caad76f1854901527e5",
+            "rationale": "3ceeca1f7d7c8f531f226ed4f9d8fa4648447608b378248302319bae43d10a0d"
+          }
+        },
+        {
+          "id": "ifeval-3224-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "3224",
+          "label": true,
+          "fields": {
+            "input.request": "844750dcfbbb961f51e78c48d48fe2722445a119739d71b8c4e2e9388350ba6e",
+            "output.answer": "713dbd5353e96bf0d8536223473a6600af7867b34d8fa7733f627433413663bb",
+            "rationale": "4c57e3de8207db9beab0fd0b2b965f3af8769662547d521e42bf3fcce8da1ef3"
+          }
+        },
+        {
+          "id": "ifeval-2069-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2069",
+          "label": false,
+          "fields": {
+            "input.request": "57ba339a89486eed6554ee0ba2e14e421f0a9e437579c5dc26f7a6bfd506b964",
+            "output.answer": "3686d965e91b02f89b3afad0a614f4db6bb2db746e7f5208dc182ee1c0256245",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-2311-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2311",
+          "label": false,
+          "fields": {
+            "input.request": "304f01ff91e1852e4d45e3463167ee96a79c712767f104834cc3c37200904f5b",
+            "output.answer": "4202e971021e7d35b5809da8426968fb4f45f59b4a27d5cc835d6b8e67504ab5",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1379-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1379",
+          "label": false,
+          "fields": {
+            "input.request": "e15588165e187692481629c32aa77c4a57b325d566c733e8f536c65094e138df",
+            "output.answer": "04cb867be813c793335b91ec108709d1e19f50a2302bdaf88244527e134140cd",
+            "rationale": "beeaae034d49ac240deaa486f99c76e916b736e32fe592ac8bb9d7f39e260258"
+          }
+        },
+        {
+          "id": "ifeval-2662-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2662",
+          "label": true,
+          "fields": {
+            "input.request": "4f007e4c1e5893faca977b0d58d9c31c4fe738d954ceafae6edf4079035e0339",
+            "output.answer": "4d915c97d59c34ed96b82c6f7b351bebe21f11db5a43a44cd6b88a94091c3cf0",
+            "rationale": "3e93d2f74216c6ee2bf93095ead4f1107c385f61535e940dbb22d6b1ea6dc886"
+          }
+        },
+        {
+          "id": "ifeval-2439-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "2439",
+          "label": true,
+          "fields": {
+            "input.request": "afba6eef5193a5709f0d6792ab683ef12182796177509f288972986799b022b1",
+            "output.answer": "141173b98c0c2dc0f561e226e9e01474fc7096a70fa224967d6525b45fe7a687",
+            "rationale": "fb185249360f048a52568419eb403eae5c0d2d10ad2b66915cbacff4a9e7e5f1"
+          }
+        },
+        {
+          "id": "ifeval-3425-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "3425",
+          "label": true,
+          "fields": {
+            "input.request": "9224a065a5f1d826aab9b42589bfb071718e6a58258a8f3396ac68f14b29309a",
+            "output.answer": "7efc4878c165a1036e0dcde18637d5361ee8d5824662ba90c592478a108b8ebf",
+            "rationale": "a39b4ff7d543be93ee44efae273269e0f87d59eb5ab99dac5f366756c2f9abd4"
+          }
+        },
+        {
+          "id": "ifeval-2662-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "2662",
+          "label": true,
+          "fields": {
+            "input.request": "4f007e4c1e5893faca977b0d58d9c31c4fe738d954ceafae6edf4079035e0339",
+            "output.answer": "e8e4419dc5ea973697618ddb595a57091cc5661f171c7cd9606533edbfd2a656",
+            "rationale": "3e93d2f74216c6ee2bf93095ead4f1107c385f61535e940dbb22d6b1ea6dc886"
+          }
+        },
+        {
+          "id": "ifeval-2311-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "2311",
+          "label": true,
+          "fields": {
+            "input.request": "304f01ff91e1852e4d45e3463167ee96a79c712767f104834cc3c37200904f5b",
+            "output.answer": "8440ba9113d18f09e4b74c37489ef08ed39c10870f1bc1675f024df7901f6d69",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-1627-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "1627",
+          "label": false,
+          "fields": {
+            "input.request": "1d0297e542c8ddf86c5635b59003fc94e46afde04220ec789bc0c4e14579af04",
+            "output.answer": "0132bdea55eee58a8858453e800d6d2b4200cf18301a96dc505f7f0e2a7289aa",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-1880-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "1880",
+          "label": true,
+          "fields": {
+            "input.request": "abe36dfd4885a98397d8091365f123e9e1a75c9fa5c3f26bcb094f7eca78cb99",
+            "output.answer": "3abb33f110353c45dbbf110fecef46ebc494f3954e9833b8a766bd3c8fcf089a",
+            "rationale": "8fec49e69faeb56be0a5a13a98cab9eeb8f867733ef8f334c93ace77ec0c985a"
+          }
+        },
+        {
+          "id": "ifeval-2457-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "2457",
+          "label": true,
+          "fields": {
+            "input.request": "6f1b8d0fd35cd8b04bea8982f011156647b547eacfd155745e2ba08c01da1f78",
+            "output.answer": "e358709cc4f18b548e368b34938aab78d1995e950ba1a52f4c8610a18136be5e",
+            "rationale": "ca87d9e1abd4856b9302d10ce65b61e5756cd1ea37229b40d33b9b5e8040c0ad"
+          }
+        },
+        {
+          "id": "ifeval-2380-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2380",
+          "label": false,
+          "fields": {
+            "input.request": "8bcc7b91772af943537806a0c04f7f231db2382931bcc1c56348650978b9064e",
+            "output.answer": "f1aba5bc56329c401e0f9e05de8f8f8b09c58cd6e365b8af3b75714da69642e4",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3718-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "3718",
+          "label": false,
+          "fields": {
+            "input.request": "fdca83b6cde66df676cecd0f2f8b5ce4b42c35d3f8fcbbc68bc3808098e7ed6a",
+            "output.answer": "57b0a69ed46fc221d1b2862a170ac7fbc56ec70541ecf93078473e8e7d8b16bf",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-1880-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1880",
+          "label": false,
+          "fields": {
+            "input.request": "abe36dfd4885a98397d8091365f123e9e1a75c9fa5c3f26bcb094f7eca78cb99",
+            "output.answer": "f34515f1574164ece0906f38c1834bfb471c34abb9515f798c56f610e3089775",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-2250-deepseek-deepseek-v4-1-flash-1017",
+          "split": "development",
+          "group": "2250",
+          "label": false,
+          "fields": {
+            "input.request": "33565658365658d77557348db52fbf80f2a2c0ab35e9ed8bd0ee1022596d526b",
+            "output.answer": "f5fbcadc5682be71e3e0fff454b564c46077f78ad2e36be2caaf00220cf7f791",
+            "rationale": "f73d9522edde7b20bbb0236b18f7ea753a4a475b62bd3fa9e05052d64e9b4973"
+          }
+        },
+        {
+          "id": "ifeval-3084-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "3084",
+          "label": false,
+          "fields": {
+            "input.request": "8103d83d5ebc2ce9811e08b5d93933b07a6fae39312016006abfd10218e191a6",
+            "output.answer": "4f8250849c9c0873d637ae41bbf19b001ea4ddca00437a8a3b29e0f15f19e867",
+            "rationale": "f25657c7a2c4915e3aa756a862084cfd9b32746174d83e0dec1831c7ce1825e2"
+          }
+        },
+        {
+          "id": "ifeval-2457-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2457",
+          "label": false,
+          "fields": {
+            "input.request": "6f1b8d0fd35cd8b04bea8982f011156647b547eacfd155745e2ba08c01da1f78",
+            "output.answer": "cec15ff94758185f41e3e95f28032c296710dbf0a3cfcd63ec42f8ab8a290c43",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-1928-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1928",
+          "label": false,
+          "fields": {
+            "input.request": "e6ba1f44eca87d19f1f4302e87bdcf77c1cb6eeb56c59ea84790e71d4e8d2dc9",
+            "output.answer": "03a8e1032b985f7ee0b74dab4bd1d20c8c699c69626e88044b78d2b1021cb42e",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2439-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2439",
+          "label": false,
+          "fields": {
+            "input.request": "afba6eef5193a5709f0d6792ab683ef12182796177509f288972986799b022b1",
+            "output.answer": "f2874951267575394515397cd7efa60bc321c2e6b82418353e2e79ce3cb3c3f8",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3114-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "3114",
+          "label": false,
+          "fields": {
+            "input.request": "3f71b824e070c19c7d6a5e88ae05db82ff359db36ce25d1868390de46a5d3bbb",
+            "output.answer": "45a045ac72715b69bdd03b0c15d880a6d03be66c5713a3a382f11e1231d5ecb5",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-1627-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1627",
+          "label": false,
+          "fields": {
+            "input.request": "1d0297e542c8ddf86c5635b59003fc94e46afde04220ec789bc0c4e14579af04",
+            "output.answer": "8bb58cd04ce7fc7837d98a6b91e010fb04a286323603046077ae982020589dc2",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3718-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "3718",
+          "label": false,
+          "fields": {
+            "input.request": "fdca83b6cde66df676cecd0f2f8b5ce4b42c35d3f8fcbbc68bc3808098e7ed6a",
+            "output.answer": "e7b714226832afbad60c83c8940c35810fdbdca24c9f5afd36f7b2e720c8a938",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2246-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "2246",
+          "label": false,
+          "fields": {
+            "input.request": "054182dd7ccfbbec58a01c95d041d5e03a6398c7447d18f2a6b0800d5dabae32",
+            "output.answer": "82eb6d948360dd713098736b96b56460f122bac0a3e5dc7b2388c59b472e87cc",
+            "rationale": "5183580f07b3ae3fe18281470bfbc51edf9a2bbc832d0e5c51a6056f0809b34c"
+          }
+        },
+        {
+          "id": "ifeval-1738-anthropic-claude-haiku-5-5",
+          "split": "development",
+          "group": "1738",
+          "label": false,
+          "fields": {
+            "input.request": "ff5d7d67851be81e28a0270f011dafc6aaffdf91022b9bedb040d5ff2f45b85c",
+            "output.answer": "9a7c39ee4eeb4e6a520e5f3d930009bb18ee1cf5f7508794e18976bc9ce3c1fb",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2716-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2716",
+          "label": true,
+          "fields": {
+            "input.request": "d88765d1c8cb54b9cc4c83e7887ce5f51e457e486e5952c061a077e1c4f3a8f6",
+            "output.answer": "4cf94b1b76f2c8c5495dd9bc89d491abec8bf684a664f6156bcc19f2e0d60f31",
+            "rationale": "8dfc0069955ecec3d53b4a63463499b48a426bcd90e73f49ee951cbd29571f6d"
+          }
+        },
+        {
+          "id": "ifeval-1325-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1325",
+          "label": false,
+          "fields": {
+            "input.request": "6d506eeb7956aea0a27347de03205d5800aebd74410ddffaba13315dcbb54449",
+            "output.answer": "58fff9cf4c3afac70e2c6c3c316d9a6d19bc256b4e38e6d985fb7534c79a2025",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-1713-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1713",
+          "label": false,
+          "fields": {
+            "input.request": "534963b09479799d142df3a83f19e11a3164d287181fcfd7f9ce7df90fdc8647",
+            "output.answer": "560df2df99f6a2c2254dd5c50f18571470f09cd581a34ac7e4b74cfddbb290a4",
+            "rationale": "8fdf93f0d773330cc0b6b159888b38e1951176b41931fae06069412d5e393786"
+          }
+        },
+        {
+          "id": "ifeval-1300-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1300",
+          "label": false,
+          "fields": {
+            "input.request": "4bfcc6ad5d22997f4621021132bbd9e84506ea34c2bc3871223e6234d447de43",
+            "output.answer": "d3f0147c3b6ce6c46a1e0601b9e05ad0784d95e356a3e6f588f72c9fc3c9819d",
+            "rationale": "5342e9d2464899642fc8623a4e932aa7701e6a8fb1ae34c7640d091140dcb716"
+          }
+        },
+        {
+          "id": "ifeval-3724-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3724",
+          "label": true,
+          "fields": {
+            "input.request": "2798a9d02a1345d96752aaeb0781de17f7231401a2f04b32a3fa19aa7cf31d04",
+            "output.answer": "16d5c02671cf27aa122a1a8481729b826affcaae09517d3f995ec72deebb676b",
+            "rationale": "5ea9ff8f7faf19f4fd0685a8d8c50dcb85e18358ada01284c6498f181dbc9f77"
+          }
+        },
+        {
+          "id": "ifeval-2997-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2997",
+          "label": true,
+          "fields": {
+            "input.request": "7fd89103c60d79aad1edcb9499e249c3607756639a12e159937bf81e3ead6e5b",
+            "output.answer": "19d57b9e36011c55f5d18afdf1efb983d74cddcf9585fd4e2e5b2631ad002bc5",
+            "rationale": "8dfc0069955ecec3d53b4a63463499b48a426bcd90e73f49ee951cbd29571f6d"
+          }
+        },
+        {
+          "id": "ifeval-1643-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1643",
+          "label": false,
+          "fields": {
+            "input.request": "c5db006d931f93bd83888171e237fba6d01a5945205a131e209a081d4313b2c8",
+            "output.answer": "ef7c3bc5bd876cfd605240fb3f125a989597c5e1b28a8e3d39683110800e9591",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3350-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3350",
+          "label": false,
+          "fields": {
+            "input.request": "c6d239f9b9443dd7c0af95a9dc3508b0c9c70ef0cccd8c248aeb1baf1ac36227",
+            "output.answer": "e0728eafba4b50b8dae77a6ee7e48015d658590bc2ad2a71f0d30ae3ef01295f",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3752-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3752",
+          "label": true,
+          "fields": {
+            "input.request": "cee4dbd88116f69b969ca34d5366f0468a4e407f24462833c3d9a301213dc36a",
+            "output.answer": "5e517f72a20f72d5cc44d71f69090eda9fe315302acc7f89cb6c5aa19a3ba242",
+            "rationale": "79bf96cf6a8eeaf66af61371a20c4a61c3606db77bfda778adbfb5887e5d0a1d"
+          }
+        },
+        {
+          "id": "ifeval-3505-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3505",
+          "label": true,
+          "fields": {
+            "input.request": "33a5f8d8cdf89707aa0cc72c011c37560093f0098dd4e7dbd5fd03d2dca775fd",
+            "output.answer": "6ede5a5977e3796cc39f88538fa56a63957f2b4d3778f4a854cc0f8a2ed32da1",
+            "rationale": "be61699eab8ec363ec2e41a02714fe8b9ca819c89ae276e4fb6d0c081865d9d9"
+          }
+        },
+        {
+          "id": "ifeval-163-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "163",
+          "label": true,
+          "fields": {
+            "input.request": "fdc951ba42047722665d1cef5885bb44f92b70d2f21ffd5c56f17b8b6e04fee0",
+            "output.answer": "08f67d5f185e4029533e6f4fb948962f943a23fce71f4199b45b8a540200b45e",
+            "rationale": "a5258dba4d02e6756b6e6c25eed4379ef04c15ea0f9f9bfe67ef0a208b613def"
+          }
+        },
+        {
+          "id": "ifeval-1325-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1325",
+          "label": true,
+          "fields": {
+            "input.request": "6d506eeb7956aea0a27347de03205d5800aebd74410ddffaba13315dcbb54449",
+            "output.answer": "66b407de71df30a41ea221e523eb2fd21994f8b08aeb488ebb6e936d18b66107",
+            "rationale": "4c925f2ad215bbdfe2ae93742b46d5d91d44fd27d8b64b004b94b0e1c5ebfde1"
+          }
+        },
+        {
+          "id": "ifeval-2549-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2549",
+          "label": false,
+          "fields": {
+            "input.request": "c7595fb6a60d3039e37ae0f662d3ea5a81a90cce69b2e035d079be22b813951b",
+            "output.answer": "5d089e8fbd7dd477db933b32d33ade2f8e24a6d6d3b1c3131f649e3d140d91cd",
+            "rationale": "cbabd3348f96f61fddd9297f18beec7f363536af6a5182c5d7341ca729fe54f7"
+          }
+        },
+        {
+          "id": "ifeval-1531-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1531",
+          "label": true,
+          "fields": {
+            "input.request": "e505255c3ac850566347ae48ee8003fb7aaaad9128964820660a5c87f03efa47",
+            "output.answer": "7fea0175362ccb181bb630cf6a6d386a22adbaa928a6f51245347cf64ae9bbae",
+            "rationale": "3e93d2f74216c6ee2bf93095ead4f1107c385f61535e940dbb22d6b1ea6dc886"
+          }
+        },
+        {
+          "id": "ifeval-19-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "19",
+          "label": false,
+          "fields": {
+            "input.request": "75f9f7465cfec3efe529f67d722b2b5dc47593c12f28d0f521c836aa2354736d",
+            "output.answer": "bb06b20a219c096934d308cf0aeb0833471dbc657a9f0c44a7909dc80cd08daf",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-1601-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1601",
+          "label": false,
+          "fields": {
+            "input.request": "75e5d8354766d0980f9c99493694545384debd570f062e0f140ba556763cf309",
+            "output.answer": "417cc37ec461098365955e652def066bdafd93437b3dd5880fedf15f4d0a0a8a",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-2118-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2118",
+          "label": true,
+          "fields": {
+            "input.request": "445c9057f48c308aa0c0b2ce2c95bca02f2c78d02e68d686beac1021816e6429",
+            "output.answer": "58221953f514a4de138f6d6e21c33735d8f27ca1285979157a46f9e4f9bca3d4",
+            "rationale": "2eef4d286e6341f52c76881db8880af0c51df464d060b76a74ea36d0e4f9c912"
+          }
+        },
+        {
+          "id": "ifeval-3557-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3557",
+          "label": false,
+          "fields": {
+            "input.request": "5390ced780039a005bf7112b06f786e0dd69038383694182e8c9f050621dbf7c",
+            "output.answer": "1c96f7b13dd38fdcaf7e95f515985075a1e860b2f393fee6c429af7dd5967145",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-2583-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2583",
+          "label": true,
+          "fields": {
+            "input.request": "6f318280f0729b0c68003f6d7ccfed6d036d6bd0b6aedd40645eeb17f6356c20",
+            "output.answer": "34e87c98a4a980c95f0583ea4d8ec3734fbb46e9de7ccdb392325d20eae03014",
+            "rationale": "e99bebdf2a089e966503ec52479f58fdc55e6b25ab066c3b1a70b56b1adfa815"
+          }
+        },
+        {
+          "id": "ifeval-1203-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1203",
+          "label": false,
+          "fields": {
+            "input.request": "0016978c0ed867d00bf0cceaf53220a9b21d82fd811cf5e80666cb8dfda6f1dc",
+            "output.answer": "13e7b84cc56a8614e0a0b6f8ab480c5da671c76392319d62088b7529393bd12b",
+            "rationale": "1bdc9937a8257f3084250fb75e405b33ebb0eb49c815c21ce674b99c429959fb"
+          }
+        },
+        {
+          "id": "ifeval-2337-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2337",
+          "label": false,
+          "fields": {
+            "input.request": "554f02eca23b3eeb103e7b35311eeb2c202d0806ccb6f50f82697ace068f3824",
+            "output.answer": "940dd978ec7d9ac1dbf448dcff8d439e5c3589d5571393a8617d5154bb9958e9",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1643-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1643",
+          "label": true,
+          "fields": {
+            "input.request": "c5db006d931f93bd83888171e237fba6d01a5945205a131e209a081d4313b2c8",
+            "output.answer": "fc90f86ff53f5cda368d298d7d743d8a3440fc87f6a9b97d60da3688550c5ec8",
+            "rationale": "c6056d964c0240bbb018a007cad1c39a2029c536ef306bfc6b824260a7a15d3c"
+          }
+        },
+        {
+          "id": "ifeval-1348-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1348",
+          "label": false,
+          "fields": {
+            "input.request": "d2ccf7b5257fa07743825b36646cc0b99092f07ae2285452a94b5d1ae5e7168d",
+            "output.answer": "25b0b0df0409da75373af96486ccdaa669e7b262772b8b0f55d6a54891a8c189",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1883-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1883",
+          "label": false,
+          "fields": {
+            "input.request": "027a7095f1ef45c22b7f6f721e3f066edb01f7c2a73123e54534350e751b81b2",
+            "output.answer": "3f1cf39d3751531a7afcab94a2c45d9704ea7137a62e74d311cac2614570f94f",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-2807-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2807",
+          "label": true,
+          "fields": {
+            "input.request": "7044bdbaa722fb3feec677e30084c953405609b5d721ddf8cb2f026f78052a6f",
+            "output.answer": "3cd0f7e7fe53dc33137a6e426b3a0bbd33defbf42b5dcc3ed5e20320884fc864",
+            "rationale": "d28ccad0b001640db2f5f804578423f93056e8b61de9bdf6826ced546b978dd3"
+          }
+        },
+        {
+          "id": "ifeval-1691-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1691",
+          "label": true,
+          "fields": {
+            "input.request": "ba809600241d1bac4bd61c72a82a7aa03cf693c63fabd4d57a59dfcc1d46fcf5",
+            "output.answer": "dd91d29cd8793b72ff68f632261d03aa09204df20a23367f80ca64372b6e2948",
+            "rationale": "a7a1bb847344f2cee332ddce9d2f595dd4ec304ebce441bb4201e59a3c512199"
+          }
+        },
+        {
+          "id": "ifeval-3327-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3327",
+          "label": false,
+          "fields": {
+            "input.request": "4fe82bfc1fdeef9220ead1c9d4b08b133202334f047d216a4bcb1142117d0a20",
+            "output.answer": "798cfb5194b601f25541888b629692810a8d2c4a9584814c281239ee34bdf1ac",
+            "rationale": "5183580f07b3ae3fe18281470bfbc51edf9a2bbc832d0e5c51a6056f0809b34c"
+          }
+        },
+        {
+          "id": "ifeval-1069-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1069",
+          "label": false,
+          "fields": {
+            "input.request": "dfc3b4a55b4956edd8641d84671273afe0fce7bc51de9362559aff5bec6e406a",
+            "output.answer": "1674eb26bce2bb1fd537ff309e86c101dfdfaeb090d40d7ee767713152f160b3",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1561-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1561",
+          "label": false,
+          "fields": {
+            "input.request": "dd46ffdf97df0745621184ec2b9cd3ae4fa181b84ef8199de8669efb6bc14f08",
+            "output.answer": "d696aca6893607b88ef2f2b4a7928b5ae84c196e4f07bba2f34553f876416b54",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-1675-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1675",
+          "label": false,
+          "fields": {
+            "input.request": "35c8ce1cf0842f2a0bce4cc3fb701b1da41557c6490d65ff6fbc0a4238301f28",
+            "output.answer": "5f2b21a69483ebe275379b6c5622a50b75465d48a197dff7495aaea2c8bcce35",
+            "rationale": "d785abfc69a0f43e1d7c31a6a2e25e35dfa658df5abea29018e85029614b0e1f"
+          }
+        },
+        {
+          "id": "ifeval-1902-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1902",
+          "label": true,
+          "fields": {
+            "input.request": "729161c3a9d1b4c29be9460fc58614be3d472a22230c9a00a2496add8f4cb4c7",
+            "output.answer": "d95f4dd0e89863e527e1cf3318e91849ec24db0b2489c4d0469077c1b21a398b",
+            "rationale": "9d36ea77bb36fa3e570bfb0d3dbc9d80e2fdd13f0b476c8f624f3fabff84d267"
+          }
+        },
+        {
+          "id": "ifeval-3644-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3644",
+          "label": true,
+          "fields": {
+            "input.request": "5e835d564fbc1da078010ac501dd80afadce93fb34bba07930dbe6ee2999a8dd",
+            "output.answer": "47279dba8a8e576b60287c8585ea30e21afa3a3be9d85ff6f4639e17526336bc",
+            "rationale": "078181b0ff873860a5613bd964471d59eef1314219fe0a9b7e741c1580f68b36"
+          }
+        },
+        {
+          "id": "ifeval-2807-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2807",
+          "label": true,
+          "fields": {
+            "input.request": "7044bdbaa722fb3feec677e30084c953405609b5d721ddf8cb2f026f78052a6f",
+            "output.answer": "3f77a4769f9bc8f03100ab21b750e980bc78b6695b21a37e2128aa6b6731ec3d",
+            "rationale": "d28ccad0b001640db2f5f804578423f93056e8b61de9bdf6826ced546b978dd3"
+          }
+        },
+        {
+          "id": "ifeval-1300-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1300",
+          "label": false,
+          "fields": {
+            "input.request": "4bfcc6ad5d22997f4621021132bbd9e84506ea34c2bc3871223e6234d447de43",
+            "output.answer": "d7771965c551bb0ccb021c22371ec7465dbe925424455c7f07e2a5e87fde73aa",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-3081-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3081",
+          "label": false,
+          "fields": {
+            "input.request": "37b4b8fe42b2a764d6667337b5a0a5aec42918c3a0de97bb8c9c863885f76467",
+            "output.answer": "04b6a1c9d62d8046515b211f82e59ebdec5396704270b3607c3b7fb0cd25e8c1",
+            "rationale": "d785abfc69a0f43e1d7c31a6a2e25e35dfa658df5abea29018e85029614b0e1f"
+          }
+        },
+        {
+          "id": "ifeval-181-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "181",
+          "label": false,
+          "fields": {
+            "input.request": "2fd0e51a3680cfe4844285e46c7362b92fee9917ef36d596d81c7b9afa35c25f",
+            "output.answer": "4302e79084401b986c76ba5e13f342a6c21ed214c08a324859c729f1f3c84f71",
+            "rationale": "f73d9522edde7b20bbb0236b18f7ea753a4a475b62bd3fa9e05052d64e9b4973"
+          }
+        },
+        {
+          "id": "ifeval-2192-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2192",
+          "label": true,
+          "fields": {
+            "input.request": "e6bdb492133cb9b80e76966a551a3a4967ba1d43bf36626aabf381777684ced7",
+            "output.answer": "9530f96c39caf7d94c27e2ae7ea90e68ad1e63fe92e8291ca9dc5b7cd592b32a",
+            "rationale": "4c57e3de8207db9beab0fd0b2b965f3af8769662547d521e42bf3fcce8da1ef3"
+          }
+        },
+        {
+          "id": "ifeval-2284-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2284",
+          "label": false,
+          "fields": {
+            "input.request": "d789b91d0a98980f27e0014f2e25a17201d040708bac2f43010dc77d5cb65262",
+            "output.answer": "3c8bce43d25489b096461e769ac3634299966af0bda758eb7b742cd26dd60dab",
+            "rationale": "ca941a48198a91231eeb89b268d1762dc40e3b51cfe18df31b392854e7401236"
+          }
+        },
+        {
+          "id": "ifeval-2785-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2785",
+          "label": false,
+          "fields": {
+            "input.request": "97041f9fbf0d02962896466c30937aa063865e9ff89a53c5a3b4d10c455960ec",
+            "output.answer": "7ffb3753fb108e4cf8f5f93c7fff10c877ef1c10b063be38c8326f377d81a24b",
+            "rationale": "ca941a48198a91231eeb89b268d1762dc40e3b51cfe18df31b392854e7401236"
+          }
+        },
+        {
+          "id": "ifeval-2350-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2350",
+          "label": false,
+          "fields": {
+            "input.request": "4c322d2045baeb7ee1b27f621d2809ea8a000c80f8bedb047107a2bd66f44a7f",
+            "output.answer": "720f27ea48d03fa4eb14293428c9d2ed693f11080c4d991d220606e5d308486d",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-3505-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3505",
+          "label": false,
+          "fields": {
+            "input.request": "33a5f8d8cdf89707aa0cc72c011c37560093f0098dd4e7dbd5fd03d2dca775fd",
+            "output.answer": "416815302cac908906226e067d408b5fea61ff730b0dfc469dcf6fa02ee4a584",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2844-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2844",
+          "label": true,
+          "fields": {
+            "input.request": "e6c283a076847c4db3e9cc9ddfed408c97b23787b30bf81be0d9e43ca56285c5",
+            "output.answer": "8a438ee3ecc17da9c9177b73ce433cad02e340e675d672b90fa98db79e21c708",
+            "rationale": "a4a393f99b7c52421580daf682aaf141ebc7ec8c774bc4bb3af6f319245eff42"
+          }
+        },
+        {
+          "id": "ifeval-3540-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3540",
+          "label": false,
+          "fields": {
+            "input.request": "1a05915343da5a5a1afb9908450d6a6a7f382764f823fcd6eabc2c333598af29",
+            "output.answer": "bde2ccaf74aec67e6dc6d8382ef264b1d4fb863d61ac9d2da2c8adb1c6804cf7",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2549-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2549",
+          "label": true,
+          "fields": {
+            "input.request": "c7595fb6a60d3039e37ae0f662d3ea5a81a90cce69b2e035d079be22b813951b",
+            "output.answer": "8c689f1beb262ba9f3795054f6be576620c2cfd8c830ab2af42acc7cde18cae9",
+            "rationale": "235b4e69d5b032f2e5c09e811d45b5ad62acaf639fe16e184ef5462e41fa8fc6"
+          }
+        },
+        {
+          "id": "ifeval-337-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "337",
+          "label": true,
+          "fields": {
+            "input.request": "b68abaf3a3d0b4a17980244905dce8d588c95b2b6d39467bbdab123c42c81275",
+            "output.answer": "823c5a58c7ef44843e735c645b80b2ba6d5fa9454bdc73a46cce0a87612262fe",
+            "rationale": "3edcfa416f123382edf5d49c3599659c74f24df454455fcd4933c570a4f18128"
+          }
+        },
+        {
+          "id": "ifeval-227-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "227",
+          "label": false,
+          "fields": {
+            "input.request": "ae1041774a38eb96a94ac0cfea65278c01553aa7364b5797319d7e5300f7cf0d",
+            "output.answer": "2e53176e8c5eda6aef6bbb79919d62be8e96d893efb98e03f42d2e08426d21b8",
+            "rationale": "9bce92eb027655a08cee5095f671035314bccb6d209ea2dcaf35a0a18d6c7e25"
+          }
+        },
+        {
+          "id": "ifeval-3281-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3281",
+          "label": false,
+          "fields": {
+            "input.request": "6819285cb3b661a2ad006b99e2ac6d2bd1c3e83eaa184f389fa286861edcc64c",
+            "output.answer": "31a4928f2b7c34f8055ad6d7520c55d2b9e47c4f95777d492da8a3711c72bc5c",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-251-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "251",
+          "label": false,
+          "fields": {
+            "input.request": "db0983debca0027252d6f883c8ee4b190fdecdcc0578627c48a52f84d1d5e16b",
+            "output.answer": "e79d53530a5a7e6c528b9b973cf0a1ff564c5536bca0900512ccbecfbfbaad50",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-2957-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2957",
+          "label": true,
+          "fields": {
+            "input.request": "566aba9bf7b1b23e1c84d5751ed570943a2ab8218183564fe98a8505b999a602",
+            "output.answer": "e5abad03e1cc6fbd9151dfff1a0bc78dd1b4287c918a4c6543f69d002b5c5bf8",
+            "rationale": "33a63896da67e4b6e479fe837b97e0624df5d977b82343248e4351bece7c200b"
+          }
+        },
+        {
+          "id": "ifeval-2404-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2404",
+          "label": true,
+          "fields": {
+            "input.request": "9b5fe533d35cc0ceebb84ac06ad2726409718b4abacd7e03ff51b77d7daf4922",
+            "output.answer": "fcd8fc83471d7a70939497323c3a7efff3b41670169a02867e2fc88aee3a74d8",
+            "rationale": "943925915346ad20fea769532f672fdc1dde6bbb32318c38782da227e6af7c6e"
+          }
+        },
+        {
+          "id": "ifeval-1883-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1883",
+          "label": false,
+          "fields": {
+            "input.request": "027a7095f1ef45c22b7f6f721e3f066edb01f7c2a73123e54534350e751b81b2",
+            "output.answer": "e96d46a456b6e2cb3355bf28755479d5170d6713bae8e7ef0dbab95c5da6eea9",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-1233-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1233",
+          "label": false,
+          "fields": {
+            "input.request": "980c30ea355e473e680f53605ea1afc66f03fd0c221ee0143f10bffa7c5a4ee1",
+            "output.answer": "6bf35a5115f5ec476e50837224e8dd965a42817ab3d36f965cdec373f8cb3bf9",
+            "rationale": "f25657c7a2c4915e3aa756a862084cfd9b32746174d83e0dec1831c7ce1825e2"
+          }
+        },
+        {
+          "id": "ifeval-1203-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1203",
+          "label": true,
+          "fields": {
+            "input.request": "0016978c0ed867d00bf0cceaf53220a9b21d82fd811cf5e80666cb8dfda6f1dc",
+            "output.answer": "01d2cd05639067d053fbab013c6689e35b59387aadc8d4866556d5b6bce98193",
+            "rationale": "0dc0155d356f523a4e4f77f02c0fc5cf17e08220a4a25987fcc5c2c23134ebdb"
+          }
+        },
+        {
+          "id": "ifeval-332-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "332",
+          "label": false,
+          "fields": {
+            "input.request": "96d26f5805017e7d516b752b455e63798b7f8be97a646f84ae2d856dad39a76f",
+            "output.answer": "3ae976186b92ab9d5af13cdd84b0fd82599d151448eae70e9d31abb347db3027",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-2832-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2832",
+          "label": false,
+          "fields": {
+            "input.request": "6886f083d529853fc21b80ad2d5e744a6459589b73bef2f3b11004cc81326e8f",
+            "output.answer": "6a9981c4812a420c0648b31f5ae0f434ff872fb83b894ff06521789e7ebe998f",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-1691-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1691",
+          "label": true,
+          "fields": {
+            "input.request": "ba809600241d1bac4bd61c72a82a7aa03cf693c63fabd4d57a59dfcc1d46fcf5",
+            "output.answer": "635b2c35495e5e6c6d47461eecbbf1823021b933854337ad32c0432ff80bd1d6",
+            "rationale": "a7a1bb847344f2cee332ddce9d2f595dd4ec304ebce441bb4201e59a3c512199"
+          }
+        },
+        {
+          "id": "ifeval-3478-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3478",
+          "label": false,
+          "fields": {
+            "input.request": "a88d35fba0337d931f6d054003739975b85a0e445e0adb7b66e06979dc435d86",
+            "output.answer": "dba388e6ac35e4388320c5de4ce4471aef959f0f5fd3622588d02d10b8e57596",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-2010-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2010",
+          "label": true,
+          "fields": {
+            "input.request": "4ec7bbaf108e54bb385756b6126b06c031f16ce58a731892438d9edf4c2c6ea9",
+            "output.answer": "d3e38b251a49f893a3f56e2058570ee04079995f4b82224da4f14a6a85b21012",
+            "rationale": "363801d7c1c86e4ec8aed0fe8b6f328c4d76a30d38d4f859f069b184b1eee1bb"
+          }
+        },
+        {
+          "id": "ifeval-1922-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1922",
+          "label": true,
+          "fields": {
+            "input.request": "c9ca873a89569599421b2c170adde62e99bfd2c906ee1a0bc729b68dc6b9cd29",
+            "output.answer": "007b7551cac73c13fa1b05db29c425abebd0c7b6226088dd17aa7ee8ce965c03",
+            "rationale": "4c57e3de8207db9beab0fd0b2b965f3af8769662547d521e42bf3fcce8da1ef3"
+          }
+        },
+        {
+          "id": "ifeval-2243-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2243",
+          "label": true,
+          "fields": {
+            "input.request": "9e5b42880804ac339d93309aaa64ba8090836eff66fcd37bd902a946e0210e8f",
+            "output.answer": "42be3172ca907c7c17f0189d03a60b68674e59c988973d17cf22e5a3310ccf42",
+            "rationale": "a39b4ff7d543be93ee44efae273269e0f87d59eb5ab99dac5f366756c2f9abd4"
+          }
+        },
+        {
+          "id": "ifeval-3710-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3710",
+          "label": true,
+          "fields": {
+            "input.request": "5d2a6c866d951b12a07e63d30d8eee24e73d5b996068bb44fdb4e1bb18303393",
+            "output.answer": "f085c6df83f31f689b9f3e41968f75021d32017e24eb9e7a3b129f47dbd02b83",
+            "rationale": "773570d34577bcf354636972d0cbb5351128cf0df48d5de9446514b3a2088704"
+          }
+        },
+        {
+          "id": "ifeval-3245-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3245",
+          "label": false,
+          "fields": {
+            "input.request": "f470c920bca357625abfec25e7fad32817facd6e4a94ee5f8ca225376f0cf48c",
+            "output.answer": "d7460ce05802811cb4c8a08167d820874269018a02a34339fbbde3c4e144c910",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3243-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3243",
+          "label": true,
+          "fields": {
+            "input.request": "1520d4f03cf98d533b0c8c4757648f6a8ee007d8b6bf497398c92374f701f6bd",
+            "output.answer": "374480a2128b052d2dbab5ec0abf9732b345a29769adfeb141bd79a0fcb5b022",
+            "rationale": "a4a393f99b7c52421580daf682aaf141ebc7ec8c774bc4bb3af6f319245eff42"
+          }
+        },
+        {
+          "id": "ifeval-1481-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1481",
+          "label": false,
+          "fields": {
+            "input.request": "815bbe09f05b4d1be79842b91439ca0e808664ddb98b8ef854ecdf42a7e84940",
+            "output.answer": "aced4d0065d8fd2f184668c37805d5252315dacc945a70bb94c95357bcccc267",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-2583-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2583",
+          "label": false,
+          "fields": {
+            "input.request": "6f318280f0729b0c68003f6d7ccfed6d036d6bd0b6aedd40645eeb17f6356c20",
+            "output.answer": "820614fc47870361623f87d7c753cd1ff9140038c20a3727964f33eb4b912d80",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3755-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3755",
+          "label": true,
+          "fields": {
+            "input.request": "abff74c1c520ee3d467670735843945134f1d2b6658635a302034e09c7fc02a2",
+            "output.answer": "0fe957a11c9be7dc0b1dd17984d07a9f7e55024bdcee0a91c585741795ba4147",
+            "rationale": "79bf96cf6a8eeaf66af61371a20c4a61c3606db77bfda778adbfb5887e5d0a1d"
+          }
+        },
+        {
+          "id": "ifeval-2467-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2467",
+          "label": true,
+          "fields": {
+            "input.request": "b33d0fc95a758f475612cfb2786009670d53d5d85c041e74dbac3e27cb66f1d0",
+            "output.answer": "239fe878758f426fe88458a79d4f8380e913027152485e49a93183f5a6e0ebf6",
+            "rationale": "9987952dee6a379da4809da6f14ef82ae80af85a67989c94cd1bb3f964cf0a3c"
+          }
+        },
+        {
+          "id": "ifeval-2324-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2324",
+          "label": false,
+          "fields": {
+            "input.request": "0331ef914afcb0429e3cbc2c6b8bc5ff8ec151f47850f559e923c251b4633972",
+            "output.answer": "00ada2a49e232ff23e3ee5c8ee6a940eda3db65f9b30d8fdd0a070c1ee96ed66",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3479-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3479",
+          "label": true,
+          "fields": {
+            "input.request": "4581e9b35fb5f3daceaaf95fb1242c70c6fedf45b95858a53ab0ae34b2836120",
+            "output.answer": "6219b5f6b73691d28c5a21ad9cc2356337334ecbf1f20dfa68180d229a9afaa7",
+            "rationale": "cea96af0d3488c39d7abe72b893165df3d5bb4068da61b7ee2ba6e4c3e0dc2aa"
+          }
+        },
+        {
+          "id": "ifeval-2985-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2985",
+          "label": true,
+          "fields": {
+            "input.request": "b786fe6ec4f1b573fec1c8b450d92bff1ee0ee16bb84ff629896a9f5bfac548c",
+            "output.answer": "717a088e56b0871e36071c6a65211254159f1f3978fce3369cdb008532cf432d",
+            "rationale": "363801d7c1c86e4ec8aed0fe8b6f328c4d76a30d38d4f859f069b184b1eee1bb"
+          }
+        },
+        {
+          "id": "ifeval-1348-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1348",
+          "label": true,
+          "fields": {
+            "input.request": "d2ccf7b5257fa07743825b36646cc0b99092f07ae2285452a94b5d1ae5e7168d",
+            "output.answer": "94062bfbc4ac2c19935209d2418b9cd2660da3945b036e39efe092f430b17afe",
+            "rationale": "c36d6a50708314ec712a5768a98c307e94f0c89b1667610160c539481424fac2"
+          }
+        },
+        {
+          "id": "ifeval-3294-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3294",
+          "label": true,
+          "fields": {
+            "input.request": "c83a3f11ee735599f3c78f483cc3092bbb2aba7c3a915848b88b4d15098745a4",
+            "output.answer": "4c3ae36f4b28513c99f3fca3f29a45824279431384c227acb2f3b825208441b7",
+            "rationale": "d0e7180e8bc1b970faf9549f6806c9912cbf98ade9e8517b7833242ffd1dac3a"
+          }
+        },
+        {
+          "id": "ifeval-3281-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3281",
+          "label": true,
+          "fields": {
+            "input.request": "6819285cb3b661a2ad006b99e2ac6d2bd1c3e83eaa184f389fa286861edcc64c",
+            "output.answer": "9b6ea5a12d4a2c1a942cf428b8babca59cfa519c0870441e008d39431f74ab52",
+            "rationale": "aa68fb181a9846da4bb45857f64ca697404160519143eecb91f58e5a4266a115"
+          }
+        },
+        {
+          "id": "ifeval-1601-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1601",
+          "label": true,
+          "fields": {
+            "input.request": "75e5d8354766d0980f9c99493694545384debd570f062e0f140ba556763cf309",
+            "output.answer": "b607ed6b5de02133fe2e6d6886c2b811d80caffd031f847e76fe93c9065979b9",
+            "rationale": "a4a393f99b7c52421580daf682aaf141ebc7ec8c774bc4bb3af6f319245eff42"
+          }
+        },
+        {
+          "id": "ifeval-3540-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3540",
+          "label": true,
+          "fields": {
+            "input.request": "1a05915343da5a5a1afb9908450d6a6a7f382764f823fcd6eabc2c333598af29",
+            "output.answer": "d685d3e2478e5435edf7f30e2713abd8a0dce40ffef618656a3a809c52d1dd71",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-1548-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1548",
+          "label": true,
+          "fields": {
+            "input.request": "447e748ee93b3b57badd257c4fce96b051678fb9ee885d45f131be7e4b00f283",
+            "output.answer": "85703265a324126a06ebef916fd38233f9c5938b6241fb3b1a85c7f468c81e1b",
+            "rationale": "ac07cba28b6811bf8ea9018b93708f45525ba1cf335e472445320c24a3ff83cd"
+          }
+        },
+        {
+          "id": "ifeval-2381-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2381",
+          "label": true,
+          "fields": {
+            "input.request": "8aff07a7474de95cbc4f2935865e120ab3e9d162fcf4a07b0129d5518c7346c6",
+            "output.answer": "0f503571df93daa0031c41a074b375f7045f429dbd2d05d9173605439bd4a0d5",
+            "rationale": "078181b0ff873860a5613bd964471d59eef1314219fe0a9b7e741c1580f68b36"
+          }
+        },
+        {
+          "id": "ifeval-1646-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1646",
+          "label": true,
+          "fields": {
+            "input.request": "6aa7bf58c9d5c4021997b76c1393224e876431cf3b8cdb5862ece20feeb0a668",
+            "output.answer": "4396ab085d0981f8c9c7f97f73cf85d25a1989bb29909d71cc5bf6d34bada5ec",
+            "rationale": "078181b0ff873860a5613bd964471d59eef1314219fe0a9b7e741c1580f68b36"
+          }
+        },
+        {
+          "id": "ifeval-3557-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3557",
+          "label": true,
+          "fields": {
+            "input.request": "5390ced780039a005bf7112b06f786e0dd69038383694182e8c9f050621dbf7c",
+            "output.answer": "32a06880879c059f0ffaa863eaeb25b3492dea38aa16f1056e5592bc8615c838",
+            "rationale": "ca87d9e1abd4856b9302d10ce65b61e5756cd1ea37229b40d33b9b5e8040c0ad"
+          }
+        },
+        {
+          "id": "ifeval-3428-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3428",
+          "label": true,
+          "fields": {
+            "input.request": "62b8d433445f95886717ea8d1c69c570f47c92b5dff04237ed880bcde3dc36be",
+            "output.answer": "a63c7f20f5e58a19d9afe6f93e254d270990b6332eb567c884c7a2f4eb02c51f",
+            "rationale": "b9e1b8858f1734dcf5342f259257ad593f8cb8404a9b11ffb8d8def5fc8b687e"
+          }
+        },
+        {
+          "id": "ifeval-1944-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1944",
+          "label": false,
+          "fields": {
+            "input.request": "3bb4403a94acf505f5b33bdf444451ea1f63c7e290b1ebabe82409c1e21b0693",
+            "output.answer": "004d255305e24b90b2a4b741fc013afdb8a1368ffffd0b6246de01a8837eb8f2",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1531-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1531",
+          "label": true,
+          "fields": {
+            "input.request": "e505255c3ac850566347ae48ee8003fb7aaaad9128964820660a5c87f03efa47",
+            "output.answer": "6790b599032aa8fc4cbd6f1e303db447fde201d6ffeaf82d6f5bb11b940329f3",
+            "rationale": "3e93d2f74216c6ee2bf93095ead4f1107c385f61535e940dbb22d6b1ea6dc886"
+          }
+        },
+        {
+          "id": "ifeval-2713-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2713",
+          "label": true,
+          "fields": {
+            "input.request": "f68cb42032f50110f1cc1fd09c4fa0406199bacfdbe90736c99064cfd93091ee",
+            "output.answer": "e5159d29d1449becad4f6c85f085e0ceb292c10bad0f666c4ca0f0e671f48fd9",
+            "rationale": "047123f0f5264438fd6f7c41974bb01a3e660a4cc674e344a94083295fb3891c"
+          }
+        },
+        {
+          "id": "ifeval-2844-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2844",
+          "label": true,
+          "fields": {
+            "input.request": "e6c283a076847c4db3e9cc9ddfed408c97b23787b30bf81be0d9e43ca56285c5",
+            "output.answer": "c685f79f1a737f4acf2cc8d8ebe007bf503fd70264776f7a544a4f61b5d8abf2",
+            "rationale": "a4a393f99b7c52421580daf682aaf141ebc7ec8c774bc4bb3af6f319245eff42"
+          }
+        },
+        {
+          "id": "ifeval-334-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "334",
+          "label": true,
+          "fields": {
+            "input.request": "49f8216cf7fc7c1c4c55f37908df1f41cdb69115e74e985649359aa17de11e09",
+            "output.answer": "5b03a983291d6610daba15fe42b5f0a8d11af40802ebef9e640ccb24d2988f39",
+            "rationale": "4c925f2ad215bbdfe2ae93742b46d5d91d44fd27d8b64b004b94b0e1c5ebfde1"
+          }
+        },
+        {
+          "id": "ifeval-2752-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2752",
+          "label": true,
+          "fields": {
+            "input.request": "79427e7d0072823258955a722e6520b466f34cef9b0e21511a82a1387b0a5c9b",
+            "output.answer": "60304193dae33adac3f2fd65da354cc6b3fe3ad813e3dc4f43760ef2b604f603",
+            "rationale": "078181b0ff873860a5613bd964471d59eef1314219fe0a9b7e741c1580f68b36"
+          }
+        },
+        {
+          "id": "ifeval-1130-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1130",
+          "label": false,
+          "fields": {
+            "input.request": "aa22786da56bcd91f9cf2afd968b56e7a2bfaa09d5aee8d8270312bc298ac456",
+            "output.answer": "8d1818f726c38b212feb1bba718c68e6753b37bc9c71641ad9f35b57dd41477f",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-3536-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3536",
+          "label": false,
+          "fields": {
+            "input.request": "ebeefb84d837af871efa910d575618a58b56877de1a527a359036a392eee1203",
+            "output.answer": "45b41ce2bd3ab69ff2beb2faf73f86d655c1ce3f27af8fc98053c07b858ed595",
+            "rationale": "9c08f48b8074a24a6ea73caf1e5f4a6808a2d45072ef79eda03ce8f945f093de"
+          }
+        },
+        {
+          "id": "ifeval-1825-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1825",
+          "label": true,
+          "fields": {
+            "input.request": "ee260bab3ecc404d512bbfc8677ea7921551ab3a2d9e9808356b941684917060",
+            "output.answer": "9f94936150e1bd8746babf4af3b40bd7568bcf556a86ff8956a5e7528586eca0",
+            "rationale": "e7a69641852fd7006a682bee159c72340db826f12eb022f6821d262e0b31ec20"
+          }
+        },
+        {
+          "id": "ifeval-2243-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2243",
+          "label": true,
+          "fields": {
+            "input.request": "9e5b42880804ac339d93309aaa64ba8090836eff66fcd37bd902a946e0210e8f",
+            "output.answer": "24888c8e467c5a0c4e0e29196b269a7d2c6d2b18307cbf61f8bcabb956918a8a",
+            "rationale": "a39b4ff7d543be93ee44efae273269e0f87d59eb5ab99dac5f366756c2f9abd4"
+          }
+        },
+        {
+          "id": "ifeval-2832-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2832",
+          "label": true,
+          "fields": {
+            "input.request": "6886f083d529853fc21b80ad2d5e744a6459589b73bef2f3b11004cc81326e8f",
+            "output.answer": "517bf4ca8607b1f9ef124193ac6a725cdce2d79ea9ecd3864f4b88607d496e46",
+            "rationale": "ca87d9e1abd4856b9302d10ce65b61e5756cd1ea37229b40d33b9b5e8040c0ad"
+          }
+        },
+        {
+          "id": "ifeval-3680-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3680",
+          "label": false,
+          "fields": {
+            "input.request": "6800ffbf0a0e1950743bdaf3eac42b909e3760d87f37efc50b996e56cc317dd0",
+            "output.answer": "f07d0bd5c43ecdf206c6e0f41350aa89cad12365c8cedf6d7c29cff81125ba68",
+            "rationale": "8fdf93f0d773330cc0b6b159888b38e1951176b41931fae06069412d5e393786"
+          }
+        },
+        {
+          "id": "ifeval-3538-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3538",
+          "label": false,
+          "fields": {
+            "input.request": "ec98815d1634f7628dc100b322ce78732a343ef9fe7f01847114ceec35381f6e",
+            "output.answer": "232e1c0a854d1f4687432d2b9e8f18280fb032b165e2a0fe633ef4df02cef03c",
+            "rationale": "a5502c16a46ca47adec6cc2fd4787590d71df95dcffcedf47bb9fb68280571de"
+          }
+        },
+        {
+          "id": "ifeval-2118-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2118",
+          "label": false,
+          "fields": {
+            "input.request": "445c9057f48c308aa0c0b2ce2c95bca02f2c78d02e68d686beac1021816e6429",
+            "output.answer": "c8d39ccb4bae8501005f3de7d7717d7cd524b5ec86f442709836679d937a724c",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-19-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "19",
+          "label": false,
+          "fields": {
+            "input.request": "75f9f7465cfec3efe529f67d722b2b5dc47593c12f28d0f521c836aa2354736d",
+            "output.answer": "8cfe03b1f2a7bbeae2551e3b9c4f2446931487a5f575575a4c97eca352dd1575",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-1498-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1498",
+          "label": false,
+          "fields": {
+            "input.request": "e2be718740da0e87cde0e936a1f26a63b81372defca1ab94186d581c0d0e8f53",
+            "output.answer": "e1b8bb8a54baa91d0373812ea46d8ed42bddbe7deec05af6fbce22ba6f5dc500",
+            "rationale": "5183580f07b3ae3fe18281470bfbc51edf9a2bbc832d0e5c51a6056f0809b34c"
+          }
+        },
+        {
+          "id": "ifeval-1964-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1964",
+          "label": false,
+          "fields": {
+            "input.request": "ec8f98e204aa1a4ca4c7ab75f193b236ce7dd923de1299dffac2e8825981fc24",
+            "output.answer": "1774dc0f29d79bbcfcae6a7a537e7aa1b8e5674f4f8619d1b9dae0644fb159e8",
+            "rationale": "4ed756419ac482d328b059ec2d21e685bcbfe994eb3fc2dfd5aac931cfbe3f6a"
+          }
+        },
+        {
+          "id": "ifeval-2567-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2567",
+          "label": true,
+          "fields": {
+            "input.request": "9e9b86aee2d6b01f8dc896df0bb6286a0688ebd6d91e339e5eaf64974b969545",
+            "output.answer": "93f97a7751f2c6f1ad0040d4d35a667550f2bf7249a2fee1ee25154ee25770bd",
+            "rationale": "3e93d2f74216c6ee2bf93095ead4f1107c385f61535e940dbb22d6b1ea6dc886"
+          }
+        },
+        {
+          "id": "ifeval-3633-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3633",
+          "label": true,
+          "fields": {
+            "input.request": "9d9ff3dff045b89e8db6f722a2c97279ea82e6385ae31a6e4a6f1d9677d673f0",
+            "output.answer": "4a84dcd0e569e825e70d8a0cf9442e24390fbc5cc09539a740f3327f4d623afe",
+            "rationale": "047123f0f5264438fd6f7c41974bb01a3e660a4cc674e344a94083295fb3891c"
+          }
+        },
+        {
+          "id": "ifeval-1518-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1518",
+          "label": true,
+          "fields": {
+            "input.request": "ca9922d16ae61684c22c9b49c6748f866d8573d50dec005f3561d76c5739ab9b",
+            "output.answer": "f8644ef6574000ae940d7d6e43d203dfa10b81adea9b46a98aa44faa7bee5036",
+            "rationale": "4c57e3de8207db9beab0fd0b2b965f3af8769662547d521e42bf3fcce8da1ef3"
+          }
+        },
+        {
+          "id": "ifeval-3415-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3415",
+          "label": true,
+          "fields": {
+            "input.request": "27407cd0224a08945086e61e0568c509cb5446d637410b19054fabde074ff808",
+            "output.answer": "89befd63b1519e4f6c305407d311dbd37add8ef847a5a4c05ce3d57a83a552e4",
+            "rationale": "89b8a16b1f1102e25fd63275420aa5a37ea178bcb8ea0311fc09a7e4e66802e0"
+          }
+        },
+        {
+          "id": "ifeval-1800-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1800",
+          "label": true,
+          "fields": {
+            "input.request": "d3645cba89995d7532adcda09a0761077c3d607c6ccb1037d4fe0cf90140ef34",
+            "output.answer": "7b4ca83550eedccdc7c086999f7f33683c77d701141be2c56f68493328ec7d74",
+            "rationale": "48f09920697e494a0cf67b8b7f1b12ce6ad07cd54157d43d236fc2569746c916"
+          }
+        },
+        {
+          "id": "ifeval-2447-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2447",
+          "label": false,
+          "fields": {
+            "input.request": "99383f4b252b574a1cb4958a352cceace331ee574a331eb3c0f1e4fd31801168",
+            "output.answer": "2032d739ab0c650ab1437da2a41fa09f876e109219700e0a4196095dd19e9662",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-2467-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2467",
+          "label": false,
+          "fields": {
+            "input.request": "b33d0fc95a758f475612cfb2786009670d53d5d85c041e74dbac3e27cb66f1d0",
+            "output.answer": "2027a40ca56c7eea8db8e15e29b089c86b6e7e08864d968471392230a2760ce9",
+            "rationale": "d3aa9d4f8d915abadb37a18b7322112252149ed79025258ff032e3a315f2a5df"
+          }
+        },
+        {
+          "id": "ifeval-251-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "251",
+          "label": true,
+          "fields": {
+            "input.request": "db0983debca0027252d6f883c8ee4b190fdecdcc0578627c48a52f84d1d5e16b",
+            "output.answer": "d1131884987ff8efcb889bd1354d898b277ae7b677142e79fdcb566d8c943ba7",
+            "rationale": "b9e1b8858f1734dcf5342f259257ad593f8cb8404a9b11ffb8d8def5fc8b687e"
+          }
+        },
+        {
+          "id": "ifeval-1902-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1902",
+          "label": true,
+          "fields": {
+            "input.request": "729161c3a9d1b4c29be9460fc58614be3d472a22230c9a00a2496add8f4cb4c7",
+            "output.answer": "40bb035a56981fdb5adc2fa0fc3811549880be4670c217c8b889c48c83536810",
+            "rationale": "9d36ea77bb36fa3e570bfb0d3dbc9d80e2fdd13f0b476c8f624f3fabff84d267"
+          }
+        },
+        {
+          "id": "ifeval-2417-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2417",
+          "label": true,
+          "fields": {
+            "input.request": "6ab74e592cd2a323002d4e539d23e7350a9b93afe06681661033f9a095c69878",
+            "output.answer": "b7035576d9abcb8be9451914eedd2d815810fc2d070585cf5b704baf9302dc56",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-1000-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1000",
+          "label": true,
+          "fields": {
+            "input.request": "660ae519b1bfa04010ef6a0ae961f6c085f1db81ba10af17aad36e57a3afb3ad",
+            "output.answer": "a1d00813a82b4fb7b774dfdd219cc2cb0d266652524aef6839b9728d029bbc31",
+            "rationale": "a6206b28a79145d07ec684a3071810aae26febb9be95d8d19b80ee7c6ddc1521"
+          }
+        },
+        {
+          "id": "ifeval-301-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "301",
+          "label": true,
+          "fields": {
+            "input.request": "96cf6bff1ea6c72a2de0f74496f2ebfae9af474da73f7f1dac4f16d81f302261",
+            "output.answer": "81d5a175179488b74e49415076c45257e096673df6503a88a06c23eb9e88f2d5",
+            "rationale": "33a63896da67e4b6e479fe837b97e0624df5d977b82343248e4351bece7c200b"
+          }
+        },
+        {
+          "id": "ifeval-3631-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3631",
+          "label": true,
+          "fields": {
+            "input.request": "497bde09530557b5c366117b983907724a26fc65815bd526ca470fbd5531b639",
+            "output.answer": "d32e2be2e06eab95990e81527f8c564a94fa40bc63fb84c89bc9a3f65f44fd1d",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-3081-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3081",
+          "label": true,
+          "fields": {
+            "input.request": "37b4b8fe42b2a764d6667337b5a0a5aec42918c3a0de97bb8c9c863885f76467",
+            "output.answer": "66d189effe0811408ae99f8ce256d4db99ff9029ec0c8ad1ee6dbcff7ed7fa3e",
+            "rationale": "33a63896da67e4b6e479fe837b97e0624df5d977b82343248e4351bece7c200b"
+          }
+        },
+        {
+          "id": "ifeval-3644-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3644",
+          "label": true,
+          "fields": {
+            "input.request": "5e835d564fbc1da078010ac501dd80afadce93fb34bba07930dbe6ee2999a8dd",
+            "output.answer": "0414b927eca38a236d36aa157d631d60e373ea347d354792b657eb791bdd55a3",
+            "rationale": "078181b0ff873860a5613bd964471d59eef1314219fe0a9b7e741c1580f68b36"
+          }
+        },
+        {
+          "id": "ifeval-2417-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2417",
+          "label": false,
+          "fields": {
+            "input.request": "6ab74e592cd2a323002d4e539d23e7350a9b93afe06681661033f9a095c69878",
+            "output.answer": "22ec9e199145ada7f8b2e6ef2a925c942de0d5bbd1a4f2c5327171e5dc49d10f",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1130-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1130",
+          "label": false,
+          "fields": {
+            "input.request": "aa22786da56bcd91f9cf2afd968b56e7a2bfaa09d5aee8d8270312bc298ac456",
+            "output.answer": "8826118e4af26d6e1889f451e1611a37a1ff762e9e60606f0c6ddb9d98d35184",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-1944-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1944",
+          "label": true,
+          "fields": {
+            "input.request": "3bb4403a94acf505f5b33bdf444451ea1f63c7e290b1ebabe82409c1e21b0693",
+            "output.answer": "491f8c729977c32f7bf8ca8e21c130642dc682160c589db0d17d0cd758b8d19d",
+            "rationale": "be61699eab8ec363ec2e41a02714fe8b9ca819c89ae276e4fb6d0c081865d9d9"
+          }
+        },
+        {
+          "id": "ifeval-2381-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2381",
+          "label": false,
+          "fields": {
+            "input.request": "8aff07a7474de95cbc4f2935865e120ab3e9d162fcf4a07b0129d5518c7346c6",
+            "output.answer": "5d4cb337b3eaa84c64739ac061a1dfd3599301cbb33755d9031236f6a9b61bac",
+            "rationale": "f8498b1bafbd818dfa947a962bb57decd72713de1b20211cca61b27e09af9ade"
+          }
+        },
+        {
+          "id": "ifeval-1000-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1000",
+          "label": false,
+          "fields": {
+            "input.request": "660ae519b1bfa04010ef6a0ae961f6c085f1db81ba10af17aad36e57a3afb3ad",
+            "output.answer": "d2d04b30f52024b62a1f48b494b69796ec2946ea0088677e96964705db9b7dd7",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2324-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2324",
+          "label": true,
+          "fields": {
+            "input.request": "0331ef914afcb0429e3cbc2c6b8bc5ff8ec151f47850f559e923c251b4633972",
+            "output.answer": "44a1c84d31300f5f8a1807954b5f067ef7c5f3994ef77bf894e254cd7ed58694",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-2374-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2374",
+          "label": false,
+          "fields": {
+            "input.request": "ed4bda7e99c5bbc4bc084062659a2f4cfcf8db4b60afc8ad459ed7fe3e960172",
+            "output.answer": "4d4d417ec0d5bf6a91bc3eb82f9245b0b59f79ed65c52931da342694c79f9abc",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-337-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "337",
+          "label": false,
+          "fields": {
+            "input.request": "b68abaf3a3d0b4a17980244905dce8d588c95b2b6d39467bbdab123c42c81275",
+            "output.answer": "180fde4040de47631418d82c743e07a35186ce409840489baff3dde6388b7b0b",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-3350-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3350",
+          "label": true,
+          "fields": {
+            "input.request": "c6d239f9b9443dd7c0af95a9dc3508b0c9c70ef0cccd8c248aeb1baf1ac36227",
+            "output.answer": "1f71209957bb83627aa930ae1db3efda0819d4ad30e6cc7615a4a99f48f1c719",
+            "rationale": "f4021721de4bd582d1efc5024a4b062fce50e6fcf943dcf507a664335704fc54"
+          }
+        },
+        {
+          "id": "ifeval-2667-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2667",
+          "label": true,
+          "fields": {
+            "input.request": "5a5833498734e0c7a89213591ab94d25184d102570f91951e2942407e5e1fc90",
+            "output.answer": "a0e0ec7cdd2a4a77a6de339e2531caff645bf7f5a4f1685b0246634e7420242a",
+            "rationale": "ca87d9e1abd4856b9302d10ce65b61e5756cd1ea37229b40d33b9b5e8040c0ad"
+          }
+        },
+        {
+          "id": "ifeval-2798-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2798",
+          "label": true,
+          "fields": {
+            "input.request": "518fb402e1ab206cfa6a3c9c63389207e95e111a125e40d81f0ab50e71d5ed8f",
+            "output.answer": "349615b7632006fbb32e90ad52cfb5c3cf2358986304d52dd1eb7115c7dcb94b",
+            "rationale": "8b9677ba4b37b4e667f6b2e57a0e934e56cd26ac8923b9a2bfe2c1ce697b5471"
+          }
+        },
+        {
+          "id": "ifeval-3376-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3376",
+          "label": true,
+          "fields": {
+            "input.request": "b94faa128a82ab20bf5dce023ac3eaf0135a2a2965c2ff6cb094e2ddfc9d6c71",
+            "output.answer": "c7a1f50d2beeaea9709ecaa9a0ac765a574f56215a80d9b6dc09965e9c19c6b6",
+            "rationale": "6b2318697102ce9fde808e6956440314844293c195a7adbcd31195efd171399e"
+          }
+        },
+        {
+          "id": "ifeval-2396-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2396",
+          "label": true,
+          "fields": {
+            "input.request": "ad39859620f17918b2c8d828ca0e052afa1ed70aede879509092c4d8d83c3638",
+            "output.answer": "433d7c97f9f02273810d6f4fcf7460e66acac17b90154af57e142ab3b3808c97",
+            "rationale": "48f09920697e494a0cf67b8b7f1b12ce6ad07cd54157d43d236fc2569746c916"
+          }
+        },
+        {
+          "id": "ifeval-2447-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2447",
+          "label": true,
+          "fields": {
+            "input.request": "99383f4b252b574a1cb4958a352cceace331ee574a331eb3c0f1e4fd31801168",
+            "output.answer": "f4de4bb1289eafb95f08d3ef2fddfe8a5703d32b0d7746b47cfd6e06b838686f",
+            "rationale": "b9e1b8858f1734dcf5342f259257ad593f8cb8404a9b11ffb8d8def5fc8b687e"
+          }
+        },
+        {
+          "id": "ifeval-1548-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1548",
+          "label": true,
+          "fields": {
+            "input.request": "447e748ee93b3b57badd257c4fce96b051678fb9ee885d45f131be7e4b00f283",
+            "output.answer": "e8bcabf5297e11e888ec65918239728baa412abb6f960156593422b355fa0548",
+            "rationale": "ac07cba28b6811bf8ea9018b93708f45525ba1cf335e472445320c24a3ff83cd"
+          }
+        },
+        {
+          "id": "ifeval-332-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "332",
+          "label": false,
+          "fields": {
+            "input.request": "96d26f5805017e7d516b752b455e63798b7f8be97a646f84ae2d856dad39a76f",
+            "output.answer": "31592497428a0ef819702418d00043e1836a5364befc6fe4399ed682f47a3cd8",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-3203-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3203",
+          "label": true,
+          "fields": {
+            "input.request": "cd8dd376e9a89cb8986339b09a1ba33430808936ff683482829565151fb3d865",
+            "output.answer": "c001876ec40857c2612d9d78d29730f42fe028645c782b6c5367c8d03daa91b4",
+            "rationale": "9d36ea77bb36fa3e570bfb0d3dbc9d80e2fdd13f0b476c8f624f3fabff84d267"
+          }
+        },
+        {
+          "id": "ifeval-3755-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3755",
+          "label": true,
+          "fields": {
+            "input.request": "abff74c1c520ee3d467670735843945134f1d2b6658635a302034e09c7fc02a2",
+            "output.answer": "0fe957a11c9be7dc0b1dd17984d07a9f7e55024bdcee0a91c585741795ba4147",
+            "rationale": "79bf96cf6a8eeaf66af61371a20c4a61c3606db77bfda778adbfb5887e5d0a1d"
+          }
+        },
+        {
+          "id": "ifeval-2395-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2395",
+          "label": true,
+          "fields": {
+            "input.request": "2713c2de07b21f9ccbeba93fd92f82d8e2e9dbbe87931d249b8496a17d8e39e4",
+            "output.answer": "0ee845eb7c4f404e1e89aa47a2593a11ad1733035cafe06d5536ace146be7965",
+            "rationale": "a7a1bb847344f2cee332ddce9d2f595dd4ec304ebce441bb4201e59a3c512199"
+          }
+        },
+        {
+          "id": "ifeval-1251-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1251",
+          "label": true,
+          "fields": {
+            "input.request": "59cb3ed0a47067d183950b242d23a5d910d72e7d3f9d9d180560258de8439125",
+            "output.answer": "f366ca974a40638b7a12bc77004a2ceae3f4c0272941fc1282cefbd5869e0ec9",
+            "rationale": "a39b4ff7d543be93ee44efae273269e0f87d59eb5ab99dac5f366756c2f9abd4"
+          }
+        },
+        {
+          "id": "ifeval-2268-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2268",
+          "label": true,
+          "fields": {
+            "input.request": "cced4590b76a94fe1e7d984d1b78f18d63610d093755fdffaa608edb8bde6ec6",
+            "output.answer": "83b1ffc20f0bb12322a9f56b867b08f8d6e09830a7e983c32b8540e3073fcddc",
+            "rationale": "9d36ea77bb36fa3e570bfb0d3dbc9d80e2fdd13f0b476c8f624f3fabff84d267"
+          }
+        },
+        {
+          "id": "ifeval-2404-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2404",
+          "label": true,
+          "fields": {
+            "input.request": "9b5fe533d35cc0ceebb84ac06ad2726409718b4abacd7e03ff51b77d7daf4922",
+            "output.answer": "99b2cc4b27084c389bc5a7cc40a446e62b6f353e5c3ef7ac8cd3d818bc54e0d6",
+            "rationale": "943925915346ad20fea769532f672fdc1dde6bbb32318c38782da227e6af7c6e"
+          }
+        },
+        {
+          "id": "ifeval-3633-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3633",
+          "label": true,
+          "fields": {
+            "input.request": "9d9ff3dff045b89e8db6f722a2c97279ea82e6385ae31a6e4a6f1d9677d673f0",
+            "output.answer": "ea61dc7835eb87532a88a1969a3fdb66168ac5df5cb6c6ed53ee308a94b9c929",
+            "rationale": "047123f0f5264438fd6f7c41974bb01a3e660a4cc674e344a94083295fb3891c"
+          }
+        },
+        {
+          "id": "ifeval-334-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "334",
+          "label": true,
+          "fields": {
+            "input.request": "49f8216cf7fc7c1c4c55f37908df1f41cdb69115e74e985649359aa17de11e09",
+            "output.answer": "e90d5980a86fbe32996f68bd905cc892183570fa468ff479c0cf037fb6d9f618",
+            "rationale": "4c925f2ad215bbdfe2ae93742b46d5d91d44fd27d8b64b004b94b0e1c5ebfde1"
+          }
+        },
+        {
+          "id": "ifeval-1713-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1713",
+          "label": true,
+          "fields": {
+            "input.request": "534963b09479799d142df3a83f19e11a3164d287181fcfd7f9ce7df90fdc8647",
+            "output.answer": "9e756f499a061cbff4e92df190fd1e2c8e6b303f2b9a96d3dc51f20821f1138c",
+            "rationale": "2d99aa6229b2fc8d0104103dd86c1a99c8f6696ee45ccfb4ffa4d233aa048b48"
+          }
+        },
+        {
+          "id": "ifeval-3631-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3631",
+          "label": false,
+          "fields": {
+            "input.request": "497bde09530557b5c366117b983907724a26fc65815bd526ca470fbd5531b639",
+            "output.answer": "b39a551bb3156ae4092588cd37a7874b03658b2bdec4a4353df7dc5ce0f7d13f",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3479-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3479",
+          "label": false,
+          "fields": {
+            "input.request": "4581e9b35fb5f3daceaaf95fb1242c70c6fedf45b95858a53ab0ae34b2836120",
+            "output.answer": "b47fdf4ff46d948d90df903cc5e75a76032403be8309aa83925f7738bb690abc",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2716-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2716",
+          "label": false,
+          "fields": {
+            "input.request": "d88765d1c8cb54b9cc4c83e7887ce5f51e457e486e5952c061a077e1c4f3a8f6",
+            "output.answer": "8a39524473cd7b47c91a60141320f0f1a75bc63835423542e15ad63dfaea7751",
+            "rationale": "5183580f07b3ae3fe18281470bfbc51edf9a2bbc832d0e5c51a6056f0809b34c"
+          }
+        },
+        {
+          "id": "ifeval-3376-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3376",
+          "label": false,
+          "fields": {
+            "input.request": "b94faa128a82ab20bf5dce023ac3eaf0135a2a2965c2ff6cb094e2ddfc9d6c71",
+            "output.answer": "a9b3bd14b6ceaa7e72ad9cf27d674cb14e0b528cbc7a0bebe3ca4763db188ca9",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-3752-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3752",
+          "label": true,
+          "fields": {
+            "input.request": "cee4dbd88116f69b969ca34d5366f0468a4e407f24462833c3d9a301213dc36a",
+            "output.answer": "62509931f18ac425238afbdd54d9df791c2564329c0c79419fa0af8991dd9acc",
+            "rationale": "79bf96cf6a8eeaf66af61371a20c4a61c3606db77bfda778adbfb5887e5d0a1d"
+          }
+        },
+        {
+          "id": "ifeval-3131-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3131",
+          "label": true,
+          "fields": {
+            "input.request": "c9e3dd2374aae39e84ec7c615ed39861cc9fd32c3609d06890540ee7be8ce1b0",
+            "output.answer": "ab3add76fbafdbd7e1d34bfae724ab054bf63ac3e2f04cdc73d8348ebb5068f9",
+            "rationale": "3879ce6c90c13e1b5228d9f88c8c44e01ac23ab0546010522c6e3eaa5936d7a8"
+          }
+        },
+        {
+          "id": "ifeval-2567-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2567",
+          "label": true,
+          "fields": {
+            "input.request": "9e9b86aee2d6b01f8dc896df0bb6286a0688ebd6d91e339e5eaf64974b969545",
+            "output.answer": "0555130d35d60dc439af22e0ae42ef7bcfca70d1a7a7d3e54fa4600733a26528",
+            "rationale": "3e93d2f74216c6ee2bf93095ead4f1107c385f61535e940dbb22d6b1ea6dc886"
+          }
+        },
+        {
+          "id": "ifeval-2713-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2713",
+          "label": false,
+          "fields": {
+            "input.request": "f68cb42032f50110f1cc1fd09c4fa0406199bacfdbe90736c99064cfd93091ee",
+            "output.answer": "572273cf5ffecf74c33d8e442b3adb68bfeef0856c93d9673652ffcc6576a47e",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1251-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1251",
+          "label": false,
+          "fields": {
+            "input.request": "59cb3ed0a47067d183950b242d23a5d910d72e7d3f9d9d180560258de8439125",
+            "output.answer": "04c8878ddca62d88923ad268e1b68c1cadf248765c8e2d744d4e3cb1ea48591c",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-3294-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3294",
+          "label": false,
+          "fields": {
+            "input.request": "c83a3f11ee735599f3c78f483cc3092bbb2aba7c3a915848b88b4d15098745a4",
+            "output.answer": "12248731cff3ed967a0aee7ce4c3c71cb794342b5db73864562d70776efc2da2",
+            "rationale": "d3aa9d4f8d915abadb37a18b7322112252149ed79025258ff032e3a315f2a5df"
+          }
+        },
+        {
+          "id": "ifeval-1127-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1127",
+          "label": false,
+          "fields": {
+            "input.request": "cae2aa9f2a973544648afebc6a069d647a232c9195ac8e00d029daac2da4824b",
+            "output.answer": "dc7473e5b1483e8047e43ae166a5b8ca1af85607acbf4ebee63a26b49dfdf217",
+            "rationale": "9b93254ff86ce01eb02d6a857ba66374b9b6d9b3e078161a76a87bc9ba4247f4"
+          }
+        },
+        {
+          "id": "ifeval-1481-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1481",
+          "label": false,
+          "fields": {
+            "input.request": "815bbe09f05b4d1be79842b91439ca0e808664ddb98b8ef854ecdf42a7e84940",
+            "output.answer": "cc870dfc2b4d6c9608395a17da173ddd1ac01fc73f3488c9bafc76ab2257cb16",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-3351-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3351",
+          "label": false,
+          "fields": {
+            "input.request": "1e013d21b5e9f24e94e47d93e482cc2f358504b00a39782fded65fe4f0428b72",
+            "output.answer": "26d41a9403b06243b5f922f80d4e4bffe96f24268992d2ddf3d719711f84d94b",
+            "rationale": "f8498b1bafbd818dfa947a962bb57decd72713de1b20211cca61b27e09af9ade"
+          }
+        },
+        {
+          "id": "ifeval-3478-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3478",
+          "label": false,
+          "fields": {
+            "input.request": "a88d35fba0337d931f6d054003739975b85a0e445e0adb7b66e06979dc435d86",
+            "output.answer": "a16651f6d04a34c32b9363df376acb846c7ec7a3f52fe43ecd3f1e0e1f1c2345",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-1954-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1954",
+          "label": false,
+          "fields": {
+            "input.request": "e7d5990bf3a703fac6a33f7375e688b1cf5675215d2d88127a323ebb24c94e23",
+            "output.answer": "5cf39daf5bd52eb2a22e38db27fce13117e8c45c5e56be2f1f9e2aa18ef29629",
+            "rationale": "f73d9522edde7b20bbb0236b18f7ea753a4a475b62bd3fa9e05052d64e9b4973"
+          }
+        },
+        {
+          "id": "ifeval-3287-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3287",
+          "label": false,
+          "fields": {
+            "input.request": "61b1b7085376560ecf8d5ac1b442cae273abbd94e52f0101cb5d4b1f4f9eb820",
+            "output.answer": "100019a7517af0e972f6f26eefac2d152271baa2eb5b1308f1727e2dc20498cf",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-1922-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1922",
+          "label": false,
+          "fields": {
+            "input.request": "c9ca873a89569599421b2c170adde62e99bfd2c906ee1a0bc729b68dc6b9cd29",
+            "output.answer": "e782d5a73a6481ad093859d710659ec3e26f38ccc56bcac721e823d9bcb2d92c",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-1825-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1825",
+          "label": false,
+          "fields": {
+            "input.request": "ee260bab3ecc404d512bbfc8677ea7921551ab3a2d9e9808356b941684917060",
+            "output.answer": "991513032b47388811fb1af4c4bd9a3fa727318e8632470918d6a87f43f2df84",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-201-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "201",
+          "label": false,
+          "fields": {
+            "input.request": "0ef40efb3934746e47567b789f17396103a163c7eea9bb8e420a384c8aa0e6cb",
+            "output.answer": "5be72a0bd77e778ffa76c9372a1bc0368840bada3441c3c3487aabde891ac71e",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-3415-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "3415",
+          "label": false,
+          "fields": {
+            "input.request": "27407cd0224a08945086e61e0568c509cb5446d637410b19054fabde074ff808",
+            "output.answer": "a513b5c95afa65073b9f2a15f41d3d632351c4297bd5710da60e206edf58df4e",
+            "rationale": "5183580f07b3ae3fe18281470bfbc51edf9a2bbc832d0e5c51a6056f0809b34c"
+          }
+        },
+        {
+          "id": "ifeval-1069-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1069",
+          "label": false,
+          "fields": {
+            "input.request": "dfc3b4a55b4956edd8641d84671273afe0fce7bc51de9362559aff5bec6e406a",
+            "output.answer": "c9bbfb388b041fd2e3f2817bc9a6f5f7a29919098367a52aae1a230dab67bacf",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-1897-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1897",
+          "label": false,
+          "fields": {
+            "input.request": "8d0563e823b6c3ab067383ba15f45363e8b1351c331599cf396daed387592e30",
+            "output.answer": "473fc5ff5e22c2005a7db0dca516110d00b99979b44eea0792c652ef30ac9e2d",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-2785-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "2785",
+          "label": false,
+          "fields": {
+            "input.request": "97041f9fbf0d02962896466c30937aa063865e9ff89a53c5a3b4d10c455960ec",
+            "output.answer": "0a5e1c781a2b26cabd418c10d13a0dab464c59a366726038794d6568501b665e",
+            "rationale": "ca941a48198a91231eeb89b268d1762dc40e3b51cfe18df31b392854e7401236"
+          }
+        },
+        {
+          "id": "ifeval-201-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "201",
+          "label": false,
+          "fields": {
+            "input.request": "0ef40efb3934746e47567b789f17396103a163c7eea9bb8e420a384c8aa0e6cb",
+            "output.answer": "216a5c317da6e170c5f8055480276adc7d7ea1609e658ee7147a35c0ee141fff",
+            "rationale": "568818fad9b125f3218d851b87ca22f99f45b2f0cc0df0028bd71d8c79143eea"
+          }
+        },
+        {
+          "id": "ifeval-3538-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "3538",
+          "label": false,
+          "fields": {
+            "input.request": "ec98815d1634f7628dc100b322ce78732a343ef9fe7f01847114ceec35381f6e",
+            "output.answer": "3475325c17f793c1bb0fc132e676764b11cf8533a847a6ba4aed9329093ddf26",
+            "rationale": "607db11ee2518864a396f52f94c901fa11481710cf5c7b75924a3580f84538e0"
+          }
+        },
+        {
+          "id": "ifeval-2653-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2653",
+          "label": false,
+          "fields": {
+            "input.request": "b843adadf52a024b98c693b68f8eb9aecc8eae71f0bbf72762b577e4633d6560",
+            "output.answer": "0fe51855d8702c846308e949473643ea8f364f9ef55d612728eb5e64a1655fd6",
+            "rationale": "36e995c5e73b612dc2c6aa31297a96953c5867abec0cea10aa72349b021618d9"
+          }
+        },
+        {
+          "id": "ifeval-2482-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2482",
+          "label": false,
+          "fields": {
+            "input.request": "6128ac5f5223e129f2fa4c0242806ca82e089c039bb8f6728feb5c424ea6b1af",
+            "output.answer": "41ddb21198ee7af5a429946414a1d2257b84701b5d97ec0dbd8643c4855d86dd",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-2957-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2957",
+          "label": false,
+          "fields": {
+            "input.request": "566aba9bf7b1b23e1c84d5751ed570943a2ab8218183564fe98a8505b999a602",
+            "output.answer": "9c8ef2c29f13308839cc2f666f36d77c94c86b63ad3d11ce92547262018cac9b",
+            "rationale": "d785abfc69a0f43e1d7c31a6a2e25e35dfa658df5abea29018e85029614b0e1f"
+          }
+        },
+        {
+          "id": "ifeval-2192-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2192",
+          "label": false,
+          "fields": {
+            "input.request": "e6bdb492133cb9b80e76966a551a3a4967ba1d43bf36626aabf381777684ced7",
+            "output.answer": "9c4b4b138316e20d09f0db9cdc7e82ef280817aa98f35a70774f6041574c56cc",
+            "rationale": "c76fe7d10fbbf9772aa631f2aaf3e9c43261cd437815e1be55ce583682e73125"
+          }
+        },
+        {
+          "id": "ifeval-2449-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "2449",
+          "label": false,
+          "fields": {
+            "input.request": "1543061d87723f8cd4403bb7c02281080cfe6420ca682b2afbf5c891ea619385",
+            "output.answer": "a993d301b528dc006829215572656550f9d375a066ce4728ce44d6973f5dd4d3",
+            "rationale": "bdb7d8b27d3098ce81fcacff2c423387f11c88655e88e55648463509ac20c7ef"
+          }
+        },
+        {
+          "id": "ifeval-1498-deepseek-deepseek-v4-1-flash-1017",
+          "split": "holdout",
+          "group": "1498",
+          "label": false,
+          "fields": {
+            "input.request": "e2be718740da0e87cde0e936a1f26a63b81372defca1ab94186d581c0d0e8f53",
+            "output.answer": "ed59a65d4b0b58676bab55de524614e33314659b42d278dad626ef2e25192d74",
+            "rationale": "5183580f07b3ae3fe18281470bfbc51edf9a2bbc832d0e5c51a6056f0809b34c"
+          }
+        },
+        {
+          "id": "ifeval-301-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "301",
+          "label": false,
+          "fields": {
+            "input.request": "96cf6bff1ea6c72a2de0f74496f2ebfae9af474da73f7f1dac4f16d81f302261",
+            "output.answer": "7a2685e3b1ba1a5d19ccb7c45126c7182efd76b17b9f55aa9db7c188c0b991ef",
+            "rationale": "d785abfc69a0f43e1d7c31a6a2e25e35dfa658df5abea29018e85029614b0e1f"
+          }
+        },
+        {
+          "id": "ifeval-1305-anthropic-claude-haiku-5-5",
+          "split": "holdout",
+          "group": "1305",
+          "label": false,
+          "fields": {
+            "input.request": "740fed90421b10e4e41de71bfb074f314cec5531df3db69e18674adfefeff1f6",
+            "output.answer": "b30bb491df24fc24ff8f728213512b291bc3100315b066ff398c65715a13563e",
+            "rationale": "7a06ecbd20e5b9ed74a58fd9ecd34beed97c4600837366e48e46d50ab91ba7b0"
+          }
+        }
+      ]
+    }
+  ]
+}

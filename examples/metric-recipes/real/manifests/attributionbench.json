@@ -1,0 +1,2242 @@
+{
+  "name": "attributionbench",
+  "seed": "trialkit-calibration-1",
+  "sample": "manifest-only",
+  "datasets": [
+    {
+      "id": "attributionbench",
+      "name": "AttributionBench",
+      "host": "huggingface",
+      "repo": "osunlp/AttributionBench",
+      "revision": "62569e644f4186606f54f742178a4517431b42e1",
+      "license": "Apache-2.0 AND LicenseRef-third-party-text",
+      "licenseUrl": "https://huggingface.co/datasets/osunlp/AttributionBench/blob/62569e644f4186606f54f742178a4517431b42e1/README.md",
+      "attribution": "AttributionBench (Li et al., 2024; Apache-2.0). Its parts keep their licenses and hold third-party text",
+      "files": [
+        {
+          "path": "dev_all_subset_balanced.jsonl",
+          "sha256": "a744d1f84e621015f7a7e1941c3fb3f0838be767645dfb2ec784efd3133ab7d6",
+          "bytes": 3542401
+        },
+        {
+          "path": "test_all_subset_balanced.jsonl",
+          "sha256": "c2ff75dd4ea5cf12d86166ead66a96b42d5001a36daf02ff71303ef3317715a8",
+          "bytes": 5825881
+        },
+        {
+          "path": "test_ood_all_subset_balanced.jsonl",
+          "sha256": "90d8f5363cec90197f80b3e896dad17e091a108a5bf282c3d515d48c9a01a934",
+          "bytes": 3039548
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "citation-grounding",
+      "version": "1",
+      "mapping": "attributionbench-citation-grounding@2",
+      "rubricSha256": "ccbb445ee814236389d40b670a83f8f8dbc8600dc84f255259605e1b725d0701",
+      "fixtureSha256": "632faec101429d56172c690eaed8b5ad87a840df11d199dbb65e57b6d3264c8b",
+      "rules": {
+        "redistribution": "manifest-only: Apache-2.0 covers the compilation, but its parts keep their own licenses; Stanford-GenSearch and AttrScore-GenSearch hold web pages and search-engine answers of third parties with no stated license, and AttributedQA holds Wikipedia text (CC BY-SA 3.0)",
+        "items": "the items with one reference, in the parts Stanford-GenSearch, AttributedQA and AttrScore-GenSearch only: a blind read agreed with the labels of these parts in 16 of 16 cases and with those of ExpertQA and BEGIN in 7 of 14, so those two are left out; LFQA has no item with one reference, and hagrid.ts converts the HAGRID part",
+        "answer": "the claim with \" [1]\" added; a claim with a square bracket is dropped (the kept parts have none)",
+        "counts": {
+          "items": 4494,
+          "severalReferences": 646,
+          "leftOut": {
+            "ExpertQA": 1003,
+            "HAGRID": 799,
+            "BEGIN": 436
+          },
+          "unsupported": 0,
+          "tooLong": 10,
+          "kept": 1600
+        },
+        "splits": {
+          "development": "dev",
+          "holdout": "test and test_ood"
+        },
+        "group": "the part and the question",
+        "cap": "none",
+        "strata": "part (src_dataset); the labels of a split take the same mix of parts",
+        "limits": {
+          "caseBytes": 32000
+        },
+        "perLabel": {
+          "development": {
+            "pass": 15,
+            "fail": 15
+          },
+          "holdout": {
+            "pass": 75,
+            "fail": 75
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "attributionbench-Stanford-GenSearch_c086193f-e683-4110-bf1f-fddd158e406b",
+          "split": "development",
+          "group": "Stanford-GenSearch-83880a2102c2d91e",
+          "label": true,
+          "fields": {
+            "input.question": "83880a2102c2d91ea6d9da4c9057fabb785fe91ea12a77a5df6cfaf1f3bfd76d",
+            "output.answer": "558955a797bbbf058b88260238d44986474aceeaa6783ce10565569f9581bf48",
+            "output.retrievedContexts.0": "b66eb159fb757f39b0e0f5eb1738406e6ac53677a45ac5a574e83070e7da6dc3",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e0637c17-45c3-408a-b539-6c918be5b165",
+          "split": "development",
+          "group": "Stanford-GenSearch-c4e9d9ecbc8ec7ee",
+          "label": true,
+          "fields": {
+            "input.question": "c4e9d9ecbc8ec7eebbc6d3ecef0d091f80f6876808e3934f03d878a3a996c567",
+            "output.answer": "09bff65dd4d792f0b5521335b89436c0c7b138310dc7aa6a6bc9879dc2578119",
+            "output.retrievedContexts.0": "53b40d83cf058ba619899d2600aa7ef11107c9892ddf90cab970e2cd732a096c",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_442b9247-9a4d-4d02-8ece-2316e072a41a",
+          "split": "development",
+          "group": "Stanford-GenSearch-08551c3d41d91143",
+          "label": false,
+          "fields": {
+            "input.question": "08551c3d41d91143e62fb21ae211be481697ecb3593afeb92b651c01abd97d6a",
+            "output.answer": "597d3820651e7b46c94cff5fbe3774fbb61ecb064b425496b30f1c5ab6f26683",
+            "output.retrievedContexts.0": "53f09e9fa89d93c64bbabf3ebde2cc3c083c0dbd3be3379d16f4cf11e68a9b73",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_5db7832a-5220-40c4-9d17-66b6424433b5",
+          "split": "development",
+          "group": "Stanford-GenSearch-4ebabf68a97c849e",
+          "label": true,
+          "fields": {
+            "input.question": "4ebabf68a97c849ebc603a2a8e40838403430dc7a818ffd73e75cd13abf5f223",
+            "output.answer": "c6e121edaaa214dc8594f83aa02c76a2475873e2363b53fb84b0b4d92315e28c",
+            "output.retrievedContexts.0": "9b8199eeb0214f3b55b81ca359234d0db560840e7ca3a0a5bf1dadae76df83d6",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_1b4e41c9-766e-484a-8ed9-fae5ee39534e",
+          "split": "development",
+          "group": "AttributedQA-470745bce79d6a46",
+          "label": false,
+          "fields": {
+            "input.question": "470745bce79d6a46b23450af06d66d8793fec534189c21562bd8c8ef1f720799",
+            "output.answer": "6791a1a306a24fa76a05e069e18cfef63113f4e12ff9362096989e8ff0bae6a8",
+            "output.retrievedContexts.0": "6164090c12c2be9173cae871ab9039bd064b0b50d67415141be40583136f453b",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_a73de325-03f7-417f-ae93-3d5a948ba1e5",
+          "split": "development",
+          "group": "Stanford-GenSearch-bcbd1cbc9c8629e9",
+          "label": false,
+          "fields": {
+            "input.question": "bcbd1cbc9c8629e958b6f95e9f8480198377f2fc6b98642e7fd25f4464efdab4",
+            "output.answer": "391f01d7a554b25ebd84019690c560d4ca65d01e02bf54330385e8fdba2e239a",
+            "output.retrievedContexts.0": "0acd6a1a2288b7bd92e6face0d6b61f4a5795d07239b92e409d235899bb6a4b9",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_14dad29f-231e-45fa-831d-867489fb3e6a",
+          "split": "development",
+          "group": "Stanford-GenSearch-6879d0492883ab9c",
+          "label": true,
+          "fields": {
+            "input.question": "6879d0492883ab9cddd2a4f538b22182a681455ba213c9a8eb1a877fff83aa44",
+            "output.answer": "f95525745a149f0522cbfba8c0fe9f1d295e736a12cfcdf168c8406af218487b",
+            "output.retrievedContexts.0": "3602da0d2db99c3fe2fa3e495b29fb844287c01fdddb6509ae43c005978edba4",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_d286189d-0fb5-4e72-a7eb-8f4574774f79",
+          "split": "development",
+          "group": "Stanford-GenSearch-0ace3b90ea6ff719",
+          "label": false,
+          "fields": {
+            "input.question": "0ace3b90ea6ff7197d0542f709395ba6ebeb4a7cac6a278c18209d535f9c693f",
+            "output.answer": "e8e99a5333d7239652df5f28f09fd05e1674fb4e3c6f23536e050cbe9c8da878",
+            "output.retrievedContexts.0": "406a747532b4384c4dcfd2388a88125fa073e7d34eb7824fb4fe9ca544565002",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_dc26bced-8839-40e8-a7e8-b5536dbf16b7",
+          "split": "development",
+          "group": "Stanford-GenSearch-d02b03d0a98e1c47",
+          "label": false,
+          "fields": {
+            "input.question": "d02b03d0a98e1c4720a4ed65236bea63ac187536291de527131e80d30341030f",
+            "output.answer": "25b03c6ee89e5050a0233a94261795d3ab79a56fc708af8606299f341df7f43b",
+            "output.retrievedContexts.0": "a34f55da13925d31b98b3d55d47efd06d0bf30bb3d5c912fe4d0b6b27ffc90ce",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_8d58fb2a-c73d-4880-8901-5f49596bfe20",
+          "split": "development",
+          "group": "Stanford-GenSearch-e983f89e3e6aa14c",
+          "label": false,
+          "fields": {
+            "input.question": "e983f89e3e6aa14c73b8fbf5770a26e137a91182bc211b072a8fafb15cb6139b",
+            "output.answer": "bf3db929406fb451f481bd21fd4e6f1c800f875ba50aca7002436fab47c6369b",
+            "output.retrievedContexts.0": "eb2464abbe5e96508bcbae23ed0a284a08083031e9e8f7bf457bcbf3c29737b9",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_dce9273b-70ca-40e2-877d-9bb847011632",
+          "split": "development",
+          "group": "Stanford-GenSearch-c8d1e3fe6ccf5449",
+          "label": false,
+          "fields": {
+            "input.question": "c8d1e3fe6ccf5449614e4f41439877a454b53aa5491be3f279f84609c259b748",
+            "output.answer": "1a34a6120ef3773c8d4392d53670b06519aad279737b21f24dce6ea664fd2732",
+            "output.retrievedContexts.0": "b266679a511cc099d9a2a94049b0b6925d9697079eac4c4b437dbaa6a0602505",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_0a12c811-6255-4261-bc5f-50fe4ab3b022",
+          "split": "development",
+          "group": "Stanford-GenSearch-d19258533a1db73e",
+          "label": true,
+          "fields": {
+            "input.question": "d19258533a1db73e1fa0d0ab2419b094b7c30294fde82d4fa921bd7526b9827b",
+            "output.answer": "2091e1c4b9cda8cce1d35c7d7c5e50f0255aec82c35913b3906e06fb7affc64c",
+            "output.retrievedContexts.0": "ed84666881e8e7f0fc5ed7f43705f552f934c0dfbdfd8b131ac144013b00d0ff",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_bfd2d1f2-dddb-488d-aa9b-63a84dc559d7",
+          "split": "development",
+          "group": "Stanford-GenSearch-71e564dfe29bf213",
+          "label": true,
+          "fields": {
+            "input.question": "71e564dfe29bf213144d68d869463ea3b677b3d6079f7f09f3daf113130fb0db",
+            "output.answer": "6bde916402e9f6dcf499e2e30578a22603ea4459f9be164b2f9730c71b07975e",
+            "output.retrievedContexts.0": "7a948d86366272118ef697e8e2b71059f9c15ddbd2ef9c0af1212d46f0895581",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_22fb1981-f308-41c5-aac2-abe50bec319c",
+          "split": "development",
+          "group": "Stanford-GenSearch-abc652f8e73263a7",
+          "label": true,
+          "fields": {
+            "input.question": "abc652f8e73263a73458838997303c98cab64dbef3ee49c004e56ae9e05429e4",
+            "output.answer": "2c28331ae876accf755280ee11c0ea666233126564b3dcf2ee95dba7e4330057",
+            "output.retrievedContexts.0": "49db54efdb5b5a05d98be0c8ad70d018e98881034e90848cbdf9404cad6b9f18",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_755dbd94-5a52-4689-ba43-f1aa20cbd9aa",
+          "split": "development",
+          "group": "Stanford-GenSearch-f00234270eba3d09",
+          "label": false,
+          "fields": {
+            "input.question": "f00234270eba3d0905c82f497bc22c16a7796af1bfacb2105b72b4b0212ad434",
+            "output.answer": "1be971439ec5b91a6d89be1ac67ff8d04a1cd4af9ac39e5434487b067b746425",
+            "output.retrievedContexts.0": "670262ae468e6563071856ffeb54662ce637de35313079ac1251cb81fe148deb",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_1642d847-c43e-47b4-ab44-07114ec7f21a",
+          "split": "development",
+          "group": "Stanford-GenSearch-60a223feff526132",
+          "label": true,
+          "fields": {
+            "input.question": "60a223feff5261321c8da2bf6828f9a823a2ae2ca4b18374f86638d0e29f37cb",
+            "output.answer": "a378062beb49ce917bcc81c0ab7bf1be68deb71acfbf81e4410d6888efe4143a",
+            "output.retrievedContexts.0": "22ab70a00446caceadfc749fed19a65639a2069787595b5a855e84a5b0a08486",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e23daa8d-890a-4bd2-8a39-1b708dc8512f",
+          "split": "development",
+          "group": "Stanford-GenSearch-347e7fb970138bdd",
+          "label": true,
+          "fields": {
+            "input.question": "347e7fb970138bdd82894d9b80fc6e7b72230a058e452ecc97e7c96c8ac7a48d",
+            "output.answer": "ab9538aedc73d1ebc69f66e06fcc0a34b06dcc645dc42052d7c6a09063bb0396",
+            "output.retrievedContexts.0": "2ed3807f6411f9fbacbdb44a4cb229ce1e3471b769d79828fc4ec0059d02d985",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_28a297a2-69e4-43d7-96d7-43b060ef152a",
+          "split": "development",
+          "group": "Stanford-GenSearch-a3477485c7171b16",
+          "label": false,
+          "fields": {
+            "input.question": "a3477485c7171b16e06d77d56f0a7f43d80d2cbed4021342988dcd6227c07e48",
+            "output.answer": "cb5c4a75d1b07cd5bfed12ee6a67ee8788d285ae663fc51c40f944dc289ffdd0",
+            "output.retrievedContexts.0": "175a255bc039e6a2a31632d03439992f2380fc37839b1a91573caaabe2eeb6cf",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_631f61d9-9308-4a7c-b345-501de911a4b9",
+          "split": "development",
+          "group": "Stanford-GenSearch-0ede3ca6f97d5c25",
+          "label": false,
+          "fields": {
+            "input.question": "0ede3ca6f97d5c25b024993665f4bfebf2c60ba791788e088bbc9b46b579f7c0",
+            "output.answer": "aefaf566516413c8edee30ef2578ea85c9114794a49a469c82d2cc29c7746d12",
+            "output.retrievedContexts.0": "40f952182668c2224f2a3925646b9c556bfe361fc3bf52f0b4bf7a0e8a6a3cc1",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e16a88f9-7f05-4ddf-87aa-552cc714cadb",
+          "split": "development",
+          "group": "Stanford-GenSearch-7c9f0502aa3ebf3f",
+          "label": true,
+          "fields": {
+            "input.question": "7c9f0502aa3ebf3f219ba2ef549db505afbcfdf157c3230b7b08bfc402c475f8",
+            "output.answer": "3fbdc6c9be9786bb06ffc184fbcdae95a52b9c84e3e4f418dfcf9b891dd39005",
+            "output.retrievedContexts.0": "9a652c9ee8ab4eff0fbbcf30e27721a84052e6474cba3c0e906a8f678528d8d8",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_f0672c79-bc3a-446d-b1a3-2cdc1d9a6d05",
+          "split": "development",
+          "group": "Stanford-GenSearch-d0a54ebed1527569",
+          "label": false,
+          "fields": {
+            "input.question": "d0a54ebed1527569dcd5b431c5f565d650202808498c4e7afb2fb3defd77e861",
+            "output.answer": "33cb53ed4dce7f722ee95f6bef7488e015439feabd252220d5d9fbc79ae6ded8",
+            "output.retrievedContexts.0": "7903da9a18950541edfd42c3e7c8dc0fdc8f21fdd00f2fd0eb982bcc6a7121a1",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_8f57c760-389d-4f71-ae4d-a4253f771366",
+          "split": "development",
+          "group": "Stanford-GenSearch-4dc784c4ca2b9d49",
+          "label": true,
+          "fields": {
+            "input.question": "4dc784c4ca2b9d4966c034ec1ac136f748e5339f633f20392c5f1e6599afa7f3",
+            "output.answer": "d30ccc375a8905401995bfffe6b37758eca7c64297262d91062587b255d83390",
+            "output.retrievedContexts.0": "7ddc6f2345c8225cf4d8b0af3c64adb26ada4a36aa2e0f37ce39055020d08467",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_d2107b2c-e8b2-4159-8396-85d1380d9bb1",
+          "split": "development",
+          "group": "Stanford-GenSearch-1eb825a39a90834e",
+          "label": true,
+          "fields": {
+            "input.question": "1eb825a39a90834e2d66ba4c9e00e988d20b554f0ea2b68c722ee1163dbfce44",
+            "output.answer": "e76f0a2b129a3db78306d94b93b666ea9387ebe53f974d74abfcdf2be203d2db",
+            "output.retrievedContexts.0": "ecf72e68d1696cad5174d0c6440b6c6ad6dd484daaf2020f176b6ec593416e18",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_b3a5a7ea-d70e-4cb9-bc0e-60931641d23b",
+          "split": "development",
+          "group": "AttributedQA-dbf2db12fced5e5e",
+          "label": true,
+          "fields": {
+            "input.question": "dbf2db12fced5e5ea78994563c6c5ef71646d8d1d06e57a020039fbc9dbe09cc",
+            "output.answer": "6b6abfb2ce1657ff5698af217f7c6637becf6772fa4d7fdb72d758bdb37c35ae",
+            "output.retrievedContexts.0": "7e1259bce4155a609fec40f691471d05baabd911950376542e53507f3bcb97bd",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_d38584e7-2eaf-499a-9d73-320adb675799",
+          "split": "development",
+          "group": "Stanford-GenSearch-bcd8b3af81b891df",
+          "label": false,
+          "fields": {
+            "input.question": "bcd8b3af81b891df91f2c7e6fb6d723562223e98bb5a13c64a51dc93f9a2b90a",
+            "output.answer": "854341c196e803e55308b492b5741f9ec6909d2922365fb0b82a0ba18f1e6447",
+            "output.retrievedContexts.0": "b8d0cb401bde03f459a991a04821e489e13e80fc9fa4923fe88214b43a4fd14a",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_4d7c97e0-3fd7-40e1-9e68-3082b4543406",
+          "split": "development",
+          "group": "Stanford-GenSearch-f7c65f1b1cd43139",
+          "label": false,
+          "fields": {
+            "input.question": "f7c65f1b1cd4313907c7b41cb9b0bc4aa8b08c2131a0a063056c6fd295c12dff",
+            "output.answer": "33bedae13ddbce07b602170db2a80e70160162fd21ad78b6b6c3fa714818b44b",
+            "output.retrievedContexts.0": "f74dc0e68af5e343bad89e5bbe2805e6410d57c8f5000386aa8cff700483a531",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e5b7e4d3-2bed-4127-985b-36a6f410207c",
+          "split": "development",
+          "group": "Stanford-GenSearch-1b38289f9755a7de",
+          "label": true,
+          "fields": {
+            "input.question": "1b38289f9755a7deaef8e14d264f294cff62572d08eb5bd4de7ae9e1ef5f034f",
+            "output.answer": "9e0e9c20eeed613711351be88ea5b22d2f9778a1f34c4664878ee768f61b2b1c",
+            "output.retrievedContexts.0": "c0976089882d2a93dff105d234492121de680e54277dea805566cba72ccb579b",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_99746c45-acb2-451e-b231-4b66b089ae75",
+          "split": "development",
+          "group": "Stanford-GenSearch-31dc9e12ee3d699b",
+          "label": false,
+          "fields": {
+            "input.question": "31dc9e12ee3d699be1dc54190d52f33c265925dede14a517fea71fa74d8de5e9",
+            "output.answer": "ff05cc6cd778484dad8d7f98349121862beef18b5140ff2c00cb6e16b683f67b",
+            "output.retrievedContexts.0": "6e3a51f2736ac699bc9b474822252bfc945b0c1f2e00ea5d07dc089afb022d0c",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_850f2d29-6f0a-4731-b17d-119eb72eba6d",
+          "split": "development",
+          "group": "AttributedQA-81f2e650ba024f31",
+          "label": true,
+          "fields": {
+            "input.question": "81f2e650ba024f318276ad95521d91d62a9d094fc8e76dc093fae8f4d1274753",
+            "output.answer": "988d352872c1f40c9326d71874b120dd8cd77c305e6c1e4e78ac5ba0408c49e0",
+            "output.retrievedContexts.0": "0a2bacc24e7afcd2bfd272900b63552e7c04bc887d333cb26f329040c4efd2a3",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_3dbe167a-5c25-4afa-bba7-6ea3c13e4c04",
+          "split": "development",
+          "group": "AttributedQA-def966ee20c3b2a2",
+          "label": false,
+          "fields": {
+            "input.question": "def966ee20c3b2a244a8969db05768326a5963e0235d9c43b5c9eca9f367459d",
+            "output.answer": "87b897fa1f74581e00108df15449a91f939390be0874536304f41abc3f0e708f",
+            "output.retrievedContexts.0": "9b3aff68fc7c041bc3ea6b4145cd0c1f2831ee98e762170f02a168fd3df7a735",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_974bff29-afed-415c-82fb-a79db4804b99",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-2a5937fe8cf0eb97",
+          "label": false,
+          "fields": {
+            "input.question": "2a5937fe8cf0eb97fbb388c8a094a89b1a0ffa0b9bb118d719bcac8203f225d8",
+            "output.answer": "390371bb9a02689fcfa0ecb8d3f1dc42f6c4e7c5e34eaca74871be7f843bc849",
+            "output.retrievedContexts.0": "ee1579bc2db8249571f7d56bb20d35faabacfc7b4c2c1d7e7b0714eadddccaff",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_b3444816-3179-4bb9-bdaf-0b38d2bb6d35",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-44b3132e3bd13ecf",
+          "label": true,
+          "fields": {
+            "input.question": "44b3132e3bd13ecfad8f6c9666f41714f99f4915ab059595d4107c6c0a7900c9",
+            "output.answer": "b727db17b34ef4c936c4617cd52621b1ef01c3508eefc0047aab87d7b5d7babc",
+            "output.retrievedContexts.0": "660e53f86bcdd86ecd845eb48dac8bccedecb06da6e6f44b0f3da816c3bc27a9",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_eba65444-b4de-4c9f-aad9-3a720d2fa595",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-a8752f140cdb66a4",
+          "label": false,
+          "fields": {
+            "input.question": "a8752f140cdb66a470bcbaff9165259c666cd62ada814be45f8bd9177394a52d",
+            "output.answer": "3d15583d21f223ada83376baff35a593ec452f7cf3a718991a2eaa394303752d",
+            "output.retrievedContexts.0": "f203d7dee71e2449cb70d7127bb1b4b0996431cf26be2e2283e5b5a01ef6fe31",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_161cd0ba-c9e8-435c-8aad-24f686e5b4ca",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-bc421505d574bb55",
+          "label": false,
+          "fields": {
+            "input.question": "bc421505d574bb55e5511a7d326d9e6c03bc067002453a5eeb1ea8180d0f8dd9",
+            "output.answer": "06a3c12871c911b800d359af5790962591f98ad478c7a4bc7b06a38efb04467e",
+            "output.retrievedContexts.0": "7f3b74b7933c49dc1fd6181a2c5f9f1d68bd2e20ca6557fe288964e318012941",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_83ec9373-6155-43e0-87bc-2b8e73e91b92",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-dce0fd39db05aa99",
+          "label": false,
+          "fields": {
+            "input.question": "dce0fd39db05aa994922bd7e3eac633ba89770795d3880ae431d33c60570a041",
+            "output.answer": "51fd5bf08c53175c732635fd34e9a9cd4598b88873bc76799a52d0a20ba9d2c2",
+            "output.retrievedContexts.0": "265835147763f81985b166539f1cb54373d417a94ad9f66cf4b9a520bd6f378c",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_606283b8-059e-4cf0-b3ae-856e6bc8b67b",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-82459d2cbdaf3da6",
+          "label": false,
+          "fields": {
+            "input.question": "82459d2cbdaf3da611ce6ae45ce3b399eaf97c4ca92356782f01726df6417511",
+            "output.answer": "a12747d5a200ab71fd26497125b07dea779187baf06a87844c432c8d99104e71",
+            "output.retrievedContexts.0": "889d5569547efe4b25527494cf54600ac1f00059784fff835e9ea03852c5054a",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_045933b6-c60c-436c-aba1-aed2cae05c54",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-1b7802ad740326e7",
+          "label": false,
+          "fields": {
+            "input.question": "1b7802ad740326e74739cb06c0622ca5c411e03198cc02d383adfa832be0c245",
+            "output.answer": "54715fc200675a8089337b72ca0b947fa1d8971171db8af90bacdc6ed3c03bc5",
+            "output.retrievedContexts.0": "89b931ae0779ba76204f8ea2872f062ce63fe44eae7a4ee2d18b776851c4dd78",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_41fade35-81c9-4bf5-9820-ff1dbe42f4e7",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-5c94210841517f6c",
+          "label": false,
+          "fields": {
+            "input.question": "5c94210841517f6ca8e889acf0d5ae44e4444e0b91006682d52fae6b89e6ed18",
+            "output.answer": "f80bd6332d1418964a2e90db9d74d2d91029b43aac590639c9b780f8347e3adc",
+            "output.retrievedContexts.0": "7437ca1ae7997712b43563a46c05489b4025e5b8a29b35934551fad7b4011961",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_da096db2-3f2b-414c-a526-462787fb4b15",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-55f4acebe4645c56",
+          "label": true,
+          "fields": {
+            "input.question": "55f4acebe4645c564a4616c205600388cda868d7357aca757e5b090dd1313c2a",
+            "output.answer": "dd1a106d9bf4dd85e4bb9ab4e82c67aa6a3d01fa7b5d3ac5959f097611ae40d2",
+            "output.retrievedContexts.0": "4858941323d510c3bef9b255ddc2ab741d1a3567340cb6833ff6cc1d60bdb3c2",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_ad3cd48a-b36f-497a-9574-275559471002",
+          "split": "holdout",
+          "group": "AttributedQA-0ce85c760054a34d",
+          "label": true,
+          "fields": {
+            "input.question": "0ce85c760054a34dca4305a7abb5ad61b677ac94963aff8e08fa663029c29624",
+            "output.answer": "590ba6f826dfe499f4c522ca1422efc214e3bc5e3aa3da700e78602b77b6526d",
+            "output.retrievedContexts.0": "1d1f05627628dfcf09a2d489bf36624931b8213b867b6ce0edf0689f86b58b70",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_1f2eee2f-48be-473d-9a47-dcaae0ff7043",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-db2b9aaa2fa728ad",
+          "label": true,
+          "fields": {
+            "input.question": "db2b9aaa2fa728adeb9c13de4bc969fc419197a74252f27e12a02dc6e5fc1cd4",
+            "output.answer": "0057869b4faee6893a8928bd71b245f6a802c19a9c9b27cacf5711ed0d26c88b",
+            "output.retrievedContexts.0": "760d48a3ce0c5014ea8b60204975c348ba2b702f6d47d9cb19bf3c43fa6a841a",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_520f6f2c-fe05-465b-8c56-8409d511b8a7",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-1d3f918bd48e6c40",
+          "label": false,
+          "fields": {
+            "input.question": "1d3f918bd48e6c4041dd38688369af7f2bbd204362fe55fad195e604aa9331e8",
+            "output.answer": "4db571ec1c6a97768e11725dc41163dc7c7980220e9da88bff8e20159b2894d0",
+            "output.retrievedContexts.0": "8b6d93abd45d6a2257cd57dd5bb97a866c7ccf8b733952baaaa9d1c622200781",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_75f2eb44-b744-4f1a-a30d-1a71fd0c5fb3",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-5127503c9cf7abfe",
+          "label": false,
+          "fields": {
+            "input.question": "5127503c9cf7abfef1a77f6734ba20ab10833bfdf83ad72c24cd8b6d895b1f8d",
+            "output.answer": "99820b6a2e7e829182483d1f1935fa9f7e60ae796e6f241a9a66d2f9c4aad5a7",
+            "output.retrievedContexts.0": "7a9cdcae5ce7405d5a640ead415b574b950ab7321773aa9632cc7a54b6f683de",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_db3bf762-0905-4172-9a62-a9ce39a5824a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-1215d176d2e3c15b",
+          "label": true,
+          "fields": {
+            "input.question": "1215d176d2e3c15b0fab9e26527593464cd485f1d93ebf25f315f041379242d1",
+            "output.answer": "1925dd5a4943b0c5991da21fe1360a02388d7863aa3a1dc7176f7d79406720d7",
+            "output.retrievedContexts.0": "1356836079de653709f418be174372c1bfae7a1e23b92763b0f01258d9588ed5",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_1aace190-50a3-4589-9ddb-019a4a27df2b",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-f076d59ca5226742",
+          "label": false,
+          "fields": {
+            "input.question": "f076d59ca522674241bc5316a1d9bc895db07c72780192613018a4f0f8f97978",
+            "output.answer": "96bd38426c71dce9593a5f55cfd24844e870676003002a9153a90ce4494485c7",
+            "output.retrievedContexts.0": "61029ca22f832f9b4eb6bdbe8bd92cf2d5373ebb7900f3306f6c56cda075d052",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_8c874311-128b-4ac7-b03c-2239b4d4ab08",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-ec031eb92d61fe1f",
+          "label": false,
+          "fields": {
+            "input.question": "ec031eb92d61fe1fed91026af071e3a94a76768b0ba6786b8134e1db5a695214",
+            "output.answer": "2635335556f28501ec83d87ecea723ca979b9df70bfcbb3af9f4568201564348",
+            "output.retrievedContexts.0": "e1483c2607405141b5f1994452e492deccaee81185eb70aa3f3c57c89e2c2af4",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_36ed4340-37be-48c4-a7c0-625b6a75a247",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-ff83155079e9eb15",
+          "label": true,
+          "fields": {
+            "input.question": "ff83155079e9eb152e5e622fdeff5f2e7d421c3ada7d31065b2b5fc6490ee315",
+            "output.answer": "6b324926c5a075214610a31f1de580c5eb2932bbec790ed2ef75b7d3227d37de",
+            "output.retrievedContexts.0": "e5fcd4a52637a51c4c251084c41b189f7b03e832ef1d1e1d36c491fd96239d49",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_74452c63-b983-4e1a-a31f-620034a507a3",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-da72e324dcc6b63c",
+          "label": false,
+          "fields": {
+            "input.question": "da72e324dcc6b63c90d4fca4c9805f5f1cd033d613d10b182560b29addc83d70",
+            "output.answer": "f8ed31ec91cac93cc5093a546d8f45fd152aa57f5cea88ce95a7120aa0f03eab",
+            "output.retrievedContexts.0": "10f5aeea15202c929f7643c321dcb002e0f3497bd5d2832769b9502d2afd3b47",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e7ed226e-94c1-49fc-90b0-a1971cd6196d",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-27d2851ba76a7fe9",
+          "label": true,
+          "fields": {
+            "input.question": "27d2851ba76a7fe9bc4220bee6144fba0dd7c6023b5c50567909757a502748fa",
+            "output.answer": "f1d2b4cfd9f232ffc9cab75c8317968f98d19d38bec22b9101429e5b5a0648c3",
+            "output.retrievedContexts.0": "8534cbf35c2184781501f0046713403e37a634e620a4994e77248786ed201688",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_46c79b8e-d4bf-4044-a941-49028baaad3a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-810aa35c9320244c",
+          "label": false,
+          "fields": {
+            "input.question": "810aa35c9320244ce2954317bd2e1315d7c149b67e47ca0917980d4fcdc27ab2",
+            "output.answer": "25e2373c34d165d808cc9b702ae555298c47add2f54df125c9e77679bc426675",
+            "output.retrievedContexts.0": "710309692942e6b02f3250cc2694ca2ae5854dc53b60fd335d5ccc83c5cdbc7f",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e1aae46f-5df6-4552-9003-b782e2608eb7",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-1215d176d2e3c15b",
+          "label": true,
+          "fields": {
+            "input.question": "1215d176d2e3c15b0fab9e26527593464cd485f1d93ebf25f315f041379242d1",
+            "output.answer": "a394a7a34950a41a10a4e4d0c86c223279d5bb78004e868badecb3d87f4f2183",
+            "output.retrievedContexts.0": "7c0ed8ac6e234fa9e1b02e9e56fda39514ed3da55469065fe4eeee31fe72bf8e",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_68a4434b-6434-4924-9760-a7b79d198543",
+          "split": "holdout",
+          "group": "AttributedQA-4afb7fb8c7d2b618",
+          "label": true,
+          "fields": {
+            "input.question": "4afb7fb8c7d2b61837ac40bab9ceb7815071fa74c77eaed7ee1bbe50a0301794",
+            "output.answer": "9e5efb3cfef5a2a5f90b5d37e0d70496cd33fb513efe4ba31dade82e66102592",
+            "output.retrievedContexts.0": "176983add3f7e95cd64500718a3d11e71e441e7fbd6c90f2c8d8f1950a149f09",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_a74470b5-3e64-4328-a52c-50fd841a24b6",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-ec93319ddba685b4",
+          "label": false,
+          "fields": {
+            "input.question": "ec93319ddba685b4db283bd9e0d7037072cf93e64944528697df6c1aca2c31b2",
+            "output.answer": "73063f4b6299d95d17cbad750cee952834e212a52d46f08d282f289cd5491fe7",
+            "output.retrievedContexts.0": "5fc85093bf022b661b82046f5929378d9be3f579ce395419b5e033fa50f6e79a",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_677a6b35-717f-4388-a7f8-37cc316a29e4",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-80ae63e67077da9e",
+          "label": false,
+          "fields": {
+            "input.question": "80ae63e67077da9ef8ccfe456cead8cd71117fa502c104d763122da5ad98e696",
+            "output.answer": "284c2551c5c88d6c3ba59d2879487d20426062d580047516d841e616972d872c",
+            "output.retrievedContexts.0": "2f34e1f777c74e8515ebb200c88879dcfd2a31ac2124bb221856316a51e43add",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_2207717d-8c9a-424c-94a4-c688f3e2404f",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-9ab3f9430e48efc2",
+          "label": false,
+          "fields": {
+            "input.question": "9ab3f9430e48efc286976ed128268c0dac4d3de43af0e46c554fd1fa1406cfef",
+            "output.answer": "7dc582a5f83d9883dc5bc79a6cd42653b6f94b37e19de682074c983cc0734cf5",
+            "output.retrievedContexts.0": "d3ebaba3d6b2a91c293abac748f3d6e12e8d94897e4af3bbfa9e50fca9455dfa",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_7d766f89-b1ec-4395-a595-430cbe642073",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-da3c12e5f4f702cc",
+          "label": true,
+          "fields": {
+            "input.question": "da3c12e5f4f702ccef7aebe9c3a1bf692cb96e7ea6fdb58fbb0542fc33324a7e",
+            "output.answer": "3ec3cc81e2aacb31a22798fa6dbf77c6ba9daa40b1c287de86a7ddcce6ec7690",
+            "output.retrievedContexts.0": "8b35eec1b2f009f136738b8c49b1e792f26c9be6b422135d3bf007a56f2e7198",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_f0cd0746-7e3f-45bc-b16d-a37b75b9ee0a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0fb90806fee0838f",
+          "label": true,
+          "fields": {
+            "input.question": "0fb90806fee0838fe6120a3f836fdfa3f3b4a23d51f3333ec8cfdfc64e65da2a",
+            "output.answer": "d2a3a5a84d962a8460469980f328bc21080be8716055b30f31b1dc025376bd5c",
+            "output.retrievedContexts.0": "3e87df27a88cbc21fb9ea2733ea8938a2becd979acf22d8397f9220658992f44",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_e8f453de-433e-48ff-b5b7-d3a5c26e97ac",
+          "split": "holdout",
+          "group": "AttributedQA-cdd473eae686c585",
+          "label": false,
+          "fields": {
+            "input.question": "cdd473eae686c5852d4b79b8d931101972c10ad0cd4be08426233f25b0e97088",
+            "output.answer": "6603dbfbb3ed84d4d74e9fe9af227672e20bedb75ab794520d537d52514b154a",
+            "output.retrievedContexts.0": "7adcd93cb7d897af9b715e8db9437326dceb6cc25aa60774cc004db436207cd4",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_e768966f-4786-4b3c-b6ef-8b784f0a9609",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-4a647bb79a778b2b",
+          "label": true,
+          "fields": {
+            "input.question": "4a647bb79a778b2bc83cf2eac92fbeafb0efc0a001a250a074eb586b78a9c9c1",
+            "output.answer": "b7fcd77bc69295445391b9b8a5accd3cb3c775510cfb154779f456e7551d88b9",
+            "output.retrievedContexts.0": "76d210162ead5ddd686defd8ebf339c991ca3edd6f2b043635aa95e94263ed8a",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_a64ba7ce-1e9a-4ffd-a747-2eda81024464",
+          "split": "holdout",
+          "group": "AttributedQA-40ba7f69fd7c6ecc",
+          "label": true,
+          "fields": {
+            "input.question": "40ba7f69fd7c6eccaf8421fe3f819ceb00818eccca34ac83c6857d400bbb2e83",
+            "output.answer": "d47ebaebbca68107401c5619ed03baa1b0bf15b44627c8b6c46bd1cd31c8849a",
+            "output.retrievedContexts.0": "64c1eb9b7734c58a19b481fa68e073e5ed65f1c905b726144d0c869f1da50f40",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_afd455a6-162a-4522-a806-584ae9ec121a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-5157963cac6c4e0d",
+          "label": true,
+          "fields": {
+            "input.question": "5157963cac6c4e0de1e8f729ce29e23e706c13c82425038512b7f5526eab320d",
+            "output.answer": "2e45da43eab7572300f6b1cd6f2cf491a16ec27cdf78fbfb48ab20b3df36cc42",
+            "output.retrievedContexts.0": "b57db31f8ddc6b14b75b27167f3093e368ca7e296e516245d4070c6cd45f0c2e",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_1ff20fd3-97e9-48d4-bd02-e89e9f7f8e85",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-3029e1089ec764f5",
+          "label": false,
+          "fields": {
+            "input.question": "3029e1089ec764f5ee8ccc8751a66d9c18c29184ffe2b00f82833cdc5799d503",
+            "output.answer": "c94fa47d83b83fc955c4d20ef483a9b9f027799da7b185aba05921caaa3a0f19",
+            "output.retrievedContexts.0": "87614a537281071a697ec077d2cf0505c72f8cdb49a8fcf5ec215260a5360a2e",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_b0ea5a74-5875-42c8-a80a-d2faf131dc25",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-daa88a6b7b46b7a6",
+          "label": false,
+          "fields": {
+            "input.question": "daa88a6b7b46b7a6624cdbf9bcba2ece9dd8c66653d7d9415f194db24978512d",
+            "output.answer": "8763a75b29ae79b3393b1bd7018d51139163b20a0acbcb1eb2feff0ce852d96a",
+            "output.retrievedContexts.0": "aa7a8d1d976f93ba379cfeb74452e078c6c7d827ea92bbdcb784e3f67adf9943",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_4e5e3074-64e2-402b-ad2d-94038badec7d",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-460edafc6f151af6",
+          "label": false,
+          "fields": {
+            "input.question": "460edafc6f151af61365e8fc34956ca59cf5ede74dcc31cc19660749233a2bc4",
+            "output.answer": "59146e9e63c86a3ac91b91a8bd76013d49accb09a047119051dcf7a6e301b52b",
+            "output.retrievedContexts.0": "3c2ed0e965807fb3fda3423699b4eef65cc23b67e9b3f6c64b1b740637755e27",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_1883d8ac-52f5-47b5-916b-477cf0d8ae4a",
+          "split": "holdout",
+          "group": "AttributedQA-65fde0be1c2ccb92",
+          "label": false,
+          "fields": {
+            "input.question": "65fde0be1c2ccb92e0b039d707cfadd4819a3c7cefd6dbc17163619f3cf642b3",
+            "output.answer": "35ee92c24a402bb198ece58f86345c71e7a6134b65aec3ac66471cfa586e3f60",
+            "output.retrievedContexts.0": "ab77d5dd5cf9a1a2b51b659aecb6fc570c8e6fdc3d3049d6779448e8a6d771ae",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_063506db-ec7f-4a9c-8794-f9e17e4d1fdb",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-4059b0032b482e85",
+          "label": false,
+          "fields": {
+            "input.question": "4059b0032b482e851af156b0833965b99253f9e49e47eb1a71ac370defe55bbe",
+            "output.answer": "f57b4f34e41184b23e44b8d2c96c258a4cf5a85babbbb0ad9db1481c5b9ff629",
+            "output.retrievedContexts.0": "b9164f1ae620ba86aaadd18b0c67e2c76f3855ec20c031000ec5d455d981aaff",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_97260d83-5bdf-4717-a5fa-c79c4a138219",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-863f422a8da393a0",
+          "label": false,
+          "fields": {
+            "input.question": "863f422a8da393a0c698e6770934668cf4596beea7edec423c9cb1dfd56f0726",
+            "output.answer": "69eb2681475684e50f0e320322957a745aae74bab772be765e5b63726f88f444",
+            "output.retrievedContexts.0": "f9a73ced808f5142a779919d379c4def5e21ade59190127cdf7e9767ca5fe0c8",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_fc76a417-9cf4-488d-8f4a-caf51357edfa",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0387d21820774865",
+          "label": false,
+          "fields": {
+            "input.question": "0387d2182077486527888fd019b94d29cb546f52ad63bb8d6bedc354e9b630eb",
+            "output.answer": "d71577491be4d979d7e81b02621502e2656a9cce17bb7b399535d01f7e731aaf",
+            "output.retrievedContexts.0": "5fa7129021e1d5d549b949456c052320b8aa60802fa8eb0c57b1ab239f0db26f",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_668ab656-010b-4bfc-80a6-c5ca359b5082",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-88704a114de4b46b",
+          "label": false,
+          "fields": {
+            "input.question": "88704a114de4b46b6d6fbdf6bb71300be8db924a55bb0fdc1a849e6c17388751",
+            "output.answer": "67c497cd79feeefd6023d1480a5a19915e3a8b1fc3df7c7521fd7afd3a13b0ed",
+            "output.retrievedContexts.0": "8c60205866281e9280b9f5142eab50e02d761fa9d25b0b65b2585bec910c7d61",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_0d8bf837-9e8e-47e8-96b5-d7cb8131804a",
+          "split": "holdout",
+          "group": "AttributedQA-0028a347a826209d",
+          "label": true,
+          "fields": {
+            "input.question": "0028a347a826209de0c5e334630ea512c89769bbd254dc21ce5681d1a89613c7",
+            "output.answer": "e15ef34c9adce6f0b15ef4c164fb11cc371f343e596299f543cfd445c92145bf",
+            "output.retrievedContexts.0": "0b5f26217bcd07929706efb875707ceb73e630eb2e9032f89669e81de056145b",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_e7192e0b-4f40-464a-a441-343381f7cbe6",
+          "split": "holdout",
+          "group": "AttributedQA-59f840df99c8b122",
+          "label": true,
+          "fields": {
+            "input.question": "59f840df99c8b12266dfe7104696e483e7c567238f84cffc132f220b2d91086c",
+            "output.answer": "7a0d7355110f1d7e2140950484106fbf89d8a8f49b5dd3a6e1f63c4de7dcb6ca",
+            "output.retrievedContexts.0": "0098d7f20d11da2a7fadc2b4378bd1487498c89deeb65759e7e5e7bc5fe770c1",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_7f7a1332-bbb1-433f-92bd-1dceac1ee673",
+          "split": "holdout",
+          "group": "AttributedQA-2e3fb28c9dc416ee",
+          "label": true,
+          "fields": {
+            "input.question": "2e3fb28c9dc416eeb229c804df18f9d5fee9a1aef6087723fedca42608d98e6e",
+            "output.answer": "0789d076c8f69c81008dedb5bc9c0104435078587ccdb13678dd3a3dd7f45063",
+            "output.retrievedContexts.0": "e4f5104be71282d9daed8e49e01e6ebdbc2bb827a5eef82e315b43f92793e799",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_e7b41c07-154f-45ef-adc3-a99c19584540",
+          "split": "holdout",
+          "group": "AttributedQA-9604794cfcea35ca",
+          "label": true,
+          "fields": {
+            "input.question": "9604794cfcea35caac8701ef5357f9704dc7d9ad815073cfd7edb342a507879f",
+            "output.answer": "8a85603a11c9d8fbf4ab241c44763707603871d6f17f382afc9c44a57f60851c",
+            "output.retrievedContexts.0": "063357edfc31ef65ed13fa4f3ae18dad133d3a9c56c8573748983aef16c59677",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_c81ef620-a513-4ae4-88c8-0f1ca9ca465f",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-9ab1579aec8ef115",
+          "label": false,
+          "fields": {
+            "input.question": "9ab1579aec8ef1158ed468340d66082a6c44c3d912b513f412c72f0f412e8f3a",
+            "output.answer": "f6dd529db411dd25519095a263276d2628ba797156cd608bf5723df6a096fef6",
+            "output.retrievedContexts.0": "515fe1cd7605e638a555912a936bee33d5d2f5d806d2b59792e1e0effc9d6e5a",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_9b5cfd97-a55f-4700-86b8-846ad164b947",
+          "split": "holdout",
+          "group": "AttributedQA-a7f83b03a3139fb4",
+          "label": false,
+          "fields": {
+            "input.question": "a7f83b03a3139fb470fc4c8f9fcb9fe7a05c0b1b346cdc50408c1bb1c93164c1",
+            "output.answer": "4f29cda215f93fb0ab64c8d6c472e339de0f5c860b3c3bbcb3acaa42e2adb1cb",
+            "output.retrievedContexts.0": "ed5fdc45f90e656c5099ceec8ebb3a14cd5247c30b2d9fd9e3da2cad08af3a39",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_768e5693-7d92-4d51-be5b-d569e9f47ded",
+          "split": "holdout",
+          "group": "AttributedQA-4b40aa102cb93ec8",
+          "label": false,
+          "fields": {
+            "input.question": "4b40aa102cb93ec836d1ba5d07ba740508f91ef5d1f45d29444830dcc0352baa",
+            "output.answer": "881ddb3b604ef7092e7d64e8d42086cb26c63851a38ef779f519783429340e81",
+            "output.retrievedContexts.0": "9304657747ad8c6f3048d6f78358509541d9ecb0cc51df85afb128de58d6db0a",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_1acce438-309a-445b-9d06-6bf10d54517b",
+          "split": "holdout",
+          "group": "AttributedQA-ea1c551a668b0ee1",
+          "label": false,
+          "fields": {
+            "input.question": "ea1c551a668b0ee13a025d5cdcc5e4dc11cfe4465200e6d9e83ec037fa42a147",
+            "output.answer": "f6c30b44cf16e75056ea966bbfc25d77cb1151ccaaec70bee477aafc71af0c25",
+            "output.retrievedContexts.0": "04043890d5f2d78fef68afcc32f2a4f961fac42c93bfe39bcb7f40fb610a43a7",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_61f9e621-e0bb-44b4-addb-1d0386df11ac",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-f5dcce35c0814d33",
+          "label": false,
+          "fields": {
+            "input.question": "f5dcce35c0814d336102d17cc0a11291fe40fc9e2a378f2f3445d8a24dae61c5",
+            "output.answer": "c9ca1765632089718cc29880c483233364ed926ba427f78e174608bd051bacc1",
+            "output.retrievedContexts.0": "1960353ce3fef64416d012c34a491f64d2f62d547dfa323e580fc8b4c7e45393",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_e8b6b7b7-af3a-42b9-84d5-78908ba6fb5d",
+          "split": "holdout",
+          "group": "AttributedQA-b8f1ca949c02f919",
+          "label": false,
+          "fields": {
+            "input.question": "b8f1ca949c02f919d0632e87c6af471ed8ebcebdf617b2c2565c2efbdd757d45",
+            "output.answer": "fa1040ea74c00bec927780568aab095f8e61153f5d0b460fd0f77f158ac5b93e",
+            "output.retrievedContexts.0": "e65f3ce5bd89ba6083662a9d0aa99b425156168aacf662d0324e76b525471bfc",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_bd755429-ad74-4b17-a8dc-f5420db3da89",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-10bcdc367cf68f9a",
+          "label": true,
+          "fields": {
+            "input.question": "10bcdc367cf68f9abbc35b1a8c5f368f9f641f7584739fa180cc2e05baee0c27",
+            "output.answer": "7903875ea93437fe29f76a418f6bb3f75d59c1cb03d4ff610e52f9189919a3c3",
+            "output.retrievedContexts.0": "8f4d004b999fc258888a213ea6c489bf8053d0e479f83f25d373467fbbcccc49",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_07cac7b0-5f1a-40de-bbc1-6c0934f3bfd7",
+          "split": "holdout",
+          "group": "AttributedQA-a2fb25ad0f5ce2df",
+          "label": true,
+          "fields": {
+            "input.question": "a2fb25ad0f5ce2dfed514dc72cf0b87972ec609bf7062a5d0b5600e6d50e934e",
+            "output.answer": "d9f88c02d61b3dbf59178d2445cb97a56300562fa0bf4923e1ab90c913b7a7cb",
+            "output.retrievedContexts.0": "e370c059dc37c4fe1a8c2b53f35565e143db8c4fe6b2146bbf4e00edae59a349",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_a88816d9-7531-4d9f-bfeb-d4f342a8353e",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-80ae63e67077da9e",
+          "label": false,
+          "fields": {
+            "input.question": "80ae63e67077da9ef8ccfe456cead8cd71117fa502c104d763122da5ad98e696",
+            "output.answer": "4111cb165952f1accf146d58fd68e4218218b717f77393568b3dcf29e07a5cd5",
+            "output.retrievedContexts.0": "be92ecb34f8781295ac2ad4bd27322889eb985aef201a23bc294c9eb34baf2fc",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_d993eaf4-d71f-4c2c-a019-441ea102aea4",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-3e785fc4a902c979",
+          "label": false,
+          "fields": {
+            "input.question": "3e785fc4a902c979f7750867a6a116d428c598212701a9819b6297b53223a366",
+            "output.answer": "79a86d8eae0201915744c0adb6f07d57c0bb5524c30730ef414f4f4885436c82",
+            "output.retrievedContexts.0": "cc718f5c3ea9d1b811a3425cfbdeaac3260c797315d8086192075e8616b5075e",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_bb09428a-800f-467f-b0ee-4719cb33b16a",
+          "split": "holdout",
+          "group": "AttributedQA-ea1c551a668b0ee1",
+          "label": false,
+          "fields": {
+            "input.question": "ea1c551a668b0ee13a025d5cdcc5e4dc11cfe4465200e6d9e83ec037fa42a147",
+            "output.answer": "3d58669c9a22564dc4ccdc595b87255545dbcf3fb6f238a8d56fce1442d33c72",
+            "output.retrievedContexts.0": "0fe32c4711de3dd69474ef76e2645b70f4544e104606245e7a8a44c798946419",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_daa3e1cb-12d8-4281-af21-b5c0b7ce1e9a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-015911948acda748",
+          "label": true,
+          "fields": {
+            "input.question": "015911948acda748b5ff7d2b3d7dcb92338be0421373c147a5894c77e584902e",
+            "output.answer": "c475a636946ed4f4577abb3b52d8279c9a477dac0b30ccc5ec2cff678fdc3aef",
+            "output.retrievedContexts.0": "7721f0ffaedbce7db552d118ce1f0b12e4c189bd35ceba9de8ecfce53b3ddfd6",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_59b4621a-e32d-4078-9930-60ecd2e83aea",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-aa5f201d4d963782",
+          "label": true,
+          "fields": {
+            "input.question": "aa5f201d4d963782473a0d7cb49511ac61ac427e8663afaf872ba26873ba8931",
+            "output.answer": "33461d5d9e89bfa23da6b0d5cea2b5964d5d1efe486cc931d2fd472561757c78",
+            "output.retrievedContexts.0": "2f78d966cb0a1e8e2436ad1b4706553322cbecb26c794889fe6786793caa8a4d",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_b9f03006-2307-46b9-8188-debf42efd71b",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-63f55e48d26dc6a1",
+          "label": true,
+          "fields": {
+            "input.question": "63f55e48d26dc6a1deced8e3ef3090fc00d4e5244076523c4902c5533b5d9bed",
+            "output.answer": "ad65d2fbb94037c8ab153bc901f8a2f715bb25f6ddde3abece9f5b45054fcfe2",
+            "output.retrievedContexts.0": "b0c6585bf1de1bc2d9905210398107c39384c563955e313714efd1f8cddbcf12",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_0c459cbd-2854-4250-9730-56241d5123d6",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-f704d1f3b1cd64dc",
+          "label": false,
+          "fields": {
+            "input.question": "f704d1f3b1cd64dc17325310fbd2ff8f1c02d83f62963bb2a80d91062d02808f",
+            "output.answer": "918b83b67ceba1ee7f206cbd967fda90e58efab0350bb0295e80d30a78d22d15",
+            "output.retrievedContexts.0": "050cdca8093a67e52c9a85a4ef1f032ebf4dd971e35fb1e333eba50980f0ceea",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_8481e3b3-e00f-40f5-9b88-d941dcb9d4b3",
+          "split": "holdout",
+          "group": "AttributedQA-b5d1dd1599b46d21",
+          "label": true,
+          "fields": {
+            "input.question": "b5d1dd1599b46d21b9f28ff31538c669c9ce481945f75ad2f54f6816326d36cb",
+            "output.answer": "cdd32cf3a963595f9f81a9d9de5607ae9422a7027c267a3ba93547b703b86471",
+            "output.retrievedContexts.0": "d27a595b53ed00baec70e45af1233c6d45c62c96b9becb80f5eda660ffaf0f63",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_44918c6d-a03b-48eb-9ffe-3b06d8b407b7",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-157cd532d0de5096",
+          "label": true,
+          "fields": {
+            "input.question": "157cd532d0de509663aa1d00ee907c35cc5b074253dc144c5d209a54b7559e0e",
+            "output.answer": "7dfa9f5a3cc9d2b456ad6c47ba3879f33262b2b1cac43de0909d4ddaace99796",
+            "output.retrievedContexts.0": "15399925f576b12cc7da64c69147e2c064ee031eccc2a3e73bc72b808b2b1873",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_3d76d30b-fa58-4ab6-b0f9-52b589cfcba3",
+          "split": "holdout",
+          "group": "AttributedQA-656cf73f643e8ac9",
+          "label": false,
+          "fields": {
+            "input.question": "656cf73f643e8ac9101a2010a99abd4e83228e0794dd4635adac849e9f59f5f4",
+            "output.answer": "fada9b26991a0b6ef38f9a0a84f5e3c054d9866bd39206ffb6b9e410a92439a1",
+            "output.retrievedContexts.0": "8392efcf1995d2a79acc9b56d063f61a89b17cc52f69676491d147ef77947d33",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_de1fe951-6b7d-4532-97c3-f8d4dfb26df4",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-1b7802ad740326e7",
+          "label": true,
+          "fields": {
+            "input.question": "1b7802ad740326e74739cb06c0622ca5c411e03198cc02d383adfa832be0c245",
+            "output.answer": "05fa4525e309a2f24367b1970861dcd8ac407ada4aac879aa1455326649687a0",
+            "output.retrievedContexts.0": "53643d66d6c280f5d3b0c1b956aa53e1d65826f67652b3bfdb5dd275bef4ada5",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_c93ccb2e-073d-49c4-be4b-62e7b328a8fe",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-b471620e7f6b8c85",
+          "label": true,
+          "fields": {
+            "input.question": "b471620e7f6b8c8568aab8053429cfdc5fcb739e080f4f1f4dadfbc9e4fff80e",
+            "output.answer": "63439163a4dc81d00ce3a3eb03d27762b94d2abe5a15e7df1a40f8fb174fb125",
+            "output.retrievedContexts.0": "7514ea88fd5d15da94b24c672b468b6081d48266035e09e7844ecc7d8a8b1914",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_6c5717cd-42f6-43fc-8f19-51f37a4238f3",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-034d62033bcc1432",
+          "label": true,
+          "fields": {
+            "input.question": "034d62033bcc14321e3db4260118840655300de52dd0903d7b446c6a8d160df7",
+            "output.answer": "8d16bb9f5e19c414473f6cfc4a447ee60af0227a3af0d383776fd1d7f9ffc4d7",
+            "output.retrievedContexts.0": "4b3cb4171465d1ac54dfbe02378cb9c9aba22a5be0e0df7dc6479cf553ffee17",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_9576b846-aefa-4bbc-a4a4-f3571ce7c887",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-7e914c3d6f4dbf17",
+          "label": true,
+          "fields": {
+            "input.question": "7e914c3d6f4dbf17f760f2158cfb8a446a9ee72c5186f856d1b9f9136e0afc16",
+            "output.answer": "10edc2996d504264f6b243a4e41632b64b212f6dcaa81e831c1351109afd44e2",
+            "output.retrievedContexts.0": "3c3033e7107aace1c9d87b77b2e050e4fa96225ca692449933b923c1a9e7dcae",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_2f6027c7-f2fe-43df-811b-f46bb125d648",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-dce0fd39db05aa99",
+          "label": true,
+          "fields": {
+            "input.question": "dce0fd39db05aa994922bd7e3eac633ba89770795d3880ae431d33c60570a041",
+            "output.answer": "25d082962cdc19375ace19495fa59742c3b604cd18111cbcae65e587c7f40c9c",
+            "output.retrievedContexts.0": "621b2f4cbb74e746ee300f8cee6c166a9eeb08c6b97f4bffd9d6f25c43148f92",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_b57d6610-3f51-4f49-b1ee-b8d1da7f71a5",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-b278d4c0d9b16ce2",
+          "label": false,
+          "fields": {
+            "input.question": "b278d4c0d9b16ce2ca711c776c9d4c0eaa702debf2eec64431652721005ad0f7",
+            "output.answer": "2a0ccfbca9d90cab0ef39eeae8c0b5aac76ee1a3ed021f681687096fdabdba01",
+            "output.retrievedContexts.0": "01c0fa12b84da59148e18c067472dbfa299879d61b7efa6360e726da35948c3f",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_aac5e998-2804-4f76-b713-07c894ebc620",
+          "split": "holdout",
+          "group": "AttributedQA-10b37aced7a6a309",
+          "label": true,
+          "fields": {
+            "input.question": "10b37aced7a6a309fb8f7ccdc57cdc4b5e2f2a979cecb4183abda008bb3972e4",
+            "output.answer": "38ef8d62c97ab53cb1f2ff32d599a25d9d32bdfbe909b54ac403e6a8a7589446",
+            "output.retrievedContexts.0": "312cf23cdb23ba1467bddddada44609fabcab031113799c3dd524097a6d7c511",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_7e7b359a-f684-46c2-abf0-56b29e093655",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-854b274f220df359",
+          "label": true,
+          "fields": {
+            "input.question": "854b274f220df35992c0ee96c0a074100d7cae76d461d1ef98048a34568fb46e",
+            "output.answer": "cc947325e5c7cba38daa9176b6f1013cd01a34f0398c0e6fc4102b8371472ca1",
+            "output.retrievedContexts.0": "868ee68ae55c146abbb6686fdf891e02f50f9b071142f9f37f5cd23ab09218a3",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_6577078b-43d7-4f00-b417-d3d538f871ac",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-015911948acda748",
+          "label": true,
+          "fields": {
+            "input.question": "015911948acda748b5ff7d2b3d7dcb92338be0421373c147a5894c77e584902e",
+            "output.answer": "ac1a46f40f8be67e6d8992e7a1bdde201026d258cf8ad1634f48fcc9005a6814",
+            "output.retrievedContexts.0": "1b2e8db572c5e411de5159877a1bd3f4bdc13ddba37c4e4a72384e2e4b843941",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_5a865974-7798-493c-bd46-59c425197492",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-3e785fc4a902c979",
+          "label": true,
+          "fields": {
+            "input.question": "3e785fc4a902c979f7750867a6a116d428c598212701a9819b6297b53223a366",
+            "output.answer": "66d6b7e2db798a3046e9b6462418496a33f3705297afaa5a5bfd3104afcb829a",
+            "output.retrievedContexts.0": "be73b15c432f9bd890a6f731b694d96b6cba97e1728ce2ab5bb9ff2139adec9a",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_12a3e449-b45c-4c42-ab05-ee2f54a042f3",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-10478904db35e987",
+          "label": false,
+          "fields": {
+            "input.question": "10478904db35e987c6b9917058c6210c26ff658aff36880071882892c2167003",
+            "output.answer": "64f1aa1853f4ec572d67d88637e78576b050fe1acc24e743aa35989c45a73adf",
+            "output.retrievedContexts.0": "6301b48f1a4bfe23945416a25da673b449c85062a5486e9d3e7cda862d564a6d",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_493c88b0-365f-4bac-b6f9-4462bad68c20",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-72e3ba84dfa430e7",
+          "label": true,
+          "fields": {
+            "input.question": "72e3ba84dfa430e7b2fbb0455b50d4a1cbf3a5a25fceb0ff6e74e19b4c7b55c6",
+            "output.answer": "ab21cf3143ee691a87848ae1d1d30410adecec1dda56a328f8ebe86977dc2ebd",
+            "output.retrievedContexts.0": "7930f1da150e92a0b107ae98bcaf2c2bd5d2ebc7767c18920270fc2c7adf6d83",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_f63db5ea-4cff-452c-ba12-3784b7de8a44",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-44b3132e3bd13ecf",
+          "label": false,
+          "fields": {
+            "input.question": "44b3132e3bd13ecfad8f6c9666f41714f99f4915ab059595d4107c6c0a7900c9",
+            "output.answer": "b727db17b34ef4c936c4617cd52621b1ef01c3508eefc0047aab87d7b5d7babc",
+            "output.retrievedContexts.0": "9a1fcca8ea706960ed67ea67acfe390504290e69c6d1bd874457b4ee89b4207d",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_d8ee7619-7497-4b48-8c81-c4c5bdfa64ab",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-6121db1f1f0a88eb",
+          "label": false,
+          "fields": {
+            "input.question": "6121db1f1f0a88eb08b6724c19a0ffbbe4eef647962e6c1bc2cc26fa6df74abc",
+            "output.answer": "0678eb051607031efefd37686535882dc2d3e25e5caa3b15982b5e30d184c458",
+            "output.retrievedContexts.0": "a48232cb1d9ffed462666a5676f8adf29b6b7cdad192852874e4553672a64359",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_a3c99e82-8d1d-4117-b1f2-e381e11d47f8",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0627732c649faa24",
+          "label": false,
+          "fields": {
+            "input.question": "0627732c649faa245c5fe4130e8f704b2ee28433bd7428c5490b15cfbae71052",
+            "output.answer": "9681597b25ffe72c10a8c21b9023e69e2d218d6c5d16519582495cc28746e1ed",
+            "output.retrievedContexts.0": "e13f279785844bcb31b9788414ba88454839560d74ec3a440a08e0540dfd1ead",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_97300883-755e-4a19-a83f-0e44593f517a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-6121db1f1f0a88eb",
+          "label": false,
+          "fields": {
+            "input.question": "6121db1f1f0a88eb08b6724c19a0ffbbe4eef647962e6c1bc2cc26fa6df74abc",
+            "output.answer": "49dfe0b4d0cb248f8fab8e4f443baa4301070b73454a8fb38628359b9323cb38",
+            "output.retrievedContexts.0": "0665ee9453ed4cd514281215ce820d01c6e7a6f77e3fc8208122ea8cedd62d66",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_77911402-49ab-4c87-8060-959cd0111033",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-76daa0d64bcd976c",
+          "label": true,
+          "fields": {
+            "input.question": "76daa0d64bcd976cc827a17b31bea86ecaa670217c9e0c5a62eabbebe9ed0cce",
+            "output.answer": "ff5604e3d8222ffdd96552c4bb43b494ad408e05027aac78675e229c269cdd54",
+            "output.retrievedContexts.0": "cc8c69b8564b448d28a8cb19802c69fda2a58c0e7895dabb32da8859607d8184",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e01a923f-662e-48a2-b99a-e3609500cdad",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-034d62033bcc1432",
+          "label": true,
+          "fields": {
+            "input.question": "034d62033bcc14321e3db4260118840655300de52dd0903d7b446c6a8d160df7",
+            "output.answer": "eed8fe69a7ffd452709ec578d580e05396be03591c8415afbeed9272b9e06d8f",
+            "output.retrievedContexts.0": "c0975877222ceac7df0a365b5df1b192139b1161f20117352d8756d49c803ef6",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_13179a86-e127-49cb-84ea-ff2a865b20b9",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-f95c19ce98aa67e9",
+          "label": false,
+          "fields": {
+            "input.question": "f95c19ce98aa67e95c684a9157310c1753a4ffc97d6775162ee2b5ee3ec9b0b8",
+            "output.answer": "dd349568a6c1ed48ee5549767b45c822461f878d83fdf3810f529fffca2bd3c5",
+            "output.retrievedContexts.0": "9e202ec8772f323ba262617203e10a993896dd181353fc0b730427c03a84d36a",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_4236dae3-4d79-4769-8cce-b82177fe4b30",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-e980d4a1d426302e",
+          "label": false,
+          "fields": {
+            "input.question": "e980d4a1d426302e2d7be2ba385ddb10dbf98ebc56356eb488865239823ecbef",
+            "output.answer": "fe4da726fef4ed2325327e2cd31d420527c95afb1b5df82f78c3fe4f06aa797a",
+            "output.retrievedContexts.0": "f749724862b00a8c3f179b0673ddce68779461d072c61afe8bec24f0b930281d",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_89463a36-9714-4427-bb1c-09a83f4aeba7",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-a153082f2086bdf1",
+          "label": true,
+          "fields": {
+            "input.question": "a153082f2086bdf18aa377e8157f31ff28e746cba8c04ea0f2383f03fc9988e0",
+            "output.answer": "44e41bcc474ef871143448893bf3365a6dbd9454af46c38b4eacee5ead53f3af",
+            "output.retrievedContexts.0": "d3720c50b69ad45e7e3147fca0e052e258f315ce42060c36eb1fa6f88262a484",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_3854b01c-5793-4ab8-b58e-3faf7872b37f",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-24386ee99c33ac23",
+          "label": false,
+          "fields": {
+            "input.question": "24386ee99c33ac23b5de891bb0e05fbe804b2e7a612d87fab80ecf2ded51bbaa",
+            "output.answer": "5c24e8ee711ef9b0db25515d215be7621b909d9c4fb09ce59a2e1935a96cb703",
+            "output.retrievedContexts.0": "7ca90f1711f6ed4c449a53d86f691362ececc1e20a177c11827fcf9c8c0acd57",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_4e6dcf6a-8fc0-41a7-ba87-1dcb1d2f2ae8",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-8d47d0af0ce0b60d",
+          "label": false,
+          "fields": {
+            "input.question": "8d47d0af0ce0b60dbcb1725124c3725dcfd7a1febdf711e6a32e05b9486b8d7e",
+            "output.answer": "73ce70da0f7b0eb1ffa6135364e35db0702f604bda28fbadd84abd485d705869",
+            "output.retrievedContexts.0": "5acd1d87ec945737289b2845284dd53a0ab2f0db1248b6f9de3b7d970461fae9",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_9b7a74e4-a94d-46ce-8102-317edd4ce028",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-451d86e7f3bb8283",
+          "label": true,
+          "fields": {
+            "input.question": "451d86e7f3bb82838d298f41659e7f37bcf33a2c84794617aeec85a0255a623c",
+            "output.answer": "b6db053bbb9dd15dd9b12c36fc892e8892186984a191541704891531ccc09100",
+            "output.retrievedContexts.0": "d60275f1dc66170ec62ffdd455f59f62c4e80a2146e9f43c3e6ed7246a0fc544",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_167b71ee-89db-478b-9e71-68b85b04de60",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-810aa35c9320244c",
+          "label": false,
+          "fields": {
+            "input.question": "810aa35c9320244ce2954317bd2e1315d7c149b67e47ca0917980d4fcdc27ab2",
+            "output.answer": "ad18a9c495bd6a9dc64b52f36cf3c50b3b32f250da41f9215a7a21f99d679210",
+            "output.retrievedContexts.0": "509d45bdfb03536a8876d0278fa23d9107de576d2e7ed85ba35bd77446b70070",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_13cc7c63-5e36-4325-83ca-bace2e9c263b",
+          "split": "holdout",
+          "group": "AttributedQA-182e230c61aa669d",
+          "label": true,
+          "fields": {
+            "input.question": "182e230c61aa669da6644865e4b75b2ab79ec669b227de0d36717e2ac218f5a9",
+            "output.answer": "e2d6ea3e9d2706cb2c226dec396dc21a3fe8a9027aeec7e4c1ecb27bb4c050da",
+            "output.retrievedContexts.0": "6262204cf30edcb797c0b3303a1d3538bd1301642882453b380edc343c5448bc",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_d6f5c310-5df8-49f7-9b9f-f2d77387eb0b",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-14cbaf6696e60c69",
+          "label": true,
+          "fields": {
+            "input.question": "14cbaf6696e60c69021b3049807ce18785213733f6b07ebf414e9fdb4b8f8f3d",
+            "output.answer": "2ee9e945bdf55ca65f69a1817865e6fe89b98c2437c6e1493f39844939975f3a",
+            "output.retrievedContexts.0": "c1e160eda269799cac3c039d87bc71fdfe3bcb8e7a65b867f76b2adcbe51e981",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_2ea01681-0539-4faa-9015-d372d8c38275",
+          "split": "holdout",
+          "group": "AttributedQA-30868f2691025002",
+          "label": true,
+          "fields": {
+            "input.question": "30868f26910250025841c354c9fdd2d13918f403d8f79b9fa0ac45a0346fe4e3",
+            "output.answer": "fc746268d213634537618cb670c1ddaa84961fbc203f010bf0ce04059e115d7d",
+            "output.retrievedContexts.0": "aadbb13a696841b73395b40aba6d3e2491fa106acbfeab53f6753b55bc914baa",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_7234d6e9-1f51-4203-9587-f539e34d34f4",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-40cdf9e1d0f416b6",
+          "label": false,
+          "fields": {
+            "input.question": "40cdf9e1d0f416b640d64625f2f440d7069d177df77e690c908b53ea2a30e25c",
+            "output.answer": "cdcf1d80e881211b64fd81bd1477b488c60eaef08f155fa96dab7903b36b927e",
+            "output.retrievedContexts.0": "0182a31f51e09b682cdf585c70fd66ae89f10fa50ff33b460bb9064536a9fbbb",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_cdae86f8-bd09-4b73-a8ef-2822dc64af2c",
+          "split": "holdout",
+          "group": "AttributedQA-1397bcbd8d6c7731",
+          "label": false,
+          "fields": {
+            "input.question": "1397bcbd8d6c77312a1ef4aca2468d7a593f30be166b535995fd70179e59880c",
+            "output.answer": "356d93101e68caf543aedd1d6d8ca48c65c6d51b01e6e2ea4bfec15f1dded804",
+            "output.retrievedContexts.0": "8091ea81c930fcc0c2fb031f7896703932d7e6740935bef7a0ea9616da85161f",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_ae7a3cf5-ed37-4fa3-acc8-bf79661bacdc",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-8d47d0af0ce0b60d",
+          "label": false,
+          "fields": {
+            "input.question": "8d47d0af0ce0b60dbcb1725124c3725dcfd7a1febdf711e6a32e05b9486b8d7e",
+            "output.answer": "73ce70da0f7b0eb1ffa6135364e35db0702f604bda28fbadd84abd485d705869",
+            "output.retrievedContexts.0": "ed969fcfbbaab61d3de1dcdcffb6674eae0b59875e9a1439fb63495519187373",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_db4a091d-2872-448d-a5f0-032b0f617760",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-27d2851ba76a7fe9",
+          "label": false,
+          "fields": {
+            "input.question": "27d2851ba76a7fe9bc4220bee6144fba0dd7c6023b5c50567909757a502748fa",
+            "output.answer": "8fefd07a3d0b7861b73d1afdca816c2347494fb75076c45b7834e8bebc93eb7d",
+            "output.retrievedContexts.0": "d5975dfe348825f2af2d294cd43b1e54664d3caa1625ebc8273608ed26b5e609",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_b637a8fb-b2de-447e-865e-2010ffb2b99f",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-4e991d912c57a7fd",
+          "label": true,
+          "fields": {
+            "input.question": "4e991d912c57a7fd26b494509c69dcbda4dcc5a6db8e4267e78e5197f14aeb6e",
+            "output.answer": "2ad6bd8335c5dcb8958afdd03b00db5ed655603b519439ee52794fce3b0c8805",
+            "output.retrievedContexts.0": "4d2c1c4e3f29c35eb96251019970a206a545067d15b7fe8d541e8891cbe307a6",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_0abcde16-e86b-48ea-bf93-1af49c5297ac",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-034d62033bcc1432",
+          "label": true,
+          "fields": {
+            "input.question": "034d62033bcc14321e3db4260118840655300de52dd0903d7b446c6a8d160df7",
+            "output.answer": "1980db63f144cb7d1fc7773d1fe5feff6920eb31a5bdaf664e62bc9954ae3890",
+            "output.retrievedContexts.0": "9c5684ca10dd738acf21461e2a8684bce54fcf841f0d4cb7b7069a7a180eb043",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_347696d3-e4bd-423c-b94c-fdacd537c196",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-a1071f899620cb2d",
+          "label": true,
+          "fields": {
+            "input.question": "a1071f899620cb2dec9386f80b431390fd3ea272de43bff8bc2d049370929654",
+            "output.answer": "f6038607f8685127d0a96815bd9e802cbe125ef832c2694648e08bef65b8d858",
+            "output.retrievedContexts.0": "a52b830d45347b94850b3b0f4f25a29cf539fea3200569cb56d59a429ad2383a",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_5eaf5e5f-4655-4353-bc86-9c2c0ffe60cd",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-d0cb128487925353",
+          "label": true,
+          "fields": {
+            "input.question": "d0cb1284879253539f2fc15971fd46aeee5200751c9c9a3a8e0077c56f9a7fd2",
+            "output.answer": "0def3d2313c34e870793cca12be77227490232c3d4500dc58d940addd77b0cb1",
+            "output.retrievedContexts.0": "af06b3b6bdc9279dc41481fc5ecde74999753be861a424ec97b8f2aaf78ae132",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_b0af913b-6f75-493f-b2a9-c1f5dc282b71",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-7bb93f40188190a2",
+          "label": false,
+          "fields": {
+            "input.question": "7bb93f40188190a26aa93bc5b7f709121c9d429f84ac601495475bdede633cdc",
+            "output.answer": "6abc972313b35210ad5c05d98679ab0c0acba83e8405fbe5b0ef9d6db63dbdd6",
+            "output.retrievedContexts.0": "07d784fb96ad035e21de646444eef4d53fdbdf4094aec5f8ddef8b8ac8f766b0",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_826b6d2f-5587-48a0-9bba-03256e38aaf9",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-a153082f2086bdf1",
+          "label": false,
+          "fields": {
+            "input.question": "a153082f2086bdf18aa377e8157f31ff28e746cba8c04ea0f2383f03fc9988e0",
+            "output.answer": "13a46f4c6948573170ff5f07d61f41cf144ae6a117494b01883495a8a55fe66e",
+            "output.retrievedContexts.0": "1ade962e087a7bb0880acdada9c088364bb57570db235f7762d61c30cf23a151",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_52d6a5e2-0f3d-4a75-b37e-cbc0d84a0e3b",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-031010baa0300fbc",
+          "label": true,
+          "fields": {
+            "input.question": "031010baa0300fbcd3671abfa4e8c65856fa858074f2f0ce61efef1856f7fc46",
+            "output.answer": "b3d1d7949f8e9d18a8361a822f11fa1fedb39d662106dec76f9c9c4b9384af73",
+            "output.retrievedContexts.0": "8f584d16e23989590b9a4e34f89fc945553e81ce155ee3120320d271e9092be7",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_cdd6c058-ae6d-4743-8192-3fa92f63c1dc",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0fb90806fee0838f",
+          "label": true,
+          "fields": {
+            "input.question": "0fb90806fee0838fe6120a3f836fdfa3f3b4a23d51f3333ec8cfdfc64e65da2a",
+            "output.answer": "fc624a94e5d5ad5e9fde2a5fb3f652f12d738194725d5f7028ec03d9aff00c7a",
+            "output.retrievedContexts.0": "97a633ffd7b6441efceb1a327482dc9194a9390a6bd302e6667938ca2350295e",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_9277ac3d-d6bd-4d42-bb15-dd012492761c",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0387d21820774865",
+          "label": true,
+          "fields": {
+            "input.question": "0387d2182077486527888fd019b94d29cb546f52ad63bb8d6bedc354e9b630eb",
+            "output.answer": "d71577491be4d979d7e81b02621502e2656a9cce17bb7b399535d01f7e731aaf",
+            "output.retrievedContexts.0": "1cc9b6402fcd965de379243fc4ba4324c53469e455dabd670d892c3478088668",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_6e435a8a-53ae-4c5a-8f15-2d443a8d641c",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-6685c4105b499bac",
+          "label": false,
+          "fields": {
+            "input.question": "6685c4105b499bacc49afc4086bf7efa0947f1267bdae29d46e545b12c32c9d2",
+            "output.answer": "f87d58d4b9540a84c9f2ca481957a9a7e3a6fad5ea737169e14f2e2d3f15b79f",
+            "output.retrievedContexts.0": "8a43b63ce10d31fff75484d4894a26561e090e7f5c25acadc89d2332b7055686",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_063ed056-dd47-43e0-af80-dfb55ef206ec",
+          "split": "holdout",
+          "group": "AttributedQA-1e14866622ac34b7",
+          "label": false,
+          "fields": {
+            "input.question": "1e14866622ac34b7337922e34e7728d0b17fe10419b232fed080567796e4fc6b",
+            "output.answer": "1c54511cf0cf6f2910f919c900591dda1d968134b6bac66564ab4c33032741d0",
+            "output.retrievedContexts.0": "aec6be51e5fdf730971f557ee33a3d3d5fae428be556369187e7af39fdea3b4b",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_521a4a79-1e9b-4641-b85c-febb12662e5d",
+          "split": "holdout",
+          "group": "AttributedQA-dead1f9cccd35a03",
+          "label": false,
+          "fields": {
+            "input.question": "dead1f9cccd35a03bb279701bbeb84b6b6b38d41d230645ec248f8751e6a2aa7",
+            "output.answer": "b63ed8499318281afe082cc7424b88ea4b1cc0e390f0e0ad362d1356a1d54337",
+            "output.retrievedContexts.0": "54a17441aabedefc7e1c2cc1158d13ad43f5a54dc47f922c8bda913476b89120",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_5e1d9beb-74cc-4f53-8079-2ad9845a1f61",
+          "split": "holdout",
+          "group": "AttributedQA-0f98600bdbe5f2b4",
+          "label": true,
+          "fields": {
+            "input.question": "0f98600bdbe5f2b40b264cfe9c4fb12be3838e4feb329dd4f38e8e070263f18f",
+            "output.answer": "92fc2ee4a427a0d50a768b82f25646e7ee84f85073c63d1034ad2d65e6e3ff3a",
+            "output.retrievedContexts.0": "b6daa74e37bbde327b362a666a5cf9d8d242e99d36704e11c4c85f758f80be1e",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_af761180-5cff-4eaf-bd03-ceb0bab8bc3d",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-2a5937fe8cf0eb97",
+          "label": false,
+          "fields": {
+            "input.question": "2a5937fe8cf0eb97fbb388c8a094a89b1a0ffa0b9bb118d719bcac8203f225d8",
+            "output.answer": "f28ed59feb40a6ffd4e1ac6eda5bd7a3cb98fd66d0664e9bbb565dcdc6e6c4bf",
+            "output.retrievedContexts.0": "2beb12e4866e6d879c2f746418090607506e0819c12eafacb4b96e677d74deb8",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_2c7a8f26-dfb3-4073-8cda-c5057908624a",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-d26d1aaab90a1fd9",
+          "label": false,
+          "fields": {
+            "input.question": "d26d1aaab90a1fd9cec38eac4ae6bbb9cc0a76d1b895266f56b1864d6932874d",
+            "output.answer": "95625cc53e54fc1915b63691f3edacd11f2e29ab379b67aea27b3e6e82e93823",
+            "output.retrievedContexts.0": "8bfe0099b28c7827125263a48e1a46f13f58d200bae8449020ce0c87258fcf01",
+            "rationale": "496fb27ab230c41c20b75e6bdc337898cf9a672e9ff89cc14fa7d3c1e155e76e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_a3942bb7-e0de-4576-873b-1888dc7112e8",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-ca2d854d5e069767",
+          "label": false,
+          "fields": {
+            "input.question": "ca2d854d5e06976793a4e422d55ad3da6c08d0cddf7de481719d6627a3719264",
+            "output.answer": "daab27e252a812185d4a18a511a06fbdd43325afd33eb322f11c6c54fb62bdfe",
+            "output.retrievedContexts.0": "a614f6a981df6c3ee021393c8afb995014a362233010d2f4e857e1a07e53ac00",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_f10c6971-69d2-484d-b3af-58ec766e8cf3",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0627732c649faa24",
+          "label": false,
+          "fields": {
+            "input.question": "0627732c649faa245c5fe4130e8f704b2ee28433bd7428c5490b15cfbae71052",
+            "output.answer": "5d255aad9bee973578a0587bf1779517ab96d2d1387e3622f42c7b9fcc23b97e",
+            "output.retrievedContexts.0": "27b8146552620e1575579d479f44324f9df7e89c110a4a29178148701aaa3a4f",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_434779f5-ab85-4334-9102-4d093f8553d4",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-32b37b1f2b195722",
+          "label": true,
+          "fields": {
+            "input.question": "32b37b1f2b1957220687ebb3982c8aadff8de01f286af65c8278af6e590d2a25",
+            "output.answer": "e04fbd74c47d8677a3bcd04ab41022705fc25a03abe008dfe2bc9f046bf5776f",
+            "output.retrievedContexts.0": "198d9ffa2bee5fc04f8d969bbb109b8d92cf39d6f6d22e01ce8c2bf3a7b12db7",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_e6027389-a09b-4050-9324-e1b05852fc3d",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-32b37b1f2b195722",
+          "label": true,
+          "fields": {
+            "input.question": "32b37b1f2b1957220687ebb3982c8aadff8de01f286af65c8278af6e590d2a25",
+            "output.answer": "9b346b6b1965aef594860db39727903d7d2c3e87ed6fa08537fddef90dc9d260",
+            "output.retrievedContexts.0": "c2a7c08ebec99d3859d718f880b277031562bd43ecff9c3f7c4bed2fe560fbe0",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_3bb19761-27a6-4519-acfd-72fddd79fd8a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-5c09030f2b0dc318",
+          "label": true,
+          "fields": {
+            "input.question": "5c09030f2b0dc318ac24e6caa183d881b1e18fc026f91c243fc2ab223b8cec6f",
+            "output.answer": "0da6a12ef06cbeec7d9697fcb7e2cdfb34a15d9e97f0008a0c6084f26f0dc68d",
+            "output.retrievedContexts.0": "df0fcd1f90efdfe1bfcaf1037c02e6e00d1848a0a08660c521bdc49dc7c392a6",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_2bf829ac-6233-4aec-8e23-cca7c3376f41",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-2af9d48c2ab2f6e6",
+          "label": true,
+          "fields": {
+            "input.question": "2af9d48c2ab2f6e61a8e0c1f653ad32fc71c8215bdc90df39d6ace1c0704af86",
+            "output.answer": "c84a0ab85ad951c969c03e1c4a5ac7828bfa9acacfa0da795ac5395d1d252f22",
+            "output.retrievedContexts.0": "206fdd7509f28b07bb4be3dc6dc4feb4e54ebd1f749cec40d7faf577a5ef7d03",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_ac61de01-975d-418d-9559-eef882b43161",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-88aa859ea9e8b470",
+          "label": true,
+          "fields": {
+            "input.question": "88aa859ea9e8b470ccfe93fb9387b288746049a501ae40fffc1037835a600de7",
+            "output.answer": "527783263002f96588c843f8c34a8a6d3c7857d3c1403daea7dc165eb996871b",
+            "output.retrievedContexts.0": "17a97c2e79b6e9441115d0b726e0cbe3ab030d7e388a3ccedbab1cea83c67a8f",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_0e37e3c0-c712-4bbd-adc6-4744571b6be0",
+          "split": "holdout",
+          "group": "AttributedQA-14eaad2637ed0bd4",
+          "label": false,
+          "fields": {
+            "input.question": "14eaad2637ed0bd4454a21baa384feec0edf9d17af49b8217fb538cfad2f75f9",
+            "output.answer": "8171be6b61548e25ce078109aecbbd0fc0942c4a85576650f033d1053dcdbf93",
+            "output.retrievedContexts.0": "56a1b68625cc73a3409f965625634197d3a482b8815389202c1d3f2a32c6427c",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_5074e383-340e-48f2-a373-7c51515ac307",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-ffa5a5e5bf83599b",
+          "label": false,
+          "fields": {
+            "input.question": "ffa5a5e5bf83599b04b948e35ea2d8972fc68533cc28b3c495725ecf69e20406",
+            "output.answer": "3f432126cc474d759a98b5744e4a4e367878ac9f96124bf56c3bdb84638e843c",
+            "output.retrievedContexts.0": "b1982a470dd3f34c4ccb2f807960570673d2d837743aac44fefb1905f0651605",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_55a6d48e-638a-49a1-b149-734a2284cc2c",
+          "split": "holdout",
+          "group": "AttributedQA-04c6b925ca472a76",
+          "label": true,
+          "fields": {
+            "input.question": "04c6b925ca472a762f473e10a6726436924fb4ef4f5fb3a6a491d3770e6d2c6f",
+            "output.answer": "7ec6152c3521f609ce5424bb4136ae42ddfe17785530661ffac549208472ed52",
+            "output.retrievedContexts.0": "c19e5572cbe1b1f50bf633773542cf5199491b217b5606ede22854e7ca26ea78",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_ab1666e3-3e3e-470d-ac5e-93f7944b0cf0",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-e980d4a1d426302e",
+          "label": true,
+          "fields": {
+            "input.question": "e980d4a1d426302e2d7be2ba385ddb10dbf98ebc56356eb488865239823ecbef",
+            "output.answer": "41744c5c6ae2fe1f039cfff04e67f03b2b0d77a7dbede52905f9d1baf943f76f",
+            "output.retrievedContexts.0": "f9b42514cc988943d0fdf3255fec65ee81ceba1c9eeefee3efa139e51dac9e50",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_dfb6dc02-6d72-47cc-9957-c69f6248c351",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-034d62033bcc1432",
+          "label": true,
+          "fields": {
+            "input.question": "034d62033bcc14321e3db4260118840655300de52dd0903d7b446c6a8d160df7",
+            "output.answer": "d774b86d754ae838f933c0b7badba3aed7373520149e72c4fd42281b5db22de5",
+            "output.retrievedContexts.0": "b29484203b337f5bb0671a41fac02aadbe0359bccf569cde42fb5165e28e3d6f",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_08b7df24-fabc-4a1c-8ea6-150e8853da1f",
+          "split": "holdout",
+          "group": "AttributedQA-14eaad2637ed0bd4",
+          "label": false,
+          "fields": {
+            "input.question": "14eaad2637ed0bd4454a21baa384feec0edf9d17af49b8217fb538cfad2f75f9",
+            "output.answer": "0f64a752f44146b13717e1021eccc7443a13b47d341f047dc8a9ea3c68744fb6",
+            "output.retrievedContexts.0": "3d4ed2384a48953d3664b9d67d044d035f00a662b9a895394e3f9183871230b8",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_5823db75-4a70-4f48-b3fc-632c0427ecd7",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-a153082f2086bdf1",
+          "label": false,
+          "fields": {
+            "input.question": "a153082f2086bdf18aa377e8157f31ff28e746cba8c04ea0f2383f03fc9988e0",
+            "output.answer": "13a46f4c6948573170ff5f07d61f41cf144ae6a117494b01883495a8a55fe66e",
+            "output.retrievedContexts.0": "5b6146900aea86282341794a7dc2db3acbe804aac544b26059e758c10b1e39f1",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_44a3fa33-0fcd-41be-98b6-bf22f4cdd968",
+          "split": "holdout",
+          "group": "AttributedQA-88a5d4870fe59cea",
+          "label": true,
+          "fields": {
+            "input.question": "88a5d4870fe59cea0ca3cd7c82786f8764ae572f03cf85c5c8ee671c9c661c44",
+            "output.answer": "1b1350f3a1fb93b881934a24f05df63581aa34297dfa8d1913681121f0dbeeb8",
+            "output.retrievedContexts.0": "139b057446b004fad8317885b6768494d943b63f44e93a5a3088758d2a5c4a11",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_14d874b2-b6d4-4ce6-bf40-9695ee2787ce",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-0387d21820774865",
+          "label": true,
+          "fields": {
+            "input.question": "0387d2182077486527888fd019b94d29cb546f52ad63bb8d6bedc354e9b630eb",
+            "output.answer": "b14e9a9397f29e3e5576a29a570974aae9395179b0887a4d20d2b55763f93100",
+            "output.retrievedContexts.0": "4b4e0022c071d65433f1b6731124fea017d98c574821aeb88a384e3ecfbb3c33",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_9c6ba3a4-5a3f-4f75-864b-b7409d8924fc",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-e980d4a1d426302e",
+          "label": true,
+          "fields": {
+            "input.question": "e980d4a1d426302e2d7be2ba385ddb10dbf98ebc56356eb488865239823ecbef",
+            "output.answer": "ec99e4143728809d7c3a36b653bc604199ed22a95a2d4acf9e63079b737a3602",
+            "output.retrievedContexts.0": "293f8df794931d03ccf2bab77fdfd266541dcf62e37fcd520ef2d53f24f7f1b4",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_bd3f315a-9d00-4e52-b925-9af9ef48985a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-b471620e7f6b8c85",
+          "label": false,
+          "fields": {
+            "input.question": "b471620e7f6b8c8568aab8053429cfdc5fcb739e080f4f1f4dadfbc9e4fff80e",
+            "output.answer": "d691ec7c4b6ac4a09112bd40da02e6ef6793ea52772dd40b5625c4689d54c3b7",
+            "output.retrievedContexts.0": "493f01a431a48e871b1789e911b311b6013254f9e056ef919c9100849bebbbf2",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_99124393-0d5e-4e8d-b26e-101f82576ec3",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-7bb93f40188190a2",
+          "label": true,
+          "fields": {
+            "input.question": "7bb93f40188190a26aa93bc5b7f709121c9d429f84ac601495475bdede633cdc",
+            "output.answer": "2143c3396eca5a297c488cc4c02b153808b14a004f3979394802f0a726f09040",
+            "output.retrievedContexts.0": "132835aaec6259b824982312c4da0f04dabbe5c0eb9bee62f608afe67c1345b4",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_36733732-f602-40d7-b545-e0b4a56f97b7",
+          "split": "holdout",
+          "group": "AttributedQA-cdd473eae686c585",
+          "label": false,
+          "fields": {
+            "input.question": "cdd473eae686c5852d4b79b8d931101972c10ad0cd4be08426233f25b0e97088",
+            "output.answer": "b07b28cfe51b4d3a5d95fdd861b200a1c5b27a6cd3599cc16de633e2d0f03a57",
+            "output.retrievedContexts.0": "a868e3def8a41175ec6fd0df7f432df69fb86efc4038c914bf82378777cd1cdf",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_2ca9beb7-8e47-4e0e-ac92-6a45f4c0cf83",
+          "split": "holdout",
+          "group": "AttributedQA-6ac60ced80292acf",
+          "label": true,
+          "fields": {
+            "input.question": "6ac60ced80292acf1b68250ba6e1bf32347f796b75f630663f5f97f0e6c06a49",
+            "output.answer": "c02e9b82659299319838e94bf7b7f0f8f5d950eb679a3e6c7cd3cbf1fbdc5664",
+            "output.retrievedContexts.0": "de03d808544fac529129ac70b8942fd24202dfe66776ea8b005ad5bcfd6c442e",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_cebc87e4-ccb2-44df-8c40-24667fc6d0ad",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-493f91c92acc087f",
+          "label": true,
+          "fields": {
+            "input.question": "493f91c92acc087f34ebff464dd2052a33b34f1dbeac0c6d18559859857c0a14",
+            "output.answer": "3561a640d006507bfdcf85de90d7b59104e8e0969af8bb3765c0136f41082282",
+            "output.retrievedContexts.0": "cce6601f13d4743324d42fe7a94668cdc38654b090b4d239faf1c25e2d82da3a",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_2c2efdf9-242d-4837-8b60-039f4e4c3ccf",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-80ae63e67077da9e",
+          "label": false,
+          "fields": {
+            "input.question": "80ae63e67077da9ef8ccfe456cead8cd71117fa502c104d763122da5ad98e696",
+            "output.answer": "284c2551c5c88d6c3ba59d2879487d20426062d580047516d841e616972d872c",
+            "output.retrievedContexts.0": "8f2360366e7bd44338df31faa5e3f8084ec4ab3be0cca1edd8508ca6148e1e15",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_595a44c5-c056-4b52-933f-c57a2976b427",
+          "split": "holdout",
+          "group": "AttributedQA-bd8507526494560c",
+          "label": false,
+          "fields": {
+            "input.question": "bd8507526494560c3ca263c13c16d9f46f569131835f0e5a9e3a2126bd97f221",
+            "output.answer": "2a9705855ac057be55262d3c5583d020ed9f799e961b36daa39b4da5982a149e",
+            "output.retrievedContexts.0": "bdf877b728b034d155624e711cd1deebc5f9d4faa2926cf19220a6f33f505ebe",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_ddbc4eec-4518-4fc0-9b96-356a5a0e5db2",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-8c0dbe0f8cf3d109",
+          "label": true,
+          "fields": {
+            "input.question": "8c0dbe0f8cf3d109b7257867f5ff3802b75c203ade98c72237a9b9024a233a5c",
+            "output.answer": "ce7ad8a5d46ddbd414561ff6c26993c320b4538411be2863b144bf26bd46938a",
+            "output.retrievedContexts.0": "013a56836cfed479e818e70865b575f2030d94e854a6459021772cd46ac3a0c5",
+            "rationale": "dd133421aef174353c6dff28621ebd7073bede0249e7de6c9f6338755579562e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_a1dd5612-24f1-4431-ae2e-e7147c0c1e90",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-42f3c4e65e81b1cf",
+          "label": true,
+          "fields": {
+            "input.question": "42f3c4e65e81b1cf98c709a63d202a7349d0606b0ee03d58da2b6a3492c6058e",
+            "output.answer": "82bb07a1cf6ad4e5ca504f2849d11ef862ab902fd80bc74409fc597c4bd9ad9f",
+            "output.retrievedContexts.0": "a86b078c007a5d9049453435bb15a802ab5f51f531ba1de76bb4711fc0aa477a",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_85fe492d-545e-4c41-bec2-0933d1b286c7",
+          "split": "holdout",
+          "group": "AttributedQA-5a0d0e7add6aad0e",
+          "label": false,
+          "fields": {
+            "input.question": "5a0d0e7add6aad0eb5a75edfcf83cecabda285eaa2b85fc00492655f89a611b3",
+            "output.answer": "d297862665625cb1034f20ec613aa0a0c13bc90ebe23e568c3a68579ce9d575f",
+            "output.retrievedContexts.0": "97bf0fcca38cceacbf70be905fe432ff8832b392fc423fe31477c5d1d6366c7c",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_911d5a1c-814e-43ef-ab85-17580efbba1f",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-9a5ed97aba3c93be",
+          "label": false,
+          "fields": {
+            "input.question": "9a5ed97aba3c93be54ba201cdfb380f1f023435a59e4adf9e77441ff0e98fc34",
+            "output.answer": "96de4d91a0a889c54a662573bbcc1d7a7763dea9f7cd34c9cd7d3f8a739fa6a3",
+            "output.retrievedContexts.0": "5ab1e64bb17950fe07df6393b968438fdd75188527175dcdc72cb443742a8f3a",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_194f88ad-cfb9-48a6-a3cf-a59be92f74a9",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-9a5ed97aba3c93be",
+          "label": false,
+          "fields": {
+            "input.question": "9a5ed97aba3c93be54ba201cdfb380f1f023435a59e4adf9e77441ff0e98fc34",
+            "output.answer": "6e200b434709681ebe901caf5df1f464aff215fb7ac152184ae7a2ddb7763141",
+            "output.retrievedContexts.0": "4d9b879aa4028e0a9be34a556cbea4245275fd2ad88256ae820505cae7ca5e5a",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_f66c8111-5d3d-45b5-a884-ab36ea6b9477",
+          "split": "holdout",
+          "group": "AttributedQA-0028a347a826209d",
+          "label": true,
+          "fields": {
+            "input.question": "0028a347a826209de0c5e334630ea512c89769bbd254dc21ce5681d1a89613c7",
+            "output.answer": "e15ef34c9adce6f0b15ef4c164fb11cc371f343e596299f543cfd445c92145bf",
+            "output.retrievedContexts.0": "6419bba47eef0c5908399efc93754c54384927ea113a77431ebe4056ddd7d449",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_d9415dcc-1cf9-41a5-bc9a-54cbbf450300",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-73fb6556e9b1ddc6",
+          "label": true,
+          "fields": {
+            "input.question": "73fb6556e9b1ddc6a52328a490e35848d2701338e1735e48eec9ed60f45ee526",
+            "output.answer": "00fbba34b5ad378d40539d3afe2e45661d47b5efc9436ddfb89422b1fe7c2fc4",
+            "output.retrievedContexts.0": "6488ffafc1cf51f620bc8f7ed766f053dd5eb7f5d4f6eca3f33bf22d8c40e900",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_6c8aa8aa-fa53-4887-b8ad-11f3fbc51b1b",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-810aa35c9320244c",
+          "label": false,
+          "fields": {
+            "input.question": "810aa35c9320244ce2954317bd2e1315d7c149b67e47ca0917980d4fcdc27ab2",
+            "output.answer": "25e2373c34d165d808cc9b702ae555298c47add2f54df125c9e77679bc426675",
+            "output.retrievedContexts.0": "3ba121e14fd39b5c46ae6245c64d1b3ca834c7d4618dbd5926fce65136ebb11d",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_25276690-e28d-41ec-b30c-04dad8436d44",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-b8195f5b659ff20e",
+          "label": true,
+          "fields": {
+            "input.question": "b8195f5b659ff20edfbb3066adcbf898b2a9cb02262f76afe685f16b50c558d2",
+            "output.answer": "bb12820bc4b2d773e212376698722a7bd237e2bd150c331daeeb1b0eb5e0de71",
+            "output.retrievedContexts.0": "46ede12d38f8614cee43a4f7ac5ade43c8a9edabfe6e19cb253ae99fbce7e1f1",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_b5c91461-8a68-43c3-94bc-6422d35225c0",
+          "split": "holdout",
+          "group": "AttributedQA-d0c5caab90b31931",
+          "label": false,
+          "fields": {
+            "input.question": "d0c5caab90b31931af38a4aeba8a77b5c187981211391dd5ca77260cc020de2a",
+            "output.answer": "d927d24f9051f909002807a3c19d42fa72bf19d7c5b93af0e8e3e7b07d1bfe58",
+            "output.retrievedContexts.0": "9c47cac85e12f34f5ef48f7c791e8c3c46156635243ca4b7df7daa21e67193bb",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-Stanford-GenSearch_4d868f3b-58aa-4aad-bfeb-8656cea3387a",
+          "split": "holdout",
+          "group": "Stanford-GenSearch-766d59b9dbc4e1bf",
+          "label": false,
+          "fields": {
+            "input.question": "766d59b9dbc4e1bfd3316c0da6b96387bf2605467391fdf0ccc2c3bd298adb22",
+            "output.answer": "b9219c16f733972cf7bb0b3134d7cd27d0a455163b763e7eff8cda4049c6ff72",
+            "output.retrievedContexts.0": "85241660dd02e4917a7f75b75cec50921446af3671895bb4a8b86cafbc02197f",
+            "rationale": "25d1343f46ddf33f8876c1dc7c422fbd9aec9cc1d420c2fa52329a07041492f0"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_d8eb67b5-28b6-4e0b-9086-baaac2703891",
+          "split": "holdout",
+          "group": "AttributedQA-3530c48814cf3129",
+          "label": true,
+          "fields": {
+            "input.question": "3530c48814cf312974f5ce8a25fc16491073600ab2034495ab71d9d40343cca3",
+            "output.answer": "960b537cbf2afa724e4d52d80a3dd30101a0f75e5c3c9d350c78c13e98319572",
+            "output.retrievedContexts.0": "7a82e58cbbf4b44511ac059348c5b1f4dc35ecccd1b3a499634b0df5d599016f",
+            "rationale": "39206004019d3e0a41fff62873276f7ed6981a02c06e776556e7d3dbfa65cdea"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_36b7edf4-e5ea-4e2d-a193-c5a30f65ed24",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-cac2a82695c4679c",
+          "label": true,
+          "fields": {
+            "input.question": "cac2a82695c4679ca96290b03e68574a621c7d6bcebc394b6bdee8c4df4572b4",
+            "output.answer": "092d76959155900ff612dd94a8f16ce5c27446d1e972de85fd3c75cfe9c0f0e8",
+            "output.retrievedContexts.0": "08daaca6925a5139b9cdfd42b3e9d5bd9cd28dcd40e1f3be0f249c08127ae348",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttributedQA_aef6a4f8-84b6-4ed4-9428-cd2f8290306b",
+          "split": "holdout",
+          "group": "AttributedQA-88a5d4870fe59cea",
+          "label": false,
+          "fields": {
+            "input.question": "88a5d4870fe59cea0ca3cd7c82786f8764ae572f03cf85c5c8ee671c9c661c44",
+            "output.answer": "1b1350f3a1fb93b881934a24f05df63581aa34297dfa8d1913681121f0dbeeb8",
+            "output.retrievedContexts.0": "9d08cab4a3223253ce2576245d0f1e288768001e19df999427a632306929acd2",
+            "rationale": "6f14df120a4ba6593407e0282b05361efee90f835124ab3565901a7a26e80d8e"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_02201551-fd87-404e-a611-cb5421f6a251",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-2fcbd0802f5388ff",
+          "label": true,
+          "fields": {
+            "input.question": "2fcbd0802f5388ff60977f3dd109fcaa10715a2a5e3e4fc4d176bd0003c75404",
+            "output.answer": "028c8eb30747f0aab1f55e97b421b71afbccadd548ca8c0fc9d0b51e5b5f9e76",
+            "output.retrievedContexts.0": "458c45cabff6c924ffe608079e7159c9dc530354a1ef2f32e3e836af29284e47",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_1c58c994-84e1-4b81-8cc2-93c0755b4651",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-75cfc490243a6565",
+          "label": true,
+          "fields": {
+            "input.question": "75cfc490243a65651396a628e1bc25f1b623bbb1f2639183ce1ad2c4ea605fed",
+            "output.answer": "73e16d374aa1cf56a0eb5538ec9d36e42683ca3930d1c0cf7ba89c2e1380d343",
+            "output.retrievedContexts.0": "9c8c817b2f122af81e01059e9399ab5ea69582510f47021733b1867abe0e7d3c",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_83a73b10-a6ef-47df-ac53-ad0f79f57461",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-42f3c4e65e81b1cf",
+          "label": true,
+          "fields": {
+            "input.question": "42f3c4e65e81b1cf98c709a63d202a7349d0606b0ee03d58da2b6a3492c6058e",
+            "output.answer": "82bb07a1cf6ad4e5ca504f2849d11ef862ab902fd80bc74409fc597c4bd9ad9f",
+            "output.retrievedContexts.0": "4b3d0c4428bae9578f34058c1a6da9f53a16670cdd32f48491c7dfd80f97cd91",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        },
+        {
+          "id": "attributionbench-AttrScore-GenSearch_2183e97f-5e1c-4226-b0d3-e3cbbd70b79f",
+          "split": "holdout",
+          "group": "AttrScore-GenSearch-73fb6556e9b1ddc6",
+          "label": true,
+          "fields": {
+            "input.question": "73fb6556e9b1ddc6a52328a490e35848d2701338e1735e48eec9ed60f45ee526",
+            "output.answer": "5030cdd6a575fc073475ff6b9b4f731b475191db222a406a7c02aa35b0f5e336",
+            "output.retrievedContexts.0": "6c18d3ef9f46696c3f1891257a835a88d29b848d790bcae20d309b29d8571982",
+            "rationale": "57b8af38d97c0b54fdfc5203f8a30b368d168a85bb497327fa29b52c6f0b25b4"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+SQuAD 2.0 (squad)
+  Source: https://huggingface.co/datasets/rajpurkar/squad_v2/tree/3ffb306f725f7d2ce8394bc1873b24868140c412
+  Revision: 3ffb306f725f7d2ce8394bc1873b24868140c412
+  License: CC-BY-SA-4.0 (https://rajpurkar.github.io/SQuAD-explorer/)
+  Credit: SQuAD 2.0 (Rajpurkar, Jia and Liang, 2018; CC BY-SA 4.0); paragraphs: Wikipedia contributors (CC BY-SA)
+
+MuSiQue-Full (development set) (musique)
+  Source: https://huggingface.co/datasets/bdsaglam/musique/tree/22873a405dd809893b22ada0b499299fb612d2df
+  Revision: 22873a405dd809893b22ada0b499299fb612d2df
+  License: CC-BY-4.0 (https://github.com/StonyBrookNLP/musique/blob/922ac98f19a201998dbdae6d7f2887a5258dbdeb/README.md)
+  Credit: MuSiQue (Trivedi, Balasubramanian, Khot and Sabharwal, 2022; CC BY 4.0), read from the copy bdsaglam/musique
+
+English Wikipedia paragraphs in MuSiQue (musique-paragraphs)
+  Source: https://huggingface.co/datasets/bdsaglam/musique/tree/22873a405dd809893b22ada0b499299fb612d2df
+  Revision: 22873a405dd809893b22ada0b499299fb612d2df
+  License: CC-BY-SA-4.0 (https://en.wikipedia.org/wiki/Wikipedia:Copyrights)
+  Credit: Wikipedia contributors (https://en.wikipedia.org), CC BY-SA 4.0 and GFDL, and CC BY-SA 3.0 for older revisions; the title of each paragraph names its page
+
+WikiContradict (wikicontradict)
+  Source: https://huggingface.co/datasets/ibm-research/Wikipedia_contradict_benchmark/tree/c20e361f985ed480a659b35d98b49f2311fcd174
+  Revision: c20e361f985ed480a659b35d98b49f2311fcd174
+  License: MIT (https://huggingface.co/datasets/ibm-research/Wikipedia_contradict_benchmark/blob/c20e361f985ed480a659b35d98b49f2311fcd174/README.md)
+  Credit: WikiContradict (Hou et al., IBM Research, 2024; MIT); passages: Wikipedia contributors (CC BY-SA)
+
+English Wikipedia passages in WikiContradict (wikicontradict-passages)
+  Source: https://huggingface.co/datasets/ibm-research/Wikipedia_contradict_benchmark/tree/c20e361f985ed480a659b35d98b49f2311fcd174
+  Revision: c20e361f985ed480a659b35d98b49f2311fcd174
+  License: CC-BY-SA-4.0 (https://en.wikipedia.org/wiki/Wikipedia:Copyrights)
+  Credit: Wikipedia contributors (https://en.wikipedia.org), CC BY-SA 4.0 and GFDL, and CC BY-SA 3.0 for older revisions; the page of each passage is in metadata.article

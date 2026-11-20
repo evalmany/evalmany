@@ -113,21 +113,32 @@ syncBuiltinESMExports();
   );
 }
 
-function run(directory: string, modulePath: string, args: string[] = []) {
+/** Runs the command in `mode`, with the freeze of the folder and a report of the given name. */
+function runAt(
+  directory: string,
+  modulePath: string,
+  mode: 'development' | 'holdout',
+  reportName: string,
+  args: string[] = [],
+) {
   const result = spawnSync(
     process.execPath,
     [
       script,
       modulePath,
-      'development',
+      mode,
       join(directory, 'freeze.json'),
-      join(directory, 'report.json'),
+      join(directory, reportName),
       ...args,
     ],
     { cwd: root, encoding: 'utf8' },
   );
   expect(result.error).toBeUndefined();
   return result;
+}
+
+function run(directory: string, modulePath: string, args: string[] = []) {
+  return runAt(directory, modulePath, 'development', 'report.json', args);
 }
 
 /** What the tests read of a saved report or failure record. */
@@ -208,6 +219,30 @@ describe('the person-run command with a fake model module', () => {
     });
   });
 
+  it('prints the summary of each recipe, the order flips and the smoke note for the shipped fixtures', async () => {
+    await inFolder(async (directory) => {
+      const result = run(directory, await writeFakeModel(directory));
+      expect(result.status, result.stderr).toBe(0);
+      const lines = result.stdout.split('\n');
+      // The fake judge passes every case: it finds 3 of 3 human passes and 0 of 3 human failures.
+      expect(lines).toContain(
+        'faithfulness: n 6, errors 0, agreement 0.500 (0.188 to 0.812), kappa 0.000',
+      );
+      expect(lines.find((line) => line.startsWith('faithfulness: TPR'))).toMatch(
+        /^faithfulness: TPR 1\.000 \(0\.439 to 1\.000; 3\/3\), TNR 0\.000 \(0\.000 to 0\.561; 0\/3\), balanced accuracy 0\.500 \(/,
+      );
+      // The fake model reports no usage and no cost.
+      expect(lines).toContain('faithfulness: tokens in 0, out 0, reasoning n/a, cost n/a');
+      expect(lines.filter((line) => line.startsWith('preference: ')).length).toBe(4);
+      expect(
+        lines.filter((line) => line.includes(': TPR ') || line.includes(': candidate ')).length,
+      ).toBeGreaterThan(1);
+      expect(lines.at(-2)).toBe(
+        `Saved ${join(directory, 'report.json')}. Inspect every disagreement. This is smoke calibration, not accuracy validation.`,
+      );
+    });
+  });
+
   it('loads the settings before it reserves the report, and reserves it before any call', async () => {
     await inFolder(async (directory) => {
       const result = run(directory, await writeFakeModel(directory, 'reserved'));
@@ -240,7 +275,7 @@ describe('the person-run command with a fake model module', () => {
     });
   });
 
-  it('refuses a fixture that a person broke, before it freezes or calls the model', async () => {
+  it('refuses a fixture that a person broke, before it freezes, reserves the report or calls the model', async () => {
     await inFolder(async (directory) => {
       const modulePath = await writeFakeModel(directory);
       await overrideFixture(
@@ -250,30 +285,48 @@ describe('the person-run command with a fake model module', () => {
       );
       const result = run(directory, modulePath);
       expect(result.status).not.toBe(0);
-      const report = await reportOf(directory);
-      expect(report.error).toContain('summary-quality');
-      expect(report.error).toContain('evidence.request must be a nonblank string');
-      expect(report.completed).toEqual([]);
+      expect(result.stderr).toContain('summary-quality');
+      expect(result.stderr).toContain('evidence.request must be a nonblank string');
+      expect(existsSync(join(directory, 'report.json'))).toBe(false);
       await expectNothingWritten(directory);
     });
   });
 
-  it.each(['module', 'freeze'])('handles a %s error without model calls', async (stage) => {
+  it.each(['module', 'freeze'])(
+    'refuses a %s error before it reserves a report or calls the model',
+    async (stage) => {
+      await inFolder(async (directory) => {
+        const modulePath = await writeFakeModel(directory);
+        if (stage === 'module')
+          await writeFile(modulePath, 'throw new Error("fake module failed");');
+        else await writeFile(join(directory, 'freeze.json'), '{}');
+        const result = run(directory, modulePath);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain(stage === 'module' ? 'fake module failed' : 'Frozen model');
+        expect(existsSync(join(directory, 'report.json'))).toBe(false);
+        expect(await callsOf(directory)).toBe(0);
+      });
+    },
+  );
+
+  it('refuses a holdout without a freeze before it reserves the report, so that the path stays free', async () => {
     await inFolder(async (directory) => {
       const modulePath = await writeFakeModel(directory);
-      if (stage === 'module') await writeFile(modulePath, 'throw new Error("fake module failed");');
-      else await writeFile(join(directory, 'freeze.json'), '{}');
-      const result = run(directory, modulePath);
-      expect(result.status).not.toBe(0);
-      if (stage === 'module') {
-        expect(result.stderr).toContain('fake module failed');
-        expect(existsSync(join(directory, 'report.json'))).toBe(false);
-      } else {
-        const record = await reportOf(directory);
-        expect(record.error).toContain('Error: Frozen model');
-        expect(record.completed).toEqual([]);
-      }
+      const refused = runAt(directory, modulePath, 'holdout', 'holdout.json');
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('freeze.json');
+      expect(existsSync(join(directory, 'holdout.json'))).toBe(false);
       expect(await callsOf(directory)).toBe(0);
+      // Development saves the freeze, and the path that the refused run named is still free.
+      const development = runAt(directory, modulePath, 'development', 'development.json');
+      expect(development.status, development.stderr).toBe(0);
+      const holdout = runAt(directory, modulePath, 'holdout', 'holdout.json');
+      expect(holdout.status, holdout.stderr).toBe(0);
+      const saved = JSON.parse(await readFile(join(directory, 'holdout.json'), 'utf8')) as {
+        split: string;
+        complete: boolean;
+      };
+      expect(saved).toMatchObject({ split: 'holdout', complete: true });
     });
   });
 
@@ -352,16 +405,23 @@ const failure = {
   message: 'original failure',
   get name() { throw new Error('error name must not be read'); },
 };
+let reads = 0;
 export const settings = {};
 export const model = {
-  get id() { throw failure; },
+  // The first read is the check before the report is reserved. The second is the run's.
+  get id() {
+    reads += 1;
+    if (reads > 1) throw failure;
+    return 'fake:throwing';
+  },
   async generate() { throw new Error('model must not be called'); },
 };
 `,
       );
       const result = run(directory, modulePath);
       expect(result.status).not.toBe(0);
-      expect(await reportOf(directory)).toEqual({
+      expect(await reportOf(directory)).toMatchObject({
+        model: 'fake:throwing',
         split: 'development',
         error: 'Error: original failure',
         completed: [],
@@ -378,9 +438,13 @@ export const model = {
         `
 import { renameSync, writeFileSync } from 'node:fs';
 const report = new URL('./report.json', import.meta.url);
+let reads = 0;
 export const settings = {};
 export const model = {
+  // The first read is the check before the report is reserved. The second is the run's.
   get id() {
+    reads += 1;
+    if (reads === 1) return 'fake:replacement';
     renameSync(report, new URL('./reserved-report.json', import.meta.url));
     writeFileSync(report, 'replacement report', { flag: 'wx' });
     throw new Error('fake model replacement failure');
@@ -394,7 +458,7 @@ export const model = {
       expect(result.stderr).toContain('fake model replacement failure');
       expect(await readFile(join(directory, 'report.json'), 'utf8')).toBe('replacement report');
       const failure = JSON.parse(await readFile(join(directory, 'reserved-report.json'), 'utf8'));
-      expect(failure).toEqual({
+      expect(failure).toMatchObject({
         split: 'development',
         error: 'Error: fake model replacement failure',
         completed: [],

@@ -6,14 +6,28 @@ import asyncio
 import importlib.util
 import json
 import math
+import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
-from recipes import LoadedRecipe, calibrate_recipe, check_fixture, read_fixtures, recipe_of
+from recipes import (
+    LoadedRecipe,
+    Mode,
+    Recipe,
+    Run,
+    calibrate_recipe,
+    check_fixture,
+    pilot_fixtures,
+    read_fixture_folders,
+    read_fixtures,
+    recipe_of,
+)
 
+from trialkit.core import wilson
 from trialkit.core.util import (
     canonical_json,
     describe_value,
@@ -94,12 +108,14 @@ async def snapshot_of(
     return {"model": model.id, "settings": dict(settings), "recipes": recipes}
 
 
-def freeze_snapshot(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> None:
-    """Freeze before holdout: the snapshot must equal the one that development saved."""
+def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> None:
+    """Refuse a run that the freeze forbids, and write nothing.
+
+    The snapshot must equal the freeze that development saved, and a holdout without that freeze has
+    no file to read. A development run without a freeze has nothing to compare.
+    """
     if split == "development" and not freeze_path.exists():
-        with freeze_path.open("x", encoding="utf-8") as stream:
-            json.dump(snapshot, stream, ensure_ascii=False, indent=2, allow_nan=False)
-            stream.write("\n")
+        return
     frozen = json.loads(freeze_path.read_text(encoding="utf-8"))
     if canonical_json(frozen) != canonical_json(snapshot):
         raise ValueError(
@@ -108,60 +124,304 @@ def freeze_snapshot(snapshot: Mapping[str, Any], split: str, freeze_path: Path) 
         )
 
 
+def freeze_snapshot(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> None:
+    """Freeze before holdout: development saves a missing freeze, and each run checks it."""
+    check_freeze(snapshot, split, freeze_path)
+    if split == "development" and not freeze_path.exists():
+        with freeze_path.open("x", encoding="utf-8") as stream:
+            json.dump(snapshot, stream, ensure_ascii=False, indent=2, allow_nan=False)
+            stream.write("\n")
+
+
 async def calibrate_recipes(
     fixtures: Sequence[LoadedRecipe],
     model: ModelClient,
     snapshot: Mapping[str, Any],
-    split: str,
+    run: Run,
     on_recipe: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Calibrate the snapshot's judges on one split, calling `on_recipe` as each recipe finishes."""
+    """Calibrate the snapshot's judges as `run` says, calling `on_recipe` per finished recipe."""
     _require_fixtures(fixtures)
     reports: list[dict[str, Any]] = []
     for item in fixtures:
-        report = await calibrate_recipe(item["fixture"], model, snapshot["settings"], split)
+        report = await calibrate_recipe(item["fixture"], model, snapshot["settings"], run)
         reports.append(report)
         if on_recipe is not None:
             on_recipe(report)
     return {
         **snapshot,
-        "split": split,
+        "split": run.mode,
         "complete": all(report["complete"] for report in reports),
         "reports": reports,
     }
 
 
-async def main() -> None:
-    if len(sys.argv) != 5 or sys.argv[2] not in ("development", "holdout"):
+# --- The command line ---------------------------------------------------------------------------
+
+MAX_CONCURRENCY = 32
+"""The most calls at the same time: more makes rate-limit errors likely, and a run needs none."""
+USAGE = (
+    "Usage: uv run --no-sync python examples/metric-recipes/calibrate.py "
+    "MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON [OPTIONS]\n"
+    "       uv run --no-sync python examples/metric-recipes/calibrate.py "
+    "MODEL_MODULE pilot REPORT_JSON [OPTIONS]\n"
+    f"Options: --fixtures DIR (can repeat), --concurrency N (1 to {MAX_CONCURRENCY}, default 1)"
+)
+_SPLIT_MODES: dict[str, Mode] = {"development": "development", "holdout": "holdout"}
+
+
+@dataclass(frozen=True, slots=True)
+class Arguments:
+    module_path: str
+    run: Run
+    report_path: str
+    fixtures: list[str]
+    """The folders of fixtures. None means the shipped fixtures."""
+    freeze_path: str | None = None
+    """Where a development or holdout run keeps its freeze. The pilot has none."""
+
+
+def _value_after(argv: Sequence[str], index: int) -> str:
+    """The text after the option at `index`, or a refusal when there is none."""
+    value = argv[index + 1] if index + 1 < len(argv) else None
+    if value is None or value.startswith("--"):
+        raise ValueError(f"{argv[index]} needs a value")
+    return value
+
+
+def _read_options(argv: Sequence[str]) -> tuple[list[str], list[str], str | None]:
+    """The positional arguments, the folders of `--fixtures` and the text of `--concurrency`."""
+    positional: list[str] = []
+    fixtures: list[str] = []
+    concurrency: str | None = None
+    index = 0
+    while index < len(argv):
+        argument = argv[index]
+        if not argument.startswith("--"):
+            positional.append(argument)
+        elif argument == "--fixtures":
+            fixtures.append(_value_after(argv, index))
+            index += 1
+        elif argument == "--concurrency":
+            value = _value_after(argv, index)
+            if concurrency is not None:
+                raise ValueError("--concurrency is given twice")
+            concurrency = value
+            index += 1
+        else:
+            raise ValueError(f"Unknown option {describe_value(argument)}")
+        index += 1
+    return positional, fixtures, concurrency
+
+
+def _concurrency_of(text: str | None) -> int:
+    """The number of calls at the same time: a whole number from 1 to `MAX_CONCURRENCY`."""
+    if text is None:
+        return 1
+    value = int(text) if re.fullmatch(r"[0-9]{1,3}", text) else 0
+    if not 1 <= value <= MAX_CONCURRENCY:
         raise ValueError(
-            "Usage: uv run --no-sync python examples/metric-recipes/calibrate.py "
-            "MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON"
+            f"--concurrency must be an integer from 1 to {MAX_CONCURRENCY}, "
+            f"got {describe_value(text)}"
         )
-    module_path, split, freeze_name, report_name = sys.argv[1:]
-    report_path = Path(report_name)
+    return value
+
+
+def parse_arguments(argv: Sequence[str]) -> Arguments:
+    """Read the arguments of the command, and refuse a bad one before it does anything."""
+    positional, fixtures, concurrency = _read_options(argv)
+    for folder in fixtures:
+        if not Path(folder).is_dir():
+            raise ValueError(f"--fixtures must name a folder, got {describe_value(folder)}")
+    if len(positional) >= 2:
+        module_path, mode, *rest = positional
+        if mode == "pilot" and len(rest) == 1:
+            run = Run("pilot", _concurrency_of(concurrency))
+            return Arguments(module_path, run, rest[0], fixtures)
+        if mode in _SPLIT_MODES and len(rest) == 2:
+            run = Run(_SPLIT_MODES[mode], _concurrency_of(concurrency))
+            return Arguments(module_path, run, rest[1], fixtures, freeze_path=rest[0])
+    raise ValueError(USAGE)
+
+
+# --- The summary of a run -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ClassRate:
+    """The rate of a class: of the cases that a human gave it, the share that the judge did too."""
+
+    name: str
+    hits: int
+    total: int
+    rate: float | None
+    """`None` when no human gave the class."""
+    low: float
+    high: float
+
+
+@dataclass(frozen=True, slots=True)
+class BalancedAccuracy:
+    rate: float
+    low: float
+    high: float
+
+
+def classes_of(recipe: Recipe) -> list[tuple[str, str]]:
+    """The classes of a recipe as (name, key of `confusion`): `true` and `false`, or its labels."""
+    if not recipe.labels:
+        return [("TPR", "true"), ("TNR", "false")]
+    return [(label, label) for label in recipe.labels]
+
+
+def _balanced_accuracy(rows: Sequence[ClassRate]) -> BalancedAccuracy | None:
+    """The mean of the rates, when at least two classes have one, with the joined intervals.
+
+    The intervals join as Newcombe's hybrid-score method does for a difference ("The summary of a
+    run" in spec/calibration.md). The sums run in class order, so both languages give the same bits.
+    """
+    rated = [(row.rate, row.low, row.high) for row in rows if row.rate is not None]
+    count = len(rated)
+    if count < 2:
+        return None
+    total = below = above = 0.0
+    for rate, low, high in rated:
+        total += rate
+        below += (rate - low) * (rate - low)
+        above += (high - rate) * (high - rate)
+    mean = total / count
+    return BalancedAccuracy(mean, mean - math.sqrt(below) / count, mean + math.sqrt(above) / count)
+
+
+def class_rates(
+    confusion: Mapping[str, Mapping[str, int]], classes: Sequence[tuple[str, str]]
+) -> tuple[list[ClassRate], BalancedAccuracy | None]:
+    """The rate of each class from `confusion[human][judge]`, and the balanced accuracy."""
+    rows: list[ClassRate] = []
+    for name, key in classes:
+        row = confusion.get(key, {})
+        hits = row.get(key, 0)
+        total = sum(row.values())
+        interval = wilson(hits, total)
+        rate = hits / total if total else None
+        rows.append(ClassRate(name, hits, total, rate, interval.low, interval.high))
+    return rows, _balanced_accuracy(rows)
+
+
+def _fixed(value: float | None, digits: int = 3) -> str:
+    """A number with `digits` decimals, rounded half up on its exact value: `n/a` for none.
+
+    `format(0.3125, ".3f")` rounds half to even and gives `0.312`; JavaScript `toFixed(3)` gives
+    `0.313`, so this uses `Decimal`.
+    """
+    if value is None or math.isnan(value):
+        return "n/a"
+    exact = Decimal(value or 0.0)  # `or` turns -0.0 into 0.0, as `toFixed` does.
+    return str(exact.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP))
+
+
+def _span(low: float, high: float) -> str:
+    return f"{_fixed(low)} to {_fixed(high)}"
+
+
+def summary_lines(report: Mapping[str, Any]) -> list[str]:
+    """The three lines that a command prints for a recipe: the agreement, the rates, the usage."""
+    recipe_id = report["id"]
+    count = report["n"]
+    errors = len(report["errors"])
+    if count == 0:
+        verdicts = f"n 0, errors {errors}, agreement n/a, kappa n/a"
+    else:
+        interval = report["agreementInterval"]
+        verdicts = (
+            f"n {count}, errors {errors}, agreement {_fixed(report['agreement'])} "
+            f"({_span(interval['low'], interval['high'])}), kappa {_fixed(report['kappa'])}"
+        )
+    rows, balanced = class_rates(report["confusion"], classes_of(recipe_of(recipe_id)))
+    rates = [
+        f"{row.name} n/a (0/0)"
+        if row.rate is None
+        else f"{row.name} {_fixed(row.rate)} ({_span(row.low, row.high)}; {row.hits}/{row.total})"
+        for row in rows
+    ]
+    rates.append(
+        "balanced accuracy n/a"
+        if balanced is None
+        else f"balanced accuracy {_fixed(balanced.rate)} ({_span(balanced.low, balanced.high)})"
+    )
+    usage = report["usage"]
+    reasoning = "n/a" if usage.get("reasoningTokens") is None else usage["reasoningTokens"]
+    cost = "n/a" if usage.get("cost") is None else f"${_fixed(usage['cost'], 4)}"
+    return [
+        f"{recipe_id}: {verdicts}",
+        f"{recipe_id}: {', '.join(rates)}",
+        f"{recipe_id}: tokens in {usage['inputTokens']}, out {usage['outputTokens']}, "
+        f"reasoning {reasoning}, cost {cost}",
+    ]
+
+
+def _print_summary(
+    completed: Sequence[Mapping[str, Any]], report_name: str, *, smoke: bool
+) -> None:
+    """What a complete run prints: the summary of each recipe, the order flips, the report path."""
+    for done in completed:
+        for line in summary_lines(done):
+            print(line)
+    # Where the two orders of the pairwise judge disagreed, its tie is position bias.
+    for done in completed:
+        if recipe_of(done["id"]).calls > 1:
+            flips = done["orderFlips"]
+            ids = f": {', '.join(flips)}" if flips else ""
+            print(f"{done['id']}: {len(flips)} order flips{ids}")
+    note = " This is smoke calibration, not accuracy validation." if smoke else ""
+    print(f"Saved {report_name}. Inspect every disagreement.{note}")
+
+
+def _fixtures_of(args: Arguments) -> list[LoadedRecipe]:
+    """The fixtures that the command reads: those of the folders, or the shipped ones.
+
+    The pilot keeps its three recipes.
+    """
+    loaded = read_fixture_folders(args.fixtures) if args.fixtures else read_fixtures()
+    return pilot_fixtures(loaded) if args.run.mode == "pilot" else loaded
+
+
+async def main() -> None:
+    args = parse_arguments(sys.argv[1:])
+    run = args.run
+    report_path = Path(args.report_path)
     # A person selects this module at run time; a static import cannot name their client.
-    module_spec = importlib.util.spec_from_file_location("supplied_metric_model", module_path)
+    module_spec = importlib.util.spec_from_file_location("supplied_metric_model", args.module_path)
     if module_spec is None or module_spec.loader is None:
-        raise ValueError(f"Cannot load the supplied model module: {module_path!r}")
+        raise ValueError(f"Cannot load the supplied model module: {args.module_path!r}")
     supplied = importlib.util.module_from_spec(module_spec)
     sys.modules[module_spec.name] = supplied
     module_spec.loader.exec_module(supplied)
     settings = settings_from(supplied.settings)
     model: ModelClient = supplied.model
+    # Whatever can refuse the run without a model call comes before the report exists: a refused run
+    # leaves no file, so its report path stays free.
+    fixtures = _fixtures_of(args)
+    smoke = not any(item["fixture"].get("real") is True for item in fixtures)
+    snapshot = await snapshot_of(fixtures, model, settings)
+    # The pilot reads and writes no freeze.
+    freeze_path = (
+        Path(args.freeze_path) if args.freeze_path is not None and run.mode != "pilot" else None
+    )
+    if freeze_path is not None:
+        check_freeze(snapshot, run.mode, freeze_path)
     # Windows exclusive create can follow a dangling symlink; refuse that entry first.
     if report_path.is_symlink():
         raise FileExistsError(
-            f"report_path must not already exist, got {describe_value(report_name)}"
+            f"report_path must not already exist, got {describe_value(args.report_path)}"
         )
     completed: list[dict[str, Any]] = []
     with report_path.open("x", encoding="utf-8") as stream:
         failure: BaseException | None = None
-        snapshot: dict[str, Any] = {}
         try:
-            fixtures = read_fixtures()
-            snapshot = await snapshot_of(fixtures, model, settings)
-            freeze_snapshot(snapshot, split, Path(freeze_name))
-            report = await calibrate_recipes(fixtures, model, snapshot, split, completed.append)
+            if freeze_path is not None:
+                freeze_snapshot(snapshot, run.mode, freeze_path)
+            report = await calibrate_recipes(fixtures, model, snapshot, run, completed.append)
             if not report["complete"]:
                 raise ValueError(
                     "Calibration is incomplete: require full n and zero errors; "
@@ -172,7 +432,7 @@ async def main() -> None:
             failure = error
             record = {
                 **snapshot,
-                "split": split,
+                "split": run.mode,
                 "error": f"Error: {error_message(error)}",
                 "completed": completed,
             }
@@ -181,16 +441,7 @@ async def main() -> None:
         stream.flush()
         if failure is not None:
             raise RuntimeError("Calibration failed; inspect the saved failure record") from failure
-    # Where the two orders of the pairwise judge disagreed, its tie is position bias.
-    for done in completed:
-        if recipe_of(done["id"]).calls > 1:
-            flips = done["orderFlips"]
-            ids = f": {', '.join(flips)}" if flips else ""
-            print(f"{done['id']}: {len(flips)} order flips{ids}")
-    print(
-        f"Saved {report_name}. Inspect every disagreement. "
-        "This is smoke calibration, not accuracy validation."
-    )
+    _print_summary(completed, args.report_path, smoke=smoke)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+IFEval (ifeval)
+  Source: https://huggingface.co/datasets/google/IFEval/tree/966cd89545d6b6acfd7638bc708b98261ca58e84
+  Revision: 966cd89545d6b6acfd7638bc708b98261ca58e84
+  License: Apache-2.0 (https://huggingface.co/datasets/google/IFEval/blob/966cd89545d6b6acfd7638bc708b98261ca58e84/README.md)
+  Credit: IFEval (Zhou et al., Google, 2023; Apache-2.0), with verifiers ported from google-research/google-research instruction_following_eval at e2c3f9b85ff9 (Apache-2.0); each response was written by the model that metadata.model names, whose provider may set terms for its outputs

@@ -15,6 +15,7 @@ from recipes import (
     MAX_REQUEST_BYTES,
     RECIPES,
     Recipe,
+    Run,
     check_fixture,
     read_fixtures,
     recipe_of,
@@ -113,7 +114,7 @@ def test_calibration_sends_the_requests_that_the_snapshot_hashes(recipe: Recipe)
     loaded = [{"fixture": fixture, "fixture_hash": "x"}]
     shot = snapshot(loaded, model)
     for split in ("development", "holdout"):
-        asyncio.run(calibrate_recipes(loaded, model.model, shot, split))  # type: ignore[arg-type]
+        asyncio.run(calibrate_recipes(loaded, model.model, shot, Run(split)))  # type: ignore[arg-type]
     assert sorted(sent) == sorted(hashed)
 
 
@@ -198,7 +199,7 @@ def test_an_empty_list_of_fixtures_is_refused_instead_of_giving_a_complete_empty
     with pytest.raises(TypeError, match=r"^fixtures must be a nonempty array$"):
         snapshot([], model)
     with pytest.raises(TypeError, match=r"^fixtures must be a nonempty array$"):
-        asyncio.run(calibrate_recipes([], model.model, empty, "development"))
+        asyncio.run(calibrate_recipes([], model.model, empty, Run("development")))
     assert model.requests == []
 
 
@@ -304,7 +305,8 @@ def test_a_complete_report_has_the_verdict_of_each_target_and_the_result_of_each
     model = model_for("development")
     shot = snapshot(LOADED, model)
     done: list[dict[str, Any]] = []
-    report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, "development", done.append))
+    run = Run("development")
+    report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, run, done.append))
     assert report["complete"]
     assert report["split"] == "development"
     assert report["recipes"] == shot["recipes"]
@@ -352,7 +354,7 @@ def test_an_outage_is_not_a_disagreement_and_the_report_is_not_complete() -> Non
         lambda _request: ModelReply(text="", model="fake", json={"reason": "bad", "pass": "yes"})
     )
     shot = snapshot(LOADED, model)
-    report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, "holdout"))
+    report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, Run("holdout")))
     assert not report["complete"]
     assert all(
         item["n"] == 0
@@ -385,7 +387,7 @@ def test_the_verdict_of_each_target_is_reported_apart_without_averaging_decision
 
     model = fake_model(reply)
     shot = snapshot(LOADED, model)
-    report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, "development"))
+    report = asyncio.run(calibrate_recipes(LOADED, model.model, shot, Run("development")))
     for item in report["reports"]:
         if "coverage" in item:
             assert item["coverage"]["expected"] == item["coverage"]["scored"] == 6
@@ -399,7 +401,7 @@ def test_a_judge_that_always_picks_response_a_ties_each_case_of_the_pairwise_rec
     model = fake_model(lambda _request: reply_for(label="A"))
     loaded = [item for item in LOADED if item["fixture"]["id"] == "preference"]
     shot = snapshot(loaded, model)
-    report = asyncio.run(calibrate_recipes(loaded, model.model, shot, "development"))
+    report = asyncio.run(calibrate_recipes(loaded, model.model, shot, Run("development")))
     (item,) = report["reports"]
     humans = [
         row["label"] for row in loaded[0]["fixture"]["cases"] if row["split"] == "development"
@@ -436,5 +438,5 @@ def test_the_report_has_the_shape_that_the_shared_fixture_pins() -> None:
 
     model = fake_model(reply)
     shot = snapshot(picked, model)
-    report = asyncio.run(calibrate_recipes(picked, model.model, shot, "development"))
+    report = asyncio.run(calibrate_recipes(picked, model.model, shot, Run("development")))
     assert json.loads(json.dumps(report["reports"])) == EXPECTED["report"]["reports"]

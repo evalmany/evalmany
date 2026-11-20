@@ -1,0 +1,530 @@
+{
+  "rows": [
+    {
+      "name": "a verdict recipe with 150 cases of each class",
+      "report": {
+        "id": "faithfulness",
+        "n": 300,
+        "errors": [],
+        "agreement": 0.8466666666666667,
+        "agreementInterval": {
+          "low": 0.8015339429418983,
+          "high": 0.8830335970090831
+        },
+        "kappa": 0.6933333333333334,
+        "confusion": {
+          "true": {
+            "true": 137,
+            "false": 13
+          },
+          "false": {
+            "true": 33,
+            "false": 117
+          }
+        },
+        "usage": {
+          "inputTokens": 141000,
+          "outputTokens": 10800,
+          "reasoningTokens": 0,
+          "cost": 0.0215
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 137,
+          "total": 150,
+          "rate": 0.9133333333333333,
+          "low": 0.8573717762637809,
+          "high": 0.9486528217252759
+        },
+        {
+          "name": "TNR",
+          "hits": 117,
+          "total": 150,
+          "rate": 0.78,
+          "low": 0.7071769001714163,
+          "high": 0.8388397629824609
+        }
+      ],
+      "balanced": {
+        "rate": 0.8466666666666667,
+        "low": 0.8007458115507919,
+        "high": 0.8809798710058884
+      },
+      "lines": [
+        "faithfulness: n 300, errors 0, agreement 0.847 (0.802 to 0.883), kappa 0.693",
+        "faithfulness: TPR 0.913 (0.857 to 0.949; 137/150), TNR 0.780 (0.707 to 0.839; 117/150), balanced accuracy 0.847 (0.801 to 0.881)",
+        "faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215"
+      ]
+    },
+    {
+      "name": "a recipe with three labels, and no reasoning tokens or cost",
+      "report": {
+        "id": "context-sufficiency",
+        "n": 210,
+        "errors": [],
+        "agreement": 0.8428571428571429,
+        "agreementInterval": {
+          "low": 0.787532454788261,
+          "high": 0.8858636246910876
+        },
+        "kappa": 0.7642857142857142,
+        "confusion": {
+          "sufficient": {
+            "sufficient": 60,
+            "insufficient": 8,
+            "conflicting": 2
+          },
+          "insufficient": {
+            "sufficient": 11,
+            "insufficient": 55,
+            "conflicting": 4
+          },
+          "conflicting": {
+            "sufficient": 3,
+            "insufficient": 5,
+            "conflicting": 62
+          }
+        },
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 10
+        }
+      },
+      "classes": [
+        {
+          "name": "sufficient",
+          "hits": 60,
+          "total": 70,
+          "rate": 0.8571428571428571,
+          "low": 0.7566158011633325,
+          "high": 0.920510582829334
+        },
+        {
+          "name": "insufficient",
+          "hits": 55,
+          "total": 70,
+          "rate": 0.7857142857142857,
+          "low": 0.676088137365211,
+          "high": 0.8656129698289221
+        },
+        {
+          "name": "conflicting",
+          "hits": 62,
+          "total": 70,
+          "rate": 0.8857142857142857,
+          "low": 0.7903577841784561,
+          "high": 0.9409387105336235
+        }
+      ],
+      "balanced": {
+        "rate": 0.8428571428571429,
+        "low": 0.7839632233719868,
+        "high": 0.8815137586177281
+      },
+      "lines": [
+        "context-sufficiency: n 210, errors 0, agreement 0.843 (0.788 to 0.886), kappa 0.764",
+        "context-sufficiency: sufficient 0.857 (0.757 to 0.921; 60/70), insufficient 0.786 (0.676 to 0.866; 55/70), conflicting 0.886 (0.790 to 0.941; 62/70), balanced accuracy 0.843 (0.784 to 0.882)",
+        "context-sufficiency: tokens in 100, out 10, reasoning n/a, cost n/a"
+      ]
+    },
+    {
+      "name": "rates that tie at the third decimal: 5/16 and 1/16 round half up",
+      "report": {
+        "id": "faithfulness",
+        "n": 32,
+        "errors": [],
+        "agreement": 0.1875,
+        "agreementInterval": {
+          "low": 0.08889544689565954,
+          "high": 0.3530915520137596
+        },
+        "kappa": -0.625,
+        "confusion": {
+          "true": {
+            "true": 5,
+            "false": 11
+          },
+          "false": {
+            "true": 15,
+            "false": 1
+          }
+        },
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 10
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 5,
+          "total": 16,
+          "rate": 0.3125,
+          "low": 0.14164643854782039,
+          "high": 0.5559564416525933
+        },
+        {
+          "name": "TNR",
+          "hits": 1,
+          "total": 16,
+          "rate": 0.0625,
+          "low": 0.01111934476464252,
+          "high": 0.28328737570298945
+        }
+      ],
+      "balanced": {
+        "rate": 0.1875,
+        "low": 0.09829390268413771,
+        "high": 0.3518305390455131
+      },
+      "lines": [
+        "faithfulness: n 32, errors 0, agreement 0.188 (0.089 to 0.353), kappa -0.625",
+        "faithfulness: TPR 0.313 (0.142 to 0.556; 5/16), TNR 0.063 (0.011 to 0.283; 1/16), balanced accuracy 0.188 (0.098 to 0.352)",
+        "faithfulness: tokens in 100, out 10, reasoning n/a, cost n/a"
+      ]
+    },
+    {
+      "name": "a label that only the judge gave has no rate, and the mean takes the other two",
+      "report": {
+        "id": "preference",
+        "n": 20,
+        "errors": [],
+        "agreement": 0.75,
+        "agreementInterval": {
+          "low": 0.531299122381256,
+          "high": 0.8881382985923343
+        },
+        "kappa": 0.5454545454545454,
+        "confusion": {
+          "baseline": {
+            "baseline": 8,
+            "candidate": 1,
+            "tie": 1
+          },
+          "candidate": {
+            "baseline": 2,
+            "candidate": 7,
+            "tie": 1
+          },
+          "tie": {
+            "baseline": 0,
+            "candidate": 0,
+            "tie": 0
+          }
+        },
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 10
+        }
+      },
+      "classes": [
+        {
+          "name": "candidate",
+          "hits": 7,
+          "total": 10,
+          "rate": 0.7,
+          "low": 0.39677814746114537,
+          "high": 0.8922087325936989
+        },
+        {
+          "name": "baseline",
+          "hits": 8,
+          "total": 10,
+          "rate": 0.8,
+          "low": 0.49016247153664183,
+          "high": 0.9433178485456247
+        },
+        {
+          "name": "tie",
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "low": 0,
+          "high": 1
+        }
+      ],
+      "balanced": {
+        "rate": 0.75,
+        "low": 0.5332381572431525,
+        "high": 0.8698793170203087
+      },
+      "lines": [
+        "preference: n 20, errors 0, agreement 0.750 (0.531 to 0.888), kappa 0.545",
+        "preference: candidate 0.700 (0.397 to 0.892; 7/10), baseline 0.800 (0.490 to 0.943; 8/10), tie n/a (0/0), balanced accuracy 0.750 (0.533 to 0.870)",
+        "preference: tokens in 100, out 10, reasoning n/a, cost n/a"
+      ]
+    },
+    {
+      "name": "one class that no human gave: no balanced accuracy",
+      "report": {
+        "id": "faithfulness",
+        "n": 10,
+        "errors": [],
+        "agreement": 0.9,
+        "agreementInterval": {
+          "low": 0.5958499732047615,
+          "high": 0.9821237869049271
+        },
+        "kappa": 0,
+        "confusion": {
+          "true": {
+            "true": 9,
+            "false": 1
+          },
+          "false": {
+            "true": 0,
+            "false": 0
+          }
+        },
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 10
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 9,
+          "total": 10,
+          "rate": 0.9,
+          "low": 0.5958499732047615,
+          "high": 0.9821237869049271
+        },
+        {
+          "name": "TNR",
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "low": 0,
+          "high": 1
+        }
+      ],
+      "balanced": null,
+      "lines": [
+        "faithfulness: n 10, errors 0, agreement 0.900 (0.596 to 0.982), kappa 0.000",
+        "faithfulness: TPR 0.900 (0.596 to 0.982; 9/10), TNR n/a (0/0), balanced accuracy n/a",
+        "faithfulness: tokens in 100, out 10, reasoning n/a, cost n/a"
+      ]
+    },
+    {
+      "name": "no verdict at all: three errors",
+      "report": {
+        "id": "faithfulness",
+        "n": 0,
+        "errors": [
+          {
+            "caseId": "a",
+            "message": "x"
+          },
+          {
+            "caseId": "b",
+            "message": "x"
+          },
+          {
+            "caseId": "c",
+            "message": "x"
+          }
+        ],
+        "agreement": null,
+        "agreementInterval": {
+          "low": 0,
+          "high": 1
+        },
+        "kappa": null,
+        "confusion": {},
+        "usage": {
+          "inputTokens": 300,
+          "outputTokens": 0
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "low": 0,
+          "high": 1
+        },
+        {
+          "name": "TNR",
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "low": 0,
+          "high": 1
+        }
+      ],
+      "balanced": null,
+      "lines": [
+        "faithfulness: n 0, errors 3, agreement n/a, kappa n/a",
+        "faithfulness: TPR n/a (0/0), TNR n/a (0/0), balanced accuracy n/a",
+        "faithfulness: tokens in 300, out 0, reasoning n/a, cost n/a"
+      ]
+    },
+    {
+      "name": "a perfect judge",
+      "report": {
+        "id": "faithfulness",
+        "n": 40,
+        "errors": [],
+        "agreement": 1,
+        "agreementInterval": {
+          "low": 0.9123783988027135,
+          "high": 1
+        },
+        "kappa": 1,
+        "confusion": {
+          "true": {
+            "true": 20,
+            "false": 0
+          },
+          "false": {
+            "true": 0,
+            "false": 20
+          }
+        },
+        "usage": {
+          "inputTokens": 1,
+          "outputTokens": 1,
+          "reasoningTokens": 7,
+          "cost": 1.5
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 20,
+          "total": 20,
+          "rate": 1,
+          "low": 0.8388748419471806,
+          "high": 1
+        },
+        {
+          "name": "TNR",
+          "hits": 20,
+          "total": 20,
+          "rate": 1,
+          "low": 0.8388748419471806,
+          "high": 1
+        }
+      ],
+      "balanced": {
+        "rate": 1,
+        "low": 0.8860673081210971,
+        "high": 1
+      },
+      "lines": [
+        "faithfulness: n 40, errors 0, agreement 1.000 (0.912 to 1.000), kappa 1.000",
+        "faithfulness: TPR 1.000 (0.839 to 1.000; 20/20), TNR 1.000 (0.839 to 1.000; 20/20), balanced accuracy 1.000 (0.886 to 1.000)",
+        "faithfulness: tokens in 1, out 1, reasoning 7, cost $1.5000"
+      ]
+    },
+    {
+      "name": "kappa not defined, with one label on both sides",
+      "report": {
+        "id": "faithfulness",
+        "n": 12,
+        "errors": [],
+        "agreement": 1,
+        "agreementInterval": {
+          "low": 0.7575059933447592,
+          "high": 1
+        },
+        "kappa": null,
+        "confusion": {
+          "true": {
+            "true": 12
+          }
+        },
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 10
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 12,
+          "total": 12,
+          "rate": 1,
+          "low": 0.7575059933447592,
+          "high": 1
+        },
+        {
+          "name": "TNR",
+          "hits": 0,
+          "total": 0,
+          "rate": null,
+          "low": 0,
+          "high": 1
+        }
+      ],
+      "balanced": null,
+      "lines": [
+        "faithfulness: n 12, errors 0, agreement 1.000 (0.758 to 1.000), kappa n/a",
+        "faithfulness: TPR 1.000 (0.758 to 1.000; 12/12), TNR n/a (0/0), balanced accuracy n/a",
+        "faithfulness: tokens in 100, out 10, reasoning n/a, cost n/a"
+      ]
+    },
+    {
+      "name": "a negative kappa and a cost that rounds up at the fourth decimal",
+      "report": {
+        "id": "faithfulness",
+        "n": 16,
+        "errors": [],
+        "agreement": 0.375,
+        "agreementInterval": {
+          "low": 0.18481232558863633,
+          "high": 0.6135895945449727
+        },
+        "kappa": -0.0625,
+        "confusion": {
+          "true": {
+            "true": 3,
+            "false": 5
+          },
+          "false": {
+            "true": 5,
+            "false": 3
+          }
+        },
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 5,
+          "cost": 0.00005
+        }
+      },
+      "classes": [
+        {
+          "name": "TPR",
+          "hits": 3,
+          "total": 8,
+          "rate": 0.375,
+          "low": 0.13684428582359742,
+          "high": 0.6942576053973727
+        },
+        {
+          "name": "TNR",
+          "hits": 3,
+          "total": 8,
+          "rate": 0.375,
+          "low": 0.13684428582359742,
+          "high": 0.6942576053973727
+        }
+      ],
+      "balanced": {
+        "rate": 0.375,
+        "low": 0.20659847952754054,
+        "high": 0.6007492177218612
+      },
+      "lines": [
+        "faithfulness: n 16, errors 0, agreement 0.375 (0.185 to 0.614), kappa -0.063",
+        "faithfulness: TPR 0.375 (0.137 to 0.694; 3/8), TNR 0.375 (0.137 to 0.694; 3/8), balanced accuracy 0.375 (0.207 to 0.601)",
+        "faithfulness: tokens in 5, out 5, reasoning n/a, cost $0.0001"
+      ]
+    }
+  ]
+}

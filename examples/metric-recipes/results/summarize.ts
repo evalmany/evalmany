@@ -1,0 +1,683 @@
+// Summarizes the holdout reports of Wave 1 into `wave1.json`, next to this file: for each recipe, set
+// and model the agreement with its interval, kappa, the rate of each class, the identity of the judge
+// and its settings, the fixture and its mapping, the cost, and the verdict of each case by its id. The
+// file holds no text of a dataset, so Git keeps it. The reports are in `eval-results/w1`, which Git
+// ignores, and this command is their only reader: `--check` rebuilds the file from them and compares.
+//
+// A report that is incomplete (an error, or a case without a verdict) is refused unless `INCOMPLETE`
+// names it. Its entry then says `incomplete`, lists the errors with their causes and publishes no
+// agreement. A report of a run that a rebuild of its fixture replaced stays only when `SUPERSEDED`
+// names it, as an entry that says `superseded` and why.
+//
+// Run: node examples/metric-recipes/results/summarize.ts [--reports DIR] [--out FILE] [--check]
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { wilson } from '@trialkit/core';
+import { describeValue, errorMessage } from '@trialkit/core/util';
+import { classesOf, classRates } from '../calibrate.ts';
+import { fileText, firstDifference, isMainModule } from '../real/common.ts';
+import { arrayAt, clip, numberAt, recordOf, stringAt } from '../real/support.ts';
+import { recipeOf } from '../recipes.ts';
+
+type Label = boolean | string;
+
+interface Interval {
+  low: number;
+  high: number;
+}
+
+/** What a report says of one case: the stored label and the verdict of the judge. */
+export interface CaseVerdict {
+  caseId: string;
+  label: Label;
+  verdict: Label;
+}
+
+interface Judge {
+  template: string;
+  model: string;
+  promptHash: string;
+  settingsHash: string;
+}
+
+interface RecipeReport {
+  id: string;
+  complete: boolean;
+  judge: Judge;
+  replyModels: string[];
+  n: number;
+  agreement: number;
+  agreementInterval: Interval;
+  kappa: number | null;
+  kappaInterval: Interval | null;
+  confusion: Record<string, Record<string, number>>;
+  orderFlips: string[];
+  errors: { caseId: string; message: string }[];
+  usage: Record<string, number>;
+  cases: CaseVerdict[];
+}
+
+interface ReportFile {
+  settings: Record<string, unknown>;
+  fixtureHashes: Map<string, string>;
+  reports: RecipeReport[];
+}
+
+export type Status = 'complete' | 'incomplete' | 'superseded';
+
+/** The estimates of a report that is complete or superseded. */
+interface Estimates {
+  agreed: number;
+  agreement: number;
+  agreementInterval: Interval;
+  kappa: number | null;
+  kappaInterval: Interval | null;
+  classes: ReturnType<typeof classRates>['classes'];
+  balancedAccuracy?: NonNullable<ReturnType<typeof classRates>['balanced']>;
+  orderFlips?: string[];
+}
+
+export interface Entry extends Partial<Estimates> {
+  id: string;
+  set: string;
+  recipe: string;
+  model: string;
+  status: Status;
+  mapping: string;
+  fixtureHash: string;
+  judge: Judge;
+  settings: Record<string, unknown>;
+  replyModels: string[];
+  /** The cases that the judge was asked about: those with a verdict and those that errored. */
+  holdoutCases: number;
+  /** The cases with a verdict. */
+  n: number;
+  errors: { count: number; causes: { cause: string; count: number; caseIds: string[] }[] };
+  usage: Record<string, number>;
+  supersededBy?: string;
+  reason?: string;
+  cases: CaseVerdict[];
+}
+
+/** A report of a run that a rebuild of its fixture replaced. */
+export interface Superseded {
+  /** The report, below the folder of the reports. */
+  file: string;
+  set: string;
+  recipe: string;
+  model: string;
+  /** The mapping of the fixture that the run had; the manifest names the mapping of the rebuild. */
+  mapping: string;
+  /** The `fixtureHash` that the report must have. */
+  fixtureHash: string;
+  reason: string;
+}
+
+export interface Config {
+  /** The folder of the reports: `holdout-<set>-<model>.json`. */
+  reports: string;
+  /** The folder of the committed manifests. */
+  manifests: string;
+  /** The recipes of the table as `<set>/<recipe>`, in the order of the README. */
+  order: readonly string[];
+  models: readonly string[];
+  /** The entries that are known to be incomplete, as `<set>/<recipe>/<model>`. */
+  incomplete: readonly string[];
+  superseded: readonly Superseded[];
+}
+
+export interface Summary {
+  wave: number;
+  split: 'holdout';
+  generatedBy: string;
+  entries: Entry[];
+}
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+export const ORDER = [
+  'ragtruth/faithfulness',
+  'ragtruth/context-alignment',
+  'summeval-news/summary-quality',
+  'wikieval/answer-relevance',
+  'ifeval/instruction-following',
+  'attributionbench/citation-grounding',
+  'frank/faithfulness',
+  'hagrid/citation-grounding',
+  'sufficiency/context-sufficiency',
+  'musique/reference-coverage',
+  'mtbench/preference',
+  'msmarco/context-ranking',
+] as const;
+
+export const MODELS = ['deepseek', 'haiku'] as const;
+
+/** DeepSeek stopped on 4 of the 170 IFEval replies: three ended at the token limit, one was a 503. */
+const INCOMPLETE = ['ifeval/instruction-following/deepseek'] as const;
+
+const SUPERSEDED: readonly Superseded[] = [
+  {
+    file: 'superseded/holdout-summeval-news-deepseek-summeval3.json',
+    set: 'summeval-news',
+    recipe: 'summary-quality',
+    model: 'deepseek',
+    mapping: 'summeval-summary-quality@3',
+    fixtureHash: 'sha256:c66000f0d512148eadbb148f2dba85db1f090971913fb1ebea0a4472fde6ac9b',
+    reason:
+      'The first holdout of DeepSeek, on summeval-summary-quality@3. The fixture was rebuilt as @4 to ' +
+      "exclude one article that Anthropic's moderation refused for Haiku, and DeepSeek ran again on " +
+      'it. The rebuild did not change the result: the entry of @4 is the result.',
+  },
+];
+
+const WAVE1: Omit<Config, 'reports'> = {
+  manifests: here('../real/manifests/'),
+  order: ORDER,
+  models: MODELS,
+  incomplete: INCOMPLETE,
+  superseded: SUPERSEDED,
+};
+
+const DEFAULT_REPORTS = here('../../../eval-results/w1/');
+const DEFAULT_OUT = here('./wave1.json');
+
+// --- Reading ------------------------------------------------------------------------------------
+
+const USAGE_KEYS = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'reasoningTokens', 'cost'];
+
+async function readJson(file: string): Promise<unknown> {
+  const text = await readFile(file, 'utf8');
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new SyntaxError(`${file} is no JSON: ${errorMessage(error)}`, { cause: error });
+  }
+}
+
+function labelAt(row: Record<string, unknown>, key: string, where: string): Label {
+  const value = row[key];
+  if (typeof value !== 'boolean' && typeof value !== 'string') {
+    throw new TypeError(
+      `${where}.${key} must be a boolean or a string, got ${describeValue(value)}`,
+    );
+  }
+  return value;
+}
+
+function intervalAt(row: Record<string, unknown>, key: string, where: string): Interval {
+  const found = recordOf(row[key], `${where}.${key}`);
+  return {
+    low: numberAt(found, 'low', `${where}.${key}`),
+    high: numberAt(found, 'high', `${where}.${key}`),
+  };
+}
+
+function stringsAt(row: Record<string, unknown>, key: string, where: string): string[] {
+  return arrayAt(row, key, where).map((item, index) => {
+    if (typeof item !== 'string') {
+      throw new TypeError(`${where}.${key}[${index}] must be a string, got ${describeValue(item)}`);
+    }
+    return item;
+  });
+}
+
+function confusionAt(
+  row: Record<string, unknown>,
+  where: string,
+): Record<string, Record<string, number>> {
+  const found = recordOf(row['confusion'], `${where}.confusion`);
+  return Object.fromEntries(
+    Object.entries(found).map(([human, cells]) => {
+      const counts = recordOf(cells, `${where}.confusion.${human}`);
+      const numbers = Object.keys(counts).map((judge) => [
+        judge,
+        numberAt(counts, judge, `${where}.confusion.${human}`),
+      ]);
+      return [human, Object.fromEntries(numbers)];
+    }),
+  );
+}
+
+function recipeReportOf(value: unknown, where: string): RecipeReport {
+  const row = recordOf(value, where);
+  const judge = recordOf(row['judge'], `${where}.judge`);
+  const usage = recordOf(row['usage'], `${where}.usage`);
+  return {
+    id: stringAt(row, 'id', where),
+    complete: row['complete'] === true,
+    judge: {
+      template: stringAt(judge, 'template', `${where}.judge`),
+      model: stringAt(judge, 'model', `${where}.judge`),
+      promptHash: stringAt(judge, 'promptHash', `${where}.judge`),
+      settingsHash: stringAt(judge, 'settingsHash', `${where}.judge`),
+    },
+    replyModels: stringsAt(row, 'replyModels', where),
+    n: numberAt(row, 'n', where),
+    agreement: numberAt(row, 'agreement', where),
+    agreementInterval: intervalAt(row, 'agreementInterval', where),
+    kappa: row['kappa'] === null ? null : numberAt(row, 'kappa', where),
+    kappaInterval: row['kappaInterval'] == null ? null : intervalAt(row, 'kappaInterval', where),
+    confusion: confusionAt(row, where),
+    orderFlips: stringsAt(row, 'orderFlips', where),
+    errors: arrayAt(row, 'errors', where).map((item, index) => {
+      const found = recordOf(item, `${where}.errors[${index}]`);
+      return {
+        caseId: stringAt(found, 'caseId', `${where}.errors[${index}]`),
+        message: stringAt(found, 'message', `${where}.errors[${index}]`),
+      };
+    }),
+    usage: Object.fromEntries(
+      USAGE_KEYS.filter((key) => Object.hasOwn(usage, key)).map((key) => [
+        key,
+        numberAt(usage, key, `${where}.usage`),
+      ]),
+    ),
+    cases: arrayAt(row, 'results', where).map((item, index) => {
+      const found = recordOf(item, `${where}.results[${index}]`);
+      return {
+        caseId: stringAt(found, 'caseId', `${where}.results[${index}]`),
+        label: labelAt(found, 'human', `${where}.results[${index}]`),
+        verdict: labelAt(found, 'judgeLabel', `${where}.results[${index}]`),
+      };
+    }),
+  };
+}
+
+/** A report file: a finished run keeps its reports in `reports`, a run that stopped in `completed`. */
+async function readReportFile(file: string): Promise<ReportFile> {
+  const content = recordOf(await readJson(file), file);
+  if (content['split'] !== 'holdout') {
+    throw new TypeError(`${file}.split must be "holdout", got ${describeValue(content['split'])}`);
+  }
+  const key = Array.isArray(content['reports']) ? 'reports' : 'completed';
+  const recipes = arrayAt(content, 'recipes', file).map((item, index) => {
+    const found = recordOf(item, `${file}.recipes[${index}]`);
+    return [
+      stringAt(found, 'id', `${file}.recipes[${index}]`),
+      stringAt(found, 'fixtureHash', `${file}.recipes[${index}]`),
+    ] as const;
+  });
+  return {
+    settings: recordOf(content['settings'], `${file}.settings`),
+    fixtureHashes: new Map(recipes),
+    reports: arrayAt(content, key, file).map((item, index) =>
+      recipeReportOf(item, `${file}.${key}[${index}]`),
+    ),
+  };
+}
+
+interface ManifestFixture {
+  mapping: string;
+  fixtureSha256: string;
+  /** The label of each case of the holdout split, by id. */
+  holdout: Map<string, Label>;
+}
+
+async function manifestFixture(
+  manifests: string,
+  set: string,
+  recipe: string,
+): Promise<ManifestFixture> {
+  const file = join(manifests, `${set}.json`);
+  const manifest = recordOf(await readJson(file), file);
+  const found = arrayAt(manifest, 'fixtures', file)
+    .map((item) => recordOf(item, `${file}.fixtures`))
+    .find((fixture) => fixture['recipe'] === recipe);
+  if (found === undefined) throw new TypeError(`${file} has no fixture of ${recipe}`);
+  const holdout = new Map<string, Label>();
+  for (const item of arrayAt(found, 'cases', file)) {
+    const row = recordOf(item, `${file}.cases`);
+    if (row['split'] === 'holdout') {
+      holdout.set(stringAt(row, 'id', file), labelAt(row, 'label', file));
+    }
+  }
+  return {
+    mapping: stringAt(found, 'mapping', file),
+    fixtureSha256: stringAt(found, 'fixtureSha256', file),
+    holdout,
+  };
+}
+
+// --- Checks -------------------------------------------------------------------------------------
+
+const close = (left: number, right: number) => Math.abs(left - right) < 1e-12;
+
+/**
+ * `kappa` and its interval from the stored labels and the verdicts alone, as the calibration report
+ * of the spec defines them. With S the sum over the labels of (cases that the human gave the label)
+ * × (cases that the judge gave it) and T the cases where they agree, kappa is (n T - S) / (n² - S),
+ * and each end of the Wilson interval of T / n goes through the same map, the lower one cut at -1.
+ * Where kappa is undefined the interval is -1 to 1.
+ */
+function kappaOf(cases: readonly CaseVerdict[]): { kappa: number; interval: Interval } {
+  const n = cases.length;
+  const humans = new Map<string, number>();
+  const judges = new Map<string, number>();
+  let agreed = 0;
+  for (const { label, verdict } of cases) {
+    humans.set(String(label), (humans.get(String(label)) ?? 0) + 1);
+    judges.set(String(verdict), (judges.get(String(verdict)) ?? 0) + 1);
+    if (label === verdict) agreed += 1;
+  }
+  let byChance = 0;
+  for (const [label, count] of humans) byChance += count * (judges.get(label) ?? 0);
+  const kappa = (n * agreed - byChance) / (n * n - byChance);
+  const { low, high } = wilson(agreed, n);
+  const scale = (end: number) => (n * n * end - byChance) / (n * n - byChance);
+  const interval = Number.isNaN(kappa)
+    ? { low: -1, high: 1 }
+    : { low: Math.max(-1, scale(low)), high: scale(high) };
+  return { kappa, interval };
+}
+
+/** `kappa` and `kappaInterval` of the report follow from its cases, or the report is not of this run. */
+function kappaProblems(report: RecipeReport): string[] {
+  const { kappa, interval } = kappaOf(report.cases);
+  const stated = report.kappaInterval;
+  const sameKappa = Number.isNaN(kappa)
+    ? report.kappa === null
+    : report.kappa !== null && close(report.kappa, kappa);
+  const sameInterval =
+    stated !== null && close(stated.low, interval.low) && close(stated.high, interval.high);
+  return [
+    sameKappa ? '' : 'kappa is not the kappa of the cases',
+    sameInterval ? '' : 'kappaInterval does not follow from the cases',
+  ];
+}
+
+/** A report whose numbers do not follow from its own cases is not a report of this run. */
+function checkCounts(report: RecipeReport, where: string): void {
+  const agreed = report.cases.filter(({ label, verdict }) => label === verdict).length;
+  const rows = Object.entries(report.confusion);
+  const total = rows.reduce(
+    (sum, [, row]) => sum + Object.values(row).reduce((a, b) => a + b, 0),
+    0,
+  );
+  const diagonal = rows.reduce((sum, [label, row]) => sum + (row[label] ?? 0), 0);
+  const interval = wilson(agreed, report.n);
+  const problems = [
+    report.n === report.cases.length ? '' : `n is ${report.n} with ${report.cases.length} results`,
+    total === report.n ? '' : `the matrix has ${total} cases, not ${report.n}`,
+    diagonal === agreed ? '' : `the matrix agrees on ${diagonal} cases, the results on ${agreed}`,
+    close(report.agreement, agreed / report.n) ? '' : 'agreement is not agreed over n',
+    close(report.agreementInterval.low, interval.low) &&
+    close(report.agreementInterval.high, interval.high)
+      ? ''
+      : 'agreementInterval is not the Wilson interval of agreed over n',
+    ...kappaProblems(report),
+  ].filter((problem) => problem !== '');
+  if (problems.length > 0) {
+    throw new Error(`${where}: the report disagrees with its cases: ${problems.join('; ')}`);
+  }
+}
+
+/** The report is of the fixture that the manifest pins, and covers its holdout case by case. */
+function checkManifest(
+  report: RecipeReport,
+  fixtureHash: string,
+  fixture: ManifestFixture,
+  where: string,
+): void {
+  if (fixtureHash !== `sha256:${fixture.fixtureSha256}`) {
+    throw new Error(
+      `${where}: the fixtureHash of the report is ${fixtureHash}, the manifest pins sha256:${fixture.fixtureSha256}`,
+    );
+  }
+  const asked = [...report.cases, ...report.errors].map(({ caseId }) => caseId).sort();
+  const holdout = [...fixture.holdout.keys()].sort();
+  if (asked.length !== holdout.length || asked.some((id, index) => id !== holdout[index])) {
+    throw new Error(`${where}: the cases of the report are not the holdout of the manifest`);
+  }
+  const wrong = report.cases.find(({ caseId, label }) => fixture.holdout.get(caseId) !== label);
+  if (wrong !== undefined) {
+    throw new Error(
+      `${where}: the label of ${wrong.caseId} in the report is not that of the manifest`,
+    );
+  }
+}
+
+// --- Entries ------------------------------------------------------------------------------------
+
+const CALL_FAILED = 'judge model call failed: ';
+
+/** What went wrong in one line: an HTTP error without its page, another message clipped. */
+function causeOf(message: string): string {
+  const text = message.startsWith(CALL_FAILED) ? message.slice(CALL_FAILED.length) : message;
+  const status = /^OpenRouter (\d{3})\b/.exec(text);
+  return status === null ? clip(text, 160) : `OpenRouter ${status[1]}`;
+}
+
+function errorsOf(report: RecipeReport): Entry['errors'] {
+  const causes = new Map<string, string[]>();
+  for (const { caseId, message } of report.errors) {
+    const cause = causeOf(message);
+    causes.set(cause, [...(causes.get(cause) ?? []), caseId]);
+  }
+  const rows = [...causes].map(([cause, caseIds]) => ({ cause, count: caseIds.length, caseIds }));
+  rows.sort((a, b) => b.count - a.count || (a.cause < b.cause ? -1 : 1));
+  return { count: report.errors.length, causes: rows };
+}
+
+function estimatesOf(report: RecipeReport): Estimates {
+  const recipe = recipeOf(report.id);
+  const { classes, balanced } = classRates(report.confusion, classesOf(recipe));
+  return {
+    agreed: report.cases.filter(({ label, verdict }) => label === verdict).length,
+    agreement: report.agreement,
+    agreementInterval: report.agreementInterval,
+    kappa: report.kappa,
+    kappaInterval: report.kappaInterval,
+    classes,
+    ...(balanced === undefined ? {} : { balancedAccuracy: balanced }),
+    ...(recipe.calls > 1 ? { orderFlips: report.orderFlips } : {}),
+  };
+}
+
+interface Source {
+  set: string;
+  model: string;
+  status: Status;
+  mapping: string;
+  fixtureHash: string;
+  settings: Record<string, unknown>;
+  report: RecipeReport;
+  note?: { supersededBy: string; reason: string };
+}
+
+function entryOf(source: Source): Entry {
+  const { set, model, status, mapping, fixtureHash, settings, report, note } = source;
+  const version = mapping.slice(mapping.lastIndexOf('@'));
+  return {
+    id: `${set}/${report.id}/${model}${status === 'superseded' ? version : ''}`,
+    set,
+    recipe: report.id,
+    model,
+    status,
+    mapping,
+    fixtureHash,
+    judge: report.judge,
+    settings,
+    replyModels: report.replyModels,
+    holdoutCases: report.n + report.errors.length,
+    n: report.n,
+    errors: errorsOf(report),
+    // An incomplete run has no calibrated agreement: its entry carries no estimate.
+    ...(status === 'incomplete' ? {} : estimatesOf(report)),
+    usage: report.usage,
+    ...note,
+    cases: report.cases,
+  };
+}
+
+// --- The summary --------------------------------------------------------------------------------
+
+function modelOf(report: RecipeReport, model: string, where: string): void {
+  if (!report.judge.model.includes(model)) {
+    throw new Error(`${where}: the judge is ${report.judge.model}, not ${model}`);
+  }
+}
+
+async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
+  const models = config.models.join('|');
+  const found = new RegExp(`^holdout-(.+)-(${models})\\.json$`).exec(name);
+  if (found === null) {
+    throw new Error(`${join(config.reports, name)} is no holdout report of ${models}`);
+  }
+  const [, set = '', model = ''] = found;
+  const { settings, fixtureHashes, reports } = await readReportFile(join(config.reports, name));
+  const entries: Entry[] = [];
+  for (const report of reports) {
+    const where = `${set}/${report.id}/${model}`;
+    if (!config.order.includes(`${set}/${report.id}`)) {
+      throw new Error(`${where}: ${set}/${report.id} is not a recipe of the table`);
+    }
+    const incomplete = !report.complete || report.errors.length > 0;
+    if (incomplete !== config.incomplete.includes(where)) {
+      throw new Error(
+        incomplete
+          ? `${where}: the report is incomplete (${report.errors.length} errors); name it in INCOMPLETE to publish it as incomplete`
+          : `${where}: named in INCOMPLETE, but the report is complete`,
+      );
+    }
+    modelOf(report, model, where);
+    checkCounts(report, where);
+    const fixture = await manifestFixture(config.manifests, set, report.id);
+    const fixtureHash = fixtureHashes.get(report.id) ?? '';
+    checkManifest(report, fixtureHash, fixture, where);
+    const status = incomplete ? 'incomplete' : 'complete';
+    entries.push(
+      entryOf({ set, model, status, mapping: fixture.mapping, fixtureHash, settings, report }),
+    );
+  }
+  return entries;
+}
+
+async function supersededEntry(config: Config, item: Superseded, current: Entry[]): Promise<Entry> {
+  const where = `${item.set}/${item.recipe}/${item.model}`;
+  const replacement = current.find(({ id }) => id === where);
+  if (replacement === undefined) throw new Error(`${where}: superseded, but nothing replaced it`);
+  const { settings, fixtureHashes, reports } = await readReportFile(
+    join(config.reports, item.file),
+  );
+  const report = reports.find(({ id }) => id === item.recipe);
+  if (report === undefined) throw new Error(`${item.file} has no report of ${item.recipe}`);
+  const fixtureHash = fixtureHashes.get(item.recipe) ?? '';
+  if (fixtureHash !== item.fixtureHash) {
+    throw new Error(`${where}: the superseded report has the fixtureHash ${fixtureHash}`);
+  }
+  modelOf(report, item.model, where);
+  checkCounts(report, where);
+  const note = { supersededBy: replacement.id, reason: item.reason };
+  return entryOf({
+    set: item.set,
+    model: item.model,
+    status: 'superseded',
+    mapping: item.mapping,
+    fixtureHash,
+    settings,
+    report,
+    note,
+  });
+}
+
+/** The entries of every holdout report of the folder, in the order of the table. */
+export async function summarize(config: Config): Promise<Summary> {
+  const names = (await readdir(config.reports))
+    .filter((name) => name.startsWith('holdout-'))
+    .sort();
+  // One file after the other: the problem that stops the command is the one of the first file.
+  const found: Entry[] = [];
+  for (const name of names) found.push(...(await holdoutEntries(config, name)));
+  const byId = new Map<string, Entry>();
+  for (const entry of found) {
+    if (byId.has(entry.id)) throw new Error(`Two reports for ${entry.id}`);
+    byId.set(entry.id, entry);
+  }
+  const wanted = config.order.flatMap((recipe) =>
+    config.models.map((model) => `${recipe}/${model}`),
+  );
+  const missing = wanted.filter((id) => !byId.has(id));
+  if (missing.length > 0) throw new Error(`No holdout report for ${missing.join(', ')}`);
+  const stale = config.incomplete.filter((id) => byId.get(id)?.status !== 'incomplete');
+  if (stale.length > 0)
+    throw new Error(`Named in INCOMPLETE, but no such report: ${stale.join(', ')}`);
+  const entries = wanted.map((id) => byId.get(id) as Entry);
+  for (const item of config.superseded) entries.push(await supersededEntry(config, item, found));
+  return {
+    wave: 1,
+    split: 'holdout',
+    generatedBy: 'examples/metric-recipes/results/summarize.ts',
+    entries,
+  };
+}
+
+// --- The command --------------------------------------------------------------------------------
+
+interface Options {
+  reports: string;
+  out: string;
+  check: boolean;
+}
+
+function optionsOf(argv: readonly string[]): Options {
+  const options: Options = { reports: DEFAULT_REPORTS, out: DEFAULT_OUT, check: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index] ?? '';
+    if (argument === '--check') {
+      options.check = true;
+    } else if (argument === '--reports' || argument === '--out') {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith('--')) {
+        throw new TypeError(`${argument} needs a value`);
+      }
+      options[argument === '--out' ? 'out' : 'reports'] = value;
+      index += 1;
+    } else {
+      throw new TypeError(`Unknown option ${describeValue(argument)}`);
+    }
+  }
+  return options;
+}
+
+/** The text of the file: `fileText`, with each case on one line, because there are thousands. */
+export function resultsText(summary: Summary): string {
+  const lines: string[] = [];
+  const marked = {
+    ...summary,
+    entries: summary.entries.map((entry) => ({
+      ...entry,
+      cases: entry.cases.map(({ caseId, label, verdict }) => {
+        const fields = [caseId, label, verdict].map((value) => JSON.stringify(value));
+        lines.push(`{ "caseId": ${fields[0]}, "label": ${fields[1]}, "verdict": ${fields[2]} }`);
+        return `@case${lines.length - 1}`;
+      }),
+    })),
+  };
+  return fileText(marked).replace(/"@case(\d+)"/g, (_, index) => lines[Number(index)] ?? '');
+}
+
+async function main(argv: readonly string[]): Promise<void> {
+  const options = optionsOf(argv);
+  const summary = await summarize({ ...WAVE1, reports: options.reports });
+  const text = resultsText(summary);
+  if (options.check) {
+    const found = await readFile(options.out, 'utf8').catch(() => undefined);
+    if (found !== text) {
+      const where =
+        found === undefined
+          ? ' (the file is missing)'
+          : ` (first difference: ${firstDifference(JSON.parse(found), JSON.parse(text))})`;
+      throw new Error(`summarize --check: ${options.out} differs from the reports${where}`);
+    }
+  } else {
+    await writeFile(options.out, text);
+  }
+  const verb = options.check ? 'Checked' : 'Wrote';
+  const incomplete = summary.entries.filter(({ status }) => status === 'incomplete').length;
+  process.stdout.write(
+    `${verb} ${summary.entries.length} entries in ${options.out} (${incomplete} incomplete)\n`,
+  );
+}
+
+if (isMainModule(import.meta.url)) await main(process.argv.slice(2));

@@ -124,15 +124,18 @@ _Path.read_bytes = _read_fixture
     )
 
 
-def run(directory: Path, module_path: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+def run_at(
+    directory: Path, module_path: Path, mode: str, report_name: str, *extra: str
+) -> subprocess.CompletedProcess[str]:
+    """Runs the command in `mode`, with the freeze of the folder and a report of the given name."""
     return subprocess.run(
         [
             sys.executable,
             str(SCRIPT),
             str(module_path),
-            "development",
+            mode,
             str(directory / "freeze.json"),
-            str(directory / "report.json"),
+            str(directory / report_name),
             *extra,
         ],
         cwd=ROOT,
@@ -140,6 +143,10 @@ def run(directory: Path, module_path: Path, *extra: str) -> subprocess.Completed
         text=True,
         check=False,
     )
+
+
+def run(directory: Path, module_path: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return run_at(directory, module_path, "development", "report.json", *extra)
 
 
 def report_of(directory: Path) -> dict[str, Any]:
@@ -201,6 +208,28 @@ def test_a_complete_report_is_saved_with_settings_coverage_and_the_calls_of_each
     assert calls_of(module_path) == CALLS
 
 
+def test_the_summary_of_each_recipe_the_order_flips_and_the_smoke_note_are_printed(
+    tmp_path: Path,
+) -> None:
+    result = run(tmp_path, write_fake_model(tmp_path))
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    # The fake judge passes every case: it finds 3 of 3 human passes and 0 of 3 human failures.
+    assert "faithfulness: n 6, errors 0, agreement 0.500 (0.188 to 0.812), kappa 0.000" in lines
+    rates = next(line for line in lines if line.startswith("faithfulness: TPR"))
+    assert rates.startswith(
+        "faithfulness: TPR 1.000 (0.439 to 1.000; 3/3), TNR 0.000 (0.000 to 0.561; 0/3), "
+        "balanced accuracy 0.500 ("
+    )
+    # The fake model reports no usage and no cost.
+    assert "faithfulness: tokens in 0, out 0, reasoning n/a, cost n/a" in lines
+    assert sum(line.startswith("preference: ") for line in lines) == 4
+    assert lines[-1] == (
+        f"Saved {tmp_path / 'report.json'}. Inspect every disagreement. "
+        "This is smoke calibration, not accuracy validation."
+    )
+
+
 def test_the_settings_load_before_the_report_is_reserved_and_it_is_reserved_before_any_call(
     tmp_path: Path,
 ) -> None:
@@ -233,7 +262,7 @@ def test_a_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: P
             assert len(row[field]) == 71
 
 
-def test_a_fixture_that_a_person_broke_is_refused_before_a_freeze_or_a_model_call(
+def test_a_fixture_that_a_person_broke_is_refused_before_a_freeze_a_report_or_a_model_call(
     tmp_path: Path,
 ) -> None:
     module_path = write_fake_model(tmp_path)
@@ -245,15 +274,16 @@ def test_a_fixture_that_a_person_broke_is_refused_before_a_freeze_or_a_model_cal
     )
     result = run(tmp_path, module_path)
     assert result.returncode != 0
-    report = report_of(tmp_path)
-    assert "summary-quality" in report["error"]
-    assert "evidence.request must be a nonblank string" in report["error"]
-    assert report["completed"] == []
+    assert "summary-quality" in result.stderr
+    assert "evidence.request must be a nonblank string" in result.stderr
+    assert not (tmp_path / "report.json").exists()
     assert_nothing_written(tmp_path, module_path)
 
 
 @pytest.mark.parametrize("stage", ["module", "freeze"])
-def test_a_module_or_freeze_error_makes_no_model_call(tmp_path: Path, stage: str) -> None:
+def test_a_module_or_freeze_error_is_refused_before_a_report_or_a_model_call(
+    tmp_path: Path, stage: str
+) -> None:
     module_path = write_fake_model(tmp_path)
     if stage == "module":
         module_path.write_text('raise RuntimeError("fake module failed")', encoding="utf-8")
@@ -261,14 +291,28 @@ def test_a_module_or_freeze_error_makes_no_model_call(tmp_path: Path, stage: str
         (tmp_path / "freeze.json").write_text("{}", encoding="utf-8")
     result = run(tmp_path, module_path)
     assert result.returncode != 0
-    if stage == "module":
-        assert "fake module failed" in result.stderr
-        assert not (tmp_path / "report.json").exists()
-    else:
-        record = report_of(tmp_path)
-        assert "Error: Frozen model" in record["error"]
-        assert record["completed"] == []
+    assert ("fake module failed" if stage == "module" else "Frozen model") in result.stderr
+    assert not (tmp_path / "report.json").exists()
     assert calls_of(module_path) == 0
+
+
+def test_a_holdout_without_a_freeze_is_refused_before_the_report_so_that_the_path_stays_free(
+    tmp_path: Path,
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    refused = run_at(tmp_path, module_path, "holdout", "holdout.json")
+    assert refused.returncode != 0
+    assert "freeze.json" in refused.stderr
+    assert not (tmp_path / "holdout.json").exists()
+    assert calls_of(module_path) == 0
+    # Development saves the freeze, and the path that the refused run named is still free.
+    development = run_at(tmp_path, module_path, "development", "development.json")
+    assert development.returncode == 0, development.stderr
+    holdout = run_at(tmp_path, module_path, "holdout", "holdout.json")
+    assert holdout.returncode == 0, holdout.stderr
+    saved = json.loads((tmp_path / "holdout.json").read_text(encoding="utf-8"))
+    assert saved["split"] == "holdout"
+    assert saved["complete"] is True
 
 
 def test_invalid_settings_are_refused_before_a_report_is_reserved_or_the_model_is_called(
@@ -342,10 +386,15 @@ def test_a_throwing_error_name_getter_does_not_prevent_a_failure_record(tmp_path
         raise RuntimeError("error name must not be read")
 
 settings = {}
+reads = {"id": 0}
 class FakeModel:
+    # The first read is the check before the report is reserved. The second is the run's.
     @property
     def id(self):
-        raise BrokenNameError("original failure")
+        reads["id"] += 1
+        if reads["id"] > 1:
+            raise BrokenNameError("original failure")
+        return "fake:throwing"
 
     async def generate(self, request):
         raise RuntimeError("model must not be called")
@@ -356,11 +405,11 @@ model = FakeModel()
     )
     result = run(tmp_path, module_path)
     assert result.returncode != 0
-    assert report_of(tmp_path) == {
-        "split": "development",
-        "error": "Error: original failure",
-        "completed": [],
-    }
+    record = report_of(tmp_path)
+    assert record["model"] == "fake:throwing"
+    assert record["split"] == "development"
+    assert record["error"] == "Error: original failure"
+    assert record["completed"] == []
     assert calls_of(module_path) == 0
 
 
@@ -381,9 +430,14 @@ def test_a_replacement_report_is_left_as_it_is_when_the_fake_model_replaces_the_
 
 report = Path(__file__).with_name("report.json")
 settings = {}
+reads = {"id": 0}
 class ReplacementFailureModel:
+    # The first read is the check before the report is reserved. The second is the run's.
     @property
     def id(self):
+        reads["id"] += 1
+        if reads["id"] == 1:
+            return "fake:replacement"
         report.rename(report.with_name("reserved-report.json"))
         report.write_text("replacement report", encoding="utf-8")
         raise RuntimeError("fake model replacement failure")
@@ -400,11 +454,9 @@ model = ReplacementFailureModel()
     assert "fake model replacement failure" in result.stderr
     assert (tmp_path / "report.json").read_text(encoding="utf-8") == "replacement report"
     failure = json.loads((tmp_path / "reserved-report.json").read_text(encoding="utf-8"))
-    assert failure == {
-        "split": "development",
-        "error": "Error: fake model replacement failure",
-        "completed": [],
-    }
+    assert failure["split"] == "development"
+    assert failure["error"] == "Error: fake model replacement failure"
+    assert failure["completed"] == []
     assert calls_of(module_path) == 0
 
 

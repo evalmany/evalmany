@@ -1,0 +1,189 @@
+"""The model module of the README, run against a fake `urlopen`: no network, no key, no paid call.
+
+The test writes the first `python` block of the README as a module and imports it, so a README
+that breaks the module breaks the test.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import io
+import json
+import re
+import urllib.request
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from trialkit.core import (
+    InfrastructureError,
+    ModelMessage,
+    ModelRequest,
+    TokenUsage,
+    is_infrastructure_error,
+)
+from trialkit.core.util import describe_value
+
+README = Path(__file__).resolve().parents[1] / "README.md"
+REQUEST = ModelRequest(
+    messages=[
+        ModelMessage("system", "Grade the answer."),
+        ModelMessage("user", "Is the sky blue?"),
+    ],
+    json_schema={"name": "verdict", "schema": {"type": "object"}},
+)
+
+
+def chat_reply(finish_reason: str | None = "stop") -> dict[str, Any]:
+    """What OpenRouter answers, as the module reads it."""
+    return {
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "provider": "DeepInfra",
+        "choices": [
+            {
+                "finish_reason": finish_reason,
+                "message": {"role": "assistant", "content": '{"reason":"Blue.","pass":true}'},
+            }
+        ],
+        "usage": {
+            "prompt_tokens": 200,
+            "completion_tokens": 80,
+            "completion_tokens_details": {"reasoning_tokens": 60},
+            "cost": 0.0002,
+        },
+    }
+
+
+def module_source() -> str:
+    """The first `python` block after the heading of the model module."""
+    text = README.read_text(encoding="utf-8")
+    section = text[text.index("## The model module") :]
+    found = re.search(r"```python\n(.*?)\n```", section, re.DOTALL)
+    if found is None:
+        raise ValueError("The model module of the README has no python block")
+    return found.group(1) + "\n"
+
+
+def load(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    judge: str | None = None,
+    max_tokens: str | None = None,
+) -> ModuleType:
+    """Imports a fresh copy of the module with the environment variables of a run."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    for name, value in (("JUDGE", judge), ("JUDGE_MAX_TOKENS", max_tokens)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    file = tmp_path / "judge.py"
+    file.write_text(module_source(), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("readme_judge", file)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fake_urlopen(monkeypatch: pytest.MonkeyPatch, body: dict[str, Any]) -> list[dict[str, Any]]:
+    """Replaces `urlopen` with a function that answers `body`, and returns the requests it got."""
+    sent: list[dict[str, Any]] = []
+
+    def urlopen(http: urllib.request.Request, **_options: object) -> io.BytesIO:
+        assert isinstance(http.data, bytes)
+        sent.append({"url": http.full_url, "body": json.loads(http.data)})
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return sent
+
+
+def test_a_finished_reply_gives_its_text_the_provider_and_the_usage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sent = fake_urlopen(monkeypatch, chat_reply())
+    module = load(monkeypatch, tmp_path)
+    assert module.model.id == "openrouter:deepseek/deepseek-v4.1-flash-1017"
+    reply = asyncio.run(module.model.generate(REQUEST))
+    assert reply.text == '{"reason":"Blue.","pass":true}'
+    assert reply.model == "deepseek/deepseek-v4.1-flash-1017 via DeepInfra"
+    assert reply.usage == TokenUsage(
+        input_tokens=200, output_tokens=80, reasoning_tokens=60, cost=0.0002
+    )
+    assert [item["url"] for item in sent] == ["https://openrouter.ai/api/v1/chat/completions"]
+
+
+@pytest.mark.parametrize("reason", ["length", "content_filter"])
+def test_a_reply_that_did_not_finish_is_an_infrastructure_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reason: str
+) -> None:
+    fake_urlopen(monkeypatch, chat_reply(reason))
+    module = load(monkeypatch, tmp_path)
+    with pytest.raises(
+        InfrastructureError, match=f"^OpenRouter reply ended with {reason}$"
+    ) as caught:
+        asyncio.run(module.model.generate(REQUEST))
+    assert is_infrastructure_error(caught.value)
+
+
+@pytest.mark.parametrize(("text", "limit"), [(None, 500), ("1000", 1000), ("2000", 2000)])
+def test_the_output_limit_is_judge_max_tokens_and_500_by_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str | None, limit: int
+) -> None:
+    sent = fake_urlopen(monkeypatch, chat_reply())
+    module = load(monkeypatch, tmp_path, max_tokens=text)
+    asyncio.run(module.model.generate(REQUEST))
+    assert module.settings["max_tokens"] == limit
+    assert sent[0]["body"]["max_tokens"] == limit
+
+
+PINS: list[tuple[str, str, str, int | None]] = [
+    ("deepseek", "deepseek/deepseek-v4.1-flash-1017", "deepinfra/fp8", 0),
+    ("haiku", "anthropic/claude-haiku-5.5", "anthropic", None),
+]
+
+
+@pytest.mark.parametrize("pin", PINS, ids=[pin[0] for pin in PINS])
+def test_the_provider_is_pinned_and_reasoning_is_off(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pin: tuple[str, str, str, int | None]
+) -> None:
+    judge, model_id, provider, temperature = pin
+    sent = fake_urlopen(monkeypatch, chat_reply())
+    module = load(monkeypatch, tmp_path, judge=judge)
+    asyncio.run(module.model.generate(REQUEST))
+    assert module.settings == {
+        "temperature": temperature,
+        "provider": provider,
+        "reasoning_effort": "none",
+        "max_tokens": 500,
+    }
+    body = sent[0]["body"]
+    assert body["model"] == model_id
+    assert body["reasoning"] == {"effort": "none"}
+    assert body["provider"] == {
+        "order": [provider],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+
+
+def test_a_judge_that_is_neither_deepseek_nor_haiku_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match=re.escape("JUDGE must be deepseek or haiku, got 'gpt'")):
+        load(monkeypatch, tmp_path, judge="gpt")
+
+
+@pytest.mark.parametrize("text", ["abc", "0", "1.5", "-5", "1e3", ""])
+def test_a_limit_that_is_no_positive_integer_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    message = f"JUDGE_MAX_TOKENS must be a positive integer, got {describe_value(text)}"
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        load(monkeypatch, tmp_path, max_tokens=text)

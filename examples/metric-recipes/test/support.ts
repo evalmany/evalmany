@@ -1,6 +1,12 @@
 // Helpers of the tests: the shared fixtures of `spec/`, a fake model and the shared mutation table.
 import { readFileSync } from 'node:fs';
-import { fromFunction, type ModelClient, type ModelReply, type ModelRequest } from '@trialkit/core';
+import {
+  fromFunction,
+  type ModelClient,
+  type ModelReply,
+  type ModelRequest,
+  wilson,
+} from '@trialkit/core';
 import { isPlainObject } from '@trialkit/core/util';
 import {
   type Recipe,
@@ -13,6 +19,40 @@ import {
 export function readSpec<T>(name: string): T {
   const url = new URL(`../../../spec/fixtures/${name}`, import.meta.url);
   return JSON.parse(readFileSync(url, 'utf8')) as T;
+}
+
+/** A stored label and the verdict of the judge on one case. */
+export interface Pair {
+  label: boolean | string;
+  verdict: boolean | string;
+}
+
+/**
+ * `kappa` and its interval as the calibration report of `spec/calibration.md` defines them, from
+ * the stored labels and the verdicts alone. With S the sum over the labels of (cases that the human
+ * gave the label) × (cases that the judge gave it) and T the cases where they agree, kappa is
+ * (n T - S) / (n² - S), and each end of the Wilson interval of T / n goes through the same map, the
+ * lower end cut at -1. The interval is `{ low: -1, high: 1 }` where kappa is undefined.
+ */
+export function kappaStats(pairs: readonly Pair[]) {
+  const n = pairs.length;
+  const humans = new Map<string, number>();
+  const judges = new Map<string, number>();
+  let agreed = 0;
+  for (const { label, verdict } of pairs) {
+    humans.set(String(label), (humans.get(String(label)) ?? 0) + 1);
+    judges.set(String(verdict), (judges.get(String(verdict)) ?? 0) + 1);
+    if (label === verdict) agreed += 1;
+  }
+  let byChance = 0;
+  for (const [label, count] of humans) byChance += count * (judges.get(label) ?? 0);
+  const kappa = (n * agreed - byChance) / (n * n - byChance);
+  const { low, high } = wilson(agreed, n);
+  const scale = (end: number) => (n * n * end - byChance) / (n * n - byChance);
+  const interval = Number.isNaN(kappa)
+    ? { low: -1, high: 1 }
+    : { low: Math.max(-1, scale(low)), high: scale(high) };
+  return { kappa, interval };
 }
 
 /** Values that are no object, as the input of a case. Every recipe refuses each of them. */
@@ -185,4 +225,53 @@ function editElement(array: unknown[], key: Step, edit: Edit, item: RecipeCase):
 function editMember(object: Record<string, unknown>, key: string, edit: Edit): void {
   if ('append' in edit) (object[key] as unknown[]).push(expand(edit.append));
   else object[key] = expand(edit.set);
+}
+
+// --- Real fixtures of invented text -----------------------------------------------------------
+
+/** What `realFixture` builds. */
+export interface RealOptions {
+  /** Cases in each split. Default: 30. */
+  perSplit?: number;
+  /** The label of the case at `index` of a split. Default: the labels of the recipe in turn. */
+  label?: (index: number) => boolean | string;
+}
+
+/** The provenance that each case of a real fixture carries. */
+export const PROVENANCE = {
+  dataset: 'example-set',
+  revision: '0123456789abcdef0123456789abcdef01234567',
+  license: 'MIT',
+  attribution: 'Example Authors, MIT license',
+  mapping: 'example-mapping@1',
+} as const;
+
+/**
+ * A real fixture of invented text for a recipe whose evidence is a question, passages and an
+ * answer: two splits of the same size, each case in a group of its own, labels in turn.
+ */
+export function realFixture(id: string, options: RealOptions = {}): RecipeFixture {
+  const { perSplit = 30 } = options;
+  const recipe = recipeOf(id);
+  const labels: (boolean | string)[] =
+    recipe.labels.length === 0 ? [true, false] : [...recipe.labels];
+  const label =
+    options.label ?? ((index: number) => labels[index % labels.length] as boolean | string);
+  const cases = (['development', 'holdout'] as const).flatMap((split) =>
+    Array.from(
+      { length: perSplit },
+      (_, index): RecipeCase => ({
+        evalCase: {
+          id: `${id}-${split}-${index}`,
+          input: { question: `Question ${split} ${index}?` },
+          metadata: { ...PROVENANCE, group: `source-${split}-${index}` },
+        },
+        output: { answer: `Answer ${index}.`, retrievedContexts: [`Passage ${split} ${index}.`] },
+        label: label(index),
+        rationale: 'Invented for a test.',
+        split,
+      }),
+    ),
+  );
+  return { id, rubric: 'Judge the answer against the sources.', real: true, cases };
 }

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 from trialkit.core import EvalCase, Scorer
 from trialkit.core.adapter import misuse
@@ -71,6 +71,16 @@ MAX_REQUEST_BYTES = 64 * 1024
 """The most UTF-8 bytes of one request, as `canonical_json` writes it."""
 FIXTURE_DIRECTORY = Path(__file__).resolve().parents[2] / "spec/fixtures/metric-recipes"
 _SPLITS = ("development", "holdout")
+Mode = Literal["development", "holdout", "pilot"]
+"""What a run does: one split of the fixtures, or the pilot, which runs 20 development cases."""
+MIN_REAL_CASES = 20
+"""A real fixture has at least this many cases in each split: the size of the pilot."""
+PILOT_CASES = 20
+"""The cases that the pilot runs for each of its recipes."""
+PILOT_RECIPES = ("faithfulness", "citation-grounding", "context-sufficiency")
+"""The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels."""
+_PROVENANCE_KEYS = ("dataset", "revision", "license", "attribution", "group", "mapping")
+"""The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings."""
 
 Row = Mapping[str, Any]
 Fixture = Mapping[str, Any]
@@ -83,6 +93,15 @@ Evidence = Callable[[EvalCase[Any, Any], Any], Mapping[str, object]]
 class LoadedRecipe(TypedDict):
     fixture: dict[str, Any]
     fixture_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    """How a run is made: what it runs, and how many model calls it makes at the same time."""
+
+    mode: Mode
+    concurrency: int = 1
+    """Calls at the same time. The check before the run always makes one at a time."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -455,23 +474,60 @@ def projected_case(recipe: Recipe, row: Row) -> dict[str, Any]:
 
 
 def read_fixtures(directory: Path = FIXTURE_DIRECTORY) -> list[LoadedRecipe]:
-    """The fixture of each recipe, in the order of `RECIPES`. A stray fixture file is an error."""
-    names = [f"{recipe.id}.v{recipe.template.version}.json" for recipe in RECIPES]
-    unknown = sorted(
-        file.name
-        for file in directory.glob("*.json")
-        if _is_fixture_name(file.name) and file.name not in names
-    )
+    """The fixtures of one folder, in the order of `RECIPES`.
+
+    A fixture file without a recipe is an error. A folder of real fixtures has some of the recipes;
+    a folder without the marker `real` has all of them, and a folder cannot have both kinds.
+    """
+    names = {recipe.id: f"{recipe.id}.v{recipe.template.version}.json" for recipe in RECIPES}
+    found = sorted(file.name for file in directory.glob("*.json") if _is_fixture_name(file.name))
+    unknown = [file for file in found if file not in names.values()]
     if unknown:
         raise ValueError(f"No recipe for the fixture files {', '.join(unknown)}")
+    present = [recipe for recipe in RECIPES if names[recipe.id] in found]
+    if not present:
+        raise ValueError("Found no fixture file")
     loaded: list[LoadedRecipe] = []
-    for recipe, name in zip(RECIPES, names, strict=True):
+    for recipe in present:
+        name = names[recipe.id]
         content = (directory / name).read_bytes()
         fixture = json.loads(content)
         if fixture["id"] != recipe.id:
             raise ValueError(f"{name}: the id is {describe_value(fixture['id'])}")
         loaded.append({"fixture": fixture, "fixture_hash": "sha256:" + sha256(content).hexdigest()})
+    real = [names[item["fixture"]["id"]] for item in loaded if item["fixture"].get("real") is True]
+    fictional = [
+        names[item["fixture"]["id"]] for item in loaded if item["fixture"].get("real") is not True
+    ]
+    if real and fictional:
+        raise ValueError(
+            f"A folder holds real fixtures ({', '.join(real)}) "
+            f"and fictional fixtures ({', '.join(fictional)})"
+        )
+    missing = [name for name in names.values() if name not in found]
+    if not real and missing:
+        raise ValueError(f"Missing fixture files: {', '.join(missing)}")
     return loaded
+
+
+def read_fixture_folders(folders: Sequence[str]) -> list[LoadedRecipe]:
+    """The fixtures of several folders, in the order of `RECIPES`.
+
+    A folder is a path, as the person gave it. A recipe in two folders is an error: a report has
+    one verdict list for each recipe.
+    """
+    folder_of: dict[str, str] = {}
+    loaded: list[LoadedRecipe] = []
+    for folder in folders:
+        for item in read_fixtures(Path(folder).resolve()):
+            recipe_id = item["fixture"]["id"]
+            if recipe_id in folder_of:
+                raise ValueError(
+                    f"The recipe {recipe_id} is in two folders: {folder_of[recipe_id]} and {folder}"
+                )
+            folder_of[recipe_id] = folder
+            loaded.append(item)
+    return [item for recipe in RECIPES for item in loaded if item["fixture"]["id"] == recipe.id]
 
 
 def _is_fixture_name(name: str) -> bool:
@@ -518,6 +574,77 @@ def _check_counts(fixture: Fixture) -> None:
         raise ValueError(f"{fixture['id']}: expected {len(_SPLITS) * count} cases")
 
 
+def _is_real(fixture: Fixture) -> bool:
+    """True for a real fixture. The marker is `true` or absent: another value is a mistake."""
+    if "real" in fixture and fixture["real"] is not True:
+        raise TypeError(
+            f"{fixture['id']}: real must be true or absent, got {describe_value(fixture['real'])}"
+        )
+    return "real" in fixture
+
+
+def _check_real_counts(fixture: Fixture) -> None:
+    """The counts of a real fixture: enough cases in each split, and two human labels in each."""
+    for row in fixture["cases"]:
+        if row["split"] not in _SPLITS:
+            raise ValueError(
+                f"{fixture['id']}: {row['evalCase']['id']} "
+                f'split must be "development" or "holdout", got {describe_value(row["split"])}'
+            )
+    for split in _SPLITS:
+        count = sum(row["split"] == split for row in fixture["cases"])
+        if count < MIN_REAL_CASES:
+            raise ValueError(
+                f"{fixture['id']}: expected at least {MIN_REAL_CASES} {split} cases, got {count}"
+            )
+    for split in _SPLITS:
+        labels = {canonical_json(row["label"]) for row in fixture["cases"] if row["split"] == split}
+        if len(labels) < 2:
+            raise ValueError(
+                f"{fixture['id']}: the {split} cases need at least two different human labels"
+            )
+
+
+def _is_flat(value: object) -> bool:
+    """True for a string, a boolean or a finite number: what `EvalCase.metadata` holds."""
+    if isinstance(value, str | bool):
+        return True
+    try:
+        return isinstance(value, int | float) and math.isfinite(value)
+    except OverflowError:  # An integer that no double holds.
+        return False
+
+
+def _check_provenance(row: Row) -> None:
+    """The provenance of a real case: each key of the list, and flat values for the other keys."""
+    metadata = row["evalCase"].get("metadata")
+    if not is_plain_object(metadata):
+        raise TypeError("metadata must be an object")
+    for key in _PROVENANCE_KEYS:
+        _filled_text(metadata.get(key), f"metadata.{key}")
+    for key, value in metadata.items():
+        if not _is_flat(value):
+            raise TypeError(
+                f"metadata.{key} must be a string, a finite number or a boolean, "
+                f"got {describe_value(value)}"
+            )
+
+
+def _check_groups(fixture: Fixture) -> None:
+    """Cases of one group (of one dataset) stay in one split. The first break is named."""
+    first: dict[tuple[str, str], dict[str, str]] = {}
+    for row in fixture["cases"]:
+        metadata = row["evalCase"]["metadata"]
+        seen = first.setdefault((metadata["dataset"], metadata["group"]), {})
+        seen.setdefault(row["split"], row["evalCase"]["id"])
+        if "development" in seen and "holdout" in seen:
+            raise ValueError(
+                f"{fixture['id']}: group {describe_value(metadata['group'])} "
+                f"of dataset {describe_value(metadata['dataset'])} is in both splits "
+                f"(cases {seen['development']} and {seen['holdout']})"
+            )
+
+
 def request_json(request: ModelRequest) -> dict[str, Any]:
     """A request as JSON: what `canonical_json` measures and hashes."""
     wire: dict[str, Any] = {
@@ -536,20 +663,29 @@ async def check_fixture(
 ) -> list[dict[str, Any]]:
     """Raise the first problem of a fixture, before anyone pays for a model call.
 
-    It checks the counts of the two splits, each case (its input, spans, label and what the judge
-    never reads), and every item that the judge grades, sent to a local fake model. It returns the
-    requests that the judge made for them, in order (two for each case of the pairwise judge), as
-    JSON (`messages`, `jsonSchema`, `temperature`), so that a caller can hash what the judge
-    sends. No request may have more than `MAX_REQUEST_BYTES`; that is the one size rule.
+    It checks the counts of the two splits, each case (its input, spans, label, what the judge
+    never reads and, for a real fixture, its provenance), the groups of a real fixture, and every
+    item that the judge grades, sent to a local fake model. It returns the requests that the judge
+    made for them, in order (two for each case of the pairwise judge), as JSON (`messages`,
+    `jsonSchema`, `temperature`), so that a caller can hash what the judge sends. No request may
+    have more than `MAX_REQUEST_BYTES`; that is the one size rule.
     """
     recipe = recipe_of(fixture["id"])
-    _check_counts(fixture)
+    real = _is_real(fixture)
+    if real:
+        _check_real_counts(fixture)
+    else:
+        _check_counts(fixture)
     labeled: list[dict[str, Any]] = []
     for row in fixture["cases"]:
         with _in_case(recipe, row):
             _check_case(recipe, row)
+            if real:
+                _check_provenance(row)
         with _in_case(recipe, row, "invalid projection: "):
             labeled.append(projected_case(recipe, row))
+    if real:
+        _check_groups(fixture)
     return await _dry_run(recipe, fixture, labeled, settings)
 
 
@@ -595,7 +731,13 @@ def labeled_output(row: Row) -> LabeledOutput:
     """The item as `calibrate` takes it."""
     case = row["evalCase"]
     return LabeledOutput(
-        EvalCase(case["id"], case["input"], case.get("expected")),
+        EvalCase(
+            case["id"],
+            case["input"],
+            case.get("expected"),
+            tags=case.get("tags"),
+            metadata=case.get("metadata"),
+        ),
         row["output"],
         row["label"],
         spans=row.get("spans"),
@@ -679,12 +821,62 @@ def _coverage(rows: Sequence[Row], report: CalibrationReport) -> dict[str, Any]:
     return {"expected": len(rows), "scored": report.n, "targets": targets}
 
 
+def pilot_cases(recipe: Recipe, rows: Sequence[Row]) -> list[Row]:
+    """The development cases that the pilot runs for a recipe, in file order.
+
+    It takes the first case of each label, in the order of the labels of the recipe (`True` and
+    `False` for a verdict), then the second of each, and so on, until it has `PILOT_CASES`.
+    """
+    labels: list[bool | str] = list(recipe.labels) if recipe.labels else [True, False]
+    lists = [
+        [
+            index
+            for index, row in enumerate(rows)
+            if row["split"] == "development" and row["label"] == label
+        ]
+        for label in labels
+    ]
+    chosen: set[int] = set()
+    for position in range(max(len(indexes) for indexes in lists)):
+        for indexes in lists:
+            if position < len(indexes) and len(chosen) < PILOT_CASES:
+                chosen.add(indexes[position])
+    return [row for index, row in enumerate(rows) if index in chosen]
+
+
+def pilot_fixtures(fixtures: Sequence[LoadedRecipe]) -> list[LoadedRecipe]:
+    """The fixtures that the pilot runs, in the order of `RECIPES`.
+
+    Raises when one of its recipes has no fixture, or fewer than `PILOT_CASES` development cases.
+    """
+    chosen = [item for item in fixtures if item["fixture"]["id"] in PILOT_RECIPES]
+    found = {item["fixture"]["id"] for item in chosen}
+    missing = [recipe_id for recipe_id in PILOT_RECIPES if recipe_id not in found]
+    if missing:
+        raise ValueError(
+            f"pilot needs a fixture of each of {', '.join(PILOT_RECIPES)}; "
+            f"missing: {', '.join(missing)}"
+        )
+    for item in chosen:
+        fixture = item["fixture"]
+        count = sum(row["split"] == "development" for row in fixture["cases"])
+        if count < PILOT_CASES:
+            raise ValueError(
+                f"pilot needs {PILOT_CASES} development cases of {fixture['id']}, found {count}"
+            )
+    return chosen
+
+
 async def calibrate_recipe(
-    fixture: Fixture, model: ModelClient, settings: Mapping[str, Any], split: str
+    fixture: Fixture, model: ModelClient, settings: Mapping[str, Any], run: Run
 ) -> dict[str, Any]:
     """Errors stay out of agreement. The report is complete when every selected case was scored."""
     recipe = recipe_of(fixture["id"])
-    rows = [row for row in fixture["cases"] if row["split"] == split]
+    rows = (
+        pilot_cases(recipe, fixture["cases"])
+        if run.mode == "pilot"
+        else [row for row in fixture["cases"] if row["split"] == run.mode]
+    )
     labeled = [labeled_output(projected_case(recipe, row)) for row in rows]
     reply_models: set[str] = set()
 
@@ -694,7 +886,9 @@ async def calibrate_recipe(
         return reply
 
     observed = from_function(model.id, generate)
-    report = await calibrate(recipe_judge(fixture, observed, settings), labeled, concurrency=1)
+    report = await calibrate(
+        recipe_judge(fixture, observed, settings), labeled, concurrency=run.concurrency
+    )
     return {
         "id": fixture["id"],
         "replyModels": sorted(reply_models),

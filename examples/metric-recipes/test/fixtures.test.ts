@@ -55,11 +55,11 @@ describe('the recipe table', () => {
     expect(loaded.map(({ fixture }) => fixture.id)).toEqual(RECIPES.map(({ id }) => id));
   });
 
-  it('refuses a fixture file that no recipe uses, and a fixture file that is missing', async () => {
+  it('refuses a fixture file that no recipe uses, and a folder with no fixture file', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
     try {
       const url = pathToFileURL(`${directory}/`);
-      await expect(readFixtures(url)).rejects.toThrow(/ENOENT.*\.v\d+\.json/);
+      await expect(readFixtures(url)).rejects.toThrow('Found no fixture file');
       await writeFile(join(directory, 'made-up.v1.json'), '{}');
       await expect(readFixtures(url)).rejects.toThrow(
         'No recipe for the fixture files made-up.v1.json',

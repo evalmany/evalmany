@@ -498,6 +498,8 @@ for flip in report.stability.unstable:
 
 Evals do not repeat a judge, so a stability measured here is the judge's variance on fixed outputs. [Stability](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability) pins the rules.
 
+Shipped metric templates were calibrated on public labeled data for DeepSeek V4.1 Flash and Claude Haiku 5.5, with human labels and, for instruction following, the labels of the IFEval verifiers (the [Wave 1 results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#wave-1-results) list the recipes and the numbers); an app still calibrates on its own data.
+
 ## Generate cases
 
 ```python

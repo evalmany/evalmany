@@ -1,0 +1,1981 @@
+{
+  "name": "mtbench",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "mtbench",
+      "name": "MT-Bench human judgments",
+      "host": "huggingface",
+      "repo": "lmsys/mt_bench_human_judgments",
+      "revision": "f7d2896d2cc5d80f8b55c2bbc722613555233c25",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://huggingface.co/datasets/lmsys/mt_bench_human_judgments/blob/f7d2896d2cc5d80f8b55c2bbc722613555233c25/README.md",
+      "attribution": "MT-Bench human judgments (Zheng et al., LMSYS, 2023; CC BY 4.0); the answers come from GPT-4, GPT-3.5-turbo, Claude-v1, Vicuna-13B, Alpaca-13B and LLaMA-13B, whose providers may set terms for their outputs",
+      "files": [
+        {
+          "path": "data/human-00000-of-00001-25f4910818759289.parquet",
+          "sha256": "4877bc46a40929f4082c3c79593700fb897b1d6c7f4c473032694a01322f5769",
+          "bytes": 738612
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "preference",
+      "version": "1",
+      "mapping": "mtbench-preference@2",
+      "rubricSha256": "bc6090c847934cdedee6ee58f3749321fa29953e51c8d2c3bdb09b987103fefc",
+      "fixtureSha256": "dc08c1c81a8ef5c9633fe7c139172175fb596f6317108abd56d3618ffa78b425",
+      "rules": {
+        "redistribution": "committed: CC BY 4.0; the answers come from models whose providers may set terms for them, named in the notice",
+        "file": "data/human-00000-of-00001-25f4910818759289.parquet",
+        "turn": 1,
+        "items": "one for each question and pair of models, with the votes of all experts",
+        "label": "the choice that every vote made, with at least 2 votes: candidate, baseline or tie; an item with a vote that differs, or with one vote, is dropped",
+        "ties": "reported apart: metadata.tie is true on a tie, the weak class even when unanimous; keep ties out of the headline agreement",
+        "sides": "a seeded coin flip for each item decides which of the two models is the candidate",
+        "group": "question id",
+        "cap": "4 per question over all labels, by rank",
+        "perLabel": {
+          "development": {
+            "candidate": 15,
+            "baseline": 15,
+            "tie": 10
+          },
+          "holdout": {
+            "candidate": 45,
+            "baseline": 45,
+            "tie": 30
+          }
+        },
+        "limits": {
+          "evidenceBytes": 32000
+        }
+      },
+      "cases": [
+        {
+          "id": "mtbench-109-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "109",
+          "label": "baseline",
+          "fields": {
+            "input.request": "54656983aea9e571f881a95c5748981296b2b2c2e251781e3cf12bca7b3d32c7",
+            "output.baseline": "fbf4147827b34c59d656a2b0fdcf1075e48c51cd8798fa225a1ed4ec7840e22b",
+            "output.candidate": "43ed6f721b82cc9d8e0b67570d28788e9baa0713b7a2000e55fc0e0210ecf3bb",
+            "rationale": "6d351d69e1850827320864512b99be8d7bbd90e461bccbbb2e0ad855205a8170"
+          }
+        },
+        {
+          "id": "mtbench-108-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "108",
+          "label": "baseline",
+          "fields": {
+            "input.request": "034f7bf4e9b2cf714a71eb141bc7383ec4d617401140cbc15fe8a80eb672cea6",
+            "output.baseline": "bcc097e2e7859f4be7a6c8ffa7efb488255f5dd5a6906dcba7ccc17edb4849fd",
+            "output.candidate": "e63dcaa35ffc18c98537d986643ecedf305250e36efba0cbc757e856eeb9afe1",
+            "rationale": "abeeff3bcc2b18ec7a2ed27bec901c9dfdc177d503806bedbd68c557c3f02d81"
+          }
+        },
+        {
+          "id": "mtbench-85-claude-v1-gpt-3.5-turbo",
+          "split": "development",
+          "group": "85",
+          "label": "tie",
+          "fields": {
+            "input.request": "5b9ed9f841805e93141991fcf2a2f178fe64f39ecfa390fcb8ec01507dc1d04a",
+            "output.baseline": "81ff3446fcb818baa78415ff1a1837c8b946da944e108e42de32be4c5098bbb6",
+            "output.candidate": "49feef4c18c9b73ab4258e378b80b3217c698bc0f1d639444412ba3822af4c14",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-81-alpaca-13b-gpt-3.5-turbo",
+          "split": "development",
+          "group": "81",
+          "label": "baseline",
+          "fields": {
+            "input.request": "ae0703a93d5816aaeadc9bb86cf60a81a2f6b4b7ae3474a4969ee2829b7f3e98",
+            "output.baseline": "13f0cb3aa1036b6626eba9158f73e3b1690065bba5a34755c0203b35fc55d63b",
+            "output.candidate": "432d51ab3c7dd52dafb520a975cfe2af66d37b2359518f3eedb12159e47587d0",
+            "rationale": "81bcc2087f89f8f7f8e2c70406d3cfa0b430e762a1f43721f87ea7578df77068"
+          }
+        },
+        {
+          "id": "mtbench-104-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "104",
+          "label": "tie",
+          "fields": {
+            "input.request": "b16eb1dd0053d6e5ec2603370e3b893c2d7d857d7e6cfbc2ef12adb0617500a8",
+            "output.baseline": "a679aa0fc3e7ffaa72c681afb0eca8d6296633e777fe87aa84ec62a6b22756b1",
+            "output.candidate": "a679aa0fc3e7ffaa72c681afb0eca8d6296633e777fe87aa84ec62a6b22756b1",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-85-alpaca-13b-claude-v1",
+          "split": "development",
+          "group": "85",
+          "label": "baseline",
+          "fields": {
+            "input.request": "5b9ed9f841805e93141991fcf2a2f178fe64f39ecfa390fcb8ec01507dc1d04a",
+            "output.baseline": "49feef4c18c9b73ab4258e378b80b3217c698bc0f1d639444412ba3822af4c14",
+            "output.candidate": "b1fec55eb0fe221786e2d57f4da98685a7ff4050c8b0820db42b936082958264",
+            "rationale": "99b21214bc7ab24e33be96ecd0c3eb8ee7ce73aee53fdd106b836a900c5a1518"
+          }
+        },
+        {
+          "id": "mtbench-109-alpaca-13b-gpt-3.5-turbo",
+          "split": "development",
+          "group": "109",
+          "label": "candidate",
+          "fields": {
+            "input.request": "54656983aea9e571f881a95c5748981296b2b2c2e251781e3cf12bca7b3d32c7",
+            "output.baseline": "43ed6f721b82cc9d8e0b67570d28788e9baa0713b7a2000e55fc0e0210ecf3bb",
+            "output.candidate": "c91b08400bfad4c9e6493711034d03d47a27dc1ac31fc52f5310b22dc17413fa",
+            "rationale": "32f3ac16556184bb9a51a999025b367ec4c6423ea5932ee899159d7431f9b192"
+          }
+        },
+        {
+          "id": "mtbench-108-llama-13b-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "108",
+          "label": "tie",
+          "fields": {
+            "input.request": "034f7bf4e9b2cf714a71eb141bc7383ec4d617401140cbc15fe8a80eb672cea6",
+            "output.baseline": "5d844ef274bee2984b8ea62286538c1f0ef7ca6bf50f1a2f5cbba332068689d4",
+            "output.candidate": "0f11e28207786f8420b05a564c831e6fc56723998b1bdf9207b2aa3a880848a1",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-159-gpt-4-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "159",
+          "label": "baseline",
+          "fields": {
+            "input.request": "b1e7e2abe7dffb699a79adc7fd158d22c1fba150fe07f15bf10fea76ee87ac4e",
+            "output.baseline": "ea145f121bb25269ea80b273cebbb260c7feda174e4251f24d3ab1e5013700de",
+            "output.candidate": "c54c99ad16489ddadad0c539c46f7fcf6da11ef8bed375c0a415224df22f366d",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-120-llama-13b-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "120",
+          "label": "baseline",
+          "fields": {
+            "input.request": "01419b73c147bcf12f3cd20899a6ef059fcd8a45afb0111ba4d130a2b3339499",
+            "output.baseline": "3426748528bc8c3542b14ab91c48bc6d338c4e6f97e92c8eef4ccfaa0a86cc7c",
+            "output.candidate": "d64ae5575be67b40aa97a928e6d57731c7032a072570adbdabe53f572ac1a4cf",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-152-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "152",
+          "label": "baseline",
+          "fields": {
+            "input.request": "a7dc98ca396793ab56f1d38893e1457350dbcb894367c4c0929111ecd234271b",
+            "output.baseline": "e03df2f9eb9f405ec4b38a4f38a7c92fd026f7a9974abc488792f4d2196d0d90",
+            "output.candidate": "e45666918730776e0b3af11fa6393ff480fe4db78e82780b105cc825f608a029",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-159-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "159",
+          "label": "tie",
+          "fields": {
+            "input.request": "b1e7e2abe7dffb699a79adc7fd158d22c1fba150fe07f15bf10fea76ee87ac4e",
+            "output.baseline": "d94694ac32fc3ef7ee8346c71d0a9e52c8b294a5d64b99aa1b9f8f32020e15e7",
+            "output.candidate": "ea145f121bb25269ea80b273cebbb260c7feda174e4251f24d3ab1e5013700de",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-120-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "120",
+          "label": "baseline",
+          "fields": {
+            "input.request": "01419b73c147bcf12f3cd20899a6ef059fcd8a45afb0111ba4d130a2b3339499",
+            "output.baseline": "f04d908e8691a40a440357cf468b675ceb58b5161f4f61ba9974481631735cce",
+            "output.candidate": "cb34f66d87f54607b0aefd2c291c9bab4b3072f4ccb3bd23ebcd3d81b351cfd3",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-147-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "147",
+          "label": "baseline",
+          "fields": {
+            "input.request": "4dd9a1e802915aa8785f199300e9b0f3598dd014b9dfedbcbdf4570b3556c68b",
+            "output.baseline": "c21c1714f62be67758026c108d853d0b3d0253f0c5cadd539cdbdf2997c61ef4",
+            "output.candidate": "d72751d901cfd3b2f41e7f6bb9e5d200b795f6bd3ffb9ceea6bd0dd6855a643a",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-159-gpt-4-llama-13b",
+          "split": "development",
+          "group": "159",
+          "label": "baseline",
+          "fields": {
+            "input.request": "b1e7e2abe7dffb699a79adc7fd158d22c1fba150fe07f15bf10fea76ee87ac4e",
+            "output.baseline": "c54c99ad16489ddadad0c539c46f7fcf6da11ef8bed375c0a415224df22f366d",
+            "output.candidate": "4ffc9a5afc55b61a82503d6e71feb86feca11cd5c192491dd2521b14ef0047f7",
+            "rationale": "fd1c1164f7727de95cf4d49637f6e8c50f6a2004d849f70fc7f58e69c7df639e"
+          }
+        },
+        {
+          "id": "mtbench-104-claude-v1-gpt-4",
+          "split": "development",
+          "group": "104",
+          "label": "tie",
+          "fields": {
+            "input.request": "b16eb1dd0053d6e5ec2603370e3b893c2d7d857d7e6cfbc2ef12adb0617500a8",
+            "output.baseline": "09256a8bb894bcc7337076a95dcebaaacead36b95145eaa70acdf3066c6e2e2d",
+            "output.candidate": "a679aa0fc3e7ffaa72c681afb0eca8d6296633e777fe87aa84ec62a6b22756b1",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-147-alpaca-13b-gpt-4",
+          "split": "development",
+          "group": "147",
+          "label": "candidate",
+          "fields": {
+            "input.request": "4dd9a1e802915aa8785f199300e9b0f3598dd014b9dfedbcbdf4570b3556c68b",
+            "output.baseline": "074333a4a1b9e3114536e00e04ea21427bd1a89c7208143a08851d89e0b8d2f2",
+            "output.candidate": "c21c1714f62be67758026c108d853d0b3d0253f0c5cadd539cdbdf2997c61ef4",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-137-gpt-3.5-turbo-llama-13b",
+          "split": "development",
+          "group": "137",
+          "label": "baseline",
+          "fields": {
+            "input.request": "45101a0f5057006aa46bc04ae416a4f258a02563edca43f1d941365ae48bc7a7",
+            "output.baseline": "92c56d443845e3bf45d70d40808564cb4370d7830f7699a016d3b84443809084",
+            "output.candidate": "26adae8ad64895db931e895ae3af11fe5e2e7ca57d8a23b0fc108d321b8e8f4a",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-131-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "131",
+          "label": "tie",
+          "fields": {
+            "input.request": "9e783d22b2e8935bb3996a8561b475d05330430647058f7ea7957743cb7d3abb",
+            "output.baseline": "d6a76193fc64c8699890182dd3ca5db593d229c3813c665e6cca09892150406f",
+            "output.candidate": "d6a76193fc64c8699890182dd3ca5db593d229c3813c665e6cca09892150406f",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-95-gpt-4-llama-13b",
+          "split": "development",
+          "group": "95",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2368308e6a14c904aea4ea3ed8e40c8af4ccf4ffa7f20e222832e2ac56f92bf3",
+            "output.baseline": "b3fb7d1c713dc5ec899ca819f9cfa13ac6dd5fbb2e9dc921a1e7e5a5ce763bbc",
+            "output.candidate": "da86f82dd944a6b66a0fdbaa2f7215e36d1096ed41e050be9cc018d2af9b459b",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-85-claude-v1-gpt-4",
+          "split": "development",
+          "group": "85",
+          "label": "baseline",
+          "fields": {
+            "input.request": "5b9ed9f841805e93141991fcf2a2f178fe64f39ecfa390fcb8ec01507dc1d04a",
+            "output.baseline": "49feef4c18c9b73ab4258e378b80b3217c698bc0f1d639444412ba3822af4c14",
+            "output.candidate": "cf374e23181d198e78f2a497a63b1fb8526227fb21fc4041852c890f8e01156e",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-120-alpaca-13b-llama-13b",
+          "split": "development",
+          "group": "120",
+          "label": "tie",
+          "fields": {
+            "input.request": "01419b73c147bcf12f3cd20899a6ef059fcd8a45afb0111ba4d130a2b3339499",
+            "output.baseline": "2c9e599f551ed033ae0cbe9530b8790df11ca7d4a859352c3458e099bae1e6a9",
+            "output.candidate": "d64ae5575be67b40aa97a928e6d57731c7032a072570adbdabe53f572ac1a4cf",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-109-llama-13b-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "109",
+          "label": "candidate",
+          "fields": {
+            "input.request": "54656983aea9e571f881a95c5748981296b2b2c2e251781e3cf12bca7b3d32c7",
+            "output.baseline": "ad0a38133a62368b1c7c1c979ec37494743cd9798b859e1e567c7e765a6aa870",
+            "output.candidate": "fbf4147827b34c59d656a2b0fdcf1075e48c51cd8798fa225a1ed4ec7840e22b",
+            "rationale": "be2d0d0154b81853e2658106d4d6374285fcedffe94ea5409a2da55710251696"
+          }
+        },
+        {
+          "id": "mtbench-159-alpaca-13b-gpt-3.5-turbo",
+          "split": "development",
+          "group": "159",
+          "label": "candidate",
+          "fields": {
+            "input.request": "b1e7e2abe7dffb699a79adc7fd158d22c1fba150fe07f15bf10fea76ee87ac4e",
+            "output.baseline": "0bdede1fc190e43992abe16ccd8a97329c029cbceeeb0e6049cc7d6cfd386642",
+            "output.candidate": "d94694ac32fc3ef7ee8346c71d0a9e52c8b294a5d64b99aa1b9f8f32020e15e7",
+            "rationale": "4dbc6915f6dbbaa5c287b47e6b44c1bec70782a6cf2f2f7b4fdcac3af146bfcd"
+          }
+        },
+        {
+          "id": "mtbench-81-gpt-4-llama-13b",
+          "split": "development",
+          "group": "81",
+          "label": "baseline",
+          "fields": {
+            "input.request": "ae0703a93d5816aaeadc9bb86cf60a81a2f6b4b7ae3474a4969ee2829b7f3e98",
+            "output.baseline": "2845941c7c810e3b923a14814cf703fcc7be824a141c012041ea6f04c904286f",
+            "output.candidate": "6bd6157fa940001eea0c0e9bf5d555d9f1f6ab439e729b92cb42a2d200cb718e",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-160-llama-13b-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "160",
+          "label": "baseline",
+          "fields": {
+            "input.request": "922a7ae788281050f5198fcc820f00c6a0e0baf274a124d2cb475997c924d5f4",
+            "output.baseline": "ba578d4c52e1066a09f7ae6fed338f159cd4b8c69af58bee3f763d7c64af4445",
+            "output.candidate": "20fd38f029411a2e50806f600e6591e414b9268255e50f71b061174ca7388fcc",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-104-alpaca-13b-gpt-3.5-turbo",
+          "split": "development",
+          "group": "104",
+          "label": "tie",
+          "fields": {
+            "input.request": "b16eb1dd0053d6e5ec2603370e3b893c2d7d857d7e6cfbc2ef12adb0617500a8",
+            "output.baseline": "63d19a2376843be1c085a5eaf627ee54f87493860be317948f7ca0da090a84b1",
+            "output.candidate": "a679aa0fc3e7ffaa72c681afb0eca8d6296633e777fe87aa84ec62a6b22756b1",
+            "rationale": "2e7a50ad2052d91c7980892a52187234ae484ede0b9699b98952d9d099240f51"
+          }
+        },
+        {
+          "id": "mtbench-147-gpt-3.5-turbo-llama-13b",
+          "split": "development",
+          "group": "147",
+          "label": "candidate",
+          "fields": {
+            "input.request": "4dd9a1e802915aa8785f199300e9b0f3598dd014b9dfedbcbdf4570b3556c68b",
+            "output.baseline": "604afb4d825b4e78614a33cb1f4e41b93af6a789c1846ae8a9f65647ce3cea6c",
+            "output.candidate": "d72751d901cfd3b2f41e7f6bb9e5d200b795f6bd3ffb9ceea6bd0dd6855a643a",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-108-alpaca-13b-gpt-3.5-turbo",
+          "split": "development",
+          "group": "108",
+          "label": "tie",
+          "fields": {
+            "input.request": "034f7bf4e9b2cf714a71eb141bc7383ec4d617401140cbc15fe8a80eb672cea6",
+            "output.baseline": "48102cae8af275fb1f8ecf160dd9a4a2425fb981a2a3248310a57a7d64aa3186",
+            "output.candidate": "e63dcaa35ffc18c98537d986643ecedf305250e36efba0cbc757e856eeb9afe1",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-152-gpt-3.5-turbo-llama-13b",
+          "split": "development",
+          "group": "152",
+          "label": "candidate",
+          "fields": {
+            "input.request": "a7dc98ca396793ab56f1d38893e1457350dbcb894367c4c0929111ecd234271b",
+            "output.baseline": "240ce66f2b6e6972d244fb13737c58b475c2c4f5a0f3628cb6a08d15f1656e32",
+            "output.candidate": "e45666918730776e0b3af11fa6393ff480fe4db78e82780b105cc825f608a029",
+            "rationale": "4dbc6915f6dbbaa5c287b47e6b44c1bec70782a6cf2f2f7b4fdcac3af146bfcd"
+          }
+        },
+        {
+          "id": "mtbench-120-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "120",
+          "label": "baseline",
+          "fields": {
+            "input.request": "01419b73c147bcf12f3cd20899a6ef059fcd8a45afb0111ba4d130a2b3339499",
+            "output.baseline": "f04d908e8691a40a440357cf468b675ceb58b5161f4f61ba9974481631735cce",
+            "output.candidate": "3426748528bc8c3542b14ab91c48bc6d338c4e6f97e92c8eef4ccfaa0a86cc7c",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-95-gpt-4-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "95",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2368308e6a14c904aea4ea3ed8e40c8af4ccf4ffa7f20e222832e2ac56f92bf3",
+            "output.baseline": "4debfe34d176c91d6d4134299db811d3535b5807446e30767f009db9f8b0e91d",
+            "output.candidate": "da86f82dd944a6b66a0fdbaa2f7215e36d1096ed41e050be9cc018d2af9b459b",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-108-claude-v1-gpt-4",
+          "split": "development",
+          "group": "108",
+          "label": "candidate",
+          "fields": {
+            "input.request": "034f7bf4e9b2cf714a71eb141bc7383ec4d617401140cbc15fe8a80eb672cea6",
+            "output.baseline": "20081dba2df2f54b2420da2a4941f2ef5db0f56907adc9249cccd260e768b0d6",
+            "output.candidate": "bcc097e2e7859f4be7a6c8ffa7efb488255f5dd5a6906dcba7ccc17edb4849fd",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-109-claude-v1-gpt-3.5-turbo",
+          "split": "development",
+          "group": "109",
+          "label": "tie",
+          "fields": {
+            "input.request": "54656983aea9e571f881a95c5748981296b2b2c2e251781e3cf12bca7b3d32c7",
+            "output.baseline": "43ed6f721b82cc9d8e0b67570d28788e9baa0713b7a2000e55fc0e0210ecf3bb",
+            "output.candidate": "852edbbfff4b4300e22729b6f8e541b545e7f36d393c46a6d636e3e3df8944e9",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-85-alpaca-13b-gpt-4",
+          "split": "development",
+          "group": "85",
+          "label": "candidate",
+          "fields": {
+            "input.request": "5b9ed9f841805e93141991fcf2a2f178fe64f39ecfa390fcb8ec01507dc1d04a",
+            "output.baseline": "b1fec55eb0fe221786e2d57f4da98685a7ff4050c8b0820db42b936082958264",
+            "output.candidate": "cf374e23181d198e78f2a497a63b1fb8526227fb21fc4041852c890f8e01156e",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-116-gpt-3.5-turbo-gpt-4",
+          "split": "development",
+          "group": "116",
+          "label": "candidate",
+          "fields": {
+            "input.request": "3def50bbb551b2b71d39b5270ae21e41eceefcb723dc6175cbe841d24116c189",
+            "output.baseline": "938d3fe2a244b5d4dc7ce110661ac7e0555fc9ade0956993e8a1d21ec658a5e6",
+            "output.candidate": "37bc7574aae283385cb089c1f52d8d7fe9274cf25290dced2e41f8068c91e4d2",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-95-claude-v1-gpt-3.5-turbo",
+          "split": "development",
+          "group": "95",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2368308e6a14c904aea4ea3ed8e40c8af4ccf4ffa7f20e222832e2ac56f92bf3",
+            "output.baseline": "7933483368b361386796b084f4a907a4565699e5c81c0cc5832dcdcf402c380f",
+            "output.candidate": "794076be3781b7006dec6cb412d3f14e59808dd365210ef78e92d8e4a647d9f3",
+            "rationale": "bfab31e7248add8a3f0b5430962ff5f38569fa59485ce7520d71bec0f5dcc60e"
+          }
+        },
+        {
+          "id": "mtbench-140-gpt-4-vicuna-13b-v1.2",
+          "split": "development",
+          "group": "140",
+          "label": "candidate",
+          "fields": {
+            "input.request": "623dab393b09f0a650828081e7584a58ea9c41d151a5f987f060835841f8c1ba",
+            "output.baseline": "84da74a4f7ecd978178ff5a0b22472ea524f1e727b28b1f521aa91dab4043ef5",
+            "output.candidate": "253469d01e5f7e0a9e4ca8948bd80d8f0e796ec5e8eaf1bd3ed3f439fd024392",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-137-alpaca-13b-gpt-3.5-turbo",
+          "split": "development",
+          "group": "137",
+          "label": "candidate",
+          "fields": {
+            "input.request": "45101a0f5057006aa46bc04ae416a4f258a02563edca43f1d941365ae48bc7a7",
+            "output.baseline": "0b59e7295a7f6c8f3b929bb1a90aed129194aabe4ef37f75a7cd7a5786fcc717",
+            "output.candidate": "92c56d443845e3bf45d70d40808564cb4370d7830f7699a016d3b84443809084",
+            "rationale": "a4063f1674c2349e8ae1697b3db210707c0b7b6fb276605b38474152da0009fb"
+          }
+        },
+        {
+          "id": "mtbench-95-gpt-3.5-turbo-llama-13b",
+          "split": "development",
+          "group": "95",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2368308e6a14c904aea4ea3ed8e40c8af4ccf4ffa7f20e222832e2ac56f92bf3",
+            "output.baseline": "b3fb7d1c713dc5ec899ca819f9cfa13ac6dd5fbb2e9dc921a1e7e5a5ce763bbc",
+            "output.candidate": "7933483368b361386796b084f4a907a4565699e5c81c0cc5832dcdcf402c380f",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-94-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "94",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c20a4f9849a6f1321d9f862ed9b5bd5ce9c44531a17ad671c610a9e890dea7cc",
+            "output.baseline": "c8b8f34ebb3f00c41e8ce99ffb384b745b86122c61e4e9473a2835a2a68f4da6",
+            "output.candidate": "5cfdfd97976151948674b86bdde2975c04f833d676f606b4bb31be9a5381800f",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-123-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "123",
+          "label": "tie",
+          "fields": {
+            "input.request": "a3b0c09e78ad52e5b2aa646c2b5ac03ab318a41a137519cbd315b6970281f199",
+            "output.baseline": "3c213c1068c38daf4ec87bb9fdadb3e4d1b8a791fdfd84aaa0981b4038a6ec25",
+            "output.candidate": "aaa1a984c66373337db4429ab7fb69d152a71d8434f0f17619b117b86922d8d8",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-151-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "151",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c23f464b2157a68cc4a58fa4fa45877f8066f62209753a5199e930e4e3f1b679",
+            "output.baseline": "49bc5b24cfe7a5a164370a79ab8a6e14acc983736def8a87bd3113fc32f01955",
+            "output.candidate": "103495af479e8ac62263436f0d4cb1bbe1c3dc73bac9fffca090ffab4bd40d78",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-91-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "91",
+          "label": "tie",
+          "fields": {
+            "input.request": "2168c49b9e1ac6df386c54cb9aab2c8c66ef2b644fa8e4e988805d7d0febf8e4",
+            "output.baseline": "d28673be287f84d50319946dc1b6daa8874088a98920d709602051e039da7d98",
+            "output.candidate": "a7fc346f148ef28ebe3bb81da62c84ebe8c7d628a76ffc0bcbc9b59e49719199",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-158-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "158",
+          "label": "baseline",
+          "fields": {
+            "input.request": "beba9b39defbfb4f3543019e9dbd3c7982f0e5dcdf568099bce20e4035ded367",
+            "output.baseline": "6fa15f6530a61e65e60a018e458aea9baad56b9b90b2ee35ed04ea43ddf3d3e2",
+            "output.candidate": "83606e532ddeda0ecb615f51795ec40efbd677533389dbf1851b9652fe9dd2f5",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-99-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "99",
+          "label": "candidate",
+          "fields": {
+            "input.request": "ab2022973dc4879ee96c1e074fe47bd2f084bfc73bb38f4ebd326522d93aa8c4",
+            "output.baseline": "183520841921810cdd20255ef3f3a683f4801b3543f81a3dbedb72f7d4719758",
+            "output.candidate": "19df69321b52efd12609410fc638eb537772f2bed6aa4cd12eb08cfce1659a77",
+            "rationale": "a4063f1674c2349e8ae1697b3db210707c0b7b6fb276605b38474152da0009fb"
+          }
+        },
+        {
+          "id": "mtbench-141-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "141",
+          "label": "candidate",
+          "fields": {
+            "input.request": "53a273409f3b69f8a417625745bb800e36bb7dd07f5f9ddaa0f866e696d3ac05",
+            "output.baseline": "d4af8efa7540653de8a350c30aea915d6fcf04106c6739459a66501c7f98fa18",
+            "output.candidate": "d6aee88fdf2e34641272d3f62231a5105fee5f058d25e6aeea84fcc9668196c3",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-153-claude-v1-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "153",
+          "label": "baseline",
+          "fields": {
+            "input.request": "435ccc69ff8f130aa277efffaf27772461fbd436f25553cd91a34cc79e3f4cf9",
+            "output.baseline": "0cbbebc6b75d4189999e970bb2638eb12feeaa30ef134d3bb3e3871fe8ba8865",
+            "output.candidate": "38956478287313f726f8caf0fd83fbd4c180dfe823e9dac56f528244fce73ad9",
+            "rationale": "71feb9430e9b7391a38e504fda204b9002dacee2f3163b8b5d0a7f307bab1089"
+          }
+        },
+        {
+          "id": "mtbench-128-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "128",
+          "label": "candidate",
+          "fields": {
+            "input.request": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "output.baseline": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "output.candidate": "e90d597a751e174d8bf42682ac66e6b4172d72ac2e24c408c6e81dd6f2f96125",
+            "rationale": "bae2560a950fbe716db3d039709db309acc2d20634675f8c3ecedabfc0a5a2ec"
+          }
+        },
+        {
+          "id": "mtbench-94-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "94",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c20a4f9849a6f1321d9f862ed9b5bd5ce9c44531a17ad671c610a9e890dea7cc",
+            "output.baseline": "78c477a49dd154a358424bb1cc2ecd76efb6392fc0d75eefaa307c6a67b12928",
+            "output.candidate": "ed46119d256d86de4133d4203c2380cebdf894d9b1a6034d707bd51259c50d64",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-117-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "117",
+          "label": "baseline",
+          "fields": {
+            "input.request": "2bf8ddb006a59c169770cd6cb45c6538772459369a3f5db294fcf20393e2c1c2",
+            "output.baseline": "3a322a4a68f0c6f49adca8d6c73782c3e3c5f044f563a9fb9ffb27e7afaf547a",
+            "output.candidate": "a026b3d643d2617333e6abfe751f42abb2c06e24f8b69a329218169a1c0f86c1",
+            "rationale": "abeeff3bcc2b18ec7a2ed27bec901c9dfdc177d503806bedbd68c557c3f02d81"
+          }
+        },
+        {
+          "id": "mtbench-153-alpaca-13b-gpt-4",
+          "split": "holdout",
+          "group": "153",
+          "label": "candidate",
+          "fields": {
+            "input.request": "435ccc69ff8f130aa277efffaf27772461fbd436f25553cd91a34cc79e3f4cf9",
+            "output.baseline": "b699fb63b3a6c72aff3fa677e3a32a358a1110cb7c19d01788c4c628f35d163a",
+            "output.candidate": "9c0e36f0adf41ae66f6bd292a1f8358723f32d3b3e38737de4412404cba3c4ea",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-133-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "133",
+          "label": "baseline",
+          "fields": {
+            "input.request": "4b312c711fea93118b3d2107786d7f97719def948ea197b64ed2d800a45fdf48",
+            "output.baseline": "4eb3f380ab9458e0adcdf5bcbdace1ae2950bad9fd76d4d2db62d3392968bd79",
+            "output.candidate": "cd74a58542ff59da72ce09b15aa3837795a5657e888506707d362d0feaf384fa",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-125-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "125",
+          "label": "tie",
+          "fields": {
+            "input.request": "bf7d6764aba23b7b138f37ca49be4e5cdd4912d3d61737938bb355bc3bb0ad74",
+            "output.baseline": "4730e2c8810c91af38d1fc33b9dd778fd0460e104f6392e278abfd2eb0b9f084",
+            "output.candidate": "b41e7448dab02654d933973a4998592d943897bdc1e576c973add000e19cccde",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-107-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "107",
+          "label": "tie",
+          "fields": {
+            "input.request": "785f97771a81e64357cb2d52190913254dd15bc8fa62387df8419f4594af4b83",
+            "output.baseline": "c389bde7cf96a2cf36db996420d5dfa614a1a364f372827603283216e3504956",
+            "output.candidate": "f591b7f8dfd77d42d5d01c440b2e5cf5e27086ad6db4cfba80eb521a8bf4b618",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-123-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "123",
+          "label": "baseline",
+          "fields": {
+            "input.request": "a3b0c09e78ad52e5b2aa646c2b5ac03ab318a41a137519cbd315b6970281f199",
+            "output.baseline": "d9962101ffc52233b3b8f2e1ea2a008a0c5560ba8a3f5133728d50ba0b9a2e39",
+            "output.candidate": "53cb89dc0ce287f0ff1343f5536a69008120f72d03b3d58fb7ab7513da5ed33f",
+            "rationale": "99b21214bc7ab24e33be96ecd0c3eb8ee7ce73aee53fdd106b836a900c5a1518"
+          }
+        },
+        {
+          "id": "mtbench-88-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "88",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2b4f2c7b895c7d3fe1707ffec5e5dcb2982394a8be564ab35539884c605aaf8b",
+            "output.baseline": "8d7ea236a908977987667bbc47b0e6d4cccdecd5429561b446d38a1efa09e2a4",
+            "output.candidate": "88dea41bcaef416a6860c83f6861bf1e42c389c5a71818d19f0d3657a63c5a22",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-106-alpaca-13b-llama-13b",
+          "split": "holdout",
+          "group": "106",
+          "label": "tie",
+          "fields": {
+            "input.request": "1153dd86d8406d85cfa0bb84184ffec26dff227ccc775c0b96113faae46d005c",
+            "output.baseline": "191acd1f57f6bb37972ee76d5e3bba2182b666a206f478b2a4597d0b39bbeca3",
+            "output.candidate": "ae5aa75efa7158fe370a49d1d4091ee0293510263df80ef8995bb58ccd6c5d96",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-105-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "105",
+          "label": "tie",
+          "fields": {
+            "input.request": "df18b2932dc6f634d7ebae312bd5a2156c0abf0050137a29542240845570593f",
+            "output.baseline": "be4f723a2bbc21429ed4ee787806b6f50f541e9dc0ca06fa2cff2b51159db3bd",
+            "output.candidate": "e50bf1ec6cd7a3f5a95097df0178bcd771d90efb47761cd04c7948f5e6cd044e",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-115-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "115",
+          "label": "candidate",
+          "fields": {
+            "input.request": "64c35abdb84e9ba809122fd3ca60e5478cfdd36a6c6642a8ed951c3539ccfb32",
+            "output.baseline": "558e542ec5e167e06025deddf412fce745c89ef275b9e0aacf957b3770784f18",
+            "output.candidate": "5f6f48b2f1e9f4c07fc4c6598f1573c1f80dbe9872a4555cfbe811dfd453e562",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-119-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "119",
+          "label": "baseline",
+          "fields": {
+            "input.request": "0f47d4fdf92854edc21ca474df48d638a01139767768e44e824e3b7fa8762403",
+            "output.baseline": "e46fc8b202b483796baeafd3a9f44ec177dc8499c40dff9fc2342d7f0544caab",
+            "output.candidate": "011faf6a368227bb19b02bf9588ad8b4181e644f667258bc863c2b7833073d6a",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-128-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "128",
+          "label": "tie",
+          "fields": {
+            "input.request": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "output.baseline": "320f36ccd3aeba9be8389c0507dcbde9f31ec7a6791efb65469f8ee013169179",
+            "output.candidate": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-101-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "101",
+          "label": "baseline",
+          "fields": {
+            "input.request": "d9a7459b89240f10a3ceba0975908fefee821ef14ee68b8c1dc0b59f0fead943",
+            "output.baseline": "1568951e55d448b2cc9575f7c0c4996c4be2175c519c76103ad4474c42d155b9",
+            "output.candidate": "a8946785ab1a3417e9cfb67b3c7bf5dddb1d2bb1c31f41e8a570600ea14a9c97",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-113-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "113",
+          "label": "candidate",
+          "fields": {
+            "input.request": "0605a0ea5bfc7f2a9b248c7631a813110950413e50cd41007224230fd847b7f6",
+            "output.baseline": "635e1631c69aa3b5e30e4e0666c77f71f3136f46f1b67fc5162cb4269b6c84ef",
+            "output.candidate": "6d6960ada06c5b58c51969f09bc63a6f95c1771fc6ec64c99258ce9c2d71c097",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-86-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "86",
+          "label": "baseline",
+          "fields": {
+            "input.request": "dbb8fbd4c10e8892a8848c79417e1f732009a11f154eb9be0234a96bc67a7cf9",
+            "output.baseline": "f610fddcb81d3bfa5b191ae37aae0b30af2e02b40de433ccdaca9e36efde16c1",
+            "output.candidate": "987fb7e8701d5dc5a16f9f22fffa9c753475caf5ceb4d936d8345608528c1e99",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-139-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "139",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2d1ed9932f2ec5632796014259b0c21e194facc3e4da658ddfef236878406ddf",
+            "output.baseline": "27c326121415778cc67146c0d0041d4696204613962175b11df9abb18b6a9fd4",
+            "output.candidate": "e6eb75d64184af2f740d53d44c2324655eaf48cc3d3610b8bef735a61af9dddb",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-139-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "139",
+          "label": "baseline",
+          "fields": {
+            "input.request": "2d1ed9932f2ec5632796014259b0c21e194facc3e4da658ddfef236878406ddf",
+            "output.baseline": "ce628eef66a09b88e0b3b1aac943994f4e171613e6bb1f9eb8149b9374c3b423",
+            "output.candidate": "1e7751e03391be91cb7d1e230293f0e2f110d297fedb43dceb0356a0dc48424f",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-123-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "123",
+          "label": "baseline",
+          "fields": {
+            "input.request": "a3b0c09e78ad52e5b2aa646c2b5ac03ab318a41a137519cbd315b6970281f199",
+            "output.baseline": "e5a33d96a904c209a5c7c590b22c466fd06e2cb15ff17ec494d7bd7ac217e7e2",
+            "output.candidate": "53cb89dc0ce287f0ff1343f5536a69008120f72d03b3d58fb7ab7513da5ed33f",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-133-alpaca-13b-llama-13b",
+          "split": "holdout",
+          "group": "133",
+          "label": "candidate",
+          "fields": {
+            "input.request": "4b312c711fea93118b3d2107786d7f97719def948ea197b64ed2d800a45fdf48",
+            "output.baseline": "31dc85c26db2059046987b35d1f632f118c9344f2f18bd297cbf4c4bca9a76f2",
+            "output.candidate": "cd74a58542ff59da72ce09b15aa3837795a5657e888506707d362d0feaf384fa",
+            "rationale": "5295526132eca70c9dc6a4cd26e969a4f24ba7cae61812ef09866d5a643a376f"
+          }
+        },
+        {
+          "id": "mtbench-115-alpaca-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "115",
+          "label": "tie",
+          "fields": {
+            "input.request": "64c35abdb84e9ba809122fd3ca60e5478cfdd36a6c6642a8ed951c3539ccfb32",
+            "output.baseline": "678518b3d7d87d4e5687efdcff48ef33796710e74b731247e4b1dbdf074101fc",
+            "output.candidate": "12ebe99d73cd49d9a4aaf4a5fc658077f8c49b7d3e9b57dfc93f8eb0f97c08a5",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-126-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "126",
+          "label": "candidate",
+          "fields": {
+            "input.request": "14ca62f75b766407e21c421cd571c47bcb35a6f7018f248c5e2d141932f86f2c",
+            "output.baseline": "bb981e8f8615af3e83fd30aacbfde53d05308d221f42ecd6d7336edb2aa0e841",
+            "output.candidate": "8a39de5bc7a4a85d4258a652f8c3fb98a7198d58aa2d3bc0f977c2b38fa35d15",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-121-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "121",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c689db0522c75b449c3daafce88b1b97c1893c09513e2f33fa6f0a47c1cc3bef",
+            "output.baseline": "645c938919a7965e53dd74b7b802a9ac05a3601f4ee99c3d8cd59fc8e448c609",
+            "output.candidate": "40a220968d2eac1b10a7c44e1585320737bfefe02cfd42e55adc23ef5c82297c",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-128-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "128",
+          "label": "tie",
+          "fields": {
+            "input.request": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "output.baseline": "320f36ccd3aeba9be8389c0507dcbde9f31ec7a6791efb65469f8ee013169179",
+            "output.candidate": "e90d597a751e174d8bf42682ac66e6b4172d72ac2e24c408c6e81dd6f2f96125",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-110-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "110",
+          "label": "baseline",
+          "fields": {
+            "input.request": "b5ec8d6f90a27651d0ce8ad3ada50624d20a08cc5959c04fa0a297277b1233e9",
+            "output.baseline": "eebcf9fe65471e762947fa3d395763bc1069ced655db5cdaa01c2d65ab526305",
+            "output.candidate": "201e3920b2c335e66b1ae596ccc6dbdaab421e26cc6f0420d6252149e52ef502",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-119-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "119",
+          "label": "baseline",
+          "fields": {
+            "input.request": "0f47d4fdf92854edc21ca474df48d638a01139767768e44e824e3b7fa8762403",
+            "output.baseline": "fa754f9364c6fc8d1237ef586b2300df2f1e38e3a0f56e3e538575810119e2e8",
+            "output.candidate": "d9b9fa7a45562720dc6169b35b2f76610459de52efa57e348e853393f4464df5",
+            "rationale": "71feb9430e9b7391a38e504fda204b9002dacee2f3163b8b5d0a7f307bab1089"
+          }
+        },
+        {
+          "id": "mtbench-123-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "123",
+          "label": "candidate",
+          "fields": {
+            "input.request": "a3b0c09e78ad52e5b2aa646c2b5ac03ab318a41a137519cbd315b6970281f199",
+            "output.baseline": "6319affb8bd489917e9f23ed79faf03b56279b3499a56a48ff943a65a73d6e9d",
+            "output.candidate": "aaa1a984c66373337db4429ab7fb69d152a71d8434f0f17619b117b86922d8d8",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-87-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "87",
+          "label": "baseline",
+          "fields": {
+            "input.request": "54fc87a58642b969fe0d49f1055c441b29413abca2431a9f550a631b2e11520f",
+            "output.baseline": "b577144e22f7efefcda325078d4489c495dfaa0cb1e14466fc2a84a79d02f705",
+            "output.candidate": "1976e7477a26b6802bad7bcaa8915ab5ac8cd493ee46a065ae282e58ac75015d",
+            "rationale": "6d351d69e1850827320864512b99be8d7bbd90e461bccbbb2e0ad855205a8170"
+          }
+        },
+        {
+          "id": "mtbench-117-alpaca-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "117",
+          "label": "tie",
+          "fields": {
+            "input.request": "2bf8ddb006a59c169770cd6cb45c6538772459369a3f5db294fcf20393e2c1c2",
+            "output.baseline": "889c275a88e2e492242b470cd5eb36830bc4e04792643b8c3d980a5d05b3a9dc",
+            "output.candidate": "991dbf2d7ebde88533b700188413c38fb30964c4899826849d812a94875317f9",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-139-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "139",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2d1ed9932f2ec5632796014259b0c21e194facc3e4da658ddfef236878406ddf",
+            "output.baseline": "f2266a776f0567b7cd62885b832bf5785903fd4dfc8cea8d31e7d393353ad1f0",
+            "output.candidate": "e6eb75d64184af2f740d53d44c2324655eaf48cc3d3610b8bef735a61af9dddb",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-106-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "106",
+          "label": "candidate",
+          "fields": {
+            "input.request": "1153dd86d8406d85cfa0bb84184ffec26dff227ccc775c0b96113faae46d005c",
+            "output.baseline": "191acd1f57f6bb37972ee76d5e3bba2182b666a206f478b2a4597d0b39bbeca3",
+            "output.candidate": "006ba34c5b483b03e0ec5745b887cd5d08cb61e112d203aff2b164d01388498a",
+            "rationale": "6acf2963f781f4be05b2d78b8d84d9fd50f81c122ebd7d0fc5c3f5965750b2b5"
+          }
+        },
+        {
+          "id": "mtbench-100-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "100",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c21f18c9581ea0e4a9120fc54387c3cc40bb2515c322ec22007dcc978ab0c1c9",
+            "output.baseline": "6516cc5400a9c416caac01090c62fab43c6a40c7bf9d32bfa55292f687a60aed",
+            "output.candidate": "da0a358e401f55e71c9b0640956149c8243828fb5a1dbda1e3f1e5fbb5c836f4",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-156-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "156",
+          "label": "candidate",
+          "fields": {
+            "input.request": "91c72372944681e51d9a06d0e5a162d7bdb94ff69ddf9268c7360937ef875583",
+            "output.baseline": "2e39a9293fa9bcfe9a7ba7df1170d523f6f210581af8088554db926d86409d94",
+            "output.candidate": "91a678e290f0418d34827b9371ae146571ab35c57b8fe0df3cf1f482a3a339e8",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-83-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "83",
+          "label": "baseline",
+          "fields": {
+            "input.request": "bfa9789b68b0ecf4f4d7f62de614e225099783f93c4eaada4111add69343026a",
+            "output.baseline": "33de962e0b183c93eae7fc1305341c42b9d46861cbc0eeb76a0dd6fa2f297ecd",
+            "output.candidate": "74e1065101d55309f7beb222040713db8793326237c666f88398a5a7c2f5ee0a",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-130-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "130",
+          "label": "baseline",
+          "fields": {
+            "input.request": "9672cee96aed463624779dc24e40383844c998d5989837524aa74adfa420e788",
+            "output.baseline": "df3b7ff85df2b692ce6de14be8f2a045269366f494f6270edf868498e1981d7c",
+            "output.candidate": "5b06f9526309f8ca4c4aa3d4b08bba1e47f912188b74cda39ab2ecbd414be414",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-100-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "100",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c21f18c9581ea0e4a9120fc54387c3cc40bb2515c322ec22007dcc978ab0c1c9",
+            "output.baseline": "da0a358e401f55e71c9b0640956149c8243828fb5a1dbda1e3f1e5fbb5c836f4",
+            "output.candidate": "114f5e3e5db5c5a7c3d14c26d7f7d7ef758764f9913ecd983551bfea3a46f82b",
+            "rationale": "abeeff3bcc2b18ec7a2ed27bec901c9dfdc177d503806bedbd68c557c3f02d81"
+          }
+        },
+        {
+          "id": "mtbench-110-claude-v1-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "110",
+          "label": "baseline",
+          "fields": {
+            "input.request": "b5ec8d6f90a27651d0ce8ad3ada50624d20a08cc5959c04fa0a297277b1233e9",
+            "output.baseline": "eebcf9fe65471e762947fa3d395763bc1069ced655db5cdaa01c2d65ab526305",
+            "output.candidate": "9d1eeee99a30059a644f85d3a3b47ca450baeaead14fe33ff77824a7db26bac8",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-100-claude-v1-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "100",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c21f18c9581ea0e4a9120fc54387c3cc40bb2515c322ec22007dcc978ab0c1c9",
+            "output.baseline": "52994993cd7e2b8e6e317c2a2302e56f6dc2344dbfa94178e9d9ec0bf87de0d0",
+            "output.candidate": "114f5e3e5db5c5a7c3d14c26d7f7d7ef758764f9913ecd983551bfea3a46f82b",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-119-alpaca-13b-gpt-4",
+          "split": "holdout",
+          "group": "119",
+          "label": "candidate",
+          "fields": {
+            "input.request": "0f47d4fdf92854edc21ca474df48d638a01139767768e44e824e3b7fa8762403",
+            "output.baseline": "011faf6a368227bb19b02bf9588ad8b4181e644f667258bc863c2b7833073d6a",
+            "output.candidate": "f43aac77e922224a26a8536397b95d28ac838ad8d4911c631ee30e9865979b8e",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-89-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "89",
+          "label": "baseline",
+          "fields": {
+            "input.request": "daf4cfe33393c0e3d2abeb9152ea4d8d54572571ba109beab2403c160a69816a",
+            "output.baseline": "e601a6df0b76d48becc815951772b2016630c7b6098094292365d02073c1ec6e",
+            "output.candidate": "f991d36a0a5f62776628ac085dc904865562c16f9748ba7ca75eb0719c60d3b5",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-83-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "83",
+          "label": "baseline",
+          "fields": {
+            "input.request": "bfa9789b68b0ecf4f4d7f62de614e225099783f93c4eaada4111add69343026a",
+            "output.baseline": "fd30d11447cacbb0596faf32fc7cae935c9c99b626f509a207370233a2e87c49",
+            "output.candidate": "512a00d3eecf4b75874fa09064cbadddd3d2a71ef0c2ef93e9f7c366cd16f1e0",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-100-alpaca-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "100",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c21f18c9581ea0e4a9120fc54387c3cc40bb2515c322ec22007dcc978ab0c1c9",
+            "output.baseline": "52994993cd7e2b8e6e317c2a2302e56f6dc2344dbfa94178e9d9ec0bf87de0d0",
+            "output.candidate": "3a8006432bfef7285fbe82aa57725155e1155d92638c1b34992ac95cce2ae804",
+            "rationale": "5295526132eca70c9dc6a4cd26e969a4f24ba7cae61812ef09866d5a643a376f"
+          }
+        },
+        {
+          "id": "mtbench-113-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "113",
+          "label": "baseline",
+          "fields": {
+            "input.request": "0605a0ea5bfc7f2a9b248c7631a813110950413e50cd41007224230fd847b7f6",
+            "output.baseline": "2a5f227c9d9214925f6feb61e554b2b4767ed132eba00730efbbc96ba6e5936e",
+            "output.candidate": "944a5b650b31efb8c67efcb1a785ba7200433cdb2d24523f2bba9660315df0e4",
+            "rationale": "fd1c1164f7727de95cf4d49637f6e8c50f6a2004d849f70fc7f58e69c7df639e"
+          }
+        },
+        {
+          "id": "mtbench-106-gpt-4-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "106",
+          "label": "candidate",
+          "fields": {
+            "input.request": "1153dd86d8406d85cfa0bb84184ffec26dff227ccc775c0b96113faae46d005c",
+            "output.baseline": "2ad661263edd8ad85ac84fedd9208f949d49cbf7c1e1928aa18d238a656882fb",
+            "output.candidate": "45f669149cabaf3372e06301c0f7ca17887cd1464dec3ec67022bb51dc2ffa2c",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-133-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "133",
+          "label": "candidate",
+          "fields": {
+            "input.request": "4b312c711fea93118b3d2107786d7f97719def948ea197b64ed2d800a45fdf48",
+            "output.baseline": "31dc85c26db2059046987b35d1f632f118c9344f2f18bd297cbf4c4bca9a76f2",
+            "output.candidate": "4eb3f380ab9458e0adcdf5bcbdace1ae2950bad9fd76d4d2db62d3392968bd79",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-122-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "122",
+          "label": "baseline",
+          "fields": {
+            "input.request": "e016253b88179f0a914cd6204e3b5ab5f2bc2b60a71e13f156b5ddcbd137fb56",
+            "output.baseline": "f8a4dddc5cf933cadfbd9d92c695e5f1e30e8d0436aafa299c0621e4edae5fc9",
+            "output.candidate": "049934f60b9c8eb75bc6e09acae7589f06131620c7911db1bd5e982291967109",
+            "rationale": "71feb9430e9b7391a38e504fda204b9002dacee2f3163b8b5d0a7f307bab1089"
+          }
+        },
+        {
+          "id": "mtbench-106-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "106",
+          "label": "tie",
+          "fields": {
+            "input.request": "1153dd86d8406d85cfa0bb84184ffec26dff227ccc775c0b96113faae46d005c",
+            "output.baseline": "257cad6604158d0d970c7a8469a96a29c82e19c1580df283d84467ea3924115f",
+            "output.candidate": "2ad661263edd8ad85ac84fedd9208f949d49cbf7c1e1928aa18d238a656882fb",
+            "rationale": "2e7a50ad2052d91c7980892a52187234ae484ede0b9699b98952d9d099240f51"
+          }
+        },
+        {
+          "id": "mtbench-141-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "141",
+          "label": "candidate",
+          "fields": {
+            "input.request": "53a273409f3b69f8a417625745bb800e36bb7dd07f5f9ddaa0f866e696d3ac05",
+            "output.baseline": "d3f1ef3a3ce694c7cac271092879198b7f2aa0d54a7f3040e85cc091f5e09fe9",
+            "output.candidate": "5e05a77488c2bc7e318a386ff1f6d3a05a54096e30389aa8bf8eb5c5d41ba98a",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-134-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "134",
+          "label": "candidate",
+          "fields": {
+            "input.request": "48a4daa07d86262eae1d8e2f5de600208c0ff25cbfdff7c8ad61ca6d2888fe0b",
+            "output.baseline": "78c90e2aa2f567eff38f9a97af547b75866f40264d9e1f3b68c95061146c0c63",
+            "output.candidate": "56b5d2ff7340fd3b08d92cd357264788a421564caae3c7a5c389571e94300d30",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-126-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "126",
+          "label": "baseline",
+          "fields": {
+            "input.request": "14ca62f75b766407e21c421cd571c47bcb35a6f7018f248c5e2d141932f86f2c",
+            "output.baseline": "8a39de5bc7a4a85d4258a652f8c3fb98a7198d58aa2d3bc0f977c2b38fa35d15",
+            "output.candidate": "d3b39c609a2d7512fdbd987c1aa8c3a9bc5908acedcee92ce19ff12befc65acb",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-153-gpt-4-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "153",
+          "label": "candidate",
+          "fields": {
+            "input.request": "435ccc69ff8f130aa277efffaf27772461fbd436f25553cd91a34cc79e3f4cf9",
+            "output.baseline": "0cbbebc6b75d4189999e970bb2638eb12feeaa30ef134d3bb3e3871fe8ba8865",
+            "output.candidate": "9c0e36f0adf41ae66f6bd292a1f8358723f32d3b3e38737de4412404cba3c4ea",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-141-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "141",
+          "label": "tie",
+          "fields": {
+            "input.request": "53a273409f3b69f8a417625745bb800e36bb7dd07f5f9ddaa0f866e696d3ac05",
+            "output.baseline": "5e05a77488c2bc7e318a386ff1f6d3a05a54096e30389aa8bf8eb5c5d41ba98a",
+            "output.candidate": "d6aee88fdf2e34641272d3f62231a5105fee5f058d25e6aeea84fcc9668196c3",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-105-alpaca-13b-gpt-4",
+          "split": "holdout",
+          "group": "105",
+          "label": "tie",
+          "fields": {
+            "input.request": "df18b2932dc6f634d7ebae312bd5a2156c0abf0050137a29542240845570593f",
+            "output.baseline": "27f5db41d0931b0fdceef27a20d21568b19a9ecdeb2abba2bad4d702a8640156",
+            "output.candidate": "4a12b1ca5880538caaf0bdf016f1d195d46a666d79e5c9ccd77548a89ecdfd29",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-117-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "117",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2bf8ddb006a59c169770cd6cb45c6538772459369a3f5db294fcf20393e2c1c2",
+            "output.baseline": "a98dfed4f79629167ffef37079f7629313cd7cd98f201a27a637ddb0488de070",
+            "output.candidate": "3a322a4a68f0c6f49adca8d6c73782c3e3c5f044f563a9fb9ffb27e7afaf547a",
+            "rationale": "20e73a302ab5e8b9fdf78eaa7034f106694be61013bb6fdb16bf4d0a18768364"
+          }
+        },
+        {
+          "id": "mtbench-150-gpt-4-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "150",
+          "label": "candidate",
+          "fields": {
+            "input.request": "1cd22690491c288c81afb340ab30a08a43283795cc34e4e010d57046e62c0e00",
+            "output.baseline": "b297dae175c81b5ec127a355b87e0c72f5f7bcafffe47be8406addbf8b76799f",
+            "output.candidate": "0dd5b3146b0f45ab16f9fce6f102b3e6b339a5bf26bdb6f7851effb2bc21501c",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-105-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "105",
+          "label": "tie",
+          "fields": {
+            "input.request": "df18b2932dc6f634d7ebae312bd5a2156c0abf0050137a29542240845570593f",
+            "output.baseline": "f527271a52f7f05aa6a98fe2386e0b5e7c102c1ec3bfed4ccb4e4644b18a2049",
+            "output.candidate": "27f5db41d0931b0fdceef27a20d21568b19a9ecdeb2abba2bad4d702a8640156",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-136-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "136",
+          "label": "candidate",
+          "fields": {
+            "input.request": "d520991bf53d10b51cd7c719c6f7cdd544417eb36e99ed7fa047bced1db28982",
+            "output.baseline": "9ee71a5979bbcf689aa1d23b72bc82da58adab45056abbad34115ce2d3782850",
+            "output.candidate": "ef182e6d07aeb8da32ae3f0291a7b65e8a8b62343e98da7a59a6d5a2bd632310",
+            "rationale": "a4063f1674c2349e8ae1697b3db210707c0b7b6fb276605b38474152da0009fb"
+          }
+        },
+        {
+          "id": "mtbench-124-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "124",
+          "label": "baseline",
+          "fields": {
+            "input.request": "9ef44f21b2d4069d8c2a24ba106f7a55cee60dbdf33ce9a15265cafff8f08da7",
+            "output.baseline": "0edd12477de8af665733bfc05981ed77fd63cfdcbc0c0bbcc7f6f54cc46b70af",
+            "output.candidate": "aa13dd2cd438b09ae96545f805eaaafdd9892c6969f70a45cdf4cbc2bb984bac",
+            "rationale": "81bcc2087f89f8f7f8e2c70406d3cfa0b430e762a1f43721f87ea7578df77068"
+          }
+        },
+        {
+          "id": "mtbench-115-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "115",
+          "label": "candidate",
+          "fields": {
+            "input.request": "64c35abdb84e9ba809122fd3ca60e5478cfdd36a6c6642a8ed951c3539ccfb32",
+            "output.baseline": "678518b3d7d87d4e5687efdcff48ef33796710e74b731247e4b1dbdf074101fc",
+            "output.candidate": "5f6f48b2f1e9f4c07fc4c6598f1573c1f80dbe9872a4555cfbe811dfd453e562",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-107-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "107",
+          "label": "tie",
+          "fields": {
+            "input.request": "785f97771a81e64357cb2d52190913254dd15bc8fa62387df8419f4594af4b83",
+            "output.baseline": "c389bde7cf96a2cf36db996420d5dfa614a1a364f372827603283216e3504956",
+            "output.candidate": "c389bde7cf96a2cf36db996420d5dfa614a1a364f372827603283216e3504956",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-151-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "151",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c23f464b2157a68cc4a58fa4fa45877f8066f62209753a5199e930e4e3f1b679",
+            "output.baseline": "103495af479e8ac62263436f0d4cb1bbe1c3dc73bac9fffca090ffab4bd40d78",
+            "output.candidate": "979aba912a757cf3e23198cf8c9865d9d6cca5f3d4e5c86bef1053f1f129def5",
+            "rationale": "abeeff3bcc2b18ec7a2ed27bec901c9dfdc177d503806bedbd68c557c3f02d81"
+          }
+        },
+        {
+          "id": "mtbench-101-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "101",
+          "label": "tie",
+          "fields": {
+            "input.request": "d9a7459b89240f10a3ceba0975908fefee821ef14ee68b8c1dc0b59f0fead943",
+            "output.baseline": "1568951e55d448b2cc9575f7c0c4996c4be2175c519c76103ad4474c42d155b9",
+            "output.candidate": "f80469deb2d22a904cf86db91d3e507cc79526b77fdaf8507ee07a7beca66183",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-141-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "141",
+          "label": "candidate",
+          "fields": {
+            "input.request": "53a273409f3b69f8a417625745bb800e36bb7dd07f5f9ddaa0f866e696d3ac05",
+            "output.baseline": "d4af8efa7540653de8a350c30aea915d6fcf04106c6739459a66501c7f98fa18",
+            "output.candidate": "ca7a1477b6bc9bef0e9978e2c393b03da0b08e2a0922fdd23a28da7de12dc5b7",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-145-alpaca-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "145",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c311d7ff26dc8d88712921f4d81d4297f511f04e38fb686d2f2a379525d341a2",
+            "output.baseline": "bda9ec99100a9e061560b5217792125e9267a5993f218b906e07ee75ab6f38e4",
+            "output.candidate": "56957f95b8f8e7aed5e75ea43905f6c409ca7e83b6ecf3ad8037bd5016693149",
+            "rationale": "71feb9430e9b7391a38e504fda204b9002dacee2f3163b8b5d0a7f307bab1089"
+          }
+        },
+        {
+          "id": "mtbench-91-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "91",
+          "label": "baseline",
+          "fields": {
+            "input.request": "2168c49b9e1ac6df386c54cb9aab2c8c66ef2b644fa8e4e988805d7d0febf8e4",
+            "output.baseline": "d28673be287f84d50319946dc1b6daa8874088a98920d709602051e039da7d98",
+            "output.candidate": "26e585bddfa39e72f451ab480eef9c95db91deeafc7ba77356edc833daade32b",
+            "rationale": "81bcc2087f89f8f7f8e2c70406d3cfa0b430e762a1f43721f87ea7578df77068"
+          }
+        },
+        {
+          "id": "mtbench-101-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "101",
+          "label": "candidate",
+          "fields": {
+            "input.request": "d9a7459b89240f10a3ceba0975908fefee821ef14ee68b8c1dc0b59f0fead943",
+            "output.baseline": "a8946785ab1a3417e9cfb67b3c7bf5dddb1d2bb1c31f41e8a570600ea14a9c97",
+            "output.candidate": "386b21eaa0d5e59301916b0c3bc4a7d4d16c73cff04d512dd97e9c85ca7b9a9a",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-134-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "134",
+          "label": "candidate",
+          "fields": {
+            "input.request": "48a4daa07d86262eae1d8e2f5de600208c0ff25cbfdff7c8ad61ca6d2888fe0b",
+            "output.baseline": "67f39821553addfc264784c3f69889d66137529fca7e15fc8c80600d51926ecc",
+            "output.candidate": "098c1db52dbb45a9c2b04da974559d9c270266c117653e59eb5db387b5ff6c5b",
+            "rationale": "be2d0d0154b81853e2658106d4d6374285fcedffe94ea5409a2da55710251696"
+          }
+        },
+        {
+          "id": "mtbench-89-gpt-4-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "89",
+          "label": "candidate",
+          "fields": {
+            "input.request": "daf4cfe33393c0e3d2abeb9152ea4d8d54572571ba109beab2403c160a69816a",
+            "output.baseline": "67b220e47f15784d0ede08a15faa47bdd27b7f1d1a269f96fa72c1fb67a9bb7a",
+            "output.candidate": "a0bc97f5702027553d21df5bf1e75e592991bd86cabf50b457ea502cba46afdd",
+            "rationale": "be2d0d0154b81853e2658106d4d6374285fcedffe94ea5409a2da55710251696"
+          }
+        },
+        {
+          "id": "mtbench-156-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "156",
+          "label": "baseline",
+          "fields": {
+            "input.request": "91c72372944681e51d9a06d0e5a162d7bdb94ff69ddf9268c7360937ef875583",
+            "output.baseline": "91a678e290f0418d34827b9371ae146571ab35c57b8fe0df3cf1f482a3a339e8",
+            "output.candidate": "eab325cfb615e7586abe90d93cd3e3fdac580b8fca3251219b7843e48ecd8d5a",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-82-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "82",
+          "label": "candidate",
+          "fields": {
+            "input.request": "3a10cad88c0e1c791b33ee9b50c35a5e024f0e1a9d9e361ea77bab32d47f0e25",
+            "output.baseline": "a1d5987472d366044beef274cb4e24872d376afbe6a5ca5c4849e81cd462e10c",
+            "output.candidate": "78fb1b8fe6d3596cabafe28bae2eb4a3a34d00edab838b26553c743ba37bacc1",
+            "rationale": "620428ed0ef66087fa3d3f76b4d42c5eb613a15df7746a4da91842e6af714585"
+          }
+        },
+        {
+          "id": "mtbench-86-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "86",
+          "label": "candidate",
+          "fields": {
+            "input.request": "dbb8fbd4c10e8892a8848c79417e1f732009a11f154eb9be0234a96bc67a7cf9",
+            "output.baseline": "eb79e37204c5c023002d361adb23608dd5b102fc1146dc5ef08bbaa4184e7caf",
+            "output.candidate": "f610fddcb81d3bfa5b191ae37aae0b30af2e02b40de433ccdaca9e36efde16c1",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-103-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "103",
+          "label": "baseline",
+          "fields": {
+            "input.request": "40820c84650a3ce928f664811aace6e372c798b2ade6cdcfdcc2f99d7a7b96c5",
+            "output.baseline": "c62dac7ba53b65ce86613db6f63244a5a58e61d0b0f5c7cb8aa5b8d4e2d0e21a",
+            "output.candidate": "03526999198294e069d0a20b737657f9a289d32c44b56a39eb8566a46da55e8f",
+            "rationale": "0716c683cd2d1e8d1ae3a026448ca25c6d705961e27ee1fc03dbb7ebf94b66e7"
+          }
+        },
+        {
+          "id": "mtbench-101-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "101",
+          "label": "tie",
+          "fields": {
+            "input.request": "d9a7459b89240f10a3ceba0975908fefee821ef14ee68b8c1dc0b59f0fead943",
+            "output.baseline": "386b21eaa0d5e59301916b0c3bc4a7d4d16c73cff04d512dd97e9c85ca7b9a9a",
+            "output.candidate": "f80469deb2d22a904cf86db91d3e507cc79526b77fdaf8507ee07a7beca66183",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-136-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "136",
+          "label": "tie",
+          "fields": {
+            "input.request": "d520991bf53d10b51cd7c719c6f7cdd544417eb36e99ed7fa047bced1db28982",
+            "output.baseline": "ef182e6d07aeb8da32ae3f0291a7b65e8a8b62343e98da7a59a6d5a2bd632310",
+            "output.candidate": "0a0301e01c148e37e991a0b1738077f6399431501129205fa9a57ffb69498806",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-103-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "103",
+          "label": "baseline",
+          "fields": {
+            "input.request": "40820c84650a3ce928f664811aace6e372c798b2ade6cdcfdcc2f99d7a7b96c5",
+            "output.baseline": "12e7716906102a70d0a605077416c37b9859455e988e1069db51f4b24f8fed78",
+            "output.candidate": "03526999198294e069d0a20b737657f9a289d32c44b56a39eb8566a46da55e8f",
+            "rationale": "5e517fe8a61233aa376a7c79a6c20b8e2c543617fb636ab6b160177a39c6cd71"
+          }
+        },
+        {
+          "id": "mtbench-115-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "115",
+          "label": "baseline",
+          "fields": {
+            "input.request": "64c35abdb84e9ba809122fd3ca60e5478cfdd36a6c6642a8ed951c3539ccfb32",
+            "output.baseline": "5f6f48b2f1e9f4c07fc4c6598f1573c1f80dbe9872a4555cfbe811dfd453e562",
+            "output.candidate": "05e0e404b3cb677ea4746708bfcec821e9d88f7d2265e5d44439fb47384a679e",
+            "rationale": "0026e8201b3c920820acc48029ed6a55c2e14b79fd4abb32eab8fa3c3e5c9ec6"
+          }
+        },
+        {
+          "id": "mtbench-128-alpaca-13b-llama-13b",
+          "split": "holdout",
+          "group": "128",
+          "label": "tie",
+          "fields": {
+            "input.request": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "output.baseline": "07226c28c4e2bdcffffbb71ae9e88dcf8bb93f90bead70b0bee6149c000447bf",
+            "output.candidate": "025b3dacf7dba9b1fdffc4e70e6739324ecff485f8ce1bcb4a3255a835593a2e",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-103-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "103",
+          "label": "baseline",
+          "fields": {
+            "input.request": "40820c84650a3ce928f664811aace6e372c798b2ade6cdcfdcc2f99d7a7b96c5",
+            "output.baseline": "462fe3218ac32e521dcf4adfb199015071ddf08633e6088ccd381985a487bcc9",
+            "output.candidate": "03526999198294e069d0a20b737657f9a289d32c44b56a39eb8566a46da55e8f",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-91-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "91",
+          "label": "baseline",
+          "fields": {
+            "input.request": "2168c49b9e1ac6df386c54cb9aab2c8c66ef2b644fa8e4e988805d7d0febf8e4",
+            "output.baseline": "3bfbe54d2a627ee2e3e28a71e5124a3b34a9cefe2effc04edc1ae53ec7538be4",
+            "output.candidate": "26e585bddfa39e72f451ab480eef9c95db91deeafc7ba77356edc833daade32b",
+            "rationale": "7f85a6fa154a6c638833e4d45e04cdcb3f2fd2015ce5a1138f012c7b30ccdd4f"
+          }
+        },
+        {
+          "id": "mtbench-148-alpaca-13b-gpt-4",
+          "split": "holdout",
+          "group": "148",
+          "label": "baseline",
+          "fields": {
+            "input.request": "5ef83d6fb2e2a626800e951b35a4f17b332033763fb9537478590160a1411d6a",
+            "output.baseline": "fb76a74b7c712d3d0b5ffa04677472a3b1b05fcf704f71ce32bde2be39d532ab",
+            "output.candidate": "d34bae4cedbe13171ea607bdc30f9166ac50ef849d27732cd84ad40c5ef7f312",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-88-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "88",
+          "label": "baseline",
+          "fields": {
+            "input.request": "2b4f2c7b895c7d3fe1707ffec5e5dcb2982394a8be564ab35539884c605aaf8b",
+            "output.baseline": "2d3cfdd610673f463ec5d5a82456579cb2a542993157af88148d1b1dd9f36b61",
+            "output.candidate": "0c082b6ba355ceebd4591811739b61e30d4d6f95f419965f3d55fed12b6da4c1",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-145-gpt-3.5-turbo-gpt-4",
+          "split": "holdout",
+          "group": "145",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c311d7ff26dc8d88712921f4d81d4297f511f04e38fb686d2f2a379525d341a2",
+            "output.baseline": "3ac584a415df374309110ea9ea2bedf35d1c2a2538d3bdb9e484d02962909cf8",
+            "output.candidate": "5db16637b2cdfd1fdf5e93f2d29a5175c12d4288f6f45eb4cddcfe9145f3d4af",
+            "rationale": "cfb2b58dea974f642215a931a1b02006a2080217a8e43d3bacf3c9e4096e15ac"
+          }
+        },
+        {
+          "id": "mtbench-145-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "145",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c311d7ff26dc8d88712921f4d81d4297f511f04e38fb686d2f2a379525d341a2",
+            "output.baseline": "176355e63db8e00012abbf89bbc63914650be0bba5376953d1c2360a0bb2bd69",
+            "output.candidate": "e531b7b48e6baa9d573ca2e0922d524598559f04a0a06b13dc1011d232e16d3c",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-121-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "121",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c689db0522c75b449c3daafce88b1b97c1893c09513e2f33fa6f0a47c1cc3bef",
+            "output.baseline": "820ebe0e319cabab0bb23a7c8b326eb1d0cc1e4018f1b16929072245e0f01093",
+            "output.candidate": "36235d29ccebedc4a0a4595645cae89510341f3384eb1aeeba9c2c71e39b78cb",
+            "rationale": "71feb9430e9b7391a38e504fda204b9002dacee2f3163b8b5d0a7f307bab1089"
+          }
+        },
+        {
+          "id": "mtbench-124-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "124",
+          "label": "tie",
+          "fields": {
+            "input.request": "9ef44f21b2d4069d8c2a24ba106f7a55cee60dbdf33ce9a15265cafff8f08da7",
+            "output.baseline": "afc6912707b3eb607151d133e77c325fb3f4572c4ef5c8a031b4f64f5e473cdc",
+            "output.candidate": "aa13dd2cd438b09ae96545f805eaaafdd9892c6969f70a45cdf4cbc2bb984bac",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-91-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "91",
+          "label": "candidate",
+          "fields": {
+            "input.request": "2168c49b9e1ac6df386c54cb9aab2c8c66ef2b644fa8e4e988805d7d0febf8e4",
+            "output.baseline": "d28673be287f84d50319946dc1b6daa8874088a98920d709602051e039da7d98",
+            "output.candidate": "3bfbe54d2a627ee2e3e28a71e5124a3b34a9cefe2effc04edc1ae53ec7538be4",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-139-alpaca-13b-gpt-4",
+          "split": "holdout",
+          "group": "139",
+          "label": "baseline",
+          "fields": {
+            "input.request": "2d1ed9932f2ec5632796014259b0c21e194facc3e4da658ddfef236878406ddf",
+            "output.baseline": "e6eb75d64184af2f740d53d44c2324655eaf48cc3d3610b8bef735a61af9dddb",
+            "output.candidate": "550fbd9d5bc211fea20376fdf7745d3427551ede107211c9273a75af58435fff",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-133-claude-v1-gpt-4",
+          "split": "holdout",
+          "group": "133",
+          "label": "tie",
+          "fields": {
+            "input.request": "4b312c711fea93118b3d2107786d7f97719def948ea197b64ed2d800a45fdf48",
+            "output.baseline": "b9d89ef7c57319c4330185d1237989b268906d5d354a1ea62ea798726ec30093",
+            "output.candidate": "4eb3f380ab9458e0adcdf5bcbdace1ae2950bad9fd76d4d2db62d3392968bd79",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-151-claude-v1-llama-13b",
+          "split": "holdout",
+          "group": "151",
+          "label": "candidate",
+          "fields": {
+            "input.request": "c23f464b2157a68cc4a58fa4fa45877f8066f62209753a5199e930e4e3f1b679",
+            "output.baseline": "49bc5b24cfe7a5a164370a79ab8a6e14acc983736def8a87bd3113fc32f01955",
+            "output.candidate": "979aba912a757cf3e23198cf8c9865d9d6cca5f3d4e5c86bef1053f1f129def5",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-154-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "154",
+          "label": "baseline",
+          "fields": {
+            "input.request": "9ac6c0d33c1ce0a1044c307bfb350b02f249a07a171bc5e540e9f556e5479e15",
+            "output.baseline": "bd78f3fa88dc66cac544d890dd64eaa6d51fb8c361b53c8f09287f0a4f54d4ed",
+            "output.candidate": "00f8b1262453a0b68256e7da101c94c76f8ebf2dd456a708c1f10489fe79b1c8",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-86-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "86",
+          "label": "candidate",
+          "fields": {
+            "input.request": "dbb8fbd4c10e8892a8848c79417e1f732009a11f154eb9be0234a96bc67a7cf9",
+            "output.baseline": "d968a4e2a395fe1b043880483f18e22bd6d98dbab2585251020edbbf8871ca57",
+            "output.candidate": "eb79e37204c5c023002d361adb23608dd5b102fc1146dc5ef08bbaa4184e7caf",
+            "rationale": "a4063f1674c2349e8ae1697b3db210707c0b7b6fb276605b38474152da0009fb"
+          }
+        },
+        {
+          "id": "mtbench-130-llama-13b-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "130",
+          "label": "candidate",
+          "fields": {
+            "input.request": "9672cee96aed463624779dc24e40383844c998d5989837524aa74adfa420e788",
+            "output.baseline": "65e527f3b2efedfd36fb937d382d79efb8b068c093cd608daaa2ec8c4a5aa8ad",
+            "output.candidate": "47799953964ea5c3cad7592b0d29386464e6c0b3aa7f9e2641b25f1d8d7dcc1d",
+            "rationale": "72c672f3db2244dc878e67c46ec5e46b6af7e69698f4075a3638a41af8b50ea7"
+          }
+        },
+        {
+          "id": "mtbench-150-alpaca-13b-llama-13b",
+          "split": "holdout",
+          "group": "150",
+          "label": "baseline",
+          "fields": {
+            "input.request": "1cd22690491c288c81afb340ab30a08a43283795cc34e4e010d57046e62c0e00",
+            "output.baseline": "40bb9e295c230fe43ad4f700fdcd7f93ae1c55a9f232b809da7d46939387d588",
+            "output.candidate": "e5f653d8185002b69f10294439f8378932c08f946d6465a25a9d5a5108f8c1b9",
+            "rationale": "bd5aa24d1f33911cd21901006b327f616d3c2b4491b9ede54b6c26013fb0d5ee"
+          }
+        },
+        {
+          "id": "mtbench-134-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "134",
+          "label": "tie",
+          "fields": {
+            "input.request": "48a4daa07d86262eae1d8e2f5de600208c0ff25cbfdff7c8ad61ca6d2888fe0b",
+            "output.baseline": "67f39821553addfc264784c3f69889d66137529fca7e15fc8c80600d51926ecc",
+            "output.candidate": "a9807b9234553fed7e2aaa6bca081cab38bde71a1bc30389cf1c03ec4de11d22",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-158-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "158",
+          "label": "baseline",
+          "fields": {
+            "input.request": "beba9b39defbfb4f3543019e9dbd3c7982f0e5dcdf568099bce20e4035ded367",
+            "output.baseline": "6fa15f6530a61e65e60a018e458aea9baad56b9b90b2ee35ed04ea43ddf3d3e2",
+            "output.candidate": "e71340ecdcd5920f958e9b036dc53804aebfc662334c2f1a6a61d7f580caf2eb",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-150-alpaca-13b-gpt-4",
+          "split": "holdout",
+          "group": "150",
+          "label": "baseline",
+          "fields": {
+            "input.request": "1cd22690491c288c81afb340ab30a08a43283795cc34e4e010d57046e62c0e00",
+            "output.baseline": "0dd5b3146b0f45ab16f9fce6f102b3e6b339a5bf26bdb6f7851effb2bc21501c",
+            "output.candidate": "40bb9e295c230fe43ad4f700fdcd7f93ae1c55a9f232b809da7d46939387d588",
+            "rationale": "ad4f3787b536f41dd4c5710590ff7873931197587c7235543b81716f8b46fe73"
+          }
+        },
+        {
+          "id": "mtbench-105-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "105",
+          "label": "tie",
+          "fields": {
+            "input.request": "df18b2932dc6f634d7ebae312bd5a2156c0abf0050137a29542240845570593f",
+            "output.baseline": "f527271a52f7f05aa6a98fe2386e0b5e7c102c1ec3bfed4ccb4e4644b18a2049",
+            "output.candidate": "be4f723a2bbc21429ed4ee787806b6f50f541e9dc0ca06fa2cff2b51159db3bd",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-103-alpaca-13b-llama-13b",
+          "split": "holdout",
+          "group": "103",
+          "label": "candidate",
+          "fields": {
+            "input.request": "40820c84650a3ce928f664811aace6e372c798b2ade6cdcfdcc2f99d7a7b96c5",
+            "output.baseline": "03526999198294e069d0a20b737657f9a289d32c44b56a39eb8566a46da55e8f",
+            "output.candidate": "665275b1db4379c4e96d27bbed6ae402898c1116e10af612ea0bf9423e21ef24",
+            "rationale": "32f3ac16556184bb9a51a999025b367ec4c6423ea5932ee899159d7431f9b192"
+          }
+        },
+        {
+          "id": "mtbench-158-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "158",
+          "label": "candidate",
+          "fields": {
+            "input.request": "beba9b39defbfb4f3543019e9dbd3c7982f0e5dcdf568099bce20e4035ded367",
+            "output.baseline": "83606e532ddeda0ecb615f51795ec40efbd677533389dbf1851b9652fe9dd2f5",
+            "output.candidate": "05ba33b8f50f374d116ab3ff7434a98583927fd9198bb57d656fcf2c7407d1af",
+            "rationale": "3d9c48211fa1832c19466dd81ae2e0409cd467129583dd6154246208c413e21c"
+          }
+        },
+        {
+          "id": "mtbench-83-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "83",
+          "label": "tie",
+          "fields": {
+            "input.request": "bfa9789b68b0ecf4f4d7f62de614e225099783f93c4eaada4111add69343026a",
+            "output.baseline": "fd30d11447cacbb0596faf32fc7cae935c9c99b626f509a207370233a2e87c49",
+            "output.candidate": "5e73baac1ba83d23e040a02da3b14c46f6a843739c7574e7157333d8adcae1cd",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-111-gpt-4-llama-13b",
+          "split": "holdout",
+          "group": "111",
+          "label": "candidate",
+          "fields": {
+            "input.request": "9a29c699e07257d1eb91fdda36c4055697d2c057ef0dcb4db1742d8bd6935190",
+            "output.baseline": "871b5d587f317717bb722c5f688f1cd7b862d6a51470786b32f92d242fcd3cfd",
+            "output.candidate": "f7005c11c36e16c04d67fbb46f8e639ea2be5ee2ee81a7445b5527ad2916c84c",
+            "rationale": "620428ed0ef66087fa3d3f76b4d42c5eb613a15df7746a4da91842e6af714585"
+          }
+        },
+        {
+          "id": "mtbench-148-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "148",
+          "label": "candidate",
+          "fields": {
+            "input.request": "5ef83d6fb2e2a626800e951b35a4f17b332033763fb9537478590160a1411d6a",
+            "output.baseline": "4ad505e56b212fb03c9f1e82198e87f1a278707d7561de5af7b15b15fac8aaee",
+            "output.candidate": "82b909059ca8eceb5bf352438d63cf5e7e613a6c6e33b8c396b1a2528533b2b0",
+            "rationale": "c17d04ae1ac52730575db685371f8dd8e75dae520bee5fbc830a53bbfcae547b"
+          }
+        },
+        {
+          "id": "mtbench-99-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "99",
+          "label": "baseline",
+          "fields": {
+            "input.request": "ab2022973dc4879ee96c1e074fe47bd2f084bfc73bb38f4ebd326522d93aa8c4",
+            "output.baseline": "19df69321b52efd12609410fc638eb537772f2bed6aa4cd12eb08cfce1659a77",
+            "output.candidate": "a2491e52ad91e5cf182d17514f0f06bce810dd0a863d2a85df0d5f5b7e34db24",
+            "rationale": "05445539db54d7e2de220dd071102c63bc13295412e3d54ab2d8892503683ee9"
+          }
+        },
+        {
+          "id": "mtbench-151-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "151",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c23f464b2157a68cc4a58fa4fa45877f8066f62209753a5199e930e4e3f1b679",
+            "output.baseline": "960334ad14aaf35ad452b6f6ef419c4595a2c0827cd8ce47c4507ee406c92060",
+            "output.candidate": "49bc5b24cfe7a5a164370a79ab8a6e14acc983736def8a87bd3113fc32f01955",
+            "rationale": "0716c683cd2d1e8d1ae3a026448ca25c6d705961e27ee1fc03dbb7ebf94b66e7"
+          }
+        },
+        {
+          "id": "mtbench-110-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "110",
+          "label": "tie",
+          "fields": {
+            "input.request": "b5ec8d6f90a27651d0ce8ad3ada50624d20a08cc5959c04fa0a297277b1233e9",
+            "output.baseline": "9cfe928115a24942914656dc8c9d03afb779aa554267688822ef72cd7c220c32",
+            "output.candidate": "eebcf9fe65471e762947fa3d395763bc1069ced655db5cdaa01c2d65ab526305",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-121-alpaca-13b-claude-v1",
+          "split": "holdout",
+          "group": "121",
+          "label": "baseline",
+          "fields": {
+            "input.request": "c689db0522c75b449c3daafce88b1b97c1893c09513e2f33fa6f0a47c1cc3bef",
+            "output.baseline": "bb46e755485f6e40bcedb4ddc1da8e7ebc27fb918ea531ac0fc6f5517b72fc6c",
+            "output.candidate": "40a220968d2eac1b10a7c44e1585320737bfefe02cfd42e55adc23ef5c82297c",
+            "rationale": "726028bfb485ecda02fe6b439107e71e64671df28a17f3b2c6b316b8a20c68d4"
+          }
+        },
+        {
+          "id": "mtbench-134-gpt-3.5-turbo-llama-13b",
+          "split": "holdout",
+          "group": "134",
+          "label": "tie",
+          "fields": {
+            "input.request": "48a4daa07d86262eae1d8e2f5de600208c0ff25cbfdff7c8ad61ca6d2888fe0b",
+            "output.baseline": "67f39821553addfc264784c3f69889d66137529fca7e15fc8c80600d51926ecc",
+            "output.candidate": "78c90e2aa2f567eff38f9a97af547b75866f40264d9e1f3b68c95061146c0c63",
+            "rationale": "eb9d6aade1aed957e4dcd1b1ecdcd4798de4225e3ef12c082b5282394a6f602a"
+          }
+        },
+        {
+          "id": "mtbench-122-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "122",
+          "label": "tie",
+          "fields": {
+            "input.request": "e016253b88179f0a914cd6204e3b5ab5f2bc2b60a71e13f156b5ddcbd137fb56",
+            "output.baseline": "f8a4dddc5cf933cadfbd9d92c695e5f1e30e8d0436aafa299c0621e4edae5fc9",
+            "output.candidate": "87d703a65d6b511407abdeab22d730a815858fc2c056241869d2289a6f3d4dce",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-107-gpt-3.5-turbo-vicuna-13b-v1.2",
+          "split": "holdout",
+          "group": "107",
+          "label": "tie",
+          "fields": {
+            "input.request": "785f97771a81e64357cb2d52190913254dd15bc8fa62387df8419f4594af4b83",
+            "output.baseline": "c389bde7cf96a2cf36db996420d5dfa614a1a364f372827603283216e3504956",
+            "output.candidate": "c389bde7cf96a2cf36db996420d5dfa614a1a364f372827603283216e3504956",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-122-claude-v1-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "122",
+          "label": "tie",
+          "fields": {
+            "input.request": "e016253b88179f0a914cd6204e3b5ab5f2bc2b60a71e13f156b5ddcbd137fb56",
+            "output.baseline": "87d703a65d6b511407abdeab22d730a815858fc2c056241869d2289a6f3d4dce",
+            "output.candidate": "3759d05c4f931a6321dcb8a20edb2d303fba8b72972c3d6c68c54af11e9f07c1",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        },
+        {
+          "id": "mtbench-132-alpaca-13b-gpt-3.5-turbo",
+          "split": "holdout",
+          "group": "132",
+          "label": "tie",
+          "fields": {
+            "input.request": "c45ee4acb8d48983e181ce7174f4abae000a2f076527f0afab614ec34c046f36",
+            "output.baseline": "f23cc77fa9ade57b5bc9fb5ba895ef7799275e5e267a5e5d4f9a1c17c9f0fc58",
+            "output.candidate": "f23cc77fa9ade57b5bc9fb5ba895ef7799275e5e267a5e5d4f9a1c17c9f0fc58",
+            "rationale": "55b1de01abd07874d81da8f7e4427308f1bae12f9b46a298d7d66dcbb56a68c9"
+          }
+        }
+      ]
+    }
+  ]
+}

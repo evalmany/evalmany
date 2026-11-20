@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import shutil
 import threading
@@ -88,6 +89,9 @@ def vcrpy_is_installed(monkeypatch: pytest.MonkeyPatch) -> None:
         lacking("vcrpy is not installed")
     # A machine that has a proxy must not send the requests of a test to it. `*` bypasses all.
     monkeypatch.setenv("NO_PROXY", "*")
+    # The sessions write no bytecode. pytest 9.0.3 reuses its rewritten module when the source has
+    # the same size and modification second (9.2 hashes the source), and `trials=3` keeps the size.
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
 
 
 @pytest.fixture
@@ -112,8 +116,14 @@ def write_recipe(
         blocks["test_triage.py"].replace(TICKET, ticket).replace("trials=2", f"trials={trials}")
     )
     assert (module != blocks["test_triage.py"]) == (ticket != TICKET or trials != 2)
+    module_path = pytester.path / "test_triage.py"
+    previous = module_path.stat() if module_path.exists() else None
     pytester.makeconftest(conftest)
     pytester.makepyfile(test_triage=module)
+    if previous is not None:
+        # A rewrite within the same second, as on a fast machine: a cache that trusts the size and
+        # the modification time would replay the old module.
+        os.utime(module_path, ns=(previous.st_atime_ns, previous.st_mtime_ns))
 
 
 def run_session(

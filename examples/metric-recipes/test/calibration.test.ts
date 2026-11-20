@@ -99,7 +99,7 @@ describe('the snapshot of a freeze', () => {
       });
       const snapshot = await snapshotOf([{ fixture, fixtureHash: 'x' }], model, {});
       for (const split of ['development', 'holdout'] as const) {
-        await calibrateRecipes([{ fixture, fixtureHash: 'x' }], model, snapshot, split);
+        await calibrateRecipes([{ fixture, fixtureHash: 'x' }], model, snapshot, { mode: split });
       }
       expect(sent.sort()).toEqual(hashed.sort());
     },
@@ -307,8 +307,12 @@ describe('calibrating the recipes', () => {
     const model = modelFor('development');
     const snapshot = await snapshotOf(loaded, model, {});
     const done: RecipeReport[] = [];
-    const report = await calibrateRecipes(loaded, model, snapshot, 'development', (item) =>
-      done.push(item),
+    const report = await calibrateRecipes(
+      loaded,
+      model,
+      snapshot,
+      { mode: 'development' },
+      (item) => done.push(item),
     );
     expect(report.complete).toBe(true);
     expect(report.split).toBe('development');
@@ -360,7 +364,7 @@ describe('calibrating the recipes', () => {
     const model = fakeModel([]);
     const snapshot: Snapshot = { model: model.id, settings: {}, recipes: [] };
     await expect(snapshotOf([], model, {})).rejects.toThrow('fixtures must be a nonempty array');
-    await expect(calibrateRecipes([], model, snapshot, 'development')).rejects.toThrow(
+    await expect(calibrateRecipes([], model, snapshot, { mode: 'development' })).rejects.toThrow(
       'fixtures must be a nonempty array',
     );
     expect(model.requests).toEqual([]);
@@ -369,7 +373,7 @@ describe('calibrating the recipes', () => {
   it('requires all n and zero errors, and does not turn an outage into disagreement', async () => {
     const model = fakeModel(() => ({ json: { reason: 'unreadable', pass: 'yes' } }));
     const snapshot = await snapshotOf(loaded, model, {});
-    const report = await calibrateRecipes(loaded, model, snapshot, 'holdout');
+    const report = await calibrateRecipes(loaded, model, snapshot, { mode: 'holdout' });
     expect(report.complete).toBe(false);
     expect(
       report.reports.every(
@@ -395,7 +399,7 @@ describe('calibrating the recipes', () => {
       request.jsonSchema?.name === 'context-sufficiency' ? replyFor('sufficient') : replyFor(false),
     );
     const snapshot = await snapshotOf(loaded, model, {});
-    const report = await calibrateRecipes(loaded, model, snapshot, 'development');
+    const report = await calibrateRecipes(loaded, model, snapshot, { mode: 'development' });
     for (const item of report.reports.filter((entry) => entry.coverage)) {
       expect(item.coverage).toMatchObject({ expected: 6, scored: 6 });
       expect(item.coverage?.targets.every((target) => target.verdict === false)).toBe(true);
@@ -423,7 +427,9 @@ describe('calibrating the recipes', () => {
       return replyFor(position === 0 ? (other as boolean | string) : human);
     });
     const snapshot = await snapshotOf(picked, model, {});
-    const report: RunReport = await calibrateRecipes(picked, model, snapshot, 'development');
+    const report: RunReport = await calibrateRecipes(picked, model, snapshot, {
+      mode: 'development',
+    });
     expect(JSON.parse(JSON.stringify(report.reports))).toEqual(expected.report.reports);
   });
 });

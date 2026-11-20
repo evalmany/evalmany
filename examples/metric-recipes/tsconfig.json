@@ -14,5 +14,5 @@
       "@trialkit/judge/metrics": ["../../packages/judge/src/metrics.ts"]
     }
   },
-  "include": ["recipes.ts", "calibrate.ts", "test", "vitest.config.ts"]
+  "include": ["recipes.ts", "calibrate.ts", "real", "results", "test", "vitest.config.ts"]
 }

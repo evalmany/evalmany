@@ -1,0 +1,16 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+MuSiQue-Full (development set) (musique)
+  Source: https://huggingface.co/datasets/bdsaglam/musique/tree/22873a405dd809893b22ada0b499299fb612d2df
+  Revision: 22873a405dd809893b22ada0b499299fb612d2df
+  License: CC-BY-4.0 (https://github.com/StonyBrookNLP/musique/blob/922ac98f19a201998dbdae6d7f2887a5258dbdeb/README.md)
+  Credit: MuSiQue (Trivedi, Balasubramanian, Khot and Sabharwal, 2022; CC BY 4.0), read from the copy bdsaglam/musique
+
+English Wikipedia paragraphs in MuSiQue (musique-paragraphs)
+  Source: https://huggingface.co/datasets/bdsaglam/musique/tree/22873a405dd809893b22ada0b499299fb612d2df
+  Revision: 22873a405dd809893b22ada0b499299fb612d2df
+  License: CC-BY-SA-4.0 (https://en.wikipedia.org/wiki/Wikipedia:Copyrights)
+  Credit: Wikipedia contributors (https://en.wikipedia.org), CC BY-SA 4.0 and GFDL, and CC BY-SA 3.0 for older revisions; the title of each paragraph names its page

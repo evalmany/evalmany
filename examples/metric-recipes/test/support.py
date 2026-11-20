@@ -181,3 +181,53 @@ def _edit_member(obj: dict[str, Any], key: str, edit: Mapping[str, Any]) -> None
         obj[key].append(_expand(edit["append"]))
     else:
         obj[key] = _expand(edit["set"])
+
+
+# --- Real fixtures of invented text --------------------------------------------------------------
+
+# The provenance that each case of a real fixture carries.
+PROVENANCE = {
+    "dataset": "example-set",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "license": "MIT",
+    "attribution": "Example Authors, MIT license",
+    "mapping": "example-mapping@1",
+}
+
+
+def real_fixture(
+    recipe_id: str,
+    per_split: int = 30,
+    label_at: Callable[[int], bool | str] | None = None,
+) -> dict[str, Any]:
+    """A real fixture of invented text, for a recipe that reads a question, passages and an answer.
+
+    Two splits of the same size, each case in a group of its own, and labels in turn unless
+    `label_at` gives the label of the case at an index of a split.
+    """
+    recipe = recipe_of(recipe_id)
+    labels: list[bool | str] = list(recipe.labels) if recipe.labels else [True, False]
+    cases = [
+        {
+            "evalCase": {
+                "id": f"{recipe_id}-{split}-{index}",
+                "input": {"question": f"Question {split} {index}?"},
+                "metadata": {**PROVENANCE, "group": f"source-{split}-{index}"},
+            },
+            "output": {
+                "answer": f"Answer {index}.",
+                "retrievedContexts": [f"Passage {split} {index}."],
+            },
+            "label": label_at(index) if label_at else labels[index % len(labels)],
+            "rationale": "Invented for a test.",
+            "split": split,
+        }
+        for split in ("development", "holdout")
+        for index in range(per_split)
+    ]
+    return {
+        "id": recipe_id,
+        "rubric": "Judge the answer against the sources.",
+        "real": True,
+        "cases": cases,
+    }

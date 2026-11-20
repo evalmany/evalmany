@@ -1,0 +1,10 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+MT-Bench human judgments (mtbench)
+  Source: https://huggingface.co/datasets/lmsys/mt_bench_human_judgments/tree/f7d2896d2cc5d80f8b55c2bbc722613555233c25
+  Revision: f7d2896d2cc5d80f8b55c2bbc722613555233c25
+  License: CC-BY-4.0 (https://huggingface.co/datasets/lmsys/mt_bench_human_judgments/blob/f7d2896d2cc5d80f8b55c2bbc722613555233c25/README.md)
+  Credit: MT-Bench human judgments (Zheng et al., LMSYS, 2023; CC BY 4.0); the answers come from GPT-4, GPT-3.5-turbo, Claude-v1, Vicuna-13B, Alpaca-13B and LLaMA-13B, whose providers may set terms for their outputs

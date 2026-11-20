@@ -71,10 +71,10 @@ def test_there_is_one_fixture_for_each_recipe_in_the_order_of_the_table() -> Non
     assert [fixture["id"] for fixture in FIXTURES] == [recipe.id for recipe in RECIPES]
 
 
-def test_a_fixture_file_that_no_recipe_uses_and_a_missing_fixture_are_refused(
+def test_a_fixture_file_that_no_recipe_uses_and_a_folder_with_no_fixture_file_are_refused(
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(FileNotFoundError, match=r"\.v\d+\.json"):
+    with pytest.raises(ValueError, match=r"^Found no fixture file$"):
         read_fixtures(tmp_path)
     (tmp_path / "made-up.v1.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match=r"No recipe for the fixture files made-up\.v1\.json"):

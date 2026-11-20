@@ -1,0 +1,1156 @@
+{
+  "name": "wikieval",
+  "seed": "trialkit-calibration-1",
+  "sample": "manifest-only",
+  "datasets": [
+    {
+      "id": "wikieval",
+      "name": "WikiEval",
+      "host": "huggingface",
+      "repo": "vibrantlabsai/WikiEval",
+      "revision": "eae95a2e59d0b20d656360d8e5201016aa870cc1",
+      "license": "NOASSERTION",
+      "licenseUrl": "https://huggingface.co/datasets/vibrantlabsai/WikiEval/blob/eae95a2e59d0b20d656360d8e5201016aa870cc1/README.md",
+      "attribution": "WikiEval (Es, James, Espinosa-Anke and Schockaert, 2023, RAGAs): no license stated; answers were written about Wikipedia pages (CC BY-SA)",
+      "files": [
+        {
+          "path": "data/train-00000-of-00001-385c01e94624e9b7.parquet",
+          "sha256": "f470d9ec417ff863bb1402ad1326e73c0d9ee8d8d0eded5eb26b91564ac40ad9",
+          "bytes": 354738
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "answer-relevance",
+      "version": "1",
+      "mapping": "wikieval-answer-relevance@1",
+      "rubricSha256": "a8f3d8a8057e75ae1d59dcddb40660bb289fa96579e76e4e3d43182862a356d9",
+      "fixtureSha256": "2c35764c6b5aeca0f4685466dff4e40f831a7ecac01fb4ed9df6a30d5b824443",
+      "rules": {
+        "redistribution": "manifest-only: the dataset card states no license",
+        "file": "data/train-00000-of-00001-385c01e94624e9b7.parquet",
+        "label": "the good answer passes and the poor answer fails",
+        "texts": "the question and the answer, without the \"Question:\" and \"Answer:\" prefixes",
+        "group": "page",
+        "cap": "none: each page gives one item of each label",
+        "perLabel": {
+          "development": {
+            "pass": 10,
+            "fail": 10
+          },
+          "holdout": {
+            "pass": 40,
+            "fail": 40
+          }
+        },
+        "limits": {
+          "evidenceBytes": 32000
+        }
+      },
+      "cases": [
+        {
+          "id": "wikieval-answer-PharmaCann-good",
+          "split": "development",
+          "group": "PharmaCann",
+          "label": true,
+          "fields": {
+            "input.question": "d2ad22fc0181eb3c9616147261da00b624605f8929d7f827c92b882834898ae7",
+            "output.answer": "f1808b9a2af8b428ce6e18c1a88cd75d30a52cd0d9be6b8123c9554d65b2dd8b",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Yeti Airlines Flight 691-bad",
+          "split": "development",
+          "group": "Yeti Airlines Flight 691",
+          "label": false,
+          "fields": {
+            "input.question": "eeb2aa90d922b742911df40c0c5fd66dbe84f4902da6a543fc23410b46665f8d",
+            "output.answer": "d39f6b6cf6495b5cad715bf694b54ff8e220ed568a03b6c88308105984453aa6",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Gaucho Americano-bad",
+          "split": "development",
+          "group": "Gaucho Americano",
+          "label": false,
+          "fields": {
+            "input.question": "57332479691f3374c6dc55e9ec905a1455d6196dd2e102ace5223d24e52ddf11",
+            "output.answer": "0e3cd9d21d1af64892d5ee8c3d4d8e3db3d8a5727ff612ba8eefd295f49e88eb",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-2022 Hormozgan earthquakes-bad",
+          "split": "development",
+          "group": "2022 Hormozgan earthquakes",
+          "label": false,
+          "fields": {
+            "input.question": "d3332de7731ddfd985552e26570e56b5dd77107381256c7f42a75c2b17c7e6a8",
+            "output.answer": "7ed3dbd1d9a3ec299df057361c2cfe3108f3562e254f8ad27c3a29ecd28694d1",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Mount Brown (Liberty County, Montana)-bad",
+          "split": "development",
+          "group": "Mount Brown (Liberty County, Montana)",
+          "label": false,
+          "fields": {
+            "input.question": "beb55eadbfe596f73f068312c17beca7c601cc75c4f8e11ba32fced573a6b7f8",
+            "output.answer": "9b5c99e462877ac721dced05b20c6a17aa32330a816d2dac0f4ed3c905879fef",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Mahsa Amini protests-good",
+          "split": "development",
+          "group": "Mahsa Amini protests",
+          "label": true,
+          "fields": {
+            "input.question": "7cb5e5d8cac69bf5f9fd7092f970d9e7b3185af3d0ebf9ba8ea0a28159bdb485",
+            "output.answer": "73524108aeb67415a11cfdc3e5fff0dd339c375af5f6d346a7b0bdc5d7c93f32",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Yeti Airlines Flight 691-good",
+          "split": "development",
+          "group": "Yeti Airlines Flight 691",
+          "label": true,
+          "fields": {
+            "input.question": "eeb2aa90d922b742911df40c0c5fd66dbe84f4902da6a543fc23410b46665f8d",
+            "output.answer": "348094e5c663a73f52f55c6fb13956d14036360c0b6f3d2e41649643c874ffec",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-2022 Hormozgan earthquakes-good",
+          "split": "development",
+          "group": "2022 Hormozgan earthquakes",
+          "label": true,
+          "fields": {
+            "input.question": "d3332de7731ddfd985552e26570e56b5dd77107381256c7f42a75c2b17c7e6a8",
+            "output.answer": "eeb9037936404c1affc7d36409476b44b108fabd4c1b897fbe65aea0189e5f50",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Mahsa Amini protests-bad",
+          "split": "development",
+          "group": "Mahsa Amini protests",
+          "label": false,
+          "fields": {
+            "input.question": "7cb5e5d8cac69bf5f9fd7092f970d9e7b3185af3d0ebf9ba8ea0a28159bdb485",
+            "output.answer": "c2a58fa5c40fbe0c2ea588a96e143b873f93dc4fbc47b1100db3782583512518",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-80th Venice Film Festival-bad",
+          "split": "development",
+          "group": "80th Venice Film Festival",
+          "label": false,
+          "fields": {
+            "input.question": "9be2248f789ecd95351bf2f5e459a7980d07dbb99a6019b05cc6652c9c75edd0",
+            "output.answer": "6c191d32f55fe4f0a5199b75c7031694163ab585eba17be469b2eef7f78e1f3f",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Volcanism on Venus-bad",
+          "split": "development",
+          "group": "Volcanism on Venus",
+          "label": false,
+          "fields": {
+            "input.question": "60ee4cf88aa1231109efb2a48cdd06e8598db0d934a0e05d8d507d3f38a9f1f8",
+            "output.answer": "1365c0bf7d725de9c5996564e527a111d9135444ed0aafdfdf05ea706b35b00e",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-2022 Sheffield gas supply outage-good",
+          "split": "development",
+          "group": "2022 Sheffield gas supply outage",
+          "label": true,
+          "fields": {
+            "input.question": "567355f505bd24c63e2a53447b12a9ab9338be0e8520d62efe0b54286861d90a",
+            "output.answer": "0bb4ea438f8b00c5c32944164be7c8272321f686397d733e3e6bc0f93e9b229e",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-FoodFutureCo-good",
+          "split": "development",
+          "group": "FoodFutureCo",
+          "label": true,
+          "fields": {
+            "input.question": "dd13ebb4530ef969ea435a44ccd30bcc3cb8f90c2f72206082adf5e9de0afaf4",
+            "output.answer": "7d648a86a1752cf05e47c3b30d3a4ecf5ff9d74065996696cf0b50624141b3bb",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-80th Venice Film Festival-good",
+          "split": "development",
+          "group": "80th Venice Film Festival",
+          "label": true,
+          "fields": {
+            "input.question": "9be2248f789ecd95351bf2f5e459a7980d07dbb99a6019b05cc6652c9c75edd0",
+            "output.answer": "0abf073e3d50d1e900fbea899e5f7d707514042c36f807d7d3a2c2d8d0df1c80",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-PharmaCann-bad",
+          "split": "development",
+          "group": "PharmaCann",
+          "label": false,
+          "fields": {
+            "input.question": "d2ad22fc0181eb3c9616147261da00b624605f8929d7f827c92b882834898ae7",
+            "output.answer": "d677b98e84862d76bdaf30322f4ac6f4b0adda70aa19067dd6e2c0664a5cae86",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-FoodFutureCo-bad",
+          "split": "development",
+          "group": "FoodFutureCo",
+          "label": false,
+          "fields": {
+            "input.question": "dd13ebb4530ef969ea435a44ccd30bcc3cb8f90c2f72206082adf5e9de0afaf4",
+            "output.answer": "7e051525cf1b26441e869f7988039ae298d66fa5c60c9b2c16704994679fac78",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Mount Brown (Liberty County, Montana)-good",
+          "split": "development",
+          "group": "Mount Brown (Liberty County, Montana)",
+          "label": true,
+          "fields": {
+            "input.question": "beb55eadbfe596f73f068312c17beca7c601cc75c4f8e11ba32fced573a6b7f8",
+            "output.answer": "ef222f7774504b0179e59d1aa763db7fea124c59421332981cc1512dca61e6d2",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-2022 Sheffield gas supply outage-bad",
+          "split": "development",
+          "group": "2022 Sheffield gas supply outage",
+          "label": false,
+          "fields": {
+            "input.question": "567355f505bd24c63e2a53447b12a9ab9338be0e8520d62efe0b54286861d90a",
+            "output.answer": "38cd26ffedd9fe12d64e398f42da4f2882c728d034998f950599325d5a0bf9b7",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Volcanism on Venus-good",
+          "split": "development",
+          "group": "Volcanism on Venus",
+          "label": true,
+          "fields": {
+            "input.question": "60ee4cf88aa1231109efb2a48cdd06e8598db0d934a0e05d8d507d3f38a9f1f8",
+            "output.answer": "aa0b1abc01a8b506b40e8c90162ed2d9df2964ca82e2f94aaaee9f87934af70e",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Gaucho Americano-good",
+          "split": "development",
+          "group": "Gaucho Americano",
+          "label": true,
+          "fields": {
+            "input.question": "57332479691f3374c6dc55e9ec905a1455d6196dd2e102ace5223d24e52ddf11",
+            "output.answer": "1bcadee4e443c66f0f65fc9a1ed0eb52ecf3e0d23f9ae71e60785c7bd2363e55",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-GPT-4-bad",
+          "split": "holdout",
+          "group": "GPT-4",
+          "label": false,
+          "fields": {
+            "input.question": "35438231bf64d97e04f8a30688bfd3e93e990be3001ed3a26ea998757919ce69",
+            "output.answer": "de985c64bb633bdb6de1c094b4d67a75d5ec73b9916f906f722edfa7439a4f80",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Dasypoda radchenkoi-good",
+          "split": "holdout",
+          "group": "Dasypoda radchenkoi",
+          "label": true,
+          "fields": {
+            "input.question": "255c5d29001525f3f97fcba1811f8ccc6532a62a7207bc78c1d63e4b0077c8f7",
+            "output.answer": "eabfc1c887bc5c3fc924184a6c4884d1a79b9e17cb743afeb29dfefa55a87ad3",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Shanghai Trolleybus Route 20-good",
+          "split": "holdout",
+          "group": "Shanghai Trolleybus Route 20",
+          "label": true,
+          "fields": {
+            "input.question": "be30037b7d09862347bb521dcc282d402a72dfb415a968f5d51939e7ce8dcec3",
+            "output.answer": "296c67b33e3bf03950f78cf1d38bbfa4194ae492de9fcaab1b813f03c37f7637",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Jupiter Icy Moons Explorer-good",
+          "split": "holdout",
+          "group": "Jupiter Icy Moons Explorer",
+          "label": true,
+          "fields": {
+            "input.question": "6a0370f7e6a8407998afbb419fa66c48625b414e4f15cc2536e238c3e3283afd",
+            "output.answer": "1b84a7f8f21ead7ca64be2433efd978d42e46fc6ee4279f01279522ec4e6104d",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Myanmar civil war (2021–present)-good",
+          "split": "holdout",
+          "group": "Myanmar civil war (2021–present)",
+          "label": true,
+          "fields": {
+            "input.question": "8592914249f2bbb49b2dc898f92dd8ebc8baf8dbaae7b66c728135f06f193ab5",
+            "output.answer": "b0de3ba9eeab4457e2e5295b93c117ac7dbf12604241e3ebe60629dc3b2f64be",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Zubaydah Trail-good",
+          "split": "holdout",
+          "group": "Zubaydah Trail",
+          "label": true,
+          "fields": {
+            "input.question": "795a9f7cada9a9ecf79a3a8287f90a70dba0cbad1493eb32b715a73b876c5cf7",
+            "output.answer": "06ad12ee5d596c4c0b875cf77be589660361ff7491f25bc2c470607eb18ff523",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-5th Guards Tank Brigade-bad",
+          "split": "holdout",
+          "group": "5th Guards Tank Brigade",
+          "label": false,
+          "fields": {
+            "input.question": "537bf7df2ee45f0040d0b5b0627146e1dbaaf34df9bd745448a8a4b04a5866e1",
+            "output.answer": "49464717aee0bb2779cc49ee6f3e1f1deb3c6fe0049b387f279a6cfc56c84336",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-International sanctions during the Russo-Ukrainian War-good",
+          "split": "holdout",
+          "group": "International sanctions during the Russo-Ukrainian War",
+          "label": true,
+          "fields": {
+            "input.question": "35427256b2624dd3e39f1d2dfedd19d2dc72c539c2b7457ee3ff59fc13310577",
+            "output.answer": "7c1ff6f0a88b48d46760cfdaef34fdf63c8faad9c96508ae49646f9976dfa755",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Fremantle Octopus-good",
+          "split": "holdout",
+          "group": "Fremantle Octopus",
+          "label": true,
+          "fields": {
+            "input.question": "f1f201e6bcc1a43b8fc73c2abe4c3ff37a0f89dbe4194016c2bfe38e807b34e1",
+            "output.answer": "a3a1b88223a1d6420844ac68f33bfeebcfb18a989d5d9736b3c5e4c18c689d32",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Blakistonia plata-bad",
+          "split": "holdout",
+          "group": "Blakistonia plata",
+          "label": false,
+          "fields": {
+            "input.question": "51601026ef42c0e7317e80a57e1d831fdab2b0ecb4a172955fa2268d8882152a",
+            "output.answer": "e11b42d1375ba1aff9a9bb857c721a30acda8df0e0aa6d41bd2ba2b2a1afe293",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Miss Grand Dominican Republic 2023-bad",
+          "split": "holdout",
+          "group": "Miss Grand Dominican Republic 2023",
+          "label": false,
+          "fields": {
+            "input.question": "9faf926fe900d41fbf1fb95b1fa086255e9f58c70e5dafd808e14f8a79fb8fd7",
+            "output.answer": "d88a16aae700cd471fb31186758798ccc0d1ba008d7bbe021875ef3182af3119",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Miss Grand Dominican Republic 2023-good",
+          "split": "holdout",
+          "group": "Miss Grand Dominican Republic 2023",
+          "label": true,
+          "fields": {
+            "input.question": "9faf926fe900d41fbf1fb95b1fa086255e9f58c70e5dafd808e14f8a79fb8fd7",
+            "output.answer": "651134f83dfc418f321b0f8bd7353812caa4bc1c8948a2b0b969e08a3d006044",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Theranostics-bad",
+          "split": "holdout",
+          "group": "Theranostics",
+          "label": false,
+          "fields": {
+            "input.question": "e14e754db3e21435e8a90655f0a9e9bf8698ee264d8e3c4022e4a91b8cf7a3c7",
+            "output.answer": "ac1a5e4df44d3b986ee421ca643b8a299baf130d905f5a9b42d7713471593933",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Sri Lankan economic crisis (2019–present)-bad",
+          "split": "holdout",
+          "group": "Sri Lankan economic crisis (2019–present)",
+          "label": false,
+          "fields": {
+            "input.question": "0978175f662c3d8ccda9cc15587ffef8269e576ce9ff27eb38ff3be9ed8612a3",
+            "output.answer": "331531f65de2df4b089fb3265e3e764504a0848ac10b312917ae452c427c0208",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Inter Expo Center-bad",
+          "split": "holdout",
+          "group": "Inter Expo Center",
+          "label": false,
+          "fields": {
+            "input.question": "5998dbd89e5ea90d5fe4e13976ae64612aa30446461bb59c1484fab10f76f2ac",
+            "output.answer": "aaeed1e70936348aa95e022a4a669f3ba744bce65892647c5854a78f5de1a617",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Tomb of Alexander Stewart, Earl of Buchan-good",
+          "split": "holdout",
+          "group": "Tomb of Alexander Stewart, Earl of Buchan",
+          "label": true,
+          "fields": {
+            "input.question": "86f568ee864748785a4dd7659230826c58129aea0c8b42a26c4b814706e209d6",
+            "output.answer": "43075faddddfc8c297164bb65a04f1f1d1ef512b800836dc08d6100254d0867d",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Myosotis angustata-good",
+          "split": "holdout",
+          "group": "Myosotis angustata",
+          "label": true,
+          "fields": {
+            "input.question": "ff0a9d9d84d0db7b91cfae4455aa725a67ee680a8c24c76118bdbed17b85dab6",
+            "output.answer": "5f73c0ae116426b5a5203caa7c62f66c5787aa5a8d474e64d480188ff27a644e",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-SpaceX Starship-bad",
+          "split": "holdout",
+          "group": "SpaceX Starship",
+          "label": false,
+          "fields": {
+            "input.question": "af47fe305b33b169c5e873bd6426ba1913c9fc90f04212c680b83208dc2ab3ef",
+            "output.answer": "1fa3f28d85e4506300ef2f89b19834e5411eaeadf0a47dd1d1f83ca57ee35c79",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Highland Park parade shooting-bad",
+          "split": "holdout",
+          "group": "Highland Park parade shooting",
+          "label": false,
+          "fields": {
+            "input.question": "c13757c94979ca70a62157e5e1d94fd692fb5841c1ce1ed604b3a50c360bf678",
+            "output.answer": "386c9cac5effa53e11ad4c52069196fbc271378b3d33932885520999835f4964",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Shanghai Trolleybus Route 20-bad",
+          "split": "holdout",
+          "group": "Shanghai Trolleybus Route 20",
+          "label": false,
+          "fields": {
+            "input.question": "be30037b7d09862347bb521dcc282d402a72dfb415a968f5d51939e7ce8dcec3",
+            "output.answer": "b54910edbe0c29f2446249c89b395a48e4d966647e7a2a4c318881c1f134bdcf",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-2023 Afghanistan cold snap-bad",
+          "split": "holdout",
+          "group": "2023 Afghanistan cold snap",
+          "label": false,
+          "fields": {
+            "input.question": "fb54b7e593b3744b5a63864948b78564af93210bdbce8b5da408a0704587ad8f",
+            "output.answer": "8eb4a7fd37cdf7562d29bda4febdb1e32838b05aef39ba11b379b621c7e32775",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Fiat Ecobasic-good",
+          "split": "holdout",
+          "group": "Fiat Ecobasic",
+          "label": true,
+          "fields": {
+            "input.question": "a068c1d699193ace0d1a8a650881c6aced4e6567aa1848ac14ce15e98210180a",
+            "output.answer": "44ca09ae919495c8ed57c5fe7b53c92d5c9c27e19bf9559a7ae139204c54326f",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-GPT-4-good",
+          "split": "holdout",
+          "group": "GPT-4",
+          "label": true,
+          "fields": {
+            "input.question": "35438231bf64d97e04f8a30688bfd3e93e990be3001ed3a26ea998757919ce69",
+            "output.answer": "9db19db35dada9e0188278987547de06875940077fde00a64592910f4080f6d1",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Rainbow plaque-good",
+          "split": "holdout",
+          "group": "Rainbow plaque",
+          "label": true,
+          "fields": {
+            "input.question": "a2f87f97fcec4636f0dd706fa1b6773543e07b62ab77a857329e9e8e68e6e601",
+            "output.answer": "8e2d1879380b4919bb840567c54b7eacac3cfbbcaf50484112e5e1feb6821237",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Rhacophorus laoshan-good",
+          "split": "holdout",
+          "group": "Rhacophorus laoshan",
+          "label": true,
+          "fields": {
+            "input.question": "e8e350bb9151fc7e6b5dac491cb96aadddaa4c166013b4e14c9eaa822f752010",
+            "output.answer": "1d886e9b5f5d2f5de0bf6dcc364be9645d32eb7584f29ccf94777536d1de9e95",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Moore County substation attack-bad",
+          "split": "holdout",
+          "group": "Moore County substation attack",
+          "label": false,
+          "fields": {
+            "input.question": "8c0da0579eedadc695c93bb770474275e85762c4c78cf945dca35ccf33304c7d",
+            "output.answer": "de33edaa606020d8a5f07b74db05ef0e8dfadf06c8eac125d5b6333b0cf170e7",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Dasypoda radchenkoi-bad",
+          "split": "holdout",
+          "group": "Dasypoda radchenkoi",
+          "label": false,
+          "fields": {
+            "input.question": "255c5d29001525f3f97fcba1811f8ccc6532a62a7207bc78c1d63e4b0077c8f7",
+            "output.answer": "0d323e215745de43c6cd067112d14d44e08650c7426a3b73eeb795a7a92c2c19",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Controversies involving Uber-bad",
+          "split": "holdout",
+          "group": "Controversies involving Uber",
+          "label": false,
+          "fields": {
+            "input.question": "94a04d6d5b6c299b493a3bdd5f4cc07a54b1486fd5cb59c4e5b7dbf14f5b2f65",
+            "output.answer": "f23fefc74ae4db2155755b8cca426a5f7ddbc0de3bf4b57c98f766cf9689faff",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Pope Benedict XVI-good",
+          "split": "holdout",
+          "group": "Pope Benedict XVI",
+          "label": true,
+          "fields": {
+            "input.question": "6968c13e5b80d4ad9cc577b5788b07e2d48c1eaac1568f802a72660893e7e99b",
+            "output.answer": "88380038bedf2492d77290feb1cc6d588f217304120d2d58e8b5c819621d74dc",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Highland Park parade shooting-good",
+          "split": "holdout",
+          "group": "Highland Park parade shooting",
+          "label": true,
+          "fields": {
+            "input.question": "c13757c94979ca70a62157e5e1d94fd692fb5841c1ce1ed604b3a50c360bf678",
+            "output.answer": "74eaee19910c6cc9bee706de6eac5b2aac48741a0dc7fe55509c03ec5c5eac0e",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Wagner Group rebellion-good",
+          "split": "holdout",
+          "group": "Wagner Group rebellion",
+          "label": true,
+          "fields": {
+            "input.question": "22df36b677fcc33ccf43dcb7dc3b1fff910ee10b68451fd03d281089a6c13963",
+            "output.answer": "251dd54f06e9d2f38b97cf57f01999d990b6a8b4e2a96d11b4532f83455f5b30",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-2023 Afghanistan cold snap-good",
+          "split": "holdout",
+          "group": "2023 Afghanistan cold snap",
+          "label": true,
+          "fields": {
+            "input.question": "fb54b7e593b3744b5a63864948b78564af93210bdbce8b5da408a0704587ad8f",
+            "output.answer": "e7ba82b3b6109823a8db83a149f58f43d380585090bdcd4af0a758e5e59eb09a",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Turkish Women's Football Super League-bad",
+          "split": "holdout",
+          "group": "Turkish Women's Football Super League",
+          "label": false,
+          "fields": {
+            "input.question": "149d4f6947b667f7c41938edbe6e6252b33c7635bd5e2b99cb0076fd2af79031",
+            "output.answer": "4243d5529fcf181bbf5d3ba9f9d2943353551420a7978f49d424a1284602fea1",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Controversies involving Uber-good",
+          "split": "holdout",
+          "group": "Controversies involving Uber",
+          "label": true,
+          "fields": {
+            "input.question": "94a04d6d5b6c299b493a3bdd5f4cc07a54b1486fd5cb59c4e5b7dbf14f5b2f65",
+            "output.answer": "b53066e8a8070c3716ed9d85275d66b9c794cd5aa9ecddd92cd3564d64a6d31b",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Sri Lankan economic crisis (2019–present)-good",
+          "split": "holdout",
+          "group": "Sri Lankan economic crisis (2019–present)",
+          "label": true,
+          "fields": {
+            "input.question": "0978175f662c3d8ccda9cc15587ffef8269e576ce9ff27eb38ff3be9ed8612a3",
+            "output.answer": "83fe5cad4ad250fe6e75a97dc3ea783d4a1bdf5e47a2f4a6d48cf85d8b60db70",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Pope Benedict XVI-bad",
+          "split": "holdout",
+          "group": "Pope Benedict XVI",
+          "label": false,
+          "fields": {
+            "input.question": "6968c13e5b80d4ad9cc577b5788b07e2d48c1eaac1568f802a72660893e7e99b",
+            "output.answer": "027cc9fd3fe23dea2e08b302770e8242a89c69ff5fd09f91993c3dd371e0b60c",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-5th Guards Tank Brigade-good",
+          "split": "holdout",
+          "group": "5th Guards Tank Brigade",
+          "label": true,
+          "fields": {
+            "input.question": "537bf7df2ee45f0040d0b5b0627146e1dbaaf34df9bd745448a8a4b04a5866e1",
+            "output.answer": "eed75f8ac5302906c76fa7fb7e49172ef4b5725244f653b2c7f6ebd644b12ed3",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Chimnabai Clock Tower-bad",
+          "split": "holdout",
+          "group": "Chimnabai Clock Tower",
+          "label": false,
+          "fields": {
+            "input.question": "e39f65d9367f67e6d26b602e7c0f5e19bf39eaf8706ba25142e6dce92f581346",
+            "output.answer": "41726b5bf0dd6f3d55701a9b1a16ef32f7997e296cc22b4f8538fda4609df95a",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Fremantle Octopus-bad",
+          "split": "holdout",
+          "group": "Fremantle Octopus",
+          "label": false,
+          "fields": {
+            "input.question": "f1f201e6bcc1a43b8fc73c2abe4c3ff37a0f89dbe4194016c2bfe38e807b34e1",
+            "output.answer": "f4c35bac8e7f68d5a77e4d2ceb1579fbf7e1143dfae87076120878024da762b9",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Fiat Ecobasic-bad",
+          "split": "holdout",
+          "group": "Fiat Ecobasic",
+          "label": false,
+          "fields": {
+            "input.question": "a068c1d699193ace0d1a8a650881c6aced4e6567aa1848ac14ce15e98210180a",
+            "output.answer": "07d93bd2426feb7ea864ce93235c0985238b56c742904ef447be803080967763",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-SpaceX Starship-good",
+          "split": "holdout",
+          "group": "SpaceX Starship",
+          "label": true,
+          "fields": {
+            "input.question": "af47fe305b33b169c5e873bd6426ba1913c9fc90f04212c680b83208dc2ab3ef",
+            "output.answer": "b79df6859411b1ff80817cdc4869d30e512a2171e4592225ea9b7f665f0ae66b",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Pandemic prevention-good",
+          "split": "holdout",
+          "group": "Pandemic prevention",
+          "label": true,
+          "fields": {
+            "input.question": "92a33b45acc718eaedad135dc6e4b97e97c0655424b721a8b9f51370e9fa4940",
+            "output.answer": "32c4340dc19231f0dec09582dfcb8506c5ff5a5b4a44092f7a7553a4ae805eeb",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Human climate niche-bad",
+          "split": "holdout",
+          "group": "Human climate niche",
+          "label": false,
+          "fields": {
+            "input.question": "f18d2ba91f4a2ac32e41c334396495fa0f6daeecbc235c0e1ddd22c31b50d96e",
+            "output.answer": "d7e994322340ab5ffcbe37dfdf586257dda8630eb5643637beb484fde6b81506",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Rainbow plaque-bad",
+          "split": "holdout",
+          "group": "Rainbow plaque",
+          "label": false,
+          "fields": {
+            "input.question": "a2f87f97fcec4636f0dd706fa1b6773543e07b62ab77a857329e9e8e68e6e601",
+            "output.answer": "e1438e4a144eb04e95ae5883a65c00f5436a801d4ad2522e0f75dd8c5d59d511",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Modernizing Opioid Treatment Access Act-good",
+          "split": "holdout",
+          "group": "Modernizing Opioid Treatment Access Act",
+          "label": true,
+          "fields": {
+            "input.question": "b900747d6cb9af49e7d97a208cfc87b9ad201a20268efae080a8750e8a42f87e",
+            "output.answer": "671e86953437c14464b6665a22e92722b535658797671d14f871d3f835aa5d55",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Moore County substation attack-good",
+          "split": "holdout",
+          "group": "Moore County substation attack",
+          "label": true,
+          "fields": {
+            "input.question": "8c0da0579eedadc695c93bb770474275e85762c4c78cf945dca35ccf33304c7d",
+            "output.answer": "0f885790b3ed9b845138f5aa7fa0a70d32432443ae2126d19888b3ba42901e92",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Turkish Women's Football Super League-good",
+          "split": "holdout",
+          "group": "Turkish Women's Football Super League",
+          "label": true,
+          "fields": {
+            "input.question": "149d4f6947b667f7c41938edbe6e6252b33c7635bd5e2b99cb0076fd2af79031",
+            "output.answer": "5b2d9511a012cb9014b621148dbd83893b1e5bc70c9181030f40ba33b0fa25ae",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-PSLV-C56-bad",
+          "split": "holdout",
+          "group": "PSLV-C56",
+          "label": false,
+          "fields": {
+            "input.question": "5d445c5062369afdd9844e0042ba43e372928b60bff6901c0afcd10813f57422",
+            "output.answer": "11a9249623fea47bf4a8977a54a59a42ceb13bb5a8fec84bae5106a0c46790d1",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Pandemic prevention-bad",
+          "split": "holdout",
+          "group": "Pandemic prevention",
+          "label": false,
+          "fields": {
+            "input.question": "92a33b45acc718eaedad135dc6e4b97e97c0655424b721a8b9f51370e9fa4940",
+            "output.answer": "2c1f116c4b37e9f3798b6a93f9e3def4d3fee12d55a3d0dbfc52a17f5431f324",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Kyzylkum Desert-bad",
+          "split": "holdout",
+          "group": "Kyzylkum Desert",
+          "label": false,
+          "fields": {
+            "input.question": "8486f6ebbb85cd2edb2661f002bf293189b5599a934d3d90b0078e5894abbd8c",
+            "output.answer": "4b97248016f11a01dcfafb37854dd702cf6b67faa1490841dea88c78f385e792",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Kyzylkum Desert-good",
+          "split": "holdout",
+          "group": "Kyzylkum Desert",
+          "label": true,
+          "fields": {
+            "input.question": "8486f6ebbb85cd2edb2661f002bf293189b5599a934d3d90b0078e5894abbd8c",
+            "output.answer": "1eece979d39aa77e130b2df9a6ca3c3747020ff489c782fbc40c22017708ac1a",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Wagner Group rebellion-bad",
+          "split": "holdout",
+          "group": "Wagner Group rebellion",
+          "label": false,
+          "fields": {
+            "input.question": "22df36b677fcc33ccf43dcb7dc3b1fff910ee10b68451fd03d281089a6c13963",
+            "output.answer": "f1516a4bf35de4ff296271f692eeb6b1370d1272af8cfa66bec4387b8f3d438d",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Zubaydah Trail-bad",
+          "split": "holdout",
+          "group": "Zubaydah Trail",
+          "label": false,
+          "fields": {
+            "input.question": "795a9f7cada9a9ecf79a3a8287f90a70dba0cbad1493eb32b715a73b876c5cf7",
+            "output.answer": "3e0bafd4a6ed68b640a897b9a6150511f25d6df06d44646aa7eb4333572b3a11",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Myosotis angustata-bad",
+          "split": "holdout",
+          "group": "Myosotis angustata",
+          "label": false,
+          "fields": {
+            "input.question": "ff0a9d9d84d0db7b91cfae4455aa725a67ee680a8c24c76118bdbed17b85dab6",
+            "output.answer": "703ec8053c5ffa4d63acbfca64a120cc7679388efc3c5b4c4472e4ba75a6ff2b",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Roanoke and Tar River Railroad-good",
+          "split": "holdout",
+          "group": "Roanoke and Tar River Railroad",
+          "label": true,
+          "fields": {
+            "input.question": "c8b83332bc186452af53e863d283a09183009967967404262001054bb46f3132",
+            "output.answer": "e963d5e47f83e899cd6342e3987c1a5f53f29368198fce0cc8895b6eab750b25",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Roanoke and Tar River Railroad-bad",
+          "split": "holdout",
+          "group": "Roanoke and Tar River Railroad",
+          "label": false,
+          "fields": {
+            "input.question": "c8b83332bc186452af53e863d283a09183009967967404262001054bb46f3132",
+            "output.answer": "853d1ed4c5062513d0eac3b41ed8164b1793f78a0638723e8b1ba586ce91d178",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-International sanctions during the Russo-Ukrainian War-bad",
+          "split": "holdout",
+          "group": "International sanctions during the Russo-Ukrainian War",
+          "label": false,
+          "fields": {
+            "input.question": "35427256b2624dd3e39f1d2dfedd19d2dc72c539c2b7457ee3ff59fc13310577",
+            "output.answer": "3a7d03f72b9614a6667361e01919e12f3c544db256143a3c7e567849af9420cb",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Human climate niche-good",
+          "split": "holdout",
+          "group": "Human climate niche",
+          "label": true,
+          "fields": {
+            "input.question": "f18d2ba91f4a2ac32e41c334396495fa0f6daeecbc235c0e1ddd22c31b50d96e",
+            "output.answer": "79a2f4baaa60ee22c7c685158a56ce0b134fcc59f5190d4a9883d9e287b67832",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-2023 Chinese balloon incident-good",
+          "split": "holdout",
+          "group": "2023 Chinese balloon incident",
+          "label": true,
+          "fields": {
+            "input.question": "58ba779110f82ec61fd3706c09b4355b1e001d5f92c5c96ba8823cd331f897da",
+            "output.answer": "cb58dc823fb4b5c8a55a766639c8a5fd3250103760c32345c51a6a0658705887",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Siege of Mariupol-good",
+          "split": "holdout",
+          "group": "Siege of Mariupol",
+          "label": true,
+          "fields": {
+            "input.question": "d6b95ea17227635ceb287a760d408762b70766cfa9a94bb7fd833f71699d991e",
+            "output.answer": "21cde11b68ff56431ce524d93e28ea5bbdf6bec1ab634a1bf0c29b8f50dd69be",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Moud Goba-bad",
+          "split": "holdout",
+          "group": "Moud Goba",
+          "label": false,
+          "fields": {
+            "input.question": "a1186a7acc213e96747782e2232543593586a3361fec7f2aa017e7fe561eb3eb",
+            "output.answer": "65b6c5f19ec8a7e810d8e1f3b134e1e7bd502d5493f0788d047602dd6d2cec36",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Blakistonia plata-good",
+          "split": "holdout",
+          "group": "Blakistonia plata",
+          "label": true,
+          "fields": {
+            "input.question": "51601026ef42c0e7317e80a57e1d831fdab2b0ecb4a172955fa2268d8882152a",
+            "output.answer": "aa6f8b4b115adf79eb055e5c8a955f330e7e8628782d0cd3e3ba2c89719b696d",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Uzbekistan–Afghanistan–Pakistan Railway Project-good",
+          "split": "holdout",
+          "group": "Uzbekistan–Afghanistan–Pakistan Railway Project",
+          "label": true,
+          "fields": {
+            "input.question": "10d28002148c36d70e38ea3cc9f99238a86107b25106e3b187d39bdb93c3a6ce",
+            "output.answer": "f325ea0ff645d7b9ba11b0ff41258882800bab861558d2b4f401b12d35972093",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-2023 Manipur violence-bad",
+          "split": "holdout",
+          "group": "2023 Manipur violence",
+          "label": false,
+          "fields": {
+            "input.question": "3388eb8b7bd41725a6639722c97999def1d46613855eb6a4c3adcb4069b98b6e",
+            "output.answer": "6fa482b98824b4fe002b829349eb0c9a2fc567435884cd55288731ecbc2769f7",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Tomb of Alexander Stewart, Earl of Buchan-bad",
+          "split": "holdout",
+          "group": "Tomb of Alexander Stewart, Earl of Buchan",
+          "label": false,
+          "fields": {
+            "input.question": "86f568ee864748785a4dd7659230826c58129aea0c8b42a26c4b814706e209d6",
+            "output.answer": "61ce3c188d610d8c2d73bac27e6b08cf4fcf00ba3ed59e0ad3ce1bd4308e540f",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Moud Goba-good",
+          "split": "holdout",
+          "group": "Moud Goba",
+          "label": true,
+          "fields": {
+            "input.question": "a1186a7acc213e96747782e2232543593586a3361fec7f2aa017e7fe561eb3eb",
+            "output.answer": "444a72686495fb28adf260d89bb30c2405729695d8fefa8c026454afa58f7afe",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Theranostics-good",
+          "split": "holdout",
+          "group": "Theranostics",
+          "label": true,
+          "fields": {
+            "input.question": "e14e754db3e21435e8a90655f0a9e9bf8698ee264d8e3c4022e4a91b8cf7a3c7",
+            "output.answer": "fe0a152c4d7014787d426f3b7d219f0164c606eaec094bf08acbc22df7d51cb1",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Siege of Mariupol-bad",
+          "split": "holdout",
+          "group": "Siege of Mariupol",
+          "label": false,
+          "fields": {
+            "input.question": "d6b95ea17227635ceb287a760d408762b70766cfa9a94bb7fd833f71699d991e",
+            "output.answer": "897e3685c4a45ea6a390b49ffc36f0b556d63917df6f29743bf0cfb28edaab50",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Uzbekistan–Afghanistan–Pakistan Railway Project-bad",
+          "split": "holdout",
+          "group": "Uzbekistan–Afghanistan–Pakistan Railway Project",
+          "label": false,
+          "fields": {
+            "input.question": "10d28002148c36d70e38ea3cc9f99238a86107b25106e3b187d39bdb93c3a6ce",
+            "output.answer": "016eeb598882dbc111c62e58fe04ce395ad82d5a86f2fb9c8c4b2897e0b15cee",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Modernizing Opioid Treatment Access Act-bad",
+          "split": "holdout",
+          "group": "Modernizing Opioid Treatment Access Act",
+          "label": false,
+          "fields": {
+            "input.question": "b900747d6cb9af49e7d97a208cfc87b9ad201a20268efae080a8750e8a42f87e",
+            "output.answer": "20fc210e8e66c3e17096a1b5f2e4d4dab7729512d295502bdb3650177b0dc064",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Rhacophorus laoshan-bad",
+          "split": "holdout",
+          "group": "Rhacophorus laoshan",
+          "label": false,
+          "fields": {
+            "input.question": "e8e350bb9151fc7e6b5dac491cb96aadddaa4c166013b4e14c9eaa822f752010",
+            "output.answer": "8a98d091cfed549734dc9a08d44d85aecc3c95a120f4bd3deb2d8d7b6dc14ae1",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Myanmar civil war (2021–present)-bad",
+          "split": "holdout",
+          "group": "Myanmar civil war (2021–present)",
+          "label": false,
+          "fields": {
+            "input.question": "8592914249f2bbb49b2dc898f92dd8ebc8baf8dbaae7b66c728135f06f193ab5",
+            "output.answer": "30e46b55c84b6ee340fd0880d1faf73754b68039f3b2203370b4fe2fc35434dc",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-2023 Manipur violence-good",
+          "split": "holdout",
+          "group": "2023 Manipur violence",
+          "label": true,
+          "fields": {
+            "input.question": "3388eb8b7bd41725a6639722c97999def1d46613855eb6a4c3adcb4069b98b6e",
+            "output.answer": "4b0a965313452041a7b624b2c04a446d0e3a9587b5b5d708ffc4016e772dc2b9",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Chimnabai Clock Tower-good",
+          "split": "holdout",
+          "group": "Chimnabai Clock Tower",
+          "label": true,
+          "fields": {
+            "input.question": "e39f65d9367f67e6d26b602e7c0f5e19bf39eaf8706ba25142e6dce92f581346",
+            "output.answer": "be9d641e0fa3a78f4b00a294b306bcf96a33db4e3252dcf8ff33b24df2fa19a1",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Jupiter Icy Moons Explorer-bad",
+          "split": "holdout",
+          "group": "Jupiter Icy Moons Explorer",
+          "label": false,
+          "fields": {
+            "input.question": "6a0370f7e6a8407998afbb419fa66c48625b414e4f15cc2536e238c3e3283afd",
+            "output.answer": "939b044bcf1b3b7319b0ef8ba038ed0d4de1009116d5af32fb084c5e5a6e827a",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Oppenheimer (film)-good",
+          "split": "holdout",
+          "group": "Oppenheimer (film)",
+          "label": true,
+          "fields": {
+            "input.question": "28208561536bd1c298f453161b19a8f81e5366dfed9dee059649f0a904f5773c",
+            "output.answer": "bd018fc3f5b6bc3a70000dcab85643a5b55508a949109dc94b237e30707abca7",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-2023 Chinese balloon incident-bad",
+          "split": "holdout",
+          "group": "2023 Chinese balloon incident",
+          "label": false,
+          "fields": {
+            "input.question": "58ba779110f82ec61fd3706c09b4355b1e001d5f92c5c96ba8823cd331f897da",
+            "output.answer": "e961bca7d873e9590ef4a6dba831a0f39ac87f6685303c9414caa6b1a16317e0",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-Inter Expo Center-good",
+          "split": "holdout",
+          "group": "Inter Expo Center",
+          "label": true,
+          "fields": {
+            "input.question": "5998dbd89e5ea90d5fe4e13976ae64612aa30446461bb59c1484fab10f76f2ac",
+            "output.answer": "b701912555419cbaf15d010f1166e41c21c566c1d0d5c14c7789c702fb231299",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        },
+        {
+          "id": "wikieval-answer-Oppenheimer (film)-bad",
+          "split": "holdout",
+          "group": "Oppenheimer (film)",
+          "label": false,
+          "fields": {
+            "input.question": "28208561536bd1c298f453161b19a8f81e5366dfed9dee059649f0a904f5773c",
+            "output.answer": "8839fd9c2667d14f217d10225c2c66320db8c60243aad8635671bf2779423777",
+            "rationale": "74c4e24d0bb4b11e77da0c5ef91eedfa5fd4b27c8499586f0da2a22a6a0ac9e4"
+          }
+        },
+        {
+          "id": "wikieval-answer-PSLV-C56-good",
+          "split": "holdout",
+          "group": "PSLV-C56",
+          "label": true,
+          "fields": {
+            "input.question": "5d445c5062369afdd9844e0042ba43e372928b60bff6901c0afcd10813f57422",
+            "output.answer": "5ede3f807e58c9aa09612e6e580ad0dfc9de4bd9308104a62566bf25faa7e752",
+            "rationale": "9fa3d17da6b831a1c810f4372f34bec61e0cb732b8d7996d45821d8aa4daab98"
+          }
+        }
+      ]
+    }
+  ]
+}

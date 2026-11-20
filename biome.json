@@ -8,7 +8,10 @@
       "!**/.venv",
       "!pnpm-lock.yaml",
       "!spec/fixtures/read-case-files/*.yaml",
-      "!packages/studio/static/htmx.min.js"
+      "!packages/studio/static/htmx.min.js",
+      "!examples/metric-recipes/real/manifests",
+      "!examples/metric-recipes/real/samples",
+      "!examples/metric-recipes/results/wave1.json"
     ]
   },
   "formatter": {
