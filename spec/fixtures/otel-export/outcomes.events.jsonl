@@ -1,0 +1,25 @@
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"outcomes","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":6},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":2,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"fail","tags":[]}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.011Z","type":"TrialStarted","caseId":"fail","trial":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.012Z","type":"TrialCompleted","caseId":"fail","trial":1,"outcome":"fail","scores":[{"name":"exact","version":"1","value":0,"pass":false,"reason":"wrong"}],"durationMs":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.013Z","type":"CaseCompleted","caseId":"fail","outcome":"fail","reason":"0 of 1 trials passed, needs 2; exact: wrong","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.020Z","type":"CaseStarted","caseId":"skipped","tags":[]}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.021Z","type":"CaseCompleted","caseId":"skipped","outcome":"skip","reason":"not ready","passes":0,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.030Z","type":"CaseStarted","caseId":"known","tags":[]}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.031Z","type":"TrialStarted","caseId":"known","trial":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.032Z","type":"TrialCompleted","caseId":"known","trial":1,"outcome":"fail","scores":[{"name":"exact","version":"1","value":0,"pass":false}],"durationMs":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.033Z","type":"CaseCompleted","caseId":"known","outcome":"xfail","reason":"known bug","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.040Z","type":"CaseStarted","caseId":"fixed","tags":[]}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.041Z","type":"TrialStarted","caseId":"fixed","trial":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.042Z","type":"TrialCompleted","caseId":"fixed","trial":1,"outcome":"pass","scores":[{"name":"exact","version":"1","value":1,"pass":true}],"durationMs":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.043Z","type":"CaseCompleted","caseId":"fixed","outcome":"xpass","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.050Z","type":"CaseStarted","caseId":"login","tags":[]}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.051Z","type":"TrialStarted","caseId":"login","trial":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.052Z","type":"AttachmentAdded","caseId":"login","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":1,"message":"before skip"}}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.060Z","type":"CaseCompleted","caseId":"login","outcome":"skip","reason":"login failed","passes":0,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.070Z","type":"CaseStarted","caseId":"halfway","tags":[]}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.071Z","type":"TrialStarted","caseId":"halfway","trial":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.072Z","type":"TrialCompleted","caseId":"halfway","trial":1,"outcome":"pass","scores":[{"name":"exact","version":"1","value":1,"pass":true}],"durationMs":1}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.073Z","type":"TrialStarted","caseId":"halfway","trial":2}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.080Z","type":"CaseCompleted","caseId":"halfway","outcome":"skip","reason":"the task skipped","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.100Z","type":"RunCompleted","summary":{"cases":{"pass":0,"fail":1,"error":0,"skip":2,"xfail":1,"xpass":1},"checks":{"pass":0,"fail":0,"error":0,"skip":0},"ok":true,"durationMs":100}}

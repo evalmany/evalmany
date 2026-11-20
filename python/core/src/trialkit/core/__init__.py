@@ -33,6 +33,7 @@ from trialkit.core._events import (
     TrialStarted,
 )
 from trialkit.core._hashing import dataset_hash
+from trialkit.core._junit import junit_file
 from trialkit.core._model import (
     JsonSchema,
     ModelClient,
@@ -144,6 +145,7 @@ __all__ = [
     "from_function",
     "is_infrastructure_error",
     "jsonl_file",
+    "junit_file",
     "model_calls_of",
     "pass_at_k",
     "pass_hat_k",

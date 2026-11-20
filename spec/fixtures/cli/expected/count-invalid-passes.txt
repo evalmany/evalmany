@@ -1,0 +1,121 @@
+{
+  "by": [
+    "model"
+  ],
+  "mark": [
+    "prompt"
+  ],
+  "since": null,
+  "last": null,
+  "evals": [
+    {
+      "name": "counts",
+      "series": [
+        {
+          "key": [
+            "m"
+          ],
+          "name": "m",
+          "runs": [
+            {
+              "runId": "r1",
+              "evalName": "counts",
+              "time": "2026-11-01T10:00:00.000Z",
+              "labels": {
+                "model": "m"
+              },
+              "dataset": {
+                "id": "cases",
+                "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                "size": 2
+              },
+              "policy": {
+                "trials": 1,
+                "verdict": "all",
+                "earlyStop": false,
+                "errorRetries": 0
+              },
+              "completed": true,
+              "ok": true,
+              "file": "histories/counts/invalid-passes.jsonl",
+              "cases": [
+                {
+                  "caseId": "a",
+                  "outcome": "pass",
+                  "passes": 2,
+                  "failures": 1,
+                  "errors": 0,
+                  "tags": []
+                }
+              ],
+              "checks": [],
+              "outcomes": {
+                "pass": 1,
+                "fail": 0,
+                "error": 0,
+                "skip": 0,
+                "xfail": 0,
+                "xpass": 0
+              },
+              "casePassRate": {
+                "passes": 1,
+                "n": 1,
+                "rate": 1,
+                "low": 0.20654931437723745,
+                "high": 1
+              },
+              "trialPassRate": {
+                "passes": 2,
+                "n": 3,
+                "rate": 0.6666666666666666,
+                "low": 0.2076596008020477,
+                "high": 0.9385080552796037
+              },
+              "errors": 0,
+              "trials": 0,
+              "tokens": null,
+              "cost": null,
+              "scorerTokens": null,
+              "scorerCost": null,
+              "metrics": {},
+              "meanTrialMs": null,
+              "scores": {},
+              "scorers": [],
+              "datasetChanged": false,
+              "policyChanges": [],
+              "labelChanges": []
+            }
+          ],
+          "caseConsistency": [
+            {
+              "label": "0%",
+              "count": 0
+            },
+            {
+              "label": "(0, 25%]",
+              "count": 0
+            },
+            {
+              "label": "(25%, 50%]",
+              "count": 0
+            },
+            {
+              "label": "(50%, 75%]",
+              "count": 1
+            },
+            {
+              "label": "(75%, 100%)",
+              "count": 0
+            },
+            {
+              "label": "100%",
+              "count": 0
+            }
+          ],
+          "scoreDistributions": [],
+          "flips": null
+        }
+      ]
+    }
+  ]
+}

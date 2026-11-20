@@ -1,0 +1,86 @@
+[
+  { "why": "a star is one folder", "pattern": "apps/*", "path": "apps/demo", "selects": true },
+  { "why": "a star is not two", "pattern": "apps/*", "path": "apps/demo/sub", "selects": false },
+  { "why": "a star needs its folder", "pattern": "apps/*", "path": "apps", "selects": false },
+  { "why": "a name", "pattern": "apps/demo", "path": "apps/demo", "selects": true },
+  { "why": "another name", "pattern": "apps/demo", "path": "apps/other", "selects": false },
+  {
+    "why": "a double star below a folder",
+    "pattern": "apps/**",
+    "path": "apps/demo/sub",
+    "selects": true
+  },
+  { "why": "a double star of no folder", "pattern": "**/demo", "path": "demo", "selects": true },
+  {
+    "why": "a double star of two folders",
+    "pattern": "**/demo",
+    "path": "a/b/demo",
+    "selects": true
+  },
+  {
+    "why": "a double star needs the whole name",
+    "pattern": "**/demo",
+    "path": "a/b/demox",
+    "selects": false
+  },
+  {
+    "why": "a double star between names, of none",
+    "pattern": "a/**/z",
+    "path": "a/z",
+    "selects": true
+  },
+  {
+    "why": "a double star between names, of two",
+    "pattern": "a/**/z",
+    "path": "a/b/c/z",
+    "selects": true
+  },
+  {
+    "why": "a double star between names, other end",
+    "pattern": "a/**/z",
+    "path": "a/b/c/y",
+    "selects": false
+  },
+  {
+    "why": "a question mark is one character",
+    "pattern": "apps/d?mo",
+    "path": "apps/demo",
+    "selects": true
+  },
+  {
+    "why": "a question mark is not none",
+    "pattern": "apps/d?mo",
+    "path": "apps/dmo",
+    "selects": false
+  },
+  { "why": "a set", "pattern": "apps/[dx]emo", "path": "apps/demo", "selects": true },
+  { "why": "a range", "pattern": "apps/[a-f]emo", "path": "apps/demo", "selects": true },
+  {
+    "why": "a negated set that holds the character",
+    "pattern": "apps/[!d]emo",
+    "path": "apps/demo",
+    "selects": false
+  },
+  {
+    "why": "a negated set that lacks the character",
+    "pattern": "apps/[!x]emo",
+    "path": "apps/demo",
+    "selects": true
+  },
+  {
+    "why": "a leading ./ does not count",
+    "pattern": "./apps/*",
+    "path": "apps/demo",
+    "selects": true
+  },
+  {
+    "why": "a trailing / does not count",
+    "pattern": "apps/*/",
+    "path": "apps/demo",
+    "selects": true
+  },
+  { "why": "a lone star", "pattern": "*", "path": "demo", "selects": true },
+  { "why": "a lone star is one folder", "pattern": "*", "path": "a/b", "selects": false },
+  { "why": "a star after a prefix", "pattern": "app*", "path": "apps", "selects": true },
+  { "why": "a star before a suffix", "pattern": "*s", "path": "apps", "selects": true }
+]

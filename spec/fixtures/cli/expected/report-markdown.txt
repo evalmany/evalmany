@@ -1,0 +1,32 @@
+## trialkit report
+
+1 eval, 2 runs, from 2026-11-01 10:00 to 2026-11-02 10:00 UTC. Series by model.
+
+### classify
+
+| Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) | Changes in the window |
+| :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- | :-- |
+| fake:small | v2 | 2 | 2 pass, 2 fail, 1 error | 50.0% (15.0–85.0%) | 50.0% (15.0–85.0%) | `▇▅` | 1 | 100 ms | 2026-11-02 10:00 | prompt changed to v2 at 2026-11-02 10:00 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+| Series | Tokens in | Tokens out |
+| :-- | --: | --: |
+| fake:small | 90 | 27 |
+
+| Series | Metric means |
+| :-- | :-- |
+| fake:small | latencyMs: 12.5 |
+
+**Flips** since the previous completed run (outcome, passed / counted trials):
+
+| Series | Case | Previous | Latest | Reason (latest) |
+| :-- | :-- | :-- | :-- | :-- |
+| fake:small | case-2 | pass (1/1) | error (0/0, 1 error) | InfrastructureError: timeout |
+| fake:small | case-10 | fail (0/1) | pass (1/1) |  |
+| fake:small | é | pass (1/1) | fail (0/1) | expected billing |
+| fake:small | 😀 | pass (1/1) | fail (0/1) | wrong category |
+
+Source JSONL for run 00000000-0000-4000-8000-000000000101: histories/base/base.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000102: histories/head/head.jsonl

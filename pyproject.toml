@@ -4,8 +4,10 @@ members = ["python/*"]
 
 [tool.uv.sources]
 trialkit-core = { workspace = true }
+trialkit = { workspace = true }
 pytest-trialkit = { workspace = true }
 trialkit-report-mlflow = { workspace = true }
+trialkit-report-otel = { workspace = true }
 trialkit-scorers = { workspace = true }
 trialkit-judge = { workspace = true }
 trialkit-cases = { workspace = true }
@@ -13,8 +15,10 @@ trialkit-cases = { workspace = true }
 [dependency-groups]
 dev = [
   "trialkit-core",
+  "trialkit",
   "pytest-trialkit",
   "trialkit-report-mlflow",
+  "trialkit-report-otel",
   "trialkit-scorers",
   "trialkit-judge",
   "trialkit-cases",
@@ -29,6 +33,7 @@ dev = [
   "pytest-asyncio>=1.4",
   "hypothesis>=6.170.14",
   "opentelemetry-sdk==1.45.2",
+  "vcrpy>=8.2.1",
   "uv-build>=0.12,<0.14",
   "pytest-cov>=7.1.0",
 ]
@@ -74,7 +79,7 @@ python_version = "3.11"
 strict = true
 files = ["python/*/src", "python/*/tests"]
 explicit_package_bases = true
-mypy_path = ["python/core/src", "python/pytest/src", "python/report-mlflow/src", "python/scorers/src", "python/judge/src", "python/cases/src"]
+mypy_path = ["python/core/src", "python/cli/src", "python/pytest/src", "python/report-mlflow/src", "python/report-otel/src", "python/scorers/src", "python/judge/src", "python/cases/src"]
 
 [tool.coverage.run]
 source = ["trialkit", "pytest_trialkit"]

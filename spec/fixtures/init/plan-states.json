@@ -1,0 +1,234 @@
+{
+  "files": [
+    {
+      "role": "eval",
+      "state": "absent",
+      "force": false,
+      "action": "create"
+    },
+    {
+      "role": "eval",
+      "state": "absent",
+      "force": true,
+      "action": "create"
+    },
+    {
+      "role": "eval",
+      "state": "same",
+      "force": false,
+      "action": "unchanged"
+    },
+    {
+      "role": "eval",
+      "state": "same",
+      "force": true,
+      "action": "unchanged"
+    },
+    {
+      "role": "eval",
+      "state": "different",
+      "force": false,
+      "action": "conflict"
+    },
+    {
+      "role": "eval",
+      "state": "different",
+      "force": true,
+      "action": "update"
+    },
+    {
+      "role": "workflow",
+      "state": "absent",
+      "force": false,
+      "action": "create"
+    },
+    {
+      "role": "workflow",
+      "state": "absent",
+      "force": true,
+      "action": "create"
+    },
+    {
+      "role": "workflow",
+      "state": "same",
+      "force": false,
+      "action": "unchanged"
+    },
+    {
+      "role": "workflow",
+      "state": "same",
+      "force": true,
+      "action": "unchanged"
+    },
+    {
+      "role": "workflow",
+      "state": "different",
+      "force": false,
+      "action": "conflict"
+    },
+    {
+      "role": "workflow",
+      "state": "different",
+      "force": true,
+      "action": "update"
+    },
+    {
+      "role": "ignore",
+      "state": "absent",
+      "force": false,
+      "action": "create"
+    },
+    {
+      "role": "ignore",
+      "state": "absent",
+      "force": true,
+      "action": "create"
+    },
+    {
+      "role": "ignore",
+      "state": "same",
+      "force": false,
+      "action": "unchanged"
+    },
+    {
+      "role": "ignore",
+      "state": "same",
+      "force": true,
+      "action": "unchanged"
+    },
+    {
+      "role": "ignore",
+      "state": "different",
+      "force": false,
+      "action": "update"
+    },
+    {
+      "role": "ignore",
+      "state": "different",
+      "force": true,
+      "action": "update"
+    },
+    {
+      "role": "manifest",
+      "state": "absent",
+      "force": false,
+      "action": "create"
+    },
+    {
+      "role": "manifest",
+      "state": "absent",
+      "force": true,
+      "action": "create"
+    },
+    {
+      "role": "manifest",
+      "state": "same",
+      "force": false,
+      "action": "unchanged"
+    },
+    {
+      "role": "manifest",
+      "state": "same",
+      "force": true,
+      "action": "unchanged"
+    },
+    {
+      "role": "manifest",
+      "state": "different",
+      "force": false,
+      "action": "update"
+    },
+    {
+      "role": "manifest",
+      "state": "different",
+      "force": true,
+      "action": "update"
+    }
+  ],
+  "omittedWorkflow": [
+    {
+      "args": ["--ci", "none"],
+      "workflow": "intact",
+      "force": false,
+      "action": "conflict",
+      "manual": false
+    },
+    {
+      "args": ["--ci", "none"],
+      "workflow": "intact",
+      "force": true,
+      "action": "remove",
+      "manual": false
+    },
+    {
+      "args": ["--ci", "none"],
+      "workflow": "edited",
+      "force": false,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--ci", "none"],
+      "workflow": "edited",
+      "force": true,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--ci", "none"],
+      "workflow": "unrecognized",
+      "force": false,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--ci", "none"],
+      "workflow": "unrecognized",
+      "force": true,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--model", "openai", "--no-replay"],
+      "workflow": "intact",
+      "force": false,
+      "action": "conflict",
+      "manual": false
+    },
+    {
+      "args": ["--model", "openai", "--no-replay"],
+      "workflow": "intact",
+      "force": true,
+      "action": "remove",
+      "manual": false
+    },
+    {
+      "args": ["--model", "openai", "--no-replay"],
+      "workflow": "edited",
+      "force": false,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--model", "openai", "--no-replay"],
+      "workflow": "edited",
+      "force": true,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--model", "openai", "--no-replay"],
+      "workflow": "unrecognized",
+      "force": false,
+      "action": "conflict",
+      "manual": true
+    },
+    {
+      "args": ["--model", "openai", "--no-replay"],
+      "workflow": "unrecognized",
+      "force": true,
+      "action": "conflict",
+      "manual": true
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -18,6 +19,7 @@ from trialkit.core import (
     run_eval,
     wilson,
 )
+from trialkit.core.util import score_interval
 
 
 def read_spec(path: str) -> Any:
@@ -110,6 +112,47 @@ def test_wilson_no_trials_gives_full_range() -> None:
 def test_wilson_rejects_invalid_counts(passes: object, n: object) -> None:
     with pytest.raises(ValueError, match="0 <= passes <= n"):
         wilson(passes, n)  # type: ignore[arg-type]
+
+
+def test_score_interval_is_wilson_for_a_whole_count() -> None:
+    for n in range(1, 40):
+        for passes in range(n + 1):
+            assert score_interval(passes / n, n) == wilson(passes, n)
+
+
+def test_score_interval_widens_for_a_smaller_effective_number_of_observations() -> None:
+    narrow = score_interval(0.5, 100)
+    wide = score_interval(0.5, 2.5)
+
+    assert wide.low < narrow.low < 0.5 < narrow.high < wide.high
+
+
+def test_score_interval_gives_the_exact_limit_at_a_rate_of_0_and_of_1() -> None:
+    assert score_interval(0, 3.5).low == 0.0
+    assert score_interval(1, 3.5).high == 1.0
+    assert 0 < score_interval(0, 3.5).high < 1
+
+
+@pytest.mark.parametrize(
+    ("rate", "n"),
+    [
+        (-0.1, 5),
+        (1.1, 5),
+        (math.nan, 5),
+        (0.5, 0),
+        (0.5, -1),
+        (0.5, math.inf),
+        (0.5, math.nan),
+        (0.5, 10**400),
+        (True, 5),
+        ("0.5", 5),
+    ],
+)
+def test_score_interval_rejects_what_is_no_rate_or_no_finite_positive_n(
+    rate: object, n: object
+) -> None:
+    with pytest.raises(ValueError, match=r"score_interval: need 0 <= rate <= 1 and a finite n > 0"):
+        score_interval(rate, n)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("case", _DIFFERENCE, ids=lambda c: f"{c['a']}-{c['b']}")

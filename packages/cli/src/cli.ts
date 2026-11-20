@@ -6,6 +6,8 @@ import { INIT_USAGE, parseInit } from './commands/init/options.js';
 import { init } from './commands/init.js';
 import type { Io } from './commands/output.js';
 import { report } from './commands/report.js';
+import { UnsafeCount } from './model/counts.js';
+import { FisherLimitError } from './model/stats.js';
 import { VERSION } from './version.js';
 
 const processIo: Io = {
@@ -40,15 +42,24 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
     }
     return await (args.command === 'report' ? report(args, io) : compare(args, io));
   } catch (error) {
-    if (error instanceof UsageError || isParseArgsError(error)) {
-      io.stderr(
-        `trialkit: ${error.message}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "trialkit --help" for usage.\n'}`,
-      );
-      return 2;
-    }
-    io.stderr(`trialkit: ${errorMessage(error)}\n`);
-    return 1;
+    return commandError(error, argv, io);
   }
+}
+
+function commandError(error: unknown, argv: readonly string[], io: Io): number {
+  if (error instanceof UnsafeCount || error instanceof FisherLimitError) {
+    const context = error.context ? `${error.context}: ` : '';
+    io.stderr(`trialkit ${argv[0]}: ${context}${error.message}\n`);
+    return 2;
+  }
+  if (error instanceof UsageError || isParseArgsError(error)) {
+    io.stderr(
+      `trialkit: ${error.message}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "trialkit --help" for usage.\n'}`,
+    );
+    return 2;
+  }
+  io.stderr(`trialkit: ${errorMessage(error)}\n`);
+  return 1;
 }
 
 /** The errors that `parseArgs` throws for unknown options and missing values. */

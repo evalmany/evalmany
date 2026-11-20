@@ -20,6 +20,7 @@ import trialkit.core
 MUTABLE = {
     "_events._Delivery": "the last task that delivers an event to a reporter",
     "_cases._CsvState": "the field and row that the streaming CSV reader is building",
+    "_junit._Run": "the events of a run, while the JUnit reporter collects them",
     "_read._Collected": "the events of a run, while the reader collects them",
     "_run._CaseState": "the trials of a case, while the case runs",
 }

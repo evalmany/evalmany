@@ -1,0 +1,253 @@
+{
+  "by": [
+    "model",
+    "prompt"
+  ],
+  "mark": [],
+  "since": "2026-11-02T10:00:00.000Z",
+  "last": null,
+  "evals": [
+    {
+      "name": "classify",
+      "series": [
+        {
+          "key": [
+            "fake:small",
+            "v2"
+          ],
+          "name": "fake:small · v2",
+          "runs": [
+            {
+              "runId": "00000000-0000-4000-8000-000000000102",
+              "evalName": "classify",
+              "time": "2026-11-02T10:00:00.000Z",
+              "labels": {
+                "model": "fake:small",
+                "prompt": "v2"
+              },
+              "config": {
+                "model": "fake:small",
+                "temperature": 0.3
+              },
+              "configHash": "sha256:24790f10e507a1fb04d259a5ffb935fb792bf4d576b2a5ceb47d54c8e0c1c901",
+              "dataset": {
+                "id": "tickets",
+                "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                "size": 5
+              },
+              "policy": {
+                "trials": 1,
+                "verdict": "all",
+                "earlyStop": false,
+                "errorRetries": 0
+              },
+              "completed": true,
+              "ok": false,
+              "file": "histories/head/head.jsonl",
+              "cases": [
+                {
+                  "caseId": "case-2",
+                  "outcome": "error",
+                  "passes": 0,
+                  "failures": 0,
+                  "errors": 1,
+                  "reason": "InfrastructureError: timeout",
+                  "tags": [
+                    "plain"
+                  ]
+                },
+                {
+                  "caseId": "case-10",
+                  "outcome": "pass",
+                  "passes": 1,
+                  "failures": 0,
+                  "errors": 0,
+                  "tags": [
+                    "plain"
+                  ]
+                },
+                {
+                  "caseId": "é",
+                  "outcome": "fail",
+                  "passes": 0,
+                  "failures": 1,
+                  "errors": 0,
+                  "reason": "expected﻿\n﻿billing",
+                  "tags": [
+                    "plain"
+                  ]
+                },
+                {
+                  "caseId": "😀",
+                  "outcome": "fail",
+                  "passes": 0,
+                  "failures": 1,
+                  "errors": 0,
+                  "reason": "wrong category",
+                  "tags": [
+                    "regression"
+                  ]
+                },
+                {
+                  "caseId": "double-charge",
+                  "outcome": "pass",
+                  "passes": 1,
+                  "failures": 0,
+                  "errors": 0,
+                  "inputHash": "sha256:3e73c4941d69716eec490ec78a4a04eac799f13b01ac9fbdb0e1a01727dd608f",
+                  "tags": [
+                    "plain"
+                  ]
+                }
+              ],
+              "checks": [
+                {
+                  "name": "quality",
+                  "outcome": "fail"
+                }
+              ],
+              "outcomes": {
+                "pass": 2,
+                "fail": 2,
+                "error": 1,
+                "skip": 0,
+                "xfail": 0,
+                "xpass": 0
+              },
+              "casePassRate": {
+                "passes": 2,
+                "n": 4,
+                "rate": 0.5,
+                "low": 0.15003898915214947,
+                "high": 0.8499610108478506
+              },
+              "trialPassRate": {
+                "passes": 2,
+                "n": 4,
+                "rate": 0.5,
+                "low": 0.15003898915214947,
+                "high": 0.8499610108478506
+              },
+              "errors": 1,
+              "trials": 5,
+              "tokens": {
+                "input": 40,
+                "output": 12
+              },
+              "cost": null,
+              "scorerTokens": null,
+              "scorerCost": null,
+              "metrics": {
+                "latencyMs": [
+                  12.5,
+                  12.5,
+                  12.5,
+                  12.5
+                ]
+              },
+              "meanTrialMs": 100,
+              "scores": {
+                "category@1": [
+                  1,
+                  0,
+                  0,
+                  1
+                ]
+              },
+              "scorers": [
+                {
+                  "name": "category",
+                  "versions": [
+                    "1"
+                  ],
+                  "judge": {
+                    "template": [],
+                    "model": [],
+                    "promptHash": []
+                  }
+                }
+              ],
+              "datasetChanged": false,
+              "policyChanges": [],
+              "labelChanges": []
+            }
+          ],
+          "caseConsistency": [
+            {
+              "label": "0%",
+              "count": 2
+            },
+            {
+              "label": "(0, 25%]",
+              "count": 0
+            },
+            {
+              "label": "(25%, 50%]",
+              "count": 0
+            },
+            {
+              "label": "(50%, 75%]",
+              "count": 0
+            },
+            {
+              "label": "(75%, 100%)",
+              "count": 0
+            },
+            {
+              "label": "100%",
+              "count": 2
+            }
+          ],
+          "scoreDistributions": [
+            {
+              "scorer": "category@1",
+              "bins": [
+                {
+                  "label": "[0.0, 0.1)",
+                  "count": 2
+                },
+                {
+                  "label": "[0.1, 0.2)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.2, 0.3)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.3, 0.4)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.4, 0.5)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.5, 0.6)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.6, 0.7)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.7, 0.8)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.8, 0.9)",
+                  "count": 0
+                },
+                {
+                  "label": "[0.9, 1.0]",
+                  "count": 2
+                }
+              ]
+            }
+          ],
+          "flips": null
+        }
+      ]
+    }
+  ]
+}

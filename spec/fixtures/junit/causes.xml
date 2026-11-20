@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="causes" tests="2" failures="1" errors="1" skipped="0" time="0.060" timestamp="2026-10-31T12:00:00.000Z">
+    <properties>
+      <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
+      <property name="trialkit.run_id" value="run-causes"/>
+      <property name="trialkit.ok" value="false"/>
+    </properties>
+    <testcase classname="causes" name="chain" time="0.003">
+      <error message="InfrastructureError: judge returned 503">trial 1: error
+InfrastructureError: judge returned 503
+  caused by HttpError: HTTP 503
+  caused by SocketError: closed
+HttpError: HTTP 503
+    at fetch (client.ts:20:7)
+InfrastructureError: judge returned 503
+    at judge (judge.ts:8:3)</error>
+    </testcase>
+    <testcase classname="causes" name="mixed-trials" time="0.010">
+      <failure message="1 of 2 trials passed, needs 2">trial 2: fail
+  tone: value 0.25, too curt
+  plain: value 0</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

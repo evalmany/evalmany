@@ -1,0 +1,212 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.trial fail #1",
+      "parent": ["trialkit.run outcomes", "trialkit.case fail"],
+      "startNs": "1793448000011000000",
+      "endNs": "1793448000012000000",
+      "attributes": {
+        "trialkit.case_id": "fail",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "fail",
+        "trialkit.score.exact.value": 0,
+        "trialkit.score.exact.pass": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case fail",
+      "parent": ["trialkit.run outcomes"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000013000000",
+      "attributes": {
+        "trialkit.case_id": "fail",
+        "trialkit.outcome": "fail"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case skipped",
+      "parent": ["trialkit.run outcomes"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000021000000",
+      "attributes": {
+        "trialkit.case_id": "skipped",
+        "trialkit.outcome": "skip"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial known #1",
+      "parent": ["trialkit.run outcomes", "trialkit.case known"],
+      "startNs": "1793448000031000000",
+      "endNs": "1793448000032000000",
+      "attributes": {
+        "trialkit.case_id": "known",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "fail",
+        "trialkit.score.exact.value": 0,
+        "trialkit.score.exact.pass": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case known",
+      "parent": ["trialkit.run outcomes"],
+      "startNs": "1793448000030000000",
+      "endNs": "1793448000033000000",
+      "attributes": {
+        "trialkit.case_id": "known",
+        "trialkit.outcome": "xfail"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial fixed #1",
+      "parent": ["trialkit.run outcomes", "trialkit.case fixed"],
+      "startNs": "1793448000041000000",
+      "endNs": "1793448000042000000",
+      "attributes": {
+        "trialkit.case_id": "fixed",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case fixed",
+      "parent": ["trialkit.run outcomes"],
+      "startNs": "1793448000040000000",
+      "endNs": "1793448000043000000",
+      "attributes": {
+        "trialkit.case_id": "fixed",
+        "trialkit.outcome": "xpass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial login #1",
+      "parent": ["trialkit.run outcomes", "trialkit.case login"],
+      "startNs": "1793448000051000000",
+      "endNs": "1793448000060000000",
+      "attributes": {
+        "trialkit.case_id": "login",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "skip"
+      },
+      "events": [
+        {
+          "name": "trialkit.log",
+          "timeNs": "1793448000052000000",
+          "attributes": {
+            "trialkit.log.sequence": 1,
+            "trialkit.log.message": "before skip"
+          }
+        }
+      ],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case login",
+      "parent": ["trialkit.run outcomes"],
+      "startNs": "1793448000050000000",
+      "endNs": "1793448000060000000",
+      "attributes": {
+        "trialkit.case_id": "login",
+        "trialkit.outcome": "skip"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial halfway #1",
+      "parent": ["trialkit.run outcomes", "trialkit.case halfway"],
+      "startNs": "1793448000071000000",
+      "endNs": "1793448000072000000",
+      "attributes": {
+        "trialkit.case_id": "halfway",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial halfway #2",
+      "parent": ["trialkit.run outcomes", "trialkit.case halfway"],
+      "startNs": "1793448000073000000",
+      "endNs": "1793448000080000000",
+      "attributes": {
+        "trialkit.case_id": "halfway",
+        "trialkit.trial": 2,
+        "trialkit.outcome": "skip"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case halfway",
+      "parent": ["trialkit.run outcomes"],
+      "startNs": "1793448000070000000",
+      "endNs": "1793448000080000000",
+      "attributes": {
+        "trialkit.case_id": "halfway",
+        "trialkit.outcome": "skip"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run outcomes",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000100000000",
+      "attributes": {
+        "trialkit.eval": "outcomes",
+        "trialkit.run_id": "run-outcomes",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

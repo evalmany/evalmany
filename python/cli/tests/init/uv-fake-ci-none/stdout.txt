@@ -1,0 +1,5 @@
+Detected: uv (--pm)
+create    evals/test_example_eval.py
+create    .gitignore
+update    pyproject.toml
+install   uv sync

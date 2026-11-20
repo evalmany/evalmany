@@ -1,0 +1,81 @@
+## trialkit report
+
+1 eval, 1 run, from 2026-11-01 11:40 to 2026-11-01 11:40 UTC. Series by model. Window: the latest 1 run per series.
+
+### classify
+
+| Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
+| m | - | 1 | 5 pass | 100.0% (56.6–100.0%) | 100.0% (56.6–100.0%) | `█` | 0 | 100 ms | 2026-11-01 11:40 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No flips since the previous completed run of each series.
+
+Source JSONL for run 00000000-0000-4000-8000-000000000002: hist/b.jsonl
+
+**Trace and logs** in run 00000000-0000-4000-8000-000000000002, case c1, trial 1:
+
+- model agent run\* [ok]; id s1; parent none; start +0 ms; end +250 ms; duration 250 ms; gen\_ai.request.model: gpt-5.2; gen\_ai.input.messages: \[{"content":"hi \| there","role":"user"}\]; gen\_ai.output.messages: oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo…
+  - tool lookup [ok]; id s2; parent s1; start +10 ms; end +10.5 ms; duration 0.5 ms; gen\_ai.tool.name: lookup; gen\_ai.tool.call.arguments: {"2":true,"10":\[1,2\],"a":null,"b":1}; gen\_ai.tool.call.result: 1e+21
+    - other step\_3 [error]; id s3; parent s2; Times not recorded; error.type: TimeoutError; error.message: line1 line2; exception.stacktrace: \`trace\`
+  - other ended [ok]; id s4; parent s1; end +5 ms
+  - other bare [ok]; id s5; parent s1; Times not recorded
+- Log #1 +0 ms: first \*star\*
+- Log #2 +12.5 ms: second; data: {"k":"v\|w"}
+- Log #3 +0 ms: third line; data: \[1,"x"\]
+- Log #4 +0 ms: whole number trial
+
+**Trace and logs** in run 00000000-0000-4000-8000-000000000002, case c2, trial 2 (No trial completion recorded):
+
+- Log #1 +0 ms: started
+- Log #3 +0 ms: after a gap
+
+**Trace and logs** in run 00000000-0000-4000-8000-000000000002, case c4, trial 1:
+
+- other many 1 [ok]; id m1; parent none; Times not recorded
+- other many 2 [ok]; id m2; parent none; Times not recorded
+- other many 3 [ok]; id m3; parent none; Times not recorded
+- other many 4 [ok]; id m4; parent none; Times not recorded
+- other many 5 [ok]; id m5; parent none; Times not recorded
+- other many 6 [ok]; id m6; parent none; Times not recorded
+- other many 7 [ok]; id m7; parent none; Times not recorded
+- other many 8 [ok]; id m8; parent none; Times not recorded
+- other many 9 [ok]; id m9; parent none; Times not recorded
+- other many 10 [ok]; id m10; parent none; Times not recorded
+- other many 11 [ok]; id m11; parent none; Times not recorded
+- other many 12 [ok]; id m12; parent none; Times not recorded
+- other many 13 [ok]; id m13; parent none; Times not recorded
+- other many 14 [ok]; id m14; parent none; Times not recorded
+- other many 15 [ok]; id m15; parent none; Times not recorded
+- other many 16 [ok]; id m16; parent none; Times not recorded
+- other many 17 [ok]; id m17; parent none; Times not recorded
+- other many 18 [ok]; id m18; parent none; Times not recorded
+- other many 19 [ok]; id m19; parent none; Times not recorded
+- other many 20 [ok]; id m20; parent none; Times not recorded
+- Log #1 +0 ms: log 1
+- Log #2 +0 ms: log 2
+- Log #3 +0 ms: log 3
+- Log #4 +0 ms: log 4
+- Log #5 +0 ms: log 5
+- Log #6 +0 ms: log 6
+- Log #7 +0 ms: log 7
+- Log #8 +0 ms: log 8
+- Log #9 +0 ms: log 9
+- Log #10 +0 ms: log 10
+- Log #11 +0 ms: log 11
+- Log #12 +0 ms: log 12
+- Log #13 +0 ms: log 13
+- Log #14 +0 ms: log 14
+- Log #15 +0 ms: log 15
+- Log #16 +0 ms: log 16
+- Log #17 +0 ms: log 17
+- Log #18 +0 ms: log 18
+- Log #19 +0 ms: log 19
+- Log #20 +0 ms: log 20
+- 3 span(s) omitted; see source JSONL.
+- 2 log(s) omitted; see source JSONL.
+
+**Trace and logs** in run 00000000-0000-4000-8000-000000000002, case 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*a\*, trial 1:
+
+- Log #1 +0 ms: long id

@@ -1,5 +1,8 @@
+import { evalText } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
 import { compareNames } from '../util.js';
+import { addCounts, inContext, sumCounts } from './counts.js';
+import type { SeriesSummary } from './types.js';
 
 export function numberText(value: number): string {
   return String(Number(value.toPrecision(10)));
@@ -7,23 +10,29 @@ export function numberText(value: number): string {
 
 /** Usage reported for one run. Unknown values are not presented as zero. */
 export function usageText(
-  run: Pick<HistoryRun, 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'>,
+  run: Pick<HistoryRun, 'file' | 'runId' | 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'>,
 ): string {
   const { tokens, cost } = run;
   const count = (value: number | null | undefined) =>
     value == null ? 'unknown' : numberText(value);
-  const judgeShare = judgeShareText(run) ?? 'unknown tokens, unknown cost';
+  const judgeShare =
+    judgeShareText(run, `${run.file}: run ${run.runId}`) ?? 'unknown tokens, unknown cost';
   return `Tokens in / out / cached / reasoning: ${count(tokens?.input)} / ${count(tokens?.output)} / ${count(tokens?.cached)} / ${count(tokens?.reasoning)}; cost (USD): ${count(cost)}; judge share: ${judgeShare}`;
 }
 
 /** The portions of usage attributed to scorers, or null when neither portion is known. */
-export function judgeShareText({
-  tokens,
-  cost,
-  scorerTokens,
-  scorerCost,
-}: Pick<HistoryRun, 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'>): string | null {
-  const totalTokens = tokens ? tokens.input + tokens.output : 0;
+export function judgeShareText(
+  {
+    tokens,
+    cost,
+    scorerTokens,
+    scorerCost,
+  }: Pick<HistoryRun, 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'>,
+  context: string,
+): string | null {
+  const totalTokens = tokens
+    ? inContext(context, () => addCounts('total tokens', tokens.input, tokens.output))
+    : 0;
   const tokenShare =
     scorerTokens != null && totalTokens > 0
       ? `${numberText((100 * scorerTokens) / totalTokens)}%`
@@ -37,33 +46,58 @@ export function judgeShareText({
     : `${tokenShare ?? 'unknown'} tokens, ${costShare ?? 'unknown'} cost`;
 }
 
-/** Totals of the completed runs in a series. A missing value makes that total unknown. */
-export function seriesUsage(
-  runs: readonly HistoryRun[],
-): Pick<HistoryRun, 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'> {
+/**
+ * Totals of the completed runs in a series. A missing value makes that total unknown. A total of
+ * counts that exceeds `2^53 - 1` throws an `UnsafeCount` that names the series.
+ */
+export function seriesUsage({
+  key,
+  runs,
+}: Pick<SeriesSummary, 'key' | 'runs'>): Pick<
+  HistoryRun,
+  'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'
+> {
   const completed = runs.filter((run) => run.completed);
-  const total = (values: (number | null | undefined)[]) =>
-    values.length === 0 || values.some((value) => value == null)
-      ? null
-      : values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-  const input = total(completed.map((run) => run.tokens?.input));
-  const output = total(completed.map((run) => run.tokens?.output));
-  const cached = total(completed.map((run) => run.tokens?.cached));
-  const reasoning = total(completed.map((run) => run.tokens?.reasoning));
-  return {
-    tokens:
-      input === null || output === null
-        ? null
-        : {
-            input,
-            output,
-            ...(cached !== null && { cached }),
-            ...(reasoning !== null && { reasoning }),
-          },
-    cost: total(completed.map((run) => run.cost)),
-    scorerTokens: total(completed.map((run) => run.scorerTokens)),
-    scorerCost: total(completed.map((run) => run.scorerCost)),
-  };
+  return inContext(evalText(runs[0]?.evalName ?? '', key), () => {
+    const input = countTotal('input tokens', completed, (run) => run.tokens?.input);
+    const output = countTotal('output tokens', completed, (run) => run.tokens?.output);
+    const cached = countTotal('cached tokens', completed, (run) => run.tokens?.cached);
+    const reasoning = countTotal('reasoning tokens', completed, (run) => run.tokens?.reasoning);
+    return {
+      tokens:
+        input === null || output === null
+          ? null
+          : {
+              input,
+              output,
+              ...(cached !== null && { cached }),
+              ...(reasoning !== null && { reasoning }),
+            },
+      cost: known(completed, (run) => run.cost)?.reduce((sum, cost) => sum + cost, 0) ?? null,
+      scorerTokens: countTotal('scorer tokens', completed, (run) => run.scorerTokens),
+      scorerCost:
+        known(completed, (run) => run.scorerCost)?.reduce((sum, cost) => sum + cost, 0) ?? null,
+    };
+  });
+}
+
+/** What each run has, or null when no run is given or a run lacks it. */
+function known(
+  runs: readonly HistoryRun[],
+  value: (run: HistoryRun) => number | null | undefined,
+): number[] | null {
+  const values = runs.map(value);
+  return values.length === 0 || values.some((item) => item == null) ? null : (values as number[]);
+}
+
+/** The exact total of a count that every run has, or null when a run lacks it. */
+function countTotal(
+  what: string,
+  runs: readonly HistoryRun[],
+  count: (run: HistoryRun) => number | null | undefined,
+): number | null {
+  const values = known(runs, count);
+  return values && sumCounts(what, values, (value) => value);
 }
 
 /** Mean of each named metric across all trials that recorded that metric. */

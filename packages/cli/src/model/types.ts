@@ -292,9 +292,11 @@ export interface RateChange {
    * Only for the overall trial pass rate of a compared eval, when `change` is set: the smallest fall
    * from the base rate that the rate rule detects in 80% of comparisons with these numbers of
    * counted trials, if each trial passes independently. Null when not even a fall to 0 is detected
-   * that often. A smaller fall usually passes the gate.
+   * that often, or when `detectableFallReason` says the calculation was not attempted.
    */
   detectableFall?: number | null;
+  /** The binomial calculation exceeded its term limit; the rate gate still runs. */
+  detectableFallReason?: 'too many trials to compute';
 }
 
 /** Pairwise distributions over shared cases; differences are head minus base and never gate. */

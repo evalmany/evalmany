@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import contextlib
 import errno
 import faulthandler
+import io
 import json
 import math
 import sys
@@ -32,6 +34,8 @@ from typing import Any
 from scorer_ops import score_request
 
 from trialkit.cases import read_toml_cases, read_yaml_cases
+from trialkit.cli import main as cli_main
+from trialkit.cli._model.stats import fall_p_value
 from trialkit.core import (
     AtLeast,
     Dataset,
@@ -407,6 +411,13 @@ def op_scenario(request: dict[str, Any]) -> dict[str, Any]:
     return LOOP.run(run_scenario(request["name"], request["scenario"]))
 
 
+def op_cli_compare(request: dict[str, Any]) -> dict[str, Any]:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        code = cli_main(request["args"])
+    return {"code": code, "stdout": stdout.getvalue(), "stderr": stderr.getvalue()}
+
+
 # --- the loop ----------------------------------------------------------------------------------
 
 OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
@@ -427,6 +438,8 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "caseFile": op_case_file,
     "scorer": op_scorer,
     "scenario": op_scenario,
+    "cliCompare": op_cli_compare,
+    "fisherTail": lambda request: fall_p_value(request["base"], request["head"]),
 }
 
 

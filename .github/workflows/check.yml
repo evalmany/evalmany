@@ -165,15 +165,9 @@ jobs:
       # The lowest ruamel.yaml that trialkit-cases supports; the gate used the locked version.
       - if: matrix.runtime.lowest
         run: uv run --with 'ruamel.yaml==0.17.11' pytest python/cases
-      # The main gate tests both pinned JavaScript SDKs and the current Python SDK.
-      # Repeat Python runtime and type checks with the baseline SDK on both OSes.
-      - name: Test baseline OpenTelemetry SDK
-        if: ${{ !cancelled() && matrix.runtime.lowest }}
-        run: uv run --with 'opentelemetry-sdk==1.45.1' pytest python/core/tests/test_otel_sdk.py
-      - name: Typecheck baseline OpenTelemetry SDK
-        if: ${{ !cancelled() && matrix.runtime.lowest }}
-        run: uv run --with 'opentelemetry-sdk==1.45.1' mypy
-
+      # The lowest VCR.py that the recipe of the pytest README supports (`vcrpy>=8.2.1`).
+      - if: matrix.runtime.lowest
+        run: uv run --with 'vcrpy==8.2.1' pytest python/pytest/tests/test_replay.py
       # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
       # left their runs in examples/*/eval-results. These steps replay the same evals on the base
       # commit, and compare the two sets of runs. A replay answers from recorded model replies, so the

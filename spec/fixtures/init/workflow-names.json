@@ -1,0 +1,30 @@
+[
+  {
+    "folder": null,
+    "file": "trialkit.yml"
+  },
+  {
+    "folder": "demo",
+    "file": "trialkit-demo.yml"
+  },
+  {
+    "folder": "my_app-2",
+    "file": "trialkit-my_app-2.yml"
+  },
+  {
+    "folder": "UPPER",
+    "file": "trialkit-UPPER.yml"
+  },
+  {
+    "folder": "my app.v2",
+    "file": "trialkit-my-app-v2.yml"
+  },
+  {
+    "folder": "caf\u00e9",
+    "file": "trialkit-caf-.yml"
+  },
+  {
+    "folder": "a\ud83d\ude00b",
+    "file": "trialkit-a--b.yml"
+  }
+]

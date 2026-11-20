@@ -1,0 +1,6 @@
+{"schemaVersion":1,"runId":"run-attributes","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"it's","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":1},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"run-attributes","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"it's\ta\nb\rc","tags":[]}
+{"schemaVersion":1,"runId":"run-attributes","time":"2026-10-31T12:00:00.010Z","type":"TrialStarted","caseId":"it's\ta\nb\rc","trial":1}
+{"schemaVersion":1,"runId":"run-attributes","time":"2026-10-31T12:00:00.015Z","type":"TrialCompleted","caseId":"it's\ta\nb\rc","trial":1,"scores":[{"name":"equals","version":"1","value":0,"pass":false,"reason":"x\ry\nz"}],"durationMs":1,"outcome":"fail"}
+{"schemaVersion":1,"runId":"run-attributes","time":"2026-10-31T12:00:00.020Z","type":"CaseCompleted","caseId":"it's\ta\nb\rc","outcome":"fail","reason":"a\tb","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"run-attributes","time":"2026-10-31T12:00:00.030Z","type":"RunCompleted","summary":{"cases":{"pass":0,"fail":1,"error":0,"skip":0,"xfail":0,"xpass":0},"checks":{"pass":0,"fail":0,"error":0,"skip":0},"ok":false,"durationMs":1}}

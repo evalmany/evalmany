@@ -1,0 +1,219 @@
+# `trialkit init`
+
+`trialkit init` sets up evals in a project. It writes an example eval, a rule that keeps the results out of Git, the manifest entries that run the eval, and a GitHub workflow that replays the evals of a pull request and of its base commit, compares them and posts the comparison.
+
+Two CLIs implement this contract:
+
+- The TypeScript CLI (`npx trialkit init`, [packages/cli](../packages/cli/README.md#init)) sets up Vitest, Jest and `node:test`.
+- The Python CLI (`uvx trialkit init`, [python/cli](../python/cli/README.md)) sets up pytest.
+
+This file fixes what both do the same way. [Per ecosystem](#per-ecosystem) lists what differs. A change to a shared rule starts here and in the [fixtures](#fixtures); both CLIs change in the same commit.
+
+## Options
+
+A value follows its option after a space or `=`. A later repetition of an option replaces an earlier one.
+
+| Option                    | Meaning                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `--dir <path>`            | The project folder. Default: the current folder. A folder that does not exist is created when init writes |
+| `--model <client>`        | The model client of the example eval. Default: `fake`                                                     |
+| `--replay`, `--no-replay` | Record and replay the calls of a real model. Default: replay. `fake` ignores both                         |
+| `--pm <name>`             | The package manager. Default: detected                                                                    |
+| `--ci <name>`             | `github` (default) or `none`                                                                              |
+| `--install`               | Run the install command after the files are written                                                       |
+| `--dry-run`               | Print the plan and the diffs. Write nothing and install nothing                                           |
+| `--force`                 | Replace what differs, as [Plan](#plan) says                                                               |
+| `--yes`                   | Ask no question                                                                                           |
+| `-h`, `--help`            | Print the usage on stdout and exit 0                                                                      |
+
+The TypeScript CLI also takes `--runner <name>`: `vitest`, `jest`, `node-test` or `pytest`. `--runner pytest` exits 2 and says `pytest uses the Python CLI: run uvx trialkit init`. The Python CLI has no `--runner`.
+
+These are usage errors, with exit code 2. Each message names the option and, when there is one, its value (`--ci must be github, none, got "x"`):
+
+- an unknown option, a missing value, or a value for an option that takes none (`--force=1`);
+- a positional argument (`init takes no positional arguments`);
+- `--replay` together with `--no-replay`;
+- an empty `--dir`;
+- a value outside the choices of `--model`, `--pm` or `--ci`.
+
+## Questions
+
+Init asks questions only when stdin and stdout are terminals and `--yes` is absent. An option answers its question, so a question that an option answered is never asked. The order is:
+
+1. The model client (default `fake`).
+2. Whether to replay (`yes`; only for a real model, and only without `--replay` and `--no-replay`).
+3. The package manager (the detected one; only without `--pm`).
+4. CI (`github`).
+5. Whether to install (`no`; only without `--install`).
+
+The TypeScript CLI asks for the runner before the model client. An empty answer takes the default. An answer outside the choices is a usage error.
+
+Without questions (no terminal, or `--yes`), init uses the options, detection and the defaults. When detection cannot choose, init exits 2 with a usage error that names the option. This happens for two lockfiles of different package managers in one folder, for a package manager that init does not support, and, in the TypeScript CLI, for several test runners.
+
+## Plan
+
+Init builds the text of each file, reads the file on disk and gives it one action. Reading keeps the bytes as they are: no line ending changes.
+
+| Action      | Meaning                                                                        |
+| ----------- | ------------------------------------------------------------------------------ |
+| `create`    | The file does not exist. Init writes it                                        |
+| `unchanged` | The file holds the text that init would write                                  |
+| `update`    | The file differs. Init writes the new text                                     |
+| `conflict`  | The file differs, and init does not replace it                                 |
+| `remove`    | Init deletes a generated workflow that this run does not want to write anymore |
+
+There are two kinds of file:
+
+- A **generated** file is written whole: the example eval and the workflow. A text that differs is a `conflict`. With `--force` it is an `update`.
+- An **additive** file is edited: `.gitignore` and the manifest. Init adds what is missing and keeps everything else. A file that lacks an addition is an `update`, with or without `--force`. A manifest that holds a different value where init wants to put one is a `conflict`, which `--force` replaces (for example `scripts.eval` in `package.json`). [Per ecosystem](#per-ecosystem) says which manifest structures init cannot edit.
+
+A row has a path, an action and, for a conflict, a detail that says why. The rows come in this order: the eval, the workflow (or its removal), `.gitignore`, the manifest. A path is relative to the Git root (the nearest folder at or above the project folder that has `.git`; the project folder when there is none), with `/` as the separator.
+
+One conflict stops everything: nothing is written, nothing is removed, and the exit code is 1. A second run after a successful run gives `unchanged` for every row and exit code 0. [plan-states.json](fixtures/init/plan-states.json) pins the actions.
+
+## Output
+
+Init writes these lines to stdout, in this order. A line ends with `\n`.
+
+1. `Detected: ` and the detected items, separated by `, `. An item is a name and, in parentheses, where init found it (`npm (--pm)`).
+2. `No workflow: live model calls require a key.`, when CI is `github`, the model is not `fake`, replay is off, and no row concerns an existing workflow.
+3. One line for each row: the action, padded with spaces to 9 characters, one space, the path, and, for a row with a detail, two spaces and the detail.
+4. `install   ` and the install command, in one line.
+5. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
+6. After the files are written: `removed   <path>` for each removed file.
+
+When a row conflicts, init writes `trialkit: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
+
+A **diff** replaces the whole file; it has no context lines. It has these lines:
+
+```text
+--- a/<path>            (--- /dev/null when the file does not exist)
++++ b/<path>            (+++ /dev/null for a removal)
+@@ -1,<old lines> +<1, or 0 for a removal>,<new lines> @@
+-<each old line>
++<each new line>
+```
+
+A text loses one final `\n` and splits at each `\n`, so a `\r` stays at the end of its line. A file that does not exist has no old lines. [diff.json](fixtures/init/diff.json) pins it.
+
+## Writes
+
+Init changes nothing until it has the new text of every file. It writes in this order:
+
+1. Each new text goes to a temporary file in the folder of its target, named `.<name>.<random>.tmp`. Init creates the missing folders, and creates each temporary file exclusively.
+2. Each `remove` row: init reads the file again. When it is no longer the text that the plan read, init stops with `workflow <path> changed since planning; remove it manually`. Else it deletes the file.
+3. Each temporary file replaces its target, in the order of the rows.
+
+When a step fails, init deletes the temporary files that it did not use and exits 1 with `init write failed for <path><status><cleanup>: <cause>`. The status is `; nothing written`, or `; already written: <paths>`, `; already removed: <paths>`, or both. The cleanup is empty, or `; could not remove temporary files: <paths>`. The report names the files that stay, because a rename that failed halfway leaves a project that init cannot undo.
+
+The text of a file keeps what init does not change: its line endings (`\r\n` when the text has one, else `\n`), its indentation, the order of its entries and its final newline or the lack of it. A new file ends with one `\n`, and uses `\n`.
+
+After the writes, `--install` (or the answer `yes`) runs the command of the `install` row in the project folder. A dry run, and a run with a conflict, never install.
+
+## Exit codes
+
+| Code | Meaning                                                                                                                                                                                                                          |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Init wrote the files, or every row was `unchanged`; a dry run with no conflict; `--help`                                                                                                                                         |
+| 1    | A conflict (nothing is written); an error: a manifest that is not valid, a failed write, a failed install, a CLI build without an action commit; in the TypeScript CLI also an installed runner outside the range of its adapter |
+| 2    | A usage error (see [Options](#options)), or a choice that init cannot make without a question (see [Questions](#questions))                                                                                                      |
+
+## The workflow
+
+Init writes the workflow for `--ci github` and for the model `fake` or a real model with replay. For a real model without replay it writes none: a pull-request job must not hold a key.
+
+The file is `.github/workflows/trialkit.yml` at the Git root. A project below the Git root gets `.github/workflows/trialkit-<folder>.yml`, where `<folder>` is the name of the project folder with each UTF-16 code unit outside `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `-`. The file name without `.yml` is the **identity** of the workflow. [workflow-names.json](fixtures/init/workflow-names.json) pins the names.
+
+### Marker and hash
+
+The first line of the workflow is `# Generated by trialkit init. SHA-256: ` and the SHA-256 of all text after that line, as 64 lowercase hexadecimal digits. The hash covers the UTF-8 bytes of everything after the first `\n`. Its status is:
+
+| Status         | When                                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `unrecognized` | The text does not start with the marker `# Generated by trialkit init. SHA-256: `                                       |
+| `edited`       | The text starts with the marker, and has no `\n`, or the rest of the line is no hash, or it is not the hash of the rest |
+| `intact`       | The text starts with the marker, and the hash is that of the rest                                                       |
+
+Any change counts as an edit, also a change of the line endings. [workflow-marker.json](fixtures/init/workflow-marker.json) pins the status.
+
+### Removal
+
+When init writes no workflow and a file exists at the path of the workflow, init does not leave it:
+
+| File on disk   | Without `--force`   | With `--force`      |
+| -------------- | ------------------- | ------------------- |
+| `intact`       | `conflict`          | `remove`            |
+| `edited`       | `conflict` (manual) | `conflict` (manual) |
+| `unrecognized` | `conflict` (manual) | `conflict` (manual) |
+
+An `intact` file is the text that init wrote, so init may delete it. For any other file the user decides. The detail says why: the CI is disabled, or a live model call needs a key, and whether the workflow was edited or is not one of ours. This rule is only for an omitted workflow. A workflow at the path of a workflow that init writes is an ordinary generated file: a text that differs is a `conflict`, and `--force` replaces it. [plan-states.json](fixtures/init/plan-states.json) pins both.
+
+### Content
+
+Both CLIs write a workflow with these properties, and each tests them on every golden workflow. [actionlint](https://github.com/rhysd/actionlint) accepts every golden.
+
+- The workflow runs on `pull_request`, never on `pull_request_target`. Its top-level permissions are `contents: read`.
+- Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `lzehrung/trialkit/action` is pinned to the commit of the release that wrote the workflow (the `# v<version>` comment is the version of the CLI). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
+- The workflow holds no key and no secret.
+- The job `compare` checks out the head without credentials, installs it and replays its evals. The step continues on error: `compare` decides. It then checks out the base commit to `.trialkit-base`, and installs it and replays its evals, unless the base has no copy of this workflow. A base without the workflow is the first run: the comparison gets `--allow-missing-base`.
+- The step that installs the head uses the frozen form (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`, `bun install --frozen-lockfile`, `uv sync --locked`) only when the package manager reads a lockfile for the project. That is a lockfile in the project folder, or a lockfile in a folder above it, up to the Git root, whose workspace lists the project. Otherwise it installs without the flag. A workspace lists a project that has a manifest when a pattern selects the project folder and no exclusion does. The patterns are `packages` in `pnpm-workspace.yaml` (a `!` pattern excludes); `workspaces` in the `package.json` for Yarn and Bun (an array, or an object with `packages`; a `!` pattern excludes); and `members` and `exclude` in `[tool.uv.workspace]` of the `pyproject.toml` for uv, where the project needs a `[project]` table. npm looks in the project folder only. A pattern is a path from the workspace folder with `*`, `**` (any number of folders, also none), `?` and `[...]`; a leading `./` and a trailing `/` do not count. [workspace-globs.json](fixtures/init/workspace-globs.json) pins the patterns. The step that installs the base always installs without the flag (`npm install`, `pnpm install`, `yarn install`, `bun install`, `uv sync`): the base checkout may lack the lockfile, or the membership, that the head has, and a plain install follows a lockfile that applies and does not fail when there is none.
+- The comparison runs `trialkit compare` with `--fail-on-regression`, `--format markdown` and `--out`, writes the output to the job summary and keeps it as the artifact `<identity>-comparison`. When the head evals did not run, or the base did not install, the step writes `Not compared: <reason>.` in place of the comparison and fails.
+- The job `comment` needs `compare`, runs unless the run was cancelled and only for a pull request of the same repository, has no checkout, has the one right `pull-requests: write`, downloads the artifact and runs the comment action with the marker `<!-- <identity>-compare -->`.
+
+The workflow is the only place where the two CLIs must agree on the structure of a job. The commands in its steps differ by ecosystem.
+
+## `.gitignore`
+
+Init puts `eval-results/` in the `.gitignore` of the project folder, unless a line of it already ignores that folder. The rows of [gitignore.json](fixtures/init/gitignore.json) say which text ignores it. A later pattern that matches the folder wins, and a `!` pattern includes it again. Init removes a leading `/`, a trailing `/` and a leading `**/` from a pattern; a pattern with a `/` left matches no folder at the top. A text that ignores the folder is `unchanged`. Else init appends `eval-results/`:
+
+- When the text has no final newline, init adds a line break first, and the new text has no final newline either.
+- The line ending is `\r\n` when the text has a `\r\n` anywhere, and `\n` otherwise.
+- A missing or empty file becomes `eval-results/\n`.
+
+[gitignore-update.json](fixtures/init/gitignore-update.json) pins the text.
+
+## The example eval
+
+The eval file is a plain test of the runner, one case with the tag `regression`, with the same policy in both languages: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
+
+- The model `fake` cycles through canned replies. It needs no key, no network and no recording, and its label is `fake:example`.
+- A real model replays recorded replies by default, and records only when the environment variable `TRIALKIT_RECORD` is `1`. A key alone never records. A replay that has no recording ends in an error, not in a failed case. The label of a replay is `replay:<model id>`, so that `compare` never pairs a replay with a live run.
+- A real model without replay calls the model on every run. The eval fails to load without its key.
+
+## Per ecosystem
+
+| Part            | TypeScript                                                                               | Python                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Tests           | Vitest, Jest, `node:test`                                                                | pytest                                                                               |
+| `--model`       | `fake`, `openai`, `ai-sdk`                                                               | `fake`, `openai`, `anthropic`                                                        |
+| `--pm`          | `npm`, `pnpm`, `yarn`, `bun`                                                             | `uv`, `pip`                                                                          |
+| Detection       | `packageManager`, lockfiles, the launcher; the runner; its installed version; the syntax | `uv.lock`, `[tool.uv]`, the launcher                                                 |
+| Eval file       | `evals/example.eval.test.<ext>`                                                          | `evals/test_example_eval.py`                                                         |
+| Manifest        | `package.json`: `scripts.eval` and `scripts.eval:report`                                 | `pyproject.toml`: the requirements in `[dependency-groups]` `dev`                    |
+| Install row     | `<pm> install --save-dev <packages>`                                                     | `uv sync`, or `pip install --group dev`                                              |
+| Replay          | `@trialkit/replay`, the cassette `evals/cassette.json`                                   | VCR.py: the fixture `cassette` of the eval file, the cassettes in `evals/cassettes/` |
+| Workflow tools  | `<pm>` and Node.js, with the versions of the adapter                                     | `uv`                                                                                 |
+| Compare command | The installed CLI (`<pm> exec trialkit compare`)                                         | `uvx trialkit@<version> compare`                                                     |
+
+The manifest rows differ in what an addition is and in what init cannot edit:
+
+- TypeScript adds two scripts. A script that exists with another text is a conflict that `--force` replaces, and so is a `scripts` value that is not an object. A duplicate key in `package.json` is an error (exit 1): init cannot tell which value counts.
+- Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the range of the lockstep release of `trialkit` (`>=0.1.0,<0.2`). A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
+- A manifest that is not valid JSON or TOML is an error (exit 1), not a conflict.
+
+## Fixtures
+
+The tests of both CLIs read [fixtures/init/](fixtures/init/). Each file is an array of rows, or an object of arrays.
+
+| File                                                         | Rows                                                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [gitignore.json](fixtures/init/gitignore.json)               | `text` and whether it `ignored` `eval-results/`                                                                                                   |
+| [gitignore-update.json](fixtures/init/gitignore-update.json) | `before` (text, or `null` for no file) and the `after` text that init writes                                                                      |
+| [workflow-marker.json](fixtures/init/workflow-marker.json)   | `text` of a workflow file and its `status`                                                                                                        |
+| [workflow-names.json](fixtures/init/workflow-names.json)     | A project `folder` (`null` for the Git root) and the `file` of its workflow                                                                       |
+| [diff.json](fixtures/init/diff.json)                         | The `display` path, the `before` and `after` text (`null` for no file), `remove`, and the `diff` text                                             |
+| [plan-states.json](fixtures/init/plan-states.json)           | `files`: the `role` of a file, the `state` on disk, `force` and the `action`. `omittedWorkflow`: the same for a workflow that init does not write |
+| [workspace-globs.json](fixtures/init/workspace-globs.json)   | A workspace `pattern`, a folder `path` from the workspace folder, and whether the pattern `selects` it                                            |
+| [pnpm-workspace.json](fixtures/init/pnpm-workspace.json)     | The `text` of a `pnpm-workspace.yaml` and the `packages` that init reads from it (only the TypeScript CLI reads this file)                        |
+
+`plan-states.json` names a file by its role, because the paths differ by ecosystem: `eval`, `workflow`, `ignore` and `manifest`. A `state` is `absent`, `same` (the text that init writes) or `different` (a text that lacks what init adds, or differs from it). A workflow that init does not write is `intact`, `edited` or `unrecognized`, and the rows give the arguments that omit it (`--ci none`, or `--model openai --no-replay`). The tests build each state in a scratch project and read the action in the row of the plan.

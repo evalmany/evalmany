@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite &lt;&amp;&gt; &quot;x&quot;" tests="8" failures="2" errors="1" skipped="2" time="4.321" timestamp="2026-10-31T12:00:00.000Z">
+    <properties>
+      <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
+      <property name="trialkit.run_id" value="run-mixed"/>
+      <property name="trialkit.ok" value="false"/>
+      <property name="label.model" value="fake:model"/>
+      <property name="label.prompt" value="v1"/>
+    </properties>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="pass-case" time="0.013"/>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="fail-case" time="0.020">
+      <failure message="0 of 1 trials passed, needs 1; equals: expected ok, got wrong &lt;b&gt; &amp; &quot;x&quot;">trial 1: fail
+  equals: value 0, expected ok, got wrong &lt;b&gt; &amp; "x"</failure>
+    </testcase>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="error &lt;&amp;&gt; &quot;case&quot;" time="0.007">
+      <error message="Error: boom">trial 1: error
+Error: boom
+Error: boom
+    at task (task.ts:3:9)
+    at run (run.ts:10:5)</error>
+    </testcase>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="skip-case" time="0.000">
+      <skipped message="not ready"/>
+    </testcase>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="xfail-case" time="0.000">
+      <skipped message="known failure: known bug"/>
+    </testcase>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="xpass-case" time="0.000">
+      <system-out>marked xfail (fixed?) but passed; remove the mark</system-out>
+    </testcase>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="set checks &gt; passing"/>
+    <testcase classname="suite &lt;&amp;&gt; &quot;x&quot;" name="set checks &gt; failing">
+      <failure message="0/1 cases passed, needs 1">value 0</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

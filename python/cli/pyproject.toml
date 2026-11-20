@@ -1,0 +1,36 @@
+[project]
+name = "trialkit"
+version = "0.1.0"
+description = "The trialkit command line without Node.js: report and compare eval runs, gate pull requests on regressions, and set up pytest evals with a pull-request workflow."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["trialkit-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "cli", "regression", "pytest", "trialkit"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/lzehrung/trialkit"
+Repository = "https://github.com/lzehrung/trialkit"
+Issues = "https://github.com/lzehrung/trialkit/issues"
+
+[project.scripts]
+trialkit = "trialkit.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "_build"
+backend-path = ["."]
+
+[tool.uv.build-backend]
+# PEP 420 namespace: the distribution `trialkit` adds `trialkit.cli` to `trialkit.core` and the rest.
+module-name = "trialkit.cli"
+source-include = ["_build.py"]

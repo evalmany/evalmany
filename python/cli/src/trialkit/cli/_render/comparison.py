@@ -1,0 +1,755 @@
+"""A comparison as plain text, GitHub-flavored Markdown or JSON.
+
+Text is for a terminal. Markdown is for a pull-request comment or `$GITHUB_STEP_SUMMARY`. JSON is
+the comparison itself. The TypeScript command line writes the same bytes (`render/comparison.ts`),
+so each number goes through `to_fixed` and `number_text`, and a table lines up by UTF-16 units.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from trialkit.cli._format import (
+    case_text,
+    eval_text,
+    number_text,
+    percent,
+    plural,
+    short_commit,
+    short_hashes,
+    signed_points,
+)
+from trialkit.cli._json import to_json
+from trialkit.cli._model.config import by_text
+from trialkit.cli._model.gate import unpaired_regression
+from trialkit.cli._model.types import (
+    CaseFlip,
+    CheckFlip,
+    Comparison,
+    Difference,
+    EvalComparison,
+    GateRule,
+    NotCompared,
+    RateChange,
+    Regression,
+    RunRef,
+)
+from trialkit.cli._rates import early_stop_warning
+from trialkit.cli._render.document import (
+    Align,
+    Block,
+    Bullets,
+    Heading,
+    Paragraph,
+    Table,
+    write_markdown,
+    write_text,
+)
+from trialkit.cli._render.limits import MAX_FLIP_ROWS
+from trialkit.cli._render.pairwise import PAIRWISE_HEADERS, PAIRWISE_NOTE, pairwise_cells
+from trialkit.cli._time import time_text
+from trialkit.cli._util import js_items
+from trialkit.core.util import describe_value, to_fixed
+
+# The case ids that a sentence lists; one more word counts the rest.
+_MAX_LISTED_IDS = 5
+# A flipped case with a p-value at or below this is unlikely to have flipped by chance.
+_FLIP_ALPHA = 0.05
+# Four relative machine epsilons allow for floating-point rounding at the exact cutoff.
+_FLIP_THRESHOLD = _FLIP_ALPHA * (1 + 4 * sys.float_info.epsilon)
+
+_WORSE = "changed from pass to fail or error"
+# What a table cell shows for a value that does not exist (an en dash).
+_DASH = "\u2013"
+# The two estimates of pass@k, with the name of each in a table.
+_ESTIMATES = (("passAtK", "pass@"), ("passHatK", "pass^"))
+
+_LEFT: Align = "left"
+_RIGHT: Align = "right"
+_FLIP_ALIGN = [_LEFT] * 4
+_NUMBER_ALIGN = [_LEFT, _RIGHT, _RIGHT, _RIGHT]
+_PASS_K_ALIGN = [_LEFT, _RIGHT, _RIGHT, _RIGHT, _LEFT]
+_CASE_PASS_K_ALIGN = [_LEFT, _LEFT, _RIGHT, _RIGHT, _RIGHT]
+_PAIRWISE_ALIGN = [_LEFT, _LEFT, *[_RIGHT] * len(PAIRWISE_HEADERS)]
+
+_FLIP_NOTE = (
+    "p: the one-sided Fisher exact test of the passed and counted trials of the case, base against "
+    "head, which needs fixed trials in both runs. It is the chance of a fall at least this large "
+    "if the case did not change. A flipped case does not fail the gate, whatever its p."
+)
+
+
+def render_comparison(model: Comparison, format: str = "text") -> str:
+    """The comparison as `text` (the default), GitHub-flavored `markdown` or `json`.
+
+    JSON is the comparison as `trialkit compare --format json` writes it. Raises a `ValueError`
+    for any other format.
+    """
+    if format == "json":
+        return to_json(model)
+    if format not in ("text", "markdown"):
+        raise ValueError(
+            'render_comparison: format must be "text", "markdown" or "json", '
+            f"got {describe_value(format)}"
+        )
+    blocks = _comparison_blocks(model)
+    return write_markdown(blocks) if format == "markdown" else write_text(blocks)
+
+
+def _comparison_blocks(model: Comparison) -> list[Block]:
+    gate = model["gate"]
+    return [
+        Heading(1, "trialkit compare"),
+        Paragraph(_summary_text(model["evals"], model["notCompared"], model["by"])),
+        *(block for evaluation in model["evals"] for block in _eval_blocks(evaluation, gate)),
+        *_not_compared_blocks(model["notCompared"]),
+    ]
+
+
+def _summary_text(
+    evals: Sequence[EvalComparison], not_compared: Sequence[NotCompared], by: Sequence[str]
+) -> str:
+    """One paragraph: how many evals were compared and regressed, how the runs were paired, and how
+    to read the changes."""
+    pairing = (
+        f"Runs are paired by eval name and by {by_text(by)}."
+        if by
+        else "Runs are paired by eval name."
+    )
+    failures = sum(1 for series in not_compared if unpaired_regression(series))
+    # `series` is the same in the singular and the plural, so `plural` would write `seriess`.
+    extra = f" {failures} uncompared series failed the gate." if failures > 0 else ""
+    if not evals:
+        return (
+            "Nothing was compared: no eval has a completed run in both base and head with a case "
+            f"that passed or failed in both runs.{extra} {pairing}"
+        )
+    regressed = sum(1 for item in evals if item["regression"] is not None)
+    verdict = (
+        "none with a compared regression" if regressed == 0 else f"{regressed} with a regression"
+    )
+    shown = "no regression detected" if regressed == 0 and failures == 0 else verdict
+    return (
+        f"{plural(len(evals), 'eval')} compared; {shown}.{extra} {pairing} "
+        "A change is head minus base, in percentage points (pp), with its 95% interval."
+    )
+
+
+def _eval_blocks(evaluation: EvalComparison, gate: GateRule) -> list[Block]:
+    differences = evaluation["differences"]
+    labels = [item for item in differences if item["kind"] == "label"]
+    configs = [item for item in differences if item["kind"] == "config"]
+    warnings = [item for item in differences if item["kind"] not in ("label", "config")]
+    return [
+        Heading(2, eval_text(evaluation["name"], evaluation["key"])),
+        Paragraph(_verdict_text(evaluation, gate)),
+        Bullets(
+            [
+                _run_text("Base", evaluation["base"]),
+                _run_text("Head", evaluation["head"]),
+                *_config_text(configs),
+                *_labels_text(labels),
+            ]
+        ),
+        *_warning_blocks(warnings),
+        *_cases_blocks(evaluation["cases"]),
+        *_flip_blocks(evaluation["flips"]),
+        *_check_flip_blocks(evaluation["checkFlips"]),
+        *_check_sides_blocks(evaluation.get("checksOnlyBase"), evaluation.get("checksOnlyHead")),
+        *_rate_blocks(evaluation),
+        *_pass_k_blocks(evaluation.get("passK")),
+        *_pairwise_blocks(evaluation.get("pairwise")),
+        *_value_blocks("Usage", evaluation.get("usage")),
+        *_value_blocks("Trial metric means", evaluation.get("metrics")),
+    ]
+
+
+def _pairwise_blocks(results: Sequence[Mapping[str, Any]] | None) -> list[Block]:
+    if not results:
+        return []
+    missing = [_DASH] * len(PAIRWISE_HEADERS)
+    rows = [row for result in results for row in _pairwise_rows(result, missing)]
+    return [
+        Paragraph(f"Pairwise verdicts (informational; no gate). {PAIRWISE_NOTE}"),
+        Table(["Scorer", "Side", *PAIRWISE_HEADERS], _PAIRWISE_ALIGN, rows),
+        *(Paragraph(_pairwise_note(result)) for result in results),
+    ]
+
+
+def _pairwise_rows(result: Mapping[str, Any], missing: list[str]) -> list[list[str]]:
+    """The rows of one scorer: base, head and, when both sides compare, the change."""
+    scorer = f"{result['name']}@{result['version']}"
+    base, head, change = result["base"], result["head"], result["change"]
+    before = [scorer, "Base", *(missing if base is None else pairwise_cells(base))]
+    after = [scorer, "Head", *(missing if head is None else pairwise_cells(head))]
+    if change is None:
+        return [before, after]
+    not_worse = change["notWorseRate"]
+    candidate, baseline, tie = change["candidate"], change["baseline"], change["tie"]
+    return [
+        before,
+        after,
+        [
+            scorer,
+            "Change",
+            _signed(candidate),
+            _signed(baseline),
+            _signed(tie),
+            _signed(candidate + baseline + tie),
+            f"{signed_points(change['candidateShare'])} pp",
+            _DASH if not_worse is None else f"{signed_points(not_worse)} pp",
+            f"{_signed(change['orderFlips'])} / {_signed(change['orderReported'])}",
+        ],
+    ]
+
+
+def _signed(value: int) -> str:
+    return f"+{value}" if value > 0 else str(value)
+
+
+def _pairwise_note(result: Mapping[str, Any]) -> str:
+    reason = result.get("reason")
+    tail = f" Not compared: {reason}; each side shows its full run." if reason else ""
+    return (
+        f"{result['name']}@{result['version']}: {result['comparedCases']} shared scored cases, "
+        f"{result['baseExcluded']} base and {result['headExcluded']} head cases left out.{tail}"
+    )
+
+
+def _pass_k_blocks(estimates: Sequence[Mapping[str, Any]] | None) -> list[Block]:
+    if estimates is None:
+        return []
+    rows = [row for estimate in estimates for row in _pass_k_rows(estimate)]
+    return [
+        Paragraph("pass@k and pass^k (head minus base; no interval or gate):"),
+        Table(["Estimate", "Base", "Head", "Change", "Cases"], _PASS_K_ALIGN, rows),
+        *(block for estimate in estimates for block in _case_pass_k_blocks(estimate)),
+    ]
+
+
+def _pass_k_rows(estimate: Mapping[str, Any]) -> list[list[str]]:
+    """The pass@k row and the pass^k row of one k. Both say why when a side has no estimate."""
+    k, included, excluded = estimate["k"], estimate["included"], estimate["excluded"]
+    cases = (
+        _DASH
+        if included is None or excluded is None
+        else f"{included} included; {excluded} left out"
+    )
+    base, head, change = estimate["base"], estimate["head"], estimate["change"]
+    if any(
+        side is None or side[measure] is None
+        for side in (base, head, change)
+        for measure, _ in _ESTIMATES
+    ):
+        reason = estimate.get("reason")
+        message = f"not computed: {'no eligible cases' if reason is None else reason}"
+        return [[f"{name}{k}", message, message, message, cases] for _, name in _ESTIMATES]
+    return [
+        [
+            f"{name}{k}",
+            percent(base[measure]),
+            percent(head[measure]),
+            f"{signed_points(change[measure])} pp",
+            cases,
+        ]
+        for measure, name in _ESTIMATES
+    ]
+
+
+def _case_pass_k_blocks(estimate: Mapping[str, Any]) -> list[Block]:
+    k, cases = estimate["k"], estimate["cases"]
+    if not cases:
+        return []
+    rows = [
+        [
+            case["caseId"],
+            f"{name}{k}",
+            _pass_k_cell(case["base"], measure),
+            _pass_k_cell(case["head"], measure),
+            _pass_k_cell(case["change"], measure, signed=True),
+        ]
+        for case in cases
+        for measure, name in _ESTIMATES
+    ]
+    return [
+        Paragraph(f"Per-case estimates for k={k}:"),
+        Table(["Case", "Estimate", "Base", "Head", "Change"], _CASE_PASS_K_ALIGN, rows),
+    ]
+
+
+def _pass_k_cell(values: Mapping[str, Any], measure: str, *, signed: bool = False) -> str:
+    value = values[measure]
+    if value is None:
+        return f"not computed: {values['reason']}"
+    return f"{signed_points(value)} pp" if signed else percent(value)
+
+
+def _value_blocks(
+    title: str, values: Mapping[str, Mapping[str, float | None]] | None
+) -> list[Block]:
+    """A table of usage or metric values: base, head and change, `unknown` for a missing one."""
+    if values is None:
+        return []
+    rows = [
+        [name, _shown(value["base"]), _shown(value["head"]), _shown(value["change"])]
+        for name, value in js_items(values)
+    ]
+    return [
+        Paragraph(f"{title} (head minus base):"),
+        Table(["Name", "Base", "Head", "Change"], _NUMBER_ALIGN, rows),
+    ]
+
+
+def _shown(value: float | None) -> str:
+    return "unknown" if value is None else number_text(value)
+
+
+def _verdict_text(evaluation: EvalComparison, gate: GateRule) -> str:
+    """`Regression: 1 case tagged regression changed from pass to fail or error (b); …`, or `No
+    regression detected.` with what the rate rule can see and the flips that are unlikely to be
+    chance: with few trials the rule misses large falls, and one case can fall for real. Each ends
+    with the notice that the detectable fall was not computed, when it was not."""
+    trials = evaluation["rates"]["trials"]
+    if evaluation["regression"] is not None:
+        return " ".join(
+            [f"Regression: {regression_text(evaluation, gate)}.", *_fall_notice(trials)]
+        )
+    return " ".join(
+        [
+            "No regression detected.",
+            *(_rate_rule_text(trials) if gate["rate"] else []),
+            *_fall_notice(trials),
+            *_unlikely_flips_text(evaluation["flips"]),
+        ]
+    )
+
+
+def _rate_rule_text(change: RateChange) -> list[str]:
+    """Why the rate rule did not run, or the smallest fall that it detects in 80% of comparisons."""
+    if "reason" in change:
+        return ["The rate rule did not run: the trial pass rates do not compare (see below)."]
+    base, head = change["base"], change["head"]
+    # `_fall_notice` says why a fall was not computed; the rate rule has no estimate to describe.
+    if (
+        base is None
+        or head is None
+        or "detectableFall" not in change
+        or "detectableFallReason" in change
+    ):
+        return []
+    trials = f"with {base['n']} and {head['n']} counted trials"
+    fall = change["detectableFall"]
+    if fall is None:
+        return [f"Even a fall to 0% is detected in fewer than 80% of comparisons {trials}."]
+    return [
+        f"The rate rule detects a fall of {math.ceil(fall * 100)} pp or more in 80% of "
+        f"comparisons {trials}, and often misses a smaller one."
+    ]
+
+
+def _fall_notice(change: RateChange) -> list[str]:
+    """The detectable fall was not computed: every verdict says so, whether the rate rule is on or
+    not."""
+    if "detectableFallReason" not in change:
+        return []
+    return [f"Detectable fall not computed: {change['detectableFallReason']}."]
+
+
+def _unlikely_flips_text(flips: Sequence[CaseFlip]) -> list[str]:
+    """The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate
+    covers."""
+    ids = [
+        flip["caseId"]
+        for flip in flips
+        if flip["kind"] == "flipped"
+        and flip.get("pValue") is not None
+        and flip["pValue"] <= _FLIP_THRESHOLD
+    ]
+    if not ids:
+        return []
+    verb = "is" if len(ids) == 1 else "are"
+    return [
+        f"{plural(len(ids), 'flipped case')} {verb} unlikely to be chance "
+        f"(p ≤ {_FLIP_ALPHA}; not gated): {ids_text(ids)}."
+    ]
+
+
+def regression_text(evaluation: EvalComparison, gate: GateRule) -> str:
+    """The reasons that an eval regressed, in one text: `1 case tagged regression changed from pass
+    to fail or error (b); 2 cases ended in error in head (c, d); the trial pass rate changed by
+    -66.7 pp (95% CI -80.8 to -45.5)`. Empty for an eval that did not regress."""
+    regression = evaluation["regression"]
+    if regression is None:
+        return ""
+    flips = gate["flips"]
+    # A rule that covers some tags names them. `all` covers every case, so it needs no words.
+    tagged = "" if isinstance(flips, str) else f"tagged {' or '.join(flips)} "
+    reasons = [
+        *_case_reasons(regression, evaluation["cases"]["onlyBase"], tagged),
+        *_check_reasons(regression, evaluation["checkFlips"]),
+        *_rate_reasons(regression, evaluation["rates"]["trials"]["change"]),
+        *_stop_reasons(regression, evaluation["head"]),
+        *_cost_reasons(regression),
+    ]
+    return "; ".join(reasons)
+
+
+def _case_reasons(regression: Regression, only_base: Sequence[str], tagged: str) -> list[str]:
+    cases, errored = regression["cases"], regression["errored"]
+    reasons: list[str] = []
+    if cases:
+        reasons.append(f"{plural(len(cases), 'case')} {tagged}{_WORSE} ({ids_text(cases)})")
+    if errored:
+        reasons.append(
+            f"{plural(len(errored), 'case')} ended in error in head ({ids_text(errored)})"
+        )
+    return [*reasons, *_coverage_reasons(regression.get("removed", []), only_base, tagged)]
+
+
+def _coverage_reasons(removed: Sequence[str], only_base: Sequence[str], tagged: str) -> list[str]:
+    """The gated cases that left the head run: `removed` when the base run is the only one that has
+    the case, `lost its verdict` when the head run has it with no pass or fail."""
+    in_base_only = set(only_base)
+    absent = [case_id for case_id in removed if case_id in in_base_only]
+    lost = [case_id for case_id in removed if case_id not in in_base_only]
+    reasons: list[str] = []
+    if absent:
+        reasons.append(f"{plural(len(absent), 'case')} {tagged}removed ({ids_text(absent)})")
+    if lost:
+        possessive = "its" if len(lost) == 1 else "their"
+        reasons.append(
+            f"{plural(len(lost), 'case')} {tagged}lost {possessive} verdict ({ids_text(lost)})"
+        )
+    return reasons
+
+
+def _check_reasons(regression: Regression, check_flips: Sequence[CheckFlip]) -> list[str]:
+    worse = {flip["name"] for flip in check_flips if flip["kind"] == "regression"}
+    changed = [name for name in regression["checks"] if name in worse]
+    missing = [name for name in regression["checks"] if name not in worse]
+    reasons = (
+        [f"{plural(len(changed), 'set check')} {_WORSE} ({ids_text(changed)})"] if changed else []
+    )
+    return [*reasons, *_lost_check_reasons(missing)]
+
+
+def _lost_check_reasons(checks: Sequence[str]) -> list[str]:
+    if not checks:
+        return []
+    possessive = "its" if len(checks) == 1 else "their"
+    return [f"{plural(len(checks), 'set check')} lost {possessive} verdict ({ids_text(checks)})"]
+
+
+def _rate_reasons(regression: Regression, change: Mapping[str, float] | None) -> list[str]:
+    if not regression["trialPassRate"] or change is None:
+        return []
+    return [
+        f"the trial pass rate changed by {signed_points(change['difference'])} pp "
+        f"(95% CI {signed_points(change['low'])} to {signed_points(change['high'])})"
+    ]
+
+
+def _stop_reasons(regression: Regression, head: RunRef) -> list[str]:
+    reasons: list[str] = []
+    if regression["stoppedEarly"]:
+        stopped_by = head.get("stoppedBy")
+        suffix = f" ({stopped_by})" if stopped_by else ""
+        reasons.append(f"the head run stopped early{suffix}")
+    partial = regression.get("partial")
+    if partial is not None:
+        reasons.append(f"{partial['ran']} of {partial['size']} cases ran in head")
+    return reasons
+
+
+def _cost_reasons(regression: Regression) -> list[str]:
+    cost = regression.get("cost")
+    if cost is None:
+        return []
+    limit = number_text(cost["limit"])
+    if cost["actual"] is None:
+        return [f"head cost is unknown (limit {limit} USD)"]
+    return [f"head cost {number_text(cost['actual'])} USD exceeds {limit} USD"]
+
+
+def _run_text(side: str, run: RunRef) -> str:
+    """`Base: run 3f2a…, started 2026-10-30 10:00 UTC, the latest completed of 3 runs, stopped early
+    (tokenBudget)`"""
+    latest = f", the latest completed of {run['runs']} runs" if run["runs"] > 1 else ""
+    stopped_by = run.get("stoppedBy")
+    stopped = "" if stopped_by is None else f", stopped early ({stopped_by})"
+    return f"{side}: run {run['runId']}, started {time_text(run['time'])} UTC{latest}{stopped}"
+
+
+def _config_text(changes: Sequence[Difference]) -> list[str]:
+    """One list item for the config fields that differ, or none: `Config that differs: model: a →
+    b · effort: low → high`."""
+    if not changes:
+        return []
+    fields = " · ".join(f"{item['name']}: {item['base']} → {item['head']}" for item in changes)
+    return [f"Config that differs: {fields}"]
+
+
+def _labels_text(labels: Sequence[Difference]) -> list[str]:
+    """One list item for the labels that differ, or none."""
+    if not labels:
+        return []
+    return [f"Labels that differ: {'; '.join(_label_change(item) for item in labels)}"]
+
+
+def _label_change(label: Difference) -> str:
+    base, head = label["base"], label["head"]
+    if label["name"] == "commit":
+        base, head = short_commit(base), short_commit(head)
+    return f"{label['name']} {base} → {head}"
+
+
+def _warning_blocks(warnings: Sequence[Difference]) -> list[Block]:
+    """The differences that make the pass rates or the outcomes of the two runs not comparable."""
+    if not warnings:
+        return []
+    return [
+        Paragraph("⚠ The runs may not compare:"),
+        Bullets(
+            [
+                f"{item['kind']} {item['name']}: "
+                f"{short_hashes(item['base'])} → {short_hashes(item['head'])}"
+                for item in warnings
+            ]
+        ),
+    ]
+
+
+def _cases_blocks(cases: Mapping[str, Sequence[str]]) -> list[Block]:
+    """The cases that only one run has, the cases whose input changed, and the cases that the rates
+    leave out."""
+    sentences = [
+        template.format(ids_text(ids))
+        for template, ids in (
+            ("Cases in the base run only: {}.", cases["onlyBase"]),
+            ("Cases in the head run only: {}.", cases["onlyHead"]),
+            ("Cases whose input changed, so they are not compared: {}.", cases["inputChanged"]),
+            (
+                "Cases that did not pass or fail in both runs, so the rates leave them out: {}.",
+                cases["uncounted"],
+            ),
+        )
+        if ids
+    ]
+    return [Paragraph(" ".join(sentences))] if sentences else []
+
+
+def ids_text(ids: Sequence[str]) -> str:
+    """The first few ids (or hashes) of a list, joined by commas; one more word counts the rest."""
+    more = len(ids) - _MAX_LISTED_IDS
+    if more > 0:
+        return f"{', '.join(ids[:_MAX_LISTED_IDS])}, … {more} more"
+    return ", ".join(ids)
+
+
+def _flip_blocks(flips: Sequence[CaseFlip]) -> list[Block]:
+    """The cases that changed outcome. A `flipped` case does not fail the gate. With fixed trials in
+    both runs, a case that fell from pass to fail shows its p-value (`CaseFlip.pValue`): `within
+    noise` above 0.05, `unlikely by chance` at or below."""
+    if not flips:
+        return [Paragraph("No case changed outcome.")]
+    rows = [
+        [flip["caseId"], case_text(flip["base"]), case_text(flip["head"]), _flip_kind_text(flip)]
+        for flip in flips[:MAX_FLIP_ROWS]
+    ]
+    more = len(flips) - len(rows)
+    if more > 0:
+        rows.append([f"… {more} more", "", "", ""])
+    tested = any(flip.get("pValue") is not None for flip in flips)
+    return [
+        Paragraph(
+            f"{plural(len(flips), 'case')} changed outcome (outcome, passed / counted trials), "
+            "regressions first:"
+        ),
+        Table(["Case", "Base", "Head", "Kind"], _FLIP_ALIGN, rows),
+        *([Paragraph(_FLIP_NOTE)] if tested else []),
+    ]
+
+
+def _flip_kind_text(flip: CaseFlip) -> str:
+    """`flipped, within noise (p = 0.200)`: the kind of a flip, with its p-value when it has one."""
+    kind, p_value = flip["kind"], flip.get("pValue")
+    if p_value is None:
+        return kind
+    p = "p < 0.001" if p_value < 0.001 else f"p = {to_fixed(p_value, 3)}"
+    if kind != "flipped":
+        return f"{kind} ({p})"
+    chance = "unlikely by chance" if p_value <= _FLIP_THRESHOLD else "within noise"
+    return f"flipped, {chance} ({p})"
+
+
+def _check_flip_blocks(flips: Sequence[CheckFlip]) -> list[Block]:
+    """The set checks that changed outcome, or nothing."""
+    if not flips:
+        return []
+    return [
+        Paragraph(f"{plural(len(flips), 'set check')} changed outcome, regressions first:"),
+        Table(
+            ["Set check", "Base", "Head", "Kind"],
+            _FLIP_ALIGN,
+            [
+                [flip["name"], flip["base"]["outcome"], flip["head"]["outcome"], flip["kind"]]
+                for flip in flips
+            ],
+        ),
+    ]
+
+
+def _check_sides_blocks(
+    only_base: Sequence[str] | None, only_head: Sequence[str] | None
+) -> list[Block]:
+    return [
+        *([Paragraph(f"Set checks in base only: {ids_text(only_base)}.")] if only_base else []),
+        *([Paragraph(f"Set checks in head only: {ids_text(only_head)}.")] if only_head else []),
+    ]
+
+
+def _rate_blocks(evaluation: EvalComparison) -> list[Block]:
+    cases = evaluation["cases"]
+    counted = cases["compared"] - len(cases["uncounted"])
+    if counted == 0:
+        return [
+            Paragraph(
+                "No case passed or failed in both runs, so there are no pass rates to compare."
+            )
+        ]
+    rates = evaluation["rates"]
+    warning = early_stop_warning(evaluation["base"]["policy"]) or early_stop_warning(
+        evaluation["head"]["policy"]
+    )
+    trials = rates["trials"]
+    scopes: list[tuple[str, Mapping[str, Any]]] = [
+        ("All cases", rates),
+        *((f"Tag {tag['tag']}", tag) for tag in evaluation["tags"]),
+    ]
+    return [
+        *([Paragraph(warning)] if warning else []),
+        *(
+            [
+                Paragraph(
+                    f"The trial pass rates are not compared: {trials['reason']}. The rate rule did "
+                    "not run; flips, errors and set checks still gate."
+                )
+            ]
+            if "reason" in trials
+            else []
+        ),
+        Paragraph(
+            "Trial pass rate (passed / counted trials), over the "
+            f"{plural(counted, 'case')} that passed or failed in both runs:"
+        ),
+        _rate_table(scopes, "trials"),
+        Paragraph("Case pass rate (passed / counted cases):"),
+        _rate_table(scopes, "cases"),
+    ]
+
+
+def _rate_table(scopes: Sequence[tuple[str, Mapping[str, Any]]], measure: str) -> Table:
+    return Table(
+        ["Scope", "Base", "Head", "Change (95% CI)"],
+        _NUMBER_ALIGN,
+        [_rate_row(scope, rates[measure]) for scope, rates in scopes],
+    )
+
+
+def _rate_row(scope: str, rate: Mapping[str, Any]) -> list[str]:
+    change = rate["change"]
+    change_cell = (
+        _DASH
+        if change is None
+        else f"{signed_points(change['difference'])} pp "
+        f"({signed_points(change['low'])} to {signed_points(change['high'])})"
+    )
+    return [scope, _rate_cell(rate["base"]), _rate_cell(rate["head"]), change_cell]
+
+
+def _rate_cell(rate: Mapping[str, Any] | None) -> str:
+    if rate is None:
+        return _DASH
+    return f"{percent(rate['rate'])} ({rate['passes']}/{rate['n']})"
+
+
+def _not_compared_blocks(not_compared: Sequence[NotCompared]) -> list[Block]:
+    if not not_compared:
+        return []
+    return [
+        Heading(2, "Not compared"),
+        Bullets([not_compared_text(series) for series in not_compared]),
+        *(block for series in not_compared for block in _estimate_blocks(series)),
+    ]
+
+
+def _estimate_blocks(series: NotCompared) -> list[Block]:
+    """The pass@k and pairwise tables of a series that was not compared, under its name."""
+    pass_k, pairwise = series.get("passK"), series.get("pairwise")
+    if pass_k is None and pairwise is None:
+        return []
+    return [
+        Paragraph(eval_text(series["name"], series["key"])),
+        *_pass_k_blocks(pass_k),
+        *_pairwise_blocks(pairwise),
+    ]
+
+
+def not_compared_text(series: NotCompared) -> str:
+    """`triage: no run in base`, `broken: no run in head completed`, `stable: no case is in both
+    runs (only in base: a; only in head: b)`, `edited: no case is in both runs with the same input
+    (input changed: a, b)`, `errors: no case passed or failed in both runs (in both runs: a, b)`.
+    An eval with `by` labels gets its values: `triage · gpt-5.2`."""
+    problems = [*_side_problems("base", series["base"]), *_side_problems("head", series["head"])]
+    stopped_by = series.get("headStoppedBy")
+    if stopped_by is not None:
+        problems.append(f"head run stopped early ({stopped_by})")
+    partial = series.get("headPartial")
+    if partial is not None:
+        problems.append(f"{partial['ran']} of {partial['size']} cases ran in head")
+    cases = series.get("cases")
+    only_base, only_head = series.get("checksOnlyBase"), series.get("checksOnlyHead")
+    reasons = [
+        *problems,
+        *([] if cases is None else [_no_case_text(cases)]),
+        *([f"set checks only in base: {ids_text(only_base)}"] if only_base else []),
+        *([f"set checks only in head: {ids_text(only_head)}"] if only_head else []),
+        *_head_cost_text(series.get("cost")),
+    ]
+    return f"{eval_text(series['name'], series['key'])}: {'; '.join(reasons)}"
+
+
+def _side_problems(side: str, state: str) -> list[str]:
+    if state == "none":
+        return [f"no run in {side}"]
+    return [f"no run in {side} completed"] if state == "incomplete" else []
+
+
+def _head_cost_text(cost: Mapping[str, Any] | None) -> list[str]:
+    if cost is None:
+        return []
+    if cost["actual"] is None:
+        source = f"run {cost['runId']}" if cost.get("runId") else "no completed run"
+        return [f"head cost is unknown ({source})"]
+    return [f"head cost {number_text(cost['actual'])} USD exceeds {number_text(cost['limit'])} USD"]
+
+
+def _no_case_text(cases: Mapping[str, Sequence[str]]) -> str:
+    uncounted, input_changed = cases["uncounted"], cases["inputChanged"]
+    ids = [
+        f"{label}: {ids_text(values)}"
+        for label, values in (
+            ("in both runs", uncounted),
+            ("input changed", input_changed),
+            ("only in base", cases["onlyBase"]),
+            ("only in head", cases["onlyHead"]),
+        )
+        if values
+    ]
+    same = " with the same input" if input_changed else ""
+    lead = "passed or failed in both runs" if uncounted else f"is in both runs{same}"
+    detail = f" ({'; '.join(ids)})" if ids else ""
+    return f"no case {lead}{detail}"

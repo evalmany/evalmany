@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="logs" tests="4" failures="1" errors="0" skipped="1" time="0.500" timestamp="2026-10-31T12:00:00.000Z">
+    <properties>
+      <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
+      <property name="trialkit.run_id" value="run-logs"/>
+      <property name="trialkit.ok" value="false"/>
+    </properties>
+    <testcase classname="logs" name="pass" time="0.004">
+      <system-out>trial 1: #1 +2 ms &lt;secret &amp; text&gt; {"value":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…</system-out>
+    </testcase>
+    <testcase classname="logs" name="fail" time="0.004">
+      <failure message="0 of 1 trials passed, needs 1; equals: wrong">trial 1: fail
+  equals: value 0, wrong</failure>
+      <system-out>trial 1: #1 +2 ms &lt;secret &amp; text&gt; {"value":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…</system-out>
+    </testcase>
+    <testcase classname="logs" name="skip" time="0.000">
+      <skipped message="not ready"/>
+      <system-out>trial 1: #1 +2 ms &lt;secret &amp; text&gt; {"value":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…</system-out>
+    </testcase>
+    <testcase classname="logs" name="many" time="0.006">
+      <system-out>trial 1: #1 +2 ms step 1
+trial 1: #2 +4 ms step 2
+trial 1: #3 +6 ms step 3
+trial 1: #4 +8 ms step 4
+trial 1: #5 +10 ms step 5
+trial 1: #6 +12 ms step 6
+trial 1: #7 +14 ms step 7
+trial 1: #8 +16 ms step 8
+trial 1: #9 +18 ms step 9
+trial 1: #10 +20 ms step 10
+trial 1: #11 +22 ms step 11
+trial 1: #12 +24 ms step 12
+trial 1: #13 +26 ms step 13
+trial 1: #14 +28 ms step 14
+trial 1: #15 +30 ms step 15
+trial 1: #16 +32 ms step 16
+trial 1: #17 +34 ms step 17
+trial 1: #18 +36 ms step 18
+trial 1: #19 +38 ms step 19
+trial 1: #20 +40 ms step 20
+trial 1: 4 log(s) omitted; see source JSONL
+trial 2: #1 +2 ms second trial {"ok":true,"items":[1,2,3]}</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

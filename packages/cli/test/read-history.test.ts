@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { runEval, type Scorer } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { describe, expect, it } from 'vitest';
-import { type History, readHistory } from '../src/index.js';
+import { type History, readHistory, readTrials } from '../src/index.js';
 import {
   BASE_JUDGE,
   type BudgetedIds,
@@ -286,5 +286,45 @@ describe('readHistory', () => {
       expect(warnings).toEqual([`${file}: line 2: RunCompleted: ${problem}; skipped`]);
       expect(runs[0]).toMatchObject({ completed: false, ok: null });
     }
+  });
+
+  it('ignores a log of a trial number above 2^53 - 1, with a warning, and keeps the other logs', async () => {
+    const file = join(dir, 'unsafe-trial-logs.jsonl');
+    const event = { schemaVersion: 1, runId: 'r5', time: '2026-10-01T00:00:00.000Z' };
+    const trial = (number: number) => [
+      { ...event, type: 'TrialStarted', caseId: 'a', trial: number },
+      {
+        ...event,
+        type: 'AttachmentAdded',
+        caseId: 'a',
+        trial: number,
+        name: 'trialkit.log.v1',
+        value: { sequence: 1, offsetMs: 0, message: 'hello' },
+      },
+    ];
+    const lines = [
+      {
+        ...event,
+        type: 'RunStarted',
+        evalName: 'e',
+        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 1 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+      },
+      ...trial(Number.MAX_SAFE_INTEGER),
+      ...trial(Number.MAX_SAFE_INTEGER + 1),
+    ];
+    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const { runs } = await readHistory([file]);
+    const warnings: string[] = [];
+    const trials = await readTrials(runs, (warning) => warnings.push(warning));
+    expect(warnings).toEqual([
+      `${file}: run r5: 1 malformed or over-limit trialkit.log.v1 attachment(s); skipped`,
+    ]);
+    const records = trials.get('r5')?.get('a') ?? [];
+    expect(records.map((record) => [record.trial, record.logs?.length])).toEqual([
+      [Number.MAX_SAFE_INTEGER, 1],
+    ]);
   });
 });

@@ -1,0 +1,31 @@
+## trialkit report
+
+1 eval, 9 runs, from 2026-11-01 10:01 to 2026-11-01 11:40 UTC. Series by model.
+
+### classify
+
+| Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) | Changes in the window |
+| :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- | :-- |
+| m | - | 9 | 1 skip | – | – | `▁▂▃▄▅▆██·` | 0 | – | 2026-11-01 11:40 · ⚠ policy changed: trials 14 → 1 | policy changed: trials 14 → 1 at 2026-11-01 11:40 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No flips since the previous completed run of each series.
+
+Source JSONL for run 00000000-0000-4000-8000-000000000001: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000002: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000003: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000004: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000005: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000006: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000007: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000008: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000009: hist/a.jsonl

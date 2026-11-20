@@ -1,0 +1,640 @@
+"""The comparison of two sets of runs, such as the base and a pull request.
+
+It pairs the runs by the eval and the values of the `by` names (default: `model`; a label,
+`config` or `config.<path>`). For each pair of series, it takes the latest completed run of each
+side and compares the outcome of each case and each set check, the pass rates (overall and per tag,
+over the cases that passed or failed in both runs), and what differs between the runs: the dataset,
+the trial policy, the scorers, the judges, the config and the labels. A config that differs is
+information, not a warning: it is what a comparison of two configs is about.
+
+It compares a case only when both runs ran the same input: a case whose `inputHash` differs between
+the two runs is listed in `cases.inputChanged`, with no flip and no rate. The README of the command
+line has the regression rule.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, cast
+
+from trialkit.cli._format import eval_text, plural, policy_value_text
+from trialkit.cli._history.types import CaseRecord, HistoryRun, RateEstimate, ScorerRecord
+from trialkit.cli._model._counts import UnsafeCountError
+from trialkit.cli._model.changes import label_changes, policy_changes
+from trialkit.cli._model.config import by_text, config_differences
+from trialkit.cli._model.gate import (
+    case_flip_kind,
+    change_kind,
+    fails_cost_limit,
+    input_differs,
+    partial_run,
+    regression_of,
+    resolve_gate,
+    trial_rates_apart,
+    unpaired_regression,
+)
+from trialkit.cli._model.pairwise import compare_pairwise
+from trialkit.cli._model.series import group_series
+from trialkit.cli._model.stats import FisherLimitError, detectable_fall, fall_p_value
+from trialkit.cli._model.types import (
+    CompareOptions,
+    Comparison,
+    Difference,
+    EvalComparison,
+    GateRule,
+    NotCompared,
+    PassRateChanges,
+    RateChange,
+    RunRef,
+)
+from trialkit.cli._model.usage import changes, metric_means, usage_values
+from trialkit.cli._model.value import ABSENT, Value, difference
+from trialkit.cli._rates import (
+    EARLY_STOP,
+    compare_pass_k,
+    estimates,
+    not_computed,
+    stops_early,
+)
+from trialkit.cli._util import SEPARATOR, names_order, start_order
+from trialkit.core.internal import json_text
+from trialkit.core.stats import Rate, rate_difference
+
+_DEFAULT_BY = ["model"]
+_FLIP_ORDER = {"regression": 0, "errored": 1, "flipped": 2, "improvement": 3, "change": 4}
+# The runs that the message of an ambiguous series lists; one more word counts the rest.
+_MAX_LISTED_RUNS = 5
+_JUDGE_NAMES = {
+    "template": "template",
+    "model": "model",
+    "promptHash": "prompt hash",
+    "settingsHash": "settings hash",
+    "promptSource": "prompt source",
+}
+
+
+class CompareError(Exception):
+    """The runs cannot be compared: a side has runs that nothing tells apart, or both sides chose
+    one run."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Pairing:
+    """The runs of one eval that are in one series, on each side."""
+
+    name: str
+    key: list[str]
+    # True when no run of the series has a value for any `by` name.
+    unlabeled: bool
+    base: list[HistoryRun]
+    head: list[HistoryRun]
+
+
+@dataclass(frozen=True, slots=True)
+class _Latest:
+    """The latest completed run of a series on one side, and how many runs the side has of it."""
+
+    run: HistoryRun
+    runs: int
+
+
+@dataclass(frozen=True, slots=True)
+class _CasePairs:
+    """The cases of two runs: the ones that both have with the same input, the ones among them
+    that passed or failed in both runs, the ids of the other ones, the ids of the ones whose input
+    changed, and the ids of the ones that only one run has."""
+
+    # The cases that both runs have and that ran the same input. The flips cover them.
+    pairs: list[tuple[CaseRecord, CaseRecord]]
+    # The pairs whose two cases passed or failed. The rates cover them.
+    counted: list[tuple[CaseRecord, CaseRecord]]
+    uncounted: list[str]
+    input_changed: list[str]
+    only_base: list[str]
+    only_head: list[str]
+
+
+def compare_runs(
+    base: Sequence[HistoryRun], head: Sequence[HistoryRun], options: CompareOptions | None = None
+) -> Comparison:
+    """Compares two sets of runs. Raises a `CompareError` that names the runs when a side has
+    several completed runs of a series and no run has a value for any `by` name: nothing tells those
+    runs apart, so the latest run would stand for all of them. An empty `by` accepts unlabeled
+    histories. It raises too when both sides choose the same run id: a run compared with itself
+    proves no change."""
+    options = options or CompareOptions()
+    by = _DEFAULT_BY if options.by is None else options.by
+    rule = resolve_gate(options)
+    pairings = _pair_runs(base, head, by)
+    _reject_ambiguous_runs(pairings, by)
+    evals: list[EvalComparison] = []
+    not_compared: list[NotCompared] = []
+    for pairing in pairings:
+        try:
+            result = _compare_series(pairing, rule, options.k)
+        except (UnsafeCountError, FisherLimitError) as error:
+            if error.context is None:
+                error.context = eval_text(pairing.name, pairing.key)
+            raise
+        if "regression" in result:
+            evals.append(cast("EvalComparison", result))
+        else:
+            not_compared.append(cast("NotCompared", result))
+    return {
+        "by": list(by),
+        "gate": rule,
+        "evals": evals,
+        "notCompared": not_compared,
+        "regressed": any(item["regression"] is not None for item in evals)
+        or any(unpaired_regression(series) for series in not_compared),
+    }
+
+
+def _pair_runs(
+    base: Sequence[HistoryRun], head: Sequence[HistoryRun], by: Sequence[str]
+) -> list[_Pairing]:
+    """The runs of both sides, grouped by eval and series, sorted by eval, then key."""
+    evals: dict[str, list[tuple[str, HistoryRun]]] = {}
+    for side, runs in (("base", base), ("head", head)):
+        for run in runs:
+            evals.setdefault(run["evalName"], []).append((side, run))
+    pairings = [
+        _Pairing(
+            name=name,
+            key=group.key,
+            unlabeled=group.unlabeled,
+            base=[run for side, run in group.items if side == "base"],
+            head=[run for side, run in group.items if side == "head"],
+        )
+        for name, eval_runs in evals.items()
+        for group in group_series(eval_runs, lambda item: item[1], by)
+    ]
+    pairings.sort(key=lambda item: (names_order(item.name), names_order(SEPARATOR.join(item.key))))
+    return pairings
+
+
+def _reject_ambiguous_runs(pairings: Sequence[_Pairing], by: Sequence[str]) -> None:
+    """Raises when a side has several completed runs of a series in which no run has a value for
+    any of the `by` labels. Nothing tells those runs apart. They may be one run for each model of a
+    matrix that nobody labeled, and the latest run would stand for all of them. An empty `by` asks
+    for the latest run of each eval, and a series that only one side has is not compared: neither
+    is a problem."""
+    if not by:
+        return
+    found: list[tuple[str, str, list[HistoryRun]]] = []
+    for pairing in pairings:
+        sides = [
+            ("base", [run for run in pairing.base if run["completed"]]),
+            ("head", [run for run in pairing.head if run["completed"]]),
+        ]
+        if not pairing.unlabeled or any(not runs for _, runs in sides):
+            continue
+        found.extend(
+            (side, pairing.name, sorted(runs, key=start_order))
+            for side, runs in sides
+            if len(runs) > 1
+        )
+    if found:
+        raise CompareError(_ambiguous_runs_message(found, by))
+
+
+def _ambiguous_runs_message(
+    found: Sequence[tuple[str, str, list[HistoryRun]]], by: Sequence[str]
+) -> str:
+    lines: list[str] = []
+    for side, name, runs in found:
+        listed = [f"{run['runId']} ({run['file']})" for run in runs[:_MAX_LISTED_RUNS]]
+        more = len(runs) - len(listed)
+        rest = f", … {more} more" if more > 0 else ""
+        lines.append(
+            f'- {side}, eval "{name}": {plural(len(runs), "completed run")}: '
+            f"{', '.join(listed)}{rest}"
+        )
+    return "\n".join(
+        [
+            "cannot choose a run: a side has several completed runs of one eval, and no run has a "
+            f"value for {by_text(by)}. The runs may be one run for each model, and the comparison "
+            "would use only the latest run.",
+            *lines,
+            "Give each run a label that tells it apart, for example labels: { model: '<model>' }, "
+            "or choose other names with --by, for example config.model. --by= pairs the latest "
+            "completed run of each eval.",
+        ]
+    )
+
+
+def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) -> dict[str, Any]:
+    """The comparison of one series, or why it cannot be compared."""
+    base_latest = _latest_completed(pairing.base)
+    head_latest = _latest_completed(pairing.head)
+    if base_latest is None or head_latest is None:
+        return _unpaired_series(pairing, base_latest, head_latest, rule, k)
+    if base_latest.run["runId"] == head_latest.run["runId"]:
+        raise CompareError(
+            f'cannot compare eval "{pairing.name}": base and head chose the same run id '
+            f"{base_latest.run['runId']}; choose two different runs"
+        )
+    result = _compare_eval(pairing, base_latest, head_latest, rule, k)
+    cases = result["cases"]
+    # Each pair that both runs have is counted, or it is not: a series with no counted pair has
+    # nothing to compare.
+    if cases["compared"] == len(cases["uncounted"]) and result["regression"] is None:
+        series: dict[str, Any] = {
+            "name": pairing.name,
+            "key": pairing.key,
+            "base": "completed",
+            "head": "completed",
+            "cases": {
+                "uncounted": cases["uncounted"],
+                "inputChanged": cases["inputChanged"],
+                "onlyBase": cases["onlyBase"],
+                "onlyHead": cases["onlyHead"],
+            },
+        }
+        for name in ("passK", "pairwise", "checksOnlyBase", "checksOnlyHead"):
+            if name in result:
+                series[name] = result[name]
+        return series
+    return result
+
+
+def _unpaired_series(
+    pairing: _Pairing,
+    base_latest: _Latest | None,
+    head_latest: _Latest | None,
+    rule: GateRule,
+    k: Sequence[int] | None,
+) -> dict[str, Any]:
+    """A series that lacks a completed run on one side: nothing is compared, but the head cost and
+    stop still count."""
+    cost = _unpaired_cost(pairing.head, head_latest, rule.get("maxCost"))
+    head_partial = partial_run(head_latest.run) if head_latest else None
+    latest = base_latest or head_latest
+    reason = (
+        EARLY_STOP
+        if latest is not None and stops_early(latest.run["policy"])
+        else "a completed run is missing on one side"
+    )
+    series: dict[str, Any] = {
+        "name": pairing.name,
+        "key": pairing.key,
+        "base": _side_state(pairing.base, base_latest),
+        "head": _side_state(pairing.head, head_latest),
+    }
+    if k is not None:
+        series["passK"] = [not_computed(value, reason) for value in k]
+    if (base_latest and "pairwise" in base_latest.run) or (
+        head_latest and "pairwise" in head_latest.run
+    ):
+        series["pairwise"] = compare_pairwise(
+            base_latest.run.get("pairwise", []) if base_latest else [],
+            head_latest.run.get("pairwise", []) if head_latest else [],
+            set(),
+        )
+    if cost is not None:
+        series["cost"] = cost
+    if head_latest is not None and "stoppedBy" in head_latest.run:
+        series["headStoppedBy"] = head_latest.run["stoppedBy"]
+    if head_partial is not None:
+        series["headPartial"] = head_partial
+    return series
+
+
+def _unpaired_cost(
+    head: Sequence[HistoryRun], latest: _Latest | None, limit: float | None
+) -> dict[str, Any] | None:
+    """An unmatched head still has to satisfy an enabled cost limit."""
+    if limit is None or not head:
+        return None
+    if latest is not None and not fails_cost_limit(latest.run["cost"], limit):
+        return None
+    cost: dict[str, Any] = {"limit": limit, "actual": latest.run["cost"] if latest else None}
+    if latest is not None:
+        cost["runId"] = latest.run["runId"]
+    return cost
+
+
+def _latest_completed(runs: Sequence[HistoryRun]) -> _Latest | None:
+    completed = sorted((run for run in runs if run["completed"]), key=start_order)
+    return _Latest(completed[-1], len(runs)) if completed else None
+
+
+def _side_state(runs: Sequence[HistoryRun], latest: _Latest | None) -> str:
+    if latest is not None:
+        return "completed"
+    return "incomplete" if runs else "none"
+
+
+def _pair_cases(base: HistoryRun, head: HistoryRun) -> _CasePairs:
+    base_cases = {record["caseId"]: record for record in base["cases"]}
+    head_cases = {record["caseId"]: record for record in head["cases"]}
+    pairs: list[tuple[CaseRecord, CaseRecord]] = []
+    input_changed: list[str] = []
+    for case_id, record in base_cases.items():
+        other = head_cases.get(case_id)
+        if other is None:
+            continue
+        if input_differs(record, other):
+            input_changed.append(case_id)
+        else:
+            pairs.append((record, other))
+    # A case has a verdict when it passed or failed. The rates cover the cases that have one in both
+    # runs, so that both sides count the same cases.
+    counted: list[tuple[CaseRecord, CaseRecord]] = []
+    uncounted: list[str] = []
+    for pair in pairs:
+        if all(record["outcome"] in ("pass", "fail") for record in pair):
+            counted.append(pair)
+        else:
+            uncounted.append(pair[0]["caseId"])
+    return _CasePairs(
+        pairs=pairs,
+        counted=counted,
+        uncounted=sorted(uncounted, key=names_order),
+        input_changed=sorted(input_changed, key=names_order),
+        only_base=_ids_missing_from(base_cases, head_cases),
+        only_head=_ids_missing_from(head_cases, base_cases),
+    )
+
+
+def _compare_eval(
+    pairing: _Pairing, base: _Latest, head: _Latest, rule: GateRule, k: Sequence[int] | None
+) -> dict[str, Any]:
+    cases = _pair_cases(base.run, head.run)
+    apart = trial_rates_apart(base.run["policy"], head.run["policy"])
+    fixed = not (stops_early(base.run["policy"]) or stops_early(head.run["policy"]))
+    flips = _case_flips(cases.pairs, rule, fixed=fixed)
+    rates = _overall_rates(cases.counted, apart)
+    check_flips = _set_check_flips(base.run, head.run)
+    base_metrics = metric_means([base.run])
+    head_metrics = metric_means([head.run])
+    base_checks = {check["name"] for check in base.run["checks"]}
+    head_checks = {check["name"] for check in head.run["checks"]}
+    checks_only_base = sorted(base_checks - head_checks, key=names_order)
+    checks_only_head = sorted(head_checks - base_checks, key=names_order)
+    result: dict[str, Any] = {
+        "name": pairing.name,
+        "key": pairing.key,
+        "base": _run_ref(base),
+        "head": _run_ref(head),
+        "differences": _differences(base.run, head.run),
+        "cases": {
+            "compared": len(cases.pairs),
+            "uncounted": cases.uncounted,
+            "inputChanged": cases.input_changed,
+            "onlyBase": cases.only_base,
+            "onlyHead": cases.only_head,
+        },
+        "rates": rates,
+    }
+    if k is not None:
+        result["passK"] = [
+            compare_pass_k(cases.pairs, base.run["policy"], head.run["policy"], value)
+            for value in k
+        ]
+    if "pairwise" in base.run or "pairwise" in head.run:
+        result["pairwise"] = compare_pairwise(
+            base.run.get("pairwise", []),
+            head.run.get("pairwise", []),
+            {record["caseId"] for record, _ in cases.pairs},
+        )
+    if (
+        base.run["tokens"]
+        or head.run["tokens"]
+        or base.run["cost"] is not None
+        or head.run["cost"] is not None
+    ):
+        result["usage"] = changes(usage_values(base.run), usage_values(head.run))
+    if base_metrics or head_metrics:
+        result["metrics"] = changes(base_metrics, head_metrics)
+    result["tags"] = _tag_rates(cases.counted, apart)
+    result["flips"] = flips
+    result["checkFlips"] = check_flips
+    if checks_only_base:
+        result["checksOnlyBase"] = checks_only_base
+    if checks_only_head:
+        result["checksOnlyHead"] = checks_only_head
+    result["regression"] = regression_of(result, base.run, head.run, rule)
+    return result
+
+
+def _run_ref(latest: _Latest) -> RunRef:
+    run = latest.run
+    ref: dict[str, Any] = {
+        "runId": run["runId"],
+        "time": run["time"],
+        "labels": run["labels"],
+        "file": run["file"],
+        "runs": latest.runs,
+        "policy": run["policy"],
+    }
+    if "stoppedBy" in run:
+        ref["stoppedBy"] = run["stoppedBy"]
+    return cast("RunRef", ref)
+
+
+def _ids_missing_from(cases: dict[str, CaseRecord], other: dict[str, CaseRecord]) -> list[str]:
+    """The ids of the cases in `cases` that `other` does not have, sorted."""
+    return sorted((case_id for case_id in cases if case_id not in other), key=names_order)
+
+
+def _overall_rates(
+    counted: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
+) -> PassRateChanges:
+    """The pass rates over the counted pairs, and the smallest fall of the trial pass rate that the
+    rate rule detects with these numbers of trials."""
+    rates = _rate_changes([pair[0] for pair in counted], [pair[1] for pair in counted], apart)
+    trials = rates["trials"]
+    base, head, change = trials["base"], trials["head"], trials["change"]
+    if base is None or head is None or change is None:
+        return rates
+    fall = detectable_fall(Rate(base["passes"], base["n"]), Rate(head["passes"], head["n"]))
+    if isinstance(fall, str):
+        return {
+            "cases": rates["cases"],
+            "trials": {**trials, "detectableFall": None, "detectableFallReason": fall},
+        }
+    return {"cases": rates["cases"], "trials": {**trials, "detectableFall": fall}}
+
+
+def _rate_changes(
+    base: Sequence[CaseRecord], head: Sequence[CaseRecord], apart: str | None
+) -> PassRateChanges:
+    """The change of the pass rates, from the cases of the base run to the cases of the head run.
+
+    When the trial pass rates do not compare (`apart`, see `trial_rates_apart`), the trial pass rate
+    has no change, and its `reason` says why.
+    """
+    before_cases, before_trials = estimates(base)
+    after_cases, after_trials = estimates(head)
+    trials = _rate_change(before_trials, after_trials)
+    if apart is not None and trials["change"] is not None:
+        trials = {**trials, "change": None, "reason": apart}
+    return {"cases": _rate_change(before_cases, after_cases), "trials": trials}
+
+
+def _rate_change(base: RateEstimate | None, head: RateEstimate | None) -> RateChange:
+    change = None
+    if base is not None and head is not None:
+        difference_ = rate_difference(
+            Rate(head["passes"], head["n"]), Rate(base["passes"], base["n"])
+        )
+        change = {
+            "difference": difference_.difference,
+            "low": difference_.low,
+            "high": difference_.high,
+        }
+    return {"base": base, "head": head, "change": change}
+
+
+def _tag_rates(
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
+) -> list[dict[str, Any]]:
+    """The pass rates per tag. A run counts a case for a tag when its own record of the case has
+    it."""
+    tags = dict.fromkeys(tag for base, head in pairs for tag in [*base["tags"], *head["tags"]])
+    return [
+        {
+            "tag": tag,
+            **_rate_changes(
+                [base for base, _ in pairs if tag in base["tags"]],
+                [head for _, head in pairs if tag in head["tags"]],
+                apart,
+            ),
+        }
+        for tag in sorted(tags, key=names_order)
+    ]
+
+
+def _case_flips(
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]], rule: GateRule, *, fixed: bool
+) -> list[dict[str, Any]]:
+    """The cases whose outcome differs. When neither run stops early (`fixed`), a case that fell
+    from pass to fail has the p-value of its fall (`fall_p_value`): with early stop, where a case
+    stops depends on its outcomes, and the test does not hold."""
+    flips: list[dict[str, Any]] = []
+    for base, head in pairs:
+        if base["outcome"] == head["outcome"]:
+            continue
+        flip: dict[str, Any] = {
+            "caseId": base["caseId"],
+            "kind": case_flip_kind(base, head, rule),
+            "base": base,
+            "head": head,
+        }
+        if fixed and base["outcome"] == "pass" and head["outcome"] == "fail":
+            flip["pValue"] = fall_p_value(base, head)
+        flips.append(flip)
+    flips.sort(key=lambda flip: (_FLIP_ORDER[flip["kind"]], names_order(flip["caseId"])))
+    return flips
+
+
+def _set_check_flips(base: HistoryRun, head: HistoryRun) -> list[dict[str, Any]]:
+    """The set checks that both runs have and whose outcome differs."""
+    base_checks = {record["name"]: record for record in base["checks"]}
+    flips: list[dict[str, Any]] = []
+    for after in head["checks"]:
+        before = base_checks.get(after["name"])
+        if before is None or before["outcome"] == after["outcome"]:
+            continue
+        flips.append(
+            {
+                "name": after["name"],
+                "kind": change_kind(before["outcome"], after["outcome"]),
+                "base": before,
+                "head": after,
+            }
+        )
+    flips.sort(key=lambda flip: (_FLIP_ORDER[flip["kind"]], names_order(flip["name"])))
+    return flips
+
+
+def _differences(base: HistoryRun, head: HistoryRun) -> list[Difference]:
+    dataset: list[Difference] = []
+    if base["dataset"]["hash"] != head["dataset"]["hash"]:
+        dataset.append(
+            {
+                "kind": "dataset",
+                "name": "hash",
+                "base": base["dataset"]["hash"],
+                "head": head["dataset"]["hash"],
+            }
+        )
+    policy: list[Difference] = [
+        {
+            "kind": "policy",
+            "name": item["field"],
+            "base": policy_value_text(item["previous"]),
+            "head": policy_value_text(item["latest"]),
+        }
+        for item in policy_changes(base["policy"], head["policy"])
+    ]
+    label_names = sorted(dict.fromkeys([*base["labels"], *head["labels"]]), key=names_order)
+    labels: list[Difference] = [
+        {
+            "kind": "label",
+            "name": item["label"],
+            "base": item["previous"],
+            "head": item["latest"],
+        }
+        for item in label_changes(base["labels"], head["labels"], label_names)
+    ]
+    return [
+        *dataset,
+        *policy,
+        *_scorer_differences(base["scorers"], head["scorers"]),
+        *config_differences(base, head),
+        *labels,
+    ]
+
+
+def _scorer_differences(
+    base: Sequence[ScorerRecord], head: Sequence[ScorerRecord]
+) -> list[Difference]:
+    """The differences between the scorers of two runs: their versions and, for judges,
+    `data.judge`."""
+    base_scorers = {scorer["name"]: scorer for scorer in base}
+    head_scorers = {scorer["name"]: scorer for scorer in head}
+    names = sorted(dict.fromkeys([*base_scorers, *head_scorers]), key=names_order)
+    result: list[Difference] = []
+    for name in names:
+        before, after = base_scorers.get(name), head_scorers.get(name)
+        result.extend(
+            _values_difference(
+                "scorer",
+                f"{name} version",
+                before["versions"] if before else [],
+                after["versions"] if after else [],
+            )
+        )
+        # A scorer that only one run has is one difference, whatever judge it uses.
+        if before is None or after is None:
+            continue
+        for field_name, shown in _JUDGE_NAMES.items():
+            result.extend(
+                _values_difference(
+                    "judge",
+                    f"{name} {shown}",
+                    cast("dict[str, list[str]]", before["judge"]).get(field_name, []),
+                    cast("dict[str, list[str]]", after["judge"]).get(field_name, []),
+                )
+            )
+    return result
+
+
+def _values_difference(
+    kind: str, name: str, base: Sequence[str], head: Sequence[str]
+) -> list[Difference]:
+    """One difference when the two sorted lists of values are not the same, else none. A list shows
+    its values joined with `, `, and `-` when it is empty. When the two texts would be the same,
+    each list shows as JSON: `["a, b"]` and `["a","b"]`."""
+    return difference(kind, name, _list_value(base), _list_value(head))
+
+
+def _list_value(items: Sequence[str]) -> Value:
+    """The values that a run recorded for a scorer. An empty list is no value."""
+    if not items:
+        return ABSENT
+    text = json_text(list(items))
+    return Value(text, ", ".join(items), text)

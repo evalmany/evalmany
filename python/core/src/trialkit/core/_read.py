@@ -9,7 +9,7 @@ files of `jsonl_file` uses this one.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, cast
 
@@ -106,6 +106,7 @@ def read_runs(
     *,
     attachments: Sequence[str] | None = None,
     run_ids: Sequence[str] | None = None,
+    check: Callable[[ReadEvent], str | None] | None = None,
 ) -> Iterator[FileRuns]:
     """Reads the runs from JSON Lines files, such as the files that `jsonl_file` writes.
 
@@ -128,6 +129,12 @@ def read_runs(
     `run_ids` is a list or tuple of non-empty strings, or `None` to include all runs. An empty list
     selects none. Lines with an unselected run id, including attachments, are omitted silently.
 
+    `check` is a function that gets each event except `AttachmentAdded`, after the checks of the
+    reader. It returns why the event cannot be used, or `None` when it can. The reader leaves such
+    an event out and reports the reason with the number of its line, as for any other invalid line.
+    It does not call `check` for a line of an unselected run. Any other value than a function or
+    `None` raises a `TypeError` when you call the function.
+
     It returns an iterator with one `FileRuns` for each file, in the order of the file paths, as
     JavaScript sorts them: by UTF-16 code units, not by code points. It reads one file at a time,
     so that a long history does not sit in memory.
@@ -147,8 +154,10 @@ def read_runs(
     check_paths("read_runs", paths)
     _check_attachments(attachments)
     _check_run_ids(run_ids)
+    if check is not None and not callable(check):
+        raise TypeError(f"read_runs: check must be a function, got {describe_value(check)}")
     return _read(
-        paths, frozenset(attachments or ()), None if run_ids is None else frozenset(run_ids)
+        paths, frozenset(attachments or ()), None if run_ids is None else frozenset(run_ids), check
     )
 
 
@@ -173,11 +182,14 @@ def _check_run_ids(run_ids: object) -> None:
 
 
 def _read(
-    paths: Sequence[str | os.PathLike[str]], names: frozenset[str], run_ids: frozenset[str] | None
+    paths: Sequence[str | os.PathLike[str]],
+    names: frozenset[str],
+    run_ids: frozenset[str] | None,
+    check: Callable[[ReadEvent], str | None] | None,
 ) -> Iterator[FileRuns]:
     first_file_of: dict[str, str] = {}
     for file in _find_files(paths):
-        runs, problems = _read_file_runs(file, names, run_ids)
+        runs, problems = _read_file_runs(file, names, run_ids, check)
         fresh: list[ReadRun] = []
         for run in runs:
             first = first_file_of.get(run.run_id)
@@ -222,7 +234,10 @@ def _raise(error: OSError) -> NoReturn:
 
 
 def _read_file_runs(
-    file: str, names: frozenset[str], run_ids: frozenset[str] | None
+    file: str,
+    names: frozenset[str],
+    run_ids: frozenset[str] | None,
+    check: Callable[[ReadEvent], str | None] | None,
 ) -> tuple[list[ReadRun], list[ReadProblem]]:
     """The runs of one file, and what is wrong with the file."""
     collected: dict[str, _Collected] = {}
@@ -231,7 +246,7 @@ def _read_file_runs(
     try:
         for number, text in content_lines(file):
             last = number
-            reason = _add_line(collected, text, names, run_ids)
+            reason = _add_line(collected, text, names, run_ids, check)
             if reason is not None:
                 problems.append(ReadProblem(reason, number))
     except Unreadable as error:
@@ -253,7 +268,11 @@ def _read_file_runs(
 
 
 def _add_line(
-    runs: dict[str, _Collected], text: str, names: frozenset[str], run_ids: frozenset[str] | None
+    runs: dict[str, _Collected],
+    text: str,
+    names: frozenset[str],
+    run_ids: frozenset[str] | None,
+    check: Callable[[ReadEvent], str | None] | None,
 ) -> str | None:
     """Adds the event on the line to its run. Returns why the line cannot be used, or `None`."""
     value, problem = parse_json_line(text)
@@ -270,7 +289,9 @@ def _add_line(
         _keep_attachment(runs, cast("AttachmentAdded", event), names)
         return None
     # The reader checks that the required fields are there, not their values, as in TypeScript.
-    return _add_event(runs, cast("ReadEvent", event))
+    # A `check` that gives a reason leaves the event out, as an invalid line.
+    reason = None if check is None else check(cast("ReadEvent", event))
+    return reason if reason is not None else _add_event(runs, cast("ReadEvent", event))
 
 
 def _keep_attachment(

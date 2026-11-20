@@ -4,13 +4,13 @@
 // run), and fails when the two answer differently. The properties are: canonical JSON, the
 // description of a value, the check of a value in an event, the text of a number, Wilson intervals
 // and the difference of two rates, the class of a thrown value, the dataset hash, the readers of
-// JSON Lines files, case files and their hashes, and runs of scenarios (outcomes, counts, set
-// checks, summary, and whole events). The comparison of an event replaces only a run id, a
-// timestamp, a duration, the offset of a log line, an error stack and the package name of the
-// core. When concurrency is above 1, it groups events of cases that ran together by case. A
-// serial run keeps the event order, and events of one case keep their order in both modes. Each
-// property has a fixed seed, so a failure is the same on every run, and the counts keep a run under
-// 30 s. A failure prints the seed and the smallest case that fast-check found.
+// JSON Lines files, case files and their hashes, Fisher tails, compare CLI JSON, and runs of
+// scenarios (outcomes, counts, set checks, summary, and whole events). The comparison of an event
+// replaces only a run id, a timestamp, a duration, the offset of a log line, an error stack and the
+// package name of the core. When concurrency is above 1, it groups events of cases that ran together
+// by case. A serial run keeps the event order, and events of one case keep their order in both modes.
+// Each property has a fixed seed, so a failure is the same on every run, and the counts keep a run
+// under 30 s. A failure prints the seed and the smallest case that fast-check found.
 // The step needs the build (`pnpm build`) and the Python workspace (`uv sync`).
 //
 //   node scripts/parity.mjs [part of a property name ...]    (default: every property)
@@ -20,8 +20,10 @@ import { join } from 'node:path';
 import fc from 'fast-check';
 import { caseFileProperties } from './parity/case-files.mjs';
 import { casesProperties } from './parity/cases.mjs';
+import { cliCompareProperties } from './parity/cli-compare.mjs';
 import { datasetProperties } from './parity/dataset.mjs';
 import { errorProperties } from './parity/errors.mjs';
+import { fisherProperties } from './parity/fisher.mjs';
 import { startOracle } from './parity/oracle.mjs';
 import { readerProperties } from './parity/reader.mjs';
 import { scenarioProperties } from './parity/scenarios.mjs';
@@ -61,6 +63,8 @@ try {
     ...casesProperties(oracle, { directory }),
     ...caseFileProperties(oracle, { directory }),
     ...scorerProperties(oracle),
+    ...cliCompareProperties(oracle, { directory }),
+    ...fisherProperties(oracle),
     ...scenarioProperties(oracle),
   ].filter(({ name }) => parts.length === 0 || parts.some((part) => name.includes(part)));
   // A run that selected nothing, or never started a property, must not pass.

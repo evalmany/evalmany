@@ -1,0 +1,28 @@
+{
+  "checks": [
+    { "value": 0, "safe": true },
+    { "value": 1.0, "safe": true },
+    { "value": 9007199254740991, "safe": true },
+    { "value": 9007199254740992, "safe": false },
+    { "value": -1, "safe": false },
+    { "value": 1.5, "safe": false },
+    { "value": true, "safe": false },
+    { "value": null, "safe": false },
+    { "value": "1", "safe": false }
+  ],
+  "sums": [
+    { "what": "trials", "values": [], "result": 0 },
+    { "what": "trials", "values": [1, 2, 3], "result": 6 },
+    { "what": "trials", "values": [9007199254740990, 1], "result": 9007199254740991 },
+    {
+      "what": "trials",
+      "values": [9007199254740991, 1],
+      "error": "trials exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "what": "tokens",
+      "values": [1, 9007199254740992],
+      "error": "tokens exceeds 2^53 - 1: 1 + 9007199254740992"
+    }
+  ]
+}

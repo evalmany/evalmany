@@ -1,0 +1,33 @@
+{
+  "by": [
+    "モデル",
+    "config.a"
+  ],
+  "gate": {
+    "flips": [
+      "regression"
+    ],
+    "rate": true,
+    "maxCost": 0.30000000000000004
+  },
+  "evals": [],
+  "notCompared": [
+    {
+      "name": "😀",
+      "key": [],
+      "base": "completed",
+      "head": "incomplete",
+      "cost": {
+        "limit": 1e+21,
+        "actual": 0
+      },
+      "cases": {
+        "uncounted": [],
+        "inputChanged": [],
+        "onlyBase": [],
+        "onlyHead": []
+      }
+    }
+  ],
+  "regressed": true
+}

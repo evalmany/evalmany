@@ -1,0 +1,167 @@
+{
+  "genAi": true,
+  "spans": [
+    {
+      "name": "trialkit.trial c1 #1",
+      "parent": ["trialkit.run qa", "trialkit.case c1"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000030000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "trialkit.trial": 1,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true,
+        "trialkit.score.__proto__.value": 1,
+        "trialkit.score.__proto__.pass": true,
+        "trialkit.score.c++.value": 0.5,
+        "trialkit.score.c++.pass": false,
+        "trialkit.score.10.value": 1,
+        "trialkit.score.10.pass": true,
+        "trialkit.score.2.value": 0.25,
+        "trialkit.score.2.pass": true,
+        "trialkit.tokens.input": 5,
+        "trialkit.tokens.output": 7,
+        "trialkit.task_trace_id": "abc",
+        "gen_ai.usage.input_tokens": 5,
+        "gen_ai.usage.output_tokens": 7,
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c1\",\"trial\":1,\"outcome\":\"pass\",\"scores\":{\"2\":{\"value\":0.25,\"pass\":true},\"10\":{\"value\":1,\"pass\":true},\"exact\":{\"value\":1,\"pass\":true},\"__proto__\":{\"value\":1,\"pass\":true},\"c++\":{\"value\":0.5,\"pass\":false}},\"task_trace_id\":\"abc\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial c1 #2",
+      "parent": ["trialkit.run qa", "trialkit.case c1"],
+      "startNs": "1793448000040000000",
+      "endNs": "1793448000050000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "trialkit.trial": 2,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "error",
+        "trialkit.tokens.input": 3,
+        "gen_ai.usage.input_tokens": 3,
+        "error.type": "TimeoutError",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c1\",\"trial\":2,\"outcome\":\"error\",\"scores\":{}}"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "too slow"
+      }
+    },
+    {
+      "name": "trialkit.case c1",
+      "parent": ["trialkit.run qa"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000060000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.outcome": "error",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c1\",\"outcome\":\"error\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "too slow"
+      }
+    },
+    {
+      "name": "trialkit.trial c2 #1",
+      "parent": ["trialkit.run qa", "trialkit.case c2"],
+      "startNs": "1793448000080000000",
+      "endNs": "1793448000090000000",
+      "attributes": {
+        "trialkit.case_id": "c2",
+        "trialkit.trial": 1,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "skip",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c2\",\"trial\":1,\"outcome\":\"skip\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case c2",
+      "parent": ["trialkit.run qa"],
+      "startNs": "1793448000070000000",
+      "endNs": "1793448000090000000",
+      "attributes": {
+        "trialkit.case_id": "c2",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.outcome": "skip",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c2\",\"outcome\":\"skip\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial c3 #1",
+      "parent": ["trialkit.run qa", "trialkit.case c3"],
+      "startNs": "1793448000110000000",
+      "endNs": "1793448000120000000",
+      "attributes": {
+        "trialkit.case_id": "c3",
+        "trialkit.trial": 1,
+        "gen_ai.operation.name": "invoke_agent",
+        "trialkit.outcome": "error",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c3\",\"trial\":1,\"outcome\":\"error\",\"scores\":{}}"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "trial ended in error"
+      }
+    },
+    {
+      "name": "trialkit.case c3",
+      "parent": ["trialkit.run qa"],
+      "startNs": "1793448000100000000",
+      "endNs": "1793448000130000000",
+      "attributes": {
+        "trialkit.case_id": "c3",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.outcome": "error",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"case_id\":\"c3\",\"outcome\":\"error\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "trial ended in error"
+      }
+    },
+    {
+      "name": "trialkit.run qa",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000200000000",
+      "attributes": {
+        "trialkit.eval": "qa",
+        "trialkit.run_id": "run-gen-ai",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.config_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "trialkit.label.2": "two",
+        "trialkit.label.10": "ten",
+        "trialkit.label.model": "gpt",
+        "trialkit.label.b": "bee",
+        "gen_ai.operation.name": "unknown",
+        "trialkit.ok": false,
+        "trialkit.stopped_by": "tokenBudget",
+        "_dd.ml_obs.metadata": "{\"eval\":\"qa\",\"run_id\":\"run-gen-ai\",\"labels\":{\"2\":\"two\",\"10\":\"ten\",\"model\":\"gpt\",\"b\":\"bee\"},\"ok\":false,\"stopped_by\":\"tokenBudget\"}"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

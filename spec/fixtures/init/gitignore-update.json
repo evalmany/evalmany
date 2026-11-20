@@ -1,0 +1,72 @@
+[
+  {
+    "why": "no file",
+    "before": null,
+    "after": "eval-results/\n"
+  },
+  {
+    "why": "an empty file",
+    "before": "",
+    "after": "eval-results/\n"
+  },
+  {
+    "why": "a final newline",
+    "before": "node_modules/\n",
+    "after": "node_modules/\neval-results/\n"
+  },
+  {
+    "why": "CRLF and a final newline",
+    "before": "node_modules/\r\n",
+    "after": "node_modules/\r\neval-results/\r\n"
+  },
+  {
+    "why": "no final newline stays so",
+    "before": "node_modules/",
+    "after": "node_modules/\neval-results/"
+  },
+  {
+    "why": "CRLF without a final newline",
+    "before": "node_modules/\r\nbuild",
+    "after": "node_modules/\r\nbuild\r\neval-results/"
+  },
+  {
+    "why": "a CRLF anywhere gives the new line a CRLF",
+    "before": "a\nb\r\n",
+    "after": "a\nb\r\neval-results/\r\n"
+  },
+  {
+    "why": "a blank line only",
+    "before": "\n",
+    "after": "\neval-results/\n"
+  },
+  {
+    "why": "the folder is ignored already",
+    "before": "eval-results/\n",
+    "after": "eval-results/\n"
+  },
+  {
+    "why": "everything is ignored",
+    "before": "*\n",
+    "after": "*\n"
+  },
+  {
+    "why": "a comment does not ignore",
+    "before": "# eval-results/\n",
+    "after": "# eval-results/\neval-results/\n"
+  },
+  {
+    "why": "an include with no earlier ignore",
+    "before": "!eval-results/\n",
+    "after": "!eval-results/\neval-results/\n"
+  },
+  {
+    "why": "a later include wins",
+    "before": "eval-results/\n!eval-results/\n",
+    "after": "eval-results/\n!eval-results/\neval-results/\n"
+  },
+  {
+    "why": "the files, not the folder",
+    "before": "eval-results/*.jsonl\n",
+    "after": "eval-results/*.jsonl\neval-results/\n"
+  }
+]

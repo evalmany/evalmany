@@ -1,0 +1,108 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.trial c1 #1",
+      "parent": ["trialkit.run alpha", "trialkit.case c1"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000030000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case c1",
+      "parent": ["trialkit.run alpha"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000035000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "trialkit.outcome": "pass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run alpha",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.eval": "alpha",
+        "trialkit.run_id": "a",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial c1 #1",
+      "parent": ["trialkit.run beta", "trialkit.case c1"],
+      "startNs": "1793448000025000000",
+      "endNs": "1793448000060000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "error"
+      },
+      "events": [
+        {
+          "name": "trialkit.log",
+          "timeNs": "1793448000053000000",
+          "attributes": {
+            "trialkit.log.sequence": 1,
+            "trialkit.log.message": "of run b"
+          }
+        }
+      ],
+      "status": {
+        "code": "ERROR",
+        "message": "bad"
+      }
+    },
+    {
+      "name": "trialkit.case c1",
+      "parent": ["trialkit.run beta"],
+      "startNs": "1793448000015000000",
+      "endNs": "1793448000065000000",
+      "attributes": {
+        "trialkit.case_id": "c1",
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "bad"
+      }
+    },
+    {
+      "name": "trialkit.run beta",
+      "parent": null,
+      "startNs": "1793448000005000000",
+      "endNs": "1793448000070000000",
+      "attributes": {
+        "trialkit.eval": "beta",
+        "trialkit.run_id": "b",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

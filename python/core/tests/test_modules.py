@@ -42,7 +42,7 @@ def test_internal_exports_the_json_text_depth_scanner() -> None:
 def test_sibling_packages_import_only_public_modules_of_core() -> None:
     offenders = [
         str(file.relative_to(ROOT))
-        for package in ("cases", "judge", "pytest", "report-mlflow", "scorers")
+        for package in ("cases", "judge", "pytest", "report-mlflow", "report-otel", "scorers")
         for file in (ROOT / "python" / package / "src").rglob("*.py")
         if "trialkit.core._" in file.read_text("utf-8")
     ]

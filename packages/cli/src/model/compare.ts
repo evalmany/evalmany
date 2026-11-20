@@ -1,6 +1,6 @@
 import { rateDifference } from '@trialkit/core';
 import { optionNames, plural, rejectUnknownKeys } from '@trialkit/core/internal';
-import { policyValueText } from '../format.js';
+import { evalText, policyValueText } from '../format.js';
 import { comparePassK, EARLY_STOP, estimates, passKs, stopsEarly } from '../rates.js';
 import {
   type CaseRecord,
@@ -13,6 +13,7 @@ import {
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences } from './config.js';
+import { UnsafeCount } from './counts.js';
 import {
   caseFlipKind,
   changeKind,
@@ -28,7 +29,7 @@ import {
 } from './gate.js';
 import { comparePairwise } from './pairwise.js';
 import { groupSeries } from './series.js';
-import { detectableFall, fallPValue } from './stats.js';
+import { detectableFall, FisherLimitError, fallPValue } from './stats.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -157,9 +158,15 @@ export function compareRuns(
   const evals: EvalComparison[] = [];
   const notCompared: NotCompared[] = [];
   for (const pairing of pairings) {
-    const result = compareSeries(pairing, gate, k);
-    if ('regression' in result) evals.push(result);
-    else notCompared.push(result);
+    try {
+      const result = compareSeries(pairing, gate, k);
+      if ('regression' in result) evals.push(result);
+      else notCompared.push(result);
+    } catch (error) {
+      if (error instanceof UnsafeCount || error instanceof FisherLimitError)
+        error.context ??= evalText(pairing.name, pairing.key);
+      throw error;
+    }
   }
   return {
     by: [...by],
@@ -392,8 +399,8 @@ function compareEval(
 ): EvalComparison {
   const apart = trialRatesApart(base.run.policy, head.run.policy);
   const fixed = !(stopsEarly(base.run.policy) || stopsEarly(head.run.policy));
-  const rates = overallRates(counted, apart);
   const flips = caseFlips(pairs, gate, fixed);
+  const rates = overallRates(counted, apart);
   const checkFlips = setCheckFlips(base.run, head.run);
   const baseMetrics = metricMeans([base.run]);
   const headMetrics = metricMeans([head.run]);
@@ -471,7 +478,15 @@ function overallRates(counted: readonly Pair[], apart: string | undefined): Pass
   );
   const { base, head, change } = rates.trials;
   if (!(base && head && change)) return rates;
-  return { ...rates, trials: { ...rates.trials, detectableFall: detectableFall(base, head) } };
+  const fall = detectableFall(base, head);
+  return {
+    ...rates,
+    trials: {
+      ...rates.trials,
+      detectableFall: typeof fall === 'string' ? null : fall,
+      ...(typeof fall === 'string' && { detectableFallReason: fall }),
+    },
+  };
 }
 
 /**

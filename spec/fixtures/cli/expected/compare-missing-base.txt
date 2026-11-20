@@ -1,0 +1,7 @@
+## trialkit compare
+
+Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. Runs are paired by eval name and by the label model.
+
+### Not compared
+
+- classify · fake:small: no run in base

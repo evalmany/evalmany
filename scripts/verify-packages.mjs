@@ -33,7 +33,12 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 const TRIALKIT_PACKAGE = /^(?:@trialkit\/|trialkit$)/;
 // What a Python distribution may require besides the trialkit distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
-const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'], 'trialkit-cases': ['ruamel.yaml'] };
+const PYTHON_INTEGRATIONS = {
+  trialkit: [],
+  'pytest-trialkit': ['pytest'],
+  'trialkit-cases': ['ruamel.yaml'],
+  'trialkit-report-otel': ['opentelemetry-api'],
+};
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };

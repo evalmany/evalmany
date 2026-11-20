@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { VERSION } from '../../version.js';
 import { ACTION_REPOSITORY, BRAND } from './branding.js';
 import type { Project } from './detect.js';
+import { usesLockfile } from './lockfile.js';
 import type { PackageManager } from './options.js';
 
 const expression = (value: string): string => `\${{ ${value} }}`;
@@ -52,40 +53,42 @@ function setup(pm: PackageManager, p: Project): string {
   return '';
 }
 
+/**
+ * The commands of the package manager. The head installs from the lockfile when the manager reads
+ * one for the project. The base always installs without the flag: its checkout may lack the
+ * lockfile, or the workspace membership, that the head has, and a plain install follows a
+ * lockfile that applies and does not fail when there is none.
+ */
 function commands(
   pm: PackageManager,
   p: Project,
-): { install: string; eval: string; compare: string } {
+): { install: string; plain: string; eval: string; compare: string } {
+  const frozen = usesLockfile(p, pm);
+  const plain = `${pm} install`;
   if (pm === 'pnpm')
     return {
-      install: existsSync(join(p.root, 'pnpm-lock.yaml'))
-        ? 'pnpm install --frozen-lockfile'
-        : 'pnpm install',
+      install: frozen ? 'pnpm install --frozen-lockfile' : plain,
+      plain,
       eval: 'pnpm run eval',
       compare: 'pnpm exec',
     };
   if (pm === 'yarn')
     return {
-      install: existsSync(join(p.root, 'yarn.lock'))
-        ? 'yarn install --frozen-lockfile'
-        : 'yarn install',
+      install: frozen ? 'yarn install --frozen-lockfile' : plain,
+      plain,
       eval: 'yarn eval',
       compare: 'yarn exec',
     };
   if (pm === 'bun')
     return {
-      install:
-        existsSync(join(p.root, 'bun.lock')) || existsSync(join(p.root, 'bun.lockb'))
-          ? 'bun install --frozen-lockfile'
-          : 'bun install',
+      install: frozen ? 'bun install --frozen-lockfile' : plain,
+      plain,
       eval: 'bun run eval',
       compare: 'bun run',
     };
   return {
-    install:
-      existsSync(join(p.dir, 'package-lock.json')) || existsSync(join(p.dir, 'npm-shrinkwrap.json'))
-        ? 'npm ci'
-        : 'npm install',
+    install: frozen ? 'npm ci' : plain,
+    plain,
     eval: 'npm run eval',
     compare: 'npm exec --',
   };
@@ -145,7 +148,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
             exit 0
           fi
           cd -- "$PROJECT"
-          ${cmd.install}
+          ${cmd.plain}
       - name: Replay the base evals
         if: ${expression("steps.base.outcome == 'success' && steps.base.outputs.first != 'true'")}
         continue-on-error: true

@@ -1,0 +1,32 @@
+"""An example eval with a fake model: it runs offline and needs no key.
+
+Run it with `pytest evals`. Each run writes JSON Lines to `eval-results/`.
+Replace `classify` with the function that your app evaluates.
+"""
+
+from itertools import cycle
+
+from trialkit.pytest import RunFixture, describe_eval, eval_case
+
+# Canned replies, one for each trial. A real app calls a model here.
+REPLIES = cycle(["billing", "billing", "billing"])
+
+
+def classify(ticket: str) -> str:
+    del ticket
+    return next(REPLIES)
+
+
+pytestmark = describe_eval(
+    "example",
+    task=classify,
+    trials=3,
+    verdict="majority",
+    early_stop=False,
+    labels={"model": "fake:example"},
+)
+
+
+@eval_case(tags=["regression"])
+def test_double_charge(eval_run: RunFixture) -> None:
+    assert eval_run("I was charged twice.") == "billing"

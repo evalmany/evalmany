@@ -69,7 +69,8 @@ function summaryText(
       ? 'Runs are paired by eval name.'
       : `Runs are paired by eval name and by ${byText(by)}.`;
   const failures = notCompared.filter(unpairedRegression).length;
-  const extra = failures > 0 ? ` ${plural(failures, 'uncompared series')} failed the gate.` : '';
+  // `series` is the same in the singular and the plural, so `plural` would write `seriess`.
+  const extra = failures > 0 ? ` ${failures} uncompared series failed the gate.` : '';
   if (evals.length === 0) {
     return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.${extra} ${pairing}`;
   }
@@ -249,23 +250,37 @@ function valueBlocks(title: string, values: EvalComparison['usage']): Block[] {
 /**
  * `Regression: 1 case tagged regression changed from pass to fail or error (b); …`, or `No
  * regression detected.` with what the rate rule can see and the flips that are unlikely to be
- * chance: with few trials the rule misses large falls, and one case can fall for real.
+ * chance: with few trials the rule misses large falls, and one case can fall for real. Each ends
+ * with the notice that the detectable fall was not computed, when it was not.
  */
 function verdictText(comparison: EvalComparison, gate: GateRule): string {
-  if (comparison.regression) return `Regression: ${regressionText(comparison, gate)}.`;
+  const { trials } = comparison.rates;
+  if (comparison.regression) {
+    return [`Regression: ${regressionText(comparison, gate)}.`, ...fallNotice(trials)].join(' ');
+  }
   return [
     'No regression detected.',
-    ...(gate.rate ? rateRuleText(comparison.rates.trials) : []),
+    ...(gate.rate ? rateRuleText(trials) : []),
+    ...fallNotice(trials),
     ...unlikelyFlipsText(comparison.flips),
   ].join(' ');
 }
 
 /** Why the rate rule did not run, or the smallest fall that it detects in 80% of comparisons. */
-function rateRuleText({ base, head, reason, detectableFall }: RateChange): string[] {
+function rateRuleText({
+  base,
+  head,
+  reason,
+  detectableFall,
+  detectableFallReason,
+}: RateChange): string[] {
   if (reason !== undefined) {
     return ['The rate rule did not run: the trial pass rates do not compare (see below).'];
   }
-  if (!(base && head) || detectableFall === undefined) return [];
+  // `fallNotice` says why a fall was not computed; the rate rule has no estimate to describe.
+  if (!(base && head) || detectableFall === undefined || detectableFallReason !== undefined) {
+    return [];
+  }
   const trials = `with ${base.n} and ${head.n} counted trials`;
   if (detectableFall === null) {
     return [`Even a fall to 0% is detected in fewer than 80% of comparisons ${trials}.`];
@@ -273,6 +288,13 @@ function rateRuleText({ base, head, reason, detectableFall }: RateChange): strin
   return [
     `The rate rule detects a fall of ${Math.ceil(detectableFall * 100)} pp or more in 80% of comparisons ${trials}, and often misses a smaller one.`,
   ];
+}
+
+/** The detectable fall was not computed: every verdict says so, whether the rate rule is on or not. */
+function fallNotice({ detectableFallReason }: RateChange): string[] {
+  return detectableFallReason === undefined
+    ? []
+    : [`Detectable fall not computed: ${detectableFallReason}.`];
 }
 
 /** The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate covers. */

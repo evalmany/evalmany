@@ -66,16 +66,15 @@ describe('the tools of CI', () => {
     expect(floor.map((step) => step.if)).toEqual(['matrix.runtime.lowest']);
   });
 
-  it('tests the Python parser and OpenTelemetry SDK floors', () => {
+  it('tests the Python floors of the parser and of VCR.py', () => {
     const lowest = (run) => checkSteps.filter((step) => step.run === run).map((step) => step.if);
 
     expect(lowest("uv run --with 'ruamel.yaml==0.17.11' pytest python/cases")).toEqual([
       'matrix.runtime.lowest',
     ]);
     expect(
-      lowest("uv run --with 'opentelemetry-sdk==1.45.1' pytest python/core/tests/test_otel_sdk.py"),
-    ).toHaveLength(1);
-    expect(lowest("uv run --with 'opentelemetry-sdk==1.45.1' mypy")).toHaveLength(1);
+      lowest("uv run --with 'vcrpy==8.2.1' pytest python/pytest/tests/test_replay.py"),
+    ).toEqual(['matrix.runtime.lowest']);
   });
 });
 

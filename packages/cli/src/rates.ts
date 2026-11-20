@@ -1,5 +1,6 @@
-import { passAtK, passHatK, passRates, type Rate, wilson } from '@trialkit/core';
+import { passAtK, passHatK, type Rate, wilson } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
+import { addCounts, sumCounts } from './model/counts.js';
 import type {
   PassKCase,
   PassKCaseComparison,
@@ -10,16 +11,23 @@ import type {
 import type { CaseRecord, HistoryRun, RateEstimate, RunPolicy } from './read/types.js';
 
 /**
- * The case pass rate and the trial pass rate of the cases, as `passRates` of `@trialkit/core`
- * counts them (only a case that passed or failed counts), each with its 95% Wilson interval.
- * A rate is null when nothing counts.
+ * The case pass rate and the trial pass rate of the cases, each with its 95% Wilson interval. It
+ * counts the cases that `passRates` of `@trialkit/core` counts (only a case that passed or failed),
+ * and adds their counts exactly. A rate is null when nothing counts.
  */
 export function estimates(cases: readonly CaseRecord[]): {
   cases: RateEstimate | null;
   trials: RateEstimate | null;
 } {
-  const rates = passRates(cases);
-  return { cases: estimate(rates.cases), trials: estimate(rates.trials) };
+  const verdicts = cases.filter(isVerdict);
+  const passed = verdicts.filter(({ outcome }) => outcome === 'pass').length;
+  return {
+    cases: estimate({ passes: passed, n: verdicts.length }),
+    trials: estimate({
+      passes: sumCounts('trial passes', verdicts, ({ passes }) => passes),
+      n: sumCounts('counted trials', verdicts, countedTrials),
+    }),
+  };
 }
 
 function estimate({ passes, n }: Rate): RateEstimate | null {
@@ -84,8 +92,19 @@ function isVerdict(record: CaseRecord): boolean {
   return record.outcome === 'pass' || record.outcome === 'fail';
 }
 
+/** The trials of a case that count for its rate: its passes and its failures. */
+export function countedTrials({ caseId, passes, failures }: CaseRecord): number {
+  return addCounts(`counted trials of case ${JSON.stringify(caseId)}`, passes, failures);
+}
+
 function enoughTrials(record: CaseRecord, k: number): boolean {
-  return record.passes + record.failures >= k;
+  return countedTrials(record) >= k;
+}
+
+/** pass@k and pass^k of a case that has at least k counted trials. */
+function passKValues(record: CaseRecord, k: number): { passAtK: number; passHatK: number } {
+  const n = countedTrials(record);
+  return { passAtK: passAtK(record.passes, n, k), passHatK: passHatK(record.passes, n, k) };
 }
 
 function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
@@ -96,12 +115,7 @@ function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
   if (!enoughTrials(record, k)) {
     return { caseId: record.caseId, ...unavailable('fewer than k counted trials') };
   }
-  const n = record.passes + record.failures;
-  return {
-    caseId: record.caseId,
-    passAtK: passAtK(record.passes, n, k),
-    passHatK: passHatK(record.passes, n, k),
-  };
+  return { caseId: record.caseId, ...passKValues(record, k) };
 }
 
 /** The latest completed run's per-case estimates and their case-ordered mean. */
@@ -163,14 +177,8 @@ export function comparePassK(
       cases.push(unavailablePair(caseId, reason));
       continue;
     }
-    const before = {
-      passAtK: passAtK(base.passes, base.passes + base.failures, k),
-      passHatK: passHatK(base.passes, base.passes + base.failures, k),
-    };
-    const after = {
-      passAtK: passAtK(head.passes, head.passes + head.failures, k),
-      passHatK: passHatK(head.passes, head.passes + head.failures, k),
-    };
+    const before = passKValues(base, k);
+    const after = passKValues(head, k);
     cases.push({
       caseId,
       base: before,

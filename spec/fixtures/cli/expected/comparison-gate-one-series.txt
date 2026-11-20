@@ -1,0 +1,10 @@
+trialkit compare
+================
+
+Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 1 uncompared series failed the gate. Runs are paired by eval name and by the label model.
+
+Not compared
+------------
+
+- triage · m: no run in base
+- broken · m: no run in head completed

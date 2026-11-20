@@ -1,0 +1,15 @@
+## trialkit report
+
+1 eval, 1 run, from 2026-11-02 10:00 to 2026-11-02 10:00 UTC. Series by model · prompt.
+
+### lone�-pair😀
+
+| Series | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
+| fake:model · - | 1 | 1 fail | 0.0% (0.0–79.3%) | 0.0% (0.0–79.3%) | `▁` | 0 | – | 2026-11-02 10:00 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No series has two completed runs to compare.
+
+Source JSONL for run surrogate-head: histories/surrogate/head.jsonl

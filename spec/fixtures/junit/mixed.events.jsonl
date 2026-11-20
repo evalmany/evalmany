@@ -1,0 +1,19 @@
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"suite <&> \"x\"","dataset":{"id":"mixed","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":6},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"fake:model","prompt":"v1"}}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"pass-case","tags":["safe"]}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.010Z","type":"TrialStarted","caseId":"pass-case","trial":1}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.015Z","type":"TrialCompleted","caseId":"pass-case","trial":1,"scores":[{"name":"equals","version":"1","value":1,"pass":true}],"durationMs":12.5,"outcome":"pass"}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.020Z","type":"CaseCompleted","caseId":"pass-case","outcome":"pass","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.030Z","type":"CaseStarted","caseId":"fail-case","tags":["risky"]}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.030Z","type":"TrialStarted","caseId":"fail-case","trial":1}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.035Z","type":"TrialCompleted","caseId":"fail-case","trial":1,"scores":[{"name":"equals","version":"1","value":0,"pass":false,"reason":"expected ok, got wrong <b> & \"x\"\u0001"}],"durationMs":20,"outcome":"fail"}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.040Z","type":"CaseCompleted","caseId":"fail-case","outcome":"fail","reason":"0 of 1 trials passed, needs 1; equals: expected ok, got wrong <b> & \"x\"\u0001","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.050Z","type":"CaseStarted","caseId":"error <&> \"case\"","tags":[]}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.050Z","type":"TrialStarted","caseId":"error <&> \"case\"","trial":1}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.055Z","type":"TrialCompleted","caseId":"error <&> \"case\"","trial":1,"scores":[],"durationMs":7,"outcome":"error","error":{"name":"Error","message":"boom","stack":"Error: boom\n    at task (task.ts:3:9)\n    at run (run.ts:10:5)"}}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.060Z","type":"CaseCompleted","caseId":"error <&> \"case\"","outcome":"error","reason":"Error: boom","passes":0,"failures":0,"errors":1}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.070Z","type":"CaseCompleted","caseId":"skip-case","outcome":"skip","reason":"not ready","passes":0,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.071Z","type":"CaseCompleted","caseId":"xfail-case","outcome":"xfail","reason":"known bug","passes":0,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.072Z","type":"CaseCompleted","caseId":"xpass-case","outcome":"xpass","reason":"marked xfail (fixed?) but passed; remove the mark","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.080Z","type":"CheckCompleted","name":"passing","outcome":"pass","value":1}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.081Z","type":"CheckCompleted","name":"failing","outcome":"fail","value":0,"reason":"0/1 cases passed, needs 1"}
+{"schemaVersion":1,"runId":"run-mixed","time":"2026-10-31T12:00:00.090Z","type":"RunCompleted","summary":{"cases":{"pass":1,"fail":1,"error":1,"skip":1,"xfail":1,"xpass":1},"checks":{"pass":1,"fail":1,"error":0,"skip":0},"ok":false,"durationMs":4321}}

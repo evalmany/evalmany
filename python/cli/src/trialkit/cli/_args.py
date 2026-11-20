@@ -1,0 +1,288 @@
+"""Parse the report and compare command lines."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from trialkit.cli._model.config import ConfigSelector, field_match
+from trialkit.cli._model.types import CompareOptions, SummaryOptions
+from trialkit.cli._time import parse_time
+from trialkit.core.util import trim_text
+
+
+class UsageError(Exception):
+    """An invalid command line; the exit code is 2."""
+
+
+@dataclass(slots=True)
+class Arguments:
+    command: str
+    paths: list[str] = field(default_factory=list)
+    format: str = ""
+    out: str = "-"
+    summary: SummaryOptions | None = None
+    compare: CompareOptions | None = None
+    eval_name: str | None = None
+    base_config: list[ConfigSelector] = field(default_factory=list)
+    head_config: list[ConfigSelector] = field(default_factory=list)
+    fail_on_regression: bool = False
+    allow_missing_base: bool = False
+
+
+_VALUES = frozenset(
+    {
+        "by",
+        "mark",
+        "eval",
+        "since",
+        "last",
+        "k",
+        "format",
+        "out",
+        "gate-flips",
+        "max-cost",
+        "base-config",
+        "head-config",
+    }
+)
+_FLAGS = frozenset({"fail-on-regression", "no-gate-rate", "allow-missing-base", "help", "version"})
+_MULTIPLE = frozenset({"gate-flips", "base-config", "head-config"})
+
+
+def _tokenize(argv: list[str]) -> tuple[list[str], dict[str, Any]]:
+    paths: list[str] = []
+    values: dict[str, Any] = {}
+    index = 0
+    positional_only = False
+    while index < len(argv):
+        token = argv[index]
+        index += 1
+        if token == "--" and not positional_only:
+            positional_only = True
+            continue
+        if positional_only or not token.startswith("-") or token == "-":
+            paths.append(token)
+            continue
+        if token == "-h":
+            values["help"] = True
+            continue
+        key, equals, value = token[2:].partition("=") if token.startswith("--") else (token, "", "")
+        if key in _FLAGS:
+            if equals:
+                raise UsageError(f"Option '--{key}' does not take an argument")
+            values[key] = True
+        elif key in _VALUES:
+            if not equals:
+                if index == len(argv) or (argv[index].startswith("-") and argv[index] != "-"):
+                    raise UsageError(f"Option '--{key}' argument missing")
+                value = argv[index]
+                index += 1
+            if key in _MULTIPLE:
+                values.setdefault(key, []).append(value)
+            else:
+                values[key] = value
+        else:
+            raise UsageError(f"Unknown option '{token}'")
+    return paths, values
+
+
+def _list(value: str) -> list[str]:
+    return list(dict.fromkeys(item for part in value.split(",") if (item := trim_text(part))))
+
+
+def _by(value: str | None, *, config_selected: bool = False) -> list[str] | None:
+    if value is None:
+        return None
+    names = _list(value)
+    for name in names:
+        if name.startswith("config.") and "" in name[7:].split("."):
+            raise UsageError(
+                f'--by "{name}" needs a field name after "config.", for example config.model'
+            )
+    return [name for name in names if name != "config" or not config_selected]
+
+
+def _integers(value: str, flag: str) -> list[int]:
+    parts = value.split(",")
+    if flag == "k":
+        parts = [trim_text(part) for part in parts]
+    valid = flag != "last" or len(parts) == 1
+    numbers: list[int] = []
+    for part in parts:
+        digits = part.lstrip("0")
+        if not re.fullmatch(r"[0-9]+", part) or not digits or len(digits) > 16:
+            valid = False
+            continue
+        number = int(digits)
+        if number > 9007199254740991:
+            valid = False
+        numbers.append(number)
+    if not valid:
+        if flag == "last":
+            raise UsageError(f'--last must be an integer >= 1, got "{value}"')
+        raise UsageError(f'--k must be a comma-separated list of positive integers, got "{value}"')
+    return list(dict.fromkeys(numbers))
+
+
+def _selectors(flag: str, values: list[str]) -> list[ConfigSelector]:
+    result: list[ConfigSelector] = []
+    for text in values:
+        label = f"--{flag} {text}"
+        prefix = text.removesuffix("…")
+        if re.fullmatch(r"sha256:[0-9a-f]+", prefix):
+            result.append(ConfigSelector("hash", label, prefix=prefix))
+            continue
+        key, separator, value = text.partition("=")
+        path = key.split(".") if separator else []
+        if not path or "" in path:
+            raise UsageError(
+                f"--{flag} must be a config hash (sha256: and its first digits) or "
+                f'<field>=<value>, got "{text}". A <value> that is JSON means that JSON value '
+                '(x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).'
+            )
+        try:
+            result.append(
+                ConfigSelector("field", label, path=tuple(path), match=field_match(value))
+            )
+        except (TypeError, ValueError) as error:
+            raise UsageError(
+                f"{label}: the value is JSON that no config can hold ({error})"
+            ) from error
+    return result
+
+
+def _flips(values: list[str] | None) -> Literal["all", "none"] | list[str] | None:
+    if values is None:
+        return None
+    tags: list[str] = []
+    for value in values:
+        items = _list(value)
+        if not items:
+            raise UsageError(f'--gate-flips needs a tag, "all" or "none", got "{value}"')
+        tags.extend(item for item in items if item not in tags)
+    keyword = next((tag for tag in tags if tag in ("all", "none")), None)
+    if keyword and len(tags) > 1:
+        shown = ", ".join(f'"{tag}"' for tag in tags)
+        raise UsageError(
+            f'--gate-flips "{keyword}" cannot be combined with other values, got {shown}'
+        )
+    if keyword == "all":
+        return "all"
+    if keyword == "none":
+        return "none"
+    return tags
+
+
+def _max_cost(value: str | None) -> float | None:
+    if value is None:
+        return None
+    text = trim_text(value)
+    try:
+        if re.fullmatch(r"0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+", text):
+            amount = float(int(text, 0))
+        elif re.fullmatch(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+            amount = float(text)
+        else:
+            amount = math.nan
+    except (ValueError, OverflowError):
+        amount = math.nan
+    if not math.isfinite(amount) or amount < 0:
+        raise UsageError(
+            f"--max-cost must be finite and >= 0, got {json.dumps(value, ensure_ascii=False)}"
+        )
+    return amount
+
+
+def parse(argv: list[str]) -> Arguments:
+    positionals, values = _tokenize(argv)
+    if values.get("help"):
+        return Arguments("help")
+    if values.get("version"):
+        return Arguments("version")
+    if not positionals:
+        raise UsageError("missing command")
+    command, *paths = positionals
+    if command not in ("report", "compare"):
+        raise UsageError(f'unknown command "{command}"')
+    other = (
+        (
+            "fail-on-regression",
+            "gate-flips",
+            "no-gate-rate",
+            "max-cost",
+            "allow-missing-base",
+            "base-config",
+            "head-config",
+        )
+        if command == "report"
+        else ("mark", "since", "last")
+    )
+    for option in other:
+        if option in values:
+            owner = "compare" if command == "report" else "report"
+            raise UsageError(f"--{option} is an option of {owner}, not of {command}")
+    if command == "report":
+        return _report(paths, values)
+    return _compare(paths, values)
+
+
+def _report(paths: list[str], values: dict[str, Any]) -> Arguments:
+    if not paths:
+        raise UsageError("report needs at least one path")
+    fmt = values.get("format")
+    if fmt is None or fmt == "html":
+        raise UsageError(
+            "report requires --format markdown or json; use npx trialkit report for HTML"
+        )
+    if fmt not in ("markdown", "json"):
+        raise UsageError(f'--format must be markdown or json, got "{fmt}"')
+    since = values.get("since")
+    moment = parse_time(since) if since is not None else None
+    if since is not None and moment is None:
+        raise UsageError(f'--since must be an ISO 8601 date or date-time, got "{since}"')
+    last = values.get("last")
+    k = values.get("k")
+    options = SummaryOptions(
+        by=_by(values.get("by")),
+        mark=_list(values["mark"]) if "mark" in values else None,
+        eval_name=values.get("eval"),
+        since=moment,
+        last=_integers(last, "last")[0] if last is not None else None,
+        k=_integers(k, "k") if k is not None else None,
+    )
+    return Arguments("report", paths=paths, format=fmt, out=values.get("out", "-"), summary=options)
+
+
+def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:
+    if len(paths) != 2:
+        raise UsageError("compare needs two paths: a base and a head")
+    fmt = values.get("format", "text")
+    if fmt not in ("text", "markdown", "json"):
+        raise UsageError(f'--format must be text, markdown or json, got "{fmt}"')
+    base = _selectors("base-config", values.get("base-config", []))
+    head = _selectors("head-config", values.get("head-config", []))
+    k = values.get("k")
+    flips = _flips(values.get("gate-flips"))
+    options = CompareOptions(
+        by=_by(values.get("by"), config_selected=bool(base or head)),
+        gate_flips=flips,
+        gate_rate=not values.get("no-gate-rate", False),
+        max_cost=_max_cost(values.get("max-cost")),
+        k=_integers(k, "k") if k is not None else None,
+    )
+    return Arguments(
+        "compare",
+        paths=paths,
+        format=fmt,
+        out=values.get("out", "-"),
+        compare=options,
+        eval_name=values.get("eval"),
+        base_config=base,
+        head_config=head,
+        fail_on_regression=values.get("fail-on-regression", False),
+        allow_missing_base=values.get("allow-missing-base", False),
+    )

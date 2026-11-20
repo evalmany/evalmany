@@ -1,0 +1,58 @@
+[
+  {
+    "why": "a new file has no old lines",
+    "display": "evals/x.txt",
+    "before": null,
+    "after": "a\nb\n",
+    "remove": false,
+    "diff": "--- /dev/null\n+++ b/evals/x.txt\n@@ -1,0 +1,2 @@\n+a\n+b\n"
+  },
+  {
+    "why": "the whole file leaves and the whole file comes, with no context",
+    "display": "f",
+    "before": "a\nb\n",
+    "after": "a\nc\nd\n",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n-a\n-b\n+a\n+c\n+d\n"
+  },
+  {
+    "why": "a text with no final newline has the same lines",
+    "display": "f",
+    "before": "a",
+    "after": "a\nb",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -1,1 +1,2 @@\n-a\n+a\n+b\n"
+  },
+  {
+    "why": "a CR stays at the end of its line",
+    "display": "f",
+    "before": "a\r\nb\r\n",
+    "after": "a\r\nb\r\nc\r\n",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n-a\r\n-b\r\n+a\r\n+b\r\n+c\r\n"
+  },
+  {
+    "why": "only one final newline is dropped",
+    "display": "f",
+    "before": "a\n\n",
+    "after": "a\n",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,1 @@\n-a\n-\n+a\n"
+  },
+  {
+    "why": "an empty file has one empty line",
+    "display": "f",
+    "before": "",
+    "after": "x\n",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -1,1 +1,1 @@\n-\n+x\n"
+  },
+  {
+    "why": "a removal has no new lines and no new file",
+    "display": ".github/workflows/trialkit.yml",
+    "before": "a\nb\n",
+    "after": "",
+    "remove": true,
+    "diff": "--- a/.github/workflows/trialkit.yml\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
+  }
+]

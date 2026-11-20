@@ -1,0 +1,830 @@
+[
+  {
+    "name": "report-series-states",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "minute": 600,
+        "labels": {
+          "model": "alpha",
+          "prompt": "v1",
+          "commit": "0123456789abcdef0123456789abcdef01234567"
+        },
+        "cases": [{ "id": "c1" }, { "id": "c2", "trials": ["fail"] }]
+      },
+      {
+        "minute": 660,
+        "labels": { "model": "alpha", "prompt": "v2", "commit": "main branch\n" },
+        "trials": 3,
+        "verdict": "majority",
+        "dataset": "b",
+        "cases": [
+          { "id": "c1", "trials": ["fail"], "reason": "wrong" },
+          { "id": "c2", "trials": ["fail"] }
+        ]
+      },
+      {
+        "minute": 630,
+        "labels": { "model": "beta", "prompt": "v1", "commit": "ABCDEF0123456789" },
+        "cases": [{ "id": "s1", "trials": [], "outcome": "skip" }]
+      },
+      {
+        "minute": 720,
+        "labels": { "model": "beta", "prompt": "v1" },
+        "complete": false,
+        "cases": [{ "id": "c1" }]
+      },
+      { "minute": 540, "labels": { "model": "gamma" }, "complete": false },
+      { "minute": 700, "cases": [{ "id": "c1" }] }
+    ],
+    "stderr": [],
+    "expected": "expected/report-series-states.txt"
+  },
+  {
+    "name": "report-usage-durations",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "labels": { "model": "tokens" },
+        "cases": [
+          {
+            "id": "c1",
+            "durationMs": 1250,
+            "usage": {
+              "inputTokens": 1200,
+              "outputTokens": 340,
+              "cachedInputTokens": 100,
+              "reasoningTokens": 50,
+              "cost": 0.0123
+            },
+            "scorerUsage": { "inputTokens": 300, "outputTokens": 60, "cost": 0.0021 },
+            "metrics": {
+              "latencyMs": 12.5,
+              "10": 3,
+              "2": 0.3333333333333333,
+              "a": 1234567.891,
+              "-1": 7
+            }
+          }
+        ]
+      },
+      {
+        "minute": 660,
+        "labels": { "model": "tokens" },
+        "cases": [
+          {
+            "id": "c1",
+            "durationMs": 1250,
+            "usage": {
+              "inputTokens": 1200,
+              "outputTokens": 340,
+              "cachedInputTokens": 100,
+              "reasoningTokens": 50,
+              "cost": 0.0123
+            },
+            "scorerUsage": { "inputTokens": 300, "outputTokens": 60, "cost": 0.0021 },
+            "metrics": {
+              "latencyMs": 12.5,
+              "10": 3,
+              "2": 0.3333333333333333,
+              "a": 1234567.891,
+              "-1": 7
+            }
+          }
+        ]
+      },
+      { "labels": { "model": "bare" }, "cases": [{ "id": "c1", "durationMs": 2.5 }] },
+      { "labels": { "model": "seconds" }, "cases": [{ "id": "c1", "durationMs": 59950 }] },
+      { "labels": { "model": "minutes" }, "cases": [{ "id": "c1", "durationMs": 90000 }] },
+      { "labels": { "model": "rounded" }, "cases": [{ "id": "c1", "durationMs": 999.5 }] },
+      { "labels": { "model": "tiny" }, "cases": [{ "id": "c1", "durationMs": 0.4 }] },
+      {
+        "labels": { "model": "pair" },
+        "trials": 3,
+        "earlyStop": true,
+        "cases": [
+          {
+            "id": "c1",
+            "scores": [
+              {
+                "name": "pref",
+                "version": "preference@1",
+                "value": 1,
+                "pass": true,
+                "data": { "label": "candidate", "orderConsistent": true }
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "scores": [
+              {
+                "name": "pref",
+                "version": "preference@1",
+                "value": 1,
+                "pass": true,
+                "data": { "label": "baseline", "orderConsistent": false }
+              }
+            ]
+          },
+          {
+            "id": "c3",
+            "scores": [
+              {
+                "name": "pref",
+                "version": "preference@1",
+                "value": 1,
+                "pass": true,
+                "data": { "label": "tie", "orderConsistent": true }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "labels": { "model": "unordered" },
+        "cases": [
+          {
+            "id": "c1",
+            "scores": [
+              {
+                "name": "pref",
+                "version": "preference@1",
+                "value": 1,
+                "pass": true,
+                "data": { "label": "candidate" }
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "scores": [
+              {
+                "name": "pref",
+                "version": "preference@1",
+                "value": 1,
+                "pass": true,
+                "data": { "label": "tie" }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-usage-durations.txt"
+  },
+  {
+    "name": "report-trend-blocks",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "minute": 601,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 602,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 603,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "pass",
+              "pass",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 604,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 605,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 606,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "fail",
+              "fail",
+              "fail",
+              "fail",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 607,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "fail"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 608,
+        "labels": { "model": "m" },
+        "trials": 14,
+        "cases": [
+          {
+            "id": "c",
+            "trials": [
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass",
+              "pass"
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 700,
+        "labels": { "model": "m" },
+        "cases": [{ "id": "s", "trials": [], "outcome": "skip" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-trend-blocks.txt"
+  },
+  {
+    "name": "report-flips-windows",
+    "args": [
+      "--format",
+      "markdown",
+      "--by",
+      "model",
+      "--since",
+      "2026-11-01T01:00:00Z",
+      "--last",
+      "2"
+    ],
+    "runs": [
+      {
+        "minute": 30,
+        "evalName": "alpha-eval",
+        "labels": { "model": "m" },
+        "cases": [{ "repeat": 23, "id": "case-{n}" }]
+      },
+      {
+        "minute": 120,
+        "evalName": "alpha-eval",
+        "labels": { "model": "m" },
+        "cases": [{ "repeat": 23, "id": "case-{n}" }]
+      },
+      {
+        "minute": 180,
+        "evalName": "alpha-eval",
+        "labels": { "model": "m" },
+        "cases": [
+          {
+            "id": "case-1",
+            "trials": ["fail"],
+            "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          { "id": "case-2", "trials": ["fail"], "reason": "a|b *c* _d_ `e` <f> [g] #h ~i &j \\k" },
+          { "id": "case-3", "trials": ["fail"], "reason": "line1\nline2 \r\n line3" },
+          {
+            "id": "case-4",
+            "trials": ["fail"],
+            "reason": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          },
+          { "repeat": 19, "from": 5, "id": "case-{n}", "trials": ["fail"] }
+        ]
+      },
+      {
+        "minute": 120,
+        "evalName": "quiet",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "c1" }]
+      },
+      {
+        "minute": 180,
+        "evalName": "quiet",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "c1" }]
+      },
+      {
+        "minute": 150,
+        "evalName": "single",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "c1" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-flips-windows.txt"
+  },
+  {
+    "name": "report-k-estimates",
+    "args": ["--format", "markdown", "--by", "model", "--k", "1,3"],
+    "runs": [
+      {
+        "minute": 600,
+        "labels": { "model": "full" },
+        "trials": 3,
+        "cases": [
+          { "id": "c1", "trials": ["pass", "pass", "fail"] },
+          { "id": "c2", "trials": ["pass", "fail"] },
+          { "id": "c3", "trials": ["error", "error", "error"], "outcome": "error" },
+          { "id": "c4", "trials": [], "outcome": "skip" }
+        ]
+      },
+      {
+        "minute": 610,
+        "labels": { "model": "early" },
+        "trials": 3,
+        "earlyStop": true,
+        "cases": [{ "id": "c1", "trials": ["pass", "pass", "pass"] }]
+      },
+      {
+        "minute": 620,
+        "labels": { "model": "none" },
+        "complete": false,
+        "cases": [{ "id": "c1" }]
+      },
+      {
+        "minute": 630,
+        "evalName": "unfinished",
+        "labels": { "model": "m" },
+        "complete": false,
+        "cases": [{ "id": "c1" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-k-estimates.txt"
+  },
+  {
+    "name": "report-evidence",
+    "args": ["--format", "markdown", "--by", "model", "--last", "1"],
+    "runs": [
+      {
+        "minute": 600,
+        "file": "b.jsonl",
+        "labels": { "model": "m" },
+        "cases": [
+          {
+            "id": "c1",
+            "attachments": [
+              { "value": { "sequence": 1, "offsetMs": 0, "message": "bad", "extra": 1 } }
+            ]
+          }
+        ]
+      },
+      {
+        "minute": 700,
+        "file": "b.jsonl",
+        "labels": { "model": "m" },
+        "cases": [
+          {
+            "id": "c1",
+            "spans": [
+              {
+                "name": "agent run*",
+                "spanId": "s1",
+                "status": "ok",
+                "start": 0,
+                "end": 250,
+                "attributes": {
+                  "gen_ai.operation.name": "chat",
+                  "gen_ai.request.model": "gpt-5.2",
+                  "gen_ai.input.messages": [{ "role": "user", "content": "hi | there" }],
+                  "gen_ai.output.messages": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+                  "ignored": "not shown"
+                }
+              },
+              {
+                "name": "lookup",
+                "spanId": "s2",
+                "parentSpanId": "s1",
+                "status": "ok",
+                "start": 10,
+                "end": 10.5,
+                "attributes": {
+                  "gen_ai.operation.name": "execute_tool",
+                  "gen_ai.tool.name": "lookup",
+                  "gen_ai.tool.call.arguments": { "b": 1, "10": [1, 2], "a": null, "2": true },
+                  "gen_ai.tool.call.result": 1e21
+                }
+              },
+              {
+                "name": "step_3",
+                "spanId": "s3",
+                "parentSpanId": "s2",
+                "status": "error",
+                "attributes": {
+                  "error.type": "TimeoutError",
+                  "error.message": "line1\nline2",
+                  "exception.stacktrace": "`trace`"
+                }
+              },
+              {
+                "name": "ended",
+                "spanId": "s4",
+                "parentSpanId": "s1",
+                "status": "ok",
+                "end": 5,
+                "attributes": {}
+              },
+              {
+                "name": "bare",
+                "spanId": "s5",
+                "parentSpanId": "s1",
+                "status": "ok",
+                "attributes": {}
+              }
+            ],
+            "attachments": [
+              {
+                "value": {
+                  "sequence": 2,
+                  "offsetMs": 12.5,
+                  "message": "second",
+                  "data": { "k": "v|w" }
+                }
+              },
+              { "value": { "sequence": 1, "offsetMs": 0, "message": "first *star*" } },
+              {
+                "value": {
+                  "sequence": 3,
+                  "offsetMs": 0,
+                  "message": "third\nline",
+                  "data": [1, "x"]
+                }
+              },
+              { "value": { "sequence": 1, "offsetMs": 0, "message": "same sequence" } },
+              { "trial": 9, "value": { "sequence": 1, "offsetMs": 0, "message": "no such trial" } },
+              {
+                "value": {
+                  "sequence": 4,
+                  "offsetMs": 0,
+                  "message": "one field too many",
+                  "extra": 1
+                }
+              },
+              {
+                "trial": 1.0,
+                "value": { "sequence": 4, "offsetMs": 0, "message": "whole number trial" }
+              },
+              { "trial": "1", "value": { "sequence": 5, "offsetMs": 0, "message": "text trial" } },
+              {
+                "trial": 1.5,
+                "value": { "sequence": 6, "offsetMs": 0, "message": "fractional trial" }
+              },
+              {
+                "caseId": 5,
+                "value": { "sequence": 7, "offsetMs": 0, "message": "number case id" }
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "unfinished": 1,
+            "attachments": [
+              { "trial": 2, "value": { "sequence": 1, "offsetMs": 0, "message": "started" } },
+              { "trial": 2, "value": { "sequence": 3, "offsetMs": 0, "message": "after a gap" } }
+            ]
+          },
+          {
+            "id": "c3",
+            "spans": [
+              {
+                "name": "orphan",
+                "spanId": "x1",
+                "parentSpanId": "missing",
+                "status": "ok",
+                "attributes": {}
+              }
+            ]
+          },
+          {
+            "id": "c4",
+            "spans": [
+              {
+                "repeat": 23,
+                "name": "many {n}",
+                "spanId": "m{n}",
+                "status": "ok",
+                "attributes": {}
+              }
+            ],
+            "attachments": [
+              { "repeat": 22, "value": { "sequence": "{n}", "offsetMs": 0, "message": "log {n}" } }
+            ]
+          },
+          {
+            "id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*tail",
+            "attachments": [{ "value": { "sequence": 1, "offsetMs": 0, "message": "long id" } }]
+          }
+        ]
+      }
+    ],
+    "stderr": [
+      "trialkit: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: invalid spans in case \"c3\" trial 1; spans omitted",
+      "trialkit: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: 6 malformed or over-limit trialkit.log.v1 attachment(s); skipped",
+      "trialkit: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: log sequence has a gap in case \"c2\" trial 2"
+    ],
+    "expected": "expected/report-evidence.txt"
+  },
+  {
+    "name": "report-file-ends-in-feff",
+    "args": ["--format", "markdown", "--by="],
+    "runs": [{ "file": "a.jsonl\ufeff", "cases": [{ "id": "c1" }] }],
+    "stderr": [],
+    "expected": "expected/report-file-ends-in-feff.txt"
+  },
+  {
+    "name": "report-file-ends-in-nel",
+    "args": ["--format", "markdown", "--by="],
+    "runs": [{ "file": "a.jsonl\u0085", "cases": [{ "id": "c1" }] }],
+    "stderr": [],
+    "expected": "expected/report-file-ends-in-nel.txt"
+  },
+  {
+    "name": "report-limit-many-series",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "repeat": 699,
+        "labels": {
+          "model": "model-{n}-mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+        },
+        "cases": [{ "id": "c1" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-limit-many-series.txt"
+  },
+  {
+    "name": "report-limit-many-evals",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "repeat": 699,
+        "evalName": "eval-{n}-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "c1" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-limit-many-evals.txt"
+  },
+  {
+    "name": "report-limit-long-names",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "repeat": 100,
+        "evalName": "E{n}-NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "c1" }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-limit-long-names.txt"
+  },
+  {
+    "name": "report-limit-evidence-budget",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "repeat": 60,
+        "labels": { "model": "m{n}" },
+        "cases": [
+          {
+            "id": "c",
+            "spans": [
+              {
+                "name": "step 1",
+                "spanId": "s1",
+                "status": "ok",
+                "attributes": {
+                  "gen_ai.operation.name": "chat",
+                  "gen_ai.input.messages": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+                }
+              },
+              {
+                "name": "step 2",
+                "spanId": "s2",
+                "status": "ok",
+                "attributes": {
+                  "gen_ai.operation.name": "chat",
+                  "gen_ai.input.messages": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+                }
+              },
+              {
+                "name": "step 3",
+                "spanId": "s3",
+                "status": "ok",
+                "attributes": {
+                  "gen_ai.operation.name": "chat",
+                  "gen_ai.input.messages": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+                }
+              }
+            ],
+            "attachments": [
+              {
+                "value": {
+                  "sequence": 1,
+                  "offsetMs": 0,
+                  "message": "log 1 llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+                }
+              },
+              {
+                "value": {
+                  "sequence": 2,
+                  "offsetMs": 0,
+                  "message": "log 2 llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+                }
+              },
+              {
+                "value": {
+                  "sequence": 3,
+                  "offsetMs": 0,
+                  "message": "log 3 llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-limit-evidence-budget.txt"
+  },
+  {
+    "name": "report-limit-log-bytes",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "labels": { "model": "m" },
+        "cases": [
+          {
+            "id": "c",
+            "attachments": [
+              {
+                "repeat": 1000,
+                "value": {
+                  "sequence": "{n}",
+                  "offsetMs": 0,
+                  "message": "{n}-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "stderr": [
+      "trialkit: warning: hist/a.jsonl: run 00000000-0000-4000-8000-000000000001: 373 malformed or over-limit trialkit.log.v1 attachment(s); skipped"
+    ],
+    "expected": "expected/report-limit-log-bytes.txt"
+  }
+]

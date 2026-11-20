@@ -1228,6 +1228,81 @@ class TestRequiredFieldsOfARun:
         assert [(run.run_id, run.complete) for run in found.runs] == [("r1", True)]
 
 
+class TestCheck:
+    """`check` is the option of `readRuns` that lets the caller refuse an event."""
+
+    def test_leaves_out_an_event_that_it_rejects_and_reports_its_reason_with_its_line(
+        self, tmp_path: Path
+    ) -> None:
+        events = [
+            event("RunStarted"),
+            event("CaseCompleted", caseId="bad"),
+            event("CaseCompleted", caseId="good"),
+            event("RunCompleted"),
+        ]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        def check(item: Any) -> str | None:
+            return "case is bad" if item.get("caseId") == "bad" else None
+
+        (found,) = read_runs([file], check=check)
+
+        assert reasons(found) == [(2, "case is bad")]
+        assert [item.get("caseId") for item in found.runs[0].events] == [None, "good", None]
+
+    def test_gets_each_event_but_attachments_after_the_checks_of_the_reader(
+        self, tmp_path: Path
+    ) -> None:
+        kept = event("TrialStarted")
+        attachment = {**event("TrialStarted"), "type": "AttachmentAdded", "name": "n", "value": 1}
+        lacking = {**event("TrialStarted"), "caseId": None}
+        file = write(
+            tmp_path / "x.jsonl",
+            *lines(event("RunStarted"), attachment, lacking, kept, event("RunStarted", "other")),
+            "not json\n",
+        )
+        seen: list[str] = []
+
+        def check(item: Any) -> None:
+            seen.append(f"{item['runId']}:{item['type']}")
+
+        next(read_runs([file], run_ids=["r1"], check=check))
+
+        assert seen == ["r1:RunStarted", "r1:TrialStarted"]
+
+    def test_makes_a_run_that_lost_its_run_started_a_run_without_a_start(
+        self, tmp_path: Path
+    ) -> None:
+        events = [event("RunStarted"), event("TrialStarted"), event("RunCompleted")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        def check(item: Any) -> str | None:
+            return "no start" if item["type"] == "RunStarted" else None
+
+        (found,) = read_runs([file], check=check)
+
+        assert found.runs == []
+        assert reasons(found) == [
+            (1, "no start"),
+            (None, "run r1 has no RunStarted event"),
+        ]
+
+    def test_keeps_the_events_when_check_returns_none(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), event("RunCompleted")))
+
+        (found,) = read_runs([file], check=lambda _: None)
+
+        assert found.problems == []
+        assert [run.complete for run in found.runs] == [True]
+
+    @pytest.mark.parametrize("check", ["no", 1, [], {}])
+    def test_rejects_a_check_that_is_no_function_when_it_is_called(
+        self, tmp_path: Path, check: Any
+    ) -> None:
+        with pytest.raises(TypeError, match=r"read_runs: check must be a function, got "):
+            read_runs([tmp_path], check=check)
+
+
 class TestTheSample:
     def test_reads_the_sample_that_both_languages_share_without_a_problem(self) -> None:
         sample = SPEC / "fixtures" / "python-run.jsonl"

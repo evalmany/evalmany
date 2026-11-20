@@ -1,0 +1,289 @@
+"""Command dispatch and exit codes for the Python CLI."""
+
+from __future__ import annotations
+
+import re
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import TextIO
+
+from trialkit.cli._args import Arguments, UsageError, parse
+from trialkit.cli._format import eval_text, plural
+from trialkit.cli._history.read import read_history
+from trialkit.cli._history.types import History, HistoryRun
+from trialkit.cli._json import to_json
+from trialkit.cli._model._counts import UnsafeCountError
+from trialkit.cli._model.compare import compare_runs
+from trialkit.cli._model.config import ConfigSelector, matches_config
+from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_regression
+from trialkit.cli._model.stats import FisherLimitError
+from trialkit.cli._model.summary import summarize_history
+from trialkit.cli._model.types import Comparison
+from trialkit.cli._model.value import hash_value, show_apart
+from trialkit.cli._util import names_order
+from trialkit.cli._version import VERSION
+
+_USAGE = """Usage: trialkit <command> [options]
+       trialkit --version
+
+Commands:
+  init                   Create a pytest eval and a pull-request workflow.
+  report <paths...>      Show how the results change over time.
+  compare <base> <head>  Show what changed between two sets of results.
+
+report: --format markdown|json (required), --by, --mark, --eval, --since, --last, --k, --out
+compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
+         --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base
+Use npx trialkit report for HTML. Exit codes: 0 success, 1 failure, 2 invalid arguments.
+"""
+
+
+def _utf8_text(text: str) -> str:
+    """Replace lone surrogates as Node's UTF-8 output does, retaining valid pairs."""
+    if re.search(r"[\ud800-\udfff]", text):
+        return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return text
+
+
+def _write(stream: TextIO, text: str) -> None:
+    text = _utf8_text(text)
+    if hasattr(stream, "buffer"):
+        stream.flush()
+        stream.buffer.write(text.encode("utf-8"))
+        stream.buffer.flush()
+    else:
+        stream.write(text)
+
+
+def _stderr(text: str) -> None:
+    _write(sys.stderr, text)
+
+
+def _warn(message: str) -> None:
+    _stderr(f"trialkit: warning: {message}\n")
+
+
+def _output(path: str, text: str) -> None:
+    if path == "-":
+        _write(sys.stdout, text)
+        return
+    output = Path(path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(_utf8_text(text), encoding="utf-8", newline="\n")
+    _stderr(f"trialkit: wrote {path}\n")
+
+
+def _report(args: Arguments) -> int:
+    for path in args.paths:
+        if not Path(path).exists():
+            raise UsageError(f"{path}: no such file or directory")
+    history = read_history(args.paths)
+    for warning in history["warnings"]:
+        _warn(warning)
+    assert args.summary is not None
+    summary = summarize_history(history["runs"], args.summary)
+    if not summary["evals"]:
+        runs = history["runs"]
+        evals = list(dict.fromkeys(run["evalName"] for run in runs))
+        if not runs:
+            reason = f"no runs in {', '.join(args.paths)}"
+        elif args.summary.eval_name is not None and args.summary.eval_name not in evals:
+            reason = (
+                f'no runs of eval "{args.summary.eval_name}"; the evals are: {", ".join(evals)}'
+            )
+        else:
+            reason = "no runs match --since"
+        _stderr(f"trialkit: {reason}\n")
+        return 1
+    if args.format == "json":
+        text = to_json(summary)
+    else:
+        from trialkit.cli._render.report import render_report
+
+        text = render_report(summary, _warn)
+    _output(args.out, text)
+    return 0
+
+
+_Selection = tuple[list[HistoryRun], list[HistoryRun], list[HistoryRun]]
+
+
+def _select(
+    runs: list[HistoryRun], eval_name: str | None, configs: list[ConfigSelector]
+) -> _Selection:
+    of_eval = [run for run in runs if eval_name is None or run["evalName"] == eval_name]
+    selected = [run for run in of_eval if all(matches_config(run, config) for config in configs)]
+    return runs, of_eval, selected
+
+
+def _lack(
+    path: str,
+    selection: _Selection,
+    eval_name: str | None,
+    configs: list[ConfigSelector],
+) -> tuple[str, bool] | None:
+    all_runs, of_eval, selected = selection
+    if any(run["completed"] for run in selected):
+        return None
+    if not all_runs:
+        return f"no runs in {path}", True
+    if eval_name is not None and not of_eval:
+        names = sorted({run["evalName"] for run in all_runs}, key=names_order)
+        return f'no runs of eval "{eval_name}" in {path}; the evals are: {", ".join(names)}', True
+    if not selected:
+        from trialkit.cli._render.comparison import ids_text
+
+        hashes = list(dict.fromkeys(run["configHash"] for run in of_eval if "configHash" in run))
+        shown = ids_text(show_apart([hash_value(value) for value in hashes]))
+        known = f"the config hashes are: {shown}" if hashes else "no run has a config"
+        of_name = f' of eval "{eval_name}"' if eval_name is not None else ""
+        labels = " ".join(item.label for item in configs)
+        return f"no run{of_name} in {path} matches {labels}; {known}", False
+    return f"no completed run in {path}", False
+
+
+def _reject_ambiguous(path: str, runs: list[HistoryRun], configs: list[ConfigSelector]) -> None:
+    named = next((item for item in configs if item.kind == "hash"), None)
+    hashes = list(dict.fromkeys(run["configHash"] for run in runs if "configHash" in run))
+    if named is not None and len(hashes) > 1:
+        shown = ", ".join(show_apart([hash_value(value) for value in hashes]))
+        raise UsageError(
+            f"{named.label} matches {plural(len(hashes), 'config')} in {path}: "
+            f"{shown}. Give more digits."
+        )
+
+
+def _read_sides(
+    args: Arguments,
+) -> tuple[list[HistoryRun], list[HistoryRun], list[str], str | None]:
+    base, head = args.paths
+    exists = Path(base).exists()
+    if not exists and not args.allow_missing_base:
+        raise UsageError(f"{base}: no such file or directory")
+    if not Path(head).exists():
+        raise UsageError(f"{head}: no such file or directory")
+    first: History = read_history([base]) if exists else {"runs": [], "warnings": []}
+    second = first if Path(base).resolve() == Path(head).resolve() else read_history([head])
+    for history in [first] if first is second else [first, second]:
+        for warning in history["warnings"]:
+            _warn(warning)
+    before = _select(first["runs"], args.eval_name, args.base_config)
+    after = _select(second["runs"], args.eval_name, args.head_config)
+    _reject_ambiguous(base, before[2], args.base_config)
+    _reject_ambiguous(head, after[2], args.head_config)
+    base_lack = (
+        _lack(base, before, args.eval_name, args.base_config)
+        if exists
+        else (f"{base}: no such file or directory", True)
+    )
+    head_lack = _lack(head, after, args.eval_name, args.head_config)
+    no_base = base_lack[0] if args.allow_missing_base and base_lack and base_lack[1] else None
+    lacks = (None if no_base is not None else base_lack, head_lack)
+    problems = [lack[0] for lack in lacks if lack is not None]
+    return before[2], after[2], problems, no_base
+
+
+def _notices(
+    args: Arguments,
+    comparison: Comparison,
+    before: list[HistoryRun],
+    after: list[HistoryRun],
+    no_base: str | None,
+) -> None:
+    assert args.compare is not None
+    if no_base is not None:
+        effect = "lets the command exit with code 0"
+        if any(head_stopped(item) for item in comparison["notCompared"]):
+            effect = "permits the missing base; the head must still complete all cases"
+        elif args.compare.max_cost is not None:
+            effect = "permits the missing base; the cost gate still applies"
+        _stderr(
+            f"trialkit: notice: {no_base}. Nothing was compared, "
+            f"and --allow-missing-base {effect}.\n"
+        )
+    flips = args.compare.gate_flips
+    if isinstance(flips, list):
+        known = {tag for run in [*before, *after] for case in run["cases"] for tag in case["tags"]}
+        for tag in flips:
+            if tag not in known:
+                _warn(f'--gate-flips "{tag}": no case in the base or head results has this tag')
+
+
+def _gate_error(args: Arguments, comparison: Comparison, failure: str) -> None:
+    from trialkit.cli._render.comparison import not_compared_text, regression_text
+
+    if failure == "regression":
+        lines = [
+            f"- {eval_text(item['name'], item['key'])}: "
+            f"{regression_text(item, comparison['gate'])}\n"
+            for item in comparison["evals"]
+            if item["regression"] is not None
+        ]
+        lines.extend(
+            f"- {not_compared_text(item)}\n"
+            for item in comparison["notCompared"]
+            if unpaired_regression(item)
+        )
+        _stderr(f"trialkit: regression in {plural(len(lines), 'eval')}:\n{''.join(lines)}")
+    else:
+        details = "".join(f"- {not_compared_text(item)}\n" for item in comparison["notCompared"])
+        base, head = args.paths
+        _stderr(
+            f"trialkit: nothing was compared: no eval has a completed run in both {base} and "
+            f"{head} with a case that passed or failed in both runs:\n{details}"
+        )
+
+
+def _compare(args: Arguments) -> int:
+    before, after, problems, no_base = _read_sides(args)
+    if problems:
+        for problem in problems:
+            _stderr(f"trialkit: {problem}\n")
+        return 1
+    assert args.compare is not None
+    comparison = compare_runs(before, after, args.compare)
+    _notices(args, comparison, before, after, no_base)
+    from trialkit.cli._render.comparison import render_comparison
+
+    text = render_comparison(comparison, args.format)
+    _output(args.out, text)
+    failure = gate_failure(
+        comparison, fail_on_regression=args.fail_on_regression, missing_base=no_base is not None
+    )
+    if failure:
+        _gate_error(args, comparison, failure)
+    return 1 if failure else 0
+
+
+def _dispatch(arguments: list[str]) -> int:
+    if arguments and arguments[0] == "init":
+        from trialkit.cli._init import run_init
+
+        return run_init(arguments[1:])
+    args = parse(arguments)
+    if args.command == "help":
+        sys.stdout.write(_USAGE)
+        return 0
+    if args.command == "version":
+        sys.stdout.write(f"{VERSION}\n")
+        return 0
+    return _report(args) if args.command == "report" else _compare(args)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the CLI with arguments after the program name and return its exit code."""
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    try:
+        return _dispatch(arguments)
+    except (UnsafeCountError, FisherLimitError) as error:
+        context = f"{error.context}: " if error.context else ""
+        _stderr(f"trialkit {arguments[0]}: {context}{error}\n")
+        return 2
+    except UsageError as error:
+        _stderr(f"trialkit: {error}\n")
+        _stderr(f"\n{_USAGE}" if not arguments else 'Run "trialkit --help" for usage.\n')
+        return 2
+    except Exception as error:
+        _stderr(f"trialkit: {error}\n")
+        return 1

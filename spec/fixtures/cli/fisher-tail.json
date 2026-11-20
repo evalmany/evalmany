@@ -1,0 +1,68 @@
+[
+  {
+    "name": "two-of-two-vs-two-of-four",
+    "base": { "passes": 2, "failures": 0 },
+    "head": { "passes": 2, "failures": 2 },
+    "pValue": 0.4
+  },
+  {
+    "name": "three-vs-zero-exact-boundary",
+    "base": { "passes": 3, "failures": 0 },
+    "head": { "passes": 0, "failures": 3 },
+    "pValue": 0.049999999999999996
+  },
+  {
+    "name": "equal-rates",
+    "base": { "passes": 4, "failures": 4 },
+    "head": { "passes": 4, "failures": 4 },
+    "pValue": 0.6903651903651903
+  },
+  {
+    "name": "head-has-no-failures",
+    "base": { "passes": 0, "failures": 5 },
+    "head": { "passes": 5, "failures": 0 },
+    "pValue": 1
+  },
+  {
+    "name": "unequal-trials-exact-boundary",
+    "base": { "passes": 2, "failures": 0 },
+    "head": { "passes": 2, "failures": 12 },
+    "pValue": 0.049999999999999996
+  },
+  {
+    "name": "two-hundred-thousand-extreme-tail",
+    "base": { "passes": 200000, "failures": 0 },
+    "head": { "passes": 0, "failures": 200000 },
+    "pValue": 0
+  },
+  {
+    "name": "two-hundred-thousand-balanced",
+    "base": { "passes": 100000, "failures": 100000 },
+    "head": { "passes": 100000, "failures": 100000 },
+    "pValue": 0.5012615638955761
+  },
+  {
+    "name": "one-term-below-limit",
+    "base": { "passes": 0, "failures": 9999998 },
+    "head": { "passes": 9999998, "failures": 0 },
+    "pValue": 1
+  },
+  {
+    "name": "at-limit",
+    "base": { "passes": 0, "failures": 9999999 },
+    "head": { "passes": 9999999, "failures": 0 },
+    "pValue": 1
+  },
+  {
+    "name": "one-term-above-limit",
+    "base": { "passes": 0, "failures": 10000000 },
+    "head": { "passes": 10000000, "failures": 0 },
+    "error": "Fisher test has 10000001 terms (limit 10000000); base 0 pass + 10000000 fail; head 10000000 pass + 0 fail"
+  },
+  {
+    "name": "unsafe-four-count-total",
+    "base": { "passes": 9007199254740991, "failures": 0 },
+    "head": { "passes": 0, "failures": 1 },
+    "error": "Fisher counts exceeds 2^53 - 1: 9007199254740991 + 0 + 0 + 1"
+  }
+]

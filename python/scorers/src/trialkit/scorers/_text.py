@@ -8,9 +8,9 @@ from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.internal import js_number
-from trialkit.core.util import describe_value, is_plain_object, trim_text
+from trialkit.core.util import describe_value, is_plain_object, to_fixed, trim_text
 
-from ._common import UNSET, expected_from, fixed_three, pick, string, unit
+from ._common import UNSET, expected_from, pick, string, unit
 
 
 def _same(a: Any, b: Any, *, trim: bool, ignore_case: bool, name: str) -> bool:
@@ -212,7 +212,7 @@ def edit_distance(
         value = 1 - distance / longest if longest else 1
         reason = (
             f"expected {describe_value(want)} (similarity at least {js_number(threshold)}), "
-            f"got {describe_value(actual)}; similarity {fixed_three(value)}, distance {distance}"
+            f"got {describe_value(actual)}; similarity {to_fixed(value, 3)}, distance {distance}"
         )
         return ScoreValue(value, value >= threshold, reason)
 

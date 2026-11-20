@@ -189,6 +189,7 @@ Events are dicts with the camelCase fields of the [event schema](https://github.
 | `Reporter`                                       | `on_event(event)`, optional `close()` | Events are ordered; async methods run on the event loop and synchronous methods run in daemon worker threads. A reporter error is recorded once in `RunResult.reporter_errors`, stops its events, and never changes a verdict. |
 | `console_reporter(*, write=None, verbose=False)` | `write=None` prints to the console    | Prints a run summary; `verbose=True` includes passing cases and bounded trial logs.                                                                                                                                            |
 | `jsonl_file(*, dir=None, path=None)`             | Give exactly one of `dir` or `path`   | Writes one JSON event per line. `dir` makes a file per run; `path` must not already exist.                                                                                                                                     |
+| `junit_file(*, dir=None, path=None)`             | Give exactly one of `dir` or `path`   | Writes one JUnit XML file per run when it completes: a test case for each case and each set check, as `@trialkit/report-junit` writes it. File names and options are those of `jsonl_file`, with `.xml`.                       |
 
 Each reporter has at most the greater of `trial_timeout_ms` and 120 seconds to deliver its events and close after the run. A reporter that does not settle is recorded as an error; a synchronous callback that outlives the limit continues in its daemon thread.
 
@@ -229,7 +230,7 @@ A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<sou
 
 ## Reading JSON Lines files
 
-`read_runs(paths, *, attachments=None, run_ids=None)` returns an iterator of `FileRuns(file, runs, problems)`. `paths` is a list or tuple of files or directories; a directory is searched recursively for `.jsonl`, and a directory symlink found there is not followed. Files sort by UTF-16 path order, and each real path is read once. A named path that does not exist raises `FileNotFoundError`. There is no `check` option (TypeScript has one).
+`read_runs(paths, *, attachments=None, run_ids=None, check=None)` returns an iterator of `FileRuns(file, runs, problems)`. `paths` is a list or tuple of files or directories; a directory is searched recursively for `.jsonl`, and a directory symlink found there is not followed. Files sort by UTF-16 path order, and each real path is read once. A named path that does not exist raises `FileNotFoundError`. `check(event)` returns why an event cannot be used, or `None`: the reader leaves that event out and reports the reason with its line, as the `check` option of `readRuns` does.
 
 A `ReadRun` has `run_id`, `events` (typed `ReadEvent`), `attachments` and `complete`. Attachments are omitted unless you name them. `run_ids` is a list of non-empty run ids (`None` selects all, an empty list none); the reader omits an unselected run silently, before it checks event fields, but still reports invalid JSON and lines without a usable run id. A `ReadProblem(reason, line=None)` explains omitted content; an unreadable file becomes a problem. The reader validates required fields, not field types or values. Its other rules match [`readRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#reading-json-lines-files) ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)).
 
@@ -241,16 +242,18 @@ A `ReadRun` has `run_id`, `events` (typed `ReadEvent`), `attachments` and `compl
 
 Import these from `trialkit.core.util`, not from the package root. They are the Python counterpart of the [TypeScript utilities](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities), with a smaller surface, except that `error_message(TimeoutError())` returns `"TimeoutError"` where TypeScript `errorMessage(new Error(""))` returns `""`.
 
-| Export                   | Meaning                                                                                                               |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `canonical_json(value)`  | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
-| `sha256_hex(text)`       | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
-| `trim_text(text)`        | Removes ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                      |
-| `describe_value(value)`  | Total value description for messages, clipped to 200 characters.                                                      |
-| `error_message(error)`   | Total error message; an empty exception message gives the class name.                                                 |
-| `is_plain_object(value)` | True for a mapping with string keys.                                                                                  |
+| Export                    | Meaning                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `canonical_json(value)`   | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
+| `sha256_hex(text)`        | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
+| `trim_text(text)`         | Removes ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                      |
+| `to_fixed(value, digits)` | `Number.prototype.toFixed`: rounds the exact value of the double, a tie to the larger magnitude.                      |
+| `score_interval(rate, n)` | Wilson's 95% interval for a rate and any finite `n > 0`; `wilson` for a whole count.                                  |
+| `describe_value(value)`   | Total value description for messages, clipped to 200 characters.                                                      |
+| `error_message(error)`    | Total error message; an empty exception message gives the class name.                                                 |
+| `is_plain_object(value)`  | True for a mapping with string keys.                                                                                  |
 
-`trialkit.core.internal` holds the helpers that the trialkit packages share: `MAX_CASE_FILE_DEPTH`, `case_row_too_deep`, `case_row`, `js_number`, `whole_number`, `utf16_order`, `check_paths`, `validate_spans`, `call_in_thread` and `retrieve_exception`. It is for those packages and has no compatibility promise: a release may change it, and the packages need the same release of core. Its TypeScript counterpart is [`@trialkit/core/internal`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities).
+`trialkit.core.internal` holds the helpers that the trialkit packages share: `MAX_CASE_FILE_DEPTH`, `MAX_LOG_BYTES`, `case_row_too_deep`, `case_row`, `js_number`, `json_text`, `javascript_items`, `whole_number`, `utf16_order`, `check_paths`, `validate_spans`, `call_in_thread` and `retrieve_exception`. It is for those packages and has no compatibility promise: a release may change it, and the packages need the same release of core. Its TypeScript counterpart is [`@trialkit/core/internal`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities).
 
 ## Runner adapters
 

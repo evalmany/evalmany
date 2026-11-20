@@ -1,0 +1,176 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.trial timeout #1",
+      "parent": ["trialkit.run errors", "trialkit.case timeout"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000030000000",
+      "attributes": {
+        "trialkit.case_id": "timeout",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "too slow"
+      }
+    },
+    {
+      "name": "trialkit.trial timeout #2",
+      "parent": ["trialkit.run errors", "trialkit.case timeout"],
+      "startNs": "1793448000040000000",
+      "endNs": "1793448000050000000",
+      "attributes": {
+        "trialkit.case_id": "timeout",
+        "trialkit.trial": 2,
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "second"
+      }
+    },
+    {
+      "name": "trialkit.case timeout",
+      "parent": ["trialkit.run errors"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000060000000",
+      "attributes": {
+        "trialkit.case_id": "timeout",
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "too slow"
+      }
+    },
+    {
+      "name": "trialkit.trial bare #1",
+      "parent": ["trialkit.run errors", "trialkit.case bare"],
+      "startNs": "1793448000071000000",
+      "endNs": "1793448000072000000",
+      "attributes": {
+        "trialkit.case_id": "bare",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "trial ended in error"
+      }
+    },
+    {
+      "name": "trialkit.case bare",
+      "parent": ["trialkit.run errors"],
+      "startNs": "1793448000070000000",
+      "endNs": "1793448000073000000",
+      "attributes": {
+        "trialkit.case_id": "bare",
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "trial ended in error"
+      }
+    },
+    {
+      "name": "trialkit.case reasoned",
+      "parent": ["trialkit.run errors"],
+      "startNs": "1793448000080000000",
+      "endNs": "1793448000081000000",
+      "attributes": {
+        "trialkit.case_id": "reasoned",
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "budget gone"
+      }
+    },
+    {
+      "name": "trialkit.case silent",
+      "parent": ["trialkit.run errors"],
+      "startNs": "1793448000090000000",
+      "endNs": "1793448000091000000",
+      "attributes": {
+        "trialkit.case_id": "silent",
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "case ended in error"
+      }
+    },
+    {
+      "name": "trialkit.trial retried #1",
+      "parent": ["trialkit.run errors", "trialkit.case retried"],
+      "startNs": "1793448000101000000",
+      "endNs": "1793448000102000000",
+      "attributes": {
+        "trialkit.case_id": "retried",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "error"
+      },
+      "events": [],
+      "status": {
+        "code": "ERROR",
+        "message": "transient"
+      }
+    },
+    {
+      "name": "trialkit.trial retried #2",
+      "parent": ["trialkit.run errors", "trialkit.case retried"],
+      "startNs": "1793448000103000000",
+      "endNs": "1793448000104000000",
+      "attributes": {
+        "trialkit.case_id": "retried",
+        "trialkit.trial": 2,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case retried",
+      "parent": ["trialkit.run errors"],
+      "startNs": "1793448000100000000",
+      "endNs": "1793448000105000000",
+      "attributes": {
+        "trialkit.case_id": "retried",
+        "trialkit.outcome": "pass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run errors",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000200000000",
+      "attributes": {
+        "trialkit.eval": "errors",
+        "trialkit.run_id": "run-errors",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

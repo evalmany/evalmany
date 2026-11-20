@@ -1,0 +1,89 @@
+{
+  "by": [],
+  "gate": {
+    "flips": [
+      "regression"
+    ],
+    "rate": false
+  },
+  "evals": [
+    {
+      "name": "not regressed",
+      "key": [],
+      "base": {
+        "runId": "base-run",
+        "time": "2026-11-01T10:00:00.000Z",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "head": {
+        "runId": "head-run",
+        "time": "2026-11-02T10:00:00.000Z",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "differences": [],
+      "cases": {
+        "compared": 2,
+        "uncounted": [],
+        "inputChanged": [],
+        "onlyBase": [],
+        "onlyHead": []
+      },
+      "rates": {
+        "cases": {
+          "base": {
+            "passes": 2,
+            "n": 2,
+            "rate": 1
+          },
+          "head": {
+            "passes": 2,
+            "n": 2,
+            "rate": 1
+          },
+          "change": {
+            "difference": 0,
+            "low": -0.5,
+            "high": 0.5
+          }
+        },
+        "trials": {
+          "base": {
+            "passes": 12000000,
+            "n": 12000000,
+            "rate": 1
+          },
+          "head": {
+            "passes": 12000000,
+            "n": 12000000,
+            "rate": 1
+          },
+          "change": {
+            "difference": 0,
+            "low": -3e-7,
+            "high": 3e-7
+          },
+          "detectableFall": null,
+          "detectableFallReason": "too many trials to compute"
+        }
+      },
+      "tags": [],
+      "flips": [],
+      "checkFlips": [],
+      "regression": null
+    }
+  ],
+  "notCompared": [],
+  "regressed": false
+}

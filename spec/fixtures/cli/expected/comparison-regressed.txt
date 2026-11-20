@@ -1,0 +1,83 @@
+trialkit compare
+================
+
+1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model and the config field effort. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+classify · gpt-5.2 · low
+------------------------
+
+Regression: 2 cases tagged regression or billing changed from pass to fail or error (😀, é); 1 case ended in error in head (case-2); 2 cases tagged regression or billing removed (b1, b2); 1 case tagged regression or billing lost its verdict (lost-1); 1 set check changed from pass to fail or error (quality); 1 set check lost its verdict (latency); the trial pass rate changed by -31.3 pp (95% CI -50.0 to -6.3); the head run stopped early (tokenBudget); 18 of 20 cases ran in head; head cost 3 USD exceeds 2.5 USD.
+
+- Base: run run-1111, started 2026-11-01 10:00 UTC, the latest completed of 3 runs
+- Head: run run-2222, started 2026-11-02 10:30 UTC, stopped early (tokenBudget)
+- Config that differs: effort: low → high · model: a → b
+- Labels that differ: commit 0123456 → abcdef0; prompt v1 → -
+
+⚠ The runs may not compare:
+
+- dataset hash: sha256:0123456789ab… → sha256:ffffffffffff…
+- policy trials: 1 → 3
+- scorer exact version: 1 → 2
+- judge quality prompt hash: sha256:0123456789ab… → sha256:ffffffffffff…
+
+Cases in the base run only: b1, b2, b3, b4, b5, … 2 more. Cases in the head run only: h1. Cases whose input changed, so they are not compared: i1. Cases that did not pass or fail in both runs, so the rates leave them out: u2, u10.
+
+7 cases changed outcome (outcome, passed / counted trials), regressions first:
+
+Case     Base        Head                   Kind
+-------  ----------  ---------------------  ---------------------------------------
+😀       pass (3/3)  fail (0/3)             regression (p < 0.001)
+é        pass (2/3)  fail (0/3)             regression (p = 0.063)
+case-2   pass (3/3)  error (0/0, 2 errors)  errored
+case-10  pass (3/3)  fail (0/3)             flipped, unlikely by chance (p = 0.050)
+case-11  pass (3/3)  fail (1/3)             flipped, within noise (p = 0.063)
+case-3   fail (0/3)  pass (3/3)             improvement
+case-4   skip (0/0)  pass (1/1, 1 error)    change
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+
+3 set checks changed outcome, regressions first:
+
+Set check  Base   Head  Kind
+---------  -----  ----  -----------
+quality    pass   fail  regression
+tone       error  pass  improvement
+length     skip   fail  change
+
+Set checks in base only: c1, c2, c3, c4, c5, … 2 more.
+
+Set checks in head only: tone-2.
+
+Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.
+
+Trial pass rate (passed / counted trials), over the 18 cases that passed or failed in both runs:
+
+Scope                 Base           Head           Change (95% CI)
+-----------  -------------  -------------  ------------------------
+All cases    81.3% (13/16)   50.0% (8/16)  -31.3 pp (-50.0 to -6.3)
+Tag billing  81.3% (13/16)  81.3% (13/16)     0.0 pp (-0.1 to +0.1)
+Tag x|y                  –    50.0% (2/4)                         –
+
+Case pass rate (passed / counted cases):
+
+Scope                 Base           Head          Change (95% CI)
+-----------  -------------  -------------  -----------------------
+All cases     75.0% (9/12)   50.0% (6/12)  -25.0 pp (-50.0 to 0.0)
+Tag billing  81.3% (13/16)  81.3% (13/16)     0.0 pp (0.0 to +0.1)
+Tag x|y                  –    50.0% (2/4)                        –
+
+Usage (head minus base):
+
+Name                    Base  Head          Change
+-------------  -------------  ----  --------------
+cost USD             unknown     3         unknown
+tokens input   1234567890000  1500  -1234567889000
+tokens output            0.1   0.3             0.2
+
+Trial metric means (head minus base):
+
+Name   Base    Head  Change
+----  -----  ------  ------
+2      12.5    12.5       0
+10      0.5     0.5       0
+a     1e+21  2.5e-7  -1e+21

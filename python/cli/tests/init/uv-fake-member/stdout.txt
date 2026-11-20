@@ -1,0 +1,6 @@
+Detected: uv (uv.lock)
+create    apps/demo/evals/test_example_eval.py
+create    .github/workflows/trialkit-demo.yml
+create    apps/demo/.gitignore
+update    apps/demo/pyproject.toml
+install   uv sync

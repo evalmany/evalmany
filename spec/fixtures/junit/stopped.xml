@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="limited" tests="4" failures="1" errors="1" skipped="1" time="62.500" timestamp="2026-10-31T12:00:00.000Z">
+    <properties>
+      <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
+      <property name="trialkit.run_id" value="run-stopped"/>
+      <property name="trialkit.ok" value="false"/>
+      <property name="trialkit.stopped_by" value="tokenBudget"/>
+      <property name="trialkit.config_hash" value="sha256:abc"/>
+      <property name="label.trialkit.ok" value="label-ok"/>
+      <property name="label.trialkit.run_id" value="label-id"/>
+      <property name="label.dataset.hash" value="label-dataset"/>
+    </properties>
+    <testcase classname="limited" name="run" time="1.500"/>
+    <testcase classname="limited" name="set checks &gt; skipped">
+      <skipped message="skipped"/>
+    </testcase>
+    <testcase classname="limited" name="set checks &gt; broken">
+      <error message="check errored">value 0.5</error>
+    </testcase>
+    <testcase classname="limited [run verdict]" name="run">
+      <failure message="run stopped early (tokenBudget)"/>
+    </testcase>
+  </testsuite>
+</testsuites>

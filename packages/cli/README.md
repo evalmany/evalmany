@@ -38,7 +38,7 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 | `--force`                 | Off                     | Replace conflicting generated files or scripts.                                 |
 | `--yes`                   | Off                     | Do not ask questions.                                                           |
 
-The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job. For a real model, first record the cassette with `TRIALKIT_RECORD=1` and the provider key; this can cost money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its own gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; setting a key alone does not enable live calls. A real model with `--no-replay` gets no workflow, because pull-request jobs must not have a key.
+The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job. The head installs with the frozen form (`npm ci`, `--frozen-lockfile`) only when the package manager reads a lockfile for the project: one in the project folder, or, for pnpm, Yarn and Bun, one in a folder above it whose workspace lists the project (`packages` of `pnpm-workspace.yaml`, or `workspaces` of the root `package.json`). Otherwise it runs a plain install, and the base always does. For a real model, first record the cassette with `TRIALKIT_RECORD=1` and the provider key; this can cost money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its own gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; setting a key alone does not enable live calls. A real model with `--no-replay` gets no workflow, because pull-request jobs must not have a key.
 If a workflow exists at the generated path when CI is disabled or a real model no longer uses replay, init reports a conflict. `--force` removes it only if its generated marker and content hash still match. An edited or unrecognized workflow must be removed or edited manually; even a line-ending change counts as an edit.
 
 Exit 0 means files were written or were already current. Exit 1 means a conflict, an unsupported installed runner version, or another error. Exit 2 means invalid arguments or an ambiguous choice. A conflict writes nothing; use `--dry-run` to review it and `--force` for replaceable conflicts.
@@ -65,6 +65,8 @@ npx trialkit compare eval-history eval-results --fail-on-regression
 - Record one JSON Lines file per run with [`jsonlFile`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files), labels, and case tags.
 - Report groups by `model,prompt` by default; compare pairs by `model`. Give each run a `model` label: without it, a side with several runs of one eval cannot choose one, and `compare` exits 1. Tag cases that must not get worse with `regression`: `it(name, { tags: ['regression'] }, body)` (Python: `@eval_case(tags=["regression"])`).
 - Give files or directories, not a shell glob. Directories are scanned recursively for `.jsonl` files.
+
+Display names sort without locale collation. ASCII digit runs sort by integer value, so `case-2` comes before `case-10`; other text and ties sort by UTF-16 code units.
 
 ## Record runs
 
@@ -108,7 +110,7 @@ HTML previews recorded values at 300 characters and includes at most 4 KiB per v
 | `-h`, `--help`      | —                                                   | Print usage and exit 0.                                                                                       |
 | `--version`         | —                                                   | Print the version and exit 0.                                                                                 |
 
-`config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exits 0 when written, 1 for no matching runs or an operational error, and 2 for invalid arguments or a missing input path.
+`config` means the run's `configHash`; `config.<path>` reads object fields only. A missing value displays as `-`. `--by config.` is invalid. Report exits 0 when written, 1 for no matching runs or an operational error, and 2 for invalid arguments, a missing input path or an unsafe count sum.
 
 With `--k`, report shows each estimate's mean over `pass` and `fail` cases with at least `k`
 counted trials, and the number left out for having fewer. Markdown, the HTML latest run page, and
@@ -178,7 +180,7 @@ with the same input. They show each side's counts, win and not-worse rates, orde
 change. They count cases left out. If no scored case matches, they show each available full-run
 summary with no change. Pairwise results do not affect the gate.
 
-Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable rule detected a regression. It does not prove that no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments or a missing input path. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
+Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable rule detected a regression. It does not prove that no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum or a Fisher test above the computation limit. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
 
 ### The regression rule
 
@@ -224,6 +226,9 @@ comparisons are:
 
 The output computes this quantity at the observed baseline and trial counts. It is a model-based
 power estimate, not proof that a smaller change is absent; correlated trials can reduce power.
+
+To bound computation and keep Fisher results identical in both languages, the [rate contract](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md) limits the Fisher test and each binomial power calculation to 10,000,000 terms. A Fisher test above the limit or a count sum above `2^53 - 1` stops `compare` with exit 2 and a named error. A detectable-fall estimate above the limit instead says `not computed: too many trials to compute`; comparison and the gate still run.
+
 An allowed entirely missing base has no statistical comparison. A head-only series can pass if
 another series was compared, subject to the incomplete-head and cost rules.
 
@@ -239,6 +244,10 @@ The package root exports these functions:
 | `renderReport(summary, format?, trials?)` | Renders `html` (default) or `markdown`; trials add trace and log evidence.                                                                                                        |
 | `compareRuns(base, head, options?)`       | Builds a comparison. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), `maxCost`, and `k` (both off).                                    |
 | `renderComparison(comparison, format?)`   | Renders `text` (default) or `markdown`; serialize the returned models with `JSON.stringify` for JSON.                                                                             |
+
+`readHistory` reports a count above `2^53 - 1` as an invalid line. `readHistory`,
+`summarizeHistory` and `compareRuns` throw an `Error` named `UnsafeCount` when a count sum exceeds
+that limit; the class is not exported. The CLI catches it, prints the run or series, and exits 2.
 
 `compareRuns` validates gate options and rejects an ambiguous series. It does not select configs; filter the `HistoryRun[]` first. `Comparison` has `by`, resolved `gate`, `evals`, `notCompared`, and `regressed`. A compared eval exposes runs, differences, rates, tags, flips, checks, optional usage and metric changes, and `regression`. A `notCompared` series can carry a failed `cost` limit, `headStoppedBy`, or `headPartial`; `regressed` includes these and incomplete head series.
 

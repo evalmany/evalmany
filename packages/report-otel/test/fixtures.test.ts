@@ -1,0 +1,145 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  type ReadableSpan,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
+import type { TrialkitEvent } from '@trialkit/core';
+import { describe, expect, it } from 'vitest';
+import { otelReporter } from '../src/index.js';
+
+// The events and the spans of spec/fixtures/otel-export are the ones that the Python tests read:
+// both reporters export the same spans for the same events.
+const FIXTURES = fileURLToPath(new URL('../../../spec/fixtures/otel-export/', import.meta.url));
+const NAMES = readdirSync(FIXTURES)
+  .filter((file) => file.endsWith('.events.jsonl'))
+  .map((file) => file.replace(/\.events\.jsonl$/, ''))
+  .sort();
+
+interface Attributes {
+  [key: string]: unknown;
+}
+
+/** A span as a fixture writes it. Times are epoch nanoseconds as text: a JSON number cannot hold them. */
+interface FixtureSpan {
+  name: string;
+  /** The names of the ancestors, from the root; `null` for a span with no parent. */
+  parent: string[] | null;
+  startNs: string;
+  endNs: string;
+  attributes: Attributes;
+  events: { name: string; timeNs: string; attributes: Attributes }[];
+  status: { code: 'UNSET' | 'OK' | 'ERROR'; message?: string };
+}
+
+interface Fixture {
+  genAi: boolean;
+  spans: FixtureSpan[];
+}
+
+const NANOSECONDS_PER_SECOND = 1_000_000_000n;
+const STATUS_CODES = ['UNSET', 'OK', 'ERROR'] as const;
+
+function readFixture(name: string): Fixture {
+  return JSON.parse(readFileSync(join(FIXTURES, `${name}.spans.json`), 'utf8')) as Fixture;
+}
+
+function eventsOf(name: string): TrialkitEvent[] {
+  return readFileSync(join(FIXTURES, `${name}.events.jsonl`), 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line));
+}
+
+/** Epoch nanoseconds as text, from an OpenTelemetry time of seconds and nanoseconds. */
+function nanoseconds(time: readonly [number, number]): string {
+  return String(BigInt(time[0]) * NANOSECONDS_PER_SECOND + BigInt(time[1]));
+}
+
+/** The finished spans as fixtures write them, in the order in which they ended. */
+function fixtureSpans(spans: readonly ReadableSpan[]): FixtureSpan[] {
+  const byId = new Map(spans.map((span) => [span.spanContext().spanId, span]));
+  const ancestors = (span: ReadableSpan): string[] => {
+    const parentId = span.parentSpanContext?.spanId;
+    const parent = parentId === undefined ? undefined : byId.get(parentId);
+    return parent === undefined ? [] : [...ancestors(parent), parent.name];
+  };
+  return spans.map((span) => {
+    const code = STATUS_CODES[span.status.code] ?? 'UNSET';
+    const path = ancestors(span);
+    return {
+      name: span.name,
+      parent: path.length === 0 ? null : path,
+      startNs: nanoseconds(span.startTime),
+      endNs: nanoseconds(span.endTime),
+      attributes: { ...span.attributes },
+      events: span.events.map((event) => ({
+        name: event.name,
+        timeNs: nanoseconds(event.time),
+        attributes: { ...event.attributes },
+      })),
+      status: span.status.message === undefined ? { code } : { code, message: span.status.message },
+    };
+  });
+}
+
+async function exported(events: readonly TrialkitEvent[], genAi: boolean): Promise<FixtureSpan[]> {
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const reporter = otelReporter({ tracer: provider.getTracer('fixture'), genAi });
+  for (const event of events) await reporter.onEvent(event);
+  // Spans are exported when they end; forceFlush waits for the export to finish.
+  await provider.forceFlush();
+  return fixtureSpans(exporter.getFinishedSpans());
+}
+
+describe('the shared OpenTelemetry export fixtures', () => {
+  it('are the ten that the Python tests name', () => {
+    expect(NAMES).toEqual([
+      'checks',
+      'concurrent',
+      'errors',
+      'gen-ai',
+      'logs',
+      'nanoseconds',
+      'outcomes',
+      'pass',
+      'recorded-spans',
+      'unfinished',
+    ]);
+    const spans = readdirSync(FIXTURES)
+      .filter((file) => file.endsWith('.spans.json'))
+      .map((file) => file.replace(/\.spans\.json$/, ''));
+    expect(spans.sort()).toEqual(NAMES);
+  });
+
+  it.each(NAMES)('exports the spans of %s', async (name) => {
+    const fixture = readFixture(name);
+    expect(await exported(eventsOf(name), fixture.genAi)).toEqual(fixture.spans);
+  });
+
+  it.each(NAMES)('gives each span of %s a path of its own, and a parent that is a span', (name) => {
+    // A span names its parent by the names of its ancestors: two spans must not share a path.
+    const { spans } = readFixture(name);
+    const paths = spans.map((span) => JSON.stringify([...(span.parent ?? []), span.name]));
+    expect(new Set(paths).size).toBe(paths.length);
+    for (const span of spans) {
+      if (span.parent !== null) expect(paths).toContain(JSON.stringify(span.parent));
+    }
+  });
+
+  it.each(NAMES)('adds only attributes in genAi mode: %s', async (name) => {
+    const events = eventsOf(name);
+    const plain = await exported(events, false);
+    const rich = await exported(events, true);
+    const withoutAttributes = (spans: FixtureSpan[]) =>
+      spans.map((span) => ({ ...span, attributes: {} }));
+    expect(withoutAttributes(rich)).toEqual(withoutAttributes(plain));
+    for (const [index, span] of plain.entries()) {
+      expect(rich[index]?.attributes).toMatchObject(span.attributes);
+    }
+  });
+});

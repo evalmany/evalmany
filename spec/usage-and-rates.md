@@ -12,6 +12,51 @@ The usage/token-budget parity property generates task and scorer usage, missing 
 
 The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its counts are integers with `0 <= passes <= n`; `n = 0` returns `[0, 1]`. `rateDifference` / `rate_difference` computes the difference `a - b` of independent pass rates and its 95% Newcombe hybrid-score interval from the two Wilson intervals. Each rate must have `n > 0`. Case rates count only `pass` and `fail` cases; trial rates count their passing and failing trials, excluding errors.
 
+## Detectable fall
+
+The CLI estimates the smallest fall of the trial pass rate that the rate rule detects in 80% of
+comparisons under independent binomial trials. The binomial distribution for `n` trials has `n + 1`
+terms. To bound computation, check each side against the same 10,000,000-term limit as the Fisher
+tail before computing the estimate. At the limit the estimate is allowed; above it, comparison and
+the gate still run. Text and Markdown show `Detectable fall not computed: too many trials to
+compute.` JSON sets `detectableFall` to null and `detectableFallReason` to
+`too many trials to compute`. A null `detectableFall` without that reason instead means that even
+a fall to zero is detected in fewer than 80% of comparisons.
+The `cli/detectable-fall.json` fixture pins both sides of the bound for each input. The
+`fall-not-computed`, `fall-not-computed-no-gate-rate` and `fall-not-computed-json` rows in
+`cli/comparison-cases.json` pin the output.
+
+## One-sided Fisher tail for a case flip
+
+For fixed trial counts, a case that changes from pass to fail reports the one-sided Fisher exact
+p-value. It is the probability that the head has at most its observed number of passes, given the
+same total passes and failures and the head's trial count. This is a lower tail, not a two-sided
+sum of tables ordered by probability.
+
+Let `P` and `F` be the combined passes and failures, `H` the head trial count, and `h` the head
+passes. The possible head passes run from `lo = max(0, H - F)` to `hi = min(P, H)`. Set the
+relative weight at the mode `m = clamp(floor((H + 1) * (P + 1) / (P + F + 2)), lo, hi)` to 1.
+Starting at `m`, compute weights down to `lo` with
+`w(k - 1) = (w(k) * (k / (P - k + 1))) * ((F - H + k) / (H - k + 1))`.
+Then start again at the mode and compute weights up to `hi` with
+`w(k) = (w(k - 1) * ((P - k + 1) / k)) * ((H - k + 1) / (F - H + k))`.
+Evaluate operations in the stated order using binary64 arithmetic, without logarithms,
+exponentials or powers. Tail weights may underflow to zero.
+
+Add the four input counts with the exact count rule in [CLI output](cli.md#count-safety). Refuse a
+sum above `2^53 - 1` before computing the test. Enumerate at most `10,000,000` possible tables
+(`hi - lo + 1`). Check this bound before the tail or an early return: above it, `compare` exits 2,
+without writing a verdict, and names the series, both counts, the number of terms and the limit.
+This bounds the time and memory that an untrusted history can demand. When `h == hi`, the tail
+contains every table, so the p-value is exactly 1 without enumeration.
+
+Start the total with the mode weight, then add weights in the same order they are computed: first
+downward, then upward. Start the tail with the mode weight when `m <= h`, otherwise zero; add each
+weight with `k <= h` in that same order. The p-value is `tail / total`. Both accumulations are
+left-to-right additions, not compensated sums. The display calls a flip unlikely by chance when
+`p <= 0.05 * (1 + 4 * Number.EPSILON)`; this relative tolerance only applies to that cutoff.
+The `fisher-tail.json` fixture pins exact binary64 results in both languages.
+
 ## pass@k and pass^k
 
 For a case with `n` passing or failing trials and `c` passes, pass@k estimates the chance that at
@@ -39,3 +84,5 @@ In JSON, unavailable estimates have `status: "not computed"`, a reason, and null
 - `wilson.json`: 95% Wilson intervals, to 1e-12.
 - `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
 - `pass-at-k.json`: exact double results of the product above, invalid arguments, and aggregate cases.
+- `cli/fisher-tail.json`: exact one-sided Fisher tails, unsafe sums and the enumeration limit.
+- `cli/detectable-fall.json`: the binomial term limit on each side, tested without large allocations.

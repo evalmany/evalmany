@@ -58,11 +58,11 @@ Not sure that trialkit fits? See [when to use something else](#use-something-els
 
 ## Requirements and install
 
-| You write                                   | Needs                                                                                                                                       | Install                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| TypeScript with Vitest, Jest or `node:test` | Node.js 22.23.4 or later, TypeScript 5.4 or later, and Vitest 4.1.12+ or 5.0.3+ (on Vitest 3, upgrade first), Jest 29 or 30, or `node:test` | The command above                                |
-| Python with pytest                          | Python 3.11 or later and pytest 9                                                                                                           | `pip install pytest-trialkit`                    |
-| Reports and the pull-request gate           | Node.js, as above                                                                                                                           | `npm install --save-dev trialkit @trialkit/core` |
+| You write                                   | Needs                                                                                                                                       | Install                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| TypeScript with Vitest, Jest or `node:test` | Node.js 22.23.4 or later, TypeScript 5.4 or later, and Vitest 4.1.12+ or 5.0.3+ (on Vitest 3, upgrade first), Jest 29 or 30, or `node:test` | The command above                                                           |
+| Python with pytest                          | Python 3.11 or later and pytest 9                                                                                                           | `pip install pytest-trialkit`                                               |
+| Reports and the pull-request gate           | Node.js, as above, or Python 3.11 or later                                                                                                  | `npm install --save-dev trialkit @trialkit/core`, or `pip install trialkit` |
 
 The command above installs the Vitest adapter; for the other runners, install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md). [Packages](#packages) lists the supported versions of each runner and model client. [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example; its scorers and judges are the separate installs `trialkit-scorers` and `trialkit-judge`.
 
@@ -111,6 +111,8 @@ npx trialkit compare eval-history eval-results --fail-on-regression
 
 Keep past runs in `eval-history`, and give each run a `model` label: `compare` pairs runs by it (`--by` picks other labels). `report` shows pass rates, scores and trials as HTML (the default), Markdown or JSON. The HTML holds case inputs and outputs, so `--out eval-results/report.html` writes it under the ignored folder. With `--fail-on-regression`, `compare` exits 1 when a case tagged `regression` stops passing, a case that had a verdict ends in `error`, a set check stops passing, the trial pass rate falls significantly, or the head run is incomplete. Any other flip is listed and does not fail ([all rules](packages/cli/README.md#the-regression-rule), [example report](docs/guide.md#history-and-reports)). Let `compare` gate, not the eval step: [Gate a pull request](docs/guide.md#gate-a-pull-request).
 
+Python: `uvx trialkit compare eval-history eval-results --fail-on-regression` runs without Node.js; Python reports use Markdown or JSON.
+
 ## Packages
 
 Each package depends only on trialkit and the tool in its last column. Most projects need a runner adapter with `@trialkit/core`, and `trialkit` for reports and the gate. Each range starts at the oldest release that has the APIs we use and no known security advisory; CI tests that release.
@@ -139,10 +141,12 @@ Each package depends only on trialkit and the tool in its last column. Most proj
 | ---------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
 | [`pytest-trialkit`](python/pytest/README.md)               | pytest plugin                                                        | `pytest` >=9.0.3,<10                              |
 | [`trialkit-core`](python/core/README.md)                   | Python core                                                          | None                                              |
+| [`trialkit`](python/cli/README.md)                         | Python CLI: init, reports and regression gates                       | None                                              |
 | [`trialkit-scorers`](python/scorers/README.md)             | Deterministic scorers                                                | None                                              |
 | [`trialkit-cases`](python/cases/README.md)                 | Cases from YAML and TOML files; drafts to YAML or JSON Lines         | TOML: standard library; YAML: extra `ruamel.yaml` |
 | [`trialkit-judge`](python/judge/README.md)                 | Judges, calibration, an OpenAI-compatible client and drafts of cases | None (standard library HTTP)                      |
 | [`trialkit-report-mlflow`](python/report-mlflow/README.md) | MLflow reporter                                                      | None (standard library HTTP)                      |
+| [`trialkit-report-otel`](python/report-otel/README.md)     | OpenTelemetry reporter                                               | `opentelemetry-api` >=1.45.2,<2                   |
 
 ## Use something else when
 

@@ -1,0 +1,2023 @@
+{
+  "renders": [
+    {
+      "name": "regressed",
+      "format": "text",
+      "model": {
+        "by": ["model", "config.effort"],
+        "gate": { "flips": ["regression", "billing"], "rate": true, "maxCost": 2.5 },
+        "evals": [
+          {
+            "name": "classify",
+            "key": ["gpt-5.2", "low"],
+            "base": {
+              "runId": "run-1111",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 3,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "run-2222",
+              "time": "2026-11-02T12:30:00+02:00",
+              "runs": 1,
+              "policy": { "trials": 3, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+              "stoppedBy": "tokenBudget"
+            },
+            "differences": [
+              {
+                "kind": "dataset",
+                "name": "hash",
+                "base": "sha256:0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "head": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+              },
+              { "kind": "policy", "name": "trials", "base": "1", "head": "3" },
+              { "kind": "scorer", "name": "exact version", "base": "1", "head": "2" },
+              {
+                "kind": "judge",
+                "name": "quality prompt hash",
+                "base": "sha256:0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "head": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+              },
+              { "kind": "config", "name": "effort", "base": "low", "head": "high" },
+              { "kind": "config", "name": "model", "base": "a", "head": "b" },
+              {
+                "kind": "label",
+                "name": "commit",
+                "base": "0123456789abcdef0123456789abcdef01234567",
+                "head": "abcdef0123456789"
+              },
+              { "kind": "label", "name": "prompt", "base": "v1", "head": "-" }
+            ],
+            "cases": {
+              "compared": 20,
+              "uncounted": ["u2", "u10"],
+              "inputChanged": ["i1"],
+              "onlyBase": ["b1", "b2", "b3", "b4", "b5", "b6", "b7"],
+              "onlyHead": ["h1"]
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 9, "n": 12, "rate": 0.75 },
+                "head": { "passes": 6, "n": 12, "rate": 0.5 },
+                "change": { "difference": -0.25, "low": -0.4999, "high": 0.0004 }
+              },
+              "trials": {
+                "base": { "passes": 13, "n": 16, "rate": 0.8125 },
+                "head": { "passes": 8, "n": 16, "rate": 0.5 },
+                "change": { "difference": -0.3125, "low": -0.5, "high": -0.0625 }
+              }
+            },
+            "tags": [
+              {
+                "tag": "billing",
+                "cases": {
+                  "base": { "passes": 13, "n": 16, "rate": 0.8125 },
+                  "head": { "passes": 13, "n": 16, "rate": 0.8125 },
+                  "change": { "difference": -0.0004, "low": -0.0004, "high": 0.0005 }
+                },
+                "trials": {
+                  "base": { "passes": 13, "n": 16, "rate": 0.8125 },
+                  "head": { "passes": 13, "n": 16, "rate": 0.8125 },
+                  "change": { "difference": 0.0004, "low": -0.0005, "high": 0.0005 }
+                }
+              },
+              {
+                "tag": "x|y",
+                "cases": {
+                  "base": null,
+                  "head": { "passes": 2, "n": 4, "rate": 0.5 },
+                  "change": null
+                },
+                "trials": {
+                  "base": null,
+                  "head": { "passes": 2, "n": 4, "rate": 0.5 },
+                  "change": null
+                }
+              }
+            ],
+            "flips": [
+              {
+                "caseId": "😀",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.0004
+              },
+              {
+                "caseId": "é",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 2, "failures": 1, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.0625
+              },
+              {
+                "caseId": "case-2",
+                "kind": "errored",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "error", "passes": 0, "failures": 0, "errors": 2 }
+              },
+              {
+                "caseId": "case-10",
+                "kind": "flipped",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.05
+              },
+              {
+                "caseId": "case-11",
+                "kind": "flipped",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 1, "failures": 2, "errors": 0 },
+                "pValue": 0.0625
+              },
+              {
+                "caseId": "case-3",
+                "kind": "improvement",
+                "base": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "head": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 }
+              },
+              {
+                "caseId": "case-4",
+                "kind": "change",
+                "base": { "outcome": "skip", "passes": 0, "failures": 0, "errors": 0 },
+                "head": { "outcome": "pass", "passes": 1, "failures": 0, "errors": 1 }
+              }
+            ],
+            "checkFlips": [
+              {
+                "name": "quality",
+                "kind": "regression",
+                "base": { "outcome": "pass" },
+                "head": { "outcome": "fail" }
+              },
+              {
+                "name": "tone",
+                "kind": "improvement",
+                "base": { "outcome": "error" },
+                "head": { "outcome": "pass" }
+              },
+              {
+                "name": "length",
+                "kind": "change",
+                "base": { "outcome": "skip" },
+                "head": { "outcome": "fail" }
+              }
+            ],
+            "regression": {
+              "cases": ["😀", "é"],
+              "errored": ["case-2"],
+              "checks": ["quality", "latency"],
+              "trialPassRate": true,
+              "stoppedEarly": true,
+              "removed": ["b1", "b2", "lost-1"],
+              "partial": { "ran": 18, "size": 20 },
+              "cost": { "limit": 2.5, "actual": 3.0000000000000004 }
+            },
+            "checksOnlyBase": ["c1", "c2", "c3", "c4", "c5", "c6", "c7"],
+            "checksOnlyHead": ["tone-2"],
+            "usage": {
+              "cost USD": { "base": null, "head": 3.0000000000000004, "change": null },
+              "tokens input": { "base": 1234567890123, "head": 1500, "change": -1234567888623 },
+              "tokens output": {
+                "base": 0.1,
+                "head": 0.30000000000000004,
+                "change": 0.20000000000000004
+              }
+            },
+            "metrics": {
+              "2": { "base": 12.5, "head": 12.5, "change": 0 },
+              "10": { "base": 0.5, "head": 0.5, "change": 0 },
+              "a": { "base": 1e21, "head": 2.5e-7, "change": -1e21 }
+            }
+          }
+        ],
+        "notCompared": [],
+        "regressed": true
+      },
+      "expected": "expected/comparison-regressed.txt"
+    },
+    {
+      "name": "estimates",
+      "format": "text",
+      "model": {
+        "by": [],
+        "gate": { "flips": ["regression"], "rate": true },
+        "evals": [
+          {
+            "name": "extract",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 5,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 3, "n": 4, "rate": 0.75 },
+                "head": { "passes": 4, "n": 4, "rate": 1 },
+                "change": { "difference": 0.25, "low": -0.1, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 9, "n": 12, "rate": 0.75 },
+                "head": { "passes": 10, "n": 12, "rate": 0.8333333333333334 },
+                "change": { "difference": 0.0625, "low": -0.2, "high": 0.3 },
+                "detectableFall": 0.07
+              }
+            },
+            "tags": [],
+            "flips": [
+              {
+                "caseId": "a",
+                "kind": "flipped",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.05
+              },
+              {
+                "caseId": "b",
+                "kind": "flipped",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.050000000000000044
+              },
+              {
+                "caseId": "c",
+                "kind": "flipped",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.05000000000000005
+              },
+              {
+                "caseId": "d",
+                "kind": "improvement",
+                "base": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "head": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "pValue": 0.01
+              }
+            ],
+            "checkFlips": [],
+            "regression": null,
+            "passK": [
+              {
+                "k": 1,
+                "included": 4,
+                "excluded": 1,
+                "base": { "passAtK": 0.8125, "passHatK": 0.5 },
+                "head": { "passAtK": 1, "passHatK": 0.75 },
+                "change": { "passAtK": 0.1875, "passHatK": 0.25 },
+                "cases": [
+                  {
+                    "caseId": "a",
+                    "base": { "passAtK": 0.5, "passHatK": 0.25 },
+                    "head": { "passAtK": 1, "passHatK": 0.5 },
+                    "change": { "passAtK": 0.5, "passHatK": 0.25 }
+                  },
+                  {
+                    "caseId": "b",
+                    "base": {
+                      "passAtK": null,
+                      "passHatK": null,
+                      "status": "not computed",
+                      "reason": "fewer than k counted trials"
+                    },
+                    "head": {
+                      "passAtK": null,
+                      "passHatK": null,
+                      "status": "not computed",
+                      "reason": "fewer than k counted trials"
+                    },
+                    "change": {
+                      "passAtK": null,
+                      "passHatK": null,
+                      "status": "not computed",
+                      "reason": "fewer than k counted trials"
+                    }
+                  }
+                ]
+              },
+              {
+                "k": 3,
+                "included": null,
+                "excluded": null,
+                "base": null,
+                "head": null,
+                "change": null,
+                "cases": [],
+                "status": "not computed",
+                "reason": "earlyStop is on"
+              },
+              {
+                "k": 5,
+                "included": 0,
+                "excluded": 2,
+                "base": null,
+                "head": null,
+                "change": null,
+                "cases": [],
+                "status": "not computed"
+              }
+            ],
+            "pairwise": [
+              {
+                "name": "judge",
+                "version": "1",
+                "base": {
+                  "candidate": 3,
+                  "baseline": 2,
+                  "tie": 1,
+                  "orderFlips": 1,
+                  "orderReported": 4,
+                  "n": 6,
+                  "candidateShare": 0.5833333333333334,
+                  "candidateShareInterval": { "low": 0.45, "high": 0.8125 },
+                  "notWorseRate": 0.6666666666666666,
+                  "notWorseInterval": { "low": 0.2, "high": 0.9375 },
+                  "orderFlipRate": 0.25,
+                  "orderFlipInterval": { "low": 0.05, "high": 0.7 }
+                },
+                "head": {
+                  "candidate": 5,
+                  "baseline": 0,
+                  "tie": 1,
+                  "orderFlips": 1,
+                  "orderReported": 4,
+                  "n": 6,
+                  "candidateShare": 0.9166666666666666,
+                  "candidateShareInterval": { "low": 0.45, "high": 0.8125 },
+                  "notWorseRate": null,
+                  "notWorseInterval": { "low": 0.2, "high": 0.9375 },
+                  "orderFlipRate": null,
+                  "orderFlipInterval": { "low": 0.05, "high": 0.7 }
+                },
+                "comparedCases": 6,
+                "baseExcluded": 1,
+                "headExcluded": 0,
+                "change": {
+                  "candidate": 2,
+                  "baseline": -2,
+                  "tie": 0,
+                  "candidateShare": 0.0625,
+                  "notWorseRate": null,
+                  "orderFlips": 0,
+                  "orderReported": 1
+                }
+              },
+              {
+                "name": "tone",
+                "version": "2",
+                "base": {
+                  "candidate": 1,
+                  "baseline": 1,
+                  "tie": 0,
+                  "orderFlips": 1,
+                  "orderReported": 4,
+                  "n": 2,
+                  "candidateShare": 0.5,
+                  "candidateShareInterval": { "low": 0.45, "high": 0.8125 },
+                  "notWorseRate": 0.6666666666666666,
+                  "notWorseInterval": { "low": 0.2, "high": 0.9375 },
+                  "orderFlipRate": 0.25,
+                  "orderFlipInterval": { "low": 0.05, "high": 0.7 }
+                },
+                "head": null,
+                "comparedCases": 0,
+                "baseExcluded": 2,
+                "headExcluded": 0,
+                "change": null,
+                "reason": "scorer absent on one side"
+              }
+            ]
+          }
+        ],
+        "notCompared": [
+          {
+            "name": "broken",
+            "key": [],
+            "base": "completed",
+            "head": "incomplete",
+            "passK": [
+              {
+                "k": 1,
+                "included": null,
+                "excluded": null,
+                "base": null,
+                "head": null,
+                "change": null,
+                "cases": [],
+                "status": "not computed",
+                "reason": "a completed run is missing on one side"
+              }
+            ]
+          },
+          {
+            "name": "tone",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "cases": { "uncounted": ["x"], "inputChanged": [], "onlyBase": [], "onlyHead": [] },
+            "pairwise": [
+              {
+                "name": "judge",
+                "version": "1",
+                "base": {
+                  "candidate": 1,
+                  "baseline": 0,
+                  "tie": 0,
+                  "orderFlips": 1,
+                  "orderReported": 4,
+                  "n": 1,
+                  "candidateShare": 1,
+                  "candidateShareInterval": { "low": 0.45, "high": 0.8125 },
+                  "notWorseRate": 0.6666666666666666,
+                  "notWorseInterval": { "low": 0.2, "high": 0.9375 },
+                  "orderFlipRate": 0.25,
+                  "orderFlipInterval": { "low": 0.05, "high": 0.7 }
+                },
+                "head": {
+                  "candidate": 0,
+                  "baseline": 1,
+                  "tie": 0,
+                  "orderFlips": 1,
+                  "orderReported": 4,
+                  "n": 1,
+                  "candidateShare": 0,
+                  "candidateShareInterval": { "low": 0.45, "high": 0.8125 },
+                  "notWorseRate": 0.6666666666666666,
+                  "notWorseInterval": { "low": 0.2, "high": 0.9375 },
+                  "orderFlipRate": 0.25,
+                  "orderFlipInterval": { "low": 0.05, "high": 0.7 }
+                },
+                "comparedCases": 0,
+                "baseExcluded": 0,
+                "headExcluded": 0,
+                "change": null,
+                "reason": "no shared scored cases with the same input"
+              }
+            ]
+          },
+          { "name": "plain", "key": [], "base": "none", "head": "completed" }
+        ],
+        "regressed": false
+      },
+      "expected": "expected/comparison-estimates.txt"
+    },
+    {
+      "name": "nothing-compared",
+      "format": "markdown",
+      "model": {
+        "by": ["config"],
+        "gate": { "flips": "none", "rate": true },
+        "evals": [],
+        "notCompared": [
+          { "name": "triage", "key": ["m_1"], "base": "none", "head": "completed" },
+          { "name": "broken", "key": [], "base": "completed", "head": "incomplete" },
+          {
+            "name": "stable_cases",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "cases": { "uncounted": [], "inputChanged": [], "onlyBase": ["a"], "onlyHead": ["b"] }
+          },
+          {
+            "name": "edited",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "cases": { "uncounted": [], "inputChanged": ["a", "b"], "onlyBase": [], "onlyHead": [] }
+          },
+          {
+            "name": "errors",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "cases": { "uncounted": ["a", "b"], "inputChanged": [], "onlyBase": [], "onlyHead": [] }
+          },
+          {
+            "name": "stopped",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "headStoppedBy": "tokenBudget",
+            "headPartial": { "ran": 3, "size": 9 },
+            "checksOnlyBase": ["q"],
+            "checksOnlyHead": ["r"],
+            "cost": { "limit": 1, "actual": null, "runId": "run-9" }
+          },
+          {
+            "name": "costly",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "cost": { "limit": 0.25, "actual": 0.30000000000000004 }
+          },
+          {
+            "name": "unknown",
+            "key": [],
+            "base": "completed",
+            "head": "completed",
+            "cost": { "limit": 1, "actual": null }
+          }
+        ],
+        "regressed": false
+      },
+      "expected": "expected/comparison-nothing-compared.txt"
+    },
+    {
+      "name": "gate-one-series",
+      "format": "text",
+      "model": {
+        "by": ["model"],
+        "gate": { "flips": ["regression"], "rate": true },
+        "evals": [],
+        "notCompared": [
+          { "name": "triage", "key": ["m"], "base": "none", "head": "completed" },
+          { "name": "broken", "key": ["m"], "base": "completed", "head": "incomplete" }
+        ],
+        "regressed": false
+      },
+      "expected": "expected/comparison-gate-one-series.txt"
+    },
+    {
+      "name": "gate-two-series",
+      "format": "text",
+      "model": {
+        "by": ["model"],
+        "gate": { "flips": ["regression"], "rate": true },
+        "evals": [],
+        "notCompared": [
+          { "name": "triage", "key": ["m"], "base": "none", "head": "completed" },
+          { "name": "broken", "key": ["m"], "base": "completed", "head": "incomplete" },
+          { "name": "stopped", "key": ["m"], "base": "completed", "head": "incomplete" }
+        ],
+        "regressed": false
+      },
+      "expected": "expected/comparison-gate-two-series.txt"
+    },
+    {
+      "name": "quiet",
+      "format": "text",
+      "model": {
+        "by": [],
+        "gate": { "flips": "all", "rate": false },
+        "evals": [
+          {
+            "name": "few",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 2,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 },
+                "detectableFall": null
+              }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          },
+          {
+            "name": "uncounted 😀",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 1,
+              "uncounted": ["x"],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": { "base": null, "head": null, "change": null },
+              "trials": { "base": null, "head": null, "change": null }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          }
+        ],
+        "notCompared": [],
+        "regressed": false
+      },
+      "expected": "expected/comparison-quiet.txt"
+    },
+    {
+      "name": "rate-rule",
+      "format": "text",
+      "model": {
+        "by": [],
+        "gate": { "flips": "all", "rate": true },
+        "evals": [
+          {
+            "name": "few",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 2,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 },
+                "detectableFall": null
+              }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          },
+          {
+            "name": "no rates",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 0,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": { "base": null, "head": null, "change": null },
+              "trials": { "base": null, "head": null, "change": null }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          },
+          {
+            "name": "no fall",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 0,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": { "base": null, "head": null, "change": null },
+              "trials": {
+                "base": { "passes": 1, "n": 1, "rate": 1 },
+                "head": { "passes": 1, "n": 1, "rate": 1 },
+                "change": null
+              }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          }
+        ],
+        "notCompared": [],
+        "regressed": false
+      },
+      "expected": "expected/comparison-rate-rule.txt"
+    },
+    {
+      "name": "fall-not-computed",
+      "format": "text",
+      "model": {
+        "by": [],
+        "gate": { "flips": ["regression"], "rate": true },
+        "evals": [
+          {
+            "name": "not regressed",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 2,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
+                "detectableFall": null,
+                "detectableFallReason": "too many trials to compute"
+              }
+            },
+            "tags": [],
+            "flips": [
+              {
+                "caseId": "a",
+                "kind": "flipped",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.01
+              }
+            ],
+            "checkFlips": [],
+            "regression": null
+          },
+          {
+            "name": "regressed",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 2,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
+                "detectableFall": null,
+                "detectableFallReason": "too many trials to compute"
+              }
+            },
+            "tags": [],
+            "flips": [
+              {
+                "caseId": "b",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.01
+              }
+            ],
+            "checkFlips": [],
+            "regression": {
+              "cases": ["b"],
+              "errored": [],
+              "checks": [],
+              "trialPassRate": false,
+              "stoppedEarly": false
+            }
+          }
+        ],
+        "notCompared": [],
+        "regressed": true
+      },
+      "expected": "expected/comparison-fall-not-computed.txt"
+    },
+    {
+      "name": "fall-not-computed-no-gate-rate",
+      "format": "markdown",
+      "model": {
+        "by": [],
+        "gate": { "flips": ["regression"], "rate": false },
+        "evals": [
+          {
+            "name": "not regressed",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 2,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
+                "detectableFall": null,
+                "detectableFallReason": "too many trials to compute"
+              }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          }
+        ],
+        "notCompared": [],
+        "regressed": false
+      },
+      "expected": "expected/comparison-fall-not-computed-no-gate-rate.txt"
+    },
+    {
+      "name": "fall-not-computed-json",
+      "format": "json",
+      "model": {
+        "by": [],
+        "gate": { "flips": ["regression"], "rate": false },
+        "evals": [
+          {
+            "name": "not regressed",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 2,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 2, "rate": 1 },
+                "head": { "passes": 2, "n": 2, "rate": 1 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
+                "detectableFall": null,
+                "detectableFallReason": "too many trials to compute"
+              }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          }
+        ],
+        "notCompared": [],
+        "regressed": false
+      },
+      "expected": "expected/comparison-fall-not-computed-json.txt"
+    },
+    {
+      "name": "empty-lists",
+      "format": "text",
+      "model": {
+        "by": [],
+        "gate": { "flips": ["regression"], "rate": true },
+        "evals": [
+          {
+            "name": "empty",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 0,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": { "base": null, "head": null, "change": null },
+              "trials": { "base": null, "head": null, "change": null }
+            },
+            "tags": [],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null,
+            "passK": [],
+            "pairwise": [],
+            "usage": {},
+            "metrics": {},
+            "checksOnlyBase": [],
+            "checksOnlyHead": []
+          }
+        ],
+        "notCompared": [
+          { "name": "k", "key": [], "base": "completed", "head": "none", "passK": [] },
+          { "name": "pairs", "key": [], "base": "completed", "head": "none", "pairwise": [] }
+        ],
+        "regressed": false
+      },
+      "expected": "expected/comparison-empty-lists.txt"
+    },
+    {
+      "name": "rates-do-not-compare",
+      "format": "text",
+      "model": {
+        "by": [],
+        "gate": { "flips": ["regression"], "rate": true },
+        "evals": [
+          {
+            "name": "apart",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 3, "verdict": "all", "earlyStop": true, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 3,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": []
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 2, "n": 3, "rate": 0.6666666666666666 },
+                "head": { "passes": 2, "n": 3, "rate": 0.6666666666666666 },
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
+              "trials": {
+                "base": { "passes": 6, "n": 9, "rate": 0.6666666666666666 },
+                "head": { "passes": 5, "n": 7, "rate": 0.7142857142857143 },
+                "change": null,
+                "reason": "the trial policy differs (trials 1 → 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials"
+              }
+            },
+            "tags": [
+              {
+                "tag": "t",
+                "cases": {
+                  "base": { "passes": 1, "n": 2, "rate": 0.5 },
+                  "head": { "passes": 1, "n": 2, "rate": 0.5 },
+                  "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                },
+                "trials": {
+                  "base": { "passes": 3, "n": 4, "rate": 0.75 },
+                  "head": { "passes": 2, "n": 3, "rate": 0.6666666666666666 },
+                  "change": null,
+                  "reason": "x"
+                }
+              }
+            ],
+            "flips": [],
+            "checkFlips": [],
+            "regression": null
+          }
+        ],
+        "notCompared": [],
+        "regressed": false
+      },
+      "expected": "expected/comparison-rates-do-not-compare.txt"
+    },
+    {
+      "name": "many-flips",
+      "format": "markdown",
+      "model": {
+        "by": [],
+        "gate": { "flips": "all", "rate": true },
+        "evals": [
+          {
+            "name": "many",
+            "key": [],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [],
+            "cases": {
+              "compared": 22,
+              "uncounted": [],
+              "inputChanged": [],
+              "onlyBase": [],
+              "onlyHead": ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08"]
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 22, "n": 22, "rate": 1 },
+                "head": { "passes": 0, "n": 22, "rate": 0 },
+                "change": { "difference": -1, "low": -1, "high": -0.8 }
+              },
+              "trials": {
+                "base": { "passes": 66, "n": 66, "rate": 1 },
+                "head": { "passes": 0, "n": 66, "rate": 0 },
+                "change": { "difference": -1, "low": -1, "high": -0.9375 }
+              }
+            },
+            "tags": [],
+            "flips": [
+              {
+                "caseId": "m01",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m02",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m03",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m04",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m05",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m06",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m07",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m08",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m09",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m10",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m11",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m12",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m13",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m14",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m15",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m16",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m17",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m18",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m19",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m20",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m21",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 }
+              },
+              {
+                "caseId": "m22",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "pValue": 0.05
+              }
+            ],
+            "checkFlips": [],
+            "regression": {
+              "cases": ["m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08"],
+              "errored": [],
+              "checks": [],
+              "trialPassRate": false,
+              "stoppedEarly": false
+            }
+          }
+        ],
+        "notCompared": [],
+        "regressed": true
+      },
+      "expected": "expected/comparison-many-flips.txt"
+    },
+    {
+      "name": "escapes",
+      "format": "markdown",
+      "model": {
+        "by": ["model"],
+        "gate": { "flips": ["v_1|x"], "rate": true },
+        "evals": [
+          {
+            "name": "esc_eval <1>",
+            "key": ["a|b", "*x*"],
+            "base": {
+              "runId": "base-run",
+              "time": "2026-11-01T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "head": {
+              "runId": "head-run",
+              "time": "2026-11-02T10:00:00.000Z",
+              "runs": 1,
+              "policy": { "trials": 1, "verdict": "all", "earlyStop": false, "errorRetries": 0 }
+            },
+            "differences": [{ "kind": "config", "name": "k`ey", "base": "[1]", "head": "~2~" }],
+            "cases": {
+              "compared": 2,
+              "uncounted": ["# h & \\"],
+              "inputChanged": [],
+              "onlyBase": ["case_<1>", "line\r\n  break"],
+              "onlyHead": ["x|y"]
+            },
+            "rates": {
+              "cases": {
+                "base": { "passes": 1, "n": 1, "rate": 1 },
+                "head": { "passes": 0, "n": 1, "rate": 0 },
+                "change": { "difference": -1, "low": -1, "high": 0.1 }
+              },
+              "trials": {
+                "base": { "passes": 1, "n": 1, "rate": 1 },
+                "head": { "passes": 0, "n": 1, "rate": 0 },
+                "change": { "difference": -1, "low": -1, "high": 0.1 }
+              }
+            },
+            "tags": [
+              {
+                "tag": "v_1|x",
+                "cases": {
+                  "base": { "passes": 1, "n": 1, "rate": 1 },
+                  "head": { "passes": 0, "n": 1, "rate": 0 },
+                  "change": { "difference": -1, "low": -1, "high": 0.1 }
+                },
+                "trials": {
+                  "base": { "passes": 1, "n": 1, "rate": 1 },
+                  "head": { "passes": 0, "n": 1, "rate": 0 },
+                  "change": { "difference": -1, "low": -1, "high": 0.1 }
+                }
+              }
+            ],
+            "flips": [
+              {
+                "caseId": "case_<1>",
+                "kind": "regression",
+                "base": { "outcome": "pass", "passes": 1, "failures": 0, "errors": 0 },
+                "head": { "outcome": "fail", "passes": 0, "failures": 1, "errors": 0 },
+                "pValue": 0.5
+              }
+            ],
+            "checkFlips": [],
+            "regression": {
+              "cases": ["case_<1>"],
+              "errored": [],
+              "checks": [],
+              "trialPassRate": false,
+              "stoppedEarly": false
+            }
+          }
+        ],
+        "notCompared": [],
+        "regressed": true
+      },
+      "expected": "expected/comparison-escapes.txt"
+    },
+    {
+      "name": "json",
+      "format": "json",
+      "model": {
+        "by": ["モデル", "config.a"],
+        "gate": { "flips": ["regression"], "rate": true, "maxCost": 0.30000000000000004 },
+        "evals": [],
+        "notCompared": [
+          {
+            "name": "😀",
+            "key": [],
+            "base": "completed",
+            "head": "incomplete",
+            "cost": { "limit": 1e21, "actual": 0 },
+            "cases": { "uncounted": [], "inputChanged": [], "onlyBase": [], "onlyHead": [] }
+          }
+        ],
+        "regressed": true
+      },
+      "expected": "expected/comparison-json.txt"
+    }
+  ],
+  "regressionTexts": [
+    {
+      "name": "no-regression",
+      "evaluation": {
+        "regression": null,
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": ""
+    },
+    {
+      "name": "case-with-tag",
+      "evaluation": {
+        "regression": {
+          "cases": ["b"],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "1 case tagged regression changed from pass to fail or error (b)"
+    },
+    {
+      "name": "cases-of-every-tag",
+      "evaluation": {
+        "regression": {
+          "cases": ["b", "c"],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": "all", "rate": true },
+      "expected": "2 cases changed from pass to fail or error (b, c)"
+    },
+    {
+      "name": "rule-none",
+      "evaluation": {
+        "regression": {
+          "cases": ["b"],
+          "errored": ["c"],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": "none", "rate": true },
+      "expected": "1 case changed from pass to fail or error (b); 1 case ended in error in head (c)"
+    },
+    {
+      "name": "cases-of-two-tags",
+      "evaluation": {
+        "regression": {
+          "cases": ["b"],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["a", "b"], "rate": true },
+      "expected": "1 case tagged a or b changed from pass to fail or error (b)"
+    },
+    {
+      "name": "errored",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": ["c", "d"],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": "all", "rate": true },
+      "expected": "2 cases ended in error in head (c, d)"
+    },
+    {
+      "name": "removed-and-lost",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "removed": ["x", "y", "z"]
+        },
+        "cases": { "onlyBase": ["x", "y"] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "2 cases tagged regression removed (x, y); 1 case tagged regression lost its verdict (z)"
+    },
+    {
+      "name": "lost-two",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "removed": ["p", "q"]
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "2 cases tagged regression lost their verdict (p, q)"
+    },
+    {
+      "name": "removed-one",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "removed": ["x"]
+        },
+        "cases": { "onlyBase": ["x"] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": "none", "rate": true },
+      "expected": "1 case removed (x)"
+    },
+    {
+      "name": "set-check-changed-and-lost",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": ["q", "l"],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [
+          {
+            "name": "q",
+            "kind": "regression",
+            "base": { "name": "q", "outcome": "pass" },
+            "head": { "name": "q", "outcome": "fail" }
+          },
+          {
+            "name": "l",
+            "kind": "improvement",
+            "base": { "name": "l", "outcome": "fail" },
+            "head": { "name": "l", "outcome": "pass" }
+          }
+        ],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "1 set check changed from pass to fail or error (q); 1 set check lost its verdict (l)"
+    },
+    {
+      "name": "set-checks-lost",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": ["l1", "l2"],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "2 set checks lost their verdict (l1, l2)"
+    },
+    {
+      "name": "trial-pass-rate",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": true,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": {
+          "trials": {
+            "change": { "difference": -0.6666666666666666, "low": -0.808, "high": -0.455 }
+          }
+        },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)"
+    },
+    {
+      "name": "trial-pass-rate-without-change",
+      "evaluation": {
+        "regression": {
+          "cases": ["b"],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": true,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "1 case tagged regression changed from pass to fail or error (b)"
+    },
+    {
+      "name": "stopped-early-by",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": true
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": { "stoppedBy": "tokenBudget" }
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "the head run stopped early (tokenBudget)"
+    },
+    {
+      "name": "stopped-early",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": true
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "the head run stopped early"
+    },
+    {
+      "name": "stopped-early-by-nothing",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": true
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": { "stoppedBy": "" }
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "the head run stopped early"
+    },
+    {
+      "name": "partial",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "partial": { "ran": 5, "size": 9 }
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "5 of 9 cases ran in head"
+    },
+    {
+      "name": "cost-unknown",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "cost": { "limit": 1, "actual": null }
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "head cost is unknown (limit 1 USD)"
+    },
+    {
+      "name": "cost-exceeds",
+      "evaluation": {
+        "regression": {
+          "cases": [],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "cost": { "limit": 0.25, "actual": 0.30000000000000004 }
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "head cost 0.3 USD exceeds 0.25 USD"
+    },
+    {
+      "name": "seven-ids",
+      "evaluation": {
+        "regression": {
+          "cases": ["c1", "c2", "c3", "c4", "c5", "c6", "c7"],
+          "errored": [],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "7 cases tagged regression changed from pass to fail or error (c1, c2, c3, c4, c5, … 2 more)"
+    }
+  ],
+  "notComparedTexts": [
+    {
+      "name": "no-base",
+      "series": { "name": "triage", "key": [], "base": "none", "head": "completed" },
+      "expected": "triage: no run in base"
+    },
+    {
+      "name": "series-values",
+      "series": {
+        "name": "triage",
+        "key": ["gpt-5.2", "low"],
+        "base": "completed",
+        "head": "none"
+      },
+      "expected": "triage · gpt-5.2 · low: no run in head"
+    },
+    {
+      "name": "no-run",
+      "series": { "name": "triage", "key": [], "base": "none", "head": "none" },
+      "expected": "triage: no run in base; no run in head"
+    },
+    {
+      "name": "no-completed-run",
+      "series": { "name": "triage", "key": [], "base": "incomplete", "head": "incomplete" },
+      "expected": "triage: no run in base completed; no run in head completed"
+    },
+    {
+      "name": "head-stopped",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "headStoppedBy": "tokenBudget"
+      },
+      "expected": "triage: head run stopped early (tokenBudget)"
+    },
+    {
+      "name": "head-partial",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "headPartial": { "ran": 3, "size": 9 }
+      },
+      "expected": "triage: 3 of 9 cases ran in head"
+    },
+    {
+      "name": "cases-in-one-run",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cases": { "uncounted": [], "inputChanged": [], "onlyBase": ["a"], "onlyHead": ["b", "c"] }
+      },
+      "expected": "triage: no case is in both runs (only in base: a; only in head: b, c)"
+    },
+    {
+      "name": "input-changed",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cases": { "uncounted": [], "inputChanged": ["a", "b"], "onlyBase": [], "onlyHead": [] }
+      },
+      "expected": "triage: no case is in both runs with the same input (input changed: a, b)"
+    },
+    {
+      "name": "not-counted",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cases": { "uncounted": ["u"], "inputChanged": ["i"], "onlyBase": ["a"], "onlyHead": [] }
+      },
+      "expected": "triage: no case passed or failed in both runs (in both runs: u; input changed: i; only in base: a)"
+    },
+    {
+      "name": "no-case-at-all",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cases": { "uncounted": [], "inputChanged": [], "onlyBase": [], "onlyHead": [] }
+      },
+      "expected": "triage: no case is in both runs"
+    },
+    {
+      "name": "seven-ids",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cases": {
+          "uncounted": [],
+          "inputChanged": [],
+          "onlyBase": ["b1", "b2", "b3", "b4", "b5", "b6", "b7"],
+          "onlyHead": []
+        }
+      },
+      "expected": "triage: no case is in both runs (only in base: b1, b2, b3, b4, b5, … 2 more)"
+    },
+    {
+      "name": "set-checks-in-base",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "checksOnlyBase": ["q", "r"]
+      },
+      "expected": "triage: set checks only in base: q, r"
+    },
+    {
+      "name": "set-checks-in-head",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "checksOnlyHead": ["q"]
+      },
+      "expected": "triage: set checks only in head: q"
+    },
+    {
+      "name": "set-checks-in-both",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "checksOnlyBase": ["q"],
+        "checksOnlyHead": ["r"]
+      },
+      "expected": "triage: set checks only in base: q; set checks only in head: r"
+    },
+    {
+      "name": "cost-unknown-run",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cost": { "limit": 1, "actual": null, "runId": "run-9" }
+      },
+      "expected": "triage: head cost is unknown (run run-9)"
+    },
+    {
+      "name": "cost-unknown-no-run",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cost": { "limit": 1, "actual": null }
+      },
+      "expected": "triage: head cost is unknown (no completed run)"
+    },
+    {
+      "name": "cost-exceeds",
+      "series": {
+        "name": "triage",
+        "key": [],
+        "base": "completed",
+        "head": "completed",
+        "cost": { "limit": 0.25, "actual": 0.30000000000000004 }
+      },
+      "expected": "triage: head cost 0.3 USD exceeds 0.25 USD"
+    },
+    {
+      "name": "every-problem",
+      "series": {
+        "name": "all",
+        "key": ["m"],
+        "base": "incomplete",
+        "head": "none",
+        "headStoppedBy": "tokenBudget",
+        "headPartial": { "ran": 3, "size": 9 },
+        "cases": { "uncounted": ["u"], "inputChanged": [], "onlyBase": [], "onlyHead": ["h"] },
+        "checksOnlyBase": ["q"],
+        "checksOnlyHead": ["r"],
+        "cost": { "limit": 1, "actual": 2 }
+      },
+      "expected": "all · m: no run in base completed; no run in head; head run stopped early (tokenBudget); 3 of 9 cases ran in head; no case passed or failed in both runs (in both runs: u; only in head: h); set checks only in base: q; set checks only in head: r; head cost 2 USD exceeds 1 USD"
+    }
+  ],
+  "idsTexts": [
+    { "name": "none", "ids": [], "expected": "" },
+    { "name": "one", "ids": ["a"], "expected": "a" },
+    { "name": "five", "ids": ["a", "b", "c", "d", "e"], "expected": "a, b, c, d, e" },
+    { "name": "six", "ids": ["a", "b", "c", "d", "e", "f"], "expected": "a, b, c, d, e, … 1 more" },
+    {
+      "name": "twelve",
+      "ids": [
+        "case-1",
+        "case-2",
+        "case-3",
+        "case-4",
+        "case-5",
+        "case-6",
+        "case-7",
+        "case-8",
+        "case-9",
+        "case-10",
+        "case-11",
+        "case-12"
+      ],
+      "expected": "case-1, case-2, case-3, case-4, case-5, … 7 more"
+    },
+    { "name": "unicode-and-comma", "ids": ["😀", "é", "a, b"], "expected": "😀, é, a, b" }
+  ]
+}

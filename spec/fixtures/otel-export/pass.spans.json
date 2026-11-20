@@ -1,0 +1,127 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.trial billing #1",
+      "parent": ["trialkit.run triage", "trialkit.case billing"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000123000000",
+      "attributes": {
+        "trialkit.case_id": "billing",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true,
+        "trialkit.score.tone.value": 0.75,
+        "trialkit.score.tone.pass": true,
+        "trialkit.tokens.input": 5,
+        "trialkit.tokens.output": 7,
+        "trialkit.task_trace_id": "trace-1"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial billing #2",
+      "parent": ["trialkit.run triage", "trialkit.case billing"],
+      "startNs": "1793448000130000000",
+      "endNs": "1793448000181000000",
+      "attributes": {
+        "trialkit.case_id": "billing",
+        "trialkit.trial": 2,
+        "trialkit.outcome": "fail",
+        "trialkit.score.exact.value": 0,
+        "trialkit.score.exact.pass": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case billing",
+      "parent": ["trialkit.run triage"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000190000000",
+      "attributes": {
+        "trialkit.case_id": "billing",
+        "trialkit.outcome": "pass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial refund #1",
+      "parent": ["trialkit.run triage", "trialkit.case refund"],
+      "startNs": "1793448000210000000",
+      "endNs": "1793448000262000000",
+      "attributes": {
+        "trialkit.case_id": "refund",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "fail",
+        "trialkit.score.exact.value": 0,
+        "trialkit.score.exact.pass": false,
+        "trialkit.tokens.input": 4,
+        "trialkit.tokens.output": 3
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial refund #2",
+      "parent": ["trialkit.run triage", "trialkit.case refund"],
+      "startNs": "1793448000270000000",
+      "endNs": "1793448000321000000",
+      "attributes": {
+        "trialkit.case_id": "refund",
+        "trialkit.trial": 2,
+        "trialkit.outcome": "fail",
+        "trialkit.score.exact.value": 0,
+        "trialkit.score.exact.pass": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case refund",
+      "parent": ["trialkit.run triage"],
+      "startNs": "1793448000200000000",
+      "endNs": "1793448000330000000",
+      "attributes": {
+        "trialkit.case_id": "refund",
+        "trialkit.outcome": "fail"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run triage",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000407000000",
+      "attributes": {
+        "trialkit.eval": "triage",
+        "trialkit.run_id": "run-pass",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.config_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "trialkit.label.model": "gpt",
+        "trialkit.label.prompt": "v2",
+        "trialkit.ok": false
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

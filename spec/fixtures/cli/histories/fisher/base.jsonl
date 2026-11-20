@@ -1,0 +1,4 @@
+{"schemaVersion":1,"runId":"fisher-base","time":"2026-11-01T10:00:00.000Z","type":"RunStarted","evalName":"fisher-limit","dataset":{"id":"cases","hash":"sha256:0000000000000000000000000000000000000000000000000000000000000000","size":1},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":10000000,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"fake:model"}}
+{"schemaVersion":1,"runId":"fisher-base","time":"2026-11-01T10:00:01.000Z","type":"CaseStarted","caseId":"one","tags":[]}
+{"schemaVersion":1,"runId":"fisher-base","time":"2026-11-01T10:00:02.000Z","type":"CaseCompleted","caseId":"one","outcome":"pass","passes":10000000,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"fisher-base","time":"2026-11-01T10:00:03.000Z","type":"RunCompleted","summary":{"ok":true}}

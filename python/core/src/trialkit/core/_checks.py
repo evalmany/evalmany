@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from fractions import Fraction
 from typing import Any, Literal
 
 from trialkit.core._definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
@@ -13,7 +12,7 @@ from trialkit.core._errors import error_class, to_error_info
 from trialkit.core._jsontext import exceeds_doubles
 from trialkit.core._results import CaseResult, CheckResult
 from trialkit.core._score import parse_score
-from trialkit.core._util import describe_value, error_message, js_number, whole_number
+from trialkit.core._util import describe_value, error_message, to_fixed, whole_number
 from trialkit.core.stats import Rate, pass_rates, rate_difference, wilson
 
 
@@ -277,10 +276,4 @@ def _check_result(check: SetCheck, result: object) -> CheckResult:
 
 def _percent(fraction: float) -> str:
     """`fraction * 100` with one decimal and `%`, rounded as ECMAScript `toFixed(1)` does."""
-    percent = fraction * 100
-    if not math.isfinite(percent):
-        return f"{js_number(percent)}%"
-    # `toFixed` rounds the exact value of the number half up; `format` rounds half to even.
-    tenths = math.floor(abs(Fraction(percent)) * 10 + Fraction(1, 2))
-    sign = "-" if percent < 0 else ""
-    return f"{sign}{tenths // 10}.{tenths % 10}%"
+    return f"{to_fixed(fraction * 100, 1)}%"

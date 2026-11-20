@@ -1,0 +1,219 @@
+# CLI output
+
+This contract covers output shared by `trialkit compare` and the Markdown and JSON formats of
+`trialkit report`. The TypeScript CLI also writes HTML. The Python CLI requires an explicit
+`--format markdown` or `--format json` for `report` and directs users to `npx trialkit report` for
+HTML. The CLI options, exit codes and gate rules are in the
+[CLI README](../packages/cli/README.md).
+
+## Display order
+
+Sort display names with this order, independent of locale and operating system. Compare from left
+to right. When both current positions start a run of ASCII digits (`0` through `9`), compare the
+integer values of the complete runs, with no limit on their length. Ignore leading zeros for this
+comparison. If their values are equal, continue after both runs. Otherwise, compare the current
+UTF-16 code units as unsigned integers and advance by one code unit when they are equal. An ended
+string sorts before one that has more units. If all runs and other units compare equal, compare the
+original strings by UTF-16 code units as a tie-breaker. Thus `case-2` sorts before `case-10`,
+`v01a` before `v1a`, and `v1a` before `v001b`. Other digits are not numeric runs. Do not fold case,
+normalize Unicode, use locale collation, or convert long runs to floating-point numbers.
+
+[Name-order fixtures](fixtures/cli/name-order.json) contain named arrays in ascending order. A test
+sorts a permutation of each array and compares it with the array; it also checks the reverse
+comparison and equality.
+
+## Numbers
+
+Where output calls for fixed decimal places, format the original IEEE 754 binary64 value with
+ECMAScript `Number.prototype.toFixed`. It chooses the nearest decimal at the requested precision;
+when both are equally near, it chooses the one with the greater magnitude. This is not decimal
+half-even rounding: `2.5` with zero places is `3`, while the binary64 value `1.005` with two places
+is `1.00`. Negative zero itself formats without a minus, but a negative nonzero value that rounds to
+zero keeps the minus. At magnitude `1e21` or greater, ECMAScript uses its ordinary number text.
+Percentages multiply the fraction by 100 before fixed-point formatting; do not round the fraction
+first. The `fixed` rows in [format-rules.json](fixtures/cli/format-rules.json) give the input as a
+decimal string so that both languages can represent negative zero.
+
+## Count safety
+
+The CLI's decoded counts are whole, non-negative IEEE 754 values no greater than
+`2^53 - 1` (`9007199254740991`). Python accepts an integer or an integral float, but not a boolean.
+An invalid count in a run file is a file problem, using the ordinary invalid-field message. A
+`CaseCompleted` whose `passes + failures + errors` exceeds the same limit is also a file problem:
+`CaseCompleted: invalid counts`.
+
+The CLIs add counts exactly, without rounding, for each case, run, series and comparison, including
+usage token counts. Each addition checks every operand and the result against the same safe limit.
+If an aggregate cannot be represented exactly, the command stops with exit 2 and writes
+`trialkit <command>: <series or run>: <what> exceeds 2^53 - 1: <a> + <b> + ...` to stderr. It does
+not emit a regression verdict. Each operand in the message uses ordinary ECMAScript number text.
+`fixtures/cli/safe-counts.json` pins the predicate, exact sums and error messages in both languages.
+
+A trial number (`trial` of `TrialCompleted` and of a log attachment) follows the same rule with a
+minimum of 1; a log attachment whose trial number is not a safe integer counts as malformed.
+`readHistory` adds event by event, so its error names the total so far and the count that crossed
+the limit, for example `input tokens exceeds 2^53 - 1: 9007199254740991 + 1`.
+
+The context `<series or run>` is `<file>: run <runId>` for a run total, and the eval with the key
+values of its series (`classify · gpt-5`) for a series total. The judge share (`total tokens`,
+input plus output) names its series, or its run in the per-run HTML output. The count names are
+`input tokens`, `output tokens`, `cached tokens`, `reasoning tokens`, `scorer tokens`,
+`total tokens`, `errors`, `trial passes`, `counted trials`, `passes of case "<id>"` and
+`counted trials of case "<id>"` (over the runs of a series).
+For pairwise verdicts they are `<field> of scorer "<name>@<version>"`, `verdicts of case "<id>"`,
+`verdicts of scorer "<name>@<version>"` and `counted verdicts`. The bin of a case in
+`caseConsistency` tests `4 * passes <= 3 * n` as `passes <= 3 * (n - passes)`, because `3 * n`
+can exceed `2^53`.
+
+[unsafe-counts.json](fixtures/cli/unsafe-counts.json) pins the fields (one unsafe count each, with
+the reader's exact warnings) and the totals (exact message and context, or no error, and values
+that must be read); each `description` tells how a test builds the events. The `count-*` rows of
+`cases.json` pin the printed forms, and `histories/counts/limit.jsonl` is a valid run whose totals
+are exactly `2^53 - 1`.
+
+## Text tables and Markdown
+
+Text table column widths and padding count UTF-16 code units, not Unicode code points, grapheme
+clusters or terminal cells. A supplementary character such as `😀` counts as two. The `tables` rows
+in [format-rules.json](fixtures/cli/format-rules.json) contain headers, alignments, rows and exact
+output. Columns have two spaces between them; trailing whitespace on each output line is removed.
+
+When `report` or `compare` writes UTF-8 output, replace each unpaired UTF-16 surrogate with U+FFFD.
+A valid surrogate pair is encoded as its Unicode character. This applies to stdout, stderr and
+`--out` files. JSON escapes unpaired surrogates, so it preserves them as JSON values instead of
+replacing them. The `surrogate` histories and their report and comparison cases pin these bytes.
+
+For plain Markdown text, escape `\`, backtick, `*`, `_`, `[`, `]`, `<`, `>`, `|`, `#`, `~` and `&`
+with a backslash. Replace each run matching ECMAScript `/\s*[\r\n]+\s*/g` with one ASCII space.
+Code spans use the same line-break rule but escape only `|`; their backtick fence is one longer than
+the longest run of backticks in the text. Here `\s` is the ECMAScript whitespace and
+line-terminator set: U+0009–U+000D, U+0020, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029,
+U+202F, U+205F, U+3000 and U+FEFF. In particular, U+0085 and U+001C–U+001F are not whitespace,
+even though Python treats them as such. A line separator without CR or LF is not replaced. The
+`markdown` rows pin escaping and whitespace.
+
+## Markdown report limits
+
+The Markdown report of `report` has at most 65,536 UTF-8 bytes. A line counts with its `\n`, and a
+blank line is a line. An unpaired surrogate counts as three bytes, as U+FFFD. The report holds, in
+order: the title and overview; each eval's table block (`### <name>`, a blank line, the table, a
+blank line); with several evals, `#### Details: <name>` and the details of each eval, and with
+`--k` its per-case estimates; then the evidence of each run. Rules 1 to 3 cut the tables and the
+evidence; rule 4 cuts what is left.
+
+1. **Flips.** A series lists at most 20 flips, in display order of case ids. When it has more, one
+   more row has `… N more` in the Case column and empty cells; N counts the rest.
+2. **Table share.** `available` is 65,536 minus the bytes of the lines before the first table block,
+   minus 256, and at least 0. When all evals' table blocks fit in `available`, write them whole.
+   Otherwise visit the evals in report order; `remaining` starts at `available`. For eval i of m
+   (i from 0), its share is floor(`remaining` / (m − i)). Keep whole lines of its block from the
+   first while the kept bytes stay within share minus `reserve`; `reserve` is 80 when the block is
+   bigger than the share, else 0. The first line that does not fit ends the list. Before that, when
+   the first line (the heading) has more bytes than share − 320, it becomes the longest start of
+   its text whose escaped bytes fit in max(4, min(1024, share − 320)), then `…`. The escaped bytes
+   of a character are its UTF-8 bytes, except `&` and `'` (5), `<` and `>` (4), and `"` (6).
+   After the kept lines write `N table line(s) omitted; see source JSONL.` and a blank line when
+   lines were dropped (N counts them, blank lines included), then `Part of the eval name omitted;
+   see source JSONL.` and a blank line when the heading was cut. Subtract the bytes written for
+   the eval, notices included, from `remaining`.
+3. **Evidence budget.** `budget` is 65,536 − 256 minus the bytes of all lines before the evidence,
+   at least 0. Visit each eval, series and run in report order. Write `Source JSONL for run <run
+   id>: <file>` and a blank line (escaped as Markdown text, with `/` between the parts of the file)
+   when its bytes plus 128 fit in `budget`, and take those bytes; otherwise count one omitted
+   source line. For each trial of the run that has a valid span or a used log entry (trials in the
+   order of the run's completed trials by case, then trials that logged and never completed; the
+   trials of a case by number), write `**Trace and logs** in run <id>, case <id>, trial <n>:`
+   (at most the first 300 characters of each id; ` (No trial completion recorded)` before the
+   colon for a trial that never completed) when its bytes plus 3 line ends plus 128 fit in `budget`,
+   and take them; otherwise add the trial's span and log counts to the omitted counts. After the
+   heading write a blank line, the rows, and a blank line. The rows are the first 20 spans (parents
+   before children, siblings in record order) and then the first 20 logs (by sequence number). A
+   row is written when its bytes are at most `budget` − 128, and the first row that does not fit
+   ends its list; each written row takes its bytes. Then write `- N span(s) omitted; see source
+   JSONL.` for spans not written and `- N log(s) omitted; see source JSONL.` for logs not written;
+   each needs bytes at most `budget` (no reserve), and one that does not fit adds its N to the
+   omitted counts. After all runs write `N source line(s) omitted; see source JSONL.` and a blank
+   line when N > 0, then `S span(s) and L log(s) omitted; see source JSONL.` and a blank line when
+   S or L > 0.
+4. **Final cut.** Join the lines with `\n`, remove trailing ECMAScript whitespace, and add `\n`.
+   When the text has more than 65,536 bytes, keep whole lines from the first while their bytes
+   (line ends included) stay within 65,536 − 160. Write them without trailing whitespace, then a
+   blank line and `N report line(s) omitted; see source JSONL.`, where N is the number of lines
+   not kept.
+
+**Recorded text.** A recorded text longer than 300 characters (code points, not UTF-16 units)
+shows its first 300 characters and `…`: the reason of a flip; the name, id and value of a span;
+and the message and data of a log. A value that is not text shows as its JSON (`JSON.stringify`:
+JavaScript key order, `1e+21` for 10^21).
+
+**Log limits.** For each trial the reader uses log entries (`trialkit.log.v1` attachments) in file
+order. It skips an entry that is not valid, whose case id and trial number (a whole number from 1
+to `2^53 − 1`) name no `TrialStarted` event of the run, whose sequence number an earlier used
+entry of the trial has, or that would make the used entries of the trial exceed 262,144 bytes (the
+bytes of the JSON text of each entry, summed). One warning counts the skipped entries: `<file>:
+run <run id>: N malformed or over-limit trialkit.log.v1 attachment(s); skipped`. One warning for
+each trial whose used sequence numbers are not 1, 2, ..., n: `<file>: run <run id>: log sequence
+has a gap in case <JSON text of the case id> trial <n>`. The reader reads only the runs of the
+report.
+
+## `--since`
+
+`report --since` keeps runs whose start time is at or after the parsed instant. An ISO date without a
+time means midnight UTC. A date-time with `Z` or a numeric offset uses that zone. A date-time
+without a zone means local time on the machine running the CLI, including the local daylight-saving
+rules. Reject an invalid calendar date or date-time. The shared CLI cases use zoned date-times or
+dates, so their expected results do not depend on the machine's time zone. Each implementation also
+tests zone-less date-times against local time.
+
+## End-to-end fixtures
+
+[fixtures/cli/](fixtures/cli/) contains `histories/` with fixed JSON Lines events, `cases.json`, and
+`expected/` with exact UTF-8 output. Each case has a unique `name`, an `args` array passed after
+`trialkit`, an `exitCode`, a `stderr` array of lines without newline terminators, and an `expected`
+path. Run each case with `fixtures/cli/` as its working directory. The expected file is stdout,
+including any final newline; an empty file means no stdout. A stderr line is followed by `\n`.
+The shared cases use stdout, not `--out`; each implementation also tests writing to a file.
+
+The histories adapt the `double-charge` case from `examples/compare-models/history/` and add
+synthetic cases for numeric and Unicode names, errors, gated flips and Markdown whitespace.
+
+`packages/cli/scripts/generate-cli-fixtures.mjs` writes the expected files from the TypeScript CLI.
+Run it with `--check` to reject stale output without changing files. Build the `trialkit` package
+first. The tests of both CLIs consume the same inputs and output files.
+
+[comparison-cases.json](fixtures/cli/comparison-cases.json) holds models for the `compare` renderer.
+Each row of `renders` has a `name`, a `format` (`text`, `markdown` or `json`), a `model` and the
+`expected` file of exact output; for `json`, the output is the model with two-space indentation and
+a final newline. Each row of `regressionTexts`, `notComparedTexts` and `idsTexts` has the input of
+one sentence function (`evaluation` and `gate`, `series`, or `ids`) and its `expected` text. A model
+holds the fields that its text reads. Both CLIs write the same bytes for each row. The generator
+also writes the expected files of `renders`, and `--check` rejects stale ones.
+
+[report-cases.json](fixtures/cli/report-cases.json) holds histories in compact form. Each row has a
+`name`, `args`, `runs`, `stderr` and an `expected` file. A test expands `runs` into the files
+`hist/<file>` of a new folder, runs `trialkit report hist/<file> ... <args>` with that folder as
+working directory (the files in order of first use), and compares stdout with `expected` and
+stderr with `stderr`, as for `cases.json`. `args` ends the command line and contains
+`--format markdown`.
+
+An object in a list with `repeat` expands to that many copies; `{n}` in the strings of a copy is
+its number (from `from`, default 1), and a string exactly equal to `{n}` becomes the number. Inner
+lists expand first. The run at position p of the expanded `runs` (from 1) has id
+`00000000-0000-4000-8000-` followed by p in 12 digits.
+
+A run has `minute` (default 600: its start time is that many minutes after
+2026-11-01T00:00:00.000Z, for every event), `evalName` (`classify`), `labels` (none), `trials`
+(1), `verdict` (`all`), `earlyStop` (false), `dataset` (`a`: hash is `sha256:` and 64 copies of
+that character), `size` (3), `complete` (true: a last `RunCompleted` whose summary is ok, with no
+cases, checks or usage), `file` (`a.jsonl`) and `cases`. Its events are `RunStarted` (dataset id
+`tickets`, library `@trialkit/core` 0.1.0, `errorRetries` 0), the events of the cases, then
+`RunCompleted`.
+
+A case has `id`, `tags`, `trials` (the outcomes of its completed trials, default `["pass"]`),
+`outcome` (default `pass` when every trial passed, `error` when every trial errored, else `fail`),
+`reason`, `durationMs` (100), `usage`, `scorerUsage` (written as `usageBy.scorers`), `metrics`,
+`scores`, `spans`, `attachments` and `unfinished` (trials that start after the completed ones and
+never complete). Its events are `CaseStarted`, `TrialStarted` and `TrialCompleted` for each trial,
+`TrialStarted` for each unfinished trial, its attachments, then `CaseCompleted` (counts from
+`trials`). An attachment is `AttachmentAdded` with `caseId` (the case id), `trial` (1), `name`
+(`trialkit.log.v1`) and `value`, any of them overridden by the row.

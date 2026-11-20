@@ -198,12 +198,12 @@ describe('usage reports and cost gate', () => {
     const report = renderReport(summarizeHistory([after]), 'markdown');
     const comparison = compareRuns([before], [after]);
     expect(Object.keys(comparison.evals[0]?.metrics ?? {})).toEqual([
-      'cost',
       'Latency',
+      'cost',
       'm2',
       'm10',
     ]);
-    const positions = ['cost:', 'Latency:', 'm2:', 'm10:'].map((name) => report.indexOf(name));
+    const positions = ['Latency:', 'cost:', 'm2:', 'm10:'].map((name) => report.indexOf(name));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });

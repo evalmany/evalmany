@@ -1,0 +1,32 @@
+trialkit compare
+================
+
+1 eval compared; no regression detected. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+apart
+-----
+
+No regression detected. The rate rule did not run: the trial pass rates do not compare (see below).
+
+- Base: run base-run, started 2026-11-01 10:00 UTC
+- Head: run head-run, started 2026-11-02 10:00 UTC
+
+No case changed outcome.
+
+Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.
+
+The trial pass rates are not compared: the trial policy differs (trials 1 → 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials. The rate rule did not run; flips, errors and set checks still gate.
+
+Trial pass rate (passed / counted trials), over the 3 cases that passed or failed in both runs:
+
+Scope             Base         Head  Change (95% CI)
+---------  -----------  -----------  ---------------
+All cases  66.7% (6/9)  71.4% (5/7)                –
+Tag t      75.0% (3/4)  66.7% (2/3)                –
+
+Case pass rate (passed / counted cases):
+
+Scope             Base         Head          Change (95% CI)
+---------  -----------  -----------  -----------------------
+All cases  66.7% (2/3)  66.7% (2/3)  0.0 pp (-50.0 to +50.0)
+Tag t      50.0% (1/2)  50.0% (1/2)  0.0 pp (-50.0 to +50.0)

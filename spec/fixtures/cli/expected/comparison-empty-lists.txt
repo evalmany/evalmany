@@ -1,0 +1,46 @@
+trialkit compare
+================
+
+1 eval compared; no regression detected. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+empty
+-----
+
+No regression detected.
+
+- Base: run base-run, started 2026-11-01 10:00 UTC
+- Head: run head-run, started 2026-11-02 10:00 UTC
+
+No case changed outcome.
+
+No case passed or failed in both runs, so there are no pass rates to compare.
+
+pass@k and pass^k (head minus base; no interval or gate):
+
+Estimate  Base  Head  Change  Cases
+--------  ----  ----  ------  -----
+
+Usage (head minus base):
+
+Name  Base  Head  Change
+----  ----  ----  ------
+
+Trial metric means (head minus base):
+
+Name  Base  Head  Change
+----  ----  ----  ------
+
+Not compared
+------------
+
+- k: no run in head
+- pairs: no run in head
+
+k
+
+pass@k and pass^k (head minus base; no interval or gate):
+
+Estimate  Base  Head  Change  Cases
+--------  ----  ----  ------  -----
+
+pairs

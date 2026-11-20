@@ -1,0 +1,36 @@
+{
+  "fixed": [
+    { "number": "2.5", "digits": 0, "text": "3" },
+    { "number": "-2.5", "digits": 0, "text": "-3" },
+    { "number": "1.25", "digits": 1, "text": "1.3" },
+    { "number": "2.55", "digits": 1, "text": "2.5" },
+    { "number": "1.005", "digits": 2, "text": "1.00" },
+    { "number": "0.125", "digits": 2, "text": "0.13" },
+    { "number": "-0", "digits": 2, "text": "0.00" },
+    { "number": "-0.0001", "digits": 2, "text": "-0.00" },
+    { "number": "1000000000000000128", "digits": 0, "text": "1000000000000000128" },
+    { "number": "1e21", "digits": 2, "text": "1e+21" }
+  ],
+  "tables": [
+    {
+      "header": ["i", "v"],
+      "align": ["left", "right"],
+      "rows": [["😀", "x"], ["a", "yy"]],
+      "text": "i    v\n--  --\n😀   x\na   yy\n"
+    },
+    {
+      "header": ["Name", "Value"],
+      "align": ["left", "right"],
+      "rows": [],
+      "text": "Name  Value\n----  -----\n"
+    }
+  ],
+  "markdown": [
+    { "input": "a\ufeff\n\ufeffb", "text": "a b" },
+    { "input": "a\u0085\n\u0085b", "text": "a\u0085 \u0085b" },
+    { "input": "a\u001c\n\u001fb", "text": "a\u001c \u001fb" },
+    { "input": "a\u2028b", "text": "a\u2028b" },
+    { "input": "a \r\n\t b", "text": "a b" },
+    { "input": "\\`*_[]<>|#~&", "text": "\\\\\\`\\*\\_\\[\\]\\<\\>\\|\\#\\~\\&" }
+  ]
+}

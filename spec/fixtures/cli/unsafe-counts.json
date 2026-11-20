@@ -1,0 +1,695 @@
+{
+  "description": "Counts in run files. A test builds the events of a run from a run description: RunStarted (eval e, one trial per case, labels model m), then for each case CaseStarted, a TrialStarted and a TrialCompleted for each of its trials, and CaseCompleted, then RunCompleted. A run has id r1, the time 2026-11-01T10:00:00.000Z and a summary of { ok: true } unless it says otherwise; a case passes once, with outcome pass, unless it says otherwise. fields: the test builds the run of base (line 1 RunStarted, 2 CaseStarted, 3 TrialStarted, 4 TrialCompleted, 5 CaseCompleted, 6 RunCompleted), sets each path of set (dotted, replacing the value) in the event on line, writes the file as JSON Lines, and reads it with the history reader. A value { literal } is written as the text of the number, so that the file holds that literal. warnings is the list of warnings of the reader, where {file} stands for the path of the file; runs is the number of runs that it keeps; expect gives dotted paths into the history ({ runs, warnings }) and the values that they must have. scenarios: the test writes the runs, reads them, summarizes them by model, and gets the usage and the judge share of each series. Without message, nothing may raise and expect must hold. With message, the first count error has this exact message and this context; {file} stands for the path of the file, and a null context means none.",
+  "base": {
+    "cases": [
+      {
+        "id": "a",
+        "trials": [
+          {
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 1,
+              "cachedInputTokens": 0,
+              "reasoningTokens": 0,
+              "cost": 0.5
+            },
+            "usageBy": { "scorers": { "inputTokens": 1, "outputTokens": 1 } }
+          }
+        ]
+      }
+    ]
+  },
+  "fields": [
+    {
+      "name": "dataset size above 2^53 - 1",
+      "line": 1,
+      "set": { "dataset.size": 9007199254740992 },
+      "warnings": [
+        "{file}: line 1: RunStarted: invalid dataset.size; skipped",
+        "{file}: run r1 has no RunStarted event; skipped"
+      ],
+      "runs": 0
+    },
+    {
+      "name": "policy trials above 2^53 - 1",
+      "line": 1,
+      "set": { "policy.trials": 9007199254740992 },
+      "warnings": [
+        "{file}: line 1: RunStarted: invalid policy.trials; skipped",
+        "{file}: run r1 has no RunStarted event; skipped"
+      ],
+      "runs": 0
+    },
+    {
+      "name": "verdict passes above 2^53 - 1",
+      "line": 1,
+      "set": { "policy.verdict": { "atLeast": 9007199254740992 } },
+      "warnings": [
+        "{file}: line 1: RunStarted: invalid policy.verdict.atLeast; skipped",
+        "{file}: run r1 has no RunStarted event; skipped"
+      ],
+      "runs": 0
+    },
+    {
+      "name": "error retries above 2^53 - 1",
+      "line": 1,
+      "set": { "policy.errorRetries": 9007199254740992 },
+      "warnings": [
+        "{file}: line 1: RunStarted: invalid policy.errorRetries; skipped",
+        "{file}: run r1 has no RunStarted event; skipped"
+      ],
+      "runs": 0
+    },
+    {
+      "name": "the run counts at 2^53 - 1",
+      "line": 1,
+      "set": {
+        "dataset.size": 9007199254740991,
+        "policy.trials": 9007199254740991,
+        "policy.verdict": { "atLeast": 9007199254740991 },
+        "policy.errorRetries": 9007199254740991
+      },
+      "warnings": [],
+      "runs": 1,
+      "expect": {
+        "runs.0.dataset.size": 9007199254740991,
+        "runs.0.policy.trials": 9007199254740991,
+        "runs.0.policy.verdict.atLeast": 9007199254740991,
+        "runs.0.policy.errorRetries": 9007199254740991
+      }
+    },
+    {
+      "name": "trial number above 2^53 - 1",
+      "line": 4,
+      "set": { "trial": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid trial; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "input tokens above 2^53 - 1",
+      "line": 4,
+      "set": { "usage.inputTokens": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid usage; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "output tokens above 2^53 - 1",
+      "line": 4,
+      "set": { "usage.outputTokens": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid usage; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "cached tokens above 2^53 - 1",
+      "line": 4,
+      "set": { "usage.cachedInputTokens": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid usage; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "reasoning tokens above 2^53 - 1",
+      "line": 4,
+      "set": { "usage.reasoningTokens": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid usage; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "scorer input tokens above 2^53 - 1",
+      "line": 4,
+      "set": { "usageBy.scorers.inputTokens": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid usage; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "scorer output tokens above 2^53 - 1",
+      "line": 4,
+      "set": { "usageBy.scorers.outputTokens": 9007199254740992 },
+      "warnings": ["{file}: line 4: TrialCompleted: invalid usage; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "the trial counts at 2^53 - 1",
+      "line": 4,
+      "set": {
+        "trial": 9007199254740991,
+        "usage": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 9007199254740991,
+          "cachedInputTokens": 9007199254740991,
+          "reasoningTokens": 9007199254740991
+        },
+        "usageBy": { "scorers": { "inputTokens": 9007199254740991 } }
+      },
+      "warnings": [],
+      "runs": 1,
+      "expect": {
+        "runs.0.tokens.input": 9007199254740991,
+        "runs.0.tokens.output": 9007199254740991,
+        "runs.0.tokens.cached": 9007199254740991,
+        "runs.0.tokens.reasoning": 9007199254740991,
+        "runs.0.scorerTokens": 9007199254740991
+      }
+    },
+    {
+      "name": "passes above 2^53 - 1",
+      "line": 5,
+      "set": { "passes": 9007199254740992 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "failures above 2^53 - 1",
+      "line": 5,
+      "set": { "failures": 9007199254740992 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid failures; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "errors above 2^53 - 1",
+      "line": 5,
+      "set": { "errors": 9007199254740992 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid errors; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes of 1e300",
+      "line": 5,
+      "set": { "passes": 1e300 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "negative passes",
+      "line": 5,
+      "set": { "passes": -1 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "fractional passes",
+      "line": 5,
+      "set": { "passes": 1.5 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes as text",
+      "line": 5,
+      "set": { "passes": "3" },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes as a boolean",
+      "line": 5,
+      "set": { "passes": true },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes as null",
+      "line": 5,
+      "set": { "passes": null },
+      "warnings": ["{file}: line 5: CaseCompleted has no passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes as a list",
+      "line": 5,
+      "set": { "passes": [3] },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes written as 9007199254740993",
+      "line": 5,
+      "set": { "passes": { "literal": "9007199254740993" } },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes written as 1e999",
+      "line": 5,
+      "set": { "passes": { "literal": "1e999" } },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid passes; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes at 2^53 - 1",
+      "line": 5,
+      "set": { "passes": 9007199254740991 },
+      "warnings": [],
+      "runs": 1,
+      "expect": { "runs.0.cases.0.passes": 9007199254740991 }
+    },
+    {
+      "name": "passes written as 3.0",
+      "line": 5,
+      "set": { "passes": { "literal": "3.0" } },
+      "warnings": [],
+      "runs": 1,
+      "expect": { "runs.0.cases.0.passes": 3 }
+    },
+    {
+      "name": "passes written as 1E3",
+      "line": 5,
+      "set": { "passes": { "literal": "1E3" } },
+      "warnings": [],
+      "runs": 1,
+      "expect": { "runs.0.cases.0.passes": 1000 }
+    },
+    {
+      "name": "passes and failures that add up above 2^53 - 1",
+      "line": 5,
+      "set": { "passes": 9007199254740991, "failures": 1 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid counts; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes, failures and errors that add up to 2^53",
+      "line": 5,
+      "set": { "passes": 4503599627370496, "failures": 4503599627370495, "errors": 1 },
+      "warnings": ["{file}: line 5: CaseCompleted: invalid counts; skipped"],
+      "runs": 1
+    },
+    {
+      "name": "passes, failures and errors that add up to 2^53 - 1",
+      "line": 5,
+      "set": { "passes": 4503599627370496, "failures": 4503599627370494, "errors": 1 },
+      "warnings": [],
+      "runs": 1,
+      "expect": {
+        "runs.0.cases.0.errors": 1,
+        "runs.0.trialPassRate.passes": 4503599627370496,
+        "runs.0.trialPassRate.n": 9007199254740990
+      }
+    },
+    {
+      "name": "summary input tokens above 2^53 - 1",
+      "line": 6,
+      "set": { "summary.usage": { "inputTokens": 9007199254740992 } },
+      "warnings": ["{file}: line 6: RunCompleted: invalid usage; skipped"],
+      "runs": 1,
+      "expect": { "runs.0.completed": false }
+    },
+    {
+      "name": "summary cached tokens above 2^53 - 1",
+      "line": 6,
+      "set": { "summary.usage": { "cachedInputTokens": 9007199254740992 } },
+      "warnings": ["{file}: line 6: RunCompleted: invalid usage; skipped"],
+      "runs": 1,
+      "expect": { "runs.0.completed": false }
+    },
+    {
+      "name": "summary scorer output tokens above 2^53 - 1",
+      "line": 6,
+      "set": { "summary.usageBy": { "scorers": { "outputTokens": 9007199254740992 } } },
+      "warnings": ["{file}: line 6: RunCompleted: invalid usage; skipped"],
+      "runs": 1,
+      "expect": { "runs.0.completed": false }
+    },
+    {
+      "name": "the summary counts at 2^53 - 1",
+      "line": 6,
+      "set": {
+        "summary.usage": { "inputTokens": 9007199254740991, "outputTokens": 9007199254740991 },
+        "summary.usageBy": { "scorers": { "inputTokens": 9007199254740991 } }
+      },
+      "warnings": [],
+      "runs": 1,
+      "expect": {
+        "runs.0.completed": true,
+        "runs.0.tokens.input": 9007199254740991,
+        "runs.0.tokens.output": 9007199254740991,
+        "runs.0.scorerTokens": 9007199254740991
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "input tokens of the trials of a run",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                { "usage": { "inputTokens": 9007199254740991 } },
+                { "usage": { "inputTokens": 1 } }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "input tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "name": "input tokens of the trials of a run, up to 2^53 - 1",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                { "usage": { "inputTokens": 9007199254740990 } },
+                { "usage": { "inputTokens": 1 } }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": null,
+      "message": null,
+      "expect": { "runs.0.tokens.input": 9007199254740991 }
+    },
+    {
+      "name": "output tokens of the trials of a run",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                { "usage": { "outputTokens": 9007199254740991 } },
+                { "usage": { "outputTokens": 1 } }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "output tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "name": "cached tokens of the trials of a run",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                { "usage": { "cachedInputTokens": 9007199254740991 } },
+                { "usage": { "cachedInputTokens": 1 } }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "cached tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "name": "reasoning tokens of the trials of a run",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                { "usage": { "reasoningTokens": 9007199254740991 } },
+                { "usage": { "reasoningTokens": 1 } }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "reasoning tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "name": "scorer tokens of the trials of a run",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                { "usageBy": { "scorers": { "inputTokens": 9007199254740991 } } },
+                { "usageBy": { "scorers": { "outputTokens": 1 } } }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "scorer tokens exceeds 2^53 - 1: 9007199254740991 + 0 + 1"
+    },
+    {
+      "name": "scorer input and output tokens of one trial",
+      "runs": [
+        {
+          "cases": [
+            {
+              "id": "a",
+              "trials": [
+                {
+                  "usageBy": {
+                    "scorers": { "inputTokens": 9007199254740991, "outputTokens": 1 }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "scorer tokens exceeds 2^53 - 1: 0 + 9007199254740991 + 1"
+    },
+    {
+      "name": "scorer input and output tokens of the summary",
+      "runs": [
+        {
+          "summary": {
+            "ok": true,
+            "usageBy": { "scorers": { "inputTokens": 9007199254740991, "outputTokens": 1 } }
+          }
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "scorer tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "name": "errors of the cases of a run",
+      "runs": [
+        {
+          "cases": [
+            { "id": "a", "passes": 0, "errors": 4503599627370496 },
+            { "id": "b", "passes": 0, "errors": 4503599627370496 }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "errors exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "errors of the cases of a run, up to 2^53 - 1",
+      "runs": [
+        {
+          "cases": [
+            { "id": "a", "passes": 0, "errors": 4503599627370496 },
+            { "id": "b", "passes": 0, "errors": 4503599627370495 }
+          ]
+        }
+      ],
+      "context": null,
+      "message": null,
+      "expect": { "runs.0.errors": 9007199254740991 }
+    },
+    {
+      "name": "trial passes of the cases of a run",
+      "runs": [
+        {
+          "cases": [
+            { "id": "a", "passes": 4503599627370496 },
+            { "id": "b", "passes": 4503599627370496 }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "trial passes exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "counted trials of the cases of a run",
+      "runs": [
+        {
+          "cases": [
+            { "id": "a", "outcome": "fail", "passes": 0, "failures": 4503599627370496 },
+            { "id": "b", "outcome": "fail", "passes": 0, "failures": 4503599627370496 }
+          ]
+        }
+      ],
+      "context": "{file}: run r1",
+      "message": "counted trials exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "counted trials of the cases of a run, up to 2^53 - 1",
+      "runs": [
+        {
+          "cases": [
+            { "id": "a", "outcome": "fail", "passes": 0, "failures": 4503599627370496 },
+            { "id": "b", "outcome": "fail", "passes": 0, "failures": 4503599627370495 }
+          ]
+        }
+      ],
+      "context": null,
+      "message": null,
+      "expect": { "runs.0.trialPassRate.n": 9007199254740991 }
+    },
+    {
+      "name": "passes of a case in the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "cases": [{ "id": "a", "passes": 4503599627370496 }]
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "cases": [{ "id": "a", "passes": 4503599627370496 }]
+        }
+      ],
+      "context": "e · m",
+      "message": "passes of case \"a\" exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "counted trials of a case in the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "cases": [{ "id": "a", "outcome": "fail", "passes": 0, "failures": 4503599627370496 }]
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "cases": [{ "id": "a", "outcome": "fail", "passes": 0, "failures": 4503599627370496 }]
+        }
+      ],
+      "context": "e · m",
+      "message": "counted trials of case \"a\" exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "input tokens of the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "inputTokens": 4503599627370496 } }
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "inputTokens": 4503599627370496 } }
+        }
+      ],
+      "context": "e · m",
+      "message": "input tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "output tokens of the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "outputTokens": 4503599627370496 } }
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "outputTokens": 4503599627370496 } }
+        }
+      ],
+      "context": "e · m",
+      "message": "output tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "cached tokens of the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "cachedInputTokens": 4503599627370496 } }
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "cachedInputTokens": 4503599627370496 } }
+        }
+      ],
+      "context": "e · m",
+      "message": "cached tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "reasoning tokens of the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "reasoningTokens": 4503599627370496 } }
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "summary": { "ok": true, "usage": { "reasoningTokens": 4503599627370496 } }
+        }
+      ],
+      "context": "e · m",
+      "message": "reasoning tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "scorer tokens of the runs of a series",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "summary": { "ok": true, "usageBy": { "scorers": { "inputTokens": 4503599627370496 } } }
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "summary": { "ok": true, "usageBy": { "scorers": { "inputTokens": 4503599627370496 } } }
+        }
+      ],
+      "context": "e · m",
+      "message": "scorer tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    },
+    {
+      "name": "input and output tokens of a series, for the judge share",
+      "runs": [
+        {
+          "summary": {
+            "ok": true,
+            "usage": { "inputTokens": 9007199254740991, "outputTokens": 1 }
+          }
+        }
+      ],
+      "context": "e · m",
+      "message": "total tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    },
+    {
+      "name": "input and output tokens summed over multiple runs, for the judge share",
+      "runs": [
+        {
+          "id": "r1",
+          "time": "2026-11-01T10:00:00.000Z",
+          "summary": {
+            "ok": true,
+            "usage": { "inputTokens": 4503599627370496, "outputTokens": 0 }
+          }
+        },
+        {
+          "id": "r2",
+          "time": "2026-11-02T10:00:00.000Z",
+          "summary": {
+            "ok": true,
+            "usage": { "inputTokens": 4503599627370495, "outputTokens": 1 }
+          }
+        }
+      ],
+      "context": "e · m",
+      "message": "total tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    }
+  ]
+}

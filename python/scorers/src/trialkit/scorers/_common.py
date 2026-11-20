@@ -72,10 +72,3 @@ def finite(name: str, label: str, value: Any) -> float:
 def unit(name: str, option: str, value: Any) -> None:
     if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 1:
         raise ValueError(f"{name}: {option} must be from 0 to 1, got {describe_value(value)}")
-
-
-def fixed_three(value: float) -> str:
-    """ECMAScript toFixed(3) for a nonnegative score, including exact binary ties."""
-    numerator, denominator = float(value).as_integer_ratio()
-    rounded = (2 * numerator * 1000 + denominator) // (2 * denominator)
-    return f"{rounded // 1000}.{rounded % 1000:03d}"

@@ -1,0 +1,65 @@
+trialkit compare
+================
+
+1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+classify · fake:small
+---------------------
+
+Regression: 1 case tagged regression changed from pass to fail or error (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail or error (quality); head cost is unknown (limit 1 USD).
+
+- Base: run 00000000-0000-4000-8000-000000000101, started 2026-11-01 10:00 UTC
+- Head: run 00000000-0000-4000-8000-000000000102, started 2026-11-02 10:00 UTC
+- Config that differs: temperature: 0.2 → 0.3
+- Labels that differ: prompt v1 → v2
+
+Cases that did not pass or fail in both runs, so the rates leave them out: case-2.
+
+4 cases changed outcome (outcome, passed / counted trials), regressions first:
+
+Case     Base        Head                  Kind
+-------  ----------  --------------------  ---------------------------------
+😀       pass (1/1)  fail (0/1)            regression (p = 0.500)
+case-2   pass (1/1)  error (0/0, 1 error)  errored
+é        pass (1/1)  fail (0/1)            flipped, within noise (p = 0.500)
+case-10  fail (0/1)  pass (1/1)            improvement
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+
+1 set check changed outcome, regressions first:
+
+Set check  Base  Head  Kind
+---------  ----  ----  ----------
+quality    pass  fail  regression
+
+Trial pass rate (passed / counted trials), over the 4 cases that passed or failed in both runs:
+
+Scope                   Base         Head              Change (95% CI)
+--------------  ------------  -----------  ---------------------------
+All cases        75.0% (3/4)  50.0% (2/4)    -25.0 pp (-65.5 to +32.0)
+Tag plain        66.7% (2/3)  66.7% (2/3)      0.0 pp (-53.3 to +53.3)
+Tag regression  100.0% (1/1)   0.0% (0/1)  -100.0 pp (-100.0 to +12.2)
+
+Case pass rate (passed / counted cases):
+
+Scope                   Base         Head              Change (95% CI)
+--------------  ------------  -----------  ---------------------------
+All cases        75.0% (3/4)  50.0% (2/4)    -25.0 pp (-65.5 to +32.0)
+Tag plain        66.7% (2/3)  66.7% (2/3)      0.0 pp (-53.3 to +53.3)
+Tag regression  100.0% (1/1)   0.0% (0/1)  -100.0 pp (-100.0 to +12.2)
+
+Usage (head minus base):
+
+Name                 Base     Head   Change
+----------------  -------  -------  -------
+cost USD          unknown  unknown  unknown
+tokens cached     unknown  unknown  unknown
+tokens input           50       40      -10
+tokens output          15       12       -3
+tokens reasoning  unknown  unknown  unknown
+
+Trial metric means (head minus base):
+
+Name       Base  Head  Change
+---------  ----  ----  ------
+latencyMs  12.5  12.5       0

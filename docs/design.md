@@ -70,11 +70,13 @@ Each integration covers one technology and all of its supported majors. Every ot
 | trialkit                | CLI: `report` and `compare`                                                      |
 | @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                 |
 | trialkit-core           | Python engine, readers and reporters                                             |
+| trialkit (Python)       | Python CLI: init, Markdown/JSON reports and comparisons                          |
 | trialkit-scorers        | Python scorers                                                                   |
 | trialkit-cases          | Python case files                                                                |
 | trialkit-judge          | Python judges and an OpenAI-compatible client                                    |
 | pytest-trialkit         | pytest plugin                                                                    |
 | trialkit-report-mlflow  | Python MLflow reporter                                                           |
+| trialkit-report-otel    | Python OpenTelemetry reporter                                                    |
 
 ### Dependency policy
 

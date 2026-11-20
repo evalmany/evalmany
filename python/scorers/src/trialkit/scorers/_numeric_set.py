@@ -7,9 +7,9 @@ from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.internal import js_number
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, to_fixed
 
-from ._common import UNSET, expected_from, finite, fixed_three, pick, unit
+from ._common import UNSET, expected_from, finite, pick, unit
 
 
 def numeric(
@@ -119,7 +119,7 @@ def set_match(
             }
             value = (2 * hits if metric == "f1" else hits) / denominators[metric]
         reason = (
-            f"{metric} {fixed_three(value)}; expected {len(want)} items, got {len(actual)}; "
+            f"{metric} {to_fixed(value, 3)}; expected {len(want)} items, got {len(actual)}; "
             f"missing {_listed(missing)}; extra {_listed(extra)}"
         )
         return ScoreValue(value, value >= threshold, reason)

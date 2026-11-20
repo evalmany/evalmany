@@ -1,0 +1,159 @@
+"""The `init` command: the choices, the plan on the screen and the order of the steps.
+
+`init` reads no environment and talks to no terminal: the caller gives it an `Io`, so that a test
+scripts the answers (`process.py` makes the one of the real process).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TypeVar
+
+from trialkit.cli import _version
+from trialkit.cli._args import UsageError
+from trialkit.cli._init.branding import BRAND
+from trialkit.cli._init.detect import Detected, Project, package_manager, project
+from trialkit.cli._init.options import (
+    CIS,
+    MODELS,
+    PACKAGE_MANAGERS,
+    Ci,
+    InitArgs,
+    Model,
+    PackageManager,
+)
+from trialkit.cli._init.plan import FilePlan, Settings, diff, file_plan, write_plan
+
+_T = TypeVar("_T", bound=str)
+_YES_NO = ("yes", "no")
+
+
+@dataclass(frozen=True, slots=True)
+class Io:
+    """Where `init` writes, what it runs and, when a terminal is there, what it asks.
+
+    `launcher` is `uv` when `uv` started the process (`uvx trialkit init`).
+    """
+
+    stdout: Callable[[str], None]
+    stderr: Callable[[str], None]
+    install: Callable[[Sequence[str], Path], None]
+    prompt: Callable[[str, Sequence[str], str], str] | None = None
+    launcher: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Selections:
+    model: Model
+    replay: bool
+    pm: Detected
+    ci: Ci
+    should_install: bool
+
+
+def _ask(io: Io, question: str, choices: tuple[_T, ...], fallback: _T) -> _T:
+    """The answer to a question, or the fallback when nobody can be asked."""
+    if io.prompt is None:
+        return fallback
+    answer = io.prompt(question, choices, fallback).strip() or fallback
+    for choice in choices:
+        if choice == answer:
+            return choice
+    raise UsageError(f"{question}: choose {', '.join(choices)}")
+
+
+def _choose_manager(p: Project, args: InitArgs, io: Io) -> Detected:
+    try:
+        detected = package_manager(p, args.pm, io.launcher)
+    except UsageError:
+        if io.prompt is None:
+            raise
+        return Detected(_ask(io, "Package manager", PACKAGE_MANAGERS, "pip"), "prompt")
+    if args.pm or io.prompt is None:
+        return detected
+    value = _ask(io, "Package manager", PACKAGE_MANAGERS, detected.value)
+    return Detected(value, detected.source if value == detected.value else "prompt")
+
+
+def _selections(p: Project, args: InitArgs, io: Io) -> _Selections:
+    model = args.model or _ask(io, "Model client", MODELS, "fake")
+    if args.replay is not None:
+        replay = args.replay
+    elif model == "fake":
+        replay = True
+    else:
+        replay = _ask(io, "Replay model calls", _YES_NO, "yes") == "yes"
+    pm = _choose_manager(p, args, io)
+    ci = args.ci or _ask(io, "CI", CIS, "github")
+    should_install = args.install or _ask(io, "Install dependencies", _YES_NO, "no") == "yes"
+    return _Selections(model, replay, pm, ci, should_install)
+
+
+def install_command(pm: PackageManager) -> list[str]:
+    """The command that installs what `pyproject.toml` now declares."""
+    return ["uv", "sync"] if pm == "uv" else ["pip", "install", "--group", "dev"]
+
+
+def _hint(conflicts: Sequence[FilePlan]) -> str:
+    manual = [file for file in conflicts if file.manual]
+    if not manual:
+        return "Run again with --force to replace them."
+    hints = []
+    if any(file.workflow_removal == "manual" for file in manual):
+        hints.append("Remove or edit the workflow manually.")
+    hints.extend(f"Edit {file.display} manually." for file in manual if not file.workflow_removal)
+    return " ".join(hints)
+
+
+def _print_plan(
+    io: Io, choice: _Selections, files: Sequence[FilePlan], command: Sequence[str], *, dry_run: bool
+) -> int:
+    """Prints the plan, and returns 1 for a conflict, which stops the run."""
+    io.stdout(f"Detected: {choice.pm.value} ({choice.pm.source})\n")
+    omitted = choice.ci == "github" and choice.model != "fake" and not choice.replay
+    if omitted and not any(file.workflow_removal for file in files):
+        io.stdout("No workflow: live model calls require a key.\n")
+    for file in files:
+        detail = f"  {file.detail}" if file.detail else ""
+        io.stdout(f"{file.action:<9} {file.display}{detail}\n")
+    io.stdout(f"{'install':<9} {' '.join(command)}\n")
+    if dry_run:
+        for file in files:
+            shown = file.action != "unchanged" and file.before != file.after
+            if shown and file.workflow_removal != "manual":
+                io.stdout(diff(file))
+        io.stdout("Dry run: nothing written.\n")
+    conflicts = [file for file in files if file.action == "conflict"]
+    if conflicts:
+        io.stderr(f"{BRAND}: {len(conflicts)} conflict(s); nothing written. {_hint(conflicts)}\n")
+        return 1
+    return 0
+
+
+def init(args: InitArgs, supplied: Io) -> int:
+    """Plans, prints, writes and installs. Returns the exit code: 0, or 1 for a conflict."""
+    io = replace(supplied, prompt=None) if args.yes else supplied
+    p = project(args.dir)
+    choice = _selections(p, args, io)
+    settings = Settings(
+        model=choice.model,
+        replay=choice.replay,
+        pm=choice.pm.value,
+        ci=choice.ci,
+        force=args.force,
+        sha=_version.ACTION_COMMIT,
+    )
+    files = file_plan(p, settings)
+    command = install_command(choice.pm.value)
+    status = _print_plan(io, choice, files, command, dry_run=args.dry_run)
+    if status != 0 or args.dry_run:
+        return status
+    write_plan(files)
+    for file in files:
+        if file.action == "remove":
+            io.stdout(f"{'removed':<9} {file.display}\n")
+    if choice.should_install:
+        io.install(command, p.dir)
+    return 0

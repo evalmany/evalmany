@@ -84,6 +84,9 @@ _ERROR_NAMES = frozenset(
         "RemoteProtocolError",
         "ServerDisconnectedError",
         "ClientConnectorError",
+        # VCR.py raises it for a request that the cassette has no reply for. Only Python has it:
+        # a replay of `@trialkit/replay` answers 404, which is a status.
+        "CannotOverwriteExistingCassetteException",
     }
 )
 # Where an HTTP error keeps the status of its response: on itself, or on its `response`.

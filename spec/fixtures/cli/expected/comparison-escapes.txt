@@ -1,0 +1,35 @@
+## trialkit compare
+
+1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+### esc\_eval \<1\> · a\|b · \*x\*
+
+Regression: 1 case tagged v\_1\|x changed from pass to fail or error (case\_\<1\>).
+
+- Base: run base-run, started 2026-11-01 10:00 UTC
+- Head: run head-run, started 2026-11-02 10:00 UTC
+- Config that differs: k\`ey: \[1\] → \~2\~
+
+Cases in the base run only: case\_\<1\>, line break. Cases in the head run only: x\|y. Cases that did not pass or fail in both runs, so the rates leave them out: \# h \& \\.
+
+1 case changed outcome (outcome, passed / counted trials), regressions first:
+
+| Case | Base | Head | Kind |
+| :-- | :-- | :-- | :-- |
+| case\_\<1\> | pass (1/1) | fail (0/1) | regression (p = 0.500) |
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+
+Trial pass rate (passed / counted trials), over the 1 case that passed or failed in both runs:
+
+| Scope | Base | Head | Change (95% CI) |
+| :-- | --: | --: | --: |
+| All cases | 100.0% (1/1) | 0.0% (0/1) | -100.0 pp (-100.0 to +10.0) |
+| Tag v\_1\|x | 100.0% (1/1) | 0.0% (0/1) | -100.0 pp (-100.0 to +10.0) |
+
+Case pass rate (passed / counted cases):
+
+| Scope | Base | Head | Change (95% CI) |
+| :-- | --: | --: | --: |
+| All cases | 100.0% (1/1) | 0.0% (0/1) | -100.0 pp (-100.0 to +10.0) |
+| Tag v\_1\|x | 100.0% (1/1) | 0.0% (0/1) | -100.0 pp (-100.0 to +10.0) |

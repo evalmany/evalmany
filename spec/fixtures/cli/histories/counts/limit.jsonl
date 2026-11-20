@@ -1,0 +1,10 @@
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"RunStarted","evalName":"limits","dataset":{"id":"cases","hash":"sha256:0000000000000000000000000000000000000000000000000000000000000000","size":2},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"m"}}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"CaseStarted","caseId":"a","tags":[]}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"CaseCompleted","caseId":"a","outcome":"pass","passes":6755399441055742,"failures":2251799813685247,"errors":2}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"CaseStarted","caseId":"b","tags":[]}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"TrialStarted","caseId":"b","trial":1}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"TrialCompleted","caseId":"b","trial":1,"outcome":"pass","scores":[],"durationMs":1,"usage":{"inputTokens":9007199254740990},"usageBy":{"scorers":{"inputTokens":4503599627370496}}}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"TrialStarted","caseId":"b","trial":2}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"TrialCompleted","caseId":"b","trial":2,"outcome":"pass","scores":[],"durationMs":1,"usage":{"inputTokens":1},"usageBy":{"scorers":{"inputTokens":0}}}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"CaseCompleted","caseId":"b","outcome":"fail","passes":1,"failures":1,"errors":0}
+{"schemaVersion":1,"runId":"limit-run","time":"2026-11-01T10:00:00.000Z","type":"RunCompleted","summary":{"ok":true}}

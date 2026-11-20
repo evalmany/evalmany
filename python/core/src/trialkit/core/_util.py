@@ -7,6 +7,7 @@ TypeScript. `call_in_thread`, `case_row`, `check_paths`, `retrieve_exception`, `
 `whole_number` have no twin: JavaScript has no threads, no futures that log an error nobody read,
 and compares strings by UTF-16 code units, it has one kind of number, a case there is a row
 already, and the TypeScript packages check their paths where they read them.
+`to_fixed` is `Number.prototype.toFixed`, which JavaScript has built in.
 
 `describe_value`, `js_number`, `utf16_order` and `whole_number` live in `_jsontext`, and
 `validate_spans` lives in `_spans`: this module exports them for core. They cannot live here,
@@ -21,9 +22,11 @@ import contextvars
 import hashlib
 import inspect
 import json
+import math
 import os
 import threading
 from collections.abc import Callable, Mapping
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, TypeGuard, TypeVar
 
 from trialkit.core._jsontext import (
@@ -55,6 +58,7 @@ __all__ = [
     "json_levels",
     "retrieve_exception",
     "sha256_hex",
+    "to_fixed",
     "trim_text",
     "utf16_order",
     "validate_spans",
@@ -73,6 +77,32 @@ _TEXT_WHITESPACE = (
 def trim_text(value: str) -> str:
     """Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C-U+001F."""
     return value.strip(_TEXT_WHITESPACE)
+
+
+def to_fixed(value: float, digits: int) -> str:
+    """`value` with `digits` places after the decimal point, as ECMAScript `toFixed` writes it.
+
+    It rounds the exact value of the double to the nearest decimal, and a tie goes to the larger
+    magnitude: `to_fixed(2.5, 0)` is `"3"`, and `to_fixed(1.005, 2)` is `"1.00"`, because the double
+    that `1.005` stands for is a little below it. `format` rounds a tie to even, and `Decimal`
+    follows its context. A negative number that rounds to zero keeps its minus sign (`-0.0001` is
+    `"-0.00"`), and `-0.0` has none. From `1e21` the text is the one that `js_number` gives.
+    `digits` is an integer from 0 to 100, as in ECMAScript.
+    """
+    if isinstance(digits, bool) or not isinstance(digits, int) or not 0 <= digits <= 100:
+        raise ValueError(
+            f"to_fixed: digits must be an integer from 0 to 100, got {describe_value(digits)}"
+        )
+    number = float(value)
+    if math.isnan(number):
+        return "NaN"
+    sign = "-" if number < 0 else ""
+    magnitude = abs(number)
+    if magnitude >= 1e21:
+        return sign + js_number(magnitude)
+    units = math.floor(Fraction(magnitude) * 10**digits + Fraction(1, 2))
+    scaled = str(units).rjust(digits + 1, "0")
+    return sign + (f"{scaled[:-digits]}.{scaled[-digits:]}" if digits else scaled)
 
 
 def retrieve_exception(future: asyncio.Future[Any]) -> None:

@@ -8,6 +8,7 @@ import type {
 } from '@trialkit/core';
 import type { ReadEvent } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { addCounts, safeCount, UnsafeCount } from '../model/counts.js';
 import {
   type CaseRecord,
   type CheckRecord,
@@ -171,7 +172,7 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
     dataset: {
       id: field(dataset, 'id', isString, 'dataset.id'),
       hash: field(dataset, 'hash', isString, 'dataset.hash'),
-      size: field(dataset, 'size', isCount, 'dataset.size'),
+      size: field(dataset, 'size', safeCount, 'dataset.size'),
     },
     policy: policy(policyValue),
     labels: labels(labelsValue),
@@ -187,7 +188,7 @@ function policy(value: unknown): RunPolicy {
     trials: field(fields, 'trials', isPositiveCount, 'policy.trials'),
     verdict: verdict(verdictValue),
     earlyStop: field(fields, 'earlyStop', isBoolean, 'policy.earlyStop'),
-    errorRetries: field(fields, 'errorRetries', isCount, 'policy.errorRetries'),
+    errorRetries: field(fields, 'errorRetries', safeCount, 'policy.errorRetries'),
   };
 }
 
@@ -302,9 +303,9 @@ function usage(value: unknown): DecodedUsage | null {
   const input = inputTokens ?? 0;
   const output = outputTokens ?? 0;
   if (
-    !(isCount(input) && isCount(output)) ||
-    (cachedInputTokens !== undefined && !isCount(cachedInputTokens)) ||
-    (reasoningTokens !== undefined && !isCount(reasoningTokens)) ||
+    !(safeCount(input) && safeCount(output)) ||
+    (cachedInputTokens !== undefined && !safeCount(cachedInputTokens)) ||
+    (reasoningTokens !== undefined && !safeCount(reasoningTokens)) ||
     (cost !== undefined && !isDuration(cost))
   )
     throw new InvalidEvent('invalid usage');
@@ -327,15 +328,31 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
 function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
   const reason = optionalText(event, 'reason');
   const inputHash = optionalHash(event, 'inputHash');
-  return {
+  const record = {
     caseId: field(event, 'caseId', isString),
     outcome: field(event, 'outcome', isCaseOutcome),
-    passes: field(event, 'passes', isCount),
-    failures: field(event, 'failures', isCount),
-    errors: field(event, 'errors', isCount),
+    passes: field(event, 'passes', safeCount),
+    failures: field(event, 'failures', safeCount),
+    errors: field(event, 'errors', safeCount),
     ...(reason !== undefined && { reason }),
     ...(inputHash !== undefined && { inputHash }),
   };
+  checkCaseTotal(record);
+  return record;
+}
+
+/** The reports add the counts of a case, so the sum must be exact as well. */
+function checkCaseTotal({
+  passes,
+  failures,
+  errors,
+}: Pick<CaseRecord, 'passes' | 'failures' | 'errors'>): void {
+  try {
+    addCounts('case counts', passes, failures, errors);
+  } catch (error) {
+    if (error instanceof UnsafeCount) throw new InvalidEvent('invalid counts');
+    throw error;
+  }
 }
 
 function checkRecord(event: Json): CheckRecord {
@@ -396,9 +413,7 @@ function object(value: unknown, path: string): Json {
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isTime = (value: unknown): value is string =>
   isString(value) && !Number.isNaN(Date.parse(value));
-const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0;
-const isPositiveCount = (value: unknown): value is number =>
-  Number.isInteger(value) && Number(value) >= 1;
+export const isPositiveCount = (value: unknown): value is number => safeCount(value) && value >= 1;
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
 const isDuration = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;

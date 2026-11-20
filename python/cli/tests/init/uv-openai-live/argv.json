@@ -1,0 +1,1 @@
+["--yes", "--pm", "uv", "--model", "openai", "--no-replay"]

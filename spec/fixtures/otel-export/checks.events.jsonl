@@ -1,0 +1,11 @@
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"checks","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":1},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{"suite":"nightly"}}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"a","tags":[]}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.011Z","type":"TrialStarted","caseId":"a","trial":1}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.020Z","type":"TrialCompleted","caseId":"a","trial":1,"outcome":"pass","scores":[{"name":"exact","version":"1","value":1,"pass":true}],"durationMs":9}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.021Z","type":"CaseCompleted","caseId":"a","outcome":"pass","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.050Z","type":"CheckCompleted","name":"pass rate","outcome":"pass","value":0.5,"data":{"rates":[0.5],"note":"set check data is not exported"}}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.051Z","type":"CheckCompleted","name":"latency","outcome":"fail","value":1200,"reason":"p95 is above 1000 ms"}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.052Z","type":"CheckCompleted","name":"zero","outcome":"pass","value":0}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.053Z","type":"CheckCompleted","name":"crash","outcome":"error","reason":"the check threw"}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.054Z","type":"CheckCompleted","name":"partial","outcome":"skip"}
+{"schemaVersion":1,"runId":"run-checks","time":"2026-10-31T12:00:00.060Z","type":"RunCompleted","summary":{"cases":{"pass":1,"fail":0,"error":0,"skip":0,"xfail":0,"xpass":0},"checks":{"pass":2,"fail":1,"error":1,"skip":1},"ok":false,"durationMs":60,"stoppedBy":"tokenBudget"}}

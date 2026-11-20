@@ -1,0 +1,103 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.trial a #1",
+      "parent": ["trialkit.run unfinished", "trialkit.case a"],
+      "startNs": "1793448000011000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.case_id": "a",
+        "trialkit.trial": 1
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case a",
+      "parent": ["trialkit.run unfinished"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.case_id": "a"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial b #1",
+      "parent": ["trialkit.run unfinished", "trialkit.case b"],
+      "startNs": "1793448000021000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.case_id": "b",
+        "trialkit.trial": 1
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.trial b #2",
+      "parent": ["trialkit.run unfinished", "trialkit.case b"],
+      "startNs": "1793448000022000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.case_id": "b",
+        "trialkit.trial": 2
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case b",
+      "parent": ["trialkit.run unfinished"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.case_id": "b"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case c",
+      "parent": ["trialkit.run unfinished"],
+      "startNs": "1793448000030000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.case_id": "c"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run unfinished",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000040000000",
+      "attributes": {
+        "trialkit.eval": "unfinished",
+        "trialkit.run_id": "run-unfinished",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": false,
+        "trialkit.stopped_by": "signal"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

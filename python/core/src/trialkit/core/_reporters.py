@@ -1,4 +1,8 @@
-"""Reporters: a JSON Lines file for each run, and a summary on the console."""
+"""Reporters: a JSON Lines file for each run, and a summary on the console.
+
+`run_file_opener` is the part that every file reporter shares (`jsonl_file` here, `junit_file` in
+`_junit`), as `runFileOpener` is in TypeScript.
+"""
 
 from __future__ import annotations
 
@@ -25,10 +29,51 @@ from trialkit.core._util import describe_value
 _MAX_SLUG = 100
 
 
+def run_file_opener(
+    reporter: str,
+    directory: str | os.PathLike[str] | None,
+    path: str | os.PathLike[str] | None,
+    extension: str,
+) -> Callable[[RunStarted], IO[str]]:
+    """For a file reporter: checks the options once, and returns the function that opens a run file.
+
+    Exactly one of `directory` and `path` must be a non-empty string or path. Otherwise this raises
+    a `TypeError` that starts with `reporter`, so that a wrong option fails when the reporter is
+    created, not at its first run. The returned function creates the directory and opens the file
+    of the run for exclusive creation: `<directory>/<slug>.<run id>.<extension>`, or `path`. A file
+    that exists is a `FileExistsError` that tells you to delete it or to use `dir`.
+    """
+    if (directory is None) == (path is None):
+        raise TypeError(f"{reporter} needs exactly one of dir or path")
+    name, value = ("dir", directory) if directory is not None else ("path", path)
+    text = os.fspath(value) if isinstance(value, str | os.PathLike) else None
+    if not isinstance(text, str) or text == "":
+        raise TypeError(f"{reporter}: {name} must be a non-empty string")
+
+    def open_file(event: RunStarted) -> IO[str]:
+        if name == "dir":
+            file_name = f"{_slug(event['evalName'])}.{event['runId']}.{extension}"
+            target = os.path.join(text, file_name)
+        else:
+            target = text
+        parent = os.path.dirname(target)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        try:
+            # Exclusive creation: two writers would mix their lines. `newline` keeps the line
+            # ends the same on Windows.
+            return open(target, "x", encoding="utf-8", newline="\n")
+        except FileExistsError as error:
+            raise FileExistsError(
+                f"{reporter}: {target} already exists; delete it, or use dir for one file per run"
+            ) from error
+
+    return open_file
+
+
 class _JsonlFile:
-    def __init__(self, directory: str | None, path: str | None) -> None:
-        self._directory = directory
-        self._path = path
+    def __init__(self, open_file: Callable[[RunStarted], IO[str]]) -> None:
+        self._open = open_file
         # The open file of each run that has not ended yet, by run id.
         self._files: dict[str, IO[str]] = {}
 
@@ -51,25 +96,6 @@ class _JsonlFile:
         if event["type"] == "RunCompleted":
             del self._files[run_id]
             file.close()
-
-    def _open(self, event: RunStarted) -> IO[str]:
-        if self._directory is not None:
-            name = f"{_slug(event['evalName'])}.{event['runId']}.jsonl"
-            path = os.path.join(self._directory, name)
-        else:
-            assert self._path is not None
-            path = self._path
-        parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        try:
-            # Exclusive creation: two writers would mix their lines. `newline` keeps the line
-            # ends the same on Windows.
-            return open(path, "x", encoding="utf-8", newline="\n")
-        except FileExistsError as error:
-            raise FileExistsError(
-                f"jsonl_file: {path} already exists; delete it, or use dir for one file per run"
-            ) from error
 
 
 def jsonl_file(
@@ -98,13 +124,7 @@ def jsonl_file(
     that JSON cannot write (a dataclass, a `datetime`, a `NaN`) where the task or the scorer
     makes it, so one bad value cannot cut a file short while `summary.ok` stays true.
     """
-    if (dir is None) == (path is None):
-        raise TypeError("jsonl_file needs exactly one of dir or path")
-    name, value = ("dir", dir) if dir is not None else ("path", path)
-    text = os.fspath(value) if isinstance(value, str | os.PathLike) else None
-    if not isinstance(text, str) or text == "":
-        raise TypeError(f"jsonl_file: {name} must be a non-empty string")
-    return _JsonlFile(text if name == "dir" else None, text if name == "path" else None)
+    return _JsonlFile(run_file_opener("jsonl_file", dir, path, "jsonl"))
 
 
 def _slug(name: str) -> str:

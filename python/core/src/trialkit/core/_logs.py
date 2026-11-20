@@ -19,7 +19,7 @@ from trialkit.core._util import describe_value, js_number
 
 LOG_ATTACHMENT = "trialkit.log.v1"
 _MAX_ENTRY_BYTES = 8192
-_MAX_LOG_BYTES = 262_144
+MAX_LOG_BYTES = 262_144
 _MAX_LOGS = 1000
 
 
@@ -51,8 +51,8 @@ def create_log(
     if problem is not None:
         _invalid(f"data must be JSON ({problem})", "invalid value")
     total = prior_bytes + size
-    if total > _MAX_LOG_BYTES:
-        _invalid(f"total payloads must not exceed {_MAX_LOG_BYTES} UTF-8 bytes", total)
+    if total > MAX_LOG_BYTES:
+        _invalid(f"total payloads must not exceed {MAX_LOG_BYTES} UTF-8 bytes", total)
     return snapshot, total
 
 

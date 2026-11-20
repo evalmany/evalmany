@@ -451,6 +451,15 @@ describe('the rules for a Python distribution', () => {
     expect(pythonProblems({})).toEqual([]);
   });
 
+  it('allows the OpenTelemetry API as the integration of trialkit-report-otel only', () => {
+    const otel = { dependencies: ['trialkit-core>=0.1.0,<0.2', 'opentelemetry-api>=1.45.2,<2'] };
+
+    expect(pythonProblems({ ...otel, name: 'trialkit-report-otel' })).toEqual([]);
+    expect(pythonProblems(otel).join('\n')).toContain(
+      'requirement opentelemetry-api>=1.45.2,<2: not a trialkit distribution or an integration of trialkit-thing',
+    );
+  });
+
   it.each([
     [
       'a requirement that is not a trialkit distribution',

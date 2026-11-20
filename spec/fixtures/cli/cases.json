@@ -1,0 +1,415 @@
+[
+  {
+    "name": "compare-text",
+    "args": ["compare", "histories/base/base.jsonl", "histories/head/head.jsonl"],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-text.txt"
+  },
+  {
+    "name": "compare-markdown",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-markdown.txt"
+  },
+  {
+    "name": "compare-json",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--format",
+      "json"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-json.txt"
+  },
+  {
+    "name": "compare-k",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--by=",
+      "--eval",
+      "classify",
+      "--k",
+      "1"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-k.txt"
+  },
+  {
+    "name": "compare-config",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--by",
+      "config,model",
+      "--base-config",
+      "temperature=0.2",
+      "--head-config",
+      "temperature=0.3",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-config.txt"
+  },
+  {
+    "name": "report-markdown",
+    "args": [
+      "report",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--by",
+      "model",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-markdown.txt"
+  },
+  {
+    "name": "report-json",
+    "args": [
+      "report",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--by",
+      "model",
+      "--format",
+      "json"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-json.txt"
+  },
+  {
+    "name": "report-since-offset",
+    "args": [
+      "report",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--by",
+      "model",
+      "--since",
+      "2026-11-01T12:00:00-05:00",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-since-offset.txt"
+  },
+  {
+    "name": "report-date",
+    "args": [
+      "report",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--since",
+      "2026-11-02",
+      "--format",
+      "json"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-date.txt"
+  },
+  {
+    "name": "invalid-since",
+    "args": ["report", "histories/head/head.jsonl", "--format", "json", "--since", "2026-02-30"],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit: --since must be an ISO 8601 date or date-time, got \"2026-02-30\"",
+      "Run \"trialkit --help\" for usage."
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "compare-gate",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--format",
+      "json",
+      "--fail-on-regression"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- classify · fake:small: 1 case tagged regression changed from pass to fail or error (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail or error (quality)"
+    ],
+    "expected": "expected/compare-json.txt"
+  },
+  {
+    "name": "compare-missing-base",
+    "args": [
+      "compare",
+      "histories/missing.jsonl",
+      "histories/head/head.jsonl",
+      "--allow-missing-base",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 0,
+    "stderr": [
+      "trialkit: notice: histories/missing.jsonl: no such file or directory. Nothing was compared, and --allow-missing-base lets the command exit with code 0."
+    ],
+    "expected": "expected/compare-missing-base.txt"
+  },
+  {
+    "name": "compare-tag-warning",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--gate-flips",
+      "absent",
+      "--no-gate-rate"
+    ],
+    "exitCode": 0,
+    "stderr": [
+      "trialkit: warning: --gate-flips \"absent\": no case in the base or head results has this tag"
+    ],
+    "expected": "expected/compare-tag-warning.txt"
+  },
+  {
+    "name": "compare-cost-gate",
+    "args": [
+      "compare",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--fail-on-regression",
+      "--max-cost",
+      "1"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- classify · fake:small: 1 case tagged regression changed from pass to fail or error (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail or error (quality); head cost is unknown (limit 1 USD)"
+    ],
+    "expected": "expected/compare-cost-gate.txt"
+  },
+  {
+    "name": "report-last-k",
+    "args": [
+      "report",
+      "histories/base/base.jsonl",
+      "histories/head/head.jsonl",
+      "--by",
+      "model",
+      "--mark=",
+      "--last",
+      "1",
+      "--k",
+      "1",
+      "--eval",
+      "classify",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-last-k.txt"
+  },
+  {
+    "name": "report-no-runs-since",
+    "args": [
+      "report",
+      "histories/head/head.jsonl",
+      "--format",
+      "json",
+      "--since",
+      "2026-12-01T00:00:00Z"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: no runs match --since"],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "report-zoned-inclusive",
+    "args": [
+      "report",
+      "histories/head/head.jsonl",
+      "--format",
+      "json",
+      "--since",
+      "2026-11-02T12:00:00+02:00"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-zoned-inclusive.txt"
+  },
+  {
+    "name": "report-zoned-after",
+    "args": [
+      "report",
+      "histories/head/head.jsonl",
+      "--format",
+      "json",
+      "--since",
+      "2026-11-02T10:00:00.001Z"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: no runs match --since"],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "compare-fisher-limit",
+    "args": [
+      "compare",
+      "histories/fisher/base.jsonl",
+      "histories/fisher/head.jsonl",
+      "--format",
+      "json"
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit compare: fisher-limit · fake:model: Fisher test has 10000001 terms (limit 10000000); base 10000000 pass + 0 fail; head 0 pass + 10000000 fail"
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "compare-fisher-unsafe-sum",
+    "args": [
+      "compare",
+      "histories/fisher/unsafe-base.jsonl",
+      "histories/fisher/head.jsonl",
+      "--format",
+      "json"
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit compare: fisher-limit · fake:model: Fisher counts exceeds 2^53 - 1: 9007199254740991 + 0 + 0 + 10000000"
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "report-unpaired-surrogate",
+    "args": ["report", "histories/surrogate/head.jsonl", "--format", "markdown"],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/report-unpaired-surrogate.txt"
+  },
+  {
+    "name": "compare-unpaired-surrogate",
+    "args": [
+      "compare",
+      "histories/surrogate/base.jsonl",
+      "histories/surrogate/head.jsonl",
+      "--format",
+      "text"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-unpaired-surrogate.txt"
+  },
+  {
+    "name": "compare-unpaired-surrogate-json",
+    "args": [
+      "compare",
+      "histories/surrogate/base.jsonl",
+      "histories/surrogate/head.jsonl",
+      "--format",
+      "json"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/compare-unpaired-surrogate-json.txt"
+  },
+  {
+    "name": "count-limit-json",
+    "args": ["report", "histories/counts/limit.jsonl", "--by", "model", "--format", "json"],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/count-limit-json.txt"
+  },
+  {
+    "name": "count-limit-markdown",
+    "args": ["report", "histories/counts/limit.jsonl", "--by", "model", "--format", "markdown"],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/count-limit-markdown.txt"
+  },
+  {
+    "name": "count-invalid-passes",
+    "args": [
+      "report",
+      "histories/counts/invalid-passes.jsonl",
+      "--by",
+      "model",
+      "--format",
+      "json"
+    ],
+    "exitCode": 0,
+    "stderr": [
+      "trialkit: warning: histories/counts/invalid-passes.jsonl: line 5: CaseCompleted: invalid passes; skipped"
+    ],
+    "expected": "expected/count-invalid-passes.txt"
+  },
+  {
+    "name": "count-run-tokens",
+    "args": ["report", "histories/counts/run-tokens.jsonl", "--format", "json"],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit report: histories/counts/run-tokens.jsonl: run r1: input tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "count-series-tokens",
+    "args": [
+      "report",
+      "histories/counts/series-tokens.jsonl",
+      "--by",
+      "model",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit report: counts · m: input tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "count-case-passes",
+    "args": ["report", "histories/counts/case-passes.jsonl", "--by", "model", "--format", "json"],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit report: counts · m: passes of case \"a\" exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+    ],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "count-judge-share",
+    "args": [
+      "report",
+      "histories/counts/judge-share.jsonl",
+      "--by",
+      "model",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit report: judge-limit · m: total tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+    ],
+    "expected": "expected/empty.txt"
+  }
+]

@@ -1,0 +1,8 @@
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"unfinished","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":3},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"a","tags":[]}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.011Z","type":"TrialStarted","caseId":"a","trial":1}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.020Z","type":"CaseStarted","caseId":"b","tags":[]}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.021Z","type":"TrialStarted","caseId":"b","trial":1}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.022Z","type":"TrialStarted","caseId":"b","trial":2}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.030Z","type":"CaseStarted","caseId":"c","tags":[]}
+{"schemaVersion":1,"runId":"run-unfinished","time":"2026-10-31T12:00:00.040Z","type":"RunCompleted","summary":{"cases":{"pass":0,"fail":0,"error":0,"skip":0,"xfail":0,"xpass":0},"checks":{"pass":0,"fail":0,"error":0,"skip":0},"ok":false,"durationMs":40,"stoppedBy":"signal"}}

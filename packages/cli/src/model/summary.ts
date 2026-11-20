@@ -1,9 +1,11 @@
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
-import { passKs, summarizePassK } from '../rates.js';
+import { evalText } from '../format.js';
+import { countedTrials, passKs, summarizePassK } from '../rates.js';
 import type { HistoryRun } from '../read/types.js';
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
+import { addCounts, inContext } from './counts.js';
 import { groupSeries } from './series.js';
 import type {
   Flip,
@@ -69,7 +71,7 @@ export function summarizeHistory(
     last: settings.last ?? null,
     ...(settings.k !== undefined && { k: settings.k }),
     evals: [...evals]
-      .map(([name, evalRuns]) => ({ name, series: summarizeEval(evalRuns, settings) }))
+      .map(([name, evalRuns]) => ({ name, series: summarizeEval(name, evalRuns, settings) }))
       .filter(({ series }) => series.length > 0)
       .sort((a, b) => compareNames(a.name, b.name)),
   };
@@ -93,9 +95,15 @@ function resolveOptions({ by = DEFAULT_BY, mark, since, last, k }: SummaryOption
   };
 }
 
-function summarizeEval(runs: readonly HistoryRun[], settings: Settings): SeriesSummary[] {
+function summarizeEval(
+  name: string,
+  runs: readonly HistoryRun[],
+  settings: Settings,
+): SeriesSummary[] {
   return groupSeries(runs, (run) => run, settings.by)
-    .map(({ key, items }) => summarizeSeries(key, items, settings))
+    .map(({ key, items }) =>
+      inContext(evalText(name, key), () => summarizeSeries(key, items, settings)),
+    )
     .filter((series) => series.runs.length > 0)
     .sort((a, b) => compareNames(a.name, b.name));
 }
@@ -149,9 +157,13 @@ function markChanges(runs: readonly HistoryRun[], mark: readonly string[]): Seri
 function caseConsistency(runs: readonly SeriesRun[]): HistogramBin[] {
   const trials = new Map<string, { passes: number; n: number }>();
   for (const run of runs) {
-    for (const { caseId, passes, failures } of run.cases) {
-      const total = trials.get(caseId) ?? { passes: 0, n: 0 };
-      trials.set(caseId, { passes: total.passes + passes, n: total.n + passes + failures });
+    for (const record of run.cases) {
+      const quoted = JSON.stringify(record.caseId);
+      const total = trials.get(record.caseId) ?? { passes: 0, n: 0 };
+      trials.set(record.caseId, {
+        passes: addCounts(`passes of case ${quoted}`, total.passes, record.passes),
+        n: addCounts(`counted trials of case ${quoted}`, total.n, countedTrials(record)),
+      });
     }
   }
   const counts = CONSISTENCY_LABELS.map(() => 0);
@@ -166,13 +178,16 @@ function caseConsistency(runs: readonly SeriesRun[]): HistogramBin[] {
   }));
 }
 
-/** The bin of the rate `passes / n`, in integer arithmetic so that 1/4 is exactly 25%. */
+/**
+ * The bin of the rate `passes / n`, in integer arithmetic so that 1/4 is exactly 25%. The test
+ * `4 * passes <= 3 * n` is `passes <= 3 * (n - passes)`, which stays exact up to `n = 2^53 - 1`.
+ */
 function consistencyBin(passes: number, n: number): number {
   if (passes === 0) return 0;
   if (passes === n) return 5;
   if (4 * passes <= n) return 1;
   if (2 * passes <= n) return 2;
-  if (4 * passes <= 3 * n) return 3;
+  if (passes <= 3 * (n - passes)) return 3;
   return 4;
 }
 

@@ -1,0 +1,14 @@
+## trialkit compare
+
+Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 4 uncompared series failed the gate. Runs are paired by eval name and by the config.
+
+### Not compared
+
+- triage · m\_1: no run in base
+- broken: no run in head completed
+- stable\_cases: no case is in both runs (only in base: a; only in head: b)
+- edited: no case is in both runs with the same input (input changed: a, b)
+- errors: no case passed or failed in both runs (in both runs: a, b)
+- stopped: head run stopped early (tokenBudget); 3 of 9 cases ran in head; set checks only in base: q; set checks only in head: r; head cost is unknown (run run-9)
+- costly: head cost 0.3 USD exceeds 0.25 USD
+- unknown: head cost is unknown (no completed run)

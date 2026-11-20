@@ -122,47 +122,74 @@ pytest collects one test per case id and, with checks, a last `set checks` test.
 
 ## Record and replay
 
-Python has no `@trialkit/replay`. [VCR.py](https://vcrpy.readthedocs.io) and [pytest-recording](https://github.com/kiwicom/pytest-recording) (`pip install vcrpy pytest-recording`) record the HTTP replies of your model client once and replay them in CI with no key. A request that is not in the cassette raises `vcr.errors.CannotOverwriteExistingCassetteException`, a `fail`. Raise `InfrastructureError` for it, so the trial ends in `error`: record again.
+Python has no `@trialkit/replay`. [VCR.py](https://vcrpy.readthedocs.io) records the HTTP replies of your model client once and replays them in CI with no key. Install `vcrpy>=8.2.1`: earlier releases load a cassette with an unsafe YAML loader ([GHSA-rpj2-4hq8-938g](https://github.com/advisories/GHSA-rpj2-4hq8-938g)).
 
-<!-- not type-checked: uses the OpenAI SDK, VCR.py and pytest-recording, which this repository does not install -->
+A request that is not in the cassette raises `vcr.errors.CannotOverwriteExistingCassetteException`. Core counts that exception as infrastructure, so the trial ends in `error`, not `fail`: record again.
+
+Put this fixture in the `conftest.py` of the folder that holds the evals. It gives each test its own cassette:
+
+<!-- not type-checked: VCR.py has no type information, so mypy cannot check `import vcr` -->
+```python
+# conftest.py
+import os
+from collections.abc import Iterator
+
+import pytest
+import vcr
+
+
+@pytest.fixture(autouse=True)
+def cassette(request: pytest.FixtureRequest) -> Iterator[None]:
+    recorder = vcr.VCR(
+        cassette_library_dir=str(request.path.parent / "cassettes"),
+        # TRIALKIT_RECORD=1 records the requests that a cassette lacks. CI replays.
+        record_mode="once" if os.environ.get("TRIALKIT_RECORD") == "1" else "none",
+        filter_headers=["authorization"],
+        match_on=["method", "scheme", "host", "port", "path", "query", "body"],
+    )
+    with recorder.use_cassette(f"{request.node.name}.yaml"):
+        yield
+```
+
+The eval calls the model with any client that VCR.py supports. This task uses the standard library:
+
 ```python
 # test_triage.py
+import json
 import os
+import urllib.request
 
-import openai
-import pytest
-from trialkit.core import InfrastructureError
-from trialkit.pytest import describe_eval
-from vcr.errors import CannotOverwriteExistingCassetteException
+from trialkit.pytest import RunFixture, describe_eval
 
-
-@pytest.fixture(scope="module")
-def vcr_config():
-    return {
-        "filter_headers": ["authorization"],
-        "match_on": ["method", "scheme", "host", "port", "path", "query", "body"],
-    }
+BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
 
 def triage(ticket: str) -> str:
-    client = openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY", "replay"))
-    try:
-        reply = client.chat.completions.create(
-            model="gpt-4o-mini", messages=[{"role": "user", "content": ticket}]
-        )
-    except CannotOverwriteExistingCassetteException as exc:
-        raise InfrastructureError("no recording for this request: record again") from exc
-    return reply.choices[0].message.content
+    body = {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": ticket}]}
+    request = urllib.request.Request(
+        f"{BASE_URL}/chat/completions",
+        data=json.dumps(body).encode(),
+        headers={
+            "content-type": "application/json",
+            "authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', 'replay')}",
+        },
+    )
+    with urllib.request.urlopen(request) as reply:
+        return str(json.load(reply)["choices"][0]["message"]["content"])
 
 
-pytestmark = [describe_eval("triage", task=triage, trials=2), pytest.mark.vcr]
+pytestmark = describe_eval("triage", task=triage, trials=2)
+
+
+def test_double_charge(eval_run: RunFixture) -> None:
+    assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Record with `pytest --record-mode=once` and commit `cassettes/` next to the test file. CI uses the default mode, `none`, and needs no key. Delete a cassette file to record its case again.
+- Set `TRIALKIT_RECORD=1`, run `pytest` and commit `cassettes/` next to the test file. CI runs `pytest` with no key and no network. A cassette that exists records nothing new, so a changed request is a miss: delete the cassette file to record its case again.
 - VCR.py ignores the body by default, so a changed prompt would replay the old reply: `match_on` adds it. Without `filter_headers`, the cassette holds `Authorization: Bearer <key>`.
 - A cassette plays each reply once per recording, so a replay with more `trials` than were recorded raises the exception too.
 
-Verified with vcrpy 9.4.2, pytest-recording 0.14.1, openai 3.46.0 and pytest 9.2.0 against a local OpenAI-compatible server. Other versions or HTTP clients can wrap the exception: catch what your client raises.
+CI runs these two blocks against a local HTTP server (`python/pytest/tests/test_replay.py`) with vcrpy 8.2.1, the lowest release that the recipe supports, and with the release that `uv.lock` names: a recording, a replay with the server gone, a changed prompt and a third trial.
 
 ## Results and selection
 

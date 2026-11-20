@@ -23,6 +23,7 @@ _MODULES = {
     "_hashing.py",
     "_jsonl.py",
     "_jsontext.py",
+    "_junit.py",
     "_logs.py",
     "_model.py",
     "_policy.py",

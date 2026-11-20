@@ -1,0 +1,197 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "no end",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets", "trialkit.trial offsets #1"],
+      "startNs": "1793448000520500000",
+      "endNs": "1793448001100000000",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "whole seconds",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets", "trialkit.trial offsets #1"],
+      "startNs": "1793448001020000000",
+      "endNs": "1793448002020000000",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "an hour",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets", "trialkit.trial offsets #1"],
+      "startNs": "1793451600020123456",
+      "endNs": "1793451600020654321",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "halves go up",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets", "trialkit.trial offsets #1"],
+      "startNs": "1793448000020007813",
+      "endNs": "1793448000020023438",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "one nanosecond",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets", "trialkit.trial offsets #1"],
+      "startNs": "1793448000020000001",
+      "endNs": "1793448000020000002",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "across a second",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets", "trialkit.trial offsets #1"],
+      "startNs": "1793448000999999999",
+      "endNs": "1793448001000000001",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "trialkit.trial offsets #1",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case offsets"],
+      "startNs": "1793448000020000000",
+      "endNs": "1793448001100000000",
+      "attributes": {
+        "trialkit.case_id": "offsets",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [
+        {
+          "name": "trialkit.log",
+          "timeNs": "1793448000999999999",
+          "attributes": {
+            "trialkit.log.sequence": 1,
+            "trialkit.log.message": "just before the second"
+          }
+        },
+        {
+          "name": "trialkit.log",
+          "timeNs": "1793448000020007813",
+          "attributes": {
+            "trialkit.log.sequence": 2,
+            "trialkit.log.message": "half a nanosecond"
+          }
+        }
+      ],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case offsets",
+      "parent": ["trialkit.run nanoseconds"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448001110000000",
+      "attributes": {
+        "trialkit.case_id": "offsets",
+        "trialkit.outcome": "pass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "at the origin",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case origin", "trialkit.trial origin #1"],
+      "startNs": "1793448001999000000",
+      "endNs": "1793448001999500000",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "after the origin",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case origin", "trialkit.trial origin #1"],
+      "startNs": "1793448002000000001",
+      "endNs": "1793448002000000002",
+      "attributes": {},
+      "events": [],
+      "status": {
+        "code": "OK"
+      }
+    },
+    {
+      "name": "trialkit.trial origin #1",
+      "parent": ["trialkit.run nanoseconds", "trialkit.case origin"],
+      "startNs": "1793448001999000000",
+      "endNs": "1793448002300000000",
+      "attributes": {
+        "trialkit.case_id": "origin",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [
+        {
+          "name": "trialkit.log",
+          "timeNs": "1793448002000000001",
+          "attributes": {
+            "trialkit.log.sequence": 1,
+            "trialkit.log.message": "the origin is 999 ms into a second"
+          }
+        }
+      ],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case origin",
+      "parent": ["trialkit.run nanoseconds"],
+      "startNs": "1793448001200000000",
+      "endNs": "1793448002310000000",
+      "attributes": {
+        "trialkit.case_id": "origin",
+        "trialkit.outcome": "pass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run nanoseconds",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448002400000000",
+      "attributes": {
+        "trialkit.eval": "nanoseconds",
+        "trialkit.run_id": "run-nanoseconds",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.ok": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

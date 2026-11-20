@@ -1,0 +1,15 @@
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"qa","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":2},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":2,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"gpt","b":"bee","10":"ten","2":"two"},"config":{"model":"gpt"},"configHash":"sha256:2222222222222222222222222222222222222222222222222222222222222222"}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"c1","tags":[]}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.020Z","type":"TrialStarted","caseId":"c1","trial":1}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.030Z","type":"TrialCompleted","caseId":"c1","trial":1,"outcome":"pass","scores":[{"name":"exact","version":"1","value":1,"pass":true},{"name":"__proto__","version":"1","value":1,"pass":true},{"name":"c++","version":"1","value":0.5,"pass":false},{"name":"10","version":"1","value":1,"pass":true},{"name":"2","version":"1","value":0.25,"pass":true}],"durationMs":10,"usage":{"inputTokens":5,"outputTokens":7},"traceId":"abc"}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.040Z","type":"TrialStarted","caseId":"c1","trial":2}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.050Z","type":"TrialCompleted","caseId":"c1","trial":2,"outcome":"error","scores":[],"durationMs":10,"usage":{"inputTokens":3},"error":{"name":"TimeoutError","message":"too slow"}}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.060Z","type":"CaseCompleted","caseId":"c1","outcome":"error","passes":1,"failures":0,"errors":1}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.070Z","type":"CaseStarted","caseId":"c2","tags":[]}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.080Z","type":"TrialStarted","caseId":"c2","trial":1}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.090Z","type":"CaseCompleted","caseId":"c2","outcome":"skip","reason":"login failed","passes":0,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.100Z","type":"CaseStarted","caseId":"c3","tags":[]}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.110Z","type":"TrialStarted","caseId":"c3","trial":1}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.120Z","type":"TrialCompleted","caseId":"c3","trial":1,"outcome":"error","scores":[],"durationMs":10}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.130Z","type":"CaseCompleted","caseId":"c3","outcome":"error","passes":0,"failures":0,"errors":1}
+{"schemaVersion":1,"runId":"run-gen-ai","time":"2026-10-31T12:00:00.200Z","type":"RunCompleted","summary":{"cases":{"pass":0,"fail":0,"error":2,"skip":1,"xfail":0,"xpass":0},"checks":{"pass":0,"fail":0,"error":0,"skip":0},"ok":false,"durationMs":200,"stoppedBy":"tokenBudget"}}

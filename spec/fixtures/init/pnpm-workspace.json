@@ -1,0 +1,96 @@
+[
+  {
+    "why": "a block list with plain and quoted items",
+    "text": "packages:\n  - apps/*\n  - \"libs/*\"\n  - '!libs/old'\n",
+    "packages": ["apps/*", "libs/*", "!libs/old"]
+  },
+  {
+    "why": "a flow list on one line, with a comment",
+    "text": "packages: [apps/*, \"libs/*\"] # all\n",
+    "packages": ["apps/*", "libs/*"]
+  },
+  {
+    "why": "other keys around the list, and a list at the margin",
+    "text": "catalog:\n  react: ^19\npackages:\n- apps/*  # the apps\n\n- libs/*\nonlyBuiltDependencies:\n  - esbuild\n",
+    "packages": ["apps/*", "libs/*"]
+  },
+  {
+    "why": "a flow list over several lines, with a comment",
+    "text": "packages: [\n  'apps/*',  # the apps\n  \"libs/*\"\n]\n",
+    "packages": ["apps/*", "libs/*"]
+  },
+  {
+    "why": "a flow list that goes on after its first item",
+    "text": "packages: ['apps/*',\n  'libs/*']\n",
+    "packages": ["apps/*", "libs/*"]
+  },
+  {
+    "why": "a flow list with a comma at its end",
+    "text": "packages: [apps/*, ]\n",
+    "packages": ["apps/*"]
+  },
+  {
+    "why": "a flow list that never ends",
+    "text": "packages: [apps/*\nname: x\n",
+    "packages": []
+  },
+  {
+    "why": "a comma and a bracket inside quoted items of a flow list, and an escaped backslash",
+    "text": "packages: [\"a,b\", 'c]d', \"e\\\\f\"] # end\n",
+    "packages": ["a,b", "c]d", "e\\f"]
+  },
+  {
+    "why": "an escaped double quote",
+    "text": "packages:\n  - \"apps/a\\\"b\"\n",
+    "packages": ["apps/a\"b"]
+  },
+  {
+    "why": "a doubled single quote",
+    "text": "packages:\n  - 'apps/it''s'\n",
+    "packages": ["apps/it's"]
+  },
+  {
+    "why": "a hexadecimal and a Unicode escape",
+    "text": "packages:\n  - \"apps/\\u0041\\x42\"\n",
+    "packages": ["apps/AB"]
+  },
+  {
+    "why": "a Unicode escape of eight digits for a character above U+FFFF, in a folder name",
+    "text": "packages:\n  - \"apps/\\U0001F600\"\n",
+    "packages": ["apps/😀"]
+  },
+  {
+    "why": "capital hexadecimal digits, with exactly four digits for \\u and eight for \\U",
+    "text": "packages:\n  - \"apps/\\u00E91-\\U000000E91\"\n",
+    "packages": ["apps/é1-é1"]
+  },
+  {
+    "why": "a Unicode escape beyond U+10FFFF makes YAML refuse the file, so it gives no pattern",
+    "text": "packages:\n  - \"apps/\\U00110000\"\n",
+    "packages": []
+  },
+  {
+    "why": "a refused escape gives no pattern, even beside a valid one that would select the project",
+    "text": "packages:\n  - apps/*\n  - \"libs/\\U00110000\"\n",
+    "packages": []
+  },
+  {
+    "why": "a hash inside a quoted item",
+    "text": "packages:\n  - \"apps/#x\"\n",
+    "packages": ["apps/#x"]
+  },
+  {
+    "why": "an apostrophe inside a plain item is no quote",
+    "text": "packages:\n  - apps/it's # note\n",
+    "packages": ["apps/it's"]
+  },
+  {
+    "why": "a quoted item that never ends stays as written",
+    "text": "packages:\n  - \"apps/*\n",
+    "packages": ["\"apps/*"]
+  },
+  { "why": "a key in a comment", "text": "# packages:\nname: x\n", "packages": [] },
+  { "why": "no list", "text": "name: x\n", "packages": [] },
+  { "why": "CRLF", "text": "packages:\r\n  - apps/*\r\n", "packages": ["apps/*"] },
+  { "why": "a byte order mark", "text": "\ufeffpackages:\n  - apps/*\n", "packages": ["apps/*"] }
+]

@@ -422,7 +422,7 @@ Use replay when required CI must exercise the real request builder, SDK and pars
 
 Use the same wrapper for task and judge calls. The [replay reference](../packages/replay/README.md) covers cassette matching, redaction, streams and files, and [`examples/replay`](../examples/replay) runs a whole eval offline.
 
-Python has no replay package: record the HTTP replies with VCR.py and pytest-recording. See [Record and replay](../python/pytest/README.md#record-and-replay) for the recipe that makes a missing recording a trial `error`.
+Python has no replay package: record the HTTP replies with VCR.py. See [Record and replay](../python/pytest/README.md#record-and-replay) for the recipe; a request that the recording lacks is a trial `error`.
 
 ## History and reports
 

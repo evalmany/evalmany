@@ -1,0 +1,6 @@
+Detected: uv (--pm)
+create    evals/test_example_eval.py
+create    .github/workflows/trialkit.yml
+create    .gitignore
+update    pyproject.toml
+install   uv sync

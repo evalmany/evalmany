@@ -1,0 +1,26 @@
+[
+  {
+    "name": "base-at-limit",
+    "base": { "passes": 0, "n": 9999999 },
+    "head": { "passes": 0, "n": 1 },
+    "result": null
+  },
+  {
+    "name": "head-at-limit",
+    "base": { "passes": 0, "n": 1 },
+    "head": { "passes": 0, "n": 9999999 },
+    "result": null
+  },
+  {
+    "name": "base-above-limit",
+    "base": { "passes": 0, "n": 10000000 },
+    "head": { "passes": 0, "n": 1 },
+    "result": "too many trials to compute"
+  },
+  {
+    "name": "head-above-limit",
+    "base": { "passes": 0, "n": 1 },
+    "head": { "passes": 0, "n": 10000000 },
+    "result": "too many trials to compute"
+  }
+]

@@ -1,0 +1,188 @@
+{
+  "by": [
+    "model"
+  ],
+  "gate": {
+    "flips": [
+      "regression"
+    ],
+    "rate": true
+  },
+  "evals": [
+    {
+      "name": "lone\ud800-pair😀",
+      "key": [
+        "fake:model"
+      ],
+      "base": {
+        "runId": "surrogate-base",
+        "time": "2026-11-01T10:00:00.000Z",
+        "labels": {
+          "model": "fake:model"
+        },
+        "file": "histories/surrogate/base.jsonl",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "head": {
+        "runId": "surrogate-head",
+        "time": "2026-11-02T10:00:00.000Z",
+        "labels": {
+          "model": "fake:model"
+        },
+        "file": "histories/surrogate/head.jsonl",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "differences": [],
+      "cases": {
+        "compared": 1,
+        "uncounted": [],
+        "inputChanged": [],
+        "onlyBase": [],
+        "onlyHead": []
+      },
+      "rates": {
+        "cases": {
+          "base": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "head": {
+            "passes": 0,
+            "n": 1,
+            "rate": 0,
+            "low": 0,
+            "high": 0.7934506856227626
+          },
+          "change": {
+            "difference": -1,
+            "low": -1,
+            "high": 0.12210872068194178
+          }
+        },
+        "trials": {
+          "base": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "head": {
+            "passes": 0,
+            "n": 1,
+            "rate": 0,
+            "low": 0,
+            "high": 0.7934506856227626
+          },
+          "change": {
+            "difference": -1,
+            "low": -1,
+            "high": 0.12210872068194178
+          },
+          "detectableFall": null
+        }
+      },
+      "tags": [
+        {
+          "tag": "regression",
+          "cases": {
+            "base": {
+              "passes": 1,
+              "n": 1,
+              "rate": 1,
+              "low": 0.20654931437723745,
+              "high": 1
+            },
+            "head": {
+              "passes": 0,
+              "n": 1,
+              "rate": 0,
+              "low": 0,
+              "high": 0.7934506856227626
+            },
+            "change": {
+              "difference": -1,
+              "low": -1,
+              "high": 0.12210872068194178
+            }
+          },
+          "trials": {
+            "base": {
+              "passes": 1,
+              "n": 1,
+              "rate": 1,
+              "low": 0.20654931437723745,
+              "high": 1
+            },
+            "head": {
+              "passes": 0,
+              "n": 1,
+              "rate": 0,
+              "low": 0,
+              "high": 0.7934506856227626
+            },
+            "change": {
+              "difference": -1,
+              "low": -1,
+              "high": 0.12210872068194178
+            }
+          }
+        }
+      ],
+      "flips": [
+        {
+          "caseId": "one",
+          "kind": "regression",
+          "base": {
+            "caseId": "one",
+            "outcome": "pass",
+            "passes": 1,
+            "failures": 0,
+            "errors": 0,
+            "tags": [
+              "regression"
+            ]
+          },
+          "head": {
+            "caseId": "one",
+            "outcome": "fail",
+            "passes": 0,
+            "failures": 1,
+            "errors": 0,
+            "tags": [
+              "regression"
+            ]
+          },
+          "pValue": 0.5
+        }
+      ],
+      "checkFlips": [],
+      "regression": {
+        "cases": [
+          "one"
+        ],
+        "errored": [],
+        "checks": [],
+        "trialPassRate": false,
+        "stoppedEarly": false
+      }
+    }
+  ],
+  "notCompared": [],
+  "regressed": true
+}

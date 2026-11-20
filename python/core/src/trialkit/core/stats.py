@@ -64,15 +64,40 @@ def wilson(passes: int, n: int) -> Interval:
     if total == 0:
         return Interval(0.0, 1.0)
 
-    p = successes / total
+    return _score_bounds(successes / total, total)
+
+
+def score_interval(rate: float, n: float) -> Interval:
+    """Wilson's 95% score formula for a rate and any finite `n > 0`.
+
+    With a whole count it is `wilson`. An effective number of observations, such as trials divided
+    by a design effect, widens it. For non-binary scores the result is an approximation. Raises a
+    `ValueError` unless `0 <= rate <= 1` and `n > 0` is finite.
+    """
+    if not (_is_finite(rate) and _is_finite(n) and 0 <= rate <= 1 and n > 0):
+        raise ValueError(
+            "score_interval: need 0 <= rate <= 1 and a finite n > 0, "
+            f"got rate={describe_value(rate)}, n={describe_value(n)}"
+        )
+    return _score_bounds(float(rate), float(n))
+
+
+def _is_finite(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return not exceeds_doubles(value) if isinstance(value, int) else math.isfinite(value)
+
+
+def _score_bounds(p: float, n: float) -> Interval:
+    """Wilson's formula. A rate of 0 or 1 gets its exact limit at that end."""
     z2 = _Z_95 * _Z_95
-    denominator = 1 + z2 / total
-    center = (p + z2 / (2 * total)) / denominator
-    half = _Z_95 * math.sqrt(p * (1 - p) / total + z2 / (4 * total * total)) / denominator
+    denominator = 1 + z2 / n
+    center = (p + z2 / (2 * n)) / denominator
+    half = _Z_95 * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denominator
 
     return Interval(
-        low=0.0 if successes == 0 else center - half,
-        high=1.0 if successes == total else center + half,
+        low=0.0 if p == 0 else center - half,
+        high=1.0 if p == 1 else center + half,
     )
 
 

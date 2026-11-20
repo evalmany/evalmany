@@ -1,0 +1,378 @@
+{
+  "by": [
+    "model"
+  ],
+  "gate": {
+    "flips": [
+      "regression"
+    ],
+    "rate": true
+  },
+  "evals": [
+    {
+      "name": "classify",
+      "key": [
+        "fake:small"
+      ],
+      "base": {
+        "runId": "00000000-0000-4000-8000-000000000101",
+        "time": "2026-11-01T10:00:00.000Z",
+        "labels": {
+          "model": "fake:small",
+          "prompt": "v1"
+        },
+        "file": "histories/base/base.jsonl",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "head": {
+        "runId": "00000000-0000-4000-8000-000000000102",
+        "time": "2026-11-02T10:00:00.000Z",
+        "labels": {
+          "model": "fake:small",
+          "prompt": "v2"
+        },
+        "file": "histories/head/head.jsonl",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "differences": [
+        {
+          "kind": "config",
+          "name": "temperature",
+          "base": "0.2",
+          "head": "0.3"
+        },
+        {
+          "kind": "label",
+          "name": "prompt",
+          "base": "v1",
+          "head": "v2"
+        }
+      ],
+      "cases": {
+        "compared": 5,
+        "uncounted": [
+          "case-2"
+        ],
+        "inputChanged": [],
+        "onlyBase": [],
+        "onlyHead": []
+      },
+      "rates": {
+        "cases": {
+          "base": {
+            "passes": 3,
+            "n": 4,
+            "rate": 0.75,
+            "low": 0.30064184258240184,
+            "high": 0.9544127391902995
+          },
+          "head": {
+            "passes": 2,
+            "n": 4,
+            "rate": 0.5,
+            "low": 0.15003898915214947,
+            "high": 0.8499610108478506
+          },
+          "change": {
+            "difference": -0.25,
+            "low": -0.655286660349105,
+            "high": 0.3195572515133034
+          }
+        },
+        "trials": {
+          "base": {
+            "passes": 3,
+            "n": 4,
+            "rate": 0.75,
+            "low": 0.30064184258240184,
+            "high": 0.9544127391902995
+          },
+          "head": {
+            "passes": 2,
+            "n": 4,
+            "rate": 0.5,
+            "low": 0.15003898915214947,
+            "high": 0.8499610108478506
+          },
+          "change": {
+            "difference": -0.25,
+            "low": -0.655286660349105,
+            "high": 0.3195572515133034
+          },
+          "detectableFall": null
+        }
+      },
+      "usage": {
+        "cost USD": {
+          "base": null,
+          "head": null,
+          "change": null
+        },
+        "tokens cached": {
+          "base": null,
+          "head": null,
+          "change": null
+        },
+        "tokens input": {
+          "base": 50,
+          "head": 40,
+          "change": -10
+        },
+        "tokens output": {
+          "base": 15,
+          "head": 12,
+          "change": -3
+        },
+        "tokens reasoning": {
+          "base": null,
+          "head": null,
+          "change": null
+        }
+      },
+      "metrics": {
+        "latencyMs": {
+          "base": 12.5,
+          "head": 12.5,
+          "change": 0
+        }
+      },
+      "tags": [
+        {
+          "tag": "plain",
+          "cases": {
+            "base": {
+              "passes": 2,
+              "n": 3,
+              "rate": 0.6666666666666666,
+              "low": 0.2076596008020477,
+              "high": 0.9385080552796037
+            },
+            "head": {
+              "passes": 2,
+              "n": 3,
+              "rate": 0.6666666666666666,
+              "low": 0.2076596008020477,
+              "high": 0.9385080552796037
+            },
+            "change": {
+              "difference": 0,
+              "low": -0.5334653007241019,
+              "high": 0.5334653007241019
+            }
+          },
+          "trials": {
+            "base": {
+              "passes": 2,
+              "n": 3,
+              "rate": 0.6666666666666666,
+              "low": 0.2076596008020477,
+              "high": 0.9385080552796037
+            },
+            "head": {
+              "passes": 2,
+              "n": 3,
+              "rate": 0.6666666666666666,
+              "low": 0.2076596008020477,
+              "high": 0.9385080552796037
+            },
+            "change": {
+              "difference": 0,
+              "low": -0.5334653007241019,
+              "high": 0.5334653007241019
+            }
+          }
+        },
+        {
+          "tag": "regression",
+          "cases": {
+            "base": {
+              "passes": 1,
+              "n": 1,
+              "rate": 1,
+              "low": 0.20654931437723745,
+              "high": 1
+            },
+            "head": {
+              "passes": 0,
+              "n": 1,
+              "rate": 0,
+              "low": 0,
+              "high": 0.7934506856227626
+            },
+            "change": {
+              "difference": -1,
+              "low": -1,
+              "high": 0.12210872068194178
+            }
+          },
+          "trials": {
+            "base": {
+              "passes": 1,
+              "n": 1,
+              "rate": 1,
+              "low": 0.20654931437723745,
+              "high": 1
+            },
+            "head": {
+              "passes": 0,
+              "n": 1,
+              "rate": 0,
+              "low": 0,
+              "high": 0.7934506856227626
+            },
+            "change": {
+              "difference": -1,
+              "low": -1,
+              "high": 0.12210872068194178
+            }
+          }
+        }
+      ],
+      "flips": [
+        {
+          "caseId": "😀",
+          "kind": "regression",
+          "base": {
+            "caseId": "😀",
+            "outcome": "pass",
+            "passes": 1,
+            "failures": 0,
+            "errors": 0,
+            "tags": [
+              "regression"
+            ]
+          },
+          "head": {
+            "caseId": "😀",
+            "outcome": "fail",
+            "passes": 0,
+            "failures": 1,
+            "errors": 0,
+            "reason": "wrong category",
+            "tags": [
+              "regression"
+            ]
+          },
+          "pValue": 0.5
+        },
+        {
+          "caseId": "case-2",
+          "kind": "errored",
+          "base": {
+            "caseId": "case-2",
+            "outcome": "pass",
+            "passes": 1,
+            "failures": 0,
+            "errors": 0,
+            "tags": [
+              "plain"
+            ]
+          },
+          "head": {
+            "caseId": "case-2",
+            "outcome": "error",
+            "passes": 0,
+            "failures": 0,
+            "errors": 1,
+            "reason": "InfrastructureError: timeout",
+            "tags": [
+              "plain"
+            ]
+          }
+        },
+        {
+          "caseId": "é",
+          "kind": "flipped",
+          "base": {
+            "caseId": "é",
+            "outcome": "pass",
+            "passes": 1,
+            "failures": 0,
+            "errors": 0,
+            "tags": [
+              "plain"
+            ]
+          },
+          "head": {
+            "caseId": "é",
+            "outcome": "fail",
+            "passes": 0,
+            "failures": 1,
+            "errors": 0,
+            "reason": "expected﻿\n﻿billing",
+            "tags": [
+              "plain"
+            ]
+          },
+          "pValue": 0.5
+        },
+        {
+          "caseId": "case-10",
+          "kind": "improvement",
+          "base": {
+            "caseId": "case-10",
+            "outcome": "fail",
+            "passes": 0,
+            "failures": 1,
+            "errors": 0,
+            "reason": "expected billing",
+            "tags": [
+              "plain"
+            ]
+          },
+          "head": {
+            "caseId": "case-10",
+            "outcome": "pass",
+            "passes": 1,
+            "failures": 0,
+            "errors": 0,
+            "tags": [
+              "plain"
+            ]
+          }
+        }
+      ],
+      "checkFlips": [
+        {
+          "name": "quality",
+          "kind": "regression",
+          "base": {
+            "name": "quality",
+            "outcome": "pass"
+          },
+          "head": {
+            "name": "quality",
+            "outcome": "fail"
+          }
+        }
+      ],
+      "regression": {
+        "cases": [
+          "😀"
+        ],
+        "errored": [
+          "case-2"
+        ],
+        "checks": [
+          "quality"
+        ],
+        "trialPassRate": false,
+        "stoppedEarly": false
+      }
+    }
+  ],
+  "notCompared": [],
+  "regressed": true
+}

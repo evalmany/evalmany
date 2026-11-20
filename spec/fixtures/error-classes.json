@@ -769,6 +769,12 @@
       "why": "an aiohttp client connection error by name",
       "error": { "name": "ClientConnectorError" },
       "class": "error"
+    },
+    {
+      "why": "a VCR.py cassette miss by name: a replay that has no reply is an outage of the replay, not a wrong answer",
+      "only": "python",
+      "error": { "name": "CannotOverwriteExistingCassetteException" },
+      "class": "error"
     }
   ]
 }

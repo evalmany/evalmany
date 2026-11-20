@@ -15,6 +15,7 @@ import hashlib
 import inspect
 import json
 import math
+import random
 import re
 import sys
 import threading
@@ -46,6 +47,7 @@ from trialkit.core._util import (
     json_levels,
     retrieve_exception,
     sha256_hex,
+    to_fixed,
     trim_text,
     utf16_order,
     whole_number,
@@ -54,7 +56,7 @@ from trialkit.core._util import (
 
 def _documented(module: Any) -> None:
     for name in module.__all__:
-        if name != "MAX_CASE_FILE_DEPTH":
+        if name not in {"MAX_CASE_FILE_DEPTH", "MAX_LOG_BYTES"}:
             assert callable(getattr(module, name))
             assert getattr(module, name).__doc__, f"{name} has no documentation"
 
@@ -66,7 +68,9 @@ class TestModule:
             "describe_value",
             "error_message",
             "is_plain_object",
+            "score_interval",
             "sha256_hex",
+            "to_fixed",
             "trim_text",
         ]
         _documented(util)
@@ -74,11 +78,14 @@ class TestModule:
     def test_internal_exports_the_helpers_that_the_packages_share_and_nothing_else(self) -> None:
         assert sorted(internal.__all__) == [
             "MAX_CASE_FILE_DEPTH",
+            "MAX_LOG_BYTES",
             "call_in_thread",
             "case_row",
             "case_row_too_deep",
             "check_paths",
+            "javascript_items",
             "js_number",
+            "json_text",
             "nests_too_deep",
             "retrieve_exception",
             "utf16_order",
@@ -158,6 +165,69 @@ class TestTrimText:
     )
     def test_uses_ecmascript_whitespace(self, value: str, expected: str) -> None:
         assert trim_text(value) == expected
+
+
+class TestToFixed:
+    """`to_fixed` is `Number.prototype.toFixed`: the rows of `spec/fixtures/cli/format-rules.json`
+    are shared with the tests of the command line in both languages."""
+
+    @pytest.mark.parametrize("row", read_spec("fixtures/cli/format-rules.json")["fixed"], ids=str)
+    def test_writes_the_text_that_the_shared_rows_give(self, row: dict[str, Any]) -> None:
+        assert to_fixed(float(row["number"]), row["digits"]) == row["text"]
+
+    def test_rounds_the_exact_value_of_the_double_and_a_tie_to_the_larger_magnitude(self) -> None:
+        # `format(2.5, ".0f")` is "2", and the double that 1.005 stands for is below 1.005.
+        assert to_fixed(2.5, 0) == "3"
+        assert to_fixed(-2.5, 0) == "-3"
+        assert to_fixed(0.5, 0) == "1"
+        assert to_fixed(1.005, 2) == "1.00"
+        assert to_fixed(0.125, 2) == "0.13"
+        assert to_fixed(0.1 + 0.2, 1) == "0.3"
+
+    def test_keeps_the_minus_of_a_negative_number_that_rounds_to_zero_but_not_of_negative_zero(
+        self,
+    ) -> None:
+        assert to_fixed(-0.0001, 2) == "-0.00"
+        assert to_fixed(-0.0, 2) == "0.00"
+
+    def test_writes_no_point_without_places_and_pads_the_places(self) -> None:
+        assert to_fixed(7, 0) == "7"
+        assert to_fixed(0.05, 3) == "0.050"
+        assert to_fixed(1234.5, 1) == "1234.5"
+        assert to_fixed(0, 1) == "0.0"
+
+    def test_writes_the_number_text_from_1e21_and_for_a_number_that_is_not_finite(self) -> None:
+        assert to_fixed(1e21, 2) == "1e+21"
+        assert to_fixed(-1.5e300, 1) == "-1.5e+300"
+        assert to_fixed(999999999999999900000.0, 1) == "999999999999999868928.0"
+        assert to_fixed(math.nan, 1) == "NaN"
+        assert to_fixed(math.inf, 1) == "Infinity"
+        assert to_fixed(-math.inf, 1) == "-Infinity"
+
+    def test_agrees_with_exact_decimal_rounding_half_up_on_many_doubles(self) -> None:
+        # `Decimal(float)` is the exact value of the double. The test sets a context of its own.
+        generator = random.Random(20260507)
+        values = [generator.random() * 10 ** generator.randint(-6, 15) for _ in range(2000)]
+        values += [index / 8 for index in range(-40, 41)] + [index / 1000 for index in range(1001)]
+        context = decimal.Context(prec=200, rounding=decimal.ROUND_HALF_UP)
+        for value in values:
+            for digits in (0, 1, 3):
+                exact = context.quantize(
+                    decimal.Decimal(abs(value)), decimal.Decimal(1).scaleb(-digits)
+                )
+                sign = "-" if value < 0 else ""
+                assert to_fixed(value, digits) == f"{sign}{exact:f}", (value, digits)
+
+    def test_ignores_the_decimal_context_of_the_caller(self) -> None:
+        with decimal.localcontext() as context:
+            context.prec = 3
+            context.rounding = decimal.ROUND_DOWN
+            assert to_fixed(1234.5678, 2) == "1234.57"
+
+    @pytest.mark.parametrize("digits", [-1, 101, 1.5, True, None, "2"])
+    def test_refuses_places_that_ecmascript_refuses(self, digits: Any) -> None:
+        with pytest.raises(ValueError, match=r"to_fixed: digits must be an integer from 0 to 100"):
+            to_fixed(1.0, digits)
 
 
 class TestJsonLevels:

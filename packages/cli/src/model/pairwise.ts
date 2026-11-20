@@ -2,6 +2,7 @@ import { type Interval, wilson } from '@trialkit/core';
 import { scoreInterval } from '@trialkit/core/util';
 import type { PairwiseCase, PairwiseCounts, PairwiseSummary } from '../read/types.js';
 import { compareNames } from '../util.js';
+import { addCounts, sumCounts } from './counts.js';
 import type { PairwiseComparison } from './types.js';
 
 /**
@@ -13,23 +14,25 @@ export function pairwiseSummary(
   version: string,
   cases: PairwiseCase[],
 ): PairwiseSummary {
+  const scorer = JSON.stringify(`${name}@${version}`);
+  const total = (field: keyof PairwiseCounts) =>
+    sumCounts(`${field} of scorer ${scorer}`, cases, (item) => item[field]);
+  const verdicts = (item: PairwiseCase) =>
+    addCounts(
+      `verdicts of case ${JSON.stringify(item.caseId)}`,
+      item.candidate,
+      item.baseline,
+      item.tie,
+    );
   const counts: PairwiseCounts = {
-    candidate: 0,
-    baseline: 0,
-    tie: 0,
-    orderFlips: 0,
-    orderReported: 0,
-    agreedNotWorse: 0,
+    candidate: total('candidate'),
+    baseline: total('baseline'),
+    tie: total('tie'),
+    orderFlips: total('orderFlips'),
+    orderReported: total('orderReported'),
+    agreedNotWorse: total('agreedNotWorse'),
   };
-  for (const item of cases) {
-    counts.candidate += item.candidate;
-    counts.baseline += item.baseline;
-    counts.tie += item.tie;
-    counts.orderFlips += item.orderFlips;
-    counts.orderReported += item.orderReported;
-    counts.agreedNotWorse += item.agreedNotWorse;
-  }
-  const n = counts.candidate + counts.baseline + counts.tie;
+  const n = sumCounts(`verdicts of scorer ${scorer}`, cases, verdicts);
   const agreed = counts.orderReported - counts.orderFlips;
   return {
     name,
@@ -38,10 +41,7 @@ export function pairwiseSummary(
     n,
     candidateShare: (counts.candidate + counts.tie / 2) / n,
     candidateShareInterval: caseInterval(
-      cases.map((item) => ({
-        value: item.candidate + item.tie / 2,
-        n: item.candidate + item.baseline + item.tie,
-      })),
+      cases.map((item) => ({ value: item.candidate + item.tie / 2, n: verdicts(item) })),
     ),
     notWorseRate: agreed === 0 ? null : counts.agreedNotWorse / agreed,
     notWorseInterval: caseInterval(
@@ -67,7 +67,7 @@ export function pairwiseSummary(
  */
 export function caseInterval(cases: readonly { value: number; n: number }[]): Interval {
   const counted = cases.filter(({ n }) => n > 0);
-  const trials = counted.reduce((sum, { n }) => sum + n, 0);
+  const trials = sumCounts('counted verdicts', counted, ({ n }) => n);
   if (trials === 0) return wilson(0, 0);
   const rate = counted.reduce((sum, { value }) => sum + value, 0) / trials;
   const caseWeights = counted.reduce((sum, { n }) => sum + n * n, 0);

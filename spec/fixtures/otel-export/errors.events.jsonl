@@ -1,0 +1,22 @@
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"errors","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":5},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":2,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"timeout","tags":[]}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.020Z","type":"TrialStarted","caseId":"timeout","trial":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.030Z","type":"TrialCompleted","caseId":"timeout","trial":1,"outcome":"error","scores":[],"durationMs":10,"error":{"name":"TimeoutError","message":"too slow","stack":"TimeoutError: too slow\n    at task (task.ts:1:1)","cause":{"name":"Error","message":"socket hang up"}}}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.040Z","type":"TrialStarted","caseId":"timeout","trial":2}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.050Z","type":"TrialCompleted","caseId":"timeout","trial":2,"outcome":"error","scores":[],"durationMs":10,"error":{"name":"Error","message":"second"}}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.060Z","type":"CaseCompleted","caseId":"timeout","outcome":"error","reason":"2 of 2 trials ended in error","passes":0,"failures":0,"errors":2}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.070Z","type":"CaseStarted","caseId":"bare","tags":[]}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.071Z","type":"TrialStarted","caseId":"bare","trial":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.072Z","type":"TrialCompleted","caseId":"bare","trial":1,"outcome":"error","scores":[],"durationMs":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.073Z","type":"CaseCompleted","caseId":"bare","outcome":"error","reason":"the reason of the case","passes":0,"failures":0,"errors":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.080Z","type":"CaseStarted","caseId":"reasoned","tags":[]}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.081Z","type":"CaseCompleted","caseId":"reasoned","outcome":"error","reason":"budget gone","passes":0,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.090Z","type":"CaseStarted","caseId":"silent","tags":[]}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.091Z","type":"CaseCompleted","caseId":"silent","outcome":"error","passes":0,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.100Z","type":"CaseStarted","caseId":"retried","tags":[]}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.101Z","type":"TrialStarted","caseId":"retried","trial":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.102Z","type":"TrialCompleted","caseId":"retried","trial":1,"outcome":"error","scores":[],"durationMs":1,"error":{"name":"Error","message":"transient"}}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.103Z","type":"TrialStarted","caseId":"retried","trial":2}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.104Z","type":"TrialCompleted","caseId":"retried","trial":2,"outcome":"pass","scores":[{"name":"exact","version":"1","value":1,"pass":true}],"durationMs":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.105Z","type":"CaseCompleted","caseId":"retried","outcome":"pass","passes":1,"failures":0,"errors":1}
+{"schemaVersion":1,"runId":"run-errors","time":"2026-10-31T12:00:00.200Z","type":"RunCompleted","summary":{"cases":{"pass":1,"fail":0,"error":4,"skip":0,"xfail":0,"xpass":0},"checks":{"pass":0,"fail":0,"error":0,"skip":0},"ok":false,"durationMs":200}}

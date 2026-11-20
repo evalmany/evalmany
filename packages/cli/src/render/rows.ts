@@ -1,6 +1,6 @@
 import { sep } from 'node:path';
 import { percent, plural } from '@trialkit/core/internal';
-import { caseText, commitText, policyValueText, rateText, timeText } from '../format.js';
+import { caseText, commitText, evalText, policyValueText, rateText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type {
   EvalSummary,
@@ -208,25 +208,32 @@ function changesText(runs: readonly SeriesRun[]): string {
 }
 
 function usageTable(series: readonly SeriesSummary[]): Table | undefined {
-  const usages = series.map(({ name, runs }) => ({ name, usage: seriesUsage(runs) }));
-  type Usage = (typeof usages)[number]['usage'];
+  const usages = series.map((item) => ({
+    name: item.name,
+    usage: seriesUsage(item),
+    context: evalText(item.runs[0]?.evalName ?? '', item.key),
+  }));
+  type Usage = (typeof usages)[number];
   const columns = [
-    { heading: 'Tokens in', value: ({ tokens }: Usage) => tokens?.input ?? null },
-    { heading: 'Tokens out', value: ({ tokens }: Usage) => tokens?.output ?? null },
-    { heading: 'Cached', value: ({ tokens }: Usage) => tokens?.cached ?? null },
-    { heading: 'Reasoning', value: ({ tokens }: Usage) => tokens?.reasoning ?? null },
-    { heading: 'Cost (USD)', value: ({ cost }: Usage) => cost ?? null },
-    { heading: 'Judge share', value: judgeShareText },
-  ].filter((column) => usages.some(({ usage }) => column.value(usage) !== null));
+    { heading: 'Tokens in', value: ({ usage }: Usage) => usage.tokens?.input ?? null },
+    { heading: 'Tokens out', value: ({ usage }: Usage) => usage.tokens?.output ?? null },
+    { heading: 'Cached', value: ({ usage }: Usage) => usage.tokens?.cached ?? null },
+    { heading: 'Reasoning', value: ({ usage }: Usage) => usage.tokens?.reasoning ?? null },
+    { heading: 'Cost (USD)', value: ({ usage }: Usage) => usage.cost ?? null },
+    {
+      heading: 'Judge share',
+      value: ({ usage, context }: Usage) => judgeShareText(usage, context),
+    },
+  ].filter((column) => usages.some((item) => column.value(item) !== null));
   if (columns.length === 0) return undefined;
   return {
     type: 'table',
     header: ['Series', ...columns.map(({ heading }) => heading)],
     align: ['left', ...columns.map((): Align => 'right')],
-    rows: usages.map(({ name, usage }) => [
-      seriesSpan(name),
+    rows: usages.map((item) => [
+      seriesSpan(item.name),
       ...columns.map((column) => {
-        const value = column.value(usage);
+        const value = column.value(item);
         if (value === null) return 'unknown';
         return typeof value === 'number' ? numberText(value) : value;
       }),

@@ -1,0 +1,100 @@
+{
+  "genAi": false,
+  "spans": [
+    {
+      "name": "trialkit.trial a #1",
+      "parent": ["trialkit.run checks", "trialkit.case a"],
+      "startNs": "1793448000011000000",
+      "endNs": "1793448000020000000",
+      "attributes": {
+        "trialkit.case_id": "a",
+        "trialkit.trial": 1,
+        "trialkit.outcome": "pass",
+        "trialkit.score.exact.value": 1,
+        "trialkit.score.exact.pass": true
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.case a",
+      "parent": ["trialkit.run checks"],
+      "startNs": "1793448000010000000",
+      "endNs": "1793448000021000000",
+      "attributes": {
+        "trialkit.case_id": "a",
+        "trialkit.outcome": "pass"
+      },
+      "events": [],
+      "status": {
+        "code": "UNSET"
+      }
+    },
+    {
+      "name": "trialkit.run checks",
+      "parent": null,
+      "startNs": "1793448000000000000",
+      "endNs": "1793448000060000000",
+      "attributes": {
+        "trialkit.eval": "checks",
+        "trialkit.run_id": "run-checks",
+        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "trialkit.label.suite": "nightly",
+        "trialkit.ok": false,
+        "trialkit.stopped_by": "tokenBudget"
+      },
+      "events": [
+        {
+          "name": "trialkit.check",
+          "timeNs": "1793448000050000000",
+          "attributes": {
+            "trialkit.check.name": "pass rate",
+            "trialkit.check.outcome": "pass",
+            "trialkit.check.value": 0.5
+          }
+        },
+        {
+          "name": "trialkit.check",
+          "timeNs": "1793448000051000000",
+          "attributes": {
+            "trialkit.check.name": "latency",
+            "trialkit.check.outcome": "fail",
+            "trialkit.check.value": 1200,
+            "trialkit.check.reason": "p95 is above 1000 ms"
+          }
+        },
+        {
+          "name": "trialkit.check",
+          "timeNs": "1793448000052000000",
+          "attributes": {
+            "trialkit.check.name": "zero",
+            "trialkit.check.outcome": "pass",
+            "trialkit.check.value": 0
+          }
+        },
+        {
+          "name": "trialkit.check",
+          "timeNs": "1793448000053000000",
+          "attributes": {
+            "trialkit.check.name": "crash",
+            "trialkit.check.outcome": "error",
+            "trialkit.check.reason": "the check threw"
+          }
+        },
+        {
+          "name": "trialkit.check",
+          "timeNs": "1793448000054000000",
+          "attributes": {
+            "trialkit.check.name": "partial",
+            "trialkit.check.outcome": "skip"
+          }
+        }
+      ],
+      "status": {
+        "code": "UNSET"
+      }
+    }
+  ]
+}

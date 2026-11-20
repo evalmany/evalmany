@@ -7,9 +7,10 @@ import {
   validateSpans,
 } from '@trialkit/core/internal';
 import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
+import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates } from '../rates.js';
-import { compareNames, sum } from '../util.js';
+import { compareNames } from '../util.js';
 import {
   CASE_OUTCOMES,
   type CompletedEvent,
@@ -17,6 +18,7 @@ import {
   decodeEvent,
   decodeRunAttachment,
   InvalidEvent,
+  isPositiveCount,
   RUN_ATTACHMENT,
   type StartedEvent,
   type TrialEvent,
@@ -80,7 +82,7 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
           (warning) => `${file}: run ${run.runId}: ${warning}; spans omitted`,
         ),
       );
-      runs.push(readRun(run, file));
+      runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file)));
     }
   }
   return { runs, warnings };
@@ -198,9 +200,7 @@ function logEvidence(run: ReadRun): { groups: LogGroup[]; warnings: string[] } {
     const key = JSON.stringify([caseId, trial]);
     if (
       typeof caseId !== 'string' ||
-      typeof trial !== 'number' ||
-      !Number.isInteger(trial) ||
-      trial < 1 ||
+      !isPositiveCount(trial) ||
       !started.has(key) ||
       !isLogEntry(value)
     ) {
@@ -386,12 +386,15 @@ function addTrialUsage(
   if (usage) {
     const previous = run.tokens;
     const tokens: NonNullable<HistoryRun['tokens']> = {
-      input: (previous?.input ?? 0) + usage.input,
-      output: (previous?.output ?? 0) + usage.output,
+      input: addCounts('input tokens', previous?.input ?? 0, usage.input),
+      output: addCounts('output tokens', previous?.output ?? 0, usage.output),
     };
-    if (usage.cached !== undefined) tokens.cached = (previous?.cached ?? 0) + usage.cached;
-    if (usage.reasoning !== undefined)
-      tokens.reasoning = (previous?.reasoning ?? 0) + usage.reasoning;
+    if (usage.cached !== undefined) {
+      tokens.cached = addCounts('cached tokens', previous?.cached ?? 0, usage.cached);
+    }
+    if (usage.reasoning !== undefined) {
+      tokens.reasoning = addCounts('reasoning tokens', previous?.reasoning ?? 0, usage.reasoning);
+    }
     run.tokens = tokens;
   }
   if (usage?.cached === undefined) run.missingCached = true;
@@ -407,7 +410,12 @@ function addScorerUsage(run: RunBuilder, scorerUsage: TrialEvent['scorerUsage'])
     return;
   }
   run.scorerSeen = true;
-  run.scorerTokens += scorerUsage.input + scorerUsage.output;
+  run.scorerTokens = addCounts(
+    'scorer tokens',
+    run.scorerTokens,
+    scorerUsage.input,
+    scorerUsage.output,
+  );
   if (scorerUsage.cost === undefined) run.missingScorerCost = true;
   else run.scorerCost += scorerUsage.cost;
 }
@@ -454,7 +462,7 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     outcomes,
     casePassRate: rates.cases,
     trialPassRate: rates.trials,
-    errors: sum(cases, (c) => c.errors),
+    errors: sumCounts('errors', cases, (c) => c.errors),
     trials: builder.trials,
     ...usage,
     metrics: Object.fromEntries(builder.metrics),
@@ -482,7 +490,7 @@ function runUsage(
   const completeCost = builder.trials > 0 && completeTrials && !builder.missingCost;
   const scorer = builder.completion?.scorerUsage;
   let scorerTokens: number | null = null;
-  if (scorer) scorerTokens = scorer.input + scorer.output;
+  if (scorer) scorerTokens = addCounts('scorer tokens', scorer.input, scorer.output);
   else if (completeTrials && builder.scorerSeen && !builder.missingScorer)
     scorerTokens = builder.scorerTokens;
   let scorerCost: number | null = null;

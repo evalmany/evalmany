@@ -1,0 +1,45 @@
+"""An example eval of a model call. Every run calls the model, which costs money.
+
+Run it with `pytest evals` and OPENROUTER_API_KEY set.
+Replace `classify` with the function that your app evaluates.
+"""
+
+import os
+
+from trialkit.judge import ModelMessage, ModelRequest, openai_model
+from trialkit.pytest import RunFixture, describe_eval, eval_case
+
+API_KEY = os.environ.get("OPENROUTER_API_KEY")
+if not API_KEY:
+    raise RuntimeError("A live run needs OPENROUTER_API_KEY.")
+
+# Change base_url and model to use another OpenAI-compatible provider.
+client = openai_model(
+    base_url="https://openrouter.ai/api/v1",
+    api_key=API_KEY,
+    model="z-ai/glm-5.3-flash",
+)
+
+
+async def classify(ticket: str) -> str:
+    prompt = (
+        "Classify this ticket as billing, bug, or other. "
+        f"Return only the label: {ticket}"
+    )
+    request = ModelRequest(messages=[ModelMessage(role="user", content=prompt)])
+    return (await client.generate(request)).text.strip()
+
+
+pytestmark = describe_eval(
+    "example",
+    task=classify,
+    trials=3,
+    verdict="majority",
+    early_stop=False,
+    labels={"model": client.id},
+)
+
+
+@eval_case(tags=["regression"])
+def test_double_charge(eval_run: RunFixture) -> None:
+    assert eval_run("I was charged twice.") == "billing"

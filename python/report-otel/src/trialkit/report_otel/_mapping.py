@@ -1,0 +1,156 @@
+"""What the reporter exports for an event: the attributes of spans and of their events.
+
+This is the Python twin of the helper functions in `index.ts` of `@trialkit/report-otel`. The files
+in `spec/fixtures/otel-export` pin what both write.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, TypeGuard
+
+from opentelemetry.util.types import AttributeValue
+
+from trialkit.core import CheckCompleted, RunStarted, SpanAttributes, TrialCompleted
+from trialkit.core.internal import json_text
+
+OPERATION = "gen_ai.operation.name"
+_METADATA = "_dd.ml_obs.metadata"
+# A whole number that a double holds exactly is at most this large.
+_EXACT_INTS = 2**53
+
+Primitive = str | bool | int | float
+
+
+def run_attributes(event: RunStarted) -> dict[str, AttributeValue]:
+    attributes: dict[str, AttributeValue] = {
+        "trialkit.eval": event["evalName"],
+        "trialkit.run_id": event["runId"],
+        "trialkit.dataset.hash": event["dataset"]["hash"],
+    }
+    config_hash = event.get("configHash")
+    if config_hash is not None:
+        attributes["trialkit.config_hash"] = config_hash
+    for key, value in event["labels"].items():
+        attributes[f"trialkit.label.{key}"] = value
+    return attributes
+
+
+def trial_attributes(event: TrialCompleted) -> dict[str, AttributeValue]:
+    """The outcome, scores, tokens and task trace id of a finished trial."""
+    attributes: dict[str, AttributeValue] = {"trialkit.outcome": event["outcome"]}
+    for score in event["scores"]:
+        attributes[f"trialkit.score.{score['name']}.value"] = score["value"]
+        attributes[f"trialkit.score.{score['name']}.pass"] = score["pass"]
+    for name, count in token_counts(event).items():
+        attributes[f"trialkit.tokens.{name}"] = count
+    trace_id = event.get("traceId")
+    if trace_id is not None:
+        attributes["trialkit.task_trace_id"] = trace_id
+    return attributes
+
+
+def trial_gen_ai_attributes(
+    event: TrialCompleted, identity: Mapping[str, Any]
+) -> dict[str, AttributeValue]:
+    """The tokens, error type and metadata of a finished trial, for Datadog."""
+    attributes: dict[str, AttributeValue] = {
+        f"gen_ai.usage.{name}_tokens": count for name, count in token_counts(event).items()
+    }
+    error = event.get("error")
+    if event["outcome"] == "error" and error is not None:
+        attributes["error.type"] = error["name"]
+    fields: dict[str, Any] = {
+        "case_id": event["caseId"],
+        "trial": event["trial"],
+        "outcome": event["outcome"],
+        "scores": {
+            score["name"]: {"value": score["value"], "pass": score["pass"]}
+            for score in event["scores"]
+        },
+    }
+    trace_id = event.get("traceId")
+    if trace_id is not None:
+        fields["task_trace_id"] = trace_id
+    return {**attributes, **metadata(identity, fields)}
+
+
+def token_counts(event: TrialCompleted) -> dict[str, int]:
+    """The `input` and `output` tokens of a trial, for the ones that it reports."""
+    usage = event.get("usage", {})
+    counts: dict[str, int] = {}
+    if "inputTokens" in usage:
+        counts["input"] = usage["inputTokens"]
+    if "outputTokens" in usage:
+        counts["output"] = usage["outputTokens"]
+    return counts
+
+
+def metadata(identity: Mapping[str, Any], fields: Mapping[str, Any]) -> dict[str, AttributeValue]:
+    """The JSON object that Datadog merges into the metadata of a span: the run, then the fields."""
+    return {_METADATA: json_text({**identity, **fields})}
+
+
+def check_attributes(event: CheckCompleted) -> dict[str, AttributeValue]:
+    attributes: dict[str, AttributeValue] = {
+        "trialkit.check.name": event["name"],
+        "trialkit.check.outcome": event["outcome"],
+    }
+    value = event.get("value")
+    if value is not None:
+        attributes["trialkit.check.value"] = value
+    reason = event.get("reason")
+    if reason is not None:
+        attributes["trialkit.check.reason"] = reason
+    return attributes
+
+
+def log_attributes(entry: Mapping[str, Any]) -> dict[str, AttributeValue]:
+    """The attributes of a `trialkit.log.v1` entry that `is_log_entry` accepted."""
+    attributes: dict[str, AttributeValue] = {
+        "trialkit.log.sequence": entry["sequence"],
+        "trialkit.log.message": entry["message"],
+    }
+    if "data" in entry:
+        attributes["trialkit.log.data"] = json_text(entry["data"])
+    return attributes
+
+
+def recorded_attributes(attributes: SpanAttributes) -> dict[str, AttributeValue]:
+    """The attributes of a recorded span.
+
+    A string, a number, a boolean and a list of one of them stay attributes. An object, a list of
+    mixed values and `null` become JSON text.
+    """
+    return {key: _recorded_value(value) for key, value in attributes.items()}
+
+
+def _recorded_value(value: object) -> AttributeValue:
+    if isinstance(value, str | bool | int | float):
+        return _primitive(value)
+    if isinstance(value, list) and _is_primitive_list(value):
+        return [_primitive(item) for item in value]
+    return json_text(value)
+
+
+def _primitive(value: Primitive) -> Primitive:
+    """The value. A whole number that a double does not hold exactly is the double that it becomes,
+    as in JavaScript, so that no exporter has to take a number of more than 64 bits."""
+    if type(value) is int and abs(value) > _EXACT_INTS:
+        return float(value)
+    return value
+
+
+def _is_primitive_list(items: list[Any]) -> TypeGuard[list[Primitive]]:
+    """True for an empty list, and for a list of strings, of numbers or of booleans."""
+    kinds = {_kind(item) for item in items}
+    return len(kinds) == 0 or (len(kinds) == 1 and None not in kinds)
+
+
+def _kind(value: object) -> str | None:
+    """The JavaScript type of a JSON value, or `None` for `null`, a list and an object."""
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int | float):
+        return "number"
+    return "string" if isinstance(value, str) else None
