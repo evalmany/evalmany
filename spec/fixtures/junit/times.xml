@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
-  <testsuite name="times" tests="5" failures="0" errors="0" skipped="1" time="62.500" timestamp="2026-10-31T12:00:00.000Z">
+  <testsuite name="times" tests="7" failures="0" errors="0" skipped="1" time="62.500" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
       <property name="trialkit.run_id" value="run-times"/>
@@ -10,6 +10,8 @@
     <testcase classname="times" name="millisecond" time="0.001"/>
     <testcase classname="times" name="long" time="61.500"/>
     <testcase classname="times" name="half-up" time="0.063"/>
+    <testcase classname="times" name="decimals-5" time="0.357"/>
+    <testcase classname="times" name="decimals-6" time="0.446"/>
     <testcase classname="times" name="none" time="0.000">
       <skipped message="x"/>
     </testcase>

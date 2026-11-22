@@ -254,6 +254,12 @@ describe('a name that is no prompt', () => {
   });
 });
 
+/** The status and the code of the server are in the message only: the error has no field for them. */
+function expectNoStatusFields(error: Error): void {
+  expect(error).not.toHaveProperty('status');
+  expect(error).not.toHaveProperty('errorCode');
+}
+
 describe('a server that says no', () => {
   it('is an infrastructure error with the status, for a version that does not exist', async () => {
     const { load } = setup();
@@ -261,11 +267,11 @@ describe('a server that says no', () => {
     const error = await failure(load({ version: 9 }));
 
     expect(isInfrastructureError(error)).toBe(true);
-    expect(error).toMatchObject({ status: 404 });
     expect(error.message).toMatch(
       /^mlflow: GET \/api\/2\.0\/mlflow\/model-versions\/get\?name=triage&version=9 returned 404: /,
     );
     expect(error.message).toContain('Model Version (name=triage, version=9) not found');
+    expectNoStatusFields(error);
   });
 
   it('answers an alias that does not exist with 400, as the real server does', async () => {
@@ -274,8 +280,10 @@ describe('a server that says no', () => {
     const error = await failure(load({ alias: 'beta' }));
 
     expect(isInfrastructureError(error)).toBe(true);
-    expect(error).toMatchObject({ status: 400, errorCode: 'INVALID_PARAMETER_VALUE' });
+    expect(error.message).toContain('returned 400: ');
+    expect(error.message).toContain('INVALID_PARAMETER_VALUE');
     expect(error.message).toContain('Registered model alias beta not found.');
+    expectNoStatusFields(error);
   });
 
   it('answers a prompt that does not exist with 404', async () => {
@@ -283,8 +291,10 @@ describe('a server that says no', () => {
 
     const error = await failure(load({ alias: 'production' }, { name: 'nope' }));
 
-    expect(error).toMatchObject({ status: 404, errorCode: 'RESOURCE_DOES_NOT_EXIST' });
+    expect(error.message).toContain('returned 404: ');
+    expect(error.message).toContain('RESOURCE_DOES_NOT_EXIST');
     expect(error.message).toContain('Registered Model with name=nope not found');
+    expectNoStatusFields(error);
   });
 
   it('refuses a name that has a slash: the name is one parameter, not a path', async () => {
@@ -292,8 +302,9 @@ describe('a server that says no', () => {
 
     const error = await failure(load({ version: 1 }, { name: 'team/triage' }));
 
-    expect(error).toMatchObject({ status: 400 });
+    expect(error.message).toContain('returned 400: ');
     expect(error.message).toContain("Names cannot contain '/' or ':'");
+    expectNoStatusFields(error);
     expect(server.calls.map(({ query: { name } }) => name)).toEqual(['team/triage']);
   });
 
@@ -302,7 +313,8 @@ describe('a server that says no', () => {
 
     const error = await failure(load({ version: 1 }));
 
-    expect(error).toMatchObject({ status: 500 });
+    expect(error.message).toContain('returned 500: ');
+    expectNoStatusFields(error);
     expect(server.calls).toHaveLength(1);
   });
 
@@ -438,8 +450,19 @@ describe('the request', () => {
       expect(error.message).toBe(
         `mlflow: GET ${PATH} returned 500: {"error_code":"BAD_[redacted]","message":"echo Bearer [redacted]"}`,
       );
-      expect(error).toMatchObject({ status: 500, errorCode: 'BAD_[redacted]' });
       for (const text of printed(error)) expect(text).not.toContain(TOKEN);
+    });
+
+    it('is not shown when a token function returns an object that holds it', async () => {
+      const server = fakeMlflow({ models: [triage] });
+      const token = (() => ({ access_token: TOKEN })) as unknown as () => string;
+
+      const error = await failure(load(server.fetch, token));
+
+      expect(error).toBeInstanceOf(TypeError);
+      expect(error.message).toBe('mlflow: the token must be a non-empty string, got an object');
+      for (const text of printed(error)) expect(text).not.toContain(TOKEN);
+      expect(server.calls).toEqual([]);
     });
 
     it('is replaced in a fetch error and in its causes, which are copies that keep the texts', async () => {
@@ -506,7 +529,7 @@ describe('the request', () => {
     );
 
     expect(server.calls[0]?.headers).not.toHaveProperty('authorization');
-    expect(error).toMatchObject({ status: 401 });
+    expect(error.message).toContain('returned 401: ');
     expect(error.message).not.toContain('secret');
   });
 
@@ -518,7 +541,7 @@ describe('the request', () => {
     );
 
     expect(error).toBeInstanceOf(TypeError);
-    expect(error.message).toBe('mlflow: the token must be a non-empty string, got ""');
+    expect(error.message).toBe('mlflow: the token must be a non-empty string, got a blank string');
     expect(server.calls).toEqual([]);
   });
 
@@ -643,9 +666,14 @@ describe('the options', () => {
     ],
     ['a host with a query', { ...valid, host: `${host}/?o=1` }, /host must be the http\(s\) URL/],
     [
+      'a host with a password',
+      { ...valid, host: 'https://user:secret@mlflow.test' },
+      /host must be.*, got a URL with a user name or password/,
+    ],
+    [
       'an empty token',
       { ...valid, token: '' },
-      /token must be a non-empty string or a function, got ""/,
+      /token must be a non-empty string or a function, got a blank string/,
     ],
     [
       'a fetch that is no function',
@@ -705,7 +733,7 @@ describe('the options', () => {
     await expect(loadPrompt({ ...valid, fetch })).resolves.toMatchObject({ version: 1 });
     // The server has no such version: the call got as far as the request.
     const error = await failure(loadPrompt({ ...valid, fetch, version: Number.MAX_SAFE_INTEGER }));
-    expect(error).toMatchObject({ status: 404 });
+    expect(error.message).toContain('returned 404: ');
   });
 
   it('accept a requestTimeoutMs of 2147483647, the longest that a timer takes', async () => {
@@ -781,7 +809,12 @@ describe('the fake registry', () => {
   // the replies in a manual run). Here they are asked directly.
   const ask = async (path: string, models: NonNullable<FakeOptions['models']> = [triage]) => {
     const server = fakeMlflow({ models });
-    const init = { method: 'GET', headers: {}, signal: new AbortController().signal };
+    const init = {
+      method: 'GET',
+      headers: {},
+      signal: new AbortController().signal,
+      redirect: 'manual',
+    } as const;
     const reply = await server.fetch(`${host}${path}`, init);
     return {
       status: reply.status,

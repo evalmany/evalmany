@@ -326,6 +326,22 @@ describe('assessmentsOf', () => {
     });
   });
 
+  it.each([
+    ['splits the cut', 'x'.repeat(999), 'x'.repeat(999)],
+    ['ends at the cut', 'x'.repeat(998), `${'x'.repeat(998)}😀`],
+  ])('never cuts a pair of surrogates in two, when an emoji %s', (_name, before, expected) => {
+    const error = { name: 'Error', message: 'boom', stack: `${before}😀${'y'.repeat(10)}` };
+
+    const [assessment] = assessmentsOf(trial({ outcome: 'error', error }), 'tr-1', run);
+
+    const { feedback } = assessment?.body.assessment ?? {};
+    expect(feedback).toEqual({
+      value: null,
+      error: expect.objectContaining({ stack_trace: expected }),
+    });
+    expect(expected.isWellFormed()).toBe(true);
+  });
+
   it('leaves the stack out when the error has none', () => {
     const error = { name: 'TimeoutError', message: 'trial timed out after 5 ms' };
 

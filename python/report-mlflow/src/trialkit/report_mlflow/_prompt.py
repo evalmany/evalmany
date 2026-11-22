@@ -60,8 +60,8 @@ async def load_prompt(  # noqa: PLR0913 - the options of the prompt and of the c
     example for a version that does not exist (the status is 404). A name that is a model and not
     a prompt, and a version that has no template, raise a `RuntimeError`.
 
-    - `host`: the URL of the tracking server, for example `http://localhost:5000`. It has no query
-      and no fragment. It may have a path, for a server behind a proxy.
+    - `host`: the URL of the tracking server, for example `http://localhost:5000`. It has no user
+      name, no password, no query and no fragment. It may have a path, for a server behind a proxy.
     - `name`: the name of the prompt in the registry.
     - `alias`: an alias of the prompt, such as `production`. MLflow reserves `latest` for the
       highest version.

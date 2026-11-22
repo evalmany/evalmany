@@ -42,7 +42,7 @@ result = asyncio.run(
 
 | Option               | Default  | Meaning                                                                                                                             |
 | -------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace; no query or fragment, optional path.                                    |
+| `host`               | Required | HTTP(S) URL of the tracking server or Databricks workspace; no user name, password, query or fragment, optional path.               |
 | `experiment_id`      | `None`   | Id of an existing experiment. Give exactly one of this and `experiment_name`.                                                       |
 | `experiment_name`    | `None`   | Look up this experiment, or create it.                                                                                              |
 | `token`              | `None`   | A non-empty bearer token, or a plain or async function that returns one. The reporter calls the function before every request.      |
@@ -50,7 +50,7 @@ result = asyncio.run(
 | `request_timeout_ms` | `30_000` | Deadline for one request, token lookup, transport and response body included: 1 to 2,147,483,647 ms. An integral float is accepted. |
 | `transport`          | `None`   | A custom [`Transport`](#transport). Default: `urllib.request`.                                                                      |
 
-The options are checked when you call the function. One reporter can serve concurrent runs. At `RunStarted` it finds or creates the experiment and creates the MLflow run. At `RunCompleted` it logs the metrics, marks the run `FINISHED` and sends the assessments. A stopped eval is still `FINISHED`: read the `trialkit.ok` and `trialkit.stopped_by` tags.
+The options are checked when you call the function. An error about `host` or `token` says what kind of value it got, never the value: it can be a secret. One reporter can serve concurrent runs. At `RunStarted` it finds or creates the experiment and creates the MLflow run. At `RunCompleted` it logs the metrics, marks the run `FINISHED` and sends the assessments. A stopped eval is still `FINISHED`: read the `trialkit.ok` and `trialkit.stopped_by` tags.
 
 ## Transport
 
@@ -93,7 +93,7 @@ Use the workspace URL as `host`, without a UI path or an `?o=` query. Authentica
 ## Errors
 
 - A wrong option raises `TypeError` (a wrong type, or a missing or doubled `experiment_id` and `experiment_name`, or `alias` and `version`) or `ValueError` (a `request_timeout_ms` or `version` that is not an integer in range), before any request.
-- Request failures, non-2xx replies and unreadable required responses raise `InfrastructureError`. The message never includes the token, and it shows the start of the reply of the server. Nothing is retried.
+- Request failures, non-2xx replies and unreadable required responses raise `InfrastructureError`. The message never includes the token, and it shows the start of the reply of the server. Nothing is retried, and no redirect is followed: a 3xx reply is an error, so give the final URL as `host`.
 - A failed live reporter is recorded in `RunResult.reporter_errors` and gets no more events of that run. A failure before the MLflow run exists leaves no run; one after it exists and before it is marked `FINISHED` marks it `FAILED`. The next run tries a failed experiment lookup again. A deleted experiment that `experiment_name` finds raises `RuntimeError`: restore it or use another name.
 - Assessments go last. When the server answers one with an HTTP error, the reporter still sends the others, then raises one `InfrastructureError` whose `__cause__` is an `ExceptionGroup` of the failures. With no response or a timeout, it stops at the first such failure. The run stays `FINISHED` with its metrics.
 - `upload_jsonl` raises `FileNotFoundError` for a missing path. A failed request raises `RuntimeError` (`upload_jsonl: <file>: …`) with the `InfrastructureError` as its `__cause__`; earlier uploads stay in MLflow.

@@ -3,12 +3,40 @@ import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util'
 
 /**
  * The part of `fetch` that this package uses. The global `fetch` fits. `signal` aborts when the
- * request takes longer than `requestTimeoutMs`.
+ * request takes longer than `requestTimeoutMs`. `redirect` is always `manual`: the client follows
+ * no redirect, so that the data of a run never goes to a host that `host` does not name.
  */
 export type Fetch = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal },
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+    signal: AbortSignal;
+    redirect: 'manual';
+  },
 ) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+
+const KINDS: Record<string, string> = {
+  undefined: 'undefined',
+  boolean: 'a boolean',
+  number: 'a number',
+  bigint: 'a bigint',
+  symbol: 'a symbol',
+  function: 'a function',
+  object: 'an object',
+};
+
+/**
+ * What kind of value this is, in words (`a number`, `an object`, `null`). A message about a token or
+ * a host uses it in place of `describeValue`: the text of such a value can be a secret, and a log
+ * prints the message. A string is `a string`, or `a blank string` when it has no text but white space.
+ */
+export function kindOf(value: unknown): string {
+  if (value === null) return 'null';
+  if (typeof value === 'string') return value.trim() === '' ? 'a blank string' : 'a string';
+  return Array.isArray(value) ? 'an array' : (KINDS[typeof value] ?? 'a value');
+}
 
 /** A bearer token, or a function that returns one. The client calls the function for each request. */
 export type Token = string | (() => string | Promise<string>);
@@ -154,7 +182,8 @@ export class MlflowApi {
         await this.#send('POST', path, body);
       } catch (error) {
         failures.push(error);
-        if (!hasStatus(error)) {
+        // The server answered a failure that is in `answers`: the others still go out.
+        if (!(error instanceof Error && answers.has(error))) {
           unsent = items.length - index - 1;
           break;
         }
@@ -193,68 +222,72 @@ export class MlflowApi {
   }
 
   /**
-   * One request. Every text of an error that comes from the server or from `fetch` goes through
-   * `redact` with the token of this request, so no message, `cause` or error code holds the token.
-   * The token goes back too, for the errors that the caller makes from the reply.
+   * One request. The time limit covers the token function and `fetch`, to the end of the reply
+   * body. Every text of an error that comes from the server or from `fetch` goes through `redact`
+   * with the token of this request, so no message, `cause` or error code holds the token. The
+   * token goes back too, for the errors that the caller makes from the reply.
    */
   async #call(
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
   ): Promise<{ reply: unknown; token: string | undefined }> {
-    const token = await this.#tokenValue();
-    const headers: Record<string, string> = {
-      accept: 'application/json',
-      ...(token !== undefined && { authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { 'content-type': 'application/json' }),
-    };
+    // The timer is a ref'd `setTimeout`: `AbortSignal.timeout` does not keep a plain Node.js or Bun
+    // process alive. The limit also holds for a token function or a `fetch` that ignores it.
+    const controller = new AbortController();
+    const limit = new Error(`no reply within ${this.#timeoutMs} ms`);
+    const { promise: timedOut, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(limit);
+    }, this.#timeoutMs);
 
+    let token: string | undefined;
+    let tokenKnown = false;
     let reply: { ok: boolean; status: number; text: string };
     try {
-      reply = await this.#exchange(method, path, headers, body);
+      token = await Promise.race([this.#tokenValue(), timedOut]);
+      tokenKnown = true;
+      reply = await Promise.race([
+        this.#exchange(method, path, token, body, controller.signal),
+        timedOut,
+      ]);
     } catch (error) {
+      // An error of the token function is its own: it is no failure of the request.
+      if (!tokenKnown && error !== limit) throw error;
       // With a token, the cause is a redacted copy: the original can hold the token in its message,
       // its stack or its own fields, and a log prints the cause too.
       const cause = token === undefined ? error : redactedCause(error, token);
       throw infrastructureError(`mlflow: ${method} ${path} failed: ${errorMessage(cause)}`, {
         cause,
       });
+    } finally {
+      clearTimeout(timer);
     }
     if (!reply.ok) throw httpFailure(method, path, reply.status, reply.text, token);
     return { reply: parseReply(method, path, reply.text, token), token };
   }
 
-  /**
-   * One request, from the call of `fetch` to the end of the reply body, within the time limit. The
-   * timer is a ref'd `setTimeout`: `AbortSignal.timeout` does not keep a plain Node.js or Bun
-   * process alive. The limit also holds for a `fetch` that ignores the signal.
-   */
+  /** One call of `fetch`, to the end of the reply body. */
   async #exchange(
     method: string,
     path: string,
-    headers: Record<string, string>,
+    token: string | undefined,
     body: unknown,
+    signal: AbortSignal,
   ): Promise<{ ok: boolean; status: number; text: string }> {
-    const controller = new AbortController();
-    const { promise: timedOut, reject } = Promise.withResolvers<never>();
-    const timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error(`no reply within ${this.#timeoutMs} ms`));
-    }, this.#timeoutMs);
-    const exchange = async () => {
-      const response = await this.#fetch()(`${this.#base}${path}`, {
-        method,
-        headers,
-        signal: controller.signal,
-        ...(body !== undefined && { body: JSON.stringify(body) }),
-      });
-      return { ok: response.ok, status: response.status, text: await response.text() };
-    };
-    try {
-      return await Promise.race([exchange(), timedOut]);
-    } finally {
-      clearTimeout(timer);
-    }
+    const response = await this.#fetch()(`${this.#base}${path}`, {
+      method,
+      headers: {
+        accept: 'application/json',
+        ...(token !== undefined && { authorization: `Bearer ${token}` }),
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+      },
+      signal,
+      redirect: 'manual',
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    return { ok: response.ok, status: response.status, text: await response.text() };
   }
 
   /** The token of one request: the value of the function for this request, or the literal token. */
@@ -262,9 +295,7 @@ export class MlflowApi {
     const token = typeof this.#token === 'function' ? await this.#token() : this.#token;
     if (token === undefined) return undefined;
     if (typeof token !== 'string' || token.trim() === '') {
-      throw new TypeError(
-        `mlflow: the token must be a non-empty string, got ${describeValue(token)}`,
-      );
+      throw new TypeError(`mlflow: the token must be a non-empty string, got ${kindOf(token)}`);
     }
     return token;
   }
@@ -291,26 +322,22 @@ export function batches({ metrics = [], params = [], tags = [] }: Batch): Batch[
   return parts;
 }
 
-interface HttpFailure extends Error {
-  status: number;
-  /** The `error_code` of the JSON body, for example `RESOURCE_DOES_NOT_EXIST`. */
-  errorCode: string | undefined;
-}
-
 /**
- * The `error_code` that the server sent, by failure. The decisions of the client (create an
- * experiment that is missing) read this one. The `errorCode` that the failure shows is redacted.
+ * The `error_code` that the server sent (or `undefined`) for each failure that it answered, with
+ * any HTTP status. A failure that got no answer is not in it. The client decides from this map
+ * (create an experiment that is missing, send the next assessment), and the error shows only its
+ * message, which has the token redacted.
  */
-const sentCodes = new WeakMap<object, string>();
+const answers = new WeakMap<Error, string | undefined>();
 
-/** `text` is the body as the server sent it; the message and `errorCode` have the token redacted. */
+/** `text` is the body as the server sent it; the message has the token redacted. */
 function httpFailure(
   method: string,
   path: string,
   status: number,
   text: string,
   token: string | undefined,
-): HttpFailure {
+): Error {
   const flat = redact(text, token).replace(/\s+/g, ' ').trim();
   const shown = flat.length > MAX_BODY_SHOWN ? `${flat.slice(0, MAX_BODY_SHOWN)}…` : flat;
   const message = `mlflow: ${method} ${path} returned ${status}: ${shown === '' ? '(no body)' : shown}`;
@@ -321,26 +348,14 @@ function httpFailure(
   } catch {
     // The body is not JSON, for example the page of a proxy. There is no error code.
   }
-  const failure = Object.assign(infrastructureError(message), {
-    status,
-    errorCode: sent === undefined ? undefined : redact(sent, token),
-  });
-  if (sent !== undefined) sentCodes.set(failure, sent);
+  const failure = infrastructureError(message);
+  answers.set(failure, sent);
   return failure;
-}
-
-/** True for the failure of a request that got an answer from the server, with any HTTP status. */
-function hasStatus(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    typeof (error as Partial<HttpFailure>).status === 'number'
-  );
 }
 
 /** The `error_code` of an HTTP failure as the server sent it, or undefined for any other value. */
 function errorCodeOf(error: unknown): string | undefined {
-  return typeof error === 'object' && error !== null ? sentCodes.get(error) : undefined;
+  return error instanceof Error ? answers.get(error) : undefined;
 }
 
 function parseReply(

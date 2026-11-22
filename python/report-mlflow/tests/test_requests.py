@@ -10,6 +10,8 @@ import asyncio
 import contextvars
 import dataclasses
 import threading
+import traceback
+import urllib.parse
 from typing import Any
 
 import pytest
@@ -836,3 +838,70 @@ class TestAReporterThatSeveralRunsShare:
                 await reporter.on_event(event)
 
         assert len(fake.calls) == calls
+
+
+class TestASecretInAnError:
+    SECRET = "xxxx-leak-me-xxxx"
+
+    @staticmethod
+    def printed(error: BaseException) -> str:
+        """Every text that a log can print for the error and its causes."""
+        return "".join(traceback.format_exception(error))
+
+    @pytest.mark.parametrize(
+        ("token", "kind"),
+        [({"access_token": SECRET, "expires_in": 3}, "an object"), ([SECRET], "an array")],
+        ids=["an object", "a list"],
+    )
+    def test_says_the_kind_of_a_token_that_is_wrong_and_not_what_it_holds(
+        self, token: Any, kind: str
+    ) -> None:
+        with pytest.raises(TypeError) as raised:
+            mlflow_reporter(host=HOST, experiment_id="7", token=token)
+
+        assert str(raised.value) == (
+            f"mlflow_reporter: token must be a non-empty string or a function, got {kind}"
+        )
+        assert self.SECRET not in self.printed(raised.value)
+
+    @asynctest
+    async def test_says_the_kind_of_the_result_of_a_token_function_and_not_what_it_holds(
+        self,
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        def token() -> Any:
+            # The reply of an OAuth server, which a function that renews a token can return by
+            # mistake.
+            return {"access_token": self.SECRET, "expires_in": 3}
+
+        _, result = await run_with(reporter_for(fake, token=token), tiny())
+
+        assert [error.message for error in result.reporter_errors] == [
+            "mlflow: the token must be a non-empty string, got an object"
+        ]
+        assert self.SECRET not in repr(result.reporter_errors)
+        assert fake.calls == []
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            f"https://user:{SECRET}@h.example/?o=1",
+            f"https://user:{SECRET}@h.example",
+            f"user:{SECRET}@h.example",
+            urllib.parse.urlsplit(f"https://user:{SECRET}@h.example"),
+            [f"https://user:{SECRET}@h.example"],
+        ],
+        ids=["a password and a query", "a password", "no scheme", "a parsed URL", "a list"],
+    )
+    def test_does_not_show_a_host_that_holds_a_password(self, host: Any) -> None:
+        with pytest.raises(
+            TypeError,
+            match=(
+                r"^mlflow_reporter: host must be the http\(s\) URL of the server, such as .*, "
+                r"got "
+            ),
+        ) as raised:
+            mlflow_reporter(host=host, experiment_id="7")
+
+        assert self.SECRET not in self.printed(raised.value)

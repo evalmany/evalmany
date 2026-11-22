@@ -68,6 +68,18 @@ function shortHash(text: string): string {
 }
 
 /**
+ * The longest start of the text that has at most `units` UTF-16 code units. It never cuts a pair
+ * of surrogates in two: the pair stays whole or goes. This is `_cut` of the Python package. A cut
+ * pair is a lone surrogate, which MLflow refuses in a key and which is no valid UTF-8 text.
+ */
+function cutUnits(text: string, units: number): string {
+  const last = text.charCodeAt(units - 1);
+  const next = text.charCodeAt(units);
+  const splitsPair = last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+  return text.slice(0, splitsPair ? units - 1 : units);
+}
+
+/**
  * The part of a key that comes from your data (a label key, a scorer name, a case tag): the name
  * with `safeKey` applied, at most `room` characters long. A name that is too long, or that gives a
  * segment that `taken` already has, ends in `_` and a hash of the original name, so that two names
@@ -79,11 +91,11 @@ function keySegment(name: string, room: number, taken: Set<string>): string {
   let segment = safe;
   if (safe.length > room || taken.has(safe)) {
     const hash = `_${shortHash(name)}`;
-    segment = `${safe.slice(0, Math.max(0, room - hash.length))}${hash}`;
+    segment = `${cutUnits(safe, Math.max(0, room - hash.length))}${hash}`;
     // Only a clash of two 32-bit hashes gets here: a counter settles it.
     for (let n = 2; taken.has(segment); n++) {
       const counter = `${hash}_${n}`;
-      segment = `${safe.slice(0, Math.max(0, room - counter.length))}${counter}`;
+      segment = `${cutUnits(safe, Math.max(0, room - counter.length))}${counter}`;
     }
   }
   taken.add(segment);
@@ -294,6 +306,6 @@ function assessmentError(error: ErrorInfo | undefined): Record<string, string> {
   return {
     error_code: error.name,
     error_message: error.message,
-    ...(error.stack !== undefined && { stack_trace: error.stack.slice(0, MAX_STACK) }),
+    ...(error.stack !== undefined && { stack_trace: cutUnits(error.stack, MAX_STACK) }),
   };
 }

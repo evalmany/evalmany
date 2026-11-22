@@ -13,6 +13,7 @@ import re
 import urllib.parse
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from types import UnionType
 from typing import Any, Literal, TypeAlias
 
 from trialkit.core import InfrastructureError
@@ -50,6 +51,29 @@ MAX_VERSION = 2**53 - 1
 def quote(text: str) -> str:
     """The text as one part of a URL: a path segment or the value of a query parameter."""
     return urllib.parse.quote(text, safe=_URL_SAFE)
+
+
+# The kinds of value that have a name of their own. A `bool` comes first: it is an `int` too.
+_KINDS: tuple[tuple[type | UnionType, str], ...] = (
+    (bool, "a boolean"),
+    (int | float, "a number"),
+    (list | tuple, "an array"),
+    (Mapping, "an object"),
+)
+
+
+def describe_kind(value: object) -> str:
+    """What kind of value this is, in words: `a number`, `an object`, `null`.
+
+    A message about a token or a host uses it in place of `describe_value`: the text of such a
+    value can be a secret, and a log prints the message. A string is `a string`, or `a blank
+    string` when it has no text but white space.
+    """
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return "a blank string" if value.strip() == "" else "a string"
+    return next((words for kind, words in _KINDS if isinstance(value, kind)), "an object")
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,7 +320,7 @@ class MlflowApi:
             return None
         if not isinstance(value, str) or value.strip() == "":
             raise TypeError(
-                f"mlflow: the token must be a non-empty string, got {describe_value(value)}"
+                f"mlflow: the token must be a non-empty string, got {describe_kind(value)}"
             )
         return value
 

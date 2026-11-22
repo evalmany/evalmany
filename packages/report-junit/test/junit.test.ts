@@ -331,16 +331,19 @@ const trialCompleted = (caseId: string, trial: number, durationMs: number, runId
 const caseCompleted = (caseId: string, outcome = 'pass') =>
   event({ type: 'CaseCompleted', caseId, outcome, passes: 1, failures: 0, errors: 0 });
 
-const runCompleted = (durationMs: number) =>
-  event({
-    type: 'RunCompleted',
-    summary: {
-      cases: { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 },
-      checks: { pass: 0, fail: 0, error: 0, skip: 0 },
-      ok: true,
-      durationMs,
+const runCompleted = (durationMs: number, runId = 'r1') =>
+  event(
+    {
+      type: 'RunCompleted',
+      summary: {
+        cases: { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 },
+        checks: { pass: 0, fail: 0, error: 0, skip: 0 },
+        ok: true,
+        durationMs,
+      },
     },
-  });
+    runId,
+  );
 
 describe('junitFile: the events of a run', () => {
   it('does not create an invalid empty XML file if the run never completes', async () => {
@@ -349,6 +352,23 @@ describe('junitFile: the events of a run', () => {
     await reporter.onEvent(runStarted());
     await reporter.onEvent(caseCompleted('one'));
     expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('creates no file when the XML cannot be built, so that the next run can use the path', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'report.xml');
+    const reporter = junitFile({ path });
+    // Core never sends such an event: with no labels object, the XML cannot be built.
+    const broken = { ...runStarted('broken'), labels: undefined } as unknown as TrialkitEvent;
+    await reporter.onEvent(broken);
+
+    await expect(reporter.onEvent(runCompleted(5, 'broken'))).rejects.toThrow(TypeError);
+
+    expect(await readdir(dir)).toEqual([]);
+    for (const item of [runStarted('fine'), runCompleted(5, 'fine')]) {
+      await reporter.onEvent(item);
+    }
+    expect(await readFile(path, 'utf8')).toContain('<testsuites>');
   });
 
   it('marks a stopped run as a failure and records its run facts', async () => {

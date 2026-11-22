@@ -36,17 +36,17 @@ await runEval(triageEval, {
 
 `mlflowReporter(options)` and `uploadJsonl(paths, options)` share `MlflowReporterOptions`.
 
-| Option             | Default                           | Meaning                                                                                   |
-| ------------------ | --------------------------------- | ----------------------------------------------------------------------------------------- |
-| `host`             | Required                          | HTTP(S) tracking-server or Databricks workspace URL; no query or fragment, optional path. |
-| `experimentId`     | Required without `experimentName` | Existing experiment id; give exactly one experiment selector.                             |
-| `experimentName`   | Required without `experimentId`   | Existing experiment name, or a name to create.                                            |
-| `token`            | No `Authorization` header         | Non-empty bearer token, or a function returning one for each request.                     |
-| `runName`          | `<eval name> <RunStarted time>`   | Name of each MLflow run.                                                                  |
-| `requestTimeoutMs` | `30000`                           | Per-request integer milliseconds from 1 through 2147483647, including reply-body reading. |
-| `fetch`            | Global `fetch`                    | Fetch implementation for retries, proxying, or custom headers.                            |
+| Option             | Default                           | Meaning                                                                                                        |
+| ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `host`             | Required                          | HTTP(S) tracking-server or Databricks workspace URL; no user name, password, query or fragment, optional path. |
+| `experimentId`     | Required without `experimentName` | Existing experiment id; give exactly one experiment selector.                                                  |
+| `experimentName`   | Required without `experimentId`   | Existing experiment name, or a name to create.                                                                 |
+| `token`            | No `Authorization` header         | Non-empty bearer token, or a function returning one for each request.                                          |
+| `runName`          | `<eval name> <RunStarted time>`   | Name of each MLflow run.                                                                                       |
+| `requestTimeoutMs` | `30000`                           | Per-request integer milliseconds from 1 through 2147483647: token function, `fetch` and reply body.            |
+| `fetch`            | Global `fetch`                    | Fetch implementation for retries, proxying, or custom headers.                                                 |
 
-The reporter validates options at construction; `host`, experiment selector, `runName`, and literal tokens must be non-empty, and invalid types throw `TypeError` or `RangeError`. It keeps state per core run, so one reporter can serve concurrent runs. It looks up a named experiment once; if another process creates it first, it looks it up again.
+The reporter validates options at construction; `host`, experiment selector, `runName`, and literal tokens must be non-empty, and invalid types throw `TypeError` or `RangeError`. An error about `host` or `token` says what kind of value it got, never the value: it can be a secret. It keeps state per core run, so one reporter can serve concurrent runs. It looks up a named experiment once; if another process creates it first, it looks it up again.
 
 The reporter, uploader and prompt loader reject option keys they do not declare before any request.
 
@@ -109,7 +109,7 @@ Give exactly one of `alias` and `version`. The function requests the registry's 
 
 ## Errors and limits
 
-A non-2xx response, failed `fetch`, timeout, malformed JSON response, or missing expected server field is an infrastructure error with method and path. An error message never includes the token: the client replaces it with `[redacted]` in server text and `fetch` errors. Other server text is shown as it is. Token callback errors propagate. Requests do not retry. The timeout uses a ref'd timer and also applies when a custom `fetch` ignores its abort signal.
+A non-2xx response, failed `fetch`, timeout, malformed JSON response, or missing expected server field is an infrastructure error with method and path. An error message never includes the token: the client replaces it with `[redacted]` in server text and `fetch` errors, and an error about a wrong token says its kind, not its value. Other server text is shown as it is. Token callback errors propagate. Requests do not retry and follow no redirect: a 3xx reply is an error, so give the final URL as `host`. The timeout also covers the token function. It uses a ref'd timer and applies when a custom `fetch` or token function ignores it: the reporter stops waiting, and cannot stop your function.
 
 A named experiment that MLflow reports as deleted is refused with an `Error`: restore it or use another name. A new run cannot go into it.
 

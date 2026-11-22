@@ -20,6 +20,7 @@ async function post(server: FakeMlflow, path: string, body: unknown) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: new AbortController().signal,
+    redirect: 'manual',
   });
 }
 

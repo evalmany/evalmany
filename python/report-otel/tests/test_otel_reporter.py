@@ -26,7 +26,7 @@ from opentelemetry.context import Context
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import Span, Tracer
+from opentelemetry.trace import Span, StatusCode, Tracer
 
 from python.core.tests.support import (
     SPEC,
@@ -251,23 +251,66 @@ class TestOptionsThatAreRight:
         assert otel_reporter(tracer=Capture().tracer, gen_ai=gen_ai) is not None
 
 
+class EndFails:
+    """A span of the SDK whose `end` raises: it forwards everything else."""
+
+    def __init__(self, span: Span, name: str) -> None:
+        self._span = span
+        self._name = name
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._span, name)
+
+    def end(self, end_time: int | None = None) -> None:
+        raise RuntimeError(f"end failed: {self._name}")
+
+
+class StatusFails:
+    """A span of the SDK whose `set_status` raises: it forwards everything else."""
+
+    def __init__(self, span: Span, name: str) -> None:
+        self._span = span
+        self._name = name
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._span, name)
+
+    def set_status(self, status: Any, description: str | None = None) -> None:
+        raise RuntimeError(f"status failed: {self._name}")
+
+
 class Forwarder:
     """A tracer that has `start_span` only, as the tracer of a wrapper library may have.
 
     It forwards to a tracer of the SDK, remembers the names that it was asked to start, and raises
-    for a name that the test chose.
+    for a name that the test chose. The span of each name in `end_fails` raises when it ends, and
+    the span of each name in `status_fails` raises when it gets a status.
     """
 
-    def __init__(self, tracer: Tracer, *, fail_on: str | None = None) -> None:
+    def __init__(
+        self,
+        tracer: Tracer,
+        *,
+        fail_on: str | None = None,
+        end_fails: Sequence[str] = (),
+        status_fails: Sequence[str] = (),
+    ) -> None:
         self._tracer = tracer
         self._fail_on = fail_on
+        self._end_fails = end_fails
+        self._status_fails = status_fails
         self.started: list[str] = []
 
     def start_span(self, name: str, context: Context | None = None, **options: Any) -> Span:
         self.started.append(name)
         if name == self._fail_on:
             raise RuntimeError("the tracer is down")
-        return self._tracer.start_span(name, context, **options)
+        span = self._tracer.start_span(name, context, **options)
+        if name in self._end_fails:
+            return cast("Span", EndFails(span, name))
+        if name in self._status_fails:
+            return cast("Span", StatusFails(span, name))
+        return span
 
     def as_tracer(self) -> Tracer:
         return cast("Tracer", self)
@@ -393,6 +436,225 @@ class TestATracerThatFails:
         ]
         # The reporter gets no more events of a run after the error: no later case starts.
         assert tracer.started == ["trialkit.run scripted", "trialkit.case a"]
+        # The run span ended with the error: an SDK exports a span only when it ends.
+        assert [span.name for span in capture.spans()] == ["trialkit.run scripted"]
+
+    def test_ends_the_open_spans_with_error_the_children_first_and_raises_the_error(self) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, fail_on="trialkit.case c")
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("unfinished")
+
+        for event in events[:6]:
+            reporter.on_event(event)
+        with pytest.raises(RuntimeError, match="the tracer is down"):
+            reporter.on_event(events[6])
+
+        spans = capture.spans()
+        assert [span.name for span in spans[:-1]] == [
+            "trialkit.trial a #1",
+            "trialkit.case a",
+            "trialkit.trial b #1",
+            "trialkit.trial b #2",
+            "trialkit.case b",
+        ]
+        assert spans[-1].name.startswith("trialkit.run ")
+        for span in spans:
+            assert span.status.status_code == StatusCode.ERROR
+            assert "the tracer is down" in (span.status.description or "")
+
+    def test_forgets_the_run_so_that_its_later_events_do_nothing(self) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, fail_on="trialkit.case c")
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("unfinished")
+        for event in events[:6]:
+            reporter.on_event(event)
+        with pytest.raises(RuntimeError):
+            reporter.on_event(events[6])
+        started = list(tracer.started)
+
+        reporter.on_event(events[6])
+        reporter.on_event(events[7])
+
+        assert tracer.started == started
+
+    def test_keeps_the_spans_of_another_run_that_shares_the_reporter(self) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, fail_on="trialkit.case a")
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        first, second = events_of("unfinished"), copy.deepcopy(events_of("unfinished"))
+        for event in second:
+            event["runId"] = "another-run"
+        reporter.on_event(first[0])
+        reporter.on_event(second[0])
+
+        with pytest.raises(RuntimeError):
+            reporter.on_event(first[1])
+        reporter.on_event(second[7])  # RunCompleted, which closes the run that did not fail.
+
+        assert [(span.name, span.status.status_code) for span in capture.spans()] == [
+            ("trialkit.run unfinished", StatusCode.ERROR),
+            ("trialkit.run unfinished", StatusCode.UNSET),
+        ]
+
+    def test_ignores_a_second_tracer_error_while_it_ends_the_spans_and_ends_the_others(
+        self,
+    ) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, fail_on="trialkit.case c", end_fails=["trialkit.case a"])
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("unfinished")
+        for event in events[:6]:
+            reporter.on_event(event)
+
+        with pytest.raises(RuntimeError, match="the tracer is down"):
+            reporter.on_event(events[6])
+
+        assert [span.name for span in capture.spans()][:4] == [
+            "trialkit.trial a #1",
+            "trialkit.trial b #1",
+            "trialkit.trial b #2",
+            "trialkit.case b",
+        ]
+        assert len(capture.spans()) == 5
+
+    def test_ends_the_recorded_spans_that_started_with_error_also_one_that_recorded_ok(
+        self,
+    ) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, fail_on="execute_tool grandchild")
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("recorded-spans")
+        for event in events[:3]:
+            reporter.on_event(event)
+
+        with pytest.raises(RuntimeError, match="the tracer is down"):
+            reporter.on_event(events[3])
+
+        spans = capture.spans()
+        assert [span.name for span in spans] == [
+            "chat child",
+            "invoke_agent parent",
+            "trialkit.trial agent #1",
+            "trialkit.case agent",
+            "trialkit.run recorded",
+        ]
+        # `invoke_agent parent` recorded `ok`, and `OK` is final in an SDK: it must not be set.
+        for span in spans:
+            assert span.status.status_code == StatusCode.ERROR
+            assert "the tracer is down" in (span.status.description or "")
+
+    def test_ends_every_recorded_span_on_its_own_and_raises_the_first_error(self) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, fail_on="execute_tool later", end_fails=["chat child"])
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("recorded-spans")
+        for event in events[:3]:
+            reporter.on_event(event)
+
+        with pytest.raises(RuntimeError, match="the tracer is down"):
+            reporter.on_event(events[3])
+
+        # `chat child` cannot end: `invoke_agent parent` still does, and so do the spans above it.
+        assert [span.name for span in capture.spans()] == [
+            "execute_tool grandchild",
+            "invoke_agent parent",
+            "trialkit.trial agent #1",
+            "trialkit.case agent",
+            "trialkit.run recorded",
+        ]
+
+    def test_ends_every_recorded_span_when_ending_one_fails_and_raises_the_first_error(
+        self,
+    ) -> None:
+        capture = Capture()
+        tracer = Forwarder(capture.tracer, end_fails=["reversed", "invoke_agent parent"])
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("recorded-spans")
+        for event in events[:3]:
+            reporter.on_event(event)
+
+        # The spans end children first: `reversed` fails first, `invoke_agent parent` fails last.
+        with pytest.raises(RuntimeError, match="end failed: reversed"):
+            reporter.on_event(events[3])
+
+        spans = capture.spans()
+        assert [span.name for span in spans] == [
+            "orphan",
+            "execute_tool later",
+            "execute_tool grandchild",
+            "chat child",
+            "trialkit.trial agent #1",
+            "trialkit.case agent",
+            "trialkit.run recorded",
+        ]
+        assert spans[0].status.status_code == StatusCode.ERROR
+
+    def test_ends_every_started_span_when_setting_the_status_fails_too_and_raises_the_first_error(
+        self,
+    ) -> None:
+        capture = Capture()
+        names = [
+            "invoke_agent parent",
+            "chat child",
+            "trialkit.trial agent #1",
+            "trialkit.case agent",
+            "trialkit.run recorded",
+        ]
+        tracer = Forwarder(capture.tracer, fail_on="execute_tool grandchild", status_fails=names)
+        reporter = otel_reporter(tracer=tracer.as_tracer())
+        events = events_of("recorded-spans")
+        for event in events[:3]:
+            reporter.on_event(event)
+
+        with pytest.raises(RuntimeError, match="the tracer is down"):
+            reporter.on_event(events[3])
+
+        # Every span ends, children first, although none of them takes a status.
+        assert [span.name for span in capture.spans()] == [
+            "chat child",
+            "invoke_agent parent",
+            "trialkit.trial agent #1",
+            "trialkit.case agent",
+            "trialkit.run recorded",
+        ]
+        # The run is forgotten: the next event of it starts no span.
+        started = list(tracer.started)
+        reporter.on_event(events[5])
+        assert tracer.started == started
+
+    @pytest.mark.parametrize(
+        ("kind", "before", "names"),
+        [
+            ("run", 0, ["trialkit.run unfinished"]),
+            ("case", 1, ["trialkit.case a", "trialkit.run unfinished"]),
+            ("trial", 2, ["trialkit.trial a #1", "trialkit.case a", "trialkit.run unfinished"]),
+        ],
+    )
+    def test_ends_a_span_that_fails_after_it_started_with_error_and_registers_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, kind: str, before: int, names: list[str]
+    ) -> None:
+        capture = Capture()
+        reporter = otel_reporter(tracer=capture.tracer)
+        events = events_of("unfinished")
+        for event in events[:before]:
+            reporter.on_event(event)
+
+        def fail(span: Span, context: Context | None = None) -> Context:
+            raise RuntimeError("the context failed")
+
+        monkeypatch.setattr(trace, "set_span_in_context", fail)
+        with pytest.raises(RuntimeError, match="the context failed"):
+            reporter.on_event(events[before])
+
+        spans = capture.spans()
+        assert [span.name for span in spans] == names
+        for span in spans:
+            assert span.status.status_code == StatusCode.ERROR
+        # The run is forgotten: the next event of it starts no span.
+        reporter.on_event(events[3])
+        assert len(capture.spans()) == len(names)
 
 
 class TestTheProvider:
@@ -436,3 +698,16 @@ class TestTheEvents:
             reporter.on_event(event)
 
         assert events == before
+
+    def test_ignores_an_event_type_that_it_does_not_know_and_keeps_the_run_open(self) -> None:
+        capture = Capture()
+        reporter = otel_reporter(tracer=capture.tracer)
+        events = events_of("pass")
+        reporter.on_event(events[0])
+
+        # A type that a later schema adds: only `RunCompleted` ends a run.
+        reporter.on_event({**events[1], "type": "SomethingNew"})  # type: ignore[arg-type]
+        for event in events[1:]:
+            reporter.on_event(event)
+
+        assert len(capture.spans()) == 7

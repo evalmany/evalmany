@@ -26,6 +26,8 @@
         "emoji 🎉": "x",
         "emoji 🎊": "w",
         "v1.2-beta_3": "ok",
+        "000001002003004005006007008009010011012013014015016017018019020021022023024025026027028029030031032033034035036037038039040041042043044045046047048049050051052053054055056057058059060061062063064065066067068069070071072073074𐐀zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz": "astral letter cut",
+        "00000100200300400500600700800901001101201301401501601701801902002102202302402502602702802903003103203303403503603703803904004104204304404504604704804905005105205305405505605705805906006106206306406506606706806907007107207307𐐀zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz": "astral letter kept",
         "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": "long key"
       }
     },
@@ -348,6 +350,14 @@
           { "key": "trialkit.label.emoji _", "value": "x" },
           { "key": "trialkit.label.emoji __7f4589d1", "value": "w" },
           { "key": "trialkit.label.v1.2-beta_3", "value": "ok" },
+          {
+            "key": "trialkit.label.000001002003004005006007008009010011012013014015016017018019020021022023024025026027028029030031032033034035036037038039040041042043044045046047048049050051052053054055056057058059060061062063064065066067068069070071072073074_bcbdc11e",
+            "value": "astral letter cut"
+          },
+          {
+            "key": "trialkit.label.00000100200300400500600700800901001101201301401501601701801902002102202302402502602702802903003103203303403503603703803904004104204304404504604704804905005105205305405505605705805906006106206306406506606706806907007107207307𐐀_7d87ca80",
+            "value": "astral letter kept"
+          },
           {
             "key": "trialkit.label.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk_90264eb5",
             "value": "long key"

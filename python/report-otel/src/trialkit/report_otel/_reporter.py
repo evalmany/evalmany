@@ -6,7 +6,8 @@ This is the Python twin of `index.ts` in `@trialkit/report-otel`: the files in
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import contextlib
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,7 +30,7 @@ from trialkit.core import (
 )
 from trialkit.core import Span as RecordedSpan
 from trialkit.core.adapter import LOG_ATTACHMENT, is_log_entry
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, error_message
 
 from ._mapping import (
     OPERATION,
@@ -90,8 +91,9 @@ class _OtelReporter:
         self._gen_ai = gen_ai
         self._runs: dict[str, _Run] = {}
 
-    # There is no `close()`: core emits `RunCompleted` before it closes a reporter, so every run has
-    # ended its spans by then, and a reporter that several runs share gets one `close()` per run.
+    # There is no `close()`: a reporter that raises gets no `RunCompleted`, so `on_event` ends the
+    # open spans of a run itself when it raises. A reporter that several runs share gets one
+    # `close()` per run, and nothing says which run it is for.
     def on_event(self, event: Event) -> None:
         if event["type"] == "RunStarted":
             self._start_run(event)
@@ -100,6 +102,14 @@ class _OtelReporter:
         if run is None:
             # The events of a run that is unknown or has ended do nothing.
             return
+        try:
+            self._on_run_event(run, event)
+        except Exception as error:
+            self._abandon_run(run, event, error)
+            raise
+
+    def _on_run_event(self, run: _Run, event: Event) -> None:
+        """Opens or ends the spans that an event of a started run says."""
         if event["type"] == "CaseStarted":
             self._start_case(run, event)
         elif event["type"] == "TrialStarted":
@@ -112,7 +122,7 @@ class _OtelReporter:
             self._complete_case(run, event)
         elif event["type"] == "CheckCompleted":
             run.span.add_event("trialkit.check", check_attributes(event), event_ns(event["time"]))
-        else:
+        elif event["type"] == "RunCompleted":
             self._complete_run(run, event)
 
     def _operation(self, name: str) -> dict[str, AttributeValue]:
@@ -121,48 +131,54 @@ class _OtelReporter:
 
     def _start_run(self, event: RunStarted) -> None:
         parent = context_api.get_current()
+        start = event_ns(event["time"])
         span = self._tracer.start_span(
             f"trialkit.run {event['evalName']}",
             context=parent,
-            start_time=event_ns(event["time"]),
+            start_time=start,
             attributes={**run_attributes(event), **self._operation("unknown")},
         )
-        self._runs[event["runId"]] = _Run(
-            span=span,
-            ctx=trace.set_span_in_context(span, parent),
-            identity={
-                "eval": event["evalName"],
-                "run_id": event["runId"],
-                "labels": event["labels"],
-            },
-        )
+        with _ends_on_error(span, start):
+            self._runs[event["runId"]] = _Run(
+                span=span,
+                ctx=trace.set_span_in_context(span, parent),
+                identity={
+                    "eval": event["evalName"],
+                    "run_id": event["runId"],
+                    "labels": event["labels"],
+                },
+            )
 
     def _start_case(self, run: _Run, event: CaseStarted) -> None:
+        start = event_ns(event["time"])
         span = self._tracer.start_span(
             f"trialkit.case {event['caseId']}",
             context=run.ctx,
-            start_time=event_ns(event["time"]),
+            start_time=start,
             attributes={"trialkit.case_id": event["caseId"], **self._operation("unknown")},
         )
-        run.cases[event["caseId"]] = _Case(span, trace.set_span_in_context(span, run.ctx))
+        with _ends_on_error(span, start):
+            run.cases[event["caseId"]] = _Case(span, trace.set_span_in_context(span, run.ctx))
 
     def _start_trial(self, run: _Run, event: TrialStarted) -> None:
         case = run.cases.get(event["caseId"])
         if case is None:
             return
+        start = event_ns(event["time"])
         span = self._tracer.start_span(
             f"trialkit.trial {event['caseId']} #{event['trial']}",
             context=case.ctx,
-            start_time=event_ns(event["time"]),
+            start_time=start,
             attributes={
                 "trialkit.case_id": event["caseId"],
                 "trialkit.trial": event["trial"],
                 **self._operation("invoke_agent"),
             },
         )
-        case.trials[event["trial"]] = _Trial(
-            span, trace.set_span_in_context(span, case.ctx), epoch_ms(event["time"])
-        )
+        with _ends_on_error(span, start):
+            case.trials[event["trial"]] = _Trial(
+                span, trace.set_span_in_context(span, case.ctx), epoch_ms(event["time"])
+            )
 
     def _add_log(self, run: _Run, event: AttachmentAdded) -> None:
         entry = event["value"]
@@ -179,7 +195,7 @@ class _OtelReporter:
 
     def _complete_trial(self, run: _Run, event: TrialCompleted) -> None:
         case = run.cases.get(event["caseId"])
-        trial = case.trials.pop(event["trial"], None) if case is not None else None
+        trial = case.trials.get(event["trial"]) if case is not None else None
         if case is None or trial is None:
             return
         trial.span.set_attributes(trial_attributes(event))
@@ -195,20 +211,24 @@ class _OtelReporter:
         if spans is not None:
             _record_spans(self._tracer, trial, spans, epoch_ms(event["time"]))
         _end_span(trial.span, event_ns(event["time"]), message)
+        # The trial stays known until its span has ended: after a tracer error, `_abandon_run`
+        # ends it.
+        del case.trials[event["trial"]]
 
     def _complete_case(self, run: _Run, event: CaseCompleted) -> None:
-        case = run.cases.pop(event["caseId"], None)
+        case = run.cases.get(event["caseId"])
         if case is None:
             return
         end = event_ns(event["time"])
         outcome = event["outcome"]
         # A task that calls `ctx.skip` ends its trial without `TrialCompleted`: end that span here.
-        for number, trial in case.trials.items():
+        for number, trial in list(case.trials.items()):
             trial.span.set_attribute("trialkit.outcome", outcome)
             if self._gen_ai:
                 fields = {"case_id": event["caseId"], "trial": number, "outcome": outcome}
                 trial.span.set_attributes(metadata(run.identity, fields))
             _end_span(trial.span, end)
+            del case.trials[number]
         case.span.set_attribute("trialkit.outcome", outcome)
         if self._gen_ai:
             case.span.set_attributes(
@@ -218,6 +238,9 @@ class _OtelReporter:
         if outcome == "error":
             message = case.error if case.error is not None else _error_reason(event)
         _end_span(case.span, end, message)
+        # The case stays known until its span has ended: after a tracer error, `_abandon_run`
+        # ends it.
+        del run.cases[event["caseId"]]
 
     def _complete_run(self, run: _Run, event: RunCompleted) -> None:
         del self._runs[event["runId"]]
@@ -230,7 +253,20 @@ class _OtelReporter:
             fields["stopped_by"] = stopped_by
         if self._gen_ai:
             run.span.set_attributes(metadata(run.identity, fields))
-        _end_run(run, event_ns(event["time"]))
+        end = event_ns(event["time"])
+        _end_run(run, lambda span: _end_span(span, end))
+
+    def _abandon_run(self, run: _Run, event: Event, error: Exception) -> None:
+        """Ends a run after a tracer error.
+
+        Core gives a reporter that raises no more events, so no `RunCompleted` comes: end the open
+        spans here, the children first, with status `ERROR`. Each span ends on its own, and a
+        second tracer error is ignored: the first one is the error that core records.
+        """
+        self._runs.pop(event["runId"], None)
+        end = event_ns(event["time"])
+        status = Status(StatusCode.ERROR, _stopped(error))
+        _end_run(run, lambda span: _settle(span, end, status))
 
 
 def otel_reporter(*, tracer: Tracer | None = None, gen_ai: bool | None = False) -> Reporter:
@@ -275,26 +311,41 @@ def _error_reason(event: CaseCompleted) -> str:
 def _record_spans(
     tracer: Tracer, trial: _Trial, spans: Sequence[RecordedSpan], completed_ms: int
 ) -> None:
-    """Start in record order so that every parent context exists, then end in reverse order."""
+    """Start in record order so that every parent context exists, then end in reverse order.
+
+    A recorded status is set when its span ends, because `OK` is final in an SDK. After a tracer
+    error every span that started ends with status `ERROR`, each on its own, and the first error
+    is raised.
+    """
     contexts: dict[str, Context] = {}
-    started: list[tuple[trace.Span, float]] = []
-    for recorded in spans:
-        start = recorded.get("start")
-        start = 0 if start is None else start
-        end = recorded.get("end")
-        end = completed_ms - trial.start_ms if end is None else end
-        parent_id = recorded.get("parentSpanId")
-        span = tracer.start_span(
-            recorded["name"],
-            context=contexts.get(parent_id, trial.ctx) if parent_id else trial.ctx,
-            start_time=offset_ns(trial.start_ms, start),
-            attributes=recorded_attributes(recorded["attributes"]),
-        )
-        span.set_status(Status(StatusCode.OK if recorded["status"] == "ok" else StatusCode.ERROR))
-        contexts[recorded["spanId"]] = trace.set_span_in_context(span, trial.ctx)
-        started.append((span, max(start, end)))
-    for span, end_offset in reversed(started):
-        span.end(offset_ns(trial.start_ms, end_offset))
+    started: list[tuple[trace.Span, float, Status]] = []
+    failure: Exception | None = None
+    try:
+        for recorded in spans:
+            start = recorded.get("start")
+            start = 0 if start is None else start
+            end = recorded.get("end")
+            end = completed_ms - trial.start_ms if end is None else end
+            parent_id = recorded.get("parentSpanId")
+            span = tracer.start_span(
+                recorded["name"],
+                context=contexts.get(parent_id, trial.ctx) if parent_id else trial.ctx,
+                start_time=offset_ns(trial.start_ms, start),
+                attributes=recorded_attributes(recorded["attributes"]),
+            )
+            status = Status(StatusCode.OK if recorded["status"] == "ok" else StatusCode.ERROR)
+            started.append((span, max(start, end), status))
+            contexts[recorded["spanId"]] = trace.set_span_in_context(span, trial.ctx)
+    except Exception as error:
+        failure = error
+    for span, end_offset, status in reversed(started):
+        if failure is not None:
+            status = Status(StatusCode.ERROR, _stopped(failure))
+        problem = _settle(span, offset_ns(trial.start_ms, end_offset), status)
+        if failure is None:
+            failure = problem
+    if failure is not None:
+        raise failure
 
 
 def _end_span(span: trace.Span, end: int, error: str | None = None) -> None:
@@ -303,11 +354,47 @@ def _end_span(span: trace.Span, end: int, error: str | None = None) -> None:
     span.end(end)
 
 
-def _end_run(run: _Run, end: int) -> None:
-    """Ends the spans of the run that are still open, the children first, and then the run."""
+def _stopped(error: BaseException) -> str:
+    """The message of a span that ends because the tracer failed."""
+    return f"reporter stopped: {error_message(error)}"
+
+
+def _settle(span: trace.Span, end: int, status: Status) -> Exception | None:
+    """Sets the status of the span and ends it, each call on its own: the span ends even when the
+    status call raises. Returns the first error, or `None`, and never raises.
+    """
+    failure: Exception | None = None
+    try:
+        span.set_status(status)
+    except Exception as error:
+        failure = error
+    try:
+        span.end(end)
+    except Exception as error:
+        if failure is None:
+            failure = error
+    return failure
+
+
+@contextlib.contextmanager
+def _ends_on_error(span: trace.Span, end: int) -> Iterator[None]:
+    """Ends the span with status `ERROR` when the block raises, and lets the error go on.
+
+    Use it where a span that started is registered: no span is left open, and the run, the case or
+    the trial is not registered.
+    """
+    try:
+        yield
+    except Exception as error:
+        _settle(span, end, Status(StatusCode.ERROR, _stopped(error)))
+        raise
+
+
+def _end_run(run: _Run, end: Callable[[trace.Span], object]) -> None:
+    """Calls `end` for each open span of the run, the children first, and forgets the cases."""
     for case in run.cases.values():
         for trial in case.trials.values():
-            _end_span(trial.span, end)
-        _end_span(case.span, end)
+            end(trial.span)
+        end(case.span)
     run.cases.clear()
-    _end_span(run.span, end)
+    end(run.span)

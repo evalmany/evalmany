@@ -9,9 +9,10 @@ The cases pin these rules:
 - A test suite for the run, with a `testcase` for each case, then one for each set check (`set checks > <name>`). A set check has no `time`.
 - `fail` is a `failure` and `error` an `error`. `skip` and `xfail` are `skipped`. `pass` and `xpass` have no child; `xpass` and the logs of a case go to `system-out`.
 - A run that stopped early, or that did not pass with no failed or errored test case, adds the test case `run` as a `failure`, with the class `<eval> [run verdict]`.
-- `time` is the sum of the trial durations of a case, and the duration of the run for the suite: seconds with three decimals, rounded as `toFixed` rounds. A tie goes up: 62.5 ms is `0.063`.
+- `time` is the sum of the trial durations of a case, added one by one in the order of the trials as doubles, from 0 (a compensated sum can round the other way: `[29.03, 61.61, 69.53, 173.52, 22.81]` is `0.357`, not `0.356`), and the duration of the run for the suite: seconds with three decimals, rounded as `toFixed` rounds. A tie goes up: 62.5 ms is `0.063`.
 - Text and attributes drop the characters that XML 1.0 forbids, including lone surrogates. An attribute writes a tab, a line break and a carriage return as references; text writes a carriage return as a reference.
 - A trial that did not pass writes its failing scores and its error. A cause chain writes one `caused by` line for each cause, then the stacks, from the innermost cause.
+- The reporter builds the XML at `RunCompleted` and then creates the file, so an error while it builds leaves no file (with `path`, an empty file would stop the next run).
 
 ## OpenTelemetry export
 
@@ -29,6 +30,7 @@ The cases are `checks`, `concurrent`, `errors`, `gen-ai`, `logs`, `nanoseconds`,
 
 - One span for the run (`trialkit.run <eval>`), one for each case (`trialkit.case <id>`) and one for each trial (`trialkit.trial <id> #<n>`). Event times set the start and the end. The run span is a child of the span that is active when the run starts; the others nest as their names say.
 - A trial span ends at its `TrialCompleted`. A trial without one ends at the `CaseCompleted` of its case, with that outcome (a skip). Spans that are open at `RunCompleted` end there, children first. Events of an unknown run, case or trial, and events after `RunCompleted`, do nothing. Runs that share a reporter keep their spans apart.
+- A tracer error ends the run for the reporter: core sends it no more events, so no `RunCompleted` comes. The reporter ends the open spans of that run with status `ERROR`, children first, forgets the run and rethrows the error. A second tracer error while it ends them is ignored. A test in each language pins this: no events file can make a tracer throw.
 - An `error` trial ends with status `ERROR` and its error message, or `trial ended in error`. Its case takes the message of its first trial in error, else its reason, else `case ended in error`. A trial that a retry made good leaves its case `UNSET`.
 - A set check is the event `trialkit.check` of the run span, at its time: `name`, `outcome` and, when it has them, `value` (also 0) and `reason`. Its `data` is not exported. `ok` and `stopped_by` are attributes of the run span.
 - A valid `trialkit.log.v1` attachment is the event `trialkit.log` of its open trial span, at the trial start plus `offsetMs`: `sequence`, `message` and, when it has data, `data` as JSON text. Other attachments and invalid entries do nothing.

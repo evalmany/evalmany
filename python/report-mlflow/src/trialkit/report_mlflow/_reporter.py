@@ -221,8 +221,8 @@ def mlflow_reporter(  # noqa: PLR0913 - the options of the reporter: one keyword
     raises a `ValueError`.
 
     - `host`: the URL of the tracking server or of the Databricks workspace, for example
-      `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no query
-      and no fragment. It may have a path, for a server behind a proxy.
+      `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no user
+      name, no password, no query and no fragment. It may have a path, for a server behind a proxy.
     - `token`: a string, or a function that returns one (it may be a coroutine function). The
       reporter sends it as `Authorization: Bearer <token>`, and calls a function before each
       request, so a token that expires can be renewed. Default: no `Authorization` header.

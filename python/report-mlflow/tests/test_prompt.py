@@ -492,6 +492,20 @@ class TestTheTokenInAnError:
         assert all(TOKEN not in text for text in printed(error.value))
 
     @asynctest
+    async def test_is_not_shown_when_a_token_function_returns_an_object_that_holds_it(self) -> None:
+        fake = registry()
+
+        def token() -> Any:
+            return {"access_token": TOKEN}
+
+        with pytest.raises(TypeError) as error:
+            await load(fake, version=1, token=token)
+
+        assert str(error.value) == "mlflow: the token must be a non-empty string, got an object"
+        assert all(TOKEN not in text for text in printed(error.value))
+        assert fake.calls == []
+
+    @asynctest
     async def test_is_replaced_in_a_transport_error_and_in_its_causes_which_are_copies(
         self,
     ) -> None:
@@ -628,7 +642,9 @@ class TestTheRequest:
         with pytest.raises(TypeError) as error:
             await load(fake, version=1, token=lambda: "")
 
-        assert str(error.value) == 'mlflow: the token must be a non-empty string, got ""'
+        assert (
+            str(error.value) == "mlflow: the token must be a non-empty string, got a blank string"
+        )
         assert fake.calls == []
 
     @asynctest
@@ -768,8 +784,12 @@ class TestTheOptions:
             ({**VALID, "host": "ftp://mlflow.test"}, r"host must be the http\(s\) URL"),
             ({**VALID, "host": f"{HOST}/?o=1"}, r"host must be the http\(s\) URL"),
             (
+                {**VALID, "host": "https://user:secret@mlflow.test"},
+                r"host must be.*, got a URL with a user name or password$",
+            ),
+            (
                 {**VALID, "token": ""},
-                r'token must be a non-empty string or a function, got ""',
+                r"token must be a non-empty string or a function, got a blank string",
             ),
             ({**VALID, "transport": "nope"}, r'transport must be a function, got "nope"'),
         ],
@@ -785,6 +805,7 @@ class TestTheOptions:
             "no host",
             "a host that is not http",
             "a host with a query",
+            "a host with a password",
             "an empty token",
             "a transport that is no function",
         ],

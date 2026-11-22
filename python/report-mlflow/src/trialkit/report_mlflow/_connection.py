@@ -13,7 +13,7 @@ from typing import TypeGuard, cast
 from trialkit.core.internal import whole_number
 from trialkit.core.util import describe_value
 
-from ._api import Token
+from ._api import Token, describe_kind
 from ._http import Transport, urllib_transport
 
 DEFAULT_REQUEST_TIMEOUT_MS = 30_000
@@ -40,7 +40,7 @@ def check_connection(
     a request. `who` is the name of the function, for the messages."""
     if token is not None and not callable(token) and not is_text(token):
         raise TypeError(
-            f"{who}: token must be a non-empty string or a function, got {describe_value(token)}"
+            f"{who}: token must be a non-empty string or a function, got {describe_kind(token)}"
         )
     if transport is not None and not callable(transport):
         raise TypeError(f"{who}: transport must be a function, got {describe_value(transport)}")
@@ -73,26 +73,35 @@ def check_text(value: object, option: str, who: str) -> str:
 
 def _check_host(host: object, who: str) -> str:
     """The server URL without the slashes at its end."""
-    if is_text(host) and _is_http_url(host.strip()):
-        return host.strip().rstrip("/")
-    raise TypeError(
+    # The messages say what is wrong with the host, never what it is: a host can hold a password.
+    if not is_text(host):
+        raise _bad_host(who, describe_kind(host))
+    text = host.strip()
+    url = _web_url(text)
+    if url is None:
+        raise _bad_host(who, "a string that is not an http(s) URL")
+    if url.username or url.password:
+        raise _bad_host(who, "a URL with a user name or password")
+    if url.query or url.fragment:
+        raise _bad_host(who, "a URL with a query or a fragment")
+    return text.rstrip("/")
+
+
+def _bad_host(who: str, got: str) -> TypeError:
+    return TypeError(
         f"{who}: host must be the http(s) URL of the server, such as https://mlflow.example.com, "
-        f"got {describe_value(host)}"
+        f"got {got}"
     )
 
 
-def _is_http_url(text: str) -> bool:
+def _web_url(text: str) -> urllib.parse.SplitResult | None:
+    """The URL that the text is, when it is an http(s) URL that has a host."""
     if any(char.isspace() for char in text):
-        return False
+        return None
     try:
         url = urllib.parse.urlsplit(text)
         # Reading the port checks it: a port that is no number, or too big, raises a `ValueError`.
         _ = url.port
     except ValueError:
-        return False
-    return (
-        url.scheme in ("http", "https")
-        and bool(url.hostname)
-        and not url.query
-        and not url.fragment
-    )
+        return None
+    return url if url.scheme in ("http", "https") and url.hostname else None

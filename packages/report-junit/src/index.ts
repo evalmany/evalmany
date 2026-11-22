@@ -51,9 +51,12 @@ export function junitFile(options: RunFileOptions): Reporter {
           return;
         case 'RunCompleted': {
           runs.delete(event.runId);
+          // The XML is built before the file is created: an error while it is built must not leave
+          // an empty file, which would stop the next run with the same `path`.
+          const xml = junitXml(run, event);
           const file = await openFile(run.started);
           try {
-            await file.writeFile(junitXml(run, event), 'utf8');
+            await file.writeFile(xml, 'utf8');
           } finally {
             await file.close();
           }

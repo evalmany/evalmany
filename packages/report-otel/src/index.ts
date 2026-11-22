@@ -19,7 +19,7 @@ import {
   optionNames,
   rejectUnknownKeys,
 } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@trialkit/core/util';
 
 /** A span attribute value. */
 type Attribute = string | number | boolean | string[] | number[] | boolean[];
@@ -112,45 +112,49 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
 
   function startRun(event: RunStarted): void {
     const parent = context.active();
+    const time = new Date(event.time);
     const span = tracer.startSpan(
       `trialkit.run ${event.evalName}`,
-      {
-        startTime: new Date(event.time),
-        attributes: { ...runAttributes(event), ...operation('unknown') },
-      },
+      { startTime: time, attributes: { ...runAttributes(event), ...operation('unknown') } },
       parent,
     );
-    runs.set(event.runId, {
-      span,
-      ctx: trace.setSpanContext(parent, span.spanContext()),
-      cases: new Map(),
-      identity: { eval: event.evalName, run_id: event.runId, labels: event.labels },
+    registered(span, time, () => {
+      runs.set(event.runId, {
+        span,
+        ctx: trace.setSpanContext(parent, span.spanContext()),
+        cases: new Map(),
+        identity: { eval: event.evalName, run_id: event.runId, labels: event.labels },
+      });
     });
   }
 
   function startCase(run: RunSpan, event: CaseStarted): void {
+    const time = new Date(event.time);
     const span = tracer.startSpan(
       `trialkit.case ${event.caseId}`,
       {
-        startTime: new Date(event.time),
+        startTime: time,
         attributes: { 'trialkit.case_id': event.caseId, ...operation('unknown') },
       },
       run.ctx,
     );
-    run.cases.set(event.caseId, {
-      span,
-      ctx: trace.setSpanContext(run.ctx, span.spanContext()),
-      trials: new Map(),
+    registered(span, time, () => {
+      run.cases.set(event.caseId, {
+        span,
+        ctx: trace.setSpanContext(run.ctx, span.spanContext()),
+        trials: new Map(),
+      });
     });
   }
 
   function startTrial(run: RunSpan, event: TrialStarted): void {
     const evalCase = run.cases.get(event.caseId);
     if (!evalCase) return;
+    const time = new Date(event.time);
     const span = tracer.startSpan(
       `trialkit.trial ${event.caseId} #${event.trial}`,
       {
-        startTime: new Date(event.time),
+        startTime: time,
         attributes: {
           'trialkit.case_id': event.caseId,
           'trialkit.trial': event.trial,
@@ -159,10 +163,12 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       },
       evalCase.ctx,
     );
-    evalCase.trials.set(event.trial, {
-      span,
-      ctx: trace.setSpanContext(evalCase.ctx, span.spanContext()),
-      start: Date.parse(event.time),
+    registered(span, time, () => {
+      evalCase.trials.set(event.trial, {
+        span,
+        ctx: trace.setSpanContext(evalCase.ctx, span.spanContext()),
+        start: Date.parse(event.time),
+      });
     });
   }
 
@@ -186,7 +192,6 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     const evalCase = run.cases.get(event.caseId);
     const trial = evalCase?.trials.get(event.trial);
     if (evalCase === undefined || trial === undefined) return;
-    evalCase.trials.delete(event.trial);
     recordTrialResult(trial.span, event);
     if (genAi) recordTrialGenAi(trial.span, event, run.identity);
     let message: string | undefined;
@@ -196,12 +201,13 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     }
     if (event.spans !== undefined) recordSpans(tracer, trial, event.spans, Date.parse(event.time));
     endSpan(trial.span, new Date(event.time), message);
+    // The trial stays known until its span has ended: after a tracer error, `abandonRun` ends it.
+    evalCase.trials.delete(event.trial);
   }
 
   function completeCase(run: RunSpan, event: CaseCompleted): void {
     const evalCase = run.cases.get(event.caseId);
     if (!evalCase) return;
-    run.cases.delete(event.caseId);
     // A task that calls ctx.skip ends its trial without TrialCompleted: end that span here.
     for (const [trial, recorded] of evalCase.trials) {
       recorded.span.setAttribute('trialkit.outcome', event.outcome);
@@ -213,6 +219,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
           outcome: event.outcome,
         });
       endSpan(recorded.span, new Date(event.time));
+      evalCase.trials.delete(trial);
     }
     evalCase.span.setAttribute('trialkit.outcome', event.outcome);
     if (genAi)
@@ -225,6 +232,8 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     if (event.outcome === 'error')
       message = evalCase.error ?? event.reason ?? 'case ended in error';
     endSpan(evalCase.span, new Date(event.time), message);
+    // The case stays known until its span has ended: after a tracer error, `abandonRun` ends it.
+    run.cases.delete(event.caseId);
   }
 
   function addCheck(run: RunSpan, event: CheckCompleted): void {
@@ -251,7 +260,23 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
         ok: event.summary.ok,
         ...(event.summary.stoppedBy !== undefined && { stopped_by: event.summary.stoppedBy }),
       });
-    endRun(run, new Date(event.time));
+    const time = new Date(event.time);
+    endRun(run, (span) => endSpan(span, time));
+  }
+
+  /**
+   * Ends a run after a tracer error. Core gives a reporter that throws no more events, so no
+   * `RunCompleted` comes: end the open spans here, children first, with status `ERROR`. Each span
+   * ends on its own, and a second tracer error is ignored: the first one is the error that core
+   * records.
+   */
+  function abandonRun(run: RunSpan, event: TrialkitEvent, error: unknown): void {
+    runs.delete(event.runId);
+    const time = new Date(event.time);
+    const status = { code: SpanStatusCode.ERROR, message: stopped(error) };
+    endRun(run, (span) => {
+      settle(span, time, status);
+    });
   }
 
   /** Opens or ends the spans that an event of a started run says. */
@@ -283,8 +308,9 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     }
   }
 
-  // No close(): core emits RunCompleted before it closes a reporter, so every run's spans have
-  // ended by then, and a reporter that several runs share gets one close() per run.
+  // No close(): a reporter that throws gets no RunCompleted, so `onEvent` ends the open spans of a
+  // run itself when it throws. A reporter that several runs share gets one close() per run, and
+  // nothing says which run it is for.
 
   return {
     onEvent(event: TrialkitEvent): void {
@@ -294,7 +320,13 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       }
       const run = runs.get(event.runId);
       // Events of a run that is unknown or has ended do nothing.
-      if (run) onRunEvent(run, event);
+      if (run === undefined) return;
+      try {
+        onRunEvent(run, event);
+      } catch (error) {
+        abandonRun(run, event, error);
+        throw error;
+      }
     },
   };
 }
@@ -312,17 +344,21 @@ function runAttributes(event: RunStarted): Record<string, Attribute> {
   return attributes;
 }
 
-/** Ends the run's open spans, children first. */
-function endRun(run: RunSpan, time: Date | undefined): void {
+/** Calls `end` for each open span of the run, children first, and forgets the cases. */
+function endRun(run: RunSpan, end: (span: OtelSpan) => void): void {
   for (const evalCase of run.cases.values()) {
-    for (const trial of evalCase.trials.values()) endSpan(trial.span, time);
-    endSpan(evalCase.span, time);
+    for (const trial of evalCase.trials.values()) end(trial.span);
+    end(evalCase.span);
   }
   run.cases.clear();
-  endSpan(run.span, time);
+  end(run.span);
 }
 
-/** Start in record order so every parent context exists, then end in reverse parent order. */
+/**
+ * Start in record order so every parent context exists, then end in reverse parent order. A
+ * recorded status is set when its span ends, because `OK` is final in an SDK. After a tracer error
+ * every span that started ends with status `ERROR`, each on its own, and the first error is thrown.
+ */
 function recordSpans(
   tracer: OtelTracer,
   trial: TrialSpan,
@@ -330,28 +366,40 @@ function recordSpans(
   completed: number,
 ): void {
   const contexts = new Map<string, Context>();
-  const started: { span: OtelSpan; end: number }[] = [];
-  for (const recorded of spans) {
-    const start = recorded.start ?? 0;
-    const span = tracer.startSpan(
-      recorded.name,
-      {
-        startTime: spanTime(trial.start, start),
-        attributes: recordedAttributes(recorded.attributes),
-      },
-      (recorded.parentSpanId && contexts.get(recorded.parentSpanId)) ?? trial.ctx,
-    );
-    span.setStatus({ code: recorded.status === 'ok' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
-    contexts.set(recorded.spanId, trace.setSpanContext(trial.ctx, span.spanContext()));
-    started.push({
+  const started: { span: OtelSpan; end: number; status: SpanStatus }[] = [];
+  let failure: { error: unknown } | undefined;
+  try {
+    for (const recorded of spans) {
+      const start = recorded.start ?? 0;
+      const span = tracer.startSpan(
+        recorded.name,
+        {
+          startTime: spanTime(trial.start, start),
+          attributes: recordedAttributes(recorded.attributes),
+        },
+        (recorded.parentSpanId && contexts.get(recorded.parentSpanId)) ?? trial.ctx,
+      );
+      started.push({
+        span,
+        end: Math.max(start, recorded.end ?? completed - trial.start),
+        status: { code: recorded.status === 'ok' ? SpanStatusCode.OK : SpanStatusCode.ERROR },
+      });
+      contexts.set(recorded.spanId, trace.setSpanContext(trial.ctx, span.spanContext()));
+    }
+  } catch (error) {
+    failure = { error };
+  }
+  for (const { span, end, status } of started.reverse()) {
+    const problem = settle(
       span,
-      end: Math.max(start, recorded.end ?? completed - trial.start),
-    });
+      spanTime(trial.start, end),
+      failure === undefined
+        ? status
+        : { code: SpanStatusCode.ERROR, message: stopped(failure.error) },
+    );
+    failure ??= problem;
   }
-  for (let index = started.length - 1; index >= 0; index--) {
-    const item = started[index];
-    item?.span.end(spanTime(trial.start, item.end));
-  }
+  if (failure !== undefined) throw failure.error;
 }
 
 /** Add offsets before combining with epoch seconds, so nanoseconds survive. */
@@ -386,6 +434,53 @@ function endSpan(span: OtelSpan, time: Date | undefined, error?: string): void {
   if (error !== undefined) span.setStatus({ code: SpanStatusCode.ERROR, message: error });
   if (time) span.end(time);
   else span.end();
+}
+
+interface SpanStatus {
+  code: number;
+  message?: string;
+}
+
+/** The message of a span that ends because the tracer failed. */
+function stopped(error: unknown): string {
+  return `reporter stopped: ${errorMessage(error)}`;
+}
+
+/**
+ * Sets the status of the span and ends it. The two calls are independent: the span ends even when
+ * the status call throws. Returns the first error, or `undefined`, and never throws.
+ */
+function settle(
+  span: OtelSpan,
+  time: Date | [number, number] | undefined,
+  status: SpanStatus,
+): { error: unknown } | undefined {
+  let failure: { error: unknown } | undefined;
+  try {
+    span.setStatus(status);
+  } catch (error) {
+    failure = { error };
+  }
+  try {
+    span.end(time);
+  } catch (error) {
+    failure ??= { error };
+  }
+  return failure;
+}
+
+/**
+ * Runs `register` for a span that started. When it throws (a span whose `spanContext()` fails, for
+ * example), the span ends with status `ERROR` and the error goes on: no span is left open, and the
+ * run, case or trial is not registered.
+ */
+function registered<T>(span: OtelSpan, time: Date, register: () => T): T {
+  try {
+    return register();
+  } catch (error) {
+    settle(span, time, { code: SpanStatusCode.ERROR, message: stopped(error) });
+    throw error;
+  }
 }
 
 /** Writes the outcome, scores, tokens and task trace id of a finished trial. */

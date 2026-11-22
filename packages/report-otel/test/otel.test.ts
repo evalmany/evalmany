@@ -14,7 +14,7 @@ import {
   type TrialkitEvent,
 } from '@trialkit/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { otelReporter } from '../src/index.js';
+import { type OtelTracer, otelReporter } from '../src/index.js';
 
 const T0 = Date.UTC(2026, 9, 31, 12);
 const POLICY = { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 } as const;
@@ -1087,5 +1087,302 @@ describe('the default tracer', () => {
     } finally {
       await provider.shutdown();
     }
+  });
+});
+
+describe('a tracer that throws', () => {
+  interface Ended {
+    name: string;
+    status: { code: number; message?: string } | undefined;
+  }
+
+  /**
+   * A tracer that has `startSpan` only. It throws when it starts the span `failOn`, and it lists
+   * the spans in the order in which they end. A span named in `endThrows` throws when it ends, one
+   * named in `contextThrows` throws from `spanContext()`, and one named in `statusThrows` throws
+   * from `setStatus`. As in an SDK, `OK` is a final status.
+   */
+  function failingTracer(
+    failOn: string,
+    endThrows: readonly string[] = [],
+    contextThrows: readonly string[] = [],
+    statusThrows: readonly string[] = [],
+  ) {
+    const started: string[] = [];
+    const ended: Ended[] = [];
+    const tracer: OtelTracer = {
+      startSpan(name) {
+        if (name === failOn) throw new Error('tracer down');
+        started.push(name);
+        const spanId = String(started.length).padStart(16, '0');
+        const kept: Ended = { name, status: undefined };
+        return {
+          spanContext: () => {
+            if (contextThrows.includes(name)) throw new Error('context failed');
+            return { traceId: '1'.repeat(32), spanId, traceFlags: 1 };
+          },
+          setAttribute: () => undefined,
+          setStatus: (status) => {
+            if (statusThrows.includes(name)) throw new Error(`status failed: ${name}`);
+            if (kept.status?.code !== SpanStatusCode.OK) kept.status = status;
+          },
+          addEvent: () => undefined,
+          end: () => {
+            if (endThrows.includes(name)) throw new Error(`end failed: ${name}`);
+            ended.push(kept);
+          },
+        };
+      },
+    };
+    return { tracer, started, ended };
+  }
+
+  /** Gives the events to the reporter in order. The reporter is synchronous: an error throws here. */
+  function send(reporter: Reporter, ...events: TrialkitEvent[]): void {
+    for (const event of events) void reporter.onEvent(event);
+  }
+
+  it('ends the open spans of the run with ERROR, the children first, and throws the error', () => {
+    const { tracer, ended } = failingTracer('trialkit.trial a #2');
+    const reporter = otelReporter({ tracer });
+    send(
+      reporter,
+      runStarted('r', 0, 'e'),
+      caseStarted('r', 10, 'a'),
+      trialStarted('r', 20, 'a', 1),
+    );
+
+    expect(() => reporter.onEvent(trialStarted('r', 30, 'a', 2))).toThrow('tracer down');
+
+    expect(ended.map((span) => span.name)).toEqual([
+      'trialkit.trial a #1',
+      'trialkit.case a',
+      'trialkit.run e',
+    ]);
+    for (const span of ended) {
+      expect(span.status?.code).toBe(SpanStatusCode.ERROR);
+      expect(span.status?.message).toContain('tracer down');
+    }
+  });
+
+  it('forgets the run: its later events do nothing', () => {
+    const { tracer, started } = failingTracer('trialkit.case a');
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'));
+    expect(() => reporter.onEvent(caseStarted('r', 10, 'a'))).toThrow('tracer down');
+    const before = started.length;
+
+    send(reporter, caseStarted('r', 20, 'b'), runCompleted('r', 30, true));
+
+    expect(started).toHaveLength(before);
+  });
+
+  it('keeps the spans of another run that shares the reporter', () => {
+    const { tracer, ended } = failingTracer('trialkit.case a');
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('bad', 0, 'bad'), runStarted('good', 5, 'good'));
+
+    expect(() => reporter.onEvent(caseStarted('bad', 10, 'a'))).toThrow('tracer down');
+    send(reporter, runCompleted('good', 20, true));
+
+    expect(ended.map((span) => [span.name, span.status?.code])).toEqual([
+      ['trialkit.run bad', SpanStatusCode.ERROR],
+      ['trialkit.run good', undefined],
+    ]);
+  });
+
+  it('ignores a second tracer error while it ends the spans, and ends the others', () => {
+    const { tracer, ended } = failingTracer('trialkit.trial a #1', ['trialkit.case a']);
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'));
+
+    expect(() => reporter.onEvent(trialStarted('r', 20, 'a', 1))).toThrow('tracer down');
+
+    expect(ended.map((span) => span.name)).toEqual(['trialkit.run e']);
+  });
+
+  it('ends every started span when setting the status fails too, and throws the first error', () => {
+    const names = ['tool a', 'trialkit.trial a #1', 'trialkit.case a', 'trialkit.run e'];
+    const { tracer, started, ended } = failingTracer('tool b', [], [], names);
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'), trialStarted('r', 20, 'a'));
+    const spans = [
+      { name: 'tool a', spanId: 'a', status: 'ok', attributes: {} },
+      { name: 'tool b', spanId: 'b', status: 'ok', attributes: {} },
+    ];
+
+    expect(() =>
+      reporter.onEvent(trialCompleted('r', 30, { caseId: 'a', outcome: 'pass', spans })),
+    ).toThrow('tracer down');
+
+    // Every span ends, children first, although none of them takes a status.
+    expect(ended.map((span) => span.name)).toEqual(names);
+    // The run is forgotten: the next event of it starts no span.
+    const count = started.length;
+    send(reporter, caseStarted('r', 40, 'b'));
+    expect(started).toHaveLength(count);
+  });
+
+  it('ends the recorded spans that started with ERROR, also one that recorded ok', () => {
+    const { tracer, ended } = failingTracer('tool b');
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'), trialStarted('r', 20, 'a'));
+    const spans = [
+      { name: 'tool a', spanId: 'a', status: 'ok', attributes: {} },
+      { name: 'tool b', spanId: 'b', status: 'ok', attributes: {} },
+    ];
+
+    expect(() =>
+      reporter.onEvent(trialCompleted('r', 30, { caseId: 'a', outcome: 'pass', spans })),
+    ).toThrow('tracer down');
+
+    expect(ended.map((span) => span.name)).toEqual([
+      'tool a',
+      'trialkit.trial a #1',
+      'trialkit.case a',
+      'trialkit.run e',
+    ]);
+    for (const span of ended) {
+      expect(span.status?.code).toBe(SpanStatusCode.ERROR);
+      expect(span.status?.message).toContain('tracer down');
+    }
+  });
+
+  it('ends every recorded span on its own, and throws the first error, not one from ending', () => {
+    const { tracer, ended } = failingTracer('tool c', ['tool b']);
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'), trialStarted('r', 20, 'a'));
+    const spans = ['a', 'b', 'c'].map((id) => ({
+      name: `tool ${id}`,
+      spanId: id,
+      status: 'error',
+      attributes: {},
+    }));
+
+    expect(() =>
+      reporter.onEvent(trialCompleted('r', 30, { caseId: 'a', outcome: 'pass', spans })),
+    ).toThrow('tracer down');
+
+    // `tool b` cannot end: `tool a` still does, and so do the spans above them.
+    expect(ended.map((span) => span.name)).toEqual([
+      'tool a',
+      'trialkit.trial a #1',
+      'trialkit.case a',
+      'trialkit.run e',
+    ]);
+  });
+
+  it('ends every recorded span when ending one fails, and throws the first error', () => {
+    const { tracer, ended } = failingTracer('', ['tool c', 'tool a']);
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'), trialStarted('r', 20, 'a'));
+    const spans = ['a', 'b', 'c'].map((id) => ({
+      name: `tool ${id}`,
+      spanId: id,
+      status: 'ok',
+      attributes: {},
+    }));
+
+    // The spans end children first: `tool c` fails first, and `tool a` fails after `tool b` ended.
+    expect(() =>
+      reporter.onEvent(trialCompleted('r', 30, { caseId: 'a', outcome: 'pass', spans })),
+    ).toThrow('end failed: tool c');
+
+    expect(ended.map((span) => span.name)).toEqual([
+      'tool b',
+      'trialkit.trial a #1',
+      'trialkit.case a',
+      'trialkit.run e',
+    ]);
+    expect(ended[0]?.status?.code).toBe(SpanStatusCode.ERROR);
+  });
+
+  it.each<[string, string, TrialkitEvent[], TrialkitEvent, string[]]>([
+    ['run', 'trialkit.run e', [], runStarted('r', 0, 'e'), ['trialkit.run e']],
+    [
+      'case',
+      'trialkit.case a',
+      [runStarted('r', 0, 'e')],
+      caseStarted('r', 10, 'a'),
+      ['trialkit.case a', 'trialkit.run e'],
+    ],
+    [
+      'trial',
+      'trialkit.trial a #1',
+      [runStarted('r', 0, 'e'), caseStarted('r', 10, 'a')],
+      trialStarted('r', 20, 'a'),
+      ['trialkit.trial a #1', 'trialkit.case a', 'trialkit.run e'],
+    ],
+  ])(
+    'ends the %s span with ERROR, and registers nothing, when it fails after it started',
+    (_kind, name, before, failing, names) => {
+      const { tracer, started, ended } = failingTracer('', [], [name]);
+      const reporter = otelReporter({ tracer });
+      send(reporter, ...before);
+
+      expect(() => reporter.onEvent(failing)).toThrow('context failed');
+
+      expect(ended.map((span) => span.name)).toEqual(names);
+      for (const span of ended) expect(span.status?.code).toBe(SpanStatusCode.ERROR);
+      // The run is forgotten: the next event of it starts no span.
+      const count = started.length;
+      send(reporter, caseStarted('r', 30, 'b'));
+      expect(started).toHaveLength(count);
+    },
+  );
+
+  it('exports a recorded span that recorded ok with status ERROR after a tracer error', async () => {
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    });
+    const sdk = provider.getTracer('test');
+    const tracer: OtelTracer = {
+      startSpan(name, options, parent) {
+        if (name === 'tool b') throw new Error('tracer down');
+        return sdk.startSpan(name, options, parent as Context);
+      },
+    };
+    const reporter = otelReporter({ tracer });
+    send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'), trialStarted('r', 20, 'a'));
+    const spans = [
+      { name: 'tool a', spanId: 'a', status: 'ok', attributes: {} },
+      { name: 'tool b', spanId: 'b', status: 'ok', attributes: {} },
+    ];
+
+    expect(() =>
+      reporter.onEvent(trialCompleted('r', 30, { caseId: 'a', outcome: 'pass', spans })),
+    ).toThrow('tracer down');
+
+    await provider.forceFlush();
+    expect(exporter.getFinishedSpans().map((span) => [span.name, span.status.code])).toEqual([
+      ['tool a', SpanStatusCode.ERROR],
+      ['trialkit.trial a #1', SpanStatusCode.ERROR],
+      ['trialkit.case a', SpanStatusCode.ERROR],
+      ['trialkit.run e', SpanStatusCode.ERROR],
+    ]);
+  });
+
+  it('is a reporter error of the run and no failed trial, and leaves no span open', async () => {
+    const { tracer, started, ended } = failingTracer('trialkit.case a');
+    const definition = defineEval({
+      name: 'echo',
+      dataset: {
+        id: 'd',
+        cases: [
+          { id: 'a', input: 'x' },
+          { id: 'b', input: 'y' },
+        ],
+      },
+      task: async (input: string) => input,
+      scorers: [{ name: 'exact', version: '1', score: () => ({ value: 1, pass: true }) }],
+    });
+
+    const result = await runEval(definition, { reporters: [otelReporter({ tracer })] });
+
+    expect(result.reporterErrors.map((error) => error.message)).toEqual(['tracer down']);
+    expect(result.cases.map((item) => item.outcome)).toEqual(['pass', 'pass']);
+    expect(started).toEqual(['trialkit.run echo']);
+    expect(ended.map((span) => span.name)).toEqual(['trialkit.run echo']);
   });
 });

@@ -22,10 +22,11 @@ from trialkit.core._events import (
     RunCompleted,
     RunStarted,
 )
+from trialkit.core._jsontext import js_number
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core._reporters import run_file_opener
 from trialkit.core._results import Attachment
-from trialkit.core._util import js_number, to_fixed
+from trialkit.core._util import to_fixed
 
 # The characters that XML 1.0 forbids, with the lone surrogates (Python counts code points).
 _FORBIDDEN = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
@@ -124,8 +125,11 @@ class _JunitFile:
             run.checks.append(event)
         elif event["type"] == "RunCompleted":
             del self._runs[run_id]
+            # The XML is built before the file is created: an error while it is built must not
+            # leave an empty file, which would stop the next run with the same `path`.
+            xml = _junit_xml(run, event)
             with self._open(run.started) as file:
-                file.write(_junit_xml(run, event))
+                file.write(xml)
 
 
 def junit_file(
@@ -257,7 +261,11 @@ def _junit_xml(run: _Run, completed: RunCompleted) -> str:
 def _case_test_case(
     case: CaseCompleted, trials: list[_Trial], logs: dict[int, list[Attachment]] | None
 ) -> _TestCase:
-    duration_ms = sum(trial.duration_ms for trial in trials)
+    # Add in the order of the trials, as `reduce` does in TypeScript. `sum()` of Python 3.12 and
+    # later compensates, and its result can differ from the plain sum in the last bit.
+    duration_ms = 0.0
+    for trial in trials:
+        duration_ms += trial.duration_ms
     log_text = "\n".join(
         f"trial {trial}: {line}"
         for trial, entries in (logs or {}).items()

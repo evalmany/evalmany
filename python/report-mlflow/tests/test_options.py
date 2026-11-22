@@ -60,21 +60,27 @@ class TestOptionsThatAreWrong:
             (
                 {"host": "", "experiment_id": "7"},
                 r"^mlflow_reporter: host must be the http\(s\) URL of the server, such as "
-                r'https://mlflow.example.com, got ""$',
+                r"https://mlflow.example.com, got a blank string$",
             ),
             (
                 {"host": 5000, "experiment_id": "7"},
-                r"host must be the http\(s\) URL of the server, such as .*, got 5000$",
+                r"host must be the http\(s\) URL of the server, such as .*, got a number$",
             ),
             (
                 {"host": None, "experiment_id": "7"},
                 r"host must be the http\(s\) URL of the server, such as .*, got null$",
             ),
-            ({"host": "localhost:5000", "experiment_id": "7"}, r"host must be the http\(s\) URL"),
-            ({"host": "mlflow.test", "experiment_id": "7"}, r"host must be the http\(s\) URL"),
+            (
+                {"host": "localhost:5000", "experiment_id": "7"},
+                r"host must be the http\(s\) URL.*, got a string that is not an http\(s\) URL$",
+            ),
+            (
+                {"host": "mlflow.test", "experiment_id": "7"},
+                r"host must be the http\(s\) URL.*, got a string that is not an http\(s\) URL$",
+            ),
             (
                 {"host": "ftp://mlflow.test", "experiment_id": "7"},
-                r"host must be the http\(s\) URL",
+                r"host must be the http\(s\) URL.*, got a string that is not an http\(s\) URL$",
             ),
             ({"host": "http://", "experiment_id": "7"}, r"host must be the http\(s\) URL"),
             ({"host": "http://:5000", "experiment_id": "7"}, r"host must be the http\(s\) URL"),
@@ -87,12 +93,31 @@ class TestOptionsThatAreWrong:
                 r"host must be the http\(s\)",
             ),
             ({"host": "http://ml flow.test", "experiment_id": "7"}, r"host must be the http\(s\)"),
-            ({"host": f"{HOST}/?o=1", "experiment_id": "7"}, r"host must be the http\(s\) URL"),
-            ({"host": f"{HOST}/#/experiments/1", "experiment_id": "7"}, r"host must be"),
-            ({**VALID, "token": ""}, r'token must be a non-empty string or a function, got ""$'),
+            (
+                {"host": f"{HOST}/?o=1", "experiment_id": "7"},
+                r"host must be the http\(s\) URL.*, got a URL with a query or a fragment$",
+            ),
+            (
+                {"host": f"{HOST}/#/experiments/1", "experiment_id": "7"},
+                r"host must be.*, got a URL with a query or a fragment$",
+            ),
+            (
+                {"host": "http://user@mlflow.test", "experiment_id": "7"},
+                r"host must be.*, got a URL with a user name or password$",
+            ),
+            (
+                {**VALID, "token": ""},
+                r"token must be a non-empty string or a function, got a blank string$",
+            ),
             ({**VALID, "token": "  "}, r"token must be a non-empty string or a function"),
-            ({**VALID, "token": 5}, r"token must be a non-empty string or a function, got 5$"),
-            ({**VALID, "token": b"bytes"}, r"token must be a non-empty string or a function"),
+            (
+                {**VALID, "token": 5},
+                r"token must be a non-empty string or a function, got a number$",
+            ),
+            (
+                {**VALID, "token": b"bytes"},
+                r"token must be a non-empty string or a function, got an object$",
+            ),
             ({**VALID, "run_name": ""}, r'run_name must be a non-empty string, got ""$'),
             ({**VALID, "run_name": 3}, r"run_name must be a non-empty string, got 3$"),
             ({**VALID, "transport": "nope"}, r'transport must be a function, got "nope"$'),

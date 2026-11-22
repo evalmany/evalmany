@@ -1,3 +1,6 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { inspect } from 'node:util';
 import { defineEval, type EvalDefinition, type TrialkitEvent } from '@trialkit/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type MlflowReporterOptions, mlflowReporter } from '../src/index.js';
@@ -495,7 +498,7 @@ describe('an error', () => {
     });
   });
 
-  // The next three tests are about a real timer, so they wait for 20 ms.
+  // The next four tests are about a real timer, so they wait for 20 ms.
   it('from a request that gets no reply within requestTimeoutMs names the limit', async () => {
     const reporter = mlflowReporter({
       host,
@@ -563,6 +566,26 @@ describe('an error', () => {
     expect(result.reporterErrors[0]?.message).toBe(
       'mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 20 ms',
     );
+  });
+
+  it('from a token function that does not answer within requestTimeoutMs names the limit', async () => {
+    const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    const reporter = mlflowReporter({
+      host,
+      experimentId: '7',
+      requestTimeoutMs: 20,
+      fetch: server.fetch,
+      // The limit also holds for the token function: the reporter stops waiting for it.
+      token: () => new Promise<never>(() => undefined),
+    });
+
+    const { result } = await runWith(reporter, tiny());
+
+    expect(result.reporterErrors[0]).toMatchObject({
+      name: 'InfrastructureError',
+      message: 'mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 20 ms',
+    });
+    expect(server.calls).toEqual([]);
   });
 
   it('is clear when the reply is not JSON, for example the login page of a proxy', async () => {
@@ -737,41 +760,50 @@ describe('the options', () => {
       { host, experimentName: '  ' },
       /experimentName must be a non-empty string/,
     ],
-    ['no host', { experimentId: '7' }, /host must be the http\(s\) URL of the server/],
+    [
+      'no host',
+      { experimentId: '7' },
+      /host must be the http\(s\) URL of the server.*, got undefined/,
+    ],
     [
       'an empty host',
       { host: '', experimentId: '7' },
-      /host must be the http\(s\) URL of the server, such as .*, got ""/,
+      /host must be the http\(s\) URL of the server, such as .*, got a blank string/,
     ],
     [
       'a host without a scheme',
       { host: 'localhost:5000', experimentId: '7' },
-      /host must be the http\(s\) URL/,
+      /host must be the http\(s\) URL.*, got a string that is not an http\(s\) URL/,
     ],
     [
       'a host that is not http',
       { host: 'ftp://mlflow.test', experimentId: '7' },
-      /host must be the http\(s\) URL/,
+      /host must be the http\(s\) URL.*, got a string that is not an http\(s\) URL/,
     ],
     [
       'a host with a query',
       { host: `${host}/?o=1`, experimentId: '7' },
-      /host must be the http\(s\) URL/,
+      /host must be the http\(s\) URL.*, got a URL with a query or a fragment/,
     ],
     [
       'a host with a fragment',
       { host: `${host}/#/experiments/1`, experimentId: '7' },
-      /host must be/,
+      /host must be.*, got a URL with a query or a fragment/,
+    ],
+    [
+      'a host with a user name',
+      { host: 'http://user@mlflow.test', experimentId: '7' },
+      /host must be.*, got a URL with a user name or password/,
     ],
     [
       'an empty token',
       { ...valid, token: '' },
-      /token must be a non-empty string or a function, got ""/,
+      /token must be a non-empty string or a function, got a blank string/,
     ],
     [
       'a token that is a number',
       { ...valid, token: 5 },
-      /token must be a non-empty string or a function, got 5/,
+      /token must be a non-empty string or a function, got a number/,
     ],
     ['an empty runName', { ...valid, runName: '' }, /runName must be a non-empty string, got ""/],
     [
@@ -842,5 +874,108 @@ describe('the options', () => {
     expect(() => mlflowReporter({ ...byId, fetch: fakeMlflow().fetch })).not.toThrow();
     expect(() => mlflowReporter({ ...byName, fetch: fakeMlflow().fetch })).not.toThrow();
     expect(() => mlflowReporter(withGlobalFetch)).not.toThrow();
+  });
+});
+
+/** The error that `work` throws. */
+function thrownBy(work: () => unknown): Error {
+  try {
+    work();
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error('the call did not throw');
+}
+
+describe('a secret in an error', () => {
+  const SECRET = 'xxxx-leak-me-xxxx';
+  const valid = { host, experimentId: '7' };
+  // The tests pass options that the types refuse, on purpose.
+  const bad = (options: object) => () => mlflowReporter(options as MlflowReporterOptions);
+  /** Every text that a log can print for the error and its causes. */
+  const printed = (error: unknown) => inspect(error, { depth: 8 });
+
+  it.each([
+    ['an object', { access_token: SECRET, expires_in: 3 }, 'an object'],
+    ['a list', [SECRET], 'an array'],
+  ])('says the kind of a token that is %s, and not what it holds', (_name, token, kind) => {
+    const error = thrownBy(bad({ ...valid, token }));
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      `mlflowReporter: token must be a non-empty string or a function, got ${kind}`,
+    );
+    expect(printed(error)).not.toContain(SECRET);
+  });
+
+  it('says the kind of the result of a token function, and not what it holds', async () => {
+    const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    // The reply of an OAuth server, which a function that renews a token can return by mistake.
+    const token = (() => ({ access_token: SECRET, expires_in: 3 })) as unknown as () => string;
+    const reporter = mlflowReporter({ ...valid, fetch: server.fetch, token });
+
+    const { result } = await runWith(reporter, tiny());
+
+    expect(result.reporterErrors.map(({ message }) => message)).toEqual([
+      'mlflow: the token must be a non-empty string, got an object',
+    ]);
+    expect(JSON.stringify(result.reporterErrors)).not.toContain(SECRET);
+    expect(server.calls).toEqual([]);
+  });
+
+  it.each<[string, unknown]>([
+    ['a password and a query', `https://user:${SECRET}@h.example/?o=1`],
+    ['a password', `https://user:${SECRET}@h.example`],
+    ['a password and no scheme', `user:${SECRET}@h.example`],
+    ['a URL object with a password', new URL(`https://user:${SECRET}@h.example`)],
+    ['a list with a URL', [`https://user:${SECRET}@h.example`]],
+  ])('does not show a host that is %s', (_name, value) => {
+    const error = thrownBy(bad({ host: value, experimentId: '7' }));
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toMatch(
+      /^mlflowReporter: host must be the http\(s\) URL of the server, such as .*, got /,
+    );
+    expect(printed(error)).not.toContain(SECRET);
+  });
+});
+
+describe('a redirect', () => {
+  function listen(server: Server): Promise<string> {
+    const { promise, resolve } = Promise.withResolvers<string>();
+    server.listen(0, '127.0.0.1', () => {
+      resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    });
+    return promise;
+  }
+
+  it('is not followed: the data of a run goes to no other host', async () => {
+    const received: string[] = [];
+    const other = createServer((request, response) => {
+      received.push(`${request.method} ${request.url}`);
+      response.end('{}');
+    });
+    const otherUrl = await listen(other);
+    const redirecting = createServer((_request, response) => {
+      response.writeHead(307, { location: `${otherUrl}/api/2.0/mlflow/runs/create` });
+      response.end();
+    });
+    const redirectingUrl = await listen(redirecting);
+    try {
+      // No `fetch` option: the global `fetch` follows a redirect unless it is told not to.
+      const reporter = mlflowReporter({ host: redirectingUrl, experimentId: '7' });
+
+      const { result } = await runWith(reporter, tiny());
+
+      expect(result.reporterErrors[0]?.message).toBe(
+        'mlflow: POST /api/2.0/mlflow/runs/create returned 307: (no body)',
+      );
+      expect(received).toEqual([]);
+    } finally {
+      for (const server of [redirecting, other]) {
+        server.closeAllConnections();
+        server.close();
+      }
+    }
   });
 });

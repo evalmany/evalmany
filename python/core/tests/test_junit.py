@@ -138,11 +138,15 @@ class TestTheEvents:
 
         times = {case.attrib["name"]: case.attrib.get("time") for case in element.iter("testcase")}
         # 62.5 ms is 0.0625 s, a tie at three decimals: ECMAScript rounds it up, `format` down.
+        # The decimals of `decimals-5` and `decimals-6` are added one by one, as TypeScript adds
+        # them: `sum()` of Python 3.12 and later gives 0.356 and 0.447.
         assert times == {
             "sum": "1.500",
             "millisecond": "0.001",
             "long": "61.500",
             "half-up": "0.063",
+            "decimals-5": "0.357",
+            "decimals-6": "0.446",
             "none": "0.000",
         }
         assert element.attrib["time"] == "62.500"
@@ -273,6 +277,25 @@ class TestTheEvents:
             reporter.on_event(event)  # type: ignore[arg-type]
 
         assert list(tmp_path.iterdir()) == []
+
+    def test_creates_no_file_when_the_xml_cannot_be_built_so_that_the_next_run_can_use_the_path(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "report.xml"
+        reporter = junit_file(path=path)
+        events = events_of("mixed")
+        # Core never sends such an event: with no labels, the XML cannot be built.
+        broken = [{**events[0], "labels": None}, *events[1:]]
+        for event in broken[:-1]:
+            reporter.on_event(event)  # type: ignore[arg-type]
+
+        with pytest.raises(AttributeError):
+            reporter.on_event(broken[-1])  # type: ignore[arg-type]
+
+        assert not path.exists()
+        for event in events:
+            reporter.on_event(event)  # type: ignore[arg-type]
+        suite(path.read_bytes())
 
     def test_does_nothing_for_a_run_that_did_not_start_and_for_events_after_the_end(
         self, tmp_path: Path
