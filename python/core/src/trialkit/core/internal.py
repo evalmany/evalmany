@@ -8,6 +8,7 @@ your own code: `trialkit.core.util` has the helpers that are for custom scorers.
 separates these helpers in `@trialkit/core/internal`.
 """
 
+from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsontext import (
     javascript_items,
     js_number,
@@ -40,6 +41,7 @@ __all__ = [
     "nests_too_deep",
     "retrieve_exception",
     "utf16_order",
+    "valid_json_syntax",
     "validate_spans",
     "whole_number",
 ]

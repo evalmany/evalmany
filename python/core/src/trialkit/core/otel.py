@@ -9,6 +9,9 @@ from collections.abc import Iterable, Mapping
 from typing import Any, Literal, NamedTuple, NoReturn, Protocol, cast
 
 from trialkit.core._errors import misuse
+from trialkit.core._json_syntax import valid_json_syntax
+from trialkit.core._jsonl import _read_int
+from trialkit.core._jsontext import nests_too_deep
 from trialkit.core._spans import Span, span_error, validate_spans
 
 __all__ = [
@@ -275,9 +278,15 @@ def _decode_attribute(key: object, value: object) -> object:
         or not isinstance(value, str)
     ):
         return value
+    if nests_too_deep(value):
+        if valid_json_syntax(value):
+            raise span_error("spans_of", "attributes exceed 500 JSON levels", 501)
+        return value
     try:
-        return cast(object, json.loads(value, parse_constant=_invalid_json_constant))
-    except ValueError:
+        return cast(
+            object, json.loads(value, parse_constant=_invalid_json_constant, parse_int=_read_int)
+        )
+    except (ValueError, RecursionError):
         return value
 
 

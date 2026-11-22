@@ -399,31 +399,6 @@ class TestTimeouts:
         await asyncio.wait_for(cancelled.wait(), timeout=5)
 
     @asynctest
-    async def test_a_trial_gets_two_minutes_by_default(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # The test reads the limit that the trial asks for. It does not wait for 2 minutes.
-        limits: list[float | None] = []
-        real_wait = asyncio.wait
-
-        async def spy(
-            fs: Any, *, timeout: float | None = None, return_when: str = "ALL_COMPLETED"
-        ) -> Any:
-            limits.append(timeout)
-            return await real_wait(fs, timeout=timeout, return_when=return_when)
-
-        monkeypatch.setattr(asyncio, "wait", spy)
-
-        async def task(_: str, ctx: TrialContext) -> str:
-            return RIGHT
-
-        await run_eval(single_case_eval(task))
-        assert 120.0 in limits
-        limits.clear()
-        await run_eval(single_case_eval(task), trial_timeout_ms=3_000)
-        assert 3.0 in limits
-
-    @asynctest
     async def test_drops_what_a_timed_out_task_records_after_its_trial_ended(self) -> None:
         reporter = MemoryReporter()
         late = asyncio.Event()

@@ -185,7 +185,7 @@ class AtLeast:
 Verdict: TypeAlias = Literal["all", "majority"] | AtLeast
 
 
-# Selects cases. Core uses the result as a boolean, so any value is allowed.
+# Selects cases by synchronous truthiness; an awaitable result is misuse.
 CasePredicate: TypeAlias = Callable[[EvalCase[Any, Any]], object]
 
 # The outcome of a set check when some of its cases did not run.

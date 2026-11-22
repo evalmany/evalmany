@@ -2,9 +2,8 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from trialkit.core._jsontext import exceeds_doubles
+from trialkit.core._jsontext import describe_value, exceeds_doubles, whole_number
 from trialkit.core._results import CaseResult
-from trialkit.core._util import describe_value, whole_number
 
 __all__ = [
     "Interval",

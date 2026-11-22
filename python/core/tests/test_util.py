@@ -89,6 +89,7 @@ class TestModule:
             "nests_too_deep",
             "retrieve_exception",
             "utf16_order",
+            "valid_json_syntax",
             "validate_spans",
             "whole_number",
         ]
@@ -743,6 +744,17 @@ class TestCheckPaths:
 
 
 class TestCallInThread:
+    @asynctest
+    async def test_does_not_block_the_loop_while_the_function_waits(self) -> None:
+        released = threading.Event()
+        asyncio.get_running_loop().call_later(0, released.set)
+
+        def wait() -> bool:
+            # The loop must run the callback; the wait's limit only protects a broken test.
+            return released.wait(10)
+
+        assert await call_in_thread(wait) is True
+
     @asynctest
     async def test_gives_the_result_of_the_function(self) -> None:
         assert await call_in_thread(lambda: 6 * 7) == 42

@@ -31,7 +31,7 @@ from trialkit.core._events import (
     trial_event_fields,
 )
 from trialkit.core._hashing import config_hash
-from trialkit.core._jsontext import json_text
+from trialkit.core._jsontext import describe_value, js_number, json_text
 from trialkit.core._policy import TrialPolicy, decide, required_passes
 from trialkit.core._results import (
     CaseOutcome,
@@ -47,7 +47,7 @@ from trialkit.core._results import (
 )
 from trialkit.core._trial import CaseProgram, DefinitionProgram, Skipped, run_trial
 from trialkit.core._usage import UsageCounter
-from trialkit.core._util import call_in_thread, describe_value, js_number
+from trialkit.core._util import call_in_thread, plain_result, require_real_timers
 from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
@@ -105,6 +105,7 @@ class Run(Generic[InputT, ExpectedT]):
         # ones that ended.
         self._started_ids: set[str] = set()
         self._started = time.perf_counter()
+        self._dataset_ids = {case.id for case in self._definition.dataset.cases}
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
         self._scorer_usage = UsageCounter()
@@ -133,17 +134,21 @@ class Run(Generic[InputT, ExpectedT]):
     ) -> CaseResult:
         """Runs one case and emits its events.
 
-        Raises a `RuntimeError` when the run is finished, or when a call for this case id started
-        before, also when that case still runs. Raises the error of `filter` too: the run then ends
-        with `stopped_by` set to `"error"`. When the task that awaits `run_case` is cancelled, the
-        cancellation propagates, the case has no result, and the run ends with `stopped_by` set to
-        `"signal"`.
+        Raises a `RuntimeError` when the run is finished, the case id is outside its dataset,
+        or a call for this case id started before, also when that case still runs. Raises the
+        error of `filter` too: the run then ends with `stopped_by` set to `"error"`. When the
+        task that awaits `run_case` is cancelled, the cancellation propagates, the case has no
+        result, and the run ends with `stopped_by` set to `"signal"`.
 
         `program` is what each trial of the case runs. Default: the task on the input of the case,
         then the scorers. Only the test form of `trialkit.core.adapter` gives another one.
         """
         if self._finished is not None:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
+        if case.id not in self._dataset_ids:
+            raise RuntimeError(
+                f"case {describe_value(case.id)} is not in the dataset of run {self._id}"
+            )
         # The id is taken when the call starts, not when the case ends: a second call for the same
         # case can start while the first one still runs, and the results do not have the case yet.
         if case.id in self._started_ids:
@@ -227,7 +232,7 @@ class Run(Generic[InputT, ExpectedT]):
         """Why the case does not run, or `None` when it runs."""
         if case.skip is not None:
             return case.skip
-        if self._filter is not None and not self._filter(case):
+        if self._filter is not None and not plain_result("filter", self._filter(case)):
             return "filtered out"
         if self._guard_cause is not None:
             self._stop(self._guard_cause)
@@ -498,6 +503,8 @@ async def begin_run(
     `start_run` checks its input and calls this. `create_suite` checks its input when the test
     module is collected, and calls this when the first test runs.
     """
+    __tracebackhide__ = True
+    require_real_timers()
     definition = checked.definition
     started: dict[str, Any] = {
         "type": "RunStarted",

@@ -7,3 +7,5 @@ Each hash is `sha256:` followed by the lowercase SHA-256 of the UTF-8 bytes of c
 - **Run config:** hash the config object. `RunStarted.config` is a copy in caller key order, and `configHash` is its canonical hash.
 
 `fixtures/dataset-hash.json`, `input-hash.json` and `config-hash.json` pin the canonical text and hashes in both implementations. `case-marks.json` also pins the direct-hash behavior for invalid metadata.
+
+The `pythonMappings` rows materialize each `value` as `MappingProxyType` in the named field of case `a` (default input `"x"`). Inputs and expected values refuse non-`dict` mappings, including nested ones, before a trial starts. Metadata accepts mappings; an empty mapping is omitted like an empty dict.

@@ -9,10 +9,15 @@ from typing import Any, Literal
 
 from trialkit.core._definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
 from trialkit.core._errors import error_class, to_error_info
-from trialkit.core._jsontext import exceeds_doubles
+from trialkit.core._jsontext import describe_value, exceeds_doubles, whole_number
 from trialkit.core._results import CaseResult, CheckResult
 from trialkit.core._score import parse_score
-from trialkit.core._util import describe_value, error_message, to_fixed, whole_number
+from trialkit.core._util import (
+    error_message,
+    plain_result,
+    require_plain_function,
+    to_fixed,
+)
 from trialkit.core.stats import Rate, pass_rates, rate_difference, wilson
 
 
@@ -149,6 +154,8 @@ def rate(
     refuses it (`checks[0].evaluate must be a function`).
     """
     __tracebackhide__ = True
+    if where is not None:
+        require_plain_function("rate: where", where)
     if over is None:
         over = "cases"
     if over not in ("cases", "trials"):
@@ -208,7 +215,7 @@ def skipped_while_running(
 def _evaluate(check: SetCheck, counted: Sequence[CaseResult]) -> CheckResult:
     """Calls `evaluate`. An error that is no infrastructure problem is the verdict of the check."""
     try:
-        result = check.evaluate(counted)
+        result = plain_result(f'check "{check.name}".evaluate', check.evaluate(counted))
     except Exception as error:
         if error_class(error) == "error":
             raise
@@ -225,7 +232,12 @@ def _decide(
     name = check.name
     where: CasePredicate | None = getattr(check, "where", None)
     # Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
-    covered = [c for c in cases if c.skip is None and (where is None or bool(where(c)))]
+    covered = [
+        case
+        for case in cases
+        if case.skip is None
+        and (where is None or bool(plain_result(f'check "{name}".where', where(case))))
+    ]
     if not covered:
         return CheckResult(name=name, outcome="error", reason="no cases match")
 

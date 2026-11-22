@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from trialkit.core._context import TrialContext
+from trialkit.core._jsontext import describe_value, whole_number
 from trialkit.core._results import Attachment, TokenUsage
-from trialkit.core._util import describe_value, whole_number
 
 __all__ = ["TestTrialContext", "trial_context"]
 
 
 class TestTrialContext(TrialContext):
     """A trial context with snapshots of what a test recorded."""
+
+    # pytest inspects imported library classes whose names begin with Test.
+    __test__ = False
 
     __slots__ = ()
 

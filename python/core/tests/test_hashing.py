@@ -4,6 +4,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -331,3 +332,18 @@ def test_config_hash_does_not_use_the_stack_of_the_caller_for_each_level() -> No
             config_hash(nested(100_000, "objects"))
     finally:
         sys.setrecursionlimit(limit)
+
+
+@pytest.mark.parametrize("row", _HASH["pythonMappings"], ids=lambda row: row["why"])
+def test_python_read_only_mapping_fields_follow_the_shared_json_rule(
+    row: dict[str, Any],
+) -> None:
+    fields: dict[str, Any] = {"input": "x", row["field"]: MappingProxyType(row["value"])}
+    dataset: Dataset[Any, Any] = Dataset(cases=[EvalCase(id="a", **fields)])
+    if "error" in row:
+        with pytest.raises(TypeError) as caught:
+            dataset_hash(dataset)
+        assert str(caught.value) == row["error"]
+    else:
+        assert canonical_cases(dataset) == row["canonical"]
+        assert dataset_hash(dataset) == row["hash"]

@@ -14,6 +14,7 @@ from trialkit.core._jsontext import (
     ATTACHMENT_LEVELS,
     RUN_VALUE_LEVELS,
     copy_json,
+    describe_value,
     exceeds_doubles,
     json_problem,
 )
@@ -21,7 +22,7 @@ from trialkit.core._logs import LOG_ATTACHMENT, create_log
 from trialkit.core._results import Attachment, TokenUsage, UsageBy
 from trialkit.core._spans import Span, validate_span
 from trialkit.core._usage import UsageCounter
-from trialkit.core._util import describe_value
+from trialkit.core._util import _cancel_task
 
 # The name of the attachment that core records for each call of the task: its input and its output.
 # `ctx.attach` refuses it, so the record of a run is the same in the definition form and in the
@@ -47,8 +48,9 @@ class TrialContext:
     `attach`, `add_usage`, `metric` or `span` needs no lock of yours.
 
     Cancellation does not go through the context: a trial that times out, and a run that stops,
-    cancel the asyncio task of the trial (`asyncio.CancelledError`). Core gives one cancellation
-    turn, then cancels again and closes a task that still ignores it. After the trial ended, later
+    cancel the asyncio task of the trial (`asyncio.CancelledError`). Before returning, core waits
+    up to 0.25 seconds for cleanup, then cancels again and closes a still-pending coroutine.
+    Caller cancellation waits for this cleanup, then propagates. After the trial ended, later
     calls to `attach`, `add_usage`, `metric` and `span`, and later assignments to `trace_id`, do
     nothing.
     """
@@ -57,6 +59,7 @@ class TrialContext:
         "_attach",
         "_attachments",
         "_case_id",
+        "_cleanup",
         "_deadline",
         "_end_callbacks",
         "_ended",
@@ -103,6 +106,8 @@ class TrialContext:
         self._ended = False
         self._trace_id: str | None = None
         self._end_callbacks: list[Callable[[], None]] = []
+        # Only cancelled work needs a collection. The event loop owns this state.
+        self._cleanup: set[asyncio.Future[Any]] | None = None
         # One lock for the state above. `_end` takes it too, so a call that is half done when the
         # trial ends is whole, and the runner reads the state after that without a race.
         self._lock = threading.Lock()
@@ -163,7 +168,7 @@ class TrialContext:
                 message,
                 data,
                 self._log_count + 1,
-                max(0.0, (time.perf_counter() - self._origin) * 1000),
+                math.floor(max(0.0, time.perf_counter() - self._origin) * 1_000_000 + 0.5) / 1000,
                 self._log_bytes,
             )
             self._log_count += 1
@@ -357,6 +362,33 @@ class TrialContext:
     def skip(self, reason: str) -> NoReturn:
         """Ends the case with the outcome `skip`, for example when its setup failed."""
         raise SkipSignal(reason)
+
+    def _cancel_work(self, future: asyncio.Future[Any]) -> None:
+        """Cancel trial-owned work once and retain it for cleanup on the event loop."""
+        if future.done():
+            return
+        if self._cleanup is None:
+            self._cleanup = set()
+        if future not in self._cleanup:
+            self._cleanup.add(future)
+            _cancel_task(future)
+
+    async def _wait_for_cleanup(self) -> None:
+        """Drain cancelled work, including children registered while their parent unwinds."""
+        if self._cleanup is None:
+            return
+        cancellation: asyncio.CancelledError | None = None
+        while pending := tuple(task for task in self._cleanup if not task.done()):
+            settled = asyncio.gather(*pending, return_exceptions=True)
+            while not settled.done():
+                try:
+                    await asyncio.shield(settled)
+                except asyncio.CancelledError as error:
+                    if cancellation is None:
+                        cancellation = error
+        self._cleanup.clear()
+        if cancellation is not None:
+            raise cancellation
 
     def _end(self) -> None:
         """Called by the runner when the trial ends: later calls of the task do nothing."""

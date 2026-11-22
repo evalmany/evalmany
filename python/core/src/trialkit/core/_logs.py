@@ -10,12 +10,13 @@ from typing import Any, NoReturn
 from trialkit.core._errors import misuse
 from trialkit.core._jsontext import (
     TOO_DEEP,
+    describe_value,
     exceeds_doubles,
+    js_number,
     json_problem,
     json_text,
     nests_too_deep,
 )
-from trialkit.core._util import describe_value, js_number
 
 LOG_ATTACHMENT = "trialkit.log.v1"
 _MAX_ENTRY_BYTES = 8192

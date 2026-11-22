@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
@@ -188,3 +189,26 @@ async def test_imported_spans_append_to_ctx_and_round_trip_jsonl(tmp_path: Path)
     (found,) = read_runs([path])
     completed = next(event for event in found.runs[0].events if event["type"] == "TrialCompleted")
     assert completed["spans"] == _FIXTURE["expected"]["withOrigin"]
+
+
+@pytest.mark.parametrize("row", _FIXTURE["encodedAttributes"], ids=lambda row: row["title"])
+def test_shared_encoded_attributes_have_bounded_json_parsing(row: dict[str, Any]) -> None:
+    text = (
+        "[" * row["arrays"] + "]" * row["arrays"] + row.get("suffix", "")
+        if "arrays" in row
+        else "1" * row["digits"]
+    )
+    source = _readable([_source(1, {row["key"]: text})])
+    previous = sys.getrecursionlimit()
+    try:
+        # Refusal must not depend on the native JSON parser's recursion limit.
+        sys.setrecursionlimit(300)
+        if row.get("literal"):
+            (span,) = spans_of(source)
+            assert span["attributes"][row["key"]] == text
+        else:
+            with pytest.raises(TypeError, match=row["error"]) as caught:
+                spans_of(source)
+            assert is_misuse(caught.value)
+    finally:
+        sys.setrecursionlimit(previous)

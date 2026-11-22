@@ -561,6 +561,7 @@ class TestCancelledUserWork:
 
         variable: contextvars.ContextVar[str] = contextvars.ContextVar("cleanup")
         reset: list[bool] = []
+        reset_done = asyncio.Event()
 
         async def task(text: str, ctx: TrialContext) -> str:
             if text == "timeout":
@@ -585,6 +586,7 @@ class TestCancelledUserWork:
                         finally:
                             variable.reset(token)
                             reset.append(True)
+                            reset_done.set()
             return text
 
         @scorer(name="always", version="1")
@@ -608,10 +610,12 @@ class TestCancelledUserWork:
         assert error is not None
         assert error.name == "TimeoutError"
         assert result.summary.stopped_by is None
+        if cleanup == "context" and sys.version_info >= (3, 12):
+            # A real cancellation grace lets cooperative cleanup run before the forced close.
+            await asyncio.wait_for(reset_done.wait(), timeout=5)
+            assert reset == [True]
         await asyncio.sleep(0)
         assert problems == []
-        if cleanup == "context" and sys.version_info >= (3, 12):
-            assert reset == [True]
 
     @pytest.mark.parametrize("form", ["definition", "definition-sibling", "test-score", "test-run"])
     def test_cancellation_ignoring_children_do_not_hold_process_open(self, form: str) -> None:

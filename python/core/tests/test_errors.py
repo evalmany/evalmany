@@ -72,6 +72,49 @@ class TestToErrorInfo:
         assert (info.name, info.message) == ("KeyError", "'missing'")
         assert info.stack == "KeyError: 'missing'\n"
 
+    def test_records_unsuppressed_context_with_each_errors_own_traceback(self) -> None:
+        def inner() -> None:
+            raise ValueError("inner-marker")
+
+        def outer() -> None:
+            try:
+                inner()
+            except ValueError:
+                raise RuntimeError("outer-marker")  # noqa: B904 - exercise implicit context
+
+        try:
+            outer()
+        except RuntimeError as error:
+            info = to_error_info(error)
+        assert info.cause is not None
+        assert (info.cause.name, info.cause.message) == ("ValueError", "inner-marker")
+        assert "in outer" in (info.stack or "")
+        assert "in inner" not in (info.stack or "")
+        assert "ValueError: inner-marker" not in (info.stack or "")
+        assert "in inner" in (info.cause.stack or "")
+        assert "RuntimeError: outer-marker" not in (info.cause.stack or "")
+
+    def test_omits_suppressed_context(self) -> None:
+        try:
+            try:
+                raise ValueError("hidden")
+            except ValueError:
+                raise RuntimeError("outer") from None
+        except RuntimeError as error:
+            info = to_error_info(error)
+        assert info.cause is None
+        assert "ValueError: hidden" not in (info.stack or "")
+
+    def test_explicit_cause_takes_precedence_over_context(self) -> None:
+        error = RuntimeError("outer")
+        error.__context__ = ValueError("implicit")
+        error.__cause__ = KeyError("explicit")
+        error.__suppress_context__ = False
+        info = to_error_info(error)
+        assert info.cause is not None
+        assert info.cause.name == "KeyError"
+        assert info.cause.message == "'explicit'"
+
     def test_records_the_cause_chain_up_to_three_levels(self) -> None:
         error: BaseException = ValueError("level 5")
         for level in (4, 3, 2, 1, 0):

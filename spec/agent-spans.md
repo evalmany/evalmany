@@ -9,7 +9,7 @@
 - The complete `TrialCompleted` JSON line has at most 500 levels of arrays and objects. The event, `spans`, each span and its `attributes` take four levels, so a value inside `attributes` has at most 496 levels. Count a scalar as zero levels. Check depth without recursion.
 - A `null` or absent optional field is not given; omit it from the recorded span. Validate and snapshot before appending. An invalid call raises a `misuse`-class error whose message names the field and shows the offending value with `describeValue` / `describe_value`. It does not append the span. After the trial ends `ctx.span` does nothing, including for invalid input. A caller cannot mutate recorded spans through the input or the read-only context view.
 - The first problem is the count, then an unexpected field (string keys in UTF-16 code-unit order, then any other key), then `name`, `spanId` format, uniqueness, `parentSpanId`, `start`, `end`, `start <= end`, `status`, `attributes`, then the byte length. Inside `attributes`, keys are walked in that same UTF-16 order.
-- Span snapshots and results that contain them can be copied: `structuredClone` in TypeScript, and `copy.copy`, `copy.deepcopy` and pickle in Python. Deep copies and unpickled Python snapshots use ordinary containers, without changing the original snapshot.
+- Span snapshots and results that contain them can be copied: `structuredClone` in TypeScript, and `copy.copy` and pickle in Python. Python `copy.deepcopy` follows the interpreter's recursion limit and may fail on deep attributes. Copies and unpickled Python snapshots use ordinary containers, without changing the original snapshot.
 
 The schema checks the shape, field types, non-negative times, id lengths, status and count. JSON Schema cannot check unique ids by member, earlier parents, a comparison of two times, byte length, object prototypes or the complete event's depth. The core validator checks those rules and JSON validity too. The event schema test uses that same core validator in addition to the schema. A schema validator alone is not proof of the full contract.
 
@@ -37,3 +37,5 @@ The TypeScript-only AI SDK converter is `spansOfAiSdk` from `@trialkit/core/ai-s
 - Pass the complete normalized list through core's span validator. Its count, size, depth and snapshot rules still apply.
 
 `fixtures/otel-spans.json` has equivalent SDK span inputs and their normalized core spans for the TypeScript and Python OpenTelemetry importers.
+
+Its `encodedAttributes` rows build JSON strings before import: `arrays: n` means `n` opening brackets followed by `n` closing brackets and an optional `suffix`; `digits: n` means `n` copies of `1`. A `literal` row must remain text. Other rows name the refusal in `error`: valid JSON that exceeds the attribute depth is misuse, and an integer outside the finite double range reaches span validation as Infinity.

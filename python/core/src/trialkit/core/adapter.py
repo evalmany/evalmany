@@ -51,6 +51,7 @@ from trialkit.core._definitions import (
 )
 from trialkit.core._errors import misuse
 from trialkit.core._events import Reporter
+from trialkit.core._jsontext import describe_value
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core._policy import TrialPolicy, required_passes, resolve_policy
 from trialkit.core._report import (
@@ -461,7 +462,9 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
-    assertion_errors: tuple[type[BaseException], ...] = (AssertionError,),
+    assertion_errors: tuple[type[BaseException], ...] | list[type[BaseException]] | None = (
+        AssertionError,
+    ),
 ) -> EvalSettings:
     """Checks the options of an eval in the test form, as the runner declares the eval.
 
@@ -471,9 +474,9 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     and the options of `create_suite` (`name` is the first argument).
     Each of them may be `None`: that is its default. The eval name is also the id of its dataset.
 
-    - `assertion_errors`: the classes of the errors that mean a body failed, and not that it went
-      wrong. An `AssertionError` always counts. A runner adds its own, for example
-      `pytest.fail.Exception`.
+    - `assertion_errors`: a tuple or list of exception classes that mean a body failed.
+      An `AssertionError` always counts; `None` uses that default. A runner adds its own,
+      for example `pytest.fail.Exception`.
 
     It raises a `TypeError` for a name, a task, a set check or an option of the wrong kind, and a
     `ValueError` for a number or a word that is out of range, with the messages of `start_run`.
@@ -501,11 +504,23 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
         policy=policy,
         checks=tuple(checks) if checks is not None else (),
         options=options,
-        assertion_errors=(
-            AssertionError,
-            *(e for e in assertion_errors if e is not AssertionError),
-        ),
+        assertion_errors=_assertion_errors(assertion_errors),
     )
+
+
+def _assertion_errors(value: object) -> tuple[type[BaseException], ...]:
+    """Validate error classes before any body can reach isinstance with them."""
+    __tracebackhide__ = True
+    if value is None:
+        return (AssertionError,)
+    if not isinstance(value, tuple | list) or not all(
+        isinstance(item, type) and issubclass(item, BaseException) for item in value
+    ):
+        raise TypeError(
+            "assertion_errors must be a tuple or list of exception classes, "
+            f"got {describe_value(value)}"
+        )
+    return (AssertionError, *(item for item in value if item is not AssertionError))
 
 
 # The scorer that the definition of a test-form eval holds. No trial runs it: the trial makes the
@@ -519,7 +534,7 @@ def create_eval_suite(
     settings: EvalSettings,
     cases: Sequence[tuple[str, CaseMarks]],
     *,
-    reporters: Sequence[Reporter] = (),
+    reporters: Sequence[Reporter] | None = (),
 ) -> EvalSuite:
     """Prepares the tests of an eval in the test form, when the runner knows its cases.
 
@@ -562,7 +577,7 @@ def create_eval_suite(
     checked = check_definition(definition)
     _reject_checks_test_id(checked)
     options = resolve_options(
-        reporters=[*settings.options.reporters, *reporters],
+        reporters=[*settings.options.reporters, *(reporters if reporters is not None else ())],
         trial_timeout_ms=settings.options.trial_timeout_ms,
         run_timeout_ms=settings.options.run_timeout_ms,
         max_errors=settings.options.max_errors,

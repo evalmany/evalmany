@@ -226,6 +226,8 @@ Each worker has its own run and file. Use `--dist loadfile` so that a module's e
 
 The plugin adds `timeout(0)` to eval tests, so `pytest-timeout` cannot end a case in the middle of a trial; `trial_timeout_ms` still applies. A `timeout` mark that you set stays in force, and it can end the process before the run closes, especially with the thread method on Windows.
 
+Keep real monotonic clocks enabled: frozen clocks (including `freezegun`'s default) are refused as misuse before a run starts.
+
 ## Differences from TypeScript
 
 The twin is [`@trialkit/vitest`](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md) (Jest and `node:test` share its test form). The [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md) pins what a trial and a case report in both. In Python:

@@ -16,6 +16,7 @@ from typing import Any, Literal, NoReturn
 from trialkit.core._checks import skipped_while_running
 from trialkit.core._definitions import EvalCase
 from trialkit.core._errors import InfrastructureError, is_misuse, misuse
+from trialkit.core._jsontext import js_number
 from trialkit.core._results import (
     CaseOutcome,
     CaseResult,
@@ -27,7 +28,6 @@ from trialkit.core._results import (
     TrialResult,
 )
 from trialkit.core._testform import ASSERT_SCORE
-from trialkit.core._util import js_number
 
 _CHECK_MARKS: dict[CheckOutcome, str] = {"pass": "✓", "fail": "✗", "error": "!", "skip": "-"}
 

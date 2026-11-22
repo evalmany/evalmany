@@ -1,14 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from trialkit.core._definitions import InputlessDataset
-from trialkit.core._jsontext import CONFIG_LEVELS, json_problem
+from trialkit.core._jsontext import CONFIG_LEVELS, RUN_VALUE_LEVELS, json_problem
 from trialkit.core._util import canonical_json, sha256_hex
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from trialkit.core._definitions import Dataset, EvalCase
 
 # The fields of a case that the hash covers, in the order of the dataclass.
@@ -35,7 +34,14 @@ def canonical_cases(dataset: Dataset[Any, Any], first_index: int = 0) -> str:
     """
     __tracebackhide__ = True
     try:
-        return canonical_json(hashed_cases(dataset))
+        rows = hashed_cases(dataset)
+        for row in rows:
+            for field in ("input", "expected"):
+                if field in row and (
+                    problem := json_problem(row[field], RUN_VALUE_LEVELS, canonical=True)
+                ):
+                    raise TypeError(f"canonical_json: {problem}")
+        return canonical_json(rows)
     except TypeError as error:
         raise TypeError(_where(dataset, error, first_index)) from None
 
@@ -92,7 +98,9 @@ def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[
             content[field] = getattr(case, field)
     for field in ("tags", "metadata"):
         value = getattr(case, field)
-        if value is not None and not (isinstance(value, dict | list | tuple) and len(value) == 0):
+        if value is not None and not (
+            isinstance(value, Mapping | list | tuple) and len(value) == 0
+        ):
             content[field] = value
     return content
 
@@ -105,9 +113,12 @@ def _where(dataset: Dataset[Any, Any], error: TypeError, first_index: int) -> st
         for field in _FIELDS:
             if field not in content:
                 continue
+            if field in ("input", "expected"):
+                problem_text = json_problem(content[field], RUN_VALUE_LEVELS, canonical=True)
+                if problem_text is not None:
+                    return f"dataset.cases[{index}].{field} must be a JSON value: {problem_text}"
             try:
-                # The field is a member of its case, and the case is an item of the list, as in the
-                # text of the hash, so that the two levels count for the limit of the depth.
+                # The list and case around the field count toward the hash's depth limit.
                 canonical_json([{field: content[field]}])
             except TypeError as problem:
                 reason = str(problem).removeprefix("canonical_json: ")

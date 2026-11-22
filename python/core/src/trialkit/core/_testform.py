@@ -28,16 +28,14 @@ from trialkit.core._context import TrialContext
 from trialkit.core._definitions import EvalCase, Metadata, Scorer, Task
 from trialkit.core._errors import SkipSignal, error_class, misuse
 from trialkit.core._hashing import input_hash
-from trialkit.core._jsontext import RUN_VALUE_LEVELS, json_problem
+from trialkit.core._jsontext import RUN_VALUE_LEVELS, describe_value, js_number, json_problem
 from trialkit.core._results import Score
 from trialkit.core._score import parse_score
 from trialkit.core._spans import Span
-from trialkit.core._trial import Executed, call_function, call_task
+from trialkit.core._trial import Executed, call_task
 from trialkit.core._util import (
-    _cancel_task,
-    describe_value,
+    call_function,
     error_message,
-    js_number,
     retrieve_exception,
 )
 
@@ -481,9 +479,9 @@ class EvalTestContext:
         """The trial ended: stop the calls that are still running, and refuse new ones."""
         self._ended = True
         for future in list(self._scoring):
-            _cancel_task(future)
+            self._ctx._cancel_work(future)
         for task in list(self._tasks):
-            _cancel_task(task)
+            self._ctx._cancel_work(task)
         for call in self._calls:
             # A call that never started must not start later, for example in a task of its own
             # that begins after the end. Closing it also keeps asyncio from warning about it.

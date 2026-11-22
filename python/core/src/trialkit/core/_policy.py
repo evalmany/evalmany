@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Literal, TypeGuard
 
 from trialkit.core._definitions import AtLeast, Verdict
-from trialkit.core._util import describe_value, whole_number
+from trialkit.core._jsontext import describe_value, whole_number
 
 
 @dataclass(frozen=True, slots=True)

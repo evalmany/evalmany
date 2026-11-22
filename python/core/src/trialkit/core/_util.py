@@ -1,17 +1,13 @@
 """The helpers that `trialkit.core.util` and `trialkit.core.internal` export.
 
-Core imports them from here. Other packages import them from the public modules: `util` has the
-helpers that custom scorers use, and `internal` has the ones that the trialkit packages share. They
-use only the standard library. `canonical_json` gives the same bytes as `canonicalJson` in
-TypeScript. `call_in_thread`, `case_row`, `check_paths`, `retrieve_exception`, `utf16_order` and
-`whole_number` have no twin: JavaScript has no threads, no futures that log an error nobody read,
-and compares strings by UTF-16 code units, it has one kind of number, a case there is a row
-already, and the TypeScript packages check their paths where they read them.
-`to_fixed` is `Number.prototype.toFixed`, which JavaScript has built in.
+Core imports helpers from their defining modules. Other packages use the public `util` and
+`internal` modules. All helpers use only the standard library.
 
-`describe_value`, `js_number`, `utf16_order` and `whole_number` live in `_jsontext`, and
-`validate_spans` lives in `_spans`: this module exports them for core. They cannot live here,
-because `_spans` and `_errors` use them and this module imports `_spans`.
+- `canonical_json` matches the canonical JSON bytes of TypeScript.
+- `call_in_thread` runs blocking work without holding up the event loop or process exit.
+- `case_row` and `check_paths` handle Python case objects and file paths.
+- `retrieve_exception` reads abandoned future errors so asyncio does not log them.
+- `to_fixed` provides ECMAScript number formatting.
 """
 
 from __future__ import annotations
@@ -19,16 +15,20 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import functools
 import hashlib
 import inspect
 import json
 import math
 import os
 import threading
+import time
 from collections.abc import Callable, Mapping
 from fractions import Fraction
+from queue import SimpleQueue
 from typing import TYPE_CHECKING, Any, TypeGuard, TypeVar
 
+from trialkit.core._errors import misuse
 from trialkit.core._jsontext import (
     MAX_DEPTH,
     TOO_DEEP,
@@ -39,7 +39,6 @@ from trialkit.core._jsontext import (
     utf16_order,
     whole_number,
 )
-from trialkit.core._spans import validate_spans
 
 if TYPE_CHECKING:
     from trialkit.core._definitions import EvalCase
@@ -61,11 +60,14 @@ __all__ = [
     "to_fixed",
     "trim_text",
     "utf16_order",
-    "validate_spans",
     "whole_number",
 ]
 
 MAX_CASE_FILE_DEPTH = 64
+# Cooperative cancellation may need several awaits to release transports and other resources.
+_CANCELLATION_GRACE_SECONDS = 0.25
+# A tuple keeps freezegun from replacing these saved function references.
+_REAL_CLOCKS = (time.monotonic, time.perf_counter)
 
 
 _TEXT_WHITESPACE = (
@@ -116,7 +118,11 @@ def retrieve_exception(future: asyncio.Future[Any]) -> None:
 
 
 def _cancel_task(future: asyncio.Future[Any]) -> None:
-    """Cancel abandoned user work, then close a task that ignored its cancellation."""
+    """Cancel work and force-close a task still pending after its cleanup grace.
+
+    A caller that ends the trial or loop must await the cancelled future too: otherwise loop
+    shutdown can cancel cooperative cleanup a second time before the grace expires.
+    """
     if future.done():
         return
     future.cancel()
@@ -135,10 +141,36 @@ def _cancel_task(future: asyncio.Future[Any]) -> None:
             else:
                 get_context().run(coroutine.close)
 
-    asyncio.get_running_loop().call_soon(close_if_pending)
+    asyncio.get_running_loop().call_later(_CANCELLATION_GRACE_SECONDS, close_if_pending)
 
 
 _T = TypeVar("_T")
+
+
+def require_real_timers() -> None:
+    """Refuse patched monotonic clocks before they can stop an asyncio deadline."""
+    __tracebackhide__ = True
+    if (time.monotonic, time.perf_counter) != _REAL_CLOCKS:
+        raise misuse(TypeError("trialkit requires real monotonic clocks; disable frozen timers"))
+
+
+def require_plain_function(path: str, value: object) -> None:
+    """Require a synchronous callback and name its option in a misuse error."""
+    __tracebackhide__ = True
+    if not callable(value):
+        raise misuse(TypeError(f"{path} must be a function, got {describe_value(value)}"))
+    if inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(type(value).__call__):
+        raise misuse(TypeError(f"{path} must be a plain function, not an async function"))
+
+
+def plain_result(path: str, result: _T) -> _T:
+    """Refuse an awaitable from a synchronous callback without leaking its coroutine."""
+    __tracebackhide__ = True
+    if inspect.isawaitable(result):
+        if inspect.iscoroutine(result):
+            result.close()
+        raise misuse(TypeError(f"{path} must return a plain value, not an awaitable"))
+    return result
 
 
 class _Text(str):
@@ -381,8 +413,37 @@ async def call_in_thread(function: Callable[[], _T]) -> _T:
     The function has no running event loop. When it returns an awaitable, the result is the
     awaitable, and the caller awaits it.
     """
-    # A runner such as pytest drops these frames from the traceback of an error that the function
-    # raised, so that the traceback starts at the code of the user.
+    __tracebackhide__ = True
+    return await _call_in_worker(function, _start_thread)
+
+
+def _start_thread(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, name="trialkit-worker", daemon=True).start()
+
+
+class _DaemonWorker:
+    """A run-local serial worker for a synchronous reporter, never joined at process exit."""
+
+    def __init__(self) -> None:
+        self._queue: SimpleQueue[Callable[[], None] | None] = SimpleQueue()
+        _start_thread(self._run)
+
+    async def call(self, function: Callable[[], _T]) -> _T:
+        __tracebackhide__ = True
+        return await _call_in_worker(function, self._queue.put)
+
+    def close(self) -> None:
+        self._queue.put(None)
+
+    def _run(self) -> None:
+        while (work := self._queue.get()) is not None:
+            work()
+
+
+async def _call_in_worker(
+    function: Callable[[], _T], submit: Callable[[Callable[[], None]], None]
+) -> _T:
+    """Share completion and cancellation handling between one-shot and reporter workers."""
     __tracebackhide__ = True
     loop = asyncio.get_running_loop()
     future: asyncio.Future[_T] = loop.create_future()
@@ -415,8 +476,21 @@ async def call_in_thread(function: Callable[[], _T]) -> _T:
         else:
             _post(loop, set_result, result)
 
-    threading.Thread(target=work, name="trialkit-worker", daemon=True).start()
+    submit(work)
     return await future
+
+
+async def call_function(
+    function: Callable[..., Any], *arguments: Any, _worker: _DaemonWorker | None = None
+) -> Any:
+    """Run async functions on the loop and plain functions in a daemon worker; await results."""
+    __tracebackhide__ = True
+    if inspect.iscoroutinefunction(function):
+        result = function(*arguments)
+    else:
+        call = functools.partial(function, *arguments)
+        result = await call_in_thread(call) if _worker is None else await _worker.call(call)
+    return await result if inspect.isawaitable(result) else result
 
 
 def _post(loop: asyncio.AbstractEventLoop, callback: Callable[[Any], None], argument: Any) -> None:

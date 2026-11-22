@@ -157,5 +157,26 @@
         "error": "dataset.cases[0].input must be a JSON value: nested deeper than 500 levels"
       }
     ]
-  }
+  },
+  "pythonMappings": [
+    {
+      "why": "a read-only mapping input is not a JSON container",
+      "field": "input",
+      "value": { "a": 1 },
+      "error": "dataset.cases[0].input must be a JSON value: a mappingproxy is not a JSON value"
+    },
+    {
+      "why": "a read-only mapping expected value is not a JSON container",
+      "field": "expected",
+      "value": { "a": 1 },
+      "error": "dataset.cases[0].expected must be a JSON value: a mappingproxy is not a JSON value"
+    },
+    {
+      "why": "empty read-only metadata is omitted like an empty dict",
+      "field": "metadata",
+      "value": {},
+      "canonical": "[{\"id\":\"a\",\"input\":\"x\"}]",
+      "hash": "sha256:8ec4c63ac853244b69670ff5b4d9b2276f096c039ba78a8688b9aad34e96c0a4"
+    }
+  ]
 }

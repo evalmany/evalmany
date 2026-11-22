@@ -478,24 +478,16 @@ class TestWholeFloatsForIntegerOptions:
     """`60.0 * 1000` is a whole number in JavaScript, and a `float` in Python."""
 
     @asynctest
-    async def test_a_timeout_in_milliseconds_that_is_a_whole_float(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        limits: list[float | None] = []
-        real_wait = asyncio.wait
+    async def test_a_timeout_in_milliseconds_that_is_a_whole_float(self) -> None:
+        async def slow(_: str) -> str:
+            await asyncio.Event().wait()
+            return RIGHT
 
-        async def spy(
-            fs: Any, *, timeout: float | None = None, return_when: str = "ALL_COMPLETED"
-        ) -> Any:
-            limits.append(timeout)
-            return await real_wait(fs, timeout=timeout, return_when=return_when)
+        # The real timer proves that an integral float sets the deadline and formats as an int.
+        result = await run_eval(definition(task=slow), trial_timeout_ms=20.0)  # type: ignore[arg-type]
 
-        monkeypatch.setattr(asyncio, "wait", spy)
-
-        result = await run_eval(definition(), trial_timeout_ms=60.0 * 1000)  # type: ignore[arg-type]
-
-        assert result.cases[0].outcome == "pass"
-        assert 60.0 in limits
+        assert result.cases[0].outcome == "error"
+        assert result.cases[0].reason == "TimeoutError: trial timed out after 20 ms"
 
     @asynctest
     async def test_a_token_budget_that_is_a_whole_float_and_the_text_of_the_reason(self) -> None:

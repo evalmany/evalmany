@@ -21,10 +21,9 @@ from trialkit.core._events import (
     RunCompleted,
     RunStarted,
 )
-from trialkit.core._jsontext import json_text
+from trialkit.core._jsontext import describe_value, json_text
 from trialkit.core._logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core._results import Attachment
-from trialkit.core._util import describe_value
 
 _MAX_SLUG = 100
 

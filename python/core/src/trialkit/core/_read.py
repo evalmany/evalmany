@@ -25,8 +25,13 @@ from trialkit.core._events import (
     TrialStarted,
 )
 from trialkit.core._jsonl import INVALID_JSON, Unreadable, content_lines, parse_json_line
-from trialkit.core._jsontext import utf16_order
-from trialkit.core._util import check_paths, describe_value, is_plain_object
+from trialkit.core._jsontext import describe_value, utf16_order
+from trialkit.core._util import (
+    check_paths,
+    is_plain_object,
+    plain_result,
+    require_plain_function,
+)
 
 # An event that `read_runs` returns in `ReadRun.events`: every event except `Attachment`, which can
 # be large. The ones that you ask for are in `ReadRun.attachments`.
@@ -154,8 +159,8 @@ def read_runs(
     check_paths("read_runs", paths)
     _check_attachments(attachments)
     _check_run_ids(run_ids)
-    if check is not None and not callable(check):
-        raise TypeError(f"read_runs: check must be a function, got {describe_value(check)}")
+    if check is not None:
+        require_plain_function("read_runs: check", check)
     return _read(
         paths, frozenset(attachments or ()), None if run_ids is None else frozenset(run_ids), check
     )
@@ -290,7 +295,9 @@ def _add_line(
         return None
     # The reader checks that the required fields are there, not their values, as in TypeScript.
     # A `check` that gives a reason leaves the event out, as an invalid line.
-    reason = None if check is None else check(cast("ReadEvent", event))
+    reason = (
+        None if check is None else plain_result("read_runs: check", check(cast("ReadEvent", event)))
+    )
     return reason if reason is not None else _add_event(runs, cast("ReadEvent", event))
 
 

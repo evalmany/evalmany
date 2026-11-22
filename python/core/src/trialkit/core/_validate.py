@@ -25,8 +25,14 @@ from trialkit.core._definitions import (
 )
 from trialkit.core._events import Reporter
 from trialkit.core._hashing import config_hash, dataset_hash
+from trialkit.core._jsontext import describe_value, whole_number
 from trialkit.core._policy import TrialPolicy, resolve_policy
-from trialkit.core._util import canonical_json, describe_value, is_plain_object, whole_number
+from trialkit.core._util import (
+    canonical_json,
+    is_plain_object,
+    require_plain_function,
+    require_real_timers,
+)
 
 # The longest delay that a timer takes in JavaScript. Python takes more, but one limit keeps the two
 # languages the same.
@@ -109,6 +115,7 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
     out of range.
     """
     __tracebackhide__ = True
+    require_real_timers()
     return RunOptions(
         reporters=_reporters(reporters),
         trial_timeout_ms=_timeout_ms(trial_timeout_ms, "trial_timeout_ms")
@@ -328,8 +335,8 @@ def _config(value: object) -> dict[str, Any] | None:
 
 def _filter(value: object) -> CasePredicate | None:
     __tracebackhide__ = True
-    if value is not None and not callable(value):
-        raise TypeError(f"filter must be a function, got {describe_value(value)}")
+    if value is not None:
+        require_plain_function("filter", value)
     return cast("CasePredicate | None", value)
 
 
@@ -356,7 +363,7 @@ def takes_context(task: object) -> bool:
     """True when the task takes `(input, ctx)`, and False when it takes only `(input)`.
 
     A function that can take two arguments gets two. A function that can take only one gets one.
-    A callable with no signature (some built-in functions) gets two, as every task did before.
+    A callable with no signature (some built-in functions) gets two.
     """
     __tracebackhide__ = True
     if not callable(task):
@@ -420,12 +427,11 @@ def _check_checks(checks: object) -> None:
             raise TypeError(
                 f"checks[{index}].evaluate must be a function, got {_shown(evaluate)}{hint}"
             )
+        require_plain_function(f"checks[{index}].evaluate", evaluate)
         require_text(f"checks[{index}].name", getattr(check, "name", _MISSING))
         where = getattr(check, "where", None)
-        if where is not None and not callable(where):
-            raise TypeError(
-                f"checks[{index}].where must be a function, got {describe_value(where)}"
-            )
+        if where is not None:
+            require_plain_function(f"checks[{index}].where", where)
     _require_unique_names("check", [check.name for check in checks])
 
 

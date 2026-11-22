@@ -1,0 +1,364 @@
+"""Cancellation cleanup, adapter boundaries and event-order race regressions."""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
+from trialkit.core import EvalCase, Event, TrialContext, run_eval
+from trialkit.core import _events as events_module
+from trialkit.core._events import EventBus
+from trialkit.core.adapter import start_run
+
+
+@asynctest
+async def test_cancelled_per_call_client_finishes_three_turn_cleanup() -> None:
+    workers: list[asyncio.Task[Any]] = []
+    writers: list[asyncio.StreamWriter] = []
+    peers: list[asyncio.Task[Any]] = []
+    closed: list[int] = []
+    turns: list[int] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peer = asyncio.current_task()
+        assert peer is not None
+        peers.append(peer)
+        try:
+            assert await reader.read() == b""
+            closed.append(1)
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+
+    class Client:
+        async def __aenter__(self) -> Client:
+            self.reader, self.writer = await asyncio.open_connection("127.0.0.1", port)
+            writers.append(self.writer)
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            # Like an async HTTP client's nested aclose calls, cleanup suspends before closing
+            # its transport. These loop turns must not be mistaken for ignored cancellation.
+            for turn in range(3):
+                await asyncio.sleep(0)
+                turns.append(turn)
+            self.writer.close()
+            await self.writer.wait_closed()
+
+    async def task(_: str) -> str:
+        worker = asyncio.current_task()
+        assert worker is not None
+        workers.append(worker)
+        async with Client() as client:
+            return (await client.reader.read()).decode()
+
+    try:
+        # The real trial timer initiates the cancellation whose cleanup is under test.
+        result = await run_eval(single_case_eval(task), trial_timeout_ms=100)
+        assert result.cases[0].outcome == "error"
+        assert all(worker.done() for worker in workers)
+        assert turns == [0, 1, 2]
+        assert all(writer.is_closing() for writer in writers)
+        await asyncio.gather(*peers)
+        assert closed == [1]
+    finally:
+        for writer in writers:
+            writer.close()
+            await writer.wait_closed()
+        await asyncio.gather(*peers)
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.parametrize("cancellations", [1, 2])
+@asynctest
+async def test_caller_cancellation_waits_for_timed_out_task_cleanup(cancellations: int) -> None:
+    cleanup_started = asyncio.Event()
+    cleanup_finished = asyncio.Event()
+
+    async def task(_: str) -> str:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cleanup_started.set()
+            # This real timer exercises cleanup inside the real 0.25-second cancellation grace.
+            await asyncio.sleep(0.1)
+            cleanup_finished.set()
+        return "right"
+
+    run = asyncio.create_task(run_eval(single_case_eval(task), trial_timeout_ms=20))
+    await asyncio.wait_for(cleanup_started.wait(), timeout=5)
+    for _ in range(cancellations):
+        run.cancel()
+        await asyncio.sleep(0)
+    with pytest.raises(asyncio.CancelledError):
+        await run
+
+    assert cleanup_finished.is_set()
+    assert run.cancelled()
+
+
+@pytest.mark.parametrize("source", ["task", "scorer"])
+def test_fresh_run_loop_finishes_cancelled_client_cleanup_without_resource_warnings(
+    source: str,
+) -> None:
+    code = textwrap.dedent(
+        """
+        import asyncio
+        import gc
+        import sys
+        import warnings
+        from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
+
+        closed = []
+
+        async def handle(reader, writer):
+            try:
+                await reader.read()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async def main():
+            server = await asyncio.start_server(handle, '127.0.0.1', 0)
+            port = server.sockets[0].getsockname()[1]
+
+            async def use_client():
+                reader, writer = await asyncio.open_connection('127.0.0.1', port)
+                try:
+                    await reader.read()
+                finally:
+                    for _ in range(6):
+                        await asyncio.sleep(0)
+                    writer.close()
+                    await writer.wait_closed()
+                    closed.append(True)
+
+            async def task(value):
+                if sys.argv[1] == 'task':
+                    await use_client()
+                return value
+
+            @scorer(name='client', version='1')
+            async def score(case, output, ctx):
+                if sys.argv[1] == 'scorer':
+                    await use_client()
+                return ScoreValue(1, True)
+
+            definition = EvalDefinition(
+                name='cleanup', dataset=Dataset(cases=[EvalCase('one', 'right')]),
+                task=task, scorers=[score],
+            )
+            try:
+                return await run_eval(definition, trial_timeout_ms=200)
+            finally:
+                server.close()
+
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter('always', ResourceWarning)
+            result = asyncio.run(main())
+            gc.collect()
+        assert result.cases[0].outcome == 'error'
+        assert closed == [True], closed
+        assert not seen, [str(warning.message) for warning in seen]
+        print('closed')
+        """
+    )
+    # A real timeout initiates cleanup. No caller-side await rescues it before loop shutdown.
+    result = subprocess.run(
+        [sys.executable, "-X", "dev", "-c", code, source],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "closed"
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize("kind", ["plain", "async"])
+def test_hung_reporter_shutdown_has_no_unhandled_errors(kind: str) -> None:
+    code = textwrap.dedent(
+        """
+        import asyncio
+        import sys
+        import threading
+        from trialkit.core._events import EventBus
+
+        class Plain:
+            def on_event(self, event):
+                threading.Event().wait()
+
+        class Async:
+            async def on_event(self, event):
+                await asyncio.Event().wait()
+
+        async def main():
+            reporter = Plain() if sys.argv[1] == 'plain' else Async()
+            bus = EventBus('run', [reporter])
+            for i in range(100):
+                bus.emit({'type': 'CaseStarted', 'caseId': str(i), 'tags': []})
+            errors = await bus.close(20)
+            assert len(errors) == 1 and errors[0].name == 'TimeoutError'
+            print('finished')
+
+        asyncio.run(main())
+        """
+    )
+    # A real reporter deadline, and a subprocess so asyncio.run's shutdown is observable.
+    result = subprocess.run(
+        [sys.executable, "-c", code, kind],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "finished"
+    assert result.stderr == ""
+
+
+@asynctest
+async def test_run_refuses_a_case_outside_its_dataset_without_recording_it() -> None:
+    reporter = MemoryReporter()
+    definition = single_case_eval(lambda _: "right")
+    run = await start_run(definition, reporters=[reporter])
+    try:
+        with pytest.raises(RuntimeError, match=r"ghost.*not in the dataset"):
+            await run.run_case(EvalCase(id="ghost", input="right"))
+        assert (await run.run_case(definition.dataset.cases[0])).outcome == "pass"
+    finally:
+        result = await run.finish()
+    assert [case.case_id for case in result.cases] == ["only"]
+    assert all(event.get("caseId") != "ghost" for event in reporter.events)
+
+
+@asynctest
+async def test_cancelling_one_finish_caller_does_not_cancel_the_run_finish() -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    closed: list[int] = []
+
+    class Reporter:
+        async def on_event(self, event: Event) -> None:
+            pass
+
+        async def close(self) -> None:
+            entered.set()
+            await release.wait()
+            closed.append(1)
+
+    definition = single_case_eval(lambda _: "right")
+    run = await start_run(definition, reporters=[Reporter()])
+    await run.run_case(definition.dataset.cases[0])
+    first = asyncio.create_task(run.finish())
+    await entered.wait()
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    release.set()
+    result = await run.finish()
+    assert result.summary.ok
+    assert await run.finish() is result
+    assert closed == [1]
+
+
+def test_attachment_delivery_holds_the_trial_end_lock() -> None:
+    threads: list[threading.Thread] = []
+    blocked: list[bool] = []
+    attempted = threading.Event()
+
+    def end() -> None:
+        attempted.set()
+        ctx._end()
+
+    def sink(name: str, value: Any) -> None:
+        thread = threading.Thread(target=end)
+        threads.append(thread)
+        thread.start()
+        assert attempted.wait(10)
+        # A real thread-lock race: join is only a safety bound, not a speed assertion.
+        thread.join(0.05)
+        blocked.append(thread.is_alive())
+
+    ctx = TrialContext("case", 1, sink)
+    ctx.attach("a", 1)
+    for thread in threads:
+        thread.join(10)
+        assert not thread.is_alive()
+    assert blocked == [True]
+
+
+@asynctest
+async def test_event_losing_the_race_with_run_completed_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reporter = MemoryReporter()
+    bus = EventBus("run", [reporter])
+    real_now = events_module._now
+    fired: list[int] = []
+
+    def racing_now(origin: float | None = None) -> str:
+        if not fired:
+            fired.append(1)
+            bus.emit({"type": "RunCompleted", "summary": {}})
+        return real_now(origin)
+
+    # This reporter only collects types: the race needs no complete run summary.
+    async def collect(event: Event) -> None:
+        reporter.events.append(dict(event))
+
+    monkeypatch.setattr(reporter, "on_event", collect)
+    monkeypatch.setattr(events_module, "_now", racing_now)
+    bus.emit({"type": "CaseStarted", "caseId": "late", "tags": []})
+    await bus.close()
+    assert reporter.types() == ["RunCompleted"]
+
+
+@asynctest
+async def test_sync_reporter_reuses_one_daemon_thread_for_events_and_close() -> None:
+    threads: list[threading.Thread] = []
+    seen: list[str] = []
+
+    class Reporter:
+        def on_event(self, event: Event) -> None:
+            threads.append(threading.current_thread())
+            seen.append(event["caseId"] if event["type"] == "CaseStarted" else event["type"])
+
+        def close(self) -> None:
+            threads.append(threading.current_thread())
+            seen.append("closed")
+
+    bus = EventBus("run", [Reporter()])
+    for index in range(20):
+        bus.emit({"type": "CaseStarted", "caseId": str(index), "tags": []})
+    assert await bus.close() == ()
+    assert seen == [*(str(index) for index in range(20)), "closed"]
+    assert len(set(threads)) == 1
+    assert threads[0].daemon
+
+
+@asynctest
+async def test_frozen_monotonic_clock_is_refused_before_a_run_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    definition = single_case_eval(lambda _: "right")
+    with monkeypatch.context() as patch:
+        patch.setattr(time, "monotonic", lambda: 1.0)
+        with pytest.raises(TypeError, match=r"clock|timer") as caught:
+            await start_run(definition, trial_timeout_ms=20)
+    from trialkit.core._errors import error_class
+
+    assert error_class(caught.value) == "error"

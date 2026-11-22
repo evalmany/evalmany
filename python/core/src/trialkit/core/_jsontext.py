@@ -8,8 +8,8 @@ imports nothing from core, so every other module can import it. TypeScript has t
 (`json.ts`) and the same texts. A number has the value and the text that ECMAScript gives it
 (`number_text`), so TypeScript reads a line that Python wrote as the same numbers.
 
-`describe_value` (the text of any value in a message), `js_number` and `whole_number` are here too,
-and `trialkit.core.util` exports them: `errors` and `spans` need them, and `util` imports `spans`.
+`describe_value`, `js_number`, `utf16_order` and `whole_number` live here too. Public `util` and
+`internal` modules export them for their intended callers.
 """
 
 from __future__ import annotations
@@ -197,7 +197,7 @@ def copy_json(value: Any) -> Any:
             holders[-1][3].append(built)
 
 
-def json_problem(value: object, inside: int = 0) -> str | None:
+def json_problem(value: object, inside: int = 0, *, canonical: bool = False) -> str | None:
     """Why `json_text` cannot write the value, or `None` when it can.
 
     `inside` is how many levels of the event already hold the value (see `ATTACHMENT_LEVELS`). The
@@ -209,11 +209,14 @@ def json_problem(value: object, inside: int = 0) -> str | None:
     It walks the value with a list of iterators, not with calls. An active-path set distinguishes a
     cycle from a repeated reference. It finds the first problem in the order that TypeScript walks
     a value: the items of an array in order, and object members by the UTF-16 code units of keys.
+    `canonical=True` also refuses lone surrogates in keys and strings, in that same order.
     """
     holders: list[tuple[Iterator[object], int | None]] = [(iter((value,)), None)]
     active: set[int] = set()
     while holders:
         for item in holders[-1][0]:
+            if isinstance(item, str) and canonical and _LONE_SURROGATE.search(item):
+                return "a string has a lone surrogate"
             if item is None or isinstance(item, str):
                 continue
             if isinstance(item, int | float):  # a `bool` is an `int`
@@ -221,7 +224,7 @@ def json_problem(value: object, inside: int = 0) -> str | None:
                 if problem is not None:
                     return problem
                 continue
-            children = _json_children(item)
+            children = _json_children(item, canonical=canonical)
             if isinstance(children, str):
                 return children
             identity = id(item)
@@ -240,7 +243,7 @@ def json_problem(value: object, inside: int = 0) -> str | None:
     return None
 
 
-def _json_children(value: object) -> Iterable[object] | str:
+def _json_children(value: object, *, canonical: bool = False) -> Iterable[object] | str:
     """The children of a JSON container, or the reason it is not a container."""
     if isinstance(value, list | tuple):
         return value
@@ -248,6 +251,10 @@ def _json_children(value: object) -> Iterable[object] | str:
         problem = _key_problem(value)
         if problem is not None:
             return problem
+        if canonical:
+            return (
+                member for key in sorted(value, key=utf16_order) for member in (key, value[key])
+            )
         return [value[key] for key in sorted(value, key=utf16_order)]
     return f"{json_kind(value)} is not a JSON value"
 

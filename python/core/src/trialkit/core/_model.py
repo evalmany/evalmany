@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, TypedDict
 
 from trialkit.core._results import TokenUsage
-from trialkit.core._util import call_in_thread
+from trialkit.core._util import call_function
 
 
 class JsonSchema(TypedDict):
@@ -64,12 +63,8 @@ class _FunctionClient:
     function: Callable[[ModelRequest], ModelReply | Awaitable[ModelReply]] = field(repr=False)
 
     async def generate(self, request: ModelRequest) -> ModelReply:
-        result: ModelReply | Awaitable[ModelReply]
-        if inspect.iscoroutinefunction(self.function):
-            result = self.function(request)
-        else:
-            result = await call_in_thread(lambda: self.function(request))
-        return await result if inspect.isawaitable(result) else result
+        reply: ModelReply = await call_function(self.function, request)
+        return reply
 
 
 def from_function(

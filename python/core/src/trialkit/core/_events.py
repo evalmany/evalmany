@@ -32,7 +32,14 @@ from trialkit.core._results import (
     UsageBy,
 )
 from trialkit.core._spans import Span
-from trialkit.core._util import _cancel_task, call_in_thread, error_message, retrieve_exception
+from trialkit.core._util import (
+    _cancel_task,
+    _DaemonWorker,
+    call_function,
+    call_in_thread,
+    error_message,
+    retrieve_exception,
+)
 
 # The process clock, as performance.timeOrigin + performance.now() is in TypeScript.
 _TIME_ORIGIN_NS = time_ns() - perf_counter_ns()
@@ -311,6 +318,7 @@ class _Delivery:
     tail: asyncio.Future[None] | None = None
     pending: set[asyncio.Future[None]] = field(default_factory=set)
     failed: bool = False
+    worker: _DaemonWorker | None = None
 
 
 class EventBus:
@@ -321,7 +329,7 @@ class EventBus:
     error from its `close()` is not recorded. The error of a reporter never changes an outcome.
 
     `emit` is safe to call from any thread. Async reporter methods run on the event loop;
-    synchronous methods run in daemon worker threads. Each reporter gets events in emit order.
+    synchronous methods share one daemon worker thread per reporter and run. Events keep emit order.
     `RunCompleted` is the last event: the bus drops every later event, from any thread.
     """
 
@@ -403,7 +411,7 @@ class EventBus:
         if delivery.failed:
             return
         try:
-            await self._invoke(delivery.reporter.on_event, event)
+            await self._invoke(delivery, delivery.reporter.on_event, event)
         except asyncio.CancelledError as error:
             task = asyncio.current_task()
             if task is not None and task.cancelling():
@@ -430,25 +438,27 @@ class EventBus:
                     )
                 )
         except BaseException:
-            self._abandon(delivery, closing)
+            await asyncio.gather(*self._abandon(delivery, closing), return_exceptions=True)
             raise
-        self._abandon(delivery, closing)
-        await asyncio.sleep(0)
+        finally:
+            if delivery.worker is not None:
+                delivery.worker.close()
+        await asyncio.gather(*self._abandon(delivery, closing), return_exceptions=True)
 
     @staticmethod
-    def _abandon(delivery: _Delivery, closing: asyncio.Future[None]) -> None:
-        for task in tuple(delivery.pending):
+    def _abandon(
+        delivery: _Delivery, closing: asyncio.Future[None]
+    ) -> tuple[asyncio.Future[None], ...]:
+        pending = (*delivery.pending, closing)
+        for task in pending:
             _cancel_task(task)
-        _cancel_task(closing)
+        return pending
 
     @staticmethod
-    async def _invoke(function: Callable[..., Any], *arguments: Any) -> None:
-        if inspect.iscoroutinefunction(function):
-            result = function(*arguments)
-        else:
-            result = await call_in_thread(functools.partial(function, *arguments))
-        if inspect.isawaitable(result):
-            await result
+    async def _invoke(delivery: _Delivery, function: Callable[..., Any], *arguments: Any) -> None:
+        if not inspect.iscoroutinefunction(function) and delivery.worker is None:
+            delivery.worker = _DaemonWorker()
+        await call_function(function, *arguments, _worker=delivery.worker)
 
     async def _close(self, delivery: _Delivery) -> None:
         if delivery.tail is not None:
@@ -456,7 +466,7 @@ class EventBus:
         try:
             close = getattr(delivery.reporter, "close", None)
             if close is not None:
-                await self._invoke(close)
+                await self._invoke(delivery, close)
         except asyncio.CancelledError as error:
             task = asyncio.current_task()
             if task is not None and task.cancelling():

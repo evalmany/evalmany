@@ -11,7 +11,8 @@ from typing import Any, TextIO
 from trialkit.core._definitions import Dataset, EvalCase
 from trialkit.core._hashing import canonical_cases
 from trialkit.core._jsonl import Unreadable, content_lines, parse_json_line
-from trialkit.core._util import describe_value, is_plain_object, whole_number
+from trialkit.core._jsontext import describe_value, whole_number
+from trialkit.core._util import is_plain_object
 from trialkit.core._validate import check_case_marks, require_text
 
 _CASE_FIELDS = frozenset({"id", "input", "expected", "tags", "metadata", "skip", "xfail"})

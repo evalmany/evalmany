@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import inspect
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
@@ -17,7 +16,13 @@ from trialkit.core._events import EventBus
 from trialkit.core._hashing import input_hash
 from trialkit.core._results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult, UsageBy
 from trialkit.core._score import parse_score
-from trialkit.core._util import _cancel_task, call_in_thread, error_message, retrieve_exception
+from trialkit.core._util import (
+    call_function,
+    call_in_thread,
+    error_message,
+    require_real_timers,
+    retrieve_exception,
+)
 from trialkit.core._validate import CheckedDefinition
 
 
@@ -81,10 +86,10 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
 
     The program runs in its own asyncio task. A coroutine function of the user runs on the event
     loop, and a plain function runs in a worker thread, so that a blocking call does not stop the
-    timer. A trial that takes longer than `timeout_ms` ends in `error`. Core gives its task one
-    cancellation turn, then cancels it again and closes its coroutine instead of waiting for a task
-    that ignores cancellation. When the asyncio task that awaits `run_trial` is cancelled, the
-    asyncio task of the trial is cancelled too, and the cancellation propagates.
+    timer. A trial that takes longer than `timeout_ms` ends in `error`. Before returning, core
+    waits up to 0.25 seconds after cancellation for cleanup, then cancels again and closes a
+    still-pending coroutine. When the asyncio task that awaits `run_trial` is cancelled, the trial
+    task is cancelled too, its cleanup is awaited, and the cancellation propagates.
     """
 
     def attach(name: str, value: Any) -> None:
@@ -98,6 +103,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
             }
         )
 
+    require_real_timers()
     started = time.perf_counter() if origin is None else origin
     ctx = TrialContext(case_id, trial, attach, _origin=started)
     deadline = started + timeout_ms / 1000
@@ -125,13 +131,11 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         )
         past_deadline = settled_at is not None and settled_at > deadline
     finally:
-        # A task that ignores cancellation can still call `ctx` later: those calls do
-        # nothing. Work that outlives the trial gets one cancellation turn, then core cancels
-        # again and closes it.
+        # Await cleanup before returning: loop shutdown must not cancel it again during its grace.
+        # The cancellation helper force-closes a coroutine still pending after 0.25 seconds.
         ctx._end()
-        if not task.done():
-            _cancel_task(task)
-            await asyncio.sleep(0)
+        ctx._cancel_work(task)
+        await ctx._wait_for_cleanup()
     duration_ms = (time.perf_counter() - started) * 1000
 
     outcome: TrialOutcome = "error"
@@ -271,22 +275,6 @@ async def call_task(
     return output
 
 
-async def call_function(function: Callable[..., Any], *arguments: Any) -> Any:
-    """Calls a function of the user and gives back its result, awaited when it is awaitable.
-
-    A coroutine function runs on the event loop. Any other function runs in a worker thread, so that
-    a call that blocks (an SDK without async support, `time.sleep`) does not block the loop: the
-    time limit of the trial, the other cases and `Ctrl+C` go on. The thread of a trial that timed
-    out also goes on, in the background: Python cannot stop a thread, and the process does not wait
-    for it when it exits. A function that returns an awaitable has its result awaited on the loop.
-    """
-    __tracebackhide__ = True
-    if inspect.iscoroutinefunction(function):
-        return await function(*arguments)
-    result = await call_in_thread(functools.partial(function, *arguments))
-    return await result if inspect.isawaitable(result) else result
-
-
 async def _score_all(
     scorers: Sequence[Scorer[Any, Any, Any]],
     case: EvalCase[Any, Any],
@@ -314,7 +302,7 @@ async def _score_all(
     finally:
         # The model call of a sibling scorer stops, and its later `ctx` calls do nothing.
         for task in tasks:
-            _cancel_task(task)
+            ctx._cancel_work(task)
 
 
 async def _score(

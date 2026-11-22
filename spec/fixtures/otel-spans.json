@@ -437,5 +437,32 @@
         }
       ]
     }
+  ],
+  "encodedAttributes": [
+    {
+      "title": "deep valid JSON is refused before the native parser",
+      "key": "gen_ai.input.messages",
+      "arrays": 5000,
+      "error": "attributes exceed 500 JSON levels"
+    },
+    {
+      "title": "extremely deep valid JSON has the same refusal",
+      "key": "gen_ai.tool.call.arguments",
+      "arrays": 200000,
+      "error": "attributes exceed 500 JSON levels"
+    },
+    {
+      "title": "a valid integer larger than a double is not kept as text",
+      "key": "gen_ai.tool.call.result",
+      "digits": 5000,
+      "error": "Infinity"
+    },
+    {
+      "title": "malformed deep JSON stays text",
+      "key": "gen_ai.input.messages",
+      "arrays": 5000,
+      "suffix": "trailing",
+      "literal": true
+    }
   ]
 }

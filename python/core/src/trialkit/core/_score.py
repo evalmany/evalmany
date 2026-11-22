@@ -10,10 +10,10 @@ from trialkit.core._definitions import ScoreValue
 from trialkit.core._jsontext import (
     CHECK_DATA_LEVELS,
     SCORER_DATA_LEVELS,
+    describe_value,
     exceeds_doubles,
     json_problem,
 )
-from trialkit.core._util import describe_value
 
 # The value of a scorer is from 0 to 1, as the event schema says. The value of a set check is any
 # finite number, as the event schema says. The last number is how many levels of its event hold the

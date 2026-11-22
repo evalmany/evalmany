@@ -13,6 +13,7 @@ import asyncio
 import errno
 import socket
 import traceback
+from types import TracebackType
 from typing import ClassVar, Literal, TypeVar
 
 from trialkit.core._jsontext import describe_value, whole_number
@@ -279,15 +280,29 @@ def to_error_info(error: BaseException, depth: int = 0) -> ErrorInfo:
     except Exception:
         message = describe_value(error)
     try:
-        stack: str | None = "".join(traceback.format_exception(error))
+        stack: str | None = "".join(
+            traceback.format_exception(
+                type(error), error, _visible_traceback(error.__traceback__), chain=False
+            )
+        )
     except Exception:
         stack = None
     cause: ErrorInfo | None = None
     if depth < _MAX_CAUSE_DEPTH:
-        try:
-            behind = error.__cause__
-        except Exception:
-            behind = None
-        if behind is not None:
+        behind = _behind(error)
+        if isinstance(behind, BaseException):
             cause = to_error_info(behind, depth + 1)
     return ErrorInfo(name=name, message=message, stack=stack, cause=cause)
+
+
+def _visible_traceback(source: TracebackType | None) -> TracebackType | None:
+    """Keep user frames without mutating the exception's original traceback."""
+    frames: list[TracebackType] = []
+    while source is not None:
+        if not source.tb_frame.f_locals.get("__tracebackhide__", False):
+            frames.append(source)
+        source = source.tb_next
+    result: TracebackType | None = None
+    for frame in reversed(frames):
+        result = TracebackType(result, frame.tb_frame, frame.tb_lasti, frame.tb_lineno)
+    return result
