@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getEventListeners } from 'node:events';
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestSuite, startRun } from '../src/adapter.js';
@@ -66,9 +67,11 @@ const misuseRows = readSpec<{
 
 const messageCases = readSpec<{
   cases: {
-    call: 'metric' | 'rateThreshold' | 'rateOver' | 'wilson';
+    call: 'metric' | 'rateThreshold' | 'rateOver' | 'rateName' | 'wilson';
     name?: string;
     value?: unknown;
+    where?: unknown;
+    over?: unknown;
     passes?: unknown;
     n?: number;
     error: string;
@@ -258,6 +261,25 @@ describe('trial deadlines and case identity', () => {
       expect(await running).toMatchObject({ outcome });
     },
   );
+  it('removes the trial abort listener after work settles', async () => {
+    const signal = new AbortController().signal;
+    const pending = Promise.withResolvers<TrialVerdict>();
+    const running = runTrial(
+      {
+        evalCase: { id: 'a', input: 'input' },
+        trial: 1,
+        signal,
+        timeoutMs: 1000,
+        bus: new EventBus('deadline', []),
+        origin: { clock: performance, started: performance.now() },
+      },
+      () => pending.promise,
+    );
+    expect(getEventListeners(signal, 'abort')).toHaveLength(1);
+    pending.resolve({ outcome: 'pass', scores: [] });
+    expect(await running).toMatchObject({ outcome: 'pass' });
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+  });
 
   it('keeps a settled verdict when a later run abort reaches the coordinator first', async () => {
     const pending = Promise.withResolvers<TrialVerdict>();
@@ -846,9 +868,15 @@ describe('shared diagnostic messages', () => {
         return rate({ name: row.name ?? '' }).atLeast(revive(row.value) as number);
       if (row.call === 'rateOver')
         return rate({ name: row.name ?? '', over: revive(row.value) as 'cases' });
+      if (row.call === 'rateName')
+        return rate({
+          name: revive(row.value) as string,
+          where: revive(row.where) as never,
+          over: revive(row.over) as never,
+        });
       return wilson(revive(row.passes) as number, row.n ?? 0);
     };
-    expect(call).toThrow(RangeError);
+    expect(call).toThrow(row.call === 'rateName' ? TypeError : RangeError);
     expect(call).toThrow(row.error);
   });
 });
@@ -983,7 +1011,7 @@ describe('reporter deadline', () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect((await running).reporterErrors).toHaveLength(1);
     release.resolve();
-    await Promise.resolve();
+    await nextMacrotask();
     expect(closed).toBe(0);
   });
 });

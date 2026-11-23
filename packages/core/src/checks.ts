@@ -4,7 +4,7 @@ import { parseScore } from './score.js';
 import { passRates, type Rate, rateDifference, wilson } from './stats.js';
 import { describeValue, percent } from './text.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
-import { optionNames, rejectUnknownKeys } from './validate.js';
+import { optionNames, rejectUnknownKeys, requireText } from './validate.js';
 
 /** Selects the cases that have the tag. */
 export function tag(name: string): CasePredicate {
@@ -36,6 +36,10 @@ export function rate(options: RateOptions): {
 } {
   rejectUnknownKeys('rate', options, RATE_OPTIONS);
   const { name, where, over = 'cases' } = options;
+  requireText('rate: name', name);
+  if (where !== undefined && typeof where !== 'function') {
+    throw new TypeError(`rate: where must be a function, got ${describeValue(where)}`);
+  }
   if (over !== 'cases' && over !== 'trials') {
     throw new RangeError(
       `rate ${describeValue(name)}: over must be 'cases' or 'trials', got ${describeValue(over)}`,

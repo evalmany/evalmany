@@ -11,6 +11,7 @@ import { scriptedEval, tempDir } from './helpers.js';
 // every file), and so that a test sees what the reader does with the stream of a file.
 const reading = vi.hoisted(() => ({
   refused: new Set<string>(),
+  retainOnReturn: false,
   streams: [] as { destroyed: boolean }[],
 }));
 
@@ -28,6 +29,11 @@ vi.mock('node:fs', async (importOriginal) => {
             },
           })
         : original.createReadStream(path, options);
+      if (reading.retainOnReturn) {
+        Object.defineProperty(stream, Symbol.asyncIterator, {
+          value: () => stream.iterator({ destroyOnReturn: false }),
+        });
+      }
       reading.streams.push(stream);
       return stream;
     },
@@ -36,6 +42,7 @@ vi.mock('node:fs', async (importOriginal) => {
 
 afterEach(() => {
   reading.refused.clear();
+  reading.retainOnReturn = false;
   reading.streams.length = 0;
 });
 
@@ -79,6 +86,19 @@ describe('readRuns and the file system', () => {
 
     await expect(readAll([file], { check })).rejects.toThrow('check is broken');
 
+    expect(reading.streams.map((stream) => stream.destroyed)).toEqual([true]);
+  });
+
+  it('destroys the stream when a check ends reading early', async () => {
+    const { file } = await record(await tempDir(), 'a');
+    reading.retainOnReturn = true;
+    await expect(
+      readAll([file], {
+        check: () => {
+          throw new Error('stop reading');
+        },
+      }),
+    ).rejects.toThrow('stop reading');
     expect(reading.streams.map((stream) => stream.destroyed)).toEqual([true]);
   });
 });

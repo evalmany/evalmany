@@ -24,7 +24,7 @@ reporters = [jsonl_file(dir="eval-results"), otel_reporter()]
 result = asyncio.run(run_eval(definition, reporters=reporters))
 ```
 
-- `reporters` replaces the default file, so keep `jsonl_file` when you want the JSON Lines record. Check `result.reporter_errors`: a tracer error ends that reporter for the run and does not change a verdict. The reporter ends the open spans of that run with `ERROR` status, so they are exported.
+- `reporters` replaces the default file, so keep `jsonl_file` when you want the JSON Lines record. Check `result.reporter_errors`: a tracer error ends that reporter for the run and does not change a verdict. The reporter tries to end that run's open spans with `ERROR` status, then exports every span it can.
 - The run span is the child of the span that is active when the run starts. A task that records spans with `ctx.span` gets them as children of its trial span.
 - `gen_ai=True` adds the Datadog LLM Observability attributes and keeps the `trialkit.*` ones.
 

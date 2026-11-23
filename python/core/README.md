@@ -85,6 +85,8 @@ The exported definitions are frozen dataclasses, except protocols and `TrialCont
 
 Baseline counts must fit finite double-precision numbers. `over="trials"` is refused when `early_stop=True` and `trials > 1`, because stopping changes case weights. Use fixed trials for trial-rate drift. Case rates suit must-pass slices, but a majority verdict can hide drift. Both interval rules assume independent observations.
 
+`rate` requires a non-empty name and checks it before `where` and `over`.
+
 `Metadata` is a mapping from string keys to strings, finite numbers or booleans.
 
 Synchronous callback options also refuse callable objects with an async `__call__` method when supplied. A plain callable that returns an awaitable is misuse when called.

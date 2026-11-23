@@ -49,7 +49,7 @@ if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `EvalDefinition<I, O, E>` | `name`, `dataset`, `task` and at least one uniquely named `Scorer`; optional `checks` and the `TrialPolicy` fields.                                                                                      |
 | `Dataset<I, E>`           | A non-empty readonly `cases` list. `id` defaults to the eval name and is not in the dataset hash.                                                                                                        |
-| `EvalCase<I, E>`          | A unique, non-empty `id`, an `input`, and the optional fields below.                                                                                                                                     |
+| `EvalCase<I, E>`          | A unique, non-empty `id`, an `input`, and the optional fields below. Unknown fields are rejected.                                                                                                        |
 | `Task<I, O>`              | `(input, ctx) => O \| Promise<O>`; call the path that production uses.                                                                                                                                   |
 | `Scorer<I, O, E>`         | A non-empty `name` and `version`, and `score(args)`. Change `version` when the logic changes.                                                                                                            |
 | `ScoreArgs<I, O, E>`      | `evalCase`, `output`, `ctx` and `spans`. Core always supplies `spans`; direct calls of a scorer may omit it.                                                                                             |
@@ -84,7 +84,7 @@ Calls and assignments after a trial ends do nothing, except that `skip` still th
 
 `TokenUsage` has optional `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens` and `cost`. `UsageInput` also takes the AI SDK fields `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens` (a detail must be an object); `UsageBy` has optional `task` and `scorers` totals. A `null` field is absent. `addUsage` treats a non-object, and a non-empty object with no usage field, as misuse; an empty object records nothing.
 
-A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a trial-relative offset. An entry is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB in total; an invalid or excess entry is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)). Log data can hold secrets: redact it first.
+A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a trial-relative offset rounded to the nearest microsecond. An entry is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB in total; an invalid or excess entry is misuse ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md)). Log data can hold secrets: redact it first.
 
 #### `TrialPolicy`
 
@@ -104,19 +104,19 @@ A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a tria
 
 `undefined` and `null` mean "not supplied". Core checks every option before work starts, and it throws, with a hint, for an unknown key.
 
-| `StartRunOptions` / `RunOptions` field | Default   | Meaning                                                                                                              |
-| -------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `trialTimeoutMs`                       | `120000`  | Per-trial limit in milliseconds, 1 through 2147483647. A timeout is an `error`.                                      |
-| `runTimeoutMs`                         | Off       | Whole-run case-execution limit in milliseconds, 1 through 2147483647.                                                |
-| `maxErrors`                            | Off       | Stop after this positive number of error trials, retries included.                                                   |
-| `reporters`                            | None      | `readonly Reporter[]` that receive the events.                                                                       |
-| `filter`                               | All cases | `CasePredicate`; non-matching cases are `skip`. A throw stops the run, and `runEval` rethrows it.                    |
-| `signal`                               | None      | `AbortSignal` for the run. Running trials error; work that could not start makes the run incomplete.                 |
-| `labels`                               | `{}`      | String-valued run labels recorded by `RunStarted`.                                                                   |
-| `config`                               | None      | Plain JSON object recorded with a hash; see [The config of a run](#the-config-of-a-run).                             |
-| `partialChecks`                        | `'skip'`  | Outcome when a covered case did not run: `'skip'` or `'fail'`.                                                       |
-| `tokenBudget`                          | No budget | Positive limit for input plus output tokens that reach `addUsage`. Running trials finish; later work does not start. |
-| `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                          |
+| `StartRunOptions` / `RunOptions` field | Default   | Meaning                                                                                                                                             |
+| -------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trialTimeoutMs`                       | `120000`  | Per-trial limit in milliseconds, 1 through 2147483647. A timeout is an `error`.                                                                     |
+| `runTimeoutMs`                         | Off       | Whole-run case-execution limit in milliseconds, 1 through 2147483647.                                                                               |
+| `maxErrors`                            | Off       | Stop after this positive number of error trials, retries included.                                                                                  |
+| `reporters`                            | None      | `readonly Reporter[]` that receive the events.                                                                                                      |
+| `filter`                               | All cases | `CasePredicate`; non-matching cases are `skip`. A throw stops the run, and `runEval` rethrows it. In `describeEval`, the case input is `undefined`. |
+| `signal`                               | None      | `AbortSignal` for the run. Running trials error; work that could not start makes the run incomplete.                                                |
+| `labels`                               | `{}`      | String-valued run labels recorded by `RunStarted`.                                                                                                  |
+| `config`                               | None      | Plain JSON object recorded with a hash; see [The config of a run](#the-config-of-a-run).                                                            |
+| `partialChecks`                        | `'skip'`  | Outcome when a covered case did not run: `'skip'` or `'fail'`.                                                                                      |
+| `tokenBudget`                          | No budget | Positive limit for input plus output tokens that reach `addUsage`. Running trials finish; later work does not start.                                |
+| `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                                                         |
 
 A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause changed what ran: it kept a case or a trial from starting, or a guard (`runTimeoutMs`, `maxErrors`) cut a trial whose work had not settled. Work that settled before the guard fired keeps its result and sets no flag. A `filter` that throws stops new work (`stoppedBy: 'error'`) and records no event for its case; `runEval` finishes the run, then rethrows. `Run.runCase` takes an optional case-only `AbortSignal`. A call that fails up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
 
@@ -153,7 +153,7 @@ A decided verdict stands, whatever ends the case later (error trials, a guard, a
 
 ### Set checks
 
-`rate({ name, where?, over? })` builds a `SetCheck` with `atLeast(threshold)` for an absolute requirement or `notWorseThan({ passes, n })` for a baseline. `tag(name)` returns a `CasePredicate` for tagged cases.
+`rate({ name, where?, over? })` builds a `SetCheck` with `atLeast(threshold)` for an absolute requirement or `notWorseThan({ passes, n })` for a baseline. The name must be non-empty; when supplied, `where` must be a function, not `null`. `tag(name)` returns a `CasePredicate` for tagged cases.
 
 | `RateOptions` field  | Default               | Meaning                                                                               |
 | -------------------- | --------------------- | ------------------------------------------------------------------------------------- |
@@ -168,14 +168,14 @@ Case rates suit must-pass slices but a majority or other saturating verdict can 
 
 A check runs after all cases of its eval. Core decides these outcomes before it calls `evaluate`, and the first row that applies wins:
 
-| Situation                                                                                                                                                                    | Outcome and reason                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| No case is covered: none matches `where`, or every match has a `skip` mark (left out by design)                                                                              | `error`, `no cases match`: a misconfigured check, not a quality result                                                  |
-| A covered case has no result or ended in `skip` (a name filter, a shard, a runner skip, `filter`, `ctx.skip`, the token budget, or a random order that runs the check first) | `skip`, or `fail` with `partialChecks: 'fail'`, for a CI job that requires every check; `partial: <k> of <n> cases ran` |
-| A covered case ended in `error`                                                                                                                                              | `error`, `<k> of <n> cases errored`: its quality is unknown                                                             |
-| Every covered case ended in `xfail` or `xpass`                                                                                                                               | `skip`, `every covered case is xfail or xpass`                                                                          |
+| Situation                                                                                                                                                             | Outcome and reason                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| No case is covered: none matches `where`, or every match has a `skip` mark (left out by design)                                                                       | `error`, `no cases match`: a misconfigured check, not a quality result                                                  |
+| A covered case has no result or ended in `skip` (a name filter, a shard, a runner skip, `filter`, `ctx.skip`, the token budget, or a check that ran before the cases) | `skip`, or `fail` with `partialChecks: 'fail'`, for a CI job that requires every check; `partial: <k> of <n> cases ran` |
+| A covered case ended in `error`                                                                                                                                       | `error`, `<k> of <n> cases errored`: its quality is unknown                                                             |
+| Every covered case ended in `xfail` or `xpass`                                                                                                                        | `skip`, `every covered case is xfail or xpass`                                                                          |
 
-Otherwise `evaluate` gets the covered `pass` and `fail` cases (`xfail` and `xpass` cases do not count in a rate: their status is known and reported per case). A `where` that throws, or an `evaluate` that throws an infrastructure value, ends the check in `error` (`the check threw: <message>`); any other thrown value is a `fail` with its message as the reason. A returned result that is not a valid score is an `error`. A check reads the case results that the adapter recorded in the same process, so it does not depend on test order: a check that runs too early is `skip` (partial).
+Otherwise `evaluate` gets the covered `pass` and `fail` cases (`xfail` and `xpass` cases do not count in a rate: their status is known and reported per case). A `where` that throws, or an `evaluate` that throws an infrastructure value, ends the check in `error` (`the check threw: <message>`); any other thrown value is a `fail` with its message as the reason. A returned result that is not a valid score is an `error`. A check reads the case results that the adapter recorded in the same process. Run `set checks` last: it ends the run, and a case test that runs after it throws.
 
 ### Errors
 
@@ -233,11 +233,11 @@ A reporter runs beside the trials, on the same thread: an `onEvent` that blocks 
 | `ModelMessage`               | `role` is `system`, `user` or `assistant`; `content` is text.                                                                                                                |
 | `ModelRequest`               | Required `messages`; optional `jsonSchema` (`{ name, schema }` for a provider with structured output), `temperature` and `maxOutputTokens` (provider settings). No defaults. |
 | `ModelReply`                 | `text`, the provider-reported `model`, optional parsed `json`, and optional `TokenUsage`.                                                                                    |
-| `fromFunction(id, generate)` | Makes a `ModelClient` from an application or test function.                                                                                                                  |
+| `fromFunction(id, generate)` | Makes a `ModelClient` from an application or test function. The id must be non-empty and `generate` must be a function.                                                      |
 
 ### Streaming
 
-`fromStream(stream, collect)` makes a `Task` from `(input, ctx) => AsyncIterable<chunk>`. It reads the chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, tells the source to return without waiting for its answer (a stuck source may never give one), and calls `collect(chunks)` once at the end. A synchronous iterable is invalid.
+`fromStream(stream, collect)` makes a `Task` from `(input, ctx) => AsyncIterable<chunk>`. Both arguments must be functions. It reads the chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, tells the source to return without waiting for its answer (a stuck source may never give one), and calls `collect(chunks)` once at the end. A synchronous iterable, an invalid iterator or a `next()` result that is not an object ends the trial in `error`.
 
 `withUsage(task, usage)` wraps a `Task`, calls `usage(output)`, records its `UsageInput`, and returns the unchanged output.
 
@@ -254,13 +254,13 @@ A reporter runs beside the trials, on the same thread: an `onEvent` that blocks 
 
 `ctx.span` snapshots valid input. A trial accepts at most 1,000 spans and 1,048,576 UTF-8 bytes ([contract](https://github.com/lzehrung/trialkit/blob/main/spec/agent-spans.md)). Captured tool arguments, results and messages can be sensitive.
 
-`spansOfAiSdk(result)` of `@trialkit/core/ai-sdk` converts the steps of a completed AI SDK v6 or v7 `generateText` result, or of a consumed `streamText` result, to spans. It returns a promise; record each span with `ctx.span`. It needs no AI SDK package, and content capture is opt-in.
+`spansOfAiSdk(result)` of `@trialkit/core/ai-sdk` converts the steps of a completed AI SDK v6 or v7 `generateText` result, or of a consumed `streamText` result, to spans. It returns a promise; record each span with `ctx.span`. It needs no AI SDK package. It removes cumulative earlier messages from recognized v6 results; v7 and other step-local results retain repeated messages. It captures assistant messages, tool arguments and results; call it only when you want to record that content.
 
 `@trialkit/core/ai-sdk` converts AI SDK results to spans; `@trialkit/judge/ai-sdk` is a model client. `@trialkit/core/otel` imports spans, while `@trialkit/report-otel` exports events. These subpaths use web APIs and need no Node file APIs.
 
 #### OpenTelemetry import
 
-`spansOf(readableSpans, options?)` of `@trialkit/core/otel` converts finished SDK spans that you collected. It reads no global provider and needs no OpenTelemetry package.
+`spansOf(readableSpans, options?)` of `@trialkit/core/otel` converts finished OpenTelemetry SDK 2.x spans that you collected. It reads no global provider and needs no OpenTelemetry package.
 
 | Export or option            | Default | Contract                                                                                                                                                            |
 | --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -294,7 +294,9 @@ Dataset fields, config, attachments, and score and check data must be JSON: plai
 
 ### Cases from rows
 
-`casesFromRows(rows, options)` validates case rows that your app already has (a database, an API) with the rules of [`readCases`](#cases-from-a-file), and returns `EvalCase<unknown, unknown>[]` in row order. It reads no file and does not change `rows`: a case is a new object that shares its values with its row. An optional field that is `null` counts as not given.
+`casesFromRows<I = unknown, E = unknown>(rows, options)` validates case rows that your app already has (a database, an API) with the rules of [`readCases`](#cases-from-a-file), and returns `EvalCase<I, E>[]` in row order. The optional type parameters state the input and expected types without validating them. It reads no file and does not change `rows`: a case is a new object that shares its values with its row. An optional field that is `null` counts as not given.
+
+`CaseRowsOptions` has these fields:
 
 | `options` field | Default  | Meaning                                                                                                  |
 | --------------- | -------- | -------------------------------------------------------------------------------------------------------- |
@@ -324,7 +326,7 @@ This subpath also holds `runFileOpener`, `withDefaultReporters` and `createEvalM
 | `runFileOpener(options, reporter, extension)` | Validates file options once and returns an exclusive `FileHandle` opener for a custom file reporter.                      |
 | `withDefaultReporters(options)`               | Adds `jsonlFile({ dir: 'eval-results' })` when `reporters` is absent, `undefined` or `null`; `reporters: []` stays empty. |
 
-A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 code points. The run id already makes the name unique, and long names hit path limits.
+A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut at a UTF-8 character boundary to at most 200 bytes. The run id already makes the name unique.
 
 #### Cases from a file
 
@@ -349,7 +351,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers. The roo
 | Export                             | Contract                                                                                                                     |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `canonicalJson(value)`             | Canonical JSON (UTF-16-sorted keys, ECMAScript numbers); throws for a value that is not JSON.                                |
-| `sha256Hex(text)`                  | Resolves to the SHA-256 of UTF-8 text, as 64 lowercase hexadecimal characters.                                               |
+| `sha256Hex(text)`                  | Resolves to the SHA-256 of UTF-8 text, as 64 lowercase hexadecimal characters. Rejects a lone surrogate with `TypeError`.    |
 | `trimText(text)`                   | Trims ECMAScript whitespace: U+FEFF yes, U+0085 and U+001C–U+001F no.                                                        |
 | `describeValue(value)`             | Total, JSON-like text for messages, clipped to 200 characters.                                                               |
 | `errorMessage(value)`              | A thrown value's string `message`, else `describeValue(value)`; works across realms.                                         |
@@ -388,22 +390,22 @@ The context keeps `attachments` (each `attach` and `log`, in call order), `usage
 
 **For adapter authors.** `@trialkit/core/adapter` is runner-neutral. Declare one runner test for every `SuiteTest` in order, call `select()` before a test starts when the runner knows its selection, await each `run()`, map its `TestReport`, and call `close()` from an unbounded after-tests hook. `close()` aborts a trial that still runs (a test that the runner abandoned). Disable the runner's retries, timeouts and test reordering: trialkit owns repeats, per-trial timeouts and the final set-check test.
 
-`startRun(definition, options?)` starts a run for an adapter. Its `Run<I, E>` exposes `id`, `runCase` and an idempotent `finish`.
+`startRun(definition, options?)` is the supported low-level entry for an adapter that manages cases itself. Its `Run<I, E>` exposes `id`, `runCase` and an idempotent `finish`.
 
 ### Suites
 
-| Export                                                              | Contract                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createSuite(definition, options = {}, caller = createSuite)`       | Creates a definition-form `Suite`, validates at declaration, and starts the run at the first test.                                                                                                                                                                 |
-| `createTestSuite(name, options, declare, caller = createTestSuite)` | Creates a test-form `Suite`; `declare` receives `EvalIt`.                                                                                                                                                                                                          |
-| `Suite`                                                             | `name`, ordered `tests`, `select(names)` and `close()`. `close()` rejects for a reporter error, an incomplete run, a failed check whose test did not run, a partial check that running skips caused, or a `tokenBudget` that counted no token.                     |
-| `SuiteTest`                                                         | A case id or `set checks`, an optional `mode: 'only' \| 'skip'`, and a one-shot `run(signal?, hooks?)`.                                                                                                                                                            |
-| `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }` or `{ status: 'fail'; error }`; a case report also has its outcome, trial-count text and, for a failed case, bounded logs.                                                                           |
-| `createTrialHooks(options)`                                         | Builds the shared assertion-count and snapshot checks. Options: `getState()` (the runner's `expectedAssertionsNumber`, `isExpectingAssertions` and `snapshotState`), `resetAssertions()`, and the optional `withinTrial` and `refused()`, which default to absent. |
+| Export                                                              | Contract                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createSuite(definition, options = {}, caller = createSuite)`       | Creates a definition-form `Suite`, validates at declaration, and starts the run at the first test.                                                                                                                                                                                   |
+| `createTestSuite(name, options, declare, caller = createTestSuite)` | Creates a test-form `Suite`; `declare` receives `EvalIt`.                                                                                                                                                                                                                            |
+| `Suite`                                                             | `name`, ordered `tests`, `select(names)` and `close()`. `close()` rejects for a reporter error, an incomplete run, cases ran but none reached a verdict, a failed check whose test did not run, a partial check that running skips caused, or a `tokenBudget` that counted no token. |
+| `SuiteTest`                                                         | A case id or `set checks`, an optional `mode: 'only' \| 'skip'`, and a one-shot `run(signal?, hooks?)`.                                                                                                                                                                              |
+| `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }` or `{ status: 'fail'; error }`; a case report also has its outcome, trial-count text and, for a failed case, bounded logs.                                                                                             |
+| `createTrialHooks(options)`                                         | Builds the shared assertion-count and snapshot checks. Options: `getState()` (the runner's `expectedAssertionsNumber`, `isExpectingAssertions` and `snapshotState`), `resetAssertions()`, and the optional `withinTrial` and `refused()`, which default to absent.                   |
 
 `caller` is the adapter function that the app called (`evalSuite`, `describeEval`): a failure that has no frame in the app's code gets that call's frames, so the runner points at it.
 
-A runner reports `pass` as a pass; `fail` and `error` as a failure (an `error` throws an infrastructure error); `skip` and `xfail` as a skip with the reason; and `xpass` as a pass with a warning. The `set checks` test fails for a failed or errored check, skips when every check skips, and otherwise passes (with a warning for partial skips).
+A runner reports `pass` as a pass; `fail` and `error` as a failure (an infrastructure error stays an infrastructure error, and a misuse keeps its error class); `skip` and `xfail` as a skip with the reason; and `xpass` as a pass with a warning. The `set checks` test fails for a failed or errored check, skips when every check skips, and otherwise passes (with a warning for partial skips).
 
 `SuiteOptions` is `StartRunOptions` without `signal`, plus `name` and `concurrency`. `createSuite` has no default reporter: call `withDefaultReporters` when the adapter wants the standard file output.
 

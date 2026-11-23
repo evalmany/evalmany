@@ -256,6 +256,8 @@ def _invalid_message_call(row: dict[str, Any]) -> None:
         rate(row["name"]).at_least(row["value"])
     elif row["call"] == "rateOver":
         rate(row["name"], over=row["value"])
+    elif row["call"] == "rateName":
+        rate(row["value"], where=row["where"], over=row["over"])
     else:
         wilson(row["passes"], row["n"])
 
@@ -263,7 +265,8 @@ def _invalid_message_call(row: dict[str, Any]) -> None:
 @pytest.mark.parametrize("row", read_spec("fixtures/core-messages.json")["cases"])
 def test_messages_describe_names_and_values(row: dict[str, Any]) -> None:
     row = revive(row)
-    with pytest.raises(ValueError, match=re.escape(row["error"])) as caught:
+    error_type = TypeError if row["call"] == "rateName" else ValueError
+    with pytest.raises(error_type, match=re.escape(row["error"])) as caught:
         _invalid_message_call(row)
     assert str(caught.value) == row["error"]
 

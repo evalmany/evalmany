@@ -58,6 +58,31 @@ describe('fromStream', () => {
     expect(metrics).toEqual([['firstChunkMs', 10]]);
   });
 
+  it('calls collect once with all chunks when the stream ends', async () => {
+    const { iterable } = source([chunk('a'), chunk('b')]);
+    const collect = vi.fn((parts: string[]) => parts.join(''));
+    const { ctx } = context();
+    expect(await fromStream(iterable, collect)('in', ctx)).toBe('ab');
+    expect(collect).toHaveBeenCalledOnce();
+    expect(collect).toHaveBeenCalledWith(['a', 'b']);
+  });
+
+  it('does not wait for a source return that never settles', async () => {
+    const controller = new AbortController();
+    const closed = vi.fn(() => new Promise<IteratorResult<string>>(() => {}));
+    const iterable = (): AsyncIterable<string> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () => new Promise<IteratorResult<string>>(() => {}),
+        return: closed,
+      }),
+    });
+    const { ctx } = context(controller.signal);
+    const running = fromStream(iterable, (parts) => parts.join(''))('in', ctx);
+    controller.abort(new Error('stop'));
+    await expect(running).rejects.toThrow('stop');
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   it('does not ask a source for a chunk when the signal is aborted already', async () => {
     const controller = new AbortController();
     controller.abort(new Error('the trial ended'));

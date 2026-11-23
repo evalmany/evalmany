@@ -1,3 +1,5 @@
+import { misuseError } from './errors.js';
+import { describeValue } from './text.js';
 import { untilAborted } from './trial.js';
 import type { Task, TrialContext } from './types.js';
 
@@ -11,15 +13,24 @@ export function fromStream<I, C, O>(
   stream: (input: I, ctx: TrialContext) => AsyncIterable<C>,
   collect: (chunks: C[]) => O,
 ): Task<I, O> {
+  if (typeof stream !== 'function')
+    throw new TypeError(`fromStream: stream must be a function, got ${describeValue(stream)}`);
+  if (typeof collect !== 'function')
+    throw new TypeError(`fromStream: collect must be a function, got ${describeValue(collect)}`);
   return async (input, ctx) => {
     const started = performance.now();
     const chunks: C[] = [];
-    const source = stream(input, ctx)[Symbol.asyncIterator]();
+    const source = iteratorOf(stream(input, ctx));
     try {
       for (;;) {
         ctx.signal.throwIfAborted();
         // A `for await` loop cannot leave while the source is stuck in next(); this race can.
         const step = await untilAborted(source.next(), ctx.signal);
+        if ((typeof step !== 'object' && typeof step !== 'function') || step === null) {
+          throw misuseError(
+            `fromStream: stream next() must return an object, got ${describeValue(step)}`,
+          );
+        }
         if (step.done) break;
         if (chunks.length === 0) ctx.metric('firstChunkMs', performance.now() - started);
         chunks.push(step.value);
@@ -31,6 +42,22 @@ export function fromStream<I, C, O>(
     ctx.signal.throwIfAborted();
     return collect(chunks);
   };
+}
+
+/** Refuses a stream result that does not implement the async iterator protocol. */
+function iteratorOf<C>(iterable: AsyncIterable<C>): AsyncIterator<C> {
+  if (iterable == null || typeof iterable[Symbol.asyncIterator] !== 'function') {
+    throw misuseError(
+      `fromStream: stream must return an async iterable, got ${describeValue(iterable)}`,
+    );
+  }
+  const source = iterable[Symbol.asyncIterator]();
+  if (source == null || typeof source.next !== 'function') {
+    throw misuseError(
+      `fromStream: stream must return an async iterator, got ${describeValue(source)}`,
+    );
+  }
+  return source;
 }
 
 /**

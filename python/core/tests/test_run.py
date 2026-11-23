@@ -945,7 +945,7 @@ class TestValidation:
                 'two scorers are named "a"; give each a name',
             ),
             (
-                {"checks": [rate("").at_least(1)]},
+                {"checks": [replace(rate("valid").at_least(1), name="")]},
                 'checks[0].name must be a non-empty string, got ""',
             ),
             (

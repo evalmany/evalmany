@@ -20,7 +20,7 @@ await runEval(definition, { reporters: [otelReporter()] });
 ```
 
 - In a runner suite, `reporters` replaces the default file; add `jsonlFile({ dir: 'eval-results' })` if needed.
-- Shared reporters keep state per run. Tracer errors become core reporter errors and disable that reporter for the run; the reporter ends that run's open spans with ERROR status, so they are exported.
+- Shared reporters keep state per run. Tracer errors become core reporter errors and disable that reporter for the run; the reporter tries to end that run's open spans with ERROR status, then exports every span it can.
 - `genAi: true` adds Datadog LLM Observability attributes without removing `trialkit.*`.
 
 ## Reference

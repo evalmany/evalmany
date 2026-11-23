@@ -327,9 +327,18 @@ describe('a definition that holds a value with no good text', () => {
 });
 
 describe('a set check', () => {
-  it.each(VALUES)('names its name when `over` is wrong and its name is %s', (_, value, shown) => {
-    expect(() => rate({ name: value as string, over: 'x' as never })).toThrow(
-      new RangeError(`rate ${shown}: over must be 'cases' or 'trials', got "x"`),
+  it.each(refused(['a string']))(
+    'names an invalid name before `over` when it is %s',
+    (_, value, shown) => {
+      expect(() => rate({ name: value as string, over: 'x' as never })).toThrow(
+        new TypeError(`rate: name must be a non-empty string, got ${shown}`),
+      );
+    },
+  );
+
+  it('names a valid name when `over` is wrong', () => {
+    expect(() => rate({ name: '5', over: 'x' as never })).toThrow(
+      new RangeError('rate "5": over must be \'cases\' or \'trials\', got "x"'),
     );
   });
 

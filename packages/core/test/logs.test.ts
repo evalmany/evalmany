@@ -6,6 +6,7 @@ import { consoleReporter, defineEval, runEval, type TrialContext } from '../src/
 import { createLog, formatLogs, isLogEntry, LOG_ATTACHMENT } from '../src/logs.js';
 import { validateSpans } from '../src/spans.js';
 import { caseReport } from '../src/test-report.js';
+import { trialContext } from '../src/testing.js';
 import type { Attachment, TrialResult } from '../src/types.js';
 import { memoryReporter, readSpec, revive } from './helpers.js';
 
@@ -243,6 +244,21 @@ describe('trial logs', () => {
     const result = await form.tests[0]?.run();
     await form.close();
     expect(result?.case?.logs?.join('\n')).toContain('evidence bad 3');
+  });
+
+  it.each(
+    readSpec<{ cases: { why: string; elapsedMs: number; offsetMs: number }[] }>(
+      'fixtures/log-offsets.json',
+    ).cases,
+  )('rounds recorded log offsets: $why', ({ elapsedMs, offsetMs }) => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(elapsedMs);
+    try {
+      const ctx = trialContext();
+      ctx.log('started');
+      expect(ctx.attachments[0]?.value).toMatchObject({ offsetMs });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('snapshots data, records sequence and monotonic offsets, and ignores late calls', async () => {

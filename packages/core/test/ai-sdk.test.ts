@@ -238,11 +238,13 @@ describe('spansOf', () => {
     ]);
   });
 
-  it('keeps only the new v6 messages and a v7 step that repeats the same text', async () => {
+  it('keeps only the new v6 messages and preserves a shorter later message array', async () => {
     const first = { role: 'assistant', content: 'one' };
     const aside = { role: 'user', content: 'not model output' };
     const second = { role: 'assistant', content: 'two' };
     const firstStep = {
+      functionId: undefined,
+      metadata: undefined,
       request: { messages: [{ role: 'user', content: 'partial history' }] },
       response: { messages: [first, aside] },
     };
@@ -250,10 +252,14 @@ describe('spansOf', () => {
       steps: [
         firstStep,
         {
+          functionId: undefined,
+          metadata: undefined,
           model: { provider: 'anthropic.messages', modelId: 'claude' },
           response: { messages: [first, aside, second] },
         },
         {
+          functionId: undefined,
+          metadata: undefined,
           model: { provider: 'openai.chat', modelId: 'gpt-5' },
           response: { messages: [{ role: 'assistant', content: 'one' }] },
         },
@@ -267,6 +273,102 @@ describe('spansOf', () => {
     expect(spans[1]?.attributes['gen_ai.provider.name']).toBe('anthropic');
     expect(spans[2]?.attributes['gen_ai.provider.name']).toBe('openai');
     for (const span of spans) expect(span.attributes).not.toHaveProperty('gen_ai.input.messages');
+  });
+
+  it('does not repeat v6 history when a step adds no messages', async () => {
+    const a = { role: 'assistant', content: 'a' };
+    const b = { role: 'assistant', content: 'b' };
+    const c = { role: 'assistant', content: 'c' };
+    const marker = { functionId: undefined, metadata: undefined };
+    const spans = await spansOf({
+      steps: [
+        { ...marker, response: { messages: [a] } },
+        { ...marker, response: { messages: structuredClone([a, b]) } },
+        { ...marker, response: { messages: structuredClone([a, b]) } },
+        { ...marker, response: { messages: structuredClone([a, b, c]) } },
+      ],
+    });
+    expect(spans.map((span) => span.attributes['gen_ai.output.messages'])).toEqual([
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'a' }] }],
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'b' }] }],
+      undefined,
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'c' }] }],
+    ]);
+  });
+
+  it('only removes a v6 prefix when it covers all earlier messages', async () => {
+    const a = { role: 'assistant', content: 'a' };
+    const b = { role: 'assistant', content: 'b' };
+    const c = { role: 'assistant', content: 'c' };
+    const marker = { functionId: undefined, metadata: undefined };
+    const spans = await spansOf({
+      steps: [
+        { ...marker, response: { messages: [a] } },
+        { ...marker, response: { messages: [b] } },
+        { ...marker, response: { messages: [structuredClone(b), c] } },
+      ],
+    });
+    expect(spans.map((span) => span.attributes['gen_ai.output.messages'])).toEqual([
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'a' }] }],
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'b' }] }],
+      [
+        { role: 'assistant', parts: [{ type: 'text', content: 'b' }] },
+        { role: 'assistant', parts: [{ type: 'text', content: 'c' }] },
+      ],
+    ]);
+  });
+
+  it('retains two identical consecutive v7 step messages', async () => {
+    const messages = [{ role: 'assistant', content: 'same' }];
+    const spans = await spansOf({
+      steps: [{ response: { messages } }, { response: { messages: structuredClone(messages) } }],
+    });
+    expect(spans.map((span) => span.attributes['gen_ai.output.messages'])).toEqual([
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'same' }] }],
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'same' }] }],
+    ]);
+  });
+
+  it('keeps a growing step-local array even when it starts with an earlier message', async () => {
+    const first = { role: 'assistant', content: 'one' };
+    const second = { role: 'assistant', content: 'two' };
+    const third = { role: 'assistant', content: 'three' };
+    const spans = await spansOf({
+      steps: [
+        { response: { messages: [first] } },
+        { response: { messages: [structuredClone(first), second] } },
+        { response: { messages: [structuredClone(second), third] } },
+      ],
+    });
+    expect(spans.map((span) => span.attributes['gen_ai.output.messages'])).toEqual([
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'one' }] }],
+      [
+        { role: 'assistant', parts: [{ type: 'text', content: 'one' }] },
+        { role: 'assistant', parts: [{ type: 'text', content: 'two' }] },
+      ],
+      [
+        { role: 'assistant', parts: [{ type: 'text', content: 'two' }] },
+        { role: 'assistant', parts: [{ type: 'text', content: 'three' }] },
+      ],
+    ]);
+  });
+
+  it('classifies a cyclic message as misuse even when comparing a cumulative prefix', async () => {
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    const message = { role: 'assistant', content: circular };
+    await expect(
+      spansOf({
+        steps: [
+          { functionId: undefined, metadata: undefined, response: { messages: [message] } },
+          {
+            functionId: undefined,
+            metadata: undefined,
+            response: { messages: [message, { role: 'assistant', content: 'next' }] },
+          },
+        ],
+      }),
+    ).rejects.toSatisfy(isMisuse);
   });
 
   it('keeps one provider part that was not wrapped in an array', async () => {

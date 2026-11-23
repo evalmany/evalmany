@@ -1,4 +1,5 @@
 import { misuse } from './brands.js';
+import { isObject } from './json.js';
 import { describeValue } from './text.js';
 import type { TokenUsage, TrialResult, UsageInput } from './types.js';
 
@@ -134,13 +135,8 @@ export class UsageTotals {
   }
 }
 
-/** The test for the usage and for its details: a class instance of an SDK counts. */
-function isUsageObject(value: unknown): value is object {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function requireUsageObject(value: unknown): asserts value is UsageInput {
-  if (!isUsageObject(value)) {
+  if (!isObject(value)) {
     throw misuse(new TypeError(`addUsage: usage must be an object, got ${describeValue(value)}`));
   }
   const keys = Object.keys(value);
@@ -151,7 +147,7 @@ function requireUsageObject(value: unknown): asserts value is UsageInput {
   }
   for (const name of DETAIL_FIELDS) {
     const detail: unknown = (value as Record<string, unknown>)[name];
-    if (detail != null && !isUsageObject(detail)) {
+    if (detail != null && !isObject(detail)) {
       throw misuse(
         new TypeError(`addUsage: ${name} must be an object, got ${describeValue(detail)}`),
       );

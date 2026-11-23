@@ -1,0 +1,16 @@
+{
+  "description": "Trial-relative clock differences in milliseconds and the offsets recorded after clamping below zero and rounding to the nearest microsecond. Ties round toward positive infinity.",
+  "cases": [
+    { "why": "negative elapsed time", "elapsedMs": -0.0006, "offsetMs": 0 },
+    { "why": "below half a microsecond", "elapsedMs": 0.00049, "offsetMs": 0 },
+    { "why": "half-microsecond tie", "elapsedMs": 0.0625, "offsetMs": 0.063 },
+    {
+      "why": "half-microsecond tie with an odd lower value",
+      "elapsedMs": 0.0635,
+      "offsetMs": 0.064
+    },
+    { "why": "floating-point noise", "elapsedMs": 0.09700000000000841, "offsetMs": 0.097 },
+    { "why": "round down", "elapsedMs": 12.3454, "offsetMs": 12.345 },
+    { "why": "round up", "elapsedMs": 12.3456, "offsetMs": 12.346 }
+  ]
+}

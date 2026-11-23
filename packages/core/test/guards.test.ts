@@ -49,6 +49,29 @@ describe('run guards', () => {
     expect(result.summary.stoppedBy).toBeUndefined();
   });
 
+  it('reports a user abort rather than an error limit reached by the aborted trials', async () => {
+    const controller = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    let started = 0;
+    const running = runEval(
+      defineEval({
+        name: 'user abort',
+        dataset: { cases },
+        task: () => {
+          if (++started === 2) entered.resolve();
+          return new Promise<string>(() => {});
+        },
+        scorers: [equals],
+      }),
+      { signal: controller.signal, maxErrors: 1, concurrency: 2 },
+    );
+    await entered.promise;
+    controller.abort();
+    const result = await running;
+    expect(result.summary.stoppedBy).toBe('signal');
+    expect(result.cases[2]).toMatchObject({ outcome: 'skip', reason: 'run aborted' });
+  });
+
   it('aborts concurrent hung trials at the whole-run deadline and closes events', async () => {
     const reporter = memoryReporter();
     const signals: AbortSignal[] = [];

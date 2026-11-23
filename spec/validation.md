@@ -16,6 +16,9 @@ In a validation group's `checks`, `{"$rateCheck": {"name": "...", "over": "trial
 
 `createSuite` throws when called; `startRun` and `runEval` reject. `createSuite` makes the run checks and also checks the suite name and reserved set-check test id. It checks a supplied suite name before the definition, not after it. The first encountered error wins. Optional run and policy fields treat `null`, `undefined` and Python `None` as not given; required fields and members such as `labels.a` remain required.
 
+`rate` checks its non-empty name before `where` and `over`. A bad name raises `TypeError` at construction; `core-messages.json` pins the first error in both languages.
+
 Case marks are validated before the dataset is hashed. If both a metadata mark and an input contain invalid JSON, the invalid mark is reported first; direct dataset hashing still reports fields in hash order.
+After a case's id and marks, validation rejects unknown case fields before hashing its input or expected value.
 
 A case mark, `skip` or `xfail`, must be a non-empty string, and a field of a case that is `null` is accepted as not given: `validation.json` has a group for each. The groups for a `config` with two problems and for an integer that is not a double pin the same first problem and the same reason in both languages (see [Values that are not JSON](values.md#values-that-are-not-json)).

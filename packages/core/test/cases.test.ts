@@ -1,9 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { casesFromRows } from '../src/index.js';
+import { type CaseRowsOptions, casesFromRows } from '../src/index.js';
 import { readSpec, revive } from './helpers.js';
-
-type Options = Parameters<typeof casesFromRows>[1];
 
 interface Call {
   why: string;
@@ -35,7 +33,7 @@ describe('casesFromRows', () => {
   });
 
   it.each(calls)('$why', ({ rows, options, cases, error }) => {
-    const call = () => casesFromRows(revive(rows), revive(options) as Options);
+    const call = () => casesFromRows(revive(rows), revive(options) as CaseRowsOptions);
     if (error === undefined) {
       expect(call()).toStrictEqual(cases);
     } else {
@@ -46,14 +44,16 @@ describe('casesFromRows', () => {
   it('names source when options are missing and refuses a non-object', () => {
     const rows = [{ id: 'a', input: 1 }];
     const text = 'casesFromRows: source must be a non-empty string, got undefined';
-    expect(messageOf(() => casesFromRows(rows, undefined as unknown as Options))).toBe(text);
-    expect(messageOf(() => casesFromRows(rows, 'cases.yaml' as unknown as Options))).toBe(
+    expect(messageOf(() => casesFromRows(rows, undefined as unknown as CaseRowsOptions))).toBe(
+      text,
+    );
+    expect(messageOf(() => casesFromRows(rows, 'cases.yaml' as unknown as CaseRowsOptions))).toBe(
       'casesFromRows: options must be an object, got "cases.yaml"',
     );
   });
 
   it('takes lines that are undefined as no lines', () => {
-    const options = { source: 'cases.yaml', lines: undefined } as unknown as Options;
+    const options = { source: 'cases.yaml', lines: undefined } as unknown as CaseRowsOptions;
     expect(messageOf(() => casesFromRows([{ id: 'a' }], options))).toBe(
       'cases.yaml: row 1: dataset.cases[0].input is required',
     );

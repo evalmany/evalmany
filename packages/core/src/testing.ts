@@ -1,7 +1,7 @@
 // A trial context for a unit test, outside a run. It uses only ECMAScript and web APIs, so it runs
 // in every runtime. The package exports this file as `@trialkit/core/testing`.
 import { EventBus } from './events.js';
-import { startRecorder } from './trial.js';
+import { startRecorder } from './recorder.js';
 import type { Attachment, TokenUsage, TrialContext, TrialResult } from './types.js';
 import {
   optionNames,
@@ -46,7 +46,7 @@ export function trialContext(options: TrialContextOptions = {}): TestTrialContex
   const signal = options.signal ?? new AbortController().signal;
   requireText('trialContext: caseId', caseId);
   validatePositiveInteger('trialContext: trial', trial);
-  validateSignal(signal);
+  validateSignal(signal, 'trialContext: signal');
   const clock = globalThis.performance;
   const recorder = startRecorder(
     {

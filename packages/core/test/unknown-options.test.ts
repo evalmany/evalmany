@@ -2,12 +2,20 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createTrialHooks } from '../src/adapter.js';
+import { createSuite, createTestSuite, createTrialHooks } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
-import { casesFromRows, consoleReporter, fromFunction, rate, tag } from '../src/index.js';
+import {
+  casesFromRows,
+  consoleReporter,
+  fromFunction,
+  fromStream,
+  rate,
+  tag,
+} from '../src/index.js';
 import { jsonlFile, readRuns, runFileOpener } from '../src/node/index.js';
 import { spansOf } from '../src/otel.js';
 import { trialContext } from '../src/testing.js';
+import { scriptedEval } from './helpers.js';
 
 /** The error that the call throws. Fails when it throws nothing. */
 function thrownBy(call: () => unknown): Error {
@@ -118,6 +126,60 @@ describe('fromFunction', () => {
   });
 });
 
+describe('factory argument validation', () => {
+  it.each<[string, () => unknown, RegExp]>([
+    [
+      'fromFunction id',
+      () => fromFunction('' as never, () => ({ text: '', model: 'm' })),
+      /fromFunction: id/,
+    ],
+    [
+      'fromFunction non-string id',
+      () => fromFunction(5 as never, () => ({ text: '', model: 'm' })),
+      /fromFunction: id/,
+    ],
+    [
+      'fromFunction generate',
+      () => fromFunction('provider:model', 5 as never),
+      /fromFunction: generate/,
+    ],
+    ['fromStream stream', () => fromStream(5 as never, () => ''), /fromStream: stream/],
+    [
+      'fromStream collect',
+      () => fromStream(async function* () {}, 5 as never),
+      /fromStream: collect/,
+    ],
+    ['rate name', () => rate({ name: '' }), /rate: name/],
+    ['rate non-string name', () => rate({ name: 5 } as never), /rate: name/],
+    ['rate where', () => rate({ name: 'r', where: null } as never), /rate: where/],
+    ['rate non-function where', () => rate({ name: 'r', where: 5 } as never), /rate: where/],
+    [
+      'describeEval callback',
+      () => createTestSuite('eval', { task: () => 'x' }, undefined as never),
+      /describeEval:.*(callback|declare)/,
+    ],
+    [
+      'reporter close',
+      () =>
+        createSuite(scriptedEval({ a: ['pass'] }), {
+          reporters: [{ onEvent() {}, close: 'bad' }],
+        } as never),
+      /reporters\[0\]\.close/,
+    ],
+    [
+      'reporter null close',
+      () =>
+        createSuite(scriptedEval({ a: ['pass'] }), {
+          reporters: [{ onEvent() {}, close: null }],
+        } as never),
+      /reporters\[0\]\.close/,
+    ],
+    ['trialContext signal', () => trialContext({ signal: 5 } as never), /trialContext: signal/],
+  ])('rejects an invalid %s at creation', (_, call, message) => {
+    expect(call).toThrow(message);
+  });
+});
+
 describe('trialContext', () => {
   it('keeps what the code gave it and checks each call as a trial does', () => {
     const ctx = trialContext({ caseId: 'c1', trial: 2 });
@@ -132,6 +194,29 @@ describe('trialContext', () => {
     expect(() => ctx.attach('map', new Map())).toThrow(TypeError);
     expect(() => ctx.metric('bad', Number.NaN)).toThrow(RangeError);
     expect(() => ctx.skip('not today')).toThrow();
+  });
+
+  it('keeps logs and spans, trace id and the supplied abort signal', () => {
+    const controller = new AbortController();
+    const ctx = trialContext({ signal: controller.signal });
+    ctx.log('started', { step: 1 });
+    ctx.span({ name: 'chat', spanId: 'span', attributes: {}, status: 'ok' });
+    ctx.traceId = 'trace';
+    expect(ctx.signal).toBe(controller.signal);
+    expect(ctx.traceId).toBe('trace');
+    expect(ctx.spans).toMatchObject([{ name: 'chat', spanId: 'span' }]);
+    expect(ctx.attachments).toMatchObject([
+      { name: 'trialkit.log.v1', value: { message: 'started', data: { step: 1 } } },
+    ]);
+    controller.abort();
+    expect(ctx.signal.aborted).toBe(true);
+    expect(() => trialContext(null as never)).toThrow(TypeError);
+    const nullFields = trialContext({ caseId: null, trial: null, signal: null } as never);
+    expect([nullFields.caseId, nullFields.trial, nullFields.signal.aborted]).toEqual([
+      'case',
+      1,
+      false,
+    ]);
   });
 
   it('has defaults, and refuses a wrong value', () => {

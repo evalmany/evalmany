@@ -1,6 +1,7 @@
 import { type FileHandle, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Reporter } from '../events.js';
+import { isObject } from '../json.js';
 import { optionNames, rejectUnknownKeys } from '../validate.js';
 
 export { readCases } from './cases.js';
@@ -112,19 +113,30 @@ export function jsonlFile(options: RunFileOptions): Reporter {
  * nothing. A value that is not an object stays as it is, for the suite to refuse.
  */
 export function withDefaultReporters<T>(options: T): T {
-  if (typeof options !== 'object' || options === null || Array.isArray(options)) return options;
-  if ('reporters' in options && options.reporters != null) return options;
+  if (!isObject(options)) return options;
+  if ('reporters' in options && options['reporters'] != null) return options;
   return { ...options, reporters: [jsonlFile({ dir: 'eval-results' })] };
 }
 
-const MAX_SLUG = 100;
+const MAX_SLUG_BYTES = 200;
 
 /**
- * Keeps letters and digits of any script, so non-English eval names stay readable. Cut to 100 code
- * points: the run id already makes the file name unique, and long names hit path limits.
+ * Keeps letters and digits of any script. Cut at a UTF-8 boundary to leave room for the run id and
+ * extension within common file-name limits.
  */
 function slug(name: string): string {
-  return Array.from(name.replace(/[^\p{L}\p{N}_.-]+/gu, '-'))
-    .slice(0, MAX_SLUG)
-    .join('');
+  const cleaned = name.replace(/[^\p{L}\p{N}_.-]+/gu, '-');
+  let bytes = 0;
+  let end = 0;
+  for (const character of cleaned) {
+    const point = character.codePointAt(0) as number;
+    let size = 1;
+    if (point > 0xffff) size = 4;
+    else if (point > 0x7ff) size = 3;
+    else if (point > 0x7f) size = 2;
+    if (bytes + size > MAX_SLUG_BYTES) break;
+    bytes += size;
+    end += character.length;
+  }
+  return cleaned.slice(0, end);
 }

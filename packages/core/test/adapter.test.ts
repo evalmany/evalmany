@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as adapter from '../src/adapter.js';
-import { type Suite, type SuiteOptions, startRun, type TestReport } from '../src/adapter.js';
+import { type SuiteOptions, startRun } from '../src/adapter.js';
 import {
   defineEval,
   isInfrastructureError,
@@ -10,68 +10,25 @@ import {
   type StartRunOptions,
   tag,
 } from '../src/index.js';
-import { refusedForFakeTimers } from '../src/trial.js';
+import {
+  cause,
+  createSuite,
+  type Executed,
+  execute,
+  executeAll,
+  messageOf,
+  outcomes,
+  partialLine,
+  passing,
+  right,
+  thrown,
+} from './adapter-support.js';
 import { memoryReporter, rejectedBy, thrownBy } from './helpers.js';
 
-let createSuite: typeof adapter.createSuite;
-beforeEach(async () => {
-  // Each test is a separate declaration scope; a static import would share its suite registry.
-  vi.resetModules();
-  ({ createSuite } = await import('../src/adapter.js'));
-});
-
-// A network error behind the error of the task: the cause makes the trial end in `error`.
-const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
-const thrown = new Error('task failed', { cause });
-
-/** Passes when the task returns `right`. */
-const right: Scorer<string, string> = {
-  name: 'exact',
-  version: '1',
-  score: ({ output }) => ({
-    value: Number(output === 'right'),
-    pass: output === 'right',
-    reason: `got ${output}`,
-  }),
-};
-
-/** One case for each outcome that a test can see, and a set check over the cases. */
-const outcomes = defineEval({
-  name: 'report',
-  dataset: {
-    id: 'report',
-    cases: [
-      { id: 'passes', input: 'right' },
-      { id: 'fails', input: 'wrong' },
-      { id: 'errors', input: 'throw' },
-      { id: 'known-bug', input: 'wrong', xfail: 'bug 7' },
-      { id: 'fixed-bug', input: 'right', xfail: 'bug 8' },
-      { id: 'not-ready', input: 'right', skip: 'not ready' },
-      { id: 'no-account', input: 'skip' },
-    ],
-  },
-  task: async (input, ctx) => {
-    if (input === 'throw') throw thrown;
-    if (input === 'skip') ctx.skip('no account');
-    return input;
-  },
-  scorers: [right],
-  checks: [rate({ name: 'all pass' }).atLeast(1)],
-});
-
-/** Two cases that pass, and a set check that passes. */
-const passing = defineEval({
-  name: 'passing',
-  dataset: {
-    id: 'passing',
-    cases: [
-      { id: 'first', input: 'right' },
-      { id: 'second', input: 'right' },
-    ],
-  },
-  task: async (input) => input,
-  scorers: [right],
-  checks: [rate({ name: 'all pass' }).atLeast(1)],
+it('refuses a runCase id outside the started dataset', async () => {
+  const run = await startRun(passing);
+  await expect(run.runCase({ id: 'ghost', input: 'right' })).rejects.toThrow(/not in the dataset/);
+  expect((await run.finish()).cases).toEqual([]);
 });
 
 /** A case that passes, one that fails and one that skips, each with checks of its own. */
@@ -96,49 +53,6 @@ const checked = defineEval({
     rate({ name: 'all cases pass' }).atLeast(1),
   ],
 });
-
-/**
- * What a test gave: what the runner does with a test that did not fail (`report`), the error that
- * fails it (`error`: the error of a report with the status `fail`, or what `run` rejected with),
- * and the outcome and the trial counts that the runner shows for a case test (`shown`).
- */
-interface Executed {
-  report: Exclude<TestReport, { status: 'fail' }> | undefined;
-  error: unknown;
-  shown?: TestReport['case'];
-}
-
-/** Runs the test with this name. */
-async function execute(suite: Suite, name: string, signal?: AbortSignal): Promise<Executed> {
-  const test = suite.tests.find((candidate) => candidate.name === name);
-  if (test === undefined) throw new Error(`no test "${name}"`);
-  return test.run(signal).then(
-    ({ case: shown, ...report }): Executed => {
-      const seen = shown === undefined ? {} : { shown };
-      if (report.status === 'fail') return { report: undefined, error: report.error, ...seen };
-      return { report, error: undefined, ...seen };
-    },
-    (error: unknown) => ({ report: undefined, error }),
-  );
-}
-
-/** Runs every test of the suite in order, as a runner does, and returns what the last one gave. */
-async function executeAll(suite: Suite): Promise<Executed> {
-  let last: Executed | undefined;
-  for (const { name } of suite.tests) last = await execute(suite, name);
-  if (last === undefined) throw new Error('the suite has no test');
-  return last;
-}
-
-/** The message of an error that a test threw. */
-function messageOf(error: unknown): string {
-  return (error as Error).message;
-}
-
-/** The line of close() about set checks that cases which skipped while they ran made partial. */
-function partialLine(count: string, names: string): string {
-  return `set checks are partial: ${count} cases skipped while they ran: ${names}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`;
-}
 
 describe('@trialkit/core/adapter', () => {
   it('exports the runner-neutral suite and hook helpers', () => {
@@ -264,7 +178,7 @@ describe('createSuite: declaration', () => {
     ],
     [
       'a set check without a name',
-      { ...outcomes, checks: [{ ...rate({ name: '' }).atLeast(1) }] },
+      { ...outcomes, checks: [{ ...rate({ name: 'valid' }).atLeast(1), name: '' }] },
       {},
       'checks[0].name must be a non-empty string, got ""',
     ],
@@ -862,204 +776,6 @@ describe('createSuite: starting and closing the run', () => {
   });
 });
 
-describe('createSuite: a run that stopped early', () => {
-  /** Each trial uses 10 tokens. */
-  const spending = defineEval({
-    name: 'spending',
-    dataset: {
-      id: 'spending',
-      cases: [
-        { id: 'first', input: 'right' },
-        { id: 'second', input: 'right' },
-      ],
-    },
-    task: async (input, ctx) => {
-      ctx.addUsage({ inputTokens: 10 });
-      return input;
-    },
-    scorers: [right],
-  });
-
-  it('fails close() when the token budget kept a case from starting, and names the cause', async () => {
-    const suite = createSuite(spending, { tokenBudget: 10 });
-    expect((await execute(suite, 'first')).report).toEqual({ status: 'pass' });
-    // The skipped test does not fail: the suite fails in close().
-    expect((await execute(suite, 'second')).report).toEqual({
-      status: 'skip',
-      message: 'token budget of 10 reached',
-    });
-    await expect(suite.close()).rejects.toThrow(
-      'run stopped early by tokenBudget: not every case ran to a verdict',
-    );
-  });
-
-  it('does not fail close() when the last trial used the budget up and every case has its verdict', async () => {
-    const suite = createSuite(spending, { tokenBudget: 20 });
-    await executeAll(suite);
-    await expect(suite.close()).resolves.toBeUndefined();
-  });
-
-  it('lists the reporter errors and the early stop together', async () => {
-    const failing: Reporter = {
-      onEvent: ({ type }) => {
-        if (type === 'RunStarted') throw new Error('disk full');
-      },
-    };
-    const suite = createSuite(spending, { tokenBudget: 10, reporters: [failing] });
-    await executeAll(suite);
-    await expect(suite.close()).rejects.toThrow(
-      'reporter error: Error: disk full\nrun stopped early by tokenBudget',
-    );
-  });
-
-  it('fails the test of a case whose filter threw, and close() names the error as the cause', async () => {
-    const filter = ({ id }: { id: string }) => {
-      if (id === 'second') throw new Error('bad filter');
-      return true;
-    };
-    const suite = createSuite(spending, { filter });
-    expect((await execute(suite, 'first')).report).toEqual({ status: 'pass' });
-    expect((await execute(suite, 'second')).error).toMatchObject({ message: 'bad filter' });
-    await expect(suite.close()).rejects.toThrow(
-      'run stopped early by error: not every case ran to a verdict',
-    );
-  });
-});
-
-describe('createSuite: a run in which no case ran to a verdict', () => {
-  // A skipped test does not fail, so a suite in which every case skipped passes unless `close()`
-  // says that nothing ran. The cases skip themselves, as a task does without an account.
-  const skipping = defineEval({
-    name: 'skipping',
-    dataset: {
-      id: 'skipping',
-      cases: [
-        { id: 'first', input: 'x' },
-        { id: 'second', input: 'y' },
-      ],
-    },
-    task: async (_input, ctx): Promise<string> => ctx.skip('no account'),
-    scorers: [right],
-    checks: [rate({ name: 'all pass' }).atLeast(1)],
-  });
-  const failure = 'no case ran to a verdict';
-
-  it('fails close() when every case skipped, and no test failed', async () => {
-    const suite = createSuite(skipping);
-    const last = await executeAll(suite);
-    for (const name of ['first', 'second']) {
-      expect((await execute(suite, name)).report).toEqual({
-        status: 'skip',
-        message: 'no account',
-      });
-    }
-    expect(last.error).toBeUndefined();
-    await expect(suite.close()).rejects.toMatchObject({
-      message: `${failure}\n${partialLine('2 of 2', '"first" (no account), "second" (no account)')}`,
-    });
-  });
-
-  it('fails close() when a filter dropped every case', async () => {
-    const suite = createSuite(passing, { filter: () => false });
-    await executeAll(suite);
-    await expect(suite.close()).rejects.toMatchObject({
-      message: `${failure}\n${partialLine('2 of 2', '"first" (filtered out), "second" (filtered out)')}`,
-    });
-  });
-
-  it('does not fail close() when a name filter ran the set checks only: no case ran', async () => {
-    // The test of the set checks skips, and the person who chose it knows that no case ran.
-    const suite = createSuite(passing);
-    expect((await execute(suite, 'set checks')).report).toMatchObject({ status: 'skip' });
-    await expect(suite.close()).resolves.toBeUndefined();
-  });
-
-  it('fails close() when only cases that the dataset skips ran', async () => {
-    const suite = createSuite(outcomes);
-    await execute(suite, 'not-ready');
-    await expect(suite.close()).rejects.toMatchObject({ message: failure });
-  });
-
-  it.each([
-    ['a case that passed', 'passes'],
-    ['a case that failed', 'fails'],
-    ['a case that is known to fail (xfail)', 'known-bug'],
-    ['a case that is known to fail and passed (xpass)', 'fixed-bug'],
-  ])('does not fail close() when %s ran', async (_, caseId) => {
-    // The failed case fails its own test: close() has nothing to add.
-    const suite = createSuite(outcomes);
-    await execute(suite, caseId);
-    await expect(suite.close()).resolves.toBeUndefined();
-  });
-
-  it('does not add the line when the only case ended in error: its test failed', async () => {
-    const suite = createSuite(outcomes);
-    expect(isInfrastructureError((await execute(suite, 'errors')).error)).toBe(true);
-    await expect(suite.close()).resolves.toBeUndefined();
-  });
-
-  it('names the reporter errors first, then the missing verdict', async () => {
-    const failing: Reporter = {
-      onEvent: ({ type }) => {
-        if (type === 'RunStarted') throw new Error('disk full');
-      },
-    };
-    const suite = createSuite(skipping, { reporters: [failing] });
-    await executeAll(suite);
-    await expect(suite.close()).rejects.toMatchObject({
-      message: `reporter error: Error: disk full\n${failure}\n${partialLine('2 of 2', '"first" (no account), "second" (no account)')}`,
-    });
-  });
-
-  it('fails close() when the runner aborted every case', async () => {
-    const suite = createSuite(passing);
-    await execute(suite, 'first', AbortSignal.abort());
-    await execute(suite, 'second', AbortSignal.abort());
-    await expect(suite.close()).rejects.toMatchObject({
-      message: `${failure}\n${partialLine('2 of 2', '"first" (case aborted), "second" (case aborted)')}`,
-    });
-  });
-
-  it('names the early stop and the partial checks, not the missing verdict, when the run stopped early', async () => {
-    // The run is not `ok`, and the line about the early stop says that cases did not run.
-    const spendingSkip = defineEval({
-      ...skipping,
-      task: async (_input, ctx): Promise<string> => {
-        ctx.addUsage({ inputTokens: 10 });
-        return ctx.skip('no account');
-      },
-    });
-    const suite = createSuite(spendingSkip, { tokenBudget: 10 });
-    await executeAll(suite);
-    await expect(suite.close()).rejects.toMatchObject({
-      message: `run stopped early by tokenBudget: not every case ran to a verdict\n${partialLine('2 of 2', '"first" (no account), "second" (token budget of 10 reached)')}`,
-    });
-  });
-});
-
-describe('createSuite: a token budget that counted nothing', () => {
-  it('fails close() when the trials reported no token: the budget could stop nothing', async () => {
-    const suite = createSuite(passing, { tokenBudget: 1000 });
-    expect((await executeAll(suite)).error).toBeUndefined();
-    await expect(suite.close()).rejects.toMatchObject({
-      message: 'tokenBudget set but the task reported no usage: call ctx.addUsage',
-    });
-  });
-
-  it('does not fail close() when the trials reported tokens', async () => {
-    const counting = defineEval({
-      ...passing,
-      task: async (input: string, ctx) => {
-        ctx.addUsage({ inputTokens: 1 });
-        return input;
-      },
-    });
-    const suite = createSuite(counting, { tokenBudget: 1000 });
-    await executeAll(suite);
-    await expect(suite.close()).resolves.toBeUndefined();
-  });
-});
-
 describe('createSuite: mistakes in the use of trialkit', () => {
   it('fails the test of a case whose scorer returned a bad result with a TypeError, not an InfrastructureError', async () => {
     const bad: Scorer<string, string> = {
@@ -1093,58 +809,6 @@ describe('createSuite: mistakes in the use of trialkit', () => {
     expect(executed.error).toBeUndefined();
     expect(executed.report?.status).toBe('pass');
     await suite.close();
-  });
-
-  it('refuses fake setTimeout wrapped by a Vitest spy', () => {
-    vi.useFakeTimers();
-    const spy = vi.spyOn(globalThis, 'setTimeout');
-    try {
-      expect(refusedForFakeTimers(1)?.stopped.outcome).toBe('error');
-    } finally {
-      spy.mockRestore();
-      vi.useRealTimers();
-    }
-  });
-
-  it('refuses a spy-like wrapper when another method exposes the fake timeout clock', () => {
-    vi.useFakeTimers();
-    const fake = globalThis.setTimeout;
-    const spy = vi.fn((...args: Parameters<typeof setTimeout>) =>
-      Reflect.apply(fake, globalThis, args),
-    );
-    // The timer mock does not expose Node's unused __promisify__ member.
-    globalThis.setTimeout = spy as unknown as typeof setTimeout;
-    try {
-      expect('clock' in globalThis.setTimeout).toBe(false);
-      expect(refusedForFakeTimers(1)?.stopped.outcome).toBe('error');
-    } finally {
-      globalThis.setTimeout = fake;
-      vi.useRealTimers();
-    }
-  });
-
-  it('allows a mock that directly uses the real timeout even if other methods are fake', () => {
-    const real = globalThis.setTimeout;
-    vi.useFakeTimers();
-    const fake = globalThis.setTimeout;
-    globalThis.setTimeout = vi.fn(real) as typeof setTimeout;
-    try {
-      expect(refusedForFakeTimers(1)).toBeUndefined();
-    } finally {
-      globalThis.setTimeout = fake;
-      vi.useRealTimers();
-    }
-  });
-
-  it('allows a real setTimeout spy when another clock method is fake', () => {
-    vi.useFakeTimers({ toFake: ['clearTimeout'] });
-    const spy = vi.spyOn(globalThis, 'setTimeout');
-    try {
-      expect(refusedForFakeTimers(1)).toBeUndefined();
-    } finally {
-      spy.mockRestore();
-      vi.useRealTimers();
-    }
   });
 
   it('refuses fake timers in its trials: they would stop the time limit of each trial', async () => {

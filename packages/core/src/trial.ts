@@ -1,70 +1,23 @@
 import { misuse } from './brands.js';
-import { failureReason, isFailure, isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
-import type { EventBus } from './events.js';
-import { ATTACHMENT_LEVELS, eventText, NotJson, RUN_LEVELS } from './json.js';
-import { createLog, LOG_ATTACHMENT } from './logs.js';
+import { failureReason, isFailure, isSkipSignal, toErrorInfo } from './errors.js';
+import { eventText, NotJson, RUN_LEVELS } from './json.js';
+import { RUN_ATTACHMENT, startRecorder, type TrialRecorder } from './recorder.js';
 import { parseScore } from './score.js';
-import { type Span, validateSpan } from './spans.js';
-import { describeValue, errorMessage } from './text.js';
+import { describeValue } from './text.js';
+import type { TrialInput, TrialSkipped } from './trial-types.js';
 import type {
-  Attachment,
   ErrorInfo,
   EvalCase,
   EvalDefinition,
   Score,
   Scorer,
   Task,
-  TokenUsage,
   TrialContext,
   TrialResult,
 } from './types.js';
-import { UsageTotals } from './usage.js';
-
-/** The attachment that records each call of the task: `{ input, output }`. `ctx.attach` refuses the name. */
-export const RUN_ATTACHMENT = 'run';
 
 /** Why the input of a task call is not JSON when reading it threw an error of the user. */
 const UNREADABLE = 'the value could not be read';
-
-export interface TrialInput<I, E> {
-  evalCase: EvalCase<I, E>;
-  trial: number;
-  /** Aborts the trial from outside: the run signal, combined with the signal of the case if it has one. */
-  signal: AbortSignal;
-  timeoutMs: number;
-  bus: EventBus;
-  origin: { clock: { now(): number }; started: number };
-  /** Called when the abort of `signal` cuts the work of the trial: the work had not settled. */
-  onCut?: () => void;
-}
-
-/** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
-const FAKE_TIMERS =
-  'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
-
-/**
- * The end of a trial of a runner adapter that would start with fake timers, or `undefined` when
- * `setTimeout` is real. The adapter turned the runner's timeout off, so the time limit of the trial
- * is the only one, and fake timers would stop it: the trial does not run, and its case ends in
- * `error`. The error has no frame, so the test error gets those of the call that declared the suite.
- */
-export function refusedForFakeTimers(trial: number): TrialStopped | undefined {
-  if (!fakeTimers()) return undefined;
-  const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
-  return {
-    stopped: { trial, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
-  };
-}
-
-/** What a trial gives when the task, a scorer or the test body called `ctx.skip`. */
-export interface TrialSkipped {
-  skip: string;
-  /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
-  usage: TokenUsage;
-  usageBy?: TrialResult['usageBy'];
-  /** Attachments emitted before the skip, for runner diagnostics. */
-  attachments: readonly Attachment[];
-}
 
 /**
  * A trial that ended its case in `error`: no other trial of the case starts, and the case has the
@@ -170,158 +123,6 @@ function startDeadline(
   };
 }
 
-/** What one trial records through its context: attachments, logs, spans, usage, metrics and the trace id. */
-export interface TrialRecorder {
-  readonly ctx: TrialContext;
-  /** The context of the scorers: `ctx`, except that the usage it reports is the usage of the scorers. */
-  readonly scorerCtx: TrialContext;
-  readonly attachments: Attachment[];
-  /** True after `end()`. A task that ignores the signal can still call `ctx`; those calls do nothing. */
-  readonly ended: boolean;
-  /** Records an attachment that core made and emits its event. */
-  attach(name: string, value: unknown): void;
-  end(): void;
-  /** Writes what the trial recorded into its result. */
-  fill(result: TrialResult): void;
-  /** The end of a trial that called `ctx.skip` with this reason. */
-  skipped(reason: string): TrialSkipped;
-}
-
-/** Starts what one trial records. `trialContext` of `@trialkit/core/testing` uses it outside a run. */
-export function startRecorder<I, E>(
-  { evalCase, trial, bus, origin }: Pick<TrialInput<I, E>, 'evalCase' | 'trial' | 'bus' | 'origin'>,
-  signal: AbortSignal,
-): TrialRecorder {
-  let ended = false;
-  const attachments: Attachment[] = [];
-  const spans: Span[] = [];
-  let spanBytes = 2;
-  let logCount = 0;
-  let logBytes = 0;
-  const refuseMutation = () => false;
-  const spanView: readonly Span[] = new Proxy(spans, {
-    set: refuseMutation,
-    defineProperty: refuseMutation,
-    deleteProperty: refuseMutation,
-    setPrototypeOf: refuseMutation,
-    preventExtensions: refuseMutation,
-  });
-  const usage = new UsageTotals();
-  const metrics: Record<string, number> = Object.create(null);
-  let traceId: string | undefined;
-  const attach = (name: string, value: unknown) => {
-    attachments.push({ name, value });
-    bus.emit({ type: 'AttachmentAdded', caseId: evalCase.id, trial, name, value });
-  };
-  const ctx: TrialContext = {
-    caseId: evalCase.id,
-    trial,
-    signal,
-    attach(name, value) {
-      if (ended) return;
-      attach(name, checkedAttachment(name, value));
-    },
-    log(message, data) {
-      if (ended) return;
-      const offsetMs = Math.max(0, origin.clock.now() - origin.started);
-      const checked = createLog(message, data, logCount + 1, offsetMs, logBytes);
-      logCount++;
-      logBytes = checked.bytes;
-      attach(LOG_ATTACHMENT, checked.entry);
-    },
-    span(value) {
-      if (ended) return;
-      const checked = validateSpan(value, spans, spanBytes);
-      spans.push(checked.span);
-      spanBytes = checked.bytes;
-    },
-    get spans() {
-      return spanView;
-    },
-    addUsage(value) {
-      if (ended) return;
-      usage.addTask(value);
-    },
-    metric(name, value) {
-      if (ended) return;
-      metrics[checkedMetric(name, value)] = value;
-    },
-    skip(reason) {
-      if (typeof reason !== 'string') {
-        throw misuse(
-          new TypeError(`ctx.skip: reason must be a string, got ${describeValue(reason)}`),
-        );
-      }
-      throw skipSignal(reason);
-    },
-  };
-  // `traceId` looks like a plain property to the task. A value that is not a string would make
-  // the TrialCompleted event invalid, so the setter refuses it, as `addUsage` and `metric` refuse
-  // their input. After the trial ended, a late assignment does nothing.
-  Object.defineProperty(ctx, 'traceId', {
-    enumerable: true,
-    get: () => traceId,
-    set(value: unknown) {
-      if (ended) return;
-      if (value !== undefined && typeof value !== 'string') {
-        throw misuse(new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`));
-      }
-      traceId = value;
-    },
-  });
-  const scorerCtx: TrialContext = Object.create(ctx);
-  Object.defineProperty(scorerCtx, 'addUsage', {
-    value: (value: TokenUsage) => {
-      if (ended) return;
-      usage.addScorer(value);
-    },
-  });
-  return {
-    ctx,
-    scorerCtx,
-    attachments,
-    get ended() {
-      return ended;
-    },
-    attach,
-    end() {
-      ended = true;
-    },
-    fill(result) {
-      if (usage.all.visible) result.usage = usage.all.snapshot();
-      const by = usage.by();
-      if (by !== undefined) result.usageBy = by;
-      if (spans.length > 0) result.spans = Object.freeze([...spans]);
-      if (Object.keys(metrics).length > 0) result.metrics = metrics;
-      if (traceId !== undefined) result.traceId = traceId;
-    },
-    skipped(reason) {
-      const by = usage.by();
-      return {
-        skip: reason,
-        attachments,
-        usage: usage.all.snapshot(),
-        ...(by !== undefined && { usageBy: by }),
-      };
-    },
-  };
-}
-
-/** The name of a metric, after the checks of `ctx.metric`. */
-function checkedMetric(name: unknown, value: unknown): string {
-  if (typeof name !== 'string') {
-    throw misuse(new TypeError(`ctx.metric: name must be a string, got ${describeValue(name)}`));
-  }
-  if (!Number.isFinite(value)) {
-    throw misuse(
-      new RangeError(
-        `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
-      ),
-    );
-  }
-  return name;
-}
-
 /** What the work of the trial gets: the contexts, the end of the trial, and the task call. */
 function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
   const { ctx } = recorder;
@@ -380,9 +181,6 @@ export async function runTrial<I, E>(
   const deadline = startDeadline(input.signal, timeoutMs, origin, input.onCut);
   const { controller, onSettled } = deadline;
   const recorder = startRecorder(input, controller.signal);
-  // The clock of the start of the trial, as the timer: fake timers that the body installs replace
-  // `performance`, and their time would make the duration negative.
-  // The same clock also checks synchronous work that blocked the timer.
   const result: TrialResult = {
     trial,
     outcome: 'error',
@@ -414,6 +212,8 @@ export async function runTrial<I, E>(
     // Work that outlives the trial stops with it, including a scorer's pending model call.
     deadline.close();
   }
+  // The clock of the start of the trial also checks synchronous work that blocked the timer.
+  // Fake timers installed by the body replace `performance` and could make the duration negative.
   result.durationMs = Math.max(0, origin.clock.now() - origin.started);
   recorder.fill(result);
   return stopped ? { stopped: result } : result;
@@ -428,36 +228,6 @@ function applyVerdict(result: TrialResult, verdict: TrialVerdict): void {
   result.outcome = verdict.outcome;
   result.scores = verdict.scores;
   if (verdict.error !== undefined) result.error = verdict.error;
-}
-
-/**
- * The value of `ctx.attach` as the event records it (`undefined` becomes `null`). Throws a
- * `TypeError` that marks a mistake in the use of trialkit (`misuse`) for a name or a value that
- * the event cannot hold.
- */
-function checkedAttachment(name: unknown, value: unknown): unknown {
-  if (typeof name !== 'string') {
-    throw misuse(new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`));
-  }
-  if (name === RUN_ATTACHMENT) {
-    throw misuse(
-      new TypeError(
-        `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
-      ),
-    );
-  }
-  const recorded = value === undefined ? null : value;
-  // Check the value where the task calls `attach`, so that its line is in the stack. A
-  // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
-  // would end before `RunCompleted`.
-  try {
-    return JSON.parse(eventText(recorded, ATTACHMENT_LEVELS)) as unknown;
-  } catch (error) {
-    const reason = error instanceof NotJson ? error.reason : errorMessage(error);
-    throw misuse(
-      new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${reason}`),
-    );
-  }
 }
 
 /**
@@ -561,66 +331,6 @@ export function failureDetail({ scores, error }: TrialResult): string | undefine
   const failed = scores.find((score) => !score.pass);
   if (failed !== undefined) return `${failed.name}: ${failed.reason ?? `value ${failed.value}`}`;
   return error === undefined ? undefined : `${error.name}: ${error.message}`;
-}
-
-// A Jest spy does not expose the clock of its wrapped function. Other methods installed by the same
-// fake clock expose it, including the list of methods that clock replaced.
-const CLOCK_SOURCES = [
-  'clearTimeout',
-  'setInterval',
-  'clearInterval',
-  'setImmediate',
-  'clearImmediate',
-  'Date',
-  'performance',
-] as const;
-
-/**
- * Detects clock-marked fake timers, also through a Jest call-through spy when another method exposes
- * that clock. A mock marker alone is not enough: the spy may wrap a real timer. Legacy timers and a
- * fake timer whose clock is hidden on every installed method cannot be reliably detected. Never throws.
- */
-function fakeTimers(): boolean {
-  try {
-    const timer = globalThis.setTimeout;
-    if (hasClock(timer)) return true;
-    if (!('_isMockFunction' in timer) || timer._isMockFunction !== true) return false;
-    const getImplementation =
-      'getMockImplementation' in timer ? timer.getMockImplementation : undefined;
-    const implementation =
-      typeof getImplementation === 'function' ? getImplementation.call(timer) : undefined;
-    return anotherClockFakesTimeout(implementation);
-  } catch {
-    return false;
-  }
-}
-
-function hasClock(value: object): boolean {
-  const clock = 'clock' in value ? value.clock : undefined;
-  return typeof clock === 'object' && clock !== null;
-}
-
-function anotherClockFakesTimeout(implementation: unknown): boolean {
-  // Timer globals are runtime-dependent (for example, browsers need not have setImmediate).
-  const globals = globalThis as unknown as Record<string, unknown>;
-  for (const name of CLOCK_SOURCES) {
-    if (clockFakesTimeout(globals[name], implementation)) return true;
-  }
-  return false;
-}
-
-function clockFakesTimeout(source: unknown, implementation: unknown): boolean {
-  if ((typeof source !== 'object' || source === null) && typeof source !== 'function') return false;
-  if (!('clock' in source)) return false;
-  const otherClock = source.clock;
-  if (typeof otherClock !== 'object' || otherClock === null || !('methods' in otherClock))
-    return false;
-  const original = '_setTimeout' in otherClock ? otherClock._setTimeout : undefined;
-  return (
-    Array.isArray(otherClock.methods) &&
-    otherClock.methods.includes('setTimeout') &&
-    implementation !== original
-  );
 }
 
 /**

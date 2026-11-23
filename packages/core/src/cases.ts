@@ -3,15 +3,6 @@ import { describeValue, errorMessage } from './text.js';
 import type { EvalCase } from './types.js';
 import { optionNames, rejectUnknownKeys, validateCase } from './validate.js';
 
-const CASE_FIELDS: Record<string, true> = {
-  id: true,
-  input: true,
-  expected: true,
-  tags: true,
-  metadata: true,
-  skip: true,
-  xfail: true,
-};
 const OPTIONAL_CASE_FIELDS = ['expected', 'tags', 'metadata', 'skip', 'xfail'] as const;
 
 /** The options of `casesFromRows`. */
@@ -87,11 +78,6 @@ export function addCase(
   try {
     validateCase(index, value);
     const record = value as Record<string, unknown>;
-    for (const key in record) {
-      if (Object.hasOwn(record, key) && !Object.hasOwn(CASE_FIELDS, key)) {
-        throw new TypeError(`dataset.cases[${index}] has unknown field "${key}"`);
-      }
-    }
     if (!Object.hasOwn(record, 'input')) {
       throw new TypeError(`dataset.cases[${index}].input is required`);
     }

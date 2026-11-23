@@ -158,12 +158,13 @@ describe('sha256Hex', () => {
     );
   });
 
-  it.each(['', 'héllo 😀', '\ud800'])(
-    'hashes the UTF-8 bytes of %j like node:crypto',
-    async (text) => {
-      expect(await sha256Hex(text)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
-    },
-  );
+  it.each(['', 'héllo 😀'])('hashes the UTF-8 bytes of %j like node:crypto', async (text) => {
+    expect(await sha256Hex(text)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
+  });
+
+  it.each(['\ud800', '\udfff', 'a\ud800b'])('rejects a lone surrogate in %j', async (text) => {
+    await expect(sha256Hex(text)).rejects.toThrow(TypeError);
+  });
 });
 
 describe('describeValue', () => {

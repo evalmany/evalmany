@@ -17,6 +17,65 @@ function definition(
 }
 
 describe('fromStream', () => {
+  it.each([
+    ['synchronous iterable', ['a', 'b']],
+    ['undefined', undefined],
+    ['bad iterator', { [Symbol.asyncIterator]: () => ({ next: 1 }) }],
+  ])('reports a %s as a fromStream misuse error', async (_, value) => {
+    const task = fromStream(
+      () => value as never,
+      (parts) => parts.join(''),
+    );
+    const result = await runEval(definition(task));
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.reason).toContain('fromStream');
+  });
+
+  it.each([
+    ['a number', 42],
+    ['null', null],
+  ])('reports %s from next() as a stream misuse and closes the iterator', async (_, value) => {
+    let calls = 0;
+    let closed = false;
+    let collected = false;
+    const source = () => ({
+      [Symbol.asyncIterator]: () => ({
+        next: async () => (++calls === 1 ? value : { done: true, value: undefined }),
+        return: async () => {
+          closed = true;
+          return { done: true, value: undefined };
+        },
+      }),
+    });
+    const task = fromStream(source as never, (parts: string[]) => {
+      collected = true;
+      return parts.join('');
+    });
+    const result = await runEval(definition(task));
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.reason).toContain('fromStream: stream next() must return an object');
+    expect(calls).toBe(1);
+    expect(closed).toBe(true);
+    expect(collected).toBe(false);
+  });
+
+  it('accepts a callable object as an iterator result', async () => {
+    const resultObject = Object.assign(() => {}, { done: false, value: 'right' });
+    let sent = false;
+    const source = () => ({
+      [Symbol.asyncIterator]: () => ({
+        next: async () => {
+          if (sent) return { done: true, value: undefined };
+          sent = true;
+          return resultObject;
+        },
+      }),
+    });
+    const task = fromStream(source as never, (parts: string[]) => parts.join(''));
+    const result = await runEval(definition(task));
+    expect(result.cases[0]?.outcome).toBe('pass');
+  });
+
   it('collects the chunks and records the time to the first chunk', async () => {
     const reporter = memoryReporter();
     async function* chunks() {

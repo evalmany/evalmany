@@ -6,9 +6,9 @@ export { canonicalCases } from './hash.js';
 export { Html, html, raw } from './html.js';
 export { caseRowTooDeep, MAX_CASE_FILE_DEPTH, nestsTooDeep } from './json.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
+export { RUN_ATTACHMENT } from './recorder.js';
 export { validateSpans } from './spans.js';
 export { percent, plural } from './text.js';
-export { RUN_ATTACHMENT } from './trial.js';
 export {
   MAX_TIMER_MS,
   optionNames,

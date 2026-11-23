@@ -5,6 +5,7 @@ import type { Dataset } from './types.js';
 
 /** The SHA-256 of the UTF-8 bytes of the text: 64 lowercase hex digits, with no prefix. */
 export async function sha256Hex(text: string): Promise<string> {
+  if (!text.isWellFormed()) throw new TypeError('sha256Hex: text has a lone surrogate');
   const bytes = new TextEncoder().encode(text);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');

@@ -42,6 +42,7 @@ DEFAULT_TRIAL_TIMEOUT_MS = 120_000
 # What `getattr` gives for an attribute that is not there, as `undefined` is in JavaScript. A
 # message shows it as `undefined`, so that it is the same text in both languages.
 _MISSING: Any = object()
+_CASE_FIELDS = frozenset(("id", "input", "expected", "tags", "metadata", "skip", "xfail"))
 
 # The options of a run, with the default that each entry point shows in its signature. `None`
 # stands for "not given": `resolve_options` turns it into the value that the option has then
@@ -460,10 +461,31 @@ def _check_dataset(eval_name: str, dataset: object) -> str:
             )
         require_text(f"dataset.cases[{index}].id", case.id)
         check_case_marks(case.tags, case.metadata, case.skip, case.xfail, f"dataset.cases[{index}]")
+        _check_case_fields(index, case)
         if case.id in ids:
             raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case.id}"')
         ids.add(case.id)
     return dataset_id
+
+
+def _check_case_fields(index: int, case: EvalCase[Any, Any]) -> None:
+    """Refuse extra instance attributes, including slots of a case subclass."""
+    if type(case) is EvalCase:
+        return
+    for key in getattr(case, "__dict__", {}):
+        if key not in _CASE_FIELDS:
+            raise TypeError(f'dataset.cases[{index}] has unknown field "{key}"')
+    for cls in type(case).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        if isinstance(slots, str):
+            slots = (slots,)
+        for key in slots:
+            if (
+                key not in _CASE_FIELDS
+                and key not in ("__dict__", "__weakref__")
+                and hasattr(case, key)
+            ):
+                raise TypeError(f'dataset.cases[{index}] has unknown field "{key}"')
 
 
 def _require_unique_names(noun: Literal["scorer", "check"], names: Sequence[str]) -> None:

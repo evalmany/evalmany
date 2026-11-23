@@ -107,10 +107,10 @@ export interface SuiteTest {
   /**
    * Runs the test and returns what the runner does with it (`TestReport`). `signal` is the abort
    * signal of the runner's test. With definition-form look-ahead it aborts all in-flight cases;
-   * otherwise it stops this case only. `hooks` let the adapter
-   * check each trial of a test-form case. A test runs once. A second call, for example when the
-   * runner retries the test, gets the first result. The promise rejects when the test cannot run:
-   * the run did not start, the case ran after `set checks`, or `filter` threw.
+   * otherwise it stops this case only. `hooks` let the adapter check each trial of a test-form case.
+   * A test runs once. A second call, for example when the runner retries the test, gets the first
+   * result. The promise rejects when the test cannot run: the run did not start, the case ran after
+   * `set checks`, or `filter` threw.
    */
   run(signal?: AbortSignal, hooks?: TrialHooks): Promise<TestReport>;
 }
@@ -124,17 +124,14 @@ export interface Suite {
   /** Supplies the selected test names before the first test runs. Unselected cases never start. */
   select(names: readonly string[]): void;
   /**
-   * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests.
-   * A trial that still runs (a test that the runner abandoned) is aborted: its `ctx.signal`
-   * aborts. Each reporter gets at most the larger of `trialTimeoutMs` and 120 s to finish its
-   * events and close. It rejects,
-   * so that the runner fails the suite, with one line for each problem (`problems`): a reporter
-   * threw or timed out, the run stopped early
-   * (`summary.stoppedBy`), cases ran but none ran to a verdict (for example when every case
-   * skipped), a failed or errored check whose runner test did not run, a set check made partial
-   * by cases that skipped while running, or a token budget that counted no token.
-   * Without this hook such a run could pass. When no test ran, or the run did not start, it only
-   * releases the declaration; the tests already reported a start error.
+   * Ends the run and closes the reporters. Call it once from a hook that runs after the tests.
+   * It aborts the `ctx.signal` of a trial that still runs, such as a test the runner abandoned.
+   * Each reporter gets at most the larger of `trialTimeoutMs` and 120 s to finish its events and
+   * close. It rejects so that the runner fails the suite, with one line for each problem: a reporter
+   * threw or timed out, the run stopped early, cases ran but none reached a verdict, a failed or
+   * errored check's runner test did not run, running skips made a set check partial, or a token
+   * budget counted no tokens. Without this hook such a run could pass. When no test ran, or the run
+   * did not start, it only releases the declaration; the tests already reported a start error.
    */
   close(): Promise<void>;
 }

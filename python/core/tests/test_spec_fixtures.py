@@ -99,15 +99,30 @@ def policy_fields_of(value: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+class ExtraCase(EvalCase[Any, Any]):
+    """A JavaScript-style case with attributes outside the frozen dataclass fields."""
+
+
+def case_of(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    fields = {"id", "input", "expected", "tags", "metadata", "skip", "xfail"}
+    extras = {key: item for key, item in value.items() if key not in fields}
+    known = {"input": None, **{key: item for key, item in value.items() if key in fields}}
+    if not extras:
+        return EvalCase(**known)
+    case = ExtraCase(**known)
+    for key, item in extras.items():
+        object.__setattr__(case, key, item)
+    return case
+
+
 def dataset_of(value: Any) -> Any:
     if not isinstance(value, dict):
         return value
     cases = value.get("cases")
     if isinstance(cases, list):
-        cases = [
-            EvalCase(**{"input": None, **item}) if isinstance(item, dict) else item
-            for item in cases
-        ]
+        cases = [case_of(item) for item in cases]
     return Dataset(id=value.get("id"), cases=cases)  # type: ignore[arg-type]
 
 
@@ -201,6 +216,20 @@ def test_validation_fixture_gives_the_same_errors_as_typescript() -> None:
 
     assert calls >= 100, "an empty fixture must not pass"
     assert differences == [], "\n" + "\n".join(differences[:40])
+
+
+@pytest.mark.parametrize("call", ["startRun", "createSuite", "runEval"])
+def test_dataset_case_subclass_with_extra_slot_is_refused(call: str) -> None:
+    class ExtraSlotCase(EvalCase[Any, Any]):
+        __slots__ = ("expcted",)
+
+    case = ExtraSlotCase(id="a", input="x")
+    object.__setattr__(case, "expcted", "x")
+    fixture = read_spec("fixtures/validation.json")
+    definition = definition_of(revive(fixture["base"]))
+    definition.dataset.cases[0] = case
+    with pytest.raises(TypeError, match=r'dataset.cases\[0\] has unknown field "expcted"'):
+        run_call(call, definition, {})
 
 
 # --- adapter-reports.json ----------------------------------------------------------------------

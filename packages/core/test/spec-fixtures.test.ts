@@ -149,6 +149,15 @@ describe('validation.json', () => {
     }
   });
 
+  it('refuses a non-enumerable unknown case field', async () => {
+    const given = argumentsOf({ title: 'non-enumerable case typo' });
+    Object.defineProperty(given.definition.dataset.cases[0], 'expcted', { value: 'misspelled' });
+
+    await expect(perform('runEval', given)).rejects.toThrow(
+      'dataset.cases[0] has unknown field "expcted"',
+    );
+  });
+
   it.each(tests.map((test) => [test.title, test] as const))('%s', async (_, test) => {
     const { name, group, value } = test;
     const given = argumentsOf(group, value);

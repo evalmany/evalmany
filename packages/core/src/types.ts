@@ -217,10 +217,10 @@ export interface TrialResult {
 }
 
 /**
- * The result of one case. A case that ends in `skip` after some trials ran (the token budget stopped
- * it before its verdict, or the task called `ctx.skip` in a later trial while the verdict was still
- * open) keeps the `trials`, `passes`, `failures` and `errors` of the trials that ran. A `ctx.skip`
- * after the counted trials decided the verdict keeps the verdict.
+ * The result of one case. A case that ends in `skip` after some trials ran (a run guard or the
+ * token budget stopped it before its verdict, or the task called `ctx.skip` in a later trial while
+ * the verdict was still open) keeps the `trials`, `passes`, `failures` and `errors` of those trials.
+ * A `ctx.skip` after the counted trials decided the verdict keeps the verdict.
  */
 export interface CaseResult {
   caseId: string;

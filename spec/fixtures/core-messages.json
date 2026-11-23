@@ -1,5 +1,5 @@
 {
-  "description": "Core diagnostics show user names and values with describeValue/describe_value. Each call is metric(name,value), rate(name).atLeast(value), rate(name,{over:value}), or wilson(passes,n). The error is a range error (ValueError in Python). Tags use the shared value revival rules.",
+  "description": "Core diagnostics show user names and values with describeValue/describe_value. Each call is metric(name,value), rate(name).atLeast(value), rate(name,{over:value}), rate({name:value,where,over}), or wilson(passes,n). Errors are range errors (ValueError in Python), except rateName, which is a TypeError. Tags use the shared value revival rules.",
   "cases": [
     {
       "call": "metric",
@@ -18,6 +18,34 @@
       "name": "a\"b",
       "value": "wrong",
       "error": "rate \"a\\\"b\": over must be 'cases' or 'trials', got \"wrong\""
+    },
+    {
+      "call": "rateName",
+      "value": "",
+      "where": 5,
+      "over": "wrong",
+      "error": "rate: name must be a non-empty string, got \"\""
+    },
+    {
+      "call": "rateName",
+      "value": 5,
+      "where": 5,
+      "over": "wrong",
+      "error": "rate: name must be a non-empty string, got 5"
+    },
+    {
+      "call": "rateName",
+      "value": {},
+      "where": 5,
+      "over": "wrong",
+      "error": "rate: name must be a non-empty string, got {}"
+    },
+    {
+      "call": "rateName",
+      "value": null,
+      "where": 5,
+      "over": "wrong",
+      "error": "rate: name must be a non-empty string, got null"
     },
     {
       "call": "wilson",

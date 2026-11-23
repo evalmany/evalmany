@@ -1,3 +1,4 @@
+import { describeValue } from './text.js';
 import type { TokenUsage } from './types.js';
 
 /**
@@ -42,5 +43,11 @@ export function fromFunction(
   id: string,
   generate: (request: ModelRequest, signal?: AbortSignal) => ModelReply | Promise<ModelReply>,
 ): ModelClient {
+  if (typeof id !== 'string' || id === '')
+    throw new TypeError(`fromFunction: id must be a non-empty string, got ${describeValue(id)}`);
+  if (typeof generate !== 'function')
+    throw new TypeError(
+      `fromFunction: generate must be a function, got ${describeValue(generate)}`,
+    );
   return { id, generate: async (request, signal) => generate(request, signal) };
 }

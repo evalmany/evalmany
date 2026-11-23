@@ -1,5 +1,5 @@
 import { misuse } from './brands.js';
-import { isPlainObject } from './json.js';
+import { isObject, isPlainObject } from './json.js';
 import { type Span, spanError, validateSpans } from './spans.js';
 import { optionNames, rejectUnknownKeys } from './validate.js';
 
@@ -116,10 +116,10 @@ function importSpans(readableSpans: readonly ReadableSpan[]): {
 }
 
 function importSpan(readable: unknown, index: number): ImportedSpan {
-  if (typeof readable !== 'object' || readable === null || Array.isArray(readable)) {
+  if (!isObject(readable)) {
     bad(`readableSpans[${index}]`, 'a ReadableSpan', readable);
   }
-  const source = readable as ReadableSpan;
+  const source = readable as unknown as ReadableSpan;
   if (source.ended !== true) bad(`readableSpans[${index}].ended`, 'true', source.ended);
   const spanContext = source.spanContext;
   if (typeof spanContext !== 'function') {
@@ -161,10 +161,10 @@ function importSpan(readable: unknown, index: number): ImportedSpan {
 }
 
 function contextOf(value: unknown, field: string): SpanContext {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isObject(value)) {
     bad(field, 'a span context', value);
   }
-  const { traceId, spanId } = value as SpanContext;
+  const { traceId, spanId } = value as unknown as SpanContext;
   validateTraceId(field, traceId);
   validateSpanId(field, spanId);
   return { traceId, spanId };
@@ -222,7 +222,7 @@ function decodedAttribute(key: string, value: unknown): unknown {
 }
 
 function statusOf(value: unknown, index: number): 'ok' | 'error' {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isObject(value)) {
     bad(`readableSpans[${index}].status`, 'an object', value);
   }
   const { code } = value as { readonly code?: unknown };

@@ -97,6 +97,9 @@ export function createTestSuite<I, O>(
 ): Suite {
   const declared = callerFrames(caller);
   const { policy, run: runOptions } = validateTestOptions(name, options);
+  if (typeof declare !== 'function') {
+    throw new TypeError(`describeEval: callback must be a function, got ${describeValue(declare)}`);
+  }
   const checks = options.checks ?? [];
   const tests = new Map(
     declareTests(name, checks.length > 0, declare).map((test) => [test.evalCase.id, test]),

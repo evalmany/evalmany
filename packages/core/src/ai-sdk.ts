@@ -1,3 +1,4 @@
+import { isObject } from './json.js';
 import { type Span, type SpanAttributes, spanError, validateSpans } from './spans.js';
 
 type Json = SpanAttributes[string];
@@ -9,6 +10,8 @@ interface ResponseMessage {
 
 /** The AI SDK step fields the converter reads. No AI SDK package is required. */
 interface Step {
+  readonly functionId?: string | undefined;
+  readonly metadata?: Record<string, unknown> | undefined;
   readonly model?: { readonly modelId?: string; readonly provider?: string };
   readonly response?: {
     readonly modelId?: string;
@@ -48,20 +51,19 @@ export async function spansOfAiSdk(result: Result): Promise<Span[]> {
   }
   let steps: unknown;
   try {
-    steps = await own(result, 'steps');
+    steps = await field(result, 'steps');
   } catch (error) {
     throw spanError('spansOfAiSdk', 'steps rejected', error);
   }
   if (!Array.isArray(steps)) throw bad('steps', 'an array', steps);
   const prefix = crypto.randomUUID();
   const spans: Span[] = [];
-  let previous: readonly unknown[] | undefined;
+  // SDK 7 has responseMessages on the result; its step messages are already local.
+  const history: unknown[] | undefined = 'responseMessages' in result ? undefined : [];
   for (const item of steps) {
     const step = asRecord(item, 'step');
     const response = recordField(step, 'response');
-    const rawMessages = response === undefined ? undefined : own(response, 'messages');
-    const fresh = rawMessages === undefined ? undefined : freshMessages(rawMessages, previous);
-    if (Array.isArray(rawMessages)) previous = rawMessages;
+    const fresh = messagesOf(step, response, history);
     const model = recordField(step, 'model');
     const modelId = model === undefined ? undefined : stringField(model, 'model.modelId');
     const spanId = `${prefix}-${spans.length.toString(36)}`;
@@ -124,7 +126,7 @@ function appendToolSpans(spans: Span[], step: object, parentSpanId: string, pref
     const call = asRecord(item, 'tool call');
     const toolName = requiredString(call, 'toolName');
     const toolCallId = requiredString(call, 'toolCallId');
-    const failed = own(call, 'invalid') === true || errors.has(toolCallId);
+    const failed = field(call, 'invalid') === true || errors.has(toolCallId);
     spans.push({
       name: `execute_tool ${toolName}`,
       spanId: `${prefix}-${spans.length.toString(36)}`,
@@ -134,7 +136,7 @@ function appendToolSpans(spans: Span[], step: object, parentSpanId: string, pref
         toolName,
         toolCallId,
         failed,
-        own(call, 'error') ?? errors.get(toolCallId),
+        field(call, 'error') ?? errors.get(toolCallId),
         results.get(toolCallId),
       ),
       status: failed ? 'error' : 'ok',
@@ -149,16 +151,16 @@ function toolObservations(step: object): {
   const results = new Map<string, unknown>();
   for (const item of arrayField(step, 'toolResults') ?? []) {
     const result = asRecord(item, 'tool result');
-    results.set(requiredString(result, 'toolCallId'), own(result, 'output'));
+    results.set(requiredString(result, 'toolCallId'), field(result, 'output'));
   }
   const errors = new Map<string, unknown>();
   for (const item of arrayField(step, 'content') ?? []) {
     const part = asRecord(item, 'content part');
-    const toolCallId = own(part, 'toolCallId');
+    const toolCallId = field(part, 'toolCallId');
     if (typeof toolCallId !== 'string') continue;
-    const type = own(part, 'type');
-    const invalid = own(part, 'invalid') === true;
-    const error = own(part, 'error');
+    const type = field(part, 'type');
+    const invalid = field(part, 'invalid') === true;
+    const error = field(part, 'error');
     if (type === 'tool-error' || (type === 'tool-call' && (invalid || error !== undefined))) {
       errors.set(toolCallId, error);
     }
@@ -179,7 +181,7 @@ function toolAttributes(
     'gen_ai.tool.name': toolName,
     'gen_ai.tool.call.id': toolCallId,
   };
-  const input = own(call, 'input');
+  const input = field(call, 'input');
   if (input !== undefined) attributes['gen_ai.tool.call.arguments'] = input as Json;
   if (failed) {
     const type = errorType(error);
@@ -190,18 +192,39 @@ function toolAttributes(
   return attributes;
 }
 
-/** v6 repeats earlier `response.messages` by reference. v7 sends only the new step. */
+/** Accumulates only recognized SDK 6 messages; unknown result shapes are step-local. */
+function messagesOf(
+  step: object,
+  response: object | undefined,
+  history: unknown[] | undefined,
+): readonly unknown[] | undefined {
+  const messages = response === undefined ? undefined : field(response, 'messages');
+  if (messages === undefined) return undefined;
+  // SDK 6 steps expose functionId and metadata, even when both values are undefined.
+  const cumulative = history !== undefined && 'functionId' in step && 'metadata' in step;
+  const fresh = freshMessages(messages, cumulative ? history : undefined);
+  if (cumulative) for (const message of fresh) history.push(message);
+  return fresh;
+}
+
+/** Drop a v6 cumulative prefix only when it covers all earlier step messages. */
 function freshMessages(
   messages: unknown,
   previous: readonly unknown[] | undefined,
 ): readonly unknown[] {
   if (!Array.isArray(messages)) throw bad('response.messages', 'an array', messages);
-  if (
-    previous !== undefined &&
-    messages.length >= previous.length &&
-    previous.every((message, index) => message === messages[index])
-  ) {
-    return messages.slice(previous.length);
+  if (previous !== undefined && previous.length > 0 && messages.length >= previous.length) {
+    try {
+      if (
+        previous.every(
+          (message, index) => JSON.stringify(message) === JSON.stringify(messages[index]),
+        )
+      ) {
+        return messages.slice(previous.length);
+      }
+    } catch {
+      // Leave malformed content to the span validator, which reports it as misuse.
+    }
   }
   return messages;
 }
@@ -212,7 +235,7 @@ function assistantMessages(messages: readonly unknown[] | undefined): ResponseMe
   for (const item of messages) {
     const message = asRecord(item, 'response message');
     const role = requiredString(message, 'role');
-    if (role === 'assistant') assistant.push({ role, content: own(message, 'content') });
+    if (role === 'assistant') assistant.push({ role, content: field(message, 'content') });
   }
   return assistant;
 }
@@ -244,13 +267,13 @@ function messageParts(content: unknown): Json[] {
 
 /** Keep unknown JSON-compatible provider parts intact instead of discarding them. */
 function messagePart(value: unknown): Json {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value as Json;
-  const type = own(value, 'type');
-  const text = own(value, 'text');
-  const toolName = own(value, 'toolName');
-  const toolCallId = own(value, 'toolCallId');
-  const input = own(value, 'input');
-  const output = own(value, 'output');
+  if (!isObject(value)) return value as Json;
+  const type = field(value, 'type');
+  const text = field(value, 'text');
+  const toolName = field(value, 'toolName');
+  const toolCallId = field(value, 'toolCallId');
+  const input = field(value, 'input');
+  const output = field(value, 'output');
   if (type === 'text' && typeof text === 'string') return { type: 'text', content: text };
   if (type === 'tool-call' && typeof toolName === 'string') {
     return {
@@ -271,20 +294,18 @@ function messagePart(value: unknown): Json {
 }
 
 function asRecord(value: unknown, label: string): object {
-  if (typeof value !== 'object' || value === null || Array.isArray(value))
-    throw bad(label, 'an object', value);
+  if (!isObject(value)) throw bad(label, 'an object', value);
   return value;
 }
 
 function recordField(record: object, key: string): object | undefined {
-  const value = own(record, key);
+  const value = field(record, key);
   if (value === undefined) return undefined;
   return asRecord(value, key);
 }
 
 function arrayField(record: object, key: string): readonly unknown[] | undefined {
-  if (!Object.hasOwn(record, key)) return undefined;
-  const value = Reflect.get(record, key) as unknown;
+  const value = field(record, key);
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) throw bad(key, 'an array', value);
   return value;
@@ -292,8 +313,7 @@ function arrayField(record: object, key: string): readonly unknown[] | undefined
 
 function stringField(record: object, label: string): string | undefined {
   const key = label.slice(label.lastIndexOf('.') + 1);
-  if (!Object.hasOwn(record, key)) return undefined;
-  const value = Reflect.get(record, key) as unknown;
+  const value = field(record, key);
   if (value === undefined) return undefined;
   if (typeof value !== 'string') throw bad(label, 'a string', value);
   return value;
@@ -301,8 +321,7 @@ function stringField(record: object, label: string): string | undefined {
 
 function numberField(record: object, label: string): number | undefined {
   const key = label.slice(label.lastIndexOf('.') + 1);
-  if (!Object.hasOwn(record, key)) return undefined;
-  const value = Reflect.get(record, key) as unknown;
+  const value = field(record, key);
   if (value === undefined) return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value))
     throw bad(label, 'a finite number', value);
@@ -310,15 +329,18 @@ function numberField(record: object, label: string): number | undefined {
 }
 
 function requiredString(record: object, key: string): string {
-  const value = own(record, key);
+  const value = field(record, key);
   if (typeof value !== 'string') throw bad(key, 'a string', value);
   return value;
 }
 
-function own(record: object, key: string): unknown {
-  return Object.hasOwn(record, key) ? (Reflect.get(record, key) as unknown) : undefined;
+/** SDK result fields can be prototype getters; ignore only inherited Object.prototype members. */
+function field(record: object, key: string): unknown {
+  return Object.hasOwn(record, key) || !(key in Object.prototype)
+    ? (Reflect.get(record, key) as unknown)
+    : undefined;
 }
 
-function bad(field: string, expected: string, value: unknown): TypeError {
-  return spanError('spansOfAiSdk', `${field} must be ${expected}`, value);
+function bad(name: string, expected: string, value: unknown): TypeError {
+  return spanError('spansOfAiSdk', `${name} must be ${expected}`, value);
 }

@@ -154,6 +154,8 @@ def rate(
     refuses it (`checks[0].evaluate must be a function`).
     """
     __tracebackhide__ = True
+    if not isinstance(name, str) or name == "":
+        raise TypeError(f"rate: name must be a non-empty string, got {describe_value(name)}")
     if where is not None:
         require_plain_function("rate: where", where)
     if over is None:

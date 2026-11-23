@@ -201,3 +201,14 @@ export async function rejectedBy(call: () => unknown): Promise<unknown> {
   }
   return undefined;
 }
+
+export const single = (
+  task: EvalDefinition<string, string, string>['task'],
+  overrides: Partial<EvalDefinition<string, string, string>> = {},
+): EvalDefinition<string, string, string> => ({
+  name: 'single',
+  dataset: { id: 'single', cases: [{ id: 'only', input: 'in', expected: 'right' }] },
+  task,
+  scorers: [equals],
+  ...overrides,
+});

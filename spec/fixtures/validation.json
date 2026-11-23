@@ -807,6 +807,44 @@
       }
     },
     {
+      "title": "an unknown case field",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "put": "definition.dataset.cases.0.expcted",
+      "values": ["x", null],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0] has unknown field \"expcted\""
+      }
+    },
+    {
+      "title": "an unknown case field precedes invalid input",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "definition": {
+        "dataset": {
+          "cases": [
+            { "id": "a", "input": { "$number": "Infinity" }, "expcted": "x", "xfial": "typo" }
+          ]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0] has unknown field \"expcted\""
+      }
+    },
+    {
+      "title": "invalid case marks precede an unknown field",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "definition": {
+        "dataset": {
+          "cases": [{ "id": "a", "input": "x", "tags": 5, "expcted": "x" }]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0].tags must be an array of strings, got 5"
+      }
+    },
+    {
       "title": "the tags of a case",
       "put": "definition.dataset.cases.0.tags",
       "values": ["x", 5, [1], ["a", null], {}],

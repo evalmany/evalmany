@@ -1,6 +1,6 @@
-// How core writes and reads JSON. `@trialkit/core/util` exports the parts that other packages need
-// (`canonicalJson`, `isPlainObject`, `jsonLevels`). It imports nothing, so every other module of
-// core can import it. The Python package has the same rules (`jsontext.py`, `util.py`).
+// How core writes and reads JSON. `@trialkit/core/util` exports `canonicalJson` and `isPlainObject`.
+// It imports nothing, so every other module of core can import it. The Python package has the same
+// rules (`_jsontext.py`, `_util.py`).
 
 /**
  * The most levels of arrays and objects that one JSON text may have, where core reads it or writes
@@ -39,6 +39,11 @@ export class NotJson extends TypeError {
     super(reason);
     this.reason = reason;
   }
+}
+
+/** True for a non-null, non-array object, including class instances and cross-realm objects. */
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

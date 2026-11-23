@@ -2,7 +2,14 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
-import { CONFIG_LEVELS, canonicalAt, configText, isPlainObject, NotJson } from './json.js';
+import {
+  CONFIG_LEVELS,
+  canonicalAt,
+  configText,
+  isObject,
+  isPlainObject,
+  NotJson,
+} from './json.js';
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
 import { describeValue, errorMessage } from './text.js';
@@ -56,6 +63,15 @@ const DEFINITION_FIELDS: readonly string[] = [
   'checks',
   ...POLICY_FIELDS,
 ];
+const CASE_FIELDS: Record<string, true> = {
+  id: true,
+  input: true,
+  expected: true,
+  tags: true,
+  metadata: true,
+  skip: true,
+  xfail: true,
+};
 
 /** What `validate` finds out about a definition that it accepts. */
 export interface Validated {
@@ -248,11 +264,6 @@ function requireFunction(path: string, value: unknown): void {
   }
 }
 
-/** An object that is not an array. A class instance counts: a scorer or a reporter can be one. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** Whether the value has the shape of an `AbortSignal`, also one from another realm. */
 function isAbortSignal(value: unknown): boolean {
   if (!isObject(value)) return false;
@@ -261,11 +272,11 @@ function isAbortSignal(value: unknown): boolean {
 }
 
 /** Throws unless the signal, when there is one, is an `AbortSignal`. */
-export function validateSignal(signal: unknown): void {
+export function validateSignal(signal: unknown, name = 'signal'): void {
   if (signal == null) return;
   // An `AbortController` is not one: it has no `aborted`, so nothing would ever stop the run.
   if (!isAbortSignal(signal)) {
-    throw new TypeError(`signal must be an AbortSignal, got ${describeValue(signal)}`);
+    throw new TypeError(`${name} must be an AbortSignal, got ${describeValue(signal)}`);
   }
 }
 
@@ -320,6 +331,9 @@ function validateReporters(reporters: unknown): void {
   }
   for (const [index, reporter] of reporters.entries()) {
     requireFunction(`reporters[${index}].onEvent`, reporter?.onEvent);
+    if (reporter?.close !== undefined) {
+      requireFunction(`reporters[${index}].close`, reporter.close);
+    }
   }
 }
 
@@ -419,6 +433,11 @@ export function validateCase(index: number, evalCase: unknown): void {
   const { id } = evalCase;
   requireText(`dataset.cases[${index}].id`, id);
   validateCaseMarks(evalCase, `dataset.cases[${index}].`);
+  for (const key of Object.getOwnPropertyNames(evalCase)) {
+    if (!Object.hasOwn(CASE_FIELDS, key)) {
+      throw new TypeError(`dataset.cases[${index}] has unknown field "${key}"`);
+    }
+  }
 }
 
 /** Validates the marks shared by dataset cases, rows, and test-form declarations. */

@@ -22,6 +22,15 @@ interface Fixture {
   source: FixtureSpan[];
   expected: { withoutOrigin: unknown[]; withOrigin: unknown[] };
   invalid: { title: string; spans: FixtureSpan[] }[];
+  encodedAttributes: {
+    title: string;
+    key: string;
+    arrays?: number;
+    digits?: number;
+    suffix?: string;
+    error?: string;
+    literal?: boolean;
+  }[];
 }
 
 const fixture = readSpec<Fixture>('fixtures/otel-spans.json');
@@ -133,6 +142,21 @@ describe('OpenTelemetry spansOf', () => {
     expect(spans[1]?.attributes['gen_ai.system_instructions']).toBe('NaN');
     expect(spans[5]?.attributes['gen_ai.tool.call.result']).toBe('Infinity');
     expect(spans[5]?.attributes['lookalike.json']).toBe('["do not decode"]');
+  });
+
+  it.each(fixture.encodedAttributes)('handles encoded attributes: $title', (row) => {
+    const text =
+      row.arrays === undefined
+        ? '1'.repeat(row.digits ?? 0)
+        : `${'['.repeat(row.arrays)}${']'.repeat(row.arrays)}${row.suffix ?? ''}`;
+    const span = new CapturedSpan(source(1, { [row.key]: text }));
+    if (row.literal) {
+      expect(spansOf([span])[0]?.attributes[row.key]).toBe(text);
+    } else {
+      const error = caught(() => spansOf([span]));
+      expect(isMisuse(error)).toBe(true);
+      expect(error.message).toContain(row.error);
+    }
   });
 
   it('lets the core validator reject a valid JSON exponent that decodes to infinity', () => {
