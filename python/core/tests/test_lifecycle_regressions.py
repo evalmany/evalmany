@@ -8,6 +8,7 @@ import sys
 import textwrap
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ import pytest
 from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
 from trialkit.core import EvalCase, Event, TrialContext, run_eval
 from trialkit.core import _events as events_module
+from trialkit.core import _util as util_module
 from trialkit.core._events import EventBus
 from trialkit.core.adapter import start_run
 
@@ -328,24 +330,114 @@ async def test_event_losing_the_race_with_run_completed_is_dropped(
 
 
 @asynctest
-async def test_sync_reporter_reuses_one_daemon_thread_for_events_and_close() -> None:
+async def test_sync_reporters_receive_each_event_in_list_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    second_delivered = threading.Event()
+    seen: list[str] = []
+    first_queue: object | None = None
+    call_in_worker = util_module._call_in_worker
+
+    async def controlled_call(
+        function: Callable[[], Any], submit: Callable[[Callable[[], None]], None]
+    ) -> Any:
+        def enqueue(work: Callable[[], None]) -> None:
+            nonlocal first_queue
+            submit(work)
+            queue = getattr(submit, "__self__", submit)
+            # Control only the schedule, with real workers and callbacks. A separate second
+            # worker must finish before the first is released; a shared worker cannot overtake.
+            if first_queue is None:
+                first_queue = queue
+                assert entered.wait(10)
+            elif queue is not first_queue:
+                assert second_delivered.wait(10)
+
+        return await call_in_worker(function, enqueue)
+
+    class First:
+        def on_event(self, event: Event) -> None:
+            entered.set()
+            assert release.wait(10)
+            seen.append("first")
+
+    class Second:
+        def on_event(self, event: Event) -> None:
+            seen.append("second")
+            second_delivered.set()
+
+    monkeypatch.setattr(util_module, "_call_in_worker", controlled_call)
+    bus = EventBus("run", [First(), Second()])
+    bus.emit({"type": "CaseStarted", "caseId": "case", "tags": []})
+    try:
+        # Both deliveries get their first loop turn before the first callback is released.
+        await asyncio.sleep(0)
+    finally:
+        release.set()
+    assert await bus.close() == ()
+    assert seen == ["first", "second"]
+
+
+@asynctest
+async def test_expired_queued_sync_reporter_does_not_run_after_the_worker_is_released() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    threads: list[threading.Thread] = []
+    seen: list[str] = []
+
+    class First:
+        def on_event(self, event: Event) -> None:
+            threads.append(threading.current_thread())
+            entered.set()
+            release.wait(10)
+
+    class Second:
+        def on_event(self, event: Event) -> None:
+            seen.append("second")
+
+    bus = EventBus("run", [First(), Second()])
+    bus.emit({"type": "RunCompleted", "summary": {}})
+    try:
+        assert await asyncio.to_thread(entered.wait, 10)
+        # A real reporter deadline expires both callbacks while the shared worker is blocked.
+        errors = await bus.close(timeout_ms=20)
+    finally:
+        release.set()
+    await asyncio.to_thread(threads[0].join, 10)
+    assert not threads[0].is_alive()
+    assert [error.name for error in errors] == ["TimeoutError", "TimeoutError"]
+    assert seen == []
+
+
+@asynctest
+async def test_sync_reporters_share_one_daemon_thread_for_events_and_close() -> None:
     threads: list[threading.Thread] = []
     seen: list[str] = []
 
     class Reporter:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
         def on_event(self, event: Event) -> None:
             threads.append(threading.current_thread())
-            seen.append(event["caseId"] if event["type"] == "CaseStarted" else event["type"])
+            name = event["caseId"] if event["type"] == "CaseStarted" else event["type"]
+            seen.append(f"{self.name}:{name}")
 
         def close(self) -> None:
             threads.append(threading.current_thread())
-            seen.append("closed")
+            seen.append(f"{self.name}:closed")
 
-    bus = EventBus("run", [Reporter()])
+    bus = EventBus("run", [Reporter("first"), Reporter("second")])
     for index in range(20):
         bus.emit({"type": "CaseStarted", "caseId": str(index), "tags": []})
     assert await bus.close() == ()
-    assert seen == [*(str(index) for index in range(20)), "closed"]
+    assert seen == [
+        *(f"{name}:{index}" for index in range(20) for name in ("first", "second")),
+        "first:closed",
+        "second:closed",
+    ]
     assert len(set(threads)) == 1
     assert threads[0].daemon
 

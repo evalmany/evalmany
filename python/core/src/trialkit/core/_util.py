@@ -422,7 +422,7 @@ def _start_thread(work: Callable[[], None]) -> None:
 
 
 class _DaemonWorker:
-    """A run-local serial worker for a synchronous reporter, never joined at process exit."""
+    """A run-local serial worker for synchronous callbacks, never joined at process exit."""
 
     def __init__(self) -> None:
         self._queue: SimpleQueue[Callable[[], None] | None] = SimpleQueue()
@@ -469,6 +469,9 @@ async def _call_in_worker(
 
     def work() -> None:
         __tracebackhide__ = True
+        # A shared reporter worker can still hold a job after that reporter's deadline.
+        if future.cancelled():
+            return
         try:
             result = context.run(function)
         except BaseException as error:
