@@ -1,12 +1,14 @@
-// Properties: `readRuns` and `read_runs` find the same runs and the same problems in any file, and
-// in any folder: odd bytes, line ends, byte order marks, depth, big numbers, odd file names and
-// links. Each case writes its files to a folder of its own and reads them in both languages.
+// Properties: `readRuns` and `read_runs` find the same runs, events, kept attachments and problems
+// in any file, and in any folder: odd bytes, line ends, byte order marks, depth, big numbers, odd
+// file names and links, with and without the options `attachments` and `runIds`. Each case writes
+// its files to a folder of its own and reads them in both languages.
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import fc from 'fast-check';
 import { readRuns } from '../../packages/core/dist/esm/node/index.js';
-import { expectSame } from './check.mjs';
-import { text } from './wire.mjs';
+import { inCi } from '../smoke-runtimes.mjs';
+import { expectSame, firstDifference, okOf } from './check.mjs';
+import { numberWire, text } from './wire.mjs';
 
 const REQUIRED = {
   RunStarted: ['time', 'evalName', 'dataset', 'library', 'policy', 'labels'],
@@ -31,8 +33,9 @@ const runId = fc.constantFrom(
   'r\u2028',
   'r\ud800',
 );
-// The text after `"schemaVersion":`. Integers of 400, 4300 and 5000 digits: `JSON.parse` reads
-// them as a double or `Infinity`.
+// The text after `"schemaVersion":`. Integers of 400 and 4301 digits (the member `big` of an event
+// has 400, 4300 or 4301): `JSON.parse` reads each as `Infinity`, and the `int` of Python refuses
+// the longest.
 const schemaVersion = fc.oneof(
   { weight: 8, arbitrary: fc.constant('1') },
   {
@@ -212,11 +215,12 @@ const fileBytes = fc
   });
 
 // Names that sort differently by UTF-16 code units and by code points (U+FF01, U+1F600, U+E000),
-// and folders.
+// and by code units and by case (`B` before `a`), and folders. No two names differ in case only:
+// a file system that ignores case makes one file of them, and the folder of the case would differ
+// from one machine to the next.
 const fileNames = fc.uniqueArray(
   fc.constantFrom(
     'a.jsonl',
-    'b.jsonl',
     'B.jsonl',
     '\uff01.jsonl',
     '\u{1f600}.jsonl',
@@ -239,17 +243,37 @@ const fileKind = fc.constantFrom(
 
 const attachments = fc.constantFrom(undefined, ['run'], ['run', 'reply']);
 
+// The run ids that a case may select: those that the generator makes (not the empty one), and one
+// that it does not make. Most cases select none.
+const selectedRunIds = fc.option(
+  fc.subarray(['r1', 'r2', 'r3', '__proto__', 'constructor', 'r\u2028', 'r\ud800', 'absent']),
+  { nil: undefined, freq: 2 },
+);
+
+/** The value, with a number that JSON cannot write (`Infinity`) in the tagged form of the oracle. */
+function tagged(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : numberWire(value);
+  if (Array.isArray(value)) return value.map(tagged);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([name, member]) => [name, tagged(member)]));
+}
+
+/** The options of a read: the names of the attachments to keep, and the ids of the runs to read. */
+function optionsOf({ names, runIds }) {
+  return { ...(names && { attachments: names }), ...(runIds && { runIds }) };
+}
+
 /** What a reader finds, in the form of the oracle's answer, with `base` cut off the paths. */
-async function found(path, names, base) {
+async function found(path, chosen, base) {
   const files = [];
-  for await (const file of readRuns([path], names ? { attachments: names } : {})) {
+  for await (const file of readRuns([path], optionsOf(chosen))) {
     files.push({
       file: relative(base, file.file).replaceAll('\\', '/'),
       runs: file.runs.map((run) => ({
         runId: run.runId,
         complete: run.complete,
-        events: run.events.map(({ type }) => type).join(' '),
-        attachments: run.attachments.length,
+        events: run.events.map(tagged),
+        attachments: run.attachments.map(tagged),
       })),
       problems: file.problems.map(({ reason, line }) => ({
         reason: reason.replaceAll(base, 'DIR').replaceAll('\\', '/'),
@@ -261,10 +285,14 @@ async function found(path, names, base) {
 }
 
 /** The answer of the oracle in the same form. */
-async function pythonFound(oracle, path, names, base) {
-  const reply = await oracle.ask({ op: 'read', path, attachments: names ?? null });
-  if (!('ok' in reply)) throw new Error(`Python raised ${reply.err}`);
-  return reply.ok.map((file) => ({
+async function pythonFound(oracle, path, { names, runIds }, base) {
+  const reply = await oracle.ask({
+    op: 'read',
+    path,
+    attachments: names ?? null,
+    runIds: runIds ?? null,
+  });
+  return okOf(reply).map((file) => ({
     file: relative(base, file.file).replaceAll('\\', '/'),
     runs: file.runs,
     problems: file.problems.map((problem) => ({
@@ -274,23 +302,48 @@ async function pythonFound(oracle, path, names, base) {
   }));
 }
 
-export function readerProperties(oracle, { directory }) {
-  const root = mkdtempSync(join(directory, 'reader-'));
-  let counter = 0;
-  let linksWork = true;
+/** Compares what the two readers found in `path`, and names the first difference. */
+async function expectSameRuns(oracle, path, chosen, base, what) {
+  const ts = await found(path, chosen, base);
+  const py = await pythonFound(oracle, path, chosen, base);
+  const difference = firstDifference(JSON.stringify(ts), JSON.stringify(py));
+  expectSame(ts, py, `${what}, options ${JSON.stringify(optionsOf(chosen))}\n    ${difference}`);
+}
 
-  /** Makes a link. Where the machine cannot (no right to link on Windows), a copy takes its place. */
-  function link(target, path, bytes) {
+/**
+ * A function that makes a symbolic link. A machine that cannot link (Windows lets administrators
+ * and developers do it) has the target copied and one notice. In CI the call throws: a property
+ * that copies does not test links, and must not pass as if it did.
+ */
+export function linker({ symlink = symlinkSync, env = process.env, log = console.log } = {}) {
+  let told = false;
+  return function link(target, path, bytes) {
     try {
-      if (linksWork) {
-        symlinkSync(target, path, 'file');
-        return;
+      symlink(target, path, 'file');
+      return;
+    } catch (error) {
+      if (inCi(env)) {
+        throw new Error(
+          `cannot make a symbolic link, and the folder property tests links: ${error.message}`,
+          {
+            cause: error,
+          },
+        );
       }
-    } catch {
-      linksWork = false;
+      if (!told) {
+        told = true;
+        log(
+          `! no symbolic links here (${error.message}): the folders of the next cases copy the files, and do not test links`,
+        );
+      }
     }
     writeFileSync(path, bytes);
-  }
+  };
+}
+
+export function readerProperties(oracle, { directory, link = linker() }) {
+  const root = mkdtempSync(join(directory, 'reader-'));
+  let counter = 0;
 
   /** Writes the files of a folder: the first one as a file, the others as their kinds say. */
   function writeFolder(folder, names, kinds, contents) {
@@ -311,17 +364,15 @@ export function readerProperties(oracle, { directory }) {
 
   return [
     {
-      name: 'reading a file: the same runs and problems',
+      name: 'reading a file: the same runs, events, attachments and problems',
       runs: 200,
       seed: 5,
-      arbitrary: fc.tuple(fileBytes, attachments),
-      async predicate([bytes, names]) {
+      arbitrary: fc.record({ bytes: fileBytes, names: attachments, runIds: selectedRunIds }),
+      async predicate({ bytes, ...chosen }) {
         const path = join(root, `file-${counter++}.jsonl`);
         writeFileSync(path, bytes);
         try {
-          const ts = await found(path, names, root);
-          const py = await pythonFound(oracle, path, names, root);
-          expectSame(ts, py, `bytes ${bytes.toString('hex')}`);
+          await expectSameRuns(oracle, path, chosen, root, `bytes ${bytes.toString('hex')}`);
         } finally {
           rmSync(path, { force: true });
         }
@@ -331,19 +382,19 @@ export function readerProperties(oracle, { directory }) {
       name: 'reading a folder: the same runs and problems, from the same files',
       runs: 60,
       seed: 6,
-      arbitrary: fc.tuple(
-        fc.array(fileBytes, { minLength: 3, maxLength: 3 }),
+      arbitrary: fc.record({
+        contents: fc.array(fileBytes, { minLength: 3, maxLength: 3 }),
         fileNames,
-        fc.array(fileKind, { minLength: 3, maxLength: 3 }),
-        attachments,
-      ),
-      async predicate([contents, names, kinds, attachmentNames]) {
+        kinds: fc.array(fileKind, { minLength: 3, maxLength: 3 }),
+        names: attachments,
+        runIds: selectedRunIds,
+      }),
+      async predicate({ contents, fileNames: files, kinds, ...chosen }) {
         const folder = join(root, `folder-${counter++}`);
         try {
-          writeFolder(folder, names, kinds, contents);
-          const ts = await found(folder, attachmentNames, folder);
-          const py = await pythonFound(oracle, folder, attachmentNames, folder);
-          expectSame(ts, py, `names ${JSON.stringify(names)} kinds ${JSON.stringify(kinds)}`);
+          writeFolder(folder, files, kinds, contents);
+          const what = `names ${JSON.stringify(files)} kinds ${JSON.stringify(kinds)}`;
+          await expectSameRuns(oracle, folder, chosen, folder, what);
         } finally {
           rmSync(folder, { recursive: true, force: true });
         }

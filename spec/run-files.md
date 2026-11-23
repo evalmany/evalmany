@@ -34,3 +34,4 @@ The TypeScript and Python tests make these folders because repository symlinks a
 ## Fixtures
 
 - `python-run.jsonl`: a run that the Python implementation wrote with `jsonl_file`, without stack traces. The TypeScript test `scenarios.test.ts` reads it with `readRuns` and checks each line against the schema. The Python test `test_read.py` reads it with `read_runs` and expects no problem. A Python test writes the run again and compares it, except for the run id, the times and the durations.
+- `read-runs/ts-run.jsonl`: a run that the TypeScript implementation wrote with `jsonlFile`, before the first publish (library version `0.0.0`). It is a file of the corpus: `expected.json` lists its events, and both readers read it. The TypeScript test `scenarios.test.ts` also checks each line against the schema. No test writes the run again.

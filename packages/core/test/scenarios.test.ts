@@ -371,3 +371,15 @@ describe('a run that the Python implementation wrote', () => {
     for (const line of lines) assertValidEvent(JSON.parse(line));
   });
 });
+
+describe('a run that the TypeScript implementation wrote', () => {
+  const file = fileURLToPath(
+    new URL('../../../spec/fixtures/read-runs/ts-run.jsonl', import.meta.url),
+  );
+
+  it('has only events that match the schema', () => {
+    const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+    expect(lines.length).toBeGreaterThan(10);
+    for (const line of lines) assertValidEvent(JSON.parse(line));
+  });
+});

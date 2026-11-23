@@ -8,7 +8,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import fc from 'fast-check';
 import { infrastructureError, rate, runEval, tag } from '../../packages/core/dist/esm/index.js';
-import { expectSame } from './check.mjs';
+import { expectSame, okOf } from './check.mjs';
 import { comparableEvents, eventDifference } from './events.mjs';
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
@@ -521,12 +521,11 @@ export function scenarioProperties(oracle) {
     arbitrary,
     async predicate(chosen) {
       const ts = await runScenario('parity', chosen);
-      const py = await oracle.ask({ op: 'scenario', name: 'parity', scenario: chosen });
-      if (!('ok' in py)) throw new Error(`Python raised ${py.err}`);
+      const py = okOf(await oracle.ask({ op: 'scenario', name: 'parity', scenario: chosen }));
       const caseIds = chosen.dataset.cases.map((item) => item.id);
       const concurrency = chosen.options?.concurrency ?? 1;
       const { events: tsEvents, ...tsRest } = ts.answer;
-      const { events: pyEvents, ...pyRest } = py.ok;
+      const { events: pyEvents, ...pyRest } = py;
       expectSame(tsRest, pyRest, 'the runs differ');
       const difference = eventDifference(
         comparableEvents(tsEvents, caseIds, '@trialkit/core', concurrency),

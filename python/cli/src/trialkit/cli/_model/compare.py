@@ -276,10 +276,10 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
                 "onlyBase": cases["onlyBase"],
                 "onlyHead": cases["onlyHead"],
             },
-            "comparison": result,
         }
         if any(case["outcome"] in ("pass", "fail") for case in base_latest.run["cases"]):
             series["noComparableCases"] = True
+        series["comparison"] = result
         regression = result["regression"]
         if regression is not None:
             if "cost" in regression:

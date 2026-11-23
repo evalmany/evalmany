@@ -21,6 +21,21 @@ export function reasonOf(answer) {
   return { err: answer.err.replace(/^\w+: (?:\w+: )?/, '') };
 }
 
+/** The `ok` of an oracle reply. A Python exception (`{ err }`) stops the property here, with its text. */
+export function okOf(reply) {
+  if (!('ok' in reply)) throw new Error(`Python raised ${reply.err}`);
+  return reply.ok;
+}
+
+/** Where two texts first differ: the place, and the text around it in each. */
+export function firstDifference(actual, expected) {
+  let index = 0;
+  while (index < actual.length && actual[index] === expected[index]) index++;
+  const start = Math.max(0, index - 50);
+  const near = (text) => JSON.stringify(text.slice(start, index + 100));
+  return `${index}: TypeScript ${near(actual)}, Python ${near(expected)}`;
+}
+
 /** Throws when the two answers are not the same JSON. */
 export function expectSame(ts, py, what = '') {
   const [a, b] = [JSON.stringify(ts), JSON.stringify(py)];

@@ -1,4 +1,6 @@
-// Generated source bytes cover the boundaries that parser upgrades can change.
+// Generated source bytes cover the boundaries that parser upgrades can change: scalars, values
+// that wrap over several lines (block scalars, quoted scalars, flow collections), line ends, and
+// directives.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import fc from 'fast-check';
@@ -52,18 +54,69 @@ const tomlScalar = fc.oneof(
     '{ a = 07:32 }',
   ),
 );
+
+const spaces = (count) => ' '.repeat(count);
+// The text after `input:` for a value of one line, and for the forms that the contract fixes
+// (spec/cases.md): a block scalar whose first line holds only spaces, a quoted scalar that wraps
+// to a line with too few spaces, and a flow item that starts with `?`. A flow item that YAML 1.2
+// forbids, or that YAML 1.1 reads differently, is outside the contract and not generated.
+const oneLine = yamlScalar.map((scalar) => ` ${scalar}`);
+const blockScalar = fc
+  .record({
+    style: fc.constantFrom('|', '>', '|-', '>-', '|+', '>+'),
+    first: fc.constantFrom(undefined, 0, 1, 3, 5),
+    lines: fc.array(fc.constantFrom('a', 'b c', '', '  deeper', 'x: y', '- z'), { maxLength: 3 }),
+  })
+  .map(({ style, first, lines }) => {
+    const content = ['a', ...lines].map((line) => (line === '' ? '' : `${spaces(6)}${line}`));
+    return ` ${style}\n${first === undefined ? '' : `${spaces(first)}\n`}${content.join('\n')}`;
+  });
+const wrappedQuoted = fc
+  .record({
+    quote: fc.constantFrom('"', "'"),
+    indent: fc.integer({ min: 0, max: 8 }),
+    blank: fc.boolean(),
+    item: fc.boolean(),
+  })
+  .map(({ quote, indent, blank, item }) => {
+    const wrapped = `${quote}first\n${blank ? '\n' : ''}${spaces(indent)}second${quote}`;
+    return item ? `\n      - ${wrapped}` : ` ${wrapped}`;
+  });
+const flowCollection = fc.oneof(
+  fc
+    .array(fc.constantFrom('?x', '?y z', '?1', 'plain', '"quoted"', "'single'", '1', 'null'), {
+      minLength: 1,
+      maxLength: 3,
+    })
+    .map((items) => ` [${items.join(', ')}]`),
+  fc
+    .uniqueArray(
+      fc.tuple(
+        fc.constantFrom('?a', 'k', '"q"', '?1', 'b c'),
+        fc.constantFrom('v', '?w', '1', '"s"', 'null', '[?z]'),
+      ),
+      { selector: ([key]) => key, minLength: 1, maxLength: 3 },
+    )
+    .map((pairs) => ` {${pairs.map(([key, value]) => `${key}: ${value}`).join(', ')}}`),
+);
+const yamlValue = fc.oneof(
+  { weight: 4, arbitrary: oneLine },
+  { weight: 1, arbitrary: blockScalar },
+  { weight: 1, arbitrary: wrappedQuoted },
+  { weight: 1, arbitrary: flowCollection },
+);
 const document = fc.oneof(
   fc
     .tuple(
-      yamlScalar,
+      yamlValue,
       fc.constantFrom('\n', '\r\n', '\r'),
       fc.constantFrom('', '%YAML 1.2\n---\n', '%YAML 1.1\n---\n', '%YAML 1.3\n---\n'),
       fc.constantFrom('', 'title: extra\n', 'title: extra\ntitle: again\n', 'cases: []\n'),
       fc.constantFrom('', '    input: 2\n'),
     )
-    .map(([scalar, ending, prefix, suffix, repeat]) => ({
+    .map(([value, ending, prefix, suffix, repeat]) => ({
       extension: 'yaml',
-      text: `${prefix}cases:\n  - id: c\n    input: ${scalar}\n${repeat}${suffix}`.replaceAll(
+      text: `${prefix}cases:\n  - id: c\n    input:${value}\n${repeat}${suffix}`.replaceAll(
         '\n',
         ending,
       ),

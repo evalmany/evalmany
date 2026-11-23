@@ -7,7 +7,8 @@ input to `@trialkit/core` and here, and compares the answers.
 Values travel in a tagged form, so that both sides see the same value:
 
 - `{"$o": [[key, value], ...]}` is an object with its keys in this order.
-- `{"$n": "NaN" | "Infinity" | "-Infinity" | "-0"}` is a number that JSON cannot write.
+- `{"$n": "NaN" | "Infinity" | "-Infinity" | "-0"}` is a number that JSON cannot write. An answer
+  that holds events (`read`) uses this tag for an `Infinity` that the reader found.
 - `{"$big": "-1f40"}` is an integer, as hexadecimal text: `int(text, 16)` has no limit on the number
   of digits, as `int(text)` has. JavaScript sees the double that it rounds to.
 - A string can hold a lone surrogate: JSON escapes carry it.
@@ -19,6 +20,7 @@ types of a number get tested.
 from __future__ import annotations
 
 import asyncio
+import base64
 import builtins
 import contextlib
 import errno
@@ -27,14 +29,19 @@ import io
 import json
 import math
 import sys
+import tempfile
 import time
 from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+from otel_ops import exported_spans
 from scorer_ops import score_request
 
 from trialkit.cases import read_toml_cases, read_yaml_cases
 from trialkit.cli import main as cli_main
+from trialkit.cli._init.workflow import _glob_selects
 from trialkit.cli._model.stats import fall_p_value
 from trialkit.core import (
     AtLeast,
@@ -44,6 +51,7 @@ from trialkit.core import (
     InfrastructureError,
     ScoreValue,
     TrialContext,
+    junit_file,
     pass_at_k,
     pass_hat_k,
     rate,
@@ -118,11 +126,13 @@ def value_op(function: Callable[[Any], Any]) -> Callable[[dict[str, Any]], Any]:
 
 
 def build_error(shape: dict[str, Any], *, floats: bool) -> BaseException:
-    """The exception of the shape: a name, a message, a status, a brand and a cause."""
-    name = shape["name"]
-    if "errno" in shape:
-        error: BaseException = OSError(getattr(errno, shape["errno"]), shape["message"])
+    """The exception of the shape (the format of `errors.mjs`): a name, a message, the fields that
+    the rule reads, and the errors that it links."""
+    message = shape["message"]
+    if "code" in shape:
+        error: BaseException = OSError(getattr(errno, shape["code"]), message)
     else:
+        name = shape.get("constructorName", shape["name"])
         found = getattr(builtins, name, None)
         kind = (
             found
@@ -130,18 +140,32 @@ def build_error(shape: dict[str, Any], *, floats: bool) -> BaseException:
             else type(name, (Exception,), {})
         )
         try:
-            error = kind(shape["message"])
+            error = kind(message)
         except Exception:
             # A built-in that takes other arguments.
-            error = type(name, (Exception,), {})(shape["message"])
+            error = type(name, (Exception,), {})(message)
+    error.name = shape["name"]  # type: ignore[attr-defined]
     if "status" in shape:
         error.status = decode(shape["status"], floats=floats)  # type: ignore[attr-defined]
     if "statusCode" in shape:
         error.status_code = decode(shape["statusCode"], floats=floats)  # type: ignore[attr-defined]
+    if "response" in shape:
+        error.response = SimpleNamespace(  # type: ignore[attr-defined]
+            **{
+                ("status_code" if key == "statusCode" else key): decode(value, floats=floats)
+                for key, value in shape["response"].items()
+            }
+        )
+    if "reason" in shape:
+        error.reason = shape["reason"]  # type: ignore[attr-defined]
     if shape.get("infrastructure"):
         error.trialkit = "infrastructure"  # type: ignore[attr-defined]
     if "cause" in shape:
         error.__cause__ = build_error(shape["cause"], floats=floats)
+    if "lastError" in shape:
+        error.lastError = build_error(shape["lastError"], floats=floats)  # type: ignore[attr-defined]
+    if "errors" in shape:
+        error.errors = [build_error(item, floats=floats) for item in shape["errors"]]  # type: ignore[attr-defined]
     return error
 
 
@@ -168,16 +192,30 @@ def op_dataset(request: dict[str, Any]) -> dict[str, str]:
 # --- reading -----------------------------------------------------------------------------------
 
 
+def wire(value: Any) -> Any:
+    """The value with a number that JSON cannot write (`Infinity`) in its tagged form."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return {"$n": {math.inf: "Infinity", -math.inf: "-Infinity"}.get(value, "NaN")}
+    if isinstance(value, list):
+        return [wire(item) for item in value]
+    if isinstance(value, dict):
+        return {key: wire(item) for key, item in value.items()}
+    return value
+
+
 def op_read(request: dict[str, Any]) -> list[dict[str, Any]]:
-    """What `read_runs` finds: the runs and the problems of each file, in the order of the files."""
+    """What `read_runs` finds: the runs, with their events and kept attachments, and the problems
+    of each file, in the order of the files."""
     found = []
-    for file in read_runs([request["path"]], attachments=request["attachments"]):
+    for file in read_runs(
+        [request["path"]], attachments=request["attachments"], run_ids=request["runIds"]
+    ):
         runs = [
             {
                 "runId": run.run_id,
                 "complete": run.complete,
-                "events": " ".join(event["type"] for event in run.events),
-                "attachments": len(run.attachments),
+                "events": [wire(event) for event in run.events],
+                "attachments": [wire(attachment) for attachment in run.attachments],
             }
             for run in file.runs
         ]
@@ -218,12 +256,6 @@ class Memory:
 
     def on_event(self, event: dict[str, Any]) -> None:
         self.events.append(json.loads(json_text(event)))
-
-
-@scorer(name="equals", version="1")
-def equals(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-    passed = output == case.expected
-    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
 
 def definition_of(
@@ -411,11 +443,26 @@ def op_scenario(request: dict[str, Any]) -> dict[str, Any]:
     return LOOP.run(run_scenario(request["name"], request["scenario"]))
 
 
-def op_cli_compare(request: dict[str, Any]) -> dict[str, Any]:
+def op_cli(request: dict[str, Any]) -> dict[str, Any]:
     stdout, stderr = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
         code = cli_main(request["args"])
     return {"code": code, "stdout": stdout.getvalue(), "stderr": stderr.getvalue()}
+
+
+def op_junit(request: dict[str, Any]) -> str:
+    """The file that `junit_file` writes for the events of one run, as base64 text of its bytes."""
+    with tempfile.TemporaryDirectory(prefix="trialkit-parity-") as folder:
+        path = Path(folder) / "run.xml"
+        reporter = junit_file(path=path)
+        for event in request["events"]:
+            reporter.on_event(event)
+        return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def op_otel(request: dict[str, Any]) -> list[dict[str, Any]]:
+    """The spans `otel_reporter` exports for these events. Ids are omitted."""
+    return exported_spans(request["events"], gen_ai=request["genAi"])
 
 
 # --- the loop ----------------------------------------------------------------------------------
@@ -438,7 +485,10 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "caseFile": op_case_file,
     "scorer": op_scorer,
     "scenario": op_scenario,
-    "cliCompare": op_cli_compare,
+    "cli": op_cli,
+    "junit": op_junit,
+    "otel": op_otel,
+    "initGlob": lambda request: _glob_selects(request["pattern"], request["path"]),
     "fisherTail": lambda request: fall_p_value(request["base"], request["head"]),
 }
 

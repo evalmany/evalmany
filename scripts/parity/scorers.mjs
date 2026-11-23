@@ -13,7 +13,7 @@ import {
   toolCalls,
   toolPolicy,
 } from '../../packages/scorers/dist/esm/index.js';
-import { expectSame } from './check.mjs';
+import { expectSame, okOf } from './check.mjs';
 import { wellFormedText } from './wire.mjs';
 
 const scorers = {
@@ -245,7 +245,7 @@ export async function scorerAnswer(row) {
 export function scorerProperties(oracle) {
   async function compare(row) {
     const ts = await scorerAnswer(row);
-    const py = (await oracle.ask({ op: 'scorer', row })).ok;
+    const py = okOf(await oracle.ask({ op: 'scorer', row }));
     expectSame(ts, py, JSON.stringify(row));
   }
   return [
