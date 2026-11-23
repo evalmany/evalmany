@@ -4,11 +4,12 @@
 // the claim with a citation `[1]` as the answer.
 //
 // The converter keeps three parts: Stanford-GenSearch, AttributedQA and AttrScore-GenSearch. A blind
-// read of 30 cases (calib-audit.md) agreed with the labels of these parts in 16 of 16 and with those
-// of ExpertQA and BEGIN in 7 of 14: ExpertQA labels are noisy in both directions and its references
-// begin with page furniture (`[5] https://...`), and BEGIN judges the conversational frame of a
-// dialogue turn, which the metric does not. LFQA has no item with one reference, and the HAGRID part
-// repeats answers that `hagrid.ts` converts itself.
+// read of 30 cases (a manual audit that is not in the repository) agreed with the labels of these
+// parts in 16 of 16 and with those of ExpertQA and BEGIN in 7 of 14: ExpertQA labels are noisy in
+// both directions and its references begin with page furniture (`[5] https://...`), and BEGIN judges
+// the conversational frame of a dialogue turn, which the metric does not. LFQA has no item with one
+// reference, and the HAGRID part repeats answers that `hagrid.ts` converts itself. A second blind
+// read of 30 kept cases agreed with 21 labels, so the set is a noisy cross-check of HAGRID.
 //
 // The set is manifest-only. The compilation is Apache-2.0 (dataset card), but its parts keep their
 // licenses. Stanford-GenSearch (MIT, github.com/nelson-liu/evaluating-verifiability-in-generative-
@@ -23,17 +24,10 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import {
   arrayAt,
   jsonLines,
@@ -264,6 +258,6 @@ export const attributionbenchConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) {
+if (import.meta.main) {
   await runConverter(attributionbenchConverter, process.argv.slice(2));
 }

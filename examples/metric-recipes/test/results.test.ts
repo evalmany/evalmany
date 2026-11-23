@@ -1,20 +1,32 @@
-// The published results of Wave 1: `results/wave1.json` follows from its own cases and from the
-// committed manifests, and the README and the comparison data quote it, so that its numbers have one
-// source. No model, no key, no network.
+// The published results of Wave 1: `results/wave1.json` follows from its own cases, from the
+// committed manifests and samples and from the judges of the repository, and the README and the
+// comparison data quote it, so that its numbers have one source. No model, no key, no network.
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { wilson } from '@trialkit/core';
+import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
-import { classesOf, classRates } from '../calibrate.ts';
-import { recipeOf } from '../recipes.ts';
-import { type Entry, MODELS, ORDER, type Summary } from '../results/summarize.ts';
-import { kappaStats } from './support.ts';
+import { classesOf, classRates, snapshotOf } from '../calibrate.ts';
+import { NEWS_RUBRIC } from '../real/summeval.ts';
+import { shippedRubric } from '../real/support.ts';
+import {
+  calibrateRecipe,
+  type RecipeFixture,
+  readFixtures,
+  recipeOf,
+  type Settings,
+} from '../recipes.ts';
+import { type Entry, FLAGS, MODELS, ORDER, type Summary } from '../results/summarize.ts';
+import { fakeModel, kappaStats } from './support.ts';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const read = (path: string) => readFile(here(path), 'utf8');
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const summary = JSON.parse(await read('../results/wave1.json')) as Summary;
 const readme = await read('../README.md');
+const modelModule = await read('../model-module.md');
 const comparison = JSON.parse(await read('../../../docs/comparison.json')) as {
   checklists: Record<string, Record<string, { trialkit: { value: string; also?: string[] } }>>;
 };
@@ -26,7 +38,10 @@ const entryOf = (recipe: string, model: string) =>
 const percent = (value: number) => Math.round(value * 100);
 
 /** The numbers that the README and the comparison data show of an agreement: its percent and its interval. */
-const numbersOf = ({ agreement, agreementInterval }: Entry): number[] | undefined =>
+const numbersOf = ({
+  agreement,
+  agreementInterval,
+}: Pick<Entry, 'agreement' | 'agreementInterval'>): number[] | undefined =>
   agreement === undefined || agreementInterval === undefined
     ? undefined
     : [percent(agreement), percent(agreementInterval.low), percent(agreementInterval.high)];
@@ -45,9 +60,12 @@ const rowsOf = (lists: number[][]) => lists.map((numbers) => numbers.join(',')).
 const close = (left: number, right: number) => Math.abs(left - right) < 1e-9;
 
 interface ManifestFile {
+  sample: 'committed' | 'manifest-only';
   fixtures: {
     recipe: string;
+    version: string;
     mapping: string;
+    rubricSha256: string;
     fixtureSha256: string;
     cases: { id: string; split: string; label: boolean | string }[];
   }[];
@@ -57,7 +75,15 @@ async function manifestOf({ set, recipe }: Entry) {
   const manifest = JSON.parse(await read(`../real/manifests/${set}.json`)) as ManifestFile;
   const found = manifest.fixtures.find((fixture) => fixture.recipe === recipe);
   if (found === undefined) throw new Error(`${set}.json has no fixture of ${recipe}`);
-  return found;
+  return { ...found, sample: manifest.sample };
+}
+
+/** The committed sample of an entry, or undefined for a manifest-only set. */
+async function sampleOf(entry: Entry): Promise<RecipeFixture | undefined> {
+  const { sample, version } = await manifestOf(entry);
+  if (sample !== 'committed') return undefined;
+  const text = await read(`../real/samples/${entry.set}/${entry.recipe}.v${version}.json`);
+  return JSON.parse(text) as RecipeFixture;
 }
 
 /** `confusion[stored label][verdict]`: the cases of an entry counted, as a report counts them. */
@@ -72,6 +98,20 @@ function confusionOf(cases: Entry['cases']): Record<string, Record<string, numbe
 }
 
 const sum = (counts: Iterable<number>) => [...counts].reduce((a, b) => a + b, 0);
+
+/** The subset of an entry for one value of a flag. */
+const subsetOf = (entry: Entry, flag: string, value: boolean | string) => {
+  const found = entry.subsets?.find((item) => item.flag === flag && item.value === value);
+  if (found === undefined) throw new Error(`${entry.id} has no subset ${flag} ${String(value)}`);
+  return found;
+};
+
+/** The rate of a class of an entry or a subset. */
+const classOf = (classes: Entry['classes'], name: string) => {
+  const found = classes?.find((item) => item.name === name);
+  if (found === undefined) throw new Error(`no class ${name}`);
+  return found;
+};
 
 describe('results/wave1.json', () => {
   it('has an entry for each recipe, set and model of the table, in the order of the README', () => {
@@ -119,6 +159,26 @@ describe('results/wave1.json', () => {
     ]);
   });
 
+  it('flags the cases that the analysis splits, on every case of their sets', () => {
+    // The flag of each set; a case of another set carries none.
+    const wanted: Record<string, string> = {
+      'mtbench/preference': 'tie',
+      'hagrid/citation-grounding': 'repeatsSentence',
+      'ragtruth/faithfulness': 'implicitOnly',
+      'ragtruth/context-alignment': 'implicitOnly',
+      'summeval-news/summary-quality': 'failBy',
+    };
+    for (const entry of table) {
+      const flag = wanted[`${entry.set}/${entry.recipe}`];
+      for (const item of entry.cases) {
+        expect(
+          FLAGS.filter((name) => name in item),
+          entry.id,
+        ).toEqual(flag ? [flag] : []);
+      }
+    }
+  });
+
   describe.each(summary.entries.map((entry) => [entry.id, entry] as const))('%s', (_id, entry) => {
     it('follows from its cases: counts, interval, rates, balanced accuracy and kappa', () => {
       const { cases, n } = entry;
@@ -146,6 +206,25 @@ describe('results/wave1.json', () => {
       expect(entry.orderFlips !== undefined).toBe(recipeOf(entry.recipe).calls > 1);
     });
 
+    it('has a subset for each value of each flag of its cases, which follows from them', () => {
+      const wanted = FLAGS.flatMap((flag) =>
+        [...new Set(entry.cases.flatMap((item) => (flag in item ? [item[flag]] : [])))]
+          .sort((a, b) => (String(a) < String(b) ? -1 : 1))
+          .map((value) => {
+            const chosen = entry.cases.filter((item) => item[flag] === value);
+            const agreed = chosen.filter(({ label, verdict }) => label === verdict).length;
+            const { classes } = classRates(confusionOf(chosen), classesOf(recipeOf(entry.recipe)));
+            const { low, high } = wilson(agreed, chosen.length);
+            return { flag, value, n: chosen.length, agreed, low, high, classes };
+          }),
+      );
+      const found = (entry.subsets ?? []).map(({ agreementInterval, agreement, ...rest }) => {
+        expect(agreement).toBe(rest.agreed / rest.n);
+        return { ...rest, ...agreementInterval };
+      });
+      expect(found).toEqual(entry.status === 'complete' ? wanted : []);
+    });
+
     it('covers the holdout of its manifest, with its labels, hash and mapping', async () => {
       // The fixture of a superseded run was rebuilt: its overlap with the replacement is tested apart.
       if (entry.status === 'superseded') return;
@@ -163,12 +242,30 @@ describe('results/wave1.json', () => {
       expect(entry.mapping).toBe(fixture.mapping);
     });
 
+    it('carries the flags of the committed sample', async () => {
+      const sample = entry.status === 'superseded' ? undefined : await sampleOf(entry);
+      if (sample === undefined) return;
+      const flagsOf = new Map(
+        sample.cases.map(({ evalCase }) => [
+          evalCase.id,
+          FLAGS.filter((flag) => evalCase.metadata?.[flag] !== undefined).map((flag) => [
+            flag,
+            evalCase.metadata?.[flag],
+          ]),
+        ]),
+      );
+      for (const item of entry.cases) {
+        const flags = FLAGS.filter((flag) => flag in item).map((flag) => [flag, item[flag]]);
+        expect(flags, item.caseId).toEqual(flagsOf.get(item.caseId));
+      }
+    });
+
     it('names the judge and its settings, and the provider that answered', () => {
       expect(entry.judge.template).toBe(`${entry.recipe}@1`);
       expect(entry.judge.model).toContain(entry.model);
-      for (const hash of [entry.judge.promptHash, entry.judge.settingsHash, entry.fixtureHash]) {
-        expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
-      }
+      const hashes = [entry.judge.promptHash, entry.judge.settingsHash, entry.fixtureHash];
+      hashes.push(entry.templateHash, entry.requestsHash);
+      for (const hash of hashes) expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
       expect(entry.settings['reasoning_effort']).toBe('none');
       expect(Number.isInteger(entry.settings['max_tokens'])).toBe(true);
       const [provider, via] =
@@ -180,11 +277,14 @@ describe('results/wave1.json', () => {
       if (entry.status !== 'incomplete') expect(entry.usage['cost']).toBeGreaterThan(0);
     });
 
-    it('holds no text of a dataset: ids, labels and verdicts only', () => {
+    it('holds no text of a dataset: ids, labels, verdicts and flags only', () => {
       for (const item of entry.cases) {
-        expect(Object.keys(item)).toEqual(['caseId', 'label', 'verdict']);
+        const keys = Object.keys(item);
+        expect(keys.slice(0, 3)).toEqual(['caseId', 'label', 'verdict']);
+        expect(FLAGS).toEqual(expect.arrayContaining(keys.slice(3)));
         expect(item.caseId).toMatch(/^[^\n]{1,200}$/);
-        for (const value of [item.label, item.verdict]) {
+        for (const key of keys.slice(1)) {
+          const value: unknown = item[key as keyof typeof item];
           expect(['boolean', 'string']).toContain(typeof value);
           if (typeof value === 'string') expect(value).toMatch(/^[a-z]+$/);
         }
@@ -193,56 +293,189 @@ describe('results/wave1.json', () => {
   });
 });
 
-describe('the numbers of the README results', () => {
-  const section = readme.slice(
-    readme.indexOf('## Wave 1 results'),
-    readme.indexOf('## The model module'),
+describe('the judge of each entry is the judge of the repository', () => {
+  /** The rubric of a set: that of its committed sample, the news rubric of SummEval, else the shipped one. */
+  async function rubricOf(entry: Entry): Promise<string> {
+    const sample = await sampleOf(entry);
+    if (sample !== undefined) return sample.rubric;
+    return entry.recipe === 'summary-quality' ? NEWS_RUBRIC : shippedRubric(entry.recipe);
+  }
+
+  /** A model with the id of the judge of the entry, which answers each request as the template asks. */
+  const modelOf = (entry: Entry) => {
+    const { template } = recipeOf(entry.recipe);
+    const json =
+      template.output === 'choice'
+        ? { reason: 'Rebuilt.', label: template.labels?.[0] }
+        : { reason: 'Rebuilt.', pass: true };
+    return fakeModel(() => ({ json }), entry.judge.model);
+  };
+
+  // A template that `pnpm generate:templates` rewrote in place, or a changed rubric, picker or
+  // setting, gives another identity than the run that the table publishes.
+  it.each(table.map((entry) => [entry.id, entry] as const))(
+    '%s: the template, prompt, settings and requests of the run',
+    async (_id, entry) => {
+      const pinned = await manifestOf(entry);
+      const rubric = await rubricOf(entry);
+      expect(sha256(rubric)).toBe(pinned.rubricSha256);
+      const { template } = recipeOf(entry.recipe);
+      expect(entry.templateHash).toBe(`sha256:${sha256(canonicalJson(template))}`);
+      const shipped = (await readFixtures()).find(({ fixture }) => fixture.id === entry.recipe);
+      if (shipped === undefined) throw new Error(`no shipped fixture of ${entry.recipe}`);
+      const settings = entry.settings as Settings;
+      const run = { mode: 'development', concurrency: 1 } as const;
+      const rebuilt = { ...shipped.fixture, rubric };
+      const report = await calibrateRecipe(rebuilt, modelOf(entry), settings, run);
+      const { template: name, model, promptHash, settingsHash } = report.judge ?? {};
+      expect({ template: name, model, promptHash, settingsHash }).toEqual(entry.judge);
+      // A committed sample also gives the requests that the judge sent.
+      if (pinned.sample !== 'committed') return;
+      const folder = new URL(`../real/samples/${entry.set}/`, import.meta.url);
+      const loaded = (await readFixtures(folder)).filter(({ fixture: f }) => f.id === entry.recipe);
+      const snapshot = await snapshotOf(loaded, modelOf(entry), settings);
+      expect(snapshot.recipes).toEqual([
+        {
+          id: entry.recipe,
+          template: entry.judge.template,
+          templateHash: entry.templateHash,
+          requestsHash: entry.requestsHash,
+          fixtureHash: entry.fixtureHash,
+        },
+      ]);
+    },
   );
+});
+
+describe('the numbers of the README results', () => {
+  const section = readme.slice(readme.indexOf('## Wave 1 results'));
+  const bullet = (start: string) =>
+    section.split('\n').find((line) => line.startsWith(`- **${start}`)) ?? '';
   const incomplete = summary.entries.find(({ status }) => status === 'incomplete') as Entry;
   const length = incomplete.errors.causes.find(({ cause }) => cause.endsWith('length'))?.count;
 
-  it('is the table of the JSON: the same rows, n values and agreements', () => {
+  /** The rows that the table shows: a set with ties has a row without them and a row of them. */
+  const wantedRows = ORDER.flatMap((recipe) => {
+    const entries = MODELS.map((model) => entryOf(recipe, model) as Entry);
+    if (!entries[0]?.subsets?.some(({ flag }) => flag === 'tie')) {
+      return [{ key: recipe, n: entries[0]?.holdoutCases, cells: entries.map(numbersOf) }];
+    }
+    return [false, true].map((tie) => {
+      const subsets = entries.map((entry) => subsetOf(entry, 'tie', tie));
+      return {
+        key: `${recipe}${tie ? ' (ties)' : ''}`,
+        n: subsets[0]?.n,
+        cells: subsets.map(numbersOf),
+      };
+    });
+  });
+
+  it('is the table of the JSON: the same rows, n values and agreements; MT-Bench ties apart', () => {
     const rows = [
       ...section.matchAll(
-        /^\| `([\w-]+)` \/ `([\w-]+)`[^|]*\| (\d+)\s*\| ([^|]*?)\s*\| ([^|]*?)\s*\|$/gm,
+        /^\| `([\w-]+)` \/ `([\w-]+)`([^|]*)\| (\d+)\s*\| ([^|]*?)\s*\| ([^|]*?)\s*\|$/gm,
       ),
-    ];
-    expect(rows.map(([, set, recipe]) => `${set}/${recipe}`)).toEqual([...ORDER]);
-    for (const [, set, recipe, n, ...cells] of rows) {
-      const entries = MODELS.map((model) => entryOf(`${set}/${recipe}`, model) as Entry);
-      expect(Number(n), `${set}/${recipe}`).toBe(entries[0]?.holdoutCases);
-      expect(entries[0]?.holdoutCases).toBe(entries[1]?.holdoutCases);
-      for (const [index, entry] of entries.entries()) {
-        const wanted = numbersOf(entry);
-        // An incomplete run publishes no agreement: its cell holds no number.
-        expect(agreementsIn(cells[index] ?? ''), `${set}/${recipe}/${entry.model}`).toEqual(
-          wanted === undefined ? [] : [wanted],
-        );
-      }
+    ].map(([, set, recipe, note = '', n, ...cells]) => ({
+      key: `${set}/${recipe}${note.includes('(ties)') ? ' (ties)' : ''}`,
+      n: Number(n),
+      cells: cells.map((cell) => agreementsIn(cell ?? '')),
+    }));
+    expect(rows.map(({ key }) => key)).toEqual(wantedRows.map(({ key }) => key));
+    for (const [index, row] of rows.entries()) {
+      const wanted = wantedRows[index];
+      expect(row.n, row.key).toBe(wanted?.n);
+      // An incomplete run publishes no agreement: its cell holds no number.
+      const cells = wanted?.cells.map((numbers) => (numbers === undefined ? [] : [numbers]));
+      expect(row.cells, row.key).toEqual(cells);
     }
   });
 
-  it('states the range of the half-widths of the intervals of the JSON', () => {
-    const widths = summary.entries
+  it('states the range of the half-widths of the intervals of the table, the ties apart', () => {
+    const range = (intervals: { low: number; high: number }[]) => {
+      const widths = intervals.map(({ low, high }) => Math.round((high - low) * 50));
+      return [Math.min(...widths), Math.max(...widths)];
+    };
+    const headline = table
       .filter(({ status }) => status === 'complete')
-      .map(
-        ({ agreementInterval }) =>
-          ((agreementInterval?.high ?? 0) - (agreementInterval?.low ?? 0)) * 50,
+      .map((entry) =>
+        entry.subsets?.some(({ flag }) => flag === 'tie')
+          ? subsetOf(entry, 'tie', false).agreementInterval
+          : (entry.agreementInterval as { low: number; high: number }),
       );
-    const range = [Math.min(...widths), Math.max(...widths)].map((width) => Math.round(width));
-    expect(/±(\d+) to ±(\d+)/.exec(section)?.slice(1).map(Number)).toEqual(range);
+    const ties = table
+      .filter(({ subsets }) => subsets?.some(({ flag }) => flag === 'tie'))
+      .map((entry) => subsetOf(entry, 'tie', true).agreementInterval);
+    const stated = [...section.matchAll(/±(\d+) to ±(\d+)/g)].map((found) =>
+      found.slice(1).map(Number),
+    );
+    expect(stated).toEqual([range(headline), range(ties)]);
+  });
+
+  it('quotes the verdicts that two runs on the same cases gave, as the JSON has them', () => {
+    const old = summary.entries.find(({ status }) => status === 'superseded') as Entry;
+    const replacement = new Map(
+      (entryOf('summeval-news/summary-quality', old.model) as Entry).cases.map((item) => [
+        item.caseId,
+        item.verdict,
+      ]),
+    );
+    const shared = old.cases.filter(({ caseId }) => replacement.has(caseId));
+    const differ = shared.filter(({ caseId, verdict }) => replacement.get(caseId) !== verdict);
+    const sentence = section.split('. ').find((text) => text.includes('share')) ?? '';
+    // The sentence ends with the temperature of the runs.
+    const temperature = old.settings['temperature'];
+    expect(numbersIn(sentence)).toEqual([shared.length, differ.length, shared.length, temperature]);
+  });
+
+  it('quotes the HAGRID rates of failure with and without the answers that repeat a sentence', () => {
+    const text = bullet('HAGRID');
+    const [deepseek, haiku] = MODELS.map((model) => {
+      const entry = entryOf('hagrid/citation-grounding', model) as Entry;
+      const all = classOf(entry.classes, 'TNR');
+      const plain = classOf(subsetOf(entry, 'repeatsSentence', false).classes, 'TNR');
+      const repeats = classOf(subsetOf(entry, 'repeatsSentence', true).classes, 'TNR');
+      return { all, plain, repeats };
+    });
+    if (deepseek === undefined || haiku === undefined) throw new Error('two models');
+    // Both judges fail the same number of repeat answers, so the text states it once.
+    expect(deepseek.repeats.hits).toBe(haiku.repeats.hits);
+    expect(numbersIn(text)).toEqual([
+      deepseek.repeats.total,
+      deepseek.all.total,
+      deepseek.repeats.hits,
+      ...[deepseek, haiku].flatMap(({ all, plain }) => [
+        percent(all.hits / all.total),
+        percent(plain.hits / plain.total),
+        plain.hits,
+        plain.total,
+      ]),
+    ]);
+  });
+
+  it('quotes the SummEval failures of the judges on each stored label, as the JSON has them', () => {
+    const [deepseek, haiku] = MODELS.map((model) => {
+      const { classes } = entryOf('summeval-news/summary-quality', model) as Entry;
+      return { passes: classOf(classes, 'TPR'), failures: classOf(classes, 'TNR') };
+    });
+    if (deepseek === undefined || haiku === undefined) throw new Error('two models');
+    expect(numbersIn(bullet('SummEval')).slice(0, 5)).toEqual([
+      deepseek.passes.total - deepseek.passes.hits,
+      haiku.passes.total - haiku.passes.hits,
+      deepseek.passes.total,
+      deepseek.failures.hits,
+      haiku.failures.hits,
+    ]);
+    expect(haiku.passes.total).toBe(deepseek.passes.total);
   });
 
   it('quotes the counts of the incomplete run as the JSON has them', () => {
-    const bullet = section
-      .split('\n')
-      .find((line) => line.startsWith('- ') && line.includes('IFEval'));
+    const text = bullet('IFEval');
     const wanted = [length, incomplete.holdoutCases, incomplete.settings['max_tokens']];
     wanted.push(incomplete.errors.count - (length ?? 0));
-    for (const number of wanted) expect(numbersIn(bullet ?? '')).toContain(number);
+    for (const number of wanted) expect(numbersIn(text)).toContain(number);
     // The model module says the same of the limits, and of the cases that did not finish.
-    const module = readme.slice(readme.indexOf('## The model module'));
-    const paragraph = module.split('\n\n').find((text) => text.includes('JUDGE_MAX_TOKENS')) ?? '';
+    const paragraph =
+      modelModule.split('\n\n').find((part) => part.includes('JUDGE_MAX_TOKENS')) ?? '';
     const haiku = entryOf('ifeval/instruction-following', 'haiku') as Entry;
     for (const number of [
       haiku.settings['max_tokens'],

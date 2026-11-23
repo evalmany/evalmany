@@ -331,6 +331,21 @@ def test_invalid_settings_are_refused_before_a_report_is_reserved_or_the_model_i
     assert_nothing_written(tmp_path, module_path)
 
 
+@pytest.mark.parametrize("name", ["model", "settings"])
+def test_a_module_that_does_not_export_model_or_settings_is_refused_before_the_report(
+    tmp_path: Path, name: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    module_path.write_text(
+        module_path.read_text(encoding="utf-8") + f"\ndel {name}\n", encoding="utf-8"
+    )
+    result = run(tmp_path, module_path)
+    assert result.returncode != 0
+    assert f"The supplied module must export {name}" in result.stderr
+    assert not (tmp_path / "report.json").exists()
+    assert_nothing_written(tmp_path, module_path)
+
+
 @pytest.mark.parametrize("kind", ["file", "directory"])
 def test_an_existing_report_path_is_refused_before_model_calls(tmp_path: Path, kind: str) -> None:
     module_path = write_fake_model(tmp_path)

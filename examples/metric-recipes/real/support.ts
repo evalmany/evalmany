@@ -1,9 +1,15 @@
 // What the converters of RAGTruth, HAGRID, AttributionBench, SummEval and FRANK share beyond
-// common.ts: a selection with strata and a joint cap per group ("Conversion" in
+// shared/: a selection with strata and a joint cap per group ("Conversion" in
 // spec/calibration.md), JSON Lines rows with checked fields, and the rubric of a shipped fixture.
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { readFixtures, type Split } from '../recipes.ts';
-import { type Candidate, rankOf, type Selection, splitGroups } from './common.ts';
+import {
+  type Candidate,
+  checkSelection,
+  rankOf,
+  type Selection,
+  splitGroups,
+} from './shared/selection.ts';
 
 const SPLITS: readonly Split[] = ['development', 'holdout'];
 const byText = (a: string, b: string) => (a < b ? -1 : 1);
@@ -370,16 +376,18 @@ function pickItems<T>(
 }
 
 /**
- * Selects the cases of one recipe like `selectCases` of common.ts, with two more rules of
- * "Conversion": the labels of a split take the same mix of strata, and a cap per group over all
- * labels (`capPerGroup`) fills the scarcest label first. The result does not depend on the order of
- * `candidates`. Throws when a split cannot fill a count.
+ * Selects the cases of one recipe by the rules of "Conversion": it ranks the candidates, caps them
+ * by group, gives each group to a split and takes the first items of each label by rank. The labels
+ * of a split take the same mix of strata, and a cap per group over all labels (`capPerGroup`) fills
+ * the scarcest label first. The result does not depend on the order of `candidates`. Throws when a
+ * split cannot fill a count.
  */
 export function selectBalanced<T>(
   selection: Selection,
   candidates: readonly Stratified<T>[],
   rules: BalanceRules,
 ): Record<Split, Stratified<T>[]> {
+  checkSelection(selection);
   checkRules(rules);
   const wanted = (split: Split) =>
     new Map(Object.entries(rules.perLabel[split]).filter(([, count]) => count > 0));

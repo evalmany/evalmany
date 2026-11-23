@@ -18,6 +18,7 @@ import {
   type Mode,
   pilotFixtures,
   type Recipe,
+  type RecipeFixture,
   type RecipeReport,
   type Run,
   readFixtureFolders,
@@ -77,6 +78,11 @@ function requireFixtures(fixtures: readonly LoadedRecipe[]): void {
   if (fixtures.length === 0) throw new TypeError('fixtures must be a nonempty array');
 }
 
+/** The hash of every request that the judge sends for a fixture under the settings, after the check of each case. */
+export async function requestsHashOf(fixture: RecipeFixture, settings: Settings): Promise<string> {
+  return sha256(canonicalJson(await checkFixture(fixture, settings)));
+}
+
 /** Checks every fixture, then hashes what the judges would send: the requests, not a copy of the prompt. */
 export async function snapshotOf(
   fixtures: readonly LoadedRecipe[],
@@ -87,13 +93,13 @@ export async function snapshotOf(
   canonicalJson(settings); // Programmatic callers also pass JSON settings.
   const recipes: Snapshot['recipes'] = [];
   for (const { fixture, fixtureHash } of fixtures) {
-    const requests = await checkFixture(fixture, settings);
+    const requestsHash = await requestsHashOf(fixture, settings);
     const { template } = recipeOf(fixture.id);
     recipes.push({
       id: fixture.id,
       template: `${template.id}@${template.version}`,
       templateHash: await sha256(canonicalJson(template)),
-      requestsHash: await sha256(canonicalJson(requests)),
+      requestsHash,
       fixtureHash,
     });
   }
@@ -233,6 +239,12 @@ export function parseArguments(argv: readonly string[]): Arguments {
   }
   if (modulePath && (mode === 'development' || mode === 'holdout') && rest.length === 2) {
     const [freezePath, reportPath] = rest as [string, string];
+    // The report is reserved before the freeze is saved: one file for both spoils the run.
+    if (resolve(freezePath) === resolve(reportPath)) {
+      throw new TypeError(
+        `FREEZE_JSON and REPORT_JSON must name different files, got ${describeValue(freezePath)} and ${describeValue(reportPath)}`,
+      );
+    }
     return { modulePath, run: run(mode), freezePath, reportPath, fixtures };
   }
   throw new Error(USAGE);
@@ -359,23 +371,30 @@ async function fixturesOf({ fixtures, run }: Arguments): Promise<LoadedRecipe[]>
   return run.mode === 'pilot' ? pilotFixtures(loaded) : loaded;
 }
 
+/**
+ * The model and the settings that the supplied module exports. A person selects the module at run
+ * time, so a static import cannot name it.
+ */
+async function suppliedModule(
+  modulePath: string,
+): Promise<{ model: ModelClient; settings: Settings }> {
+  const imported: object = await import(pathToFileURL(resolve(modulePath)).href);
+  for (const name of ['model', 'settings']) {
+    if (!(name in imported)) throw new TypeError(`The supplied module must export ${name}`);
+  }
+  const { model, settings } = imported as { model: ModelClient; settings: unknown };
+  return { model, settings: settingsFrom(settings) };
+}
+
 async function main() {
   const args = parseArguments(process.argv.slice(2));
   const { modulePath, reportPath, run } = args;
-  // A person selects this module at run time; a static import cannot name their client.
-  const supplied = (await import(pathToFileURL(resolve(modulePath)).href)) as {
-    model: ModelClient;
-    settings: unknown;
-  };
-  const settings = settingsFrom(supplied.settings);
-  if (!supplied.model) {
-    throw new TypeError('The supplied module must export model');
-  }
+  const { model, settings } = await suppliedModule(modulePath);
   // Whatever can refuse the run without a model call comes before the report exists: a refused run
   // leaves no file, so its report path stays free.
   const fixtures = await fixturesOf(args);
   const smoke = !fixtures.some(({ fixture }) => fixture.real === true);
-  const snapshot = await snapshotOf(fixtures, supplied.model, settings);
+  const snapshot = await snapshotOf(fixtures, model, settings);
   // The pilot reads and writes no freeze.
   const freeze =
     run.mode === 'pilot' || args.freezePath === undefined
@@ -393,7 +412,7 @@ async function main() {
     let failure: Error | undefined;
     try {
       if (freeze) await freezeSnapshot(snapshot, freeze.split, freeze.path);
-      const report = await calibrateRecipes(fixtures, supplied.model, snapshot, run, (done) =>
+      const report = await calibrateRecipes(fixtures, model, snapshot, run, (done) =>
         completed.push(done),
       );
       if (!report.complete)
@@ -417,6 +436,4 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await main();
-}
+if (import.meta.main) await main();

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PILOT_CASES, PILOT_RECIPES, recipeOf } from '../recipes.ts';
@@ -182,6 +182,22 @@ describe('the pilot, the folders and the calls at the same time', () => {
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain('--fixtures must name a folder');
       expect(result.stderr).not.toContain('the module must not load');
+    });
+  });
+
+  it('refuses one file for the freeze and the report before it loads the module', async () => {
+    await inFolder(async (directory) => {
+      const modulePath = join(directory, 'model.mjs');
+      await writeFile(modulePath, 'throw new Error("the module must not load");');
+      const file = join(directory, 'same.json');
+      // The same path, and the same path spelled through another folder.
+      for (const other of [file, [directory, 'x', '..', 'same.json'].join(sep)]) {
+        const result = run([modulePath, 'development', file, other]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('FREEZE_JSON and REPORT_JSON must name different files');
+        expect(result.stderr).not.toContain('the module must not load');
+        expect(existsSync(file)).toBe(false);
+      }
     });
   });
 

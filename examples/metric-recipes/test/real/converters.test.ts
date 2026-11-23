@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { buildFixture } from '../../real/common.ts';
 import {
   answerRecall,
   looksEnglish,
@@ -26,6 +25,7 @@ import {
   musiqueTwins,
   sufficiencyCandidates,
 } from '../../real/musique.ts';
+import { buildFixture } from '../../real/shared/fixture.ts';
 import { squadCandidates, squadRows } from '../../real/squad.ts';
 import { evenly, perStratum } from '../../real/strata.ts';
 import { sufficiencyConverter, sufficiencyFixture } from '../../real/sufficiency.ts';
@@ -134,7 +134,7 @@ describe('WikiContradict', () => {
       'x',
       'y',
       'Explicit',
-      'Same',
+      'Different',
       'P',
       'https://u',
     ];
@@ -143,6 +143,36 @@ describe('WikiContradict', () => {
         csv([header, [String(id), String(question), ...rest], [String(id), 'other', ...rest]]),
       ),
     ).toThrow('two different rows');
+  });
+
+  it('reads samepassage, and stops where it and the text disagree, but on the known questions', () => {
+    const row = (id: string, second: string, flag: string) => [
+      id,
+      'When?',
+      'In 1911.',
+      second,
+      '1911',
+      '1890',
+      'Explicit',
+      flag,
+      'Page',
+      page,
+    ];
+    // 164 and 165 are `Same` with two texts that differ by a doubled space: they stay conflicts.
+    expect(contradictRows(csv([header, row('164', 'In  1911.', 'Same')]))[0]?.contexts).toEqual([
+      'In 1911.',
+      'In  1911.',
+    ]);
+    for (const [id, second, flag] of [
+      ['7', 'In 1911.', 'Different'],
+      ['7', 'In 1890.', 'Same'],
+      ['164', 'In 1911.', 'Same'],
+      ['164', 'In 1890.', 'Different'],
+    ] as const) {
+      expect(() => contradictRows(csv([header, row(id, second, flag)])), `${id} ${flag}`).toThrow(
+        `question ${id} has samepassage "${flag}"`,
+      );
+    }
   });
 });
 

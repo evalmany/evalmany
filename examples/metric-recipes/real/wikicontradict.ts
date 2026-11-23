@@ -1,12 +1,13 @@
 // WikiContradict (IBM Research): a person found two statements of a Wikipedia page that contradict
 // each other and wrote a question that they answer differently. The two statements are the sources
 // of a case, and its label is `conflicting`, the third class of the `context-sufficiency` fixture
-// that `sufficiency.ts` builds. A question whose two passages are the same text gives no case: such
-// a page contradicts itself, which often takes knowledge from outside the text.
+// that `sufficiency.ts` builds. A question whose two passages are the same text (60 of the 253)
+// gives no case: such a page contradicts itself, which often takes knowledge from outside the text.
 import type { Metadata } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import { type Dataset, evidenceFits, provenance } from './common.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits } from './shared/selection.ts';
 import { inStratum, NO_STRATUM } from './strata.ts';
 import { clip, type Stratified } from './support.ts';
 
@@ -113,6 +114,29 @@ function kindOf(value: string, where: string): ContradictRow['kind'] {
 /** One passage of the file (4 rows) keeps the Wikipedia maintenance tag `[contradictory]`: it would tell the judge the label. */
 const untagged = (text: string) => text.replace(/ ?\[contradictory\]/g, '').trim();
 
+/**
+ * The questions whose `samepassage` is `Same` while their two passages differ as text: 164 and 165
+ * differ by a doubled space, and 126 holds two different passages. The rule of this converter is the
+ * text, so it keeps them as conflicts; 164 and 165 are in the holdout (the known converter defect of
+ * the README). The next wave drops a question by the flag and removes this list. Until then a
+ * rebuild stops when the flag and the text disagree on any other question.
+ */
+const SAME_BY_FLAG_ONLY: readonly string[] = ['126', '164', '165'];
+
+/** The flag `samepassage` of the dataset and the text rule agree, except on `SAME_BY_FLAG_ONLY`. */
+function checkSamePassage(row: ContradictRow, flag: string, where: string): void {
+  const sameText = row.contexts.length === 1;
+  const known = SAME_BY_FLAG_ONLY.includes(row.id);
+  const agrees = known ? flag === 'Same' && !sameText : (flag === 'Same') === sameText;
+  if (!agrees) {
+    const texts = sameText ? 'the same text' : 'two texts';
+    const listed = known ? ', and SAME_BY_FLAG_ONLY lists it' : '';
+    throw new TypeError(
+      `${where}: question ${row.id} has samepassage ${describeValue(flag)} and passages of ${texts}${listed}`,
+    );
+  }
+}
+
 /** The rows of the CSV file. A question that the file lists twice, with the same fields, counts once. */
 export function contradictRows(text: string): ContradictRow[] {
   const [header = [], ...table] = parseCsv(text);
@@ -149,6 +173,7 @@ export function contradictRows(text: string): ContradictRow[] {
     })) {
       if (value === '') throw new TypeError(`${where}: ${name} is blank`);
     }
+    checkSamePassage(row, field('samepassage'), where);
     rows.set(row.id, row);
   }
   return [...rows.values()];

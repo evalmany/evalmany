@@ -500,7 +500,7 @@ for flip in report.stability.unstable:
 
 Evals do not repeat a judge, so a stability measured here is the judge's variance on fixed outputs. [Stability](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability) pins the rules.
 
-Nine of the 25 metric templates and the pairwise judge were calibrated on public labeled data for DeepSeek V4.1 Flash and Claude Haiku 5.5, with human labels and, for instruction following, the labels of the IFEval verifiers (the [Wave 1 results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#wave-1-results) list the recipes and the numbers); the other 16 metric templates have fictional smoke fixtures only. An app still calibrates on its own data.
+Nine of the 25 metric templates and the pairwise judge were calibrated on public labeled data for DeepSeek V4.1 Flash and Claude Haiku 5.5, with human labels and, for instruction following, the labels of the IFEval verifiers: `faithfulness_v1`, `context_alignment_v1`, `citation_grounding_v1`, `summary_quality_v1`, `context_ranking_v1`, `reference_coverage_v1`, `context_sufficiency_v1`, `answer_relevance_v1`, `instruction_following_v1` (Haiku only) and `preference_v1` (the [Wave 1 results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#wave-1-results) list the numbers); the other 16 have only the fictional smoke fixtures, and an app still calibrates on its own data.
 
 ## Generate cases
 

@@ -17,7 +17,6 @@ import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises
 import { dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { describeValue, errorMessage } from '@trialkit/core/util';
-import { converterOptions, download, isMainModule } from './common.ts';
 import {
   IFEVAL,
   IFEVAL_FILE,
@@ -27,6 +26,8 @@ import {
   responsesOf,
   verifiablePrompts,
 } from './ifeval.ts';
+import { converterOptions } from './shared/cli.ts';
+import { download } from './shared/download.ts';
 import { jsonLines, recordOf } from './support.ts';
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
@@ -211,26 +212,50 @@ function answerOf(body: unknown, where: string): Answer {
 
 type Outcome = { answer: Answer } | { error: Error; retry: boolean };
 
-/** One request. A 429, a 5xx and a network error may pass on a retry; any other answer will not. */
+/**
+ * One request. A 429, a 5xx and a network error before a response arrives may pass on a retry; any
+ * other answer will not. A response whose body cannot be read is no retry either: it was sent, so
+ * it may have been paid for. A reply without a response is an answer too: at temperature 0 a retry
+ * pays for the same reply.
+ */
 async function once(
   model: ModelChoice,
   prompt: Prompt,
   deps: Deps,
   where: string,
 ): Promise<Outcome> {
+  let reply: Response;
   try {
-    const reply = await deps.fetch(ENDPOINT, {
+    reply = await deps.fetch(ENDPOINT, {
       method: 'POST',
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { authorization: `Bearer ${deps.key}`, 'content-type': 'application/json' },
       body: JSON.stringify(requestBody(model, prompt.prompt)),
     });
-    if (reply.ok) return { answer: answerOf(await reply.json(), where) };
-    const detail = (await reply.text()).slice(0, 500);
-    const retry = reply.status === 429 || reply.status >= 500;
-    return { error: new Error(`${where}: OpenRouter answered ${reply.status}: ${detail}`), retry };
   } catch (error) {
     return { error: new Error(`${where}: ${errorMessage(error)}`, { cause: error }), retry: true };
+  }
+  let text: string;
+  try {
+    text = await reply.text();
+  } catch (error) {
+    const message = `${where}: the body of the response (status ${reply.status}) cannot be read: ${errorMessage(error)}`;
+    return { error: new Error(message, { cause: error }), retry: false };
+  }
+  if (!reply.ok) {
+    const retry = reply.status === 429 || reply.status >= 500;
+    const detail = text.slice(0, 500);
+    return { error: new Error(`${where}: OpenRouter answered ${reply.status}: ${detail}`), retry };
+  }
+  return { answer: answerOf(jsonOf(text, where), where) };
+}
+
+/** The JSON of a reply, or an error that names the request. */
+function jsonOf(text: string, where: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new SyntaxError(`${where}: the reply is no JSON`, { cause: error });
   }
 }
 
@@ -374,4 +399,4 @@ async function main(argv: readonly string[]) {
   });
 }
 
-if (isMainModule(import.meta.url)) await main(process.argv.slice(2));
+if (import.meta.main) await main(process.argv.slice(2));

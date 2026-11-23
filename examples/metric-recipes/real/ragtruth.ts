@@ -17,18 +17,10 @@ import { readFile } from 'node:fs/promises';
 import type { Metadata } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type BuildContext,
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import {
   arrayAt,
   clip,
@@ -453,4 +445,4 @@ export const ragtruthConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(ragtruthConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(ragtruthConverter, process.argv.slice(2));

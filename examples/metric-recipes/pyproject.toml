@@ -2,7 +2,7 @@
 [project]
 name = "example-metric-recipes"
 version = "0.0.0"
-description = "Calibrate the optional metric recipes of trialkit-judge against fictional human labels."
+description = "Calibrate the optional metric recipes of trialkit-judge against fictional human labels or public labeled datasets."
 requires-python = ">=3.11"
 
 [tool.uv]

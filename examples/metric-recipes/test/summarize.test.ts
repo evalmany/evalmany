@@ -1,19 +1,58 @@
-// The summarizer of the Wave 1 reports, on invented reports and an invented manifest: what it
-// publishes, and the reports that it refuses. No model, no key, no network.
+// The summarizer of the Wave 1 reports, on invented reports, an invented manifest and an invented
+// fixture: what it publishes, and the reports that it refuses. No model, no key, no network.
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { wilson } from '@trialkit/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Config, resultsText, summarize } from '../results/summarize.ts';
-import { kappaStats } from './support.ts';
+import { requestsHashOf } from '../calibrate.ts';
+import {
+  type Config,
+  checkRequests,
+  type Entry,
+  resultsText,
+  type Summary,
+  summarize,
+} from '../results/summarize.ts';
+import { kappaStats, realFixture } from './support.ts';
 
-const HASH = `sha256:${'f'.repeat(64)}`;
 const IDS = Array.from({ length: 8 }, (_, index) => `toy-${index}`);
 /** The stored labels of `IDS`: four passes, then four fails. */
 const LABELS = IDS.map((_, index) => index < 4);
 const AGREE = [true, true, true, true, false, false, false, false];
 const ONE_WRONG = [true, true, true, false, false, false, false, false];
+
+/** The fixture of the toy set as a converter writes it: the last two failures repeat a sentence. */
+const FIXTURE = `${JSON.stringify(
+  {
+    id: 'faithfulness',
+    rubric: 'Toy.',
+    real: true,
+    cases: IDS.map((id, index) => ({
+      evalCase: { id, input: {}, metadata: { repeatsSentence: index >= 6 } },
+      output: {},
+      label: LABELS[index],
+      rationale: 'Toy.',
+      split: 'holdout',
+    })),
+  },
+  null,
+  2,
+)}\n`;
+const SHA256 = createHash('sha256').update(FIXTURE).digest('hex');
+const HASH = `sha256:${SHA256}`;
+const TEMPLATE_HASH = `sha256:${'b'.repeat(64)}`;
+const REQUESTS_HASH = `sha256:${'c'.repeat(64)}`;
+
+/** The freeze row of the toy recipe, as `calibrate` writes it. */
+const frozen = (fixtureHash = HASH) => ({
+  id: 'faithfulness',
+  template: 'faithfulness@1',
+  templateHash: TEMPLATE_HASH,
+  requestsHash: REQUESTS_HASH,
+  fixtureHash,
+});
 
 interface Made {
   verdicts: boolean[];
@@ -79,7 +118,7 @@ function runFile(report: unknown, extra: Record<string, unknown> = {}) {
   return {
     model: 'openrouter:deepseek/toy',
     settings: { temperature: 0, provider: 'toy', reasoning_effort: 'none', max_tokens: 500 },
-    recipes: [{ id: 'faithfulness', template: 'faithfulness@1', fixtureHash: HASH }],
+    recipes: [frozen()],
     split: 'holdout',
     complete: true,
     reports: [report],
@@ -87,11 +126,13 @@ function runFile(report: unknown, extra: Record<string, unknown> = {}) {
   };
 }
 
-const manifest = (hash = HASH.slice('sha256:'.length)) => ({
+const manifest = (hash = SHA256, sample = 'committed') => ({
   name: 'toy',
+  sample,
   fixtures: [
     {
       recipe: 'faithfulness',
+      version: '1',
       mapping: 'toy-faithfulness@1',
       fixtureSha256: hash,
       cases: IDS.map((id, index) => ({ id, split: 'holdout', group: id, label: index < 4 })),
@@ -116,7 +157,7 @@ afterEach(async () => {
   }
 });
 
-/** A folder of reports (by file name) and one manifest, as a config that reads them. */
+/** A folder of reports (by file name), one manifest and its fixture, as a config that reads them. */
 async function setup(
   reports: Record<string, unknown>,
   options: Partial<Config> & { manifest?: unknown } = {},
@@ -125,14 +166,19 @@ async function setup(
   folders.push(folder);
   await mkdir(join(folder, 'reports', 'superseded'), { recursive: true });
   await mkdir(join(folder, 'manifests'));
+  await mkdir(join(folder, 'samples', 'toy'), { recursive: true });
+  await mkdir(join(folder, 'rebuilt', 'toy'), { recursive: true });
   for (const [name, content] of Object.entries(reports)) {
     await writeFile(join(folder, 'reports', name), JSON.stringify(content));
   }
   const pinned = JSON.stringify(options.manifest ?? manifest());
   await writeFile(join(folder, 'manifests', 'toy.json'), pinned);
+  await writeFile(join(folder, 'samples', 'toy', 'faithfulness.v1.json'), FIXTURE);
   return {
     reports: join(folder, 'reports'),
     manifests: join(folder, 'manifests'),
+    samples: join(folder, 'samples'),
+    fixtures: join(folder, 'rebuilt'),
     order: ['toy/faithfulness'],
     models: ['deepseek', 'haiku'],
     incomplete: [],
@@ -159,6 +205,8 @@ describe('summarize', () => {
       model: 'deepseek',
       mapping: 'toy-faithfulness@1',
       fixtureHash: HASH,
+      templateHash: TEMPLATE_HASH,
+      requestsHash: REQUESTS_HASH,
       holdoutCases: 8,
       n: 8,
       agreed: 8,
@@ -171,12 +219,68 @@ describe('summarize', () => {
       ['TNR', 4, 4],
     ]);
     expect(deepseek?.cases).toHaveLength(8);
-    expect(second?.cases[3]).toEqual({ caseId: 'toy-3', label: true, verdict: false });
+    expect(second?.cases[3]).toEqual({
+      caseId: 'toy-3',
+      label: true,
+      verdict: false,
+      repeatsSentence: false,
+    });
     expect(second?.agreed).toBe(7);
     expect(rates(second?.classes)).toEqual([
       ['TPR', 3, 4],
       ['TNR', 4, 4],
     ]);
+  });
+
+  it('copies the flags of each case from its fixture, with the estimates of each value', async () => {
+    const haiku = recipeReport({ verdicts: ONE_WRONG, model: 'haiku' });
+    const entry = (await summarize(await setup(both(undefined, haiku)))).entries[1];
+    expect(entry?.cases[6]).toEqual({
+      caseId: 'toy-6',
+      label: false,
+      verdict: false,
+      repeatsSentence: true,
+    });
+    expect(entry?.subsets?.map(({ flag, value, n, agreed }) => [flag, value, n, agreed])).toEqual([
+      ['repeatsSentence', false, 6, 5],
+      ['repeatsSentence', true, 2, 2],
+    ]);
+    const [plain] = entry?.subsets ?? [];
+    expect(plain?.agreement).toBe(5 / 6);
+    expect(plain?.agreementInterval).toEqual(wilson(5, 6));
+    expect(rates(plain?.classes)).toEqual([
+      ['TPR', 3, 4],
+      ['TNR', 2, 2],
+    ]);
+  });
+
+  it('reads the fixture of a manifest-only set from the rebuilt folder, with the bytes pinned', async () => {
+    const config = await setup(both(), { manifest: manifest(SHA256, 'manifest-only') });
+    const rebuilt = join(config.fixtures, 'toy', 'faithfulness.v1.json');
+    await expect(summarize(config)).rejects.toThrow(
+      `toy/faithfulness: no fixture at ${rebuilt}: rebuild it with its converter`,
+    );
+    await writeFile(rebuilt, `${FIXTURE} `);
+    await expect(summarize(config)).rejects.toThrow(
+      `${rebuilt} has SHA-256 ${createHash('sha256').update(`${FIXTURE} `).digest('hex')}, the manifest pins ${SHA256}`,
+    );
+    await writeFile(rebuilt, FIXTURE);
+    const { entries } = await summarize(config);
+    expect(entries[0]?.cases[7]).toMatchObject({ repeatsSentence: true });
+  });
+
+  it('refuses a report whose freeze lacks a hash', async () => {
+    // `JSON.stringify` leaves the key out.
+    const partial = { ...frozen(), requestsHash: undefined };
+    const config = await setup({
+      ...both(),
+      'holdout-toy-deepseek.json': runFile(recipeReport({ verdicts: AGREE }), {
+        recipes: [partial],
+      }),
+    });
+    await expect(summarize(config)).rejects.toThrow(
+      'holdout-toy-deepseek.json.recipes[0].requestsHash must be a string, got undefined',
+    );
   });
 
   it('refuses an incomplete report that the config does not name', async () => {
@@ -226,7 +330,7 @@ describe('summarize', () => {
         { cause: 'OpenRouter reply ended with length', count: 1, caseIds: ['toy-6'] },
       ],
     });
-    for (const key of ['agreed', 'agreement', 'agreementInterval', 'kappa', 'classes']) {
+    for (const key of ['agreed', 'agreement', 'agreementInterval', 'kappa', 'classes', 'subsets']) {
       expect(entry).not.toHaveProperty(key);
     }
     expect(entry?.cases).toHaveLength(6);
@@ -316,10 +420,7 @@ describe('summarize', () => {
   it('keeps a superseded run as an entry that names its replacement, under the hash named', async () => {
     const old = recipeReport({ verdicts: [true, true, true, true, true, true, false, false] });
     const oldHash = `sha256:${'a'.repeat(64)}`;
-    const file = {
-      ...runFile(old),
-      recipes: [{ id: 'faithfulness', template: 'faithfulness@1', fixtureHash: oldHash }],
-    };
+    const file = { ...runFile(old), recipes: [frozen(oldHash)] };
     const superseded = {
       file: 'superseded/holdout-toy-deepseek-old.json',
       set: 'toy',
@@ -339,8 +440,11 @@ describe('summarize', () => {
       supersededBy: 'toy/faithfulness/deepseek',
       reason: 'A test.',
       mapping: 'toy-faithfulness@0',
+      fixtureHash: oldHash,
       agreed: 6,
     });
+    // The fixture of the superseded run was rebuilt, so its cases carry no flags.
+    expect(entries.at(-1)?.cases[0]).toEqual({ caseId: 'toy-0', label: true, verdict: true });
     const wrong = await setup(reports, { superseded: [{ ...superseded, fixtureHash: HASH }] });
     await expect(summarize(wrong)).rejects.toThrow(
       /the superseded report has the fixtureHash sha256:a+/,
@@ -356,8 +460,103 @@ describe('resultsText', () => {
     expect(text.endsWith('\n')).toBe(true);
     expect(text).not.toContain('\r');
     expect(text.split('\n').filter((line) => line.includes('"caseId"'))).toHaveLength(16);
-    expect(text).toContain('{ "caseId": "toy-3", "label": true, "verdict": false }');
+    expect(text).toContain(
+      '{ "caseId": "toy-3", "label": true, "verdict": false, "repeatsSentence": false }',
+    );
     expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(summary)));
     expect(resultsText(summary)).toBe(text);
+  });
+});
+
+describe('checkRequests', () => {
+  const SETTINGS = { temperature: 0, provider: 'toy', reasoning_effort: 'none', max_tokens: 500 };
+  const fixture = realFixture('faithfulness');
+  const bytes = `${JSON.stringify(fixture, null, 2)}\n`;
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const pinned = {
+    name: 'toy',
+    sample: 'manifest-only',
+    fixtures: [
+      {
+        recipe: 'faithfulness',
+        version: '1',
+        mapping: 'toy-faithfulness@1',
+        fixtureSha256: digest,
+        cases: fixture.cases
+          .filter(({ split }) => split === 'holdout')
+          .map((item) => ({
+            id: item.evalCase.id,
+            split: 'holdout',
+            group: item.evalCase.id,
+            label: item.label,
+          })),
+      },
+    ],
+  };
+
+  /** The entry that a run of the toy fixture would publish, with the identity that its judge had. */
+  async function entryOf(overrides: Partial<Entry> = {}): Promise<Entry> {
+    return {
+      id: 'toy/faithfulness/deepseek',
+      set: 'toy',
+      recipe: 'faithfulness',
+      model: 'deepseek',
+      status: 'complete',
+      fixtureHash: `sha256:${digest}`,
+      requestsHash: await requestsHashOf(fixture, SETTINGS),
+      settings: SETTINGS,
+      ...overrides,
+    } as Entry;
+  }
+
+  /** A config whose rebuilt folder holds the toy fixture of a manifest-only set. */
+  async function rebuilt(): Promise<Config> {
+    const config = await setup({}, { manifest: pinned });
+    await writeFile(join(config.fixtures, 'toy', 'faithfulness.v1.json'), bytes);
+    return config;
+  }
+
+  const summaryOf = (...entries: Entry[]): Summary => ({
+    wave: 1,
+    split: 'holdout',
+    generatedBy: 'test',
+    entries,
+  });
+
+  it('recomputes the requests of a manifest-only set from its rebuilt fixture', async () => {
+    const config = await rebuilt();
+    expect(await checkRequests(config, summaryOf(await entryOf()))).toBe(1);
+  });
+
+  it('stops at requests that another judge setting or another hash would send', async () => {
+    const config = await rebuilt();
+    // The hash of the run was made under `SETTINGS`, so the entry that names other settings differs.
+    const other = await entryOf({ settings: { ...SETTINGS, temperature: 1 } });
+    await expect(checkRequests(config, summaryOf(other))).rejects.toThrow(
+      'toy/faithfulness/deepseek: the judge sends requests with the hash',
+    );
+    const wrong = await entryOf({ requestsHash: `sha256:${'d'.repeat(64)}` });
+    await expect(checkRequests(config, summaryOf(wrong))).rejects.toThrow(
+      `not the ${wrong.requestsHash} of the run`,
+    );
+  });
+
+  it('stops at a fixture that is not the one of the run, and at a missing one', async () => {
+    const config = await rebuilt();
+    const changed = await entryOf({ fixtureHash: HASH });
+    await expect(checkRequests(config, summaryOf(changed))).rejects.toThrow(
+      `not the ${HASH} of the run`,
+    );
+    const missing = join(config.fixtures, 'toy', 'faithfulness.v1.json');
+    await rm(missing);
+    await expect(checkRequests(config, summaryOf(await entryOf()))).rejects.toThrow(
+      `no fixture at ${missing}`,
+    );
+  });
+
+  it('leaves a superseded entry out, because its fixture was rebuilt', async () => {
+    const config = await rebuilt();
+    const old = await entryOf({ status: 'superseded', fixtureHash: HASH, requestsHash: HASH });
+    expect(await checkRequests(config, summaryOf(old, await entryOf()))).toBe(1);
   });
 });

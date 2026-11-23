@@ -343,6 +343,22 @@ describe('the person-run command with a fake model module', () => {
     });
   });
 
+  it.each(['model', 'settings'])(
+    'refuses a module that does not export %s before it reserves a report',
+    async (name) => {
+      await inFolder(async (directory) => {
+        const modulePath = await writeFakeModel(directory);
+        const source = await readFile(modulePath, 'utf8');
+        await writeFile(modulePath, source.replace(`export const ${name} =`, `const ${name} =`));
+        const result = run(directory, modulePath);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain(`The supplied module must export ${name}`);
+        expect(existsSync(join(directory, 'report.json'))).toBe(false);
+        await expectNothingWritten(directory);
+      });
+    },
+  );
+
   it.each(['file', 'directory'])(
     'refuses an existing report %s before any model call',
     async (kind) => {

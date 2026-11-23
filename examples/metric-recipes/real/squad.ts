@@ -5,7 +5,8 @@
 // WikiContradict into the `context-sufficiency` fixture.
 import type { Metadata } from '@trialkit/core';
 import type { RecipeCase, Split } from '../recipes.ts';
-import { type Dataset, evidenceFits, provenance } from './common.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits } from './shared/selection.ts';
 import { arrayAt, clip, recordOf, type Stratified, stringAt } from './support.ts';
 
 const REVISION = '3ffb306f725f7d2ce8394bc1873b24868140c412';

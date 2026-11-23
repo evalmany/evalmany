@@ -7,7 +7,7 @@
 // The responses come from `ifeval-generate.ts`, which a person runs with a paid model. They are in
 // `<cache>/ifeval/responses.jsonl`, and the converter makes no model call. The verifiers are a port
 // (`ifeval-verifiers.ts`) that covers 20 of the 25 instruction types, so a prompt with another type
-// has no response and no case.
+// has no response and no case: 386 of the 541 prompts remain.
 //
 // Run: node examples/metric-recipes/real/ifeval.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { createHash } from 'node:crypto';
@@ -17,24 +17,16 @@ import type { Metadata } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import {
-  type Converter,
-  converterOptions,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  runConverter,
-  SEED,
-} from './common.ts';
-import {
   IFEVAL_COMMIT,
   type Instruction,
   looseResults,
   strictResults,
   verifiable,
 } from './ifeval-verifiers.ts';
+import { converterOptions, runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import { NO_STRATUM } from './strata.ts';
 import {
   arrayAt,
@@ -332,7 +324,7 @@ export function ifevalConverter(cache: string): Converter {
   };
 }
 
-if (isMainModule(import.meta.url)) {
+if (import.meta.main) {
   const argv = process.argv.slice(2);
   await runConverter(ifevalConverter(converterOptions(argv).cache), argv);
 }

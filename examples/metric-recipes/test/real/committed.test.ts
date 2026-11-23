@@ -7,7 +7,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { allowsSample, SEED, textFields } from '../../real/common.ts';
+import { allowsSample } from '../../real/shared/dataset.ts';
+import { textFields } from '../../real/shared/fixture.ts';
+import { SEED } from '../../real/shared/selection.ts';
 import { checkFixture, readFixtures, recipeOf } from '../../recipes.ts';
 
 const manifestsFolder = fileURLToPath(new URL('../../real/manifests/', import.meta.url));
@@ -165,6 +167,25 @@ describe('the numbers of the README', () => {
     }
     return { recipes, splits };
   }
+
+  it('states the holdout cases that show a paragraph of a development case, as the samples have them', async () => {
+    const readme = await readFile(readmeFile, 'utf8');
+    type Item = { split: string; output: { retrievedContexts?: string[] } };
+    const texts = (item: Item) => item.output.retrievedContexts ?? [];
+    const shared = async (set: string, recipe: string) => {
+      const file = join(samplesFolder, set, `${recipe}.v${recipeOf(recipe).template.version}.json`);
+      const { cases } = JSON.parse(await readFile(file, 'utf8')) as { cases: Item[] };
+      const seen = new Set(cases.filter(({ split }) => split === 'development').flatMap(texts));
+      const holdout = cases.filter(({ split }) => split === 'holdout');
+      const showing = holdout.filter((item) => texts(item).some((text) => seen.has(text)));
+      return [showing.length, holdout.length];
+    };
+    const line = readme.split('\n').find((text) => text.startsWith('- A group keeps')) ?? '';
+    expect([...line.matchAll(/\d+/g)].map(Number)).toEqual([
+      ...(await shared('musique', 'reference-coverage')),
+      ...(await shared('sufficiency', 'context-sufficiency')),
+    ]);
+  });
 
   it('states the recipes, items and splits that the manifests hold', async () => {
     const readme = await readFile(readmeFile, 'utf8');

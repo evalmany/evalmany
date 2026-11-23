@@ -5,24 +5,20 @@
 // license"), and the quotes are Wikipedia text under CC BY-SA 3.0 (the English dump of 1 February
 // 2019 that MIRACL uses), which `HAGRID_QUOTES` credits in the notice.
 //
-// A blind read of 30 cases (calib-audit.md) found answers that no strict reading of the citations
-// can judge as the annotators labeled them: `unjudgeable` drops them and the manifest counts them.
+// A blind read of 30 cases (a manual audit that is not in the repository) found answers that no
+// strict reading of the citations can judge as the annotators labeled them: `unjudgeable` drops them
+// and the manifest counts them. The set stays loose all the same: annotator leniency caps a strict
+// judge near 0.75. `metadata.repeatsSentence` marks an answer that says one sentence twice: 16 of
+// the 90 failures and 1 of the 90 passes of the sample.
 //
 // Run: node examples/metric-recipes/real/hagrid.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
 import type { Metadata } from '@trialkit/core';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import {
   arrayAt,
   clip,
@@ -389,4 +385,4 @@ export const hagridConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(hagridConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(hagridConverter, process.argv.slice(2));

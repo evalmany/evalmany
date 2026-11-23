@@ -1,28 +1,25 @@
 // MS MARCO v2.1 question answering (Microsoft): Bing queries, 10 passages each, and a human answer.
 // Annotators marked the passages that support their answer (`is_selected`) and never judged the
-// others, and the others often support it too (14.5% in the audit). A case has the query, the human
-// answer as the reference and 5 passages: the selected one and 4 hard negatives, unselected
-// passages of the same query that share little with the answer, with the selected one first
-// (`pass`) or at position 2 to 5 (`fail`), the label of the `context-ranking` recipe. The terms of
-// MS MARCO allow non-commercial research only, so this set stays manifest-only: the converter
-// rebuilds it in the folder that Git ignores.
+// others, and the others often support it too (14.5% in a manual audit that is not in the
+// repository). A case has the query, the human answer as the reference and 5 passages: the selected
+// one and 4 hard negatives, unselected passages of the same query that share little with the
+// answer, with the selected one first (`pass`) or at position 2 to 5 (`fail`), the label of the
+// `context-ranking` recipe. The terms of MS MARCO allow non-commercial research only, so this set
+// stays manifest-only: the converter rebuilds it in the folder that Git ignores.
+//
+// Words cannot detect a passage that only implies the answer, and a negative can still support it
+// in part: a blind read of 142 passages that the filter keeps found 6 (4%), so a person re-reads 50
+// items before a paid run. A guess from the words of the query alone puts the selected passage
+// strictly first in 83 of the 240 cases. Neither count is in the repository.
 //
 // Run: node examples/metric-recipes/real/msmarco.ts [--cache DIR] [--check] [--rewrite-manifest]
 import type { Metadata } from '@trialkit/core';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  rankOf,
-  readParquet,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { readParquet } from './shared/parquet.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from './shared/selection.ts';
 import { inStratum, NO_STRATUM, perStratum } from './strata.ts';
 import {
   arrayAt,
@@ -377,4 +374,4 @@ export const msmarcoConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(msmarcoConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(msmarcoConverter, process.argv.slice(2));

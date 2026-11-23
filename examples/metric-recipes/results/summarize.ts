@@ -1,24 +1,45 @@
 // Summarizes the holdout reports of Wave 1 into `wave1.json`, next to this file: for each recipe, set
 // and model the agreement with its interval, kappa, the rate of each class, the identity of the judge
-// and its settings, the fixture and its mapping, the cost, and the verdict of each case by its id. The
-// file holds no text of a dataset, so Git keeps it. The reports are in `eval-results/w1`, which Git
-// ignores, and this command is their only reader: `--check` rebuilds the file from them and compares.
+// and its settings, the fixture with its mapping and the hashes of the freeze, the cost, the verdict
+// of each case by its id with the flags of the case, and the estimates of each value of a flag. The
+// file holds no text of a dataset, so Git keeps it. Its inputs are local, Git ignores them, and this
+// command is their only reader: `--check` rebuilds the file from them and compares.
+//
+// - `--reports DIR` (default `eval-results/w1/`): the report of each holdout run, named
+//   `holdout-<set>-<model>.json`, where `<set>` is the folder of the fixtures (`summeval-news`) and
+//   `<model>` is a name of `MODELS`. No other file of the folder starts with `holdout-`.
+// - `--fixtures DIR` (default `eval-results/real/`): the fixtures that the converters rebuilt for the
+//   manifest-only sets. A committed set is read from `real/samples/`. A fixture must have the bytes
+//   that its manifest pins, and the command copies `FLAGS` from the metadata of each holdout case.
 //
 // A report that is incomplete (an error, or a case without a verdict) is refused unless `INCOMPLETE`
 // names it. Its entry then says `incomplete`, lists the errors with their causes and publishes no
-// agreement. A report of a run that a rebuild of its fixture replaced stays only when `SUPERSEDED`
-// names it, as an entry that says `superseded` and why.
+// agreement. A report of a run that a rebuild of its fixture replaced, below `superseded/` of the
+// reports, stays only when `SUPERSEDED` names it, as an entry that says `superseded` and why.
 //
-// Run: node examples/metric-recipes/results/summarize.ts [--reports DIR] [--out FILE] [--check]
+// `--requests` reads the published file instead of the reports: for each entry it recomputes the
+// hash of the requests that the judge sends for the fixture that the manifest pins, and stops on a
+// difference. A manifest-only set needs the rebuilt fixture in `--fixtures`, so only a machine that
+// has them can run it; the tests run the same check on the committed samples.
+//
+// Run: node examples/metric-recipes/results/summarize.ts [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
+import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wilson } from '@trialkit/core';
 import { describeValue, errorMessage } from '@trialkit/core/util';
-import { classesOf, classRates } from '../calibrate.ts';
-import { fileText, firstDifference, isMainModule } from '../real/common.ts';
+import {
+  type BalancedAccuracy,
+  type ClassRate,
+  classesOf,
+  classRates,
+  requestsHashOf,
+  settingsFrom,
+} from '../calibrate.ts';
+import { fileText, firstDifference } from '../real/shared/files.ts';
 import { arrayAt, clip, numberAt, recordOf, stringAt } from '../real/support.ts';
-import { recipeOf } from '../recipes.ts';
+import { type Recipe, type RecipeFixture, recipeOf } from '../recipes.ts';
 
 type Label = boolean | string;
 
@@ -27,12 +48,19 @@ interface Interval {
   high: number;
 }
 
-/** What a report says of one case: the stored label and the verdict of the judge. */
-export interface CaseVerdict {
-  caseId: string;
-  label: Label;
-  verdict: Label;
-}
+/**
+ * The flags of a holdout case that a subset of the results needs, from `evalCase.metadata` of its
+ * fixture: an MT-Bench tie, a HAGRID answer that says a sentence twice, a RAGTruth failure whose
+ * spans are all implicit, and the criterion that fails a SummEval summary.
+ */
+export const FLAGS = ['tie', 'repeatsSentence', 'implicitOnly', 'failBy'] as const;
+
+export type Flag = (typeof FLAGS)[number];
+
+type Flags = Partial<Record<Flag, Label>>;
+
+/** What a report says of one case, the stored label and the verdict of the judge, with its flags. */
+export type CaseVerdict = { caseId: string; label: Label; verdict: Label } & Flags;
 
 interface Judge {
   template: string;
@@ -58,13 +86,31 @@ interface RecipeReport {
   cases: CaseVerdict[];
 }
 
+/** What the freeze of a run holds of a recipe: the hashes that a holdout run must find unchanged. */
+interface Frozen {
+  fixtureHash: string;
+  templateHash: string;
+  requestsHash: string;
+}
+
 interface ReportFile {
   settings: Record<string, unknown>;
-  fixtureHashes: Map<string, string>;
+  frozen: Map<string, Frozen>;
   reports: RecipeReport[];
 }
 
 export type Status = 'complete' | 'incomplete' | 'superseded';
+
+/** The agreement and the rate of each class of the cases that have one value of a flag. */
+export interface Subset {
+  flag: Flag;
+  value: Label;
+  n: number;
+  agreed: number;
+  agreement: number;
+  agreementInterval: Interval;
+  classes: ClassRate[];
+}
 
 /** The estimates of a report that is complete or superseded. */
 interface Estimates {
@@ -73,9 +119,11 @@ interface Estimates {
   agreementInterval: Interval;
   kappa: number | null;
   kappaInterval: Interval | null;
-  classes: ReturnType<typeof classRates>['classes'];
-  balancedAccuracy?: NonNullable<ReturnType<typeof classRates>['balanced']>;
+  classes: ClassRate[];
+  balancedAccuracy?: BalancedAccuracy;
   orderFlips?: string[];
+  /** For each value of each flag that the cases carry, in the order of `FLAGS`. */
+  subsets?: Subset[];
 }
 
 export interface Entry extends Partial<Estimates> {
@@ -86,6 +134,10 @@ export interface Entry extends Partial<Estimates> {
   status: Status;
   mapping: string;
   fixtureHash: string;
+  /** The hash of the template of the judge, from the freeze of the run. */
+  templateHash: string;
+  /** The hash of every request that the judge sends for the fixture, from the freeze of the run. */
+  requestsHash: string;
   judge: Judge;
   settings: Record<string, unknown>;
   replyModels: string[];
@@ -119,6 +171,10 @@ export interface Config {
   reports: string;
   /** The folder of the committed manifests. */
   manifests: string;
+  /** The folder of the committed samples: `<set>/<recipe>.v<version>.json`. */
+  samples: string;
+  /** The folder of the fixtures that the converters rebuilt for the manifest-only sets. */
+  fixtures: string;
   /** The recipes of the table as `<set>/<recipe>`, in the order of the README. */
   order: readonly string[];
   models: readonly string[];
@@ -167,12 +223,13 @@ const SUPERSEDED: readonly Superseded[] = [
     reason:
       'The first holdout of DeepSeek, on summeval-summary-quality@3. The fixture was rebuilt as @4 to ' +
       "exclude one article that Anthropic's moderation refused for Haiku, and DeepSeek ran again on " +
-      'it. The rebuild did not change the result: the entry of @4 is the result.',
+      'it. The entry of @4 is the result.',
   },
 ];
 
-const WAVE1: Omit<Config, 'reports'> = {
+const WAVE1: Omit<Config, 'reports' | 'fixtures'> = {
   manifests: here('../real/manifests/'),
+  samples: here('../real/samples/'),
   order: ORDER,
   models: MODELS,
   incomplete: INCOMPLETE,
@@ -180,20 +237,23 @@ const WAVE1: Omit<Config, 'reports'> = {
 };
 
 const DEFAULT_REPORTS = here('../../../eval-results/w1/');
+const DEFAULT_FIXTURES = here('../../../eval-results/real/');
 const DEFAULT_OUT = here('./wave1.json');
 
 // --- Reading ------------------------------------------------------------------------------------
 
 const USAGE_KEYS = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'reasoningTokens', 'cost'];
 
-async function readJson(file: string): Promise<unknown> {
-  const text = await readFile(file, 'utf8');
+function jsonOf(text: string, file: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
     throw new SyntaxError(`${file} is no JSON: ${errorMessage(error)}`, { cause: error });
   }
 }
+
+const readJson = async (file: string): Promise<unknown> =>
+  jsonOf(await readFile(file, 'utf8'), file);
 
 function labelAt(row: Record<string, unknown>, key: string, where: string): Label {
   const value = row[key];
@@ -284,6 +344,21 @@ function recipeReportOf(value: unknown, where: string): RecipeReport {
   };
 }
 
+/** The hashes of each recipe in the freeze of a report file, by the id of the recipe. */
+function frozenOf(content: Record<string, unknown>, file: string): Map<string, Frozen> {
+  const rows = arrayAt(content, 'recipes', file).map((item, index) => {
+    const where = `${file}.recipes[${index}]`;
+    const found = recordOf(item, where);
+    const hashes: Frozen = {
+      fixtureHash: stringAt(found, 'fixtureHash', where),
+      templateHash: stringAt(found, 'templateHash', where),
+      requestsHash: stringAt(found, 'requestsHash', where),
+    };
+    return [stringAt(found, 'id', where), hashes] as const;
+  });
+  return new Map(rows);
+}
+
 /** A report file: a finished run keeps its reports in `reports`, a run that stopped in `completed`. */
 async function readReportFile(file: string): Promise<ReportFile> {
   const content = recordOf(await readJson(file), file);
@@ -291,16 +366,9 @@ async function readReportFile(file: string): Promise<ReportFile> {
     throw new TypeError(`${file}.split must be "holdout", got ${describeValue(content['split'])}`);
   }
   const key = Array.isArray(content['reports']) ? 'reports' : 'completed';
-  const recipes = arrayAt(content, 'recipes', file).map((item, index) => {
-    const found = recordOf(item, `${file}.recipes[${index}]`);
-    return [
-      stringAt(found, 'id', `${file}.recipes[${index}]`),
-      stringAt(found, 'fixtureHash', `${file}.recipes[${index}]`),
-    ] as const;
-  });
   return {
     settings: recordOf(content['settings'], `${file}.settings`),
-    fixtureHashes: new Map(recipes),
+    frozen: frozenOf(content, file),
     reports: arrayAt(content, key, file).map((item, index) =>
       recipeReportOf(item, `${file}.${key}[${index}]`),
     ),
@@ -309,7 +377,11 @@ async function readReportFile(file: string): Promise<ReportFile> {
 
 interface ManifestFixture {
   mapping: string;
+  /** The version of the template: the fixture file is `<recipe>.v<version>.json`. */
+  version: string;
   fixtureSha256: string;
+  /** `committed` for a set with samples in the repository, `manifest-only` for one that is rebuilt. */
+  sample: string;
   /** The label of each case of the holdout split, by id. */
   holdout: Map<string, Label>;
 }
@@ -334,9 +406,92 @@ async function manifestFixture(
   }
   return {
     mapping: stringAt(found, 'mapping', file),
+    version: stringAt(found, 'version', file),
     fixtureSha256: stringAt(found, 'fixtureSha256', file),
+    sample: stringAt(manifest, 'sample', file),
     holdout,
   };
+}
+
+/**
+ * The bytes of the fixture that the manifest pins: from the committed samples, or from the fixtures
+ * that the converters rebuilt. A fixture with other bytes is not the one that the run read, and
+ * stops the command.
+ */
+async function fixtureFile(
+  config: Config,
+  set: string,
+  recipe: string,
+  fixture: ManifestFixture,
+): Promise<{ file: string; bytes: Buffer }> {
+  const folder = fixture.sample === 'committed' ? config.samples : config.fixtures;
+  const file = join(folder, set, `${recipe}.v${fixture.version}.json`);
+  const bytes = await readFile(file).catch((error: unknown) => {
+    throw new Error(`${set}/${recipe}: no fixture at ${file}: rebuild it with its converter`, {
+      cause: error,
+    });
+  });
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  if (digest !== fixture.fixtureSha256) {
+    throw new Error(
+      `${set}/${recipe}: ${file} has SHA-256 ${digest}, the manifest pins ${fixture.fixtureSha256}`,
+    );
+  }
+  return { file, bytes };
+}
+
+/** The flags of each case of the fixture that the manifest pins, by the id of the case. */
+async function flagsOf(
+  config: Config,
+  set: string,
+  recipe: string,
+  fixture: ManifestFixture,
+): Promise<Map<string, Flags>> {
+  const { file, bytes } = await fixtureFile(config, set, recipe, fixture);
+  const flags = new Map<string, Flags>();
+  const content = recordOf(jsonOf(bytes.toString('utf8'), file), file);
+  for (const [index, item] of arrayAt(content, 'cases', file).entries()) {
+    const where = `${file}.cases[${index}].evalCase`;
+    const evalCase = recordOf(recordOf(item, `${file}.cases[${index}]`)['evalCase'], where);
+    const metadata = recordOf(evalCase['metadata'], `${where}.metadata`);
+    const found = FLAGS.filter((flag) => Object.hasOwn(metadata, flag)).map(
+      (flag) => [flag, labelAt(metadata, flag, `${where}.metadata`)] as const,
+    );
+    flags.set(stringAt(evalCase, 'id', where), Object.fromEntries(found));
+  }
+  return flags;
+}
+
+/**
+ * Rebuilds the request identity of each entry of a summary that was run: the hash of the requests
+ * that its judge sends for the fixture that the manifest pins, under the settings of the entry.
+ * The fixtures of a manifest-only set exist only where a converter rebuilt them, so only a command
+ * on a machine that has them can run this; CI runs it on the committed samples alone. A fixture,
+ * or a request, that differs from the one of the run stops the command. Returns the entries checked.
+ */
+export async function checkRequests(config: Config, summary: Summary): Promise<number> {
+  let checked = 0;
+  for (const entry of summary.entries) {
+    if (entry.status === 'superseded') continue; // Its fixture was rebuilt: no file holds it.
+    const where = entry.id;
+    const manifest = await manifestFixture(config.manifests, entry.set, entry.recipe);
+    const { file, bytes } = await fixtureFile(config, entry.set, entry.recipe, manifest);
+    const fixtureHash = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+    if (fixtureHash !== entry.fixtureHash) {
+      throw new Error(
+        `${where}: ${file} has the hash ${fixtureHash}, not the ${entry.fixtureHash} of the run`,
+      );
+    }
+    const fixture = jsonOf(bytes.toString('utf8'), file) as RecipeFixture;
+    const requestsHash = await requestsHashOf(fixture, settingsFrom(entry.settings));
+    if (requestsHash !== entry.requestsHash) {
+      throw new Error(
+        `${where}: the judge sends requests with the hash ${requestsHash} for ${file}, not the ${entry.requestsHash} of the run`,
+      );
+    }
+    checked += 1;
+  }
+  return checked;
 }
 
 // --- Checks -------------------------------------------------------------------------------------
@@ -459,9 +614,49 @@ function errorsOf(report: RecipeReport): Entry['errors'] {
   return { count: report.errors.length, causes: rows };
 }
 
+/** `confusion[stored label][verdict]` of some cases, as a report counts it. */
+function confusionOf(cases: readonly CaseVerdict[]): Record<string, Record<string, number>> {
+  const confusion: Record<string, Record<string, number>> = {};
+  for (const { label, verdict } of cases) {
+    const row = confusion[String(label)] ?? {};
+    row[String(verdict)] = (row[String(verdict)] ?? 0) + 1;
+    confusion[String(label)] = row;
+  }
+  return confusion;
+}
+
+/** The estimates of the cases that have `value` for `flag`. */
+function subsetOf(cases: readonly CaseVerdict[], recipe: Recipe, flag: Flag, value: Label): Subset {
+  const chosen = cases.filter((item) => item[flag] === value);
+  const agreed = chosen.filter(({ label, verdict }) => label === verdict).length;
+  return {
+    flag,
+    value,
+    n: chosen.length,
+    agreed,
+    agreement: agreed / chosen.length,
+    agreementInterval: wilson(agreed, chosen.length),
+    classes: classRates(confusionOf(chosen), classesOf(recipe)).classes,
+  };
+}
+
+/** The estimates of each value of each flag that the cases carry, the values in text order. */
+function subsetsOf(cases: readonly CaseVerdict[], recipe: Recipe): Subset[] {
+  return FLAGS.flatMap((flag) => {
+    const values = new Set<Label>();
+    for (const item of cases) {
+      const value = item[flag];
+      if (value !== undefined) values.add(value);
+    }
+    const sorted = [...values].sort((a, b) => (String(a) < String(b) ? -1 : 1));
+    return sorted.map((value) => subsetOf(cases, recipe, flag, value));
+  });
+}
+
 function estimatesOf(report: RecipeReport): Estimates {
   const recipe = recipeOf(report.id);
   const { classes, balanced } = classRates(report.confusion, classesOf(recipe));
+  const subsets = subsetsOf(report.cases, recipe);
   return {
     agreed: report.cases.filter(({ label, verdict }) => label === verdict).length,
     agreement: report.agreement,
@@ -471,6 +666,7 @@ function estimatesOf(report: RecipeReport): Estimates {
     classes,
     ...(balanced === undefined ? {} : { balancedAccuracy: balanced }),
     ...(recipe.calls > 1 ? { orderFlips: report.orderFlips } : {}),
+    ...(subsets.length > 0 ? { subsets } : {}),
   };
 }
 
@@ -479,14 +675,14 @@ interface Source {
   model: string;
   status: Status;
   mapping: string;
-  fixtureHash: string;
+  frozen: Frozen;
   settings: Record<string, unknown>;
   report: RecipeReport;
   note?: { supersededBy: string; reason: string };
 }
 
 function entryOf(source: Source): Entry {
-  const { set, model, status, mapping, fixtureHash, settings, report, note } = source;
+  const { set, model, status, mapping, frozen, settings, report, note } = source;
   const version = mapping.slice(mapping.lastIndexOf('@'));
   return {
     id: `${set}/${report.id}/${model}${status === 'superseded' ? version : ''}`,
@@ -495,7 +691,9 @@ function entryOf(source: Source): Entry {
     model,
     status,
     mapping,
-    fixtureHash,
+    fixtureHash: frozen.fixtureHash,
+    templateHash: frozen.templateHash,
+    requestsHash: frozen.requestsHash,
     judge: report.judge,
     settings,
     replyModels: report.replyModels,
@@ -518,6 +716,29 @@ function modelOf(report: RecipeReport, model: string, where: string): void {
   }
 }
 
+/** The hashes of the freeze of a report file for one recipe. */
+function frozenFor(file: ReportFile, recipe: string, where: string): Frozen {
+  const found = file.frozen.get(recipe);
+  if (found === undefined) throw new Error(`${where}: the freeze of the report has no ${recipe}`);
+  return found;
+}
+
+/** Refuses a report that the table does not name, or whose state `INCOMPLETE` does not say. */
+function checkState(config: Config, set: string, report: RecipeReport, where: string): boolean {
+  if (!config.order.includes(`${set}/${report.id}`)) {
+    throw new Error(`${where}: ${set}/${report.id} is not a recipe of the table`);
+  }
+  const incomplete = !report.complete || report.errors.length > 0;
+  if (incomplete !== config.incomplete.includes(where)) {
+    throw new Error(
+      incomplete
+        ? `${where}: the report is incomplete (${report.errors.length} errors); name it in INCOMPLETE to publish it as incomplete`
+        : `${where}: named in INCOMPLETE, but the report is complete`,
+    );
+  }
+  return incomplete;
+}
+
 async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
   const models = config.models.join('|');
   const found = new RegExp(`^holdout-(.+)-(${models})\\.json$`).exec(name);
@@ -525,29 +746,28 @@ async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
     throw new Error(`${join(config.reports, name)} is no holdout report of ${models}`);
   }
   const [, set = '', model = ''] = found;
-  const { settings, fixtureHashes, reports } = await readReportFile(join(config.reports, name));
+  const file = await readReportFile(join(config.reports, name));
   const entries: Entry[] = [];
-  for (const report of reports) {
+  for (const report of file.reports) {
     const where = `${set}/${report.id}/${model}`;
-    if (!config.order.includes(`${set}/${report.id}`)) {
-      throw new Error(`${where}: ${set}/${report.id} is not a recipe of the table`);
-    }
-    const incomplete = !report.complete || report.errors.length > 0;
-    if (incomplete !== config.incomplete.includes(where)) {
-      throw new Error(
-        incomplete
-          ? `${where}: the report is incomplete (${report.errors.length} errors); name it in INCOMPLETE to publish it as incomplete`
-          : `${where}: named in INCOMPLETE, but the report is complete`,
-      );
-    }
+    const incomplete = checkState(config, set, report, where);
     modelOf(report, model, where);
     checkCounts(report, where);
     const fixture = await manifestFixture(config.manifests, set, report.id);
-    const fixtureHash = fixtureHashes.get(report.id) ?? '';
-    checkManifest(report, fixtureHash, fixture, where);
-    const status = incomplete ? 'incomplete' : 'complete';
+    const frozen = frozenFor(file, report.id, where);
+    checkManifest(report, frozen.fixtureHash, fixture, where);
+    const flags = await flagsOf(config, set, report.id, fixture);
+    const cases = report.cases.map((item) => ({ ...item, ...flags.get(item.caseId) }));
     entries.push(
-      entryOf({ set, model, status, mapping: fixture.mapping, fixtureHash, settings, report }),
+      entryOf({
+        set,
+        model,
+        status: incomplete ? 'incomplete' : 'complete',
+        mapping: fixture.mapping,
+        frozen,
+        settings: file.settings,
+        report: { ...report, cases },
+      }),
     );
   }
   return entries;
@@ -557,27 +777,25 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
   const where = `${item.set}/${item.recipe}/${item.model}`;
   const replacement = current.find(({ id }) => id === where);
   if (replacement === undefined) throw new Error(`${where}: superseded, but nothing replaced it`);
-  const { settings, fixtureHashes, reports } = await readReportFile(
-    join(config.reports, item.file),
-  );
-  const report = reports.find(({ id }) => id === item.recipe);
+  const file = await readReportFile(join(config.reports, item.file));
+  const report = file.reports.find(({ id }) => id === item.recipe);
   if (report === undefined) throw new Error(`${item.file} has no report of ${item.recipe}`);
-  const fixtureHash = fixtureHashes.get(item.recipe) ?? '';
-  if (fixtureHash !== item.fixtureHash) {
-    throw new Error(`${where}: the superseded report has the fixtureHash ${fixtureHash}`);
+  const frozen = frozenFor(file, item.recipe, where);
+  if (frozen.fixtureHash !== item.fixtureHash) {
+    throw new Error(`${where}: the superseded report has the fixtureHash ${frozen.fixtureHash}`);
   }
   modelOf(report, item.model, where);
   checkCounts(report, where);
-  const note = { supersededBy: replacement.id, reason: item.reason };
+  // The fixture of the run was rebuilt, so no committed file holds the flags of its cases.
   return entryOf({
     set: item.set,
     model: item.model,
     status: 'superseded',
     mapping: item.mapping,
-    fixtureHash,
-    settings,
+    frozen,
+    settings: file.settings,
     report,
-    note,
+    note: { supersededBy: replacement.id, reason: item.reason },
   });
 }
 
@@ -616,26 +834,45 @@ export async function summarize(config: Config): Promise<Summary> {
 
 interface Options {
   reports: string;
+  fixtures: string;
   out: string;
   check: boolean;
+  requests: boolean;
 }
 
+/** The options that take a folder or a file, and the field of `Options` that each sets. */
+const PATH_OPTIONS = { '--reports': 'reports', '--fixtures': 'fixtures', '--out': 'out' } as const;
+
+const isPathOption = (argument: string): argument is keyof typeof PATH_OPTIONS =>
+  Object.hasOwn(PATH_OPTIONS, argument);
+
 function optionsOf(argv: readonly string[]): Options {
-  const options: Options = { reports: DEFAULT_REPORTS, out: DEFAULT_OUT, check: false };
+  const options: Options = {
+    reports: DEFAULT_REPORTS,
+    fixtures: DEFAULT_FIXTURES,
+    out: DEFAULT_OUT,
+    check: false,
+    requests: false,
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index] ?? '';
     if (argument === '--check') {
       options.check = true;
-    } else if (argument === '--reports' || argument === '--out') {
+    } else if (argument === '--requests') {
+      options.requests = true;
+    } else if (isPathOption(argument)) {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith('--')) {
         throw new TypeError(`${argument} needs a value`);
       }
-      options[argument === '--out' ? 'out' : 'reports'] = value;
+      options[PATH_OPTIONS[argument]] = value;
       index += 1;
     } else {
       throw new TypeError(`Unknown option ${describeValue(argument)}`);
     }
+  }
+  if (options.check && options.requests) {
+    throw new TypeError('--check and --requests are two commands: give one');
   }
   return options;
 }
@@ -647,9 +884,11 @@ export function resultsText(summary: Summary): string {
     ...summary,
     entries: summary.entries.map((entry) => ({
       ...entry,
-      cases: entry.cases.map(({ caseId, label, verdict }) => {
-        const fields = [caseId, label, verdict].map((value) => JSON.stringify(value));
-        lines.push(`{ "caseId": ${fields[0]}, "label": ${fields[1]}, "verdict": ${fields[2]} }`);
+      cases: entry.cases.map((item) => {
+        const fields = Object.entries(item).map(
+          ([key, value]) => `"${key}": ${JSON.stringify(value)}`,
+        );
+        lines.push(`{ ${fields.join(', ')} }`);
         return `@case${lines.length - 1}`;
       }),
     })),
@@ -657,9 +896,18 @@ export function resultsText(summary: Summary): string {
   return fileText(marked).replace(/"@case(\d+)"/g, (_, index) => lines[Number(index)] ?? '');
 }
 
+/** `--requests`: the published file against the fixtures, with no report needed. */
+async function requestsCommand(config: Config, file: string): Promise<void> {
+  const summary = jsonOf(await readFile(file, 'utf8'), file) as Summary;
+  const checked = await checkRequests(config, summary);
+  process.stdout.write(`Checked the requests of ${checked} entries of ${file}\n`);
+}
+
 async function main(argv: readonly string[]): Promise<void> {
   const options = optionsOf(argv);
-  const summary = await summarize({ ...WAVE1, reports: options.reports });
+  const config = { ...WAVE1, reports: options.reports, fixtures: options.fixtures };
+  if (options.requests) return requestsCommand(config, options.out);
+  const summary = await summarize(config);
   const text = resultsText(summary);
   if (options.check) {
     const found = await readFile(options.out, 'utf8').catch(() => undefined);
@@ -680,4 +928,4 @@ async function main(argv: readonly string[]): Promise<void> {
   );
 }
 
-if (isMainModule(import.meta.url)) await main(process.argv.slice(2));
+if (import.meta.main) await main(process.argv.slice(2));

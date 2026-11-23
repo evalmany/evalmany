@@ -7,16 +7,6 @@
 import { readFile } from 'node:fs/promises';
 import type { RecipeCase, Split } from '../recipes.ts';
 import {
-  type Converter,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  rankOf,
-  readParquet,
-  runConverter,
-  SEED,
-} from './common.ts';
-import {
   HOPS,
   MUSIQUE,
   MUSIQUE_FILE,
@@ -27,6 +17,10 @@ import {
   sufficiencyCase,
   type Twin,
 } from './musique.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { readParquet } from './shared/parquet.ts';
+import { MAX_EVIDENCE_BYTES, rankOf, SEED } from './shared/selection.ts';
 import {
   SQUAD,
   SQUAD_COLUMNS,
@@ -192,4 +186,4 @@ export const sufficiencyConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(sufficiencyConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(sufficiencyConverter, process.argv.slice(2));

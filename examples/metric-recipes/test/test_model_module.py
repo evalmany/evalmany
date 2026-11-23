@@ -1,7 +1,8 @@
-"""The model module of the README, run against a fake `urlopen`: no network, no key, no paid call.
+"""The model module of `model-module.md`, run against a fake `urlopen`: no network, no key, no paid
+call.
 
-The test writes the first `python` block of the README as a module and imports it, so a README
-that breaks the module breaks the test.
+The test writes the first `python` block of that file as a module and imports it, so a doc that
+breaks the module breaks the test.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from trialkit.core import (
 )
 from trialkit.core.util import describe_value
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+DOC = Path(__file__).resolve().parents[1] / "model-module.md"
 REQUEST = ModelRequest(
     messages=[
         ModelMessage("system", "Grade the answer."),
@@ -58,12 +59,10 @@ def chat_reply(finish_reason: str | None = "stop") -> dict[str, Any]:
 
 
 def module_source() -> str:
-    """The first `python` block after the heading of the model module."""
-    text = README.read_text(encoding="utf-8")
-    section = text[text.index("## The model module") :]
-    found = re.search(r"```python\n(.*?)\n```", section, re.DOTALL)
+    """The first `python` block of the doc of the model module."""
+    found = re.search(r"```python\n(.*?)\n```", DOC.read_text(encoding="utf-8"), re.DOTALL)
     if found is None:
-        raise ValueError("The model module of the README has no python block")
+        raise ValueError("The doc of the model module has no python block")
     return found.group(1) + "\n"
 
 

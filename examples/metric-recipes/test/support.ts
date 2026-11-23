@@ -29,29 +29,26 @@ export interface Pair {
 
 /**
  * `kappa` and its interval as the calibration report of `spec/calibration.md` defines them, from
- * the stored labels and the verdicts alone. With S the sum over the labels of (cases that the human
- * gave the label) × (cases that the judge gave it) and T the cases where they agree, kappa is
- * (n T - S) / (n² - S), and each end of the Wilson interval of T / n goes through the same map, the
- * lower end cut at -1. The interval is `{ low: -1, high: 1 }` where kappa is undefined.
+ * the stored labels and the verdicts alone. This is Cohen's form, not the form of the code that it
+ * checks: with the observed agreement p = T / n and the agreement by chance e, the sum over the
+ * labels of (share of the cases that the human gave the label) × (share that the judge gave it),
+ * kappa is (p - e) / (1 - e). Each end of the Wilson interval of T / n goes through the same map,
+ * the lower end cut at -1. The interval is `{ low: -1, high: 1 }` where kappa is undefined.
  */
 export function kappaStats(pairs: readonly Pair[]) {
   const n = pairs.length;
-  const humans = new Map<string, number>();
-  const judges = new Map<string, number>();
-  let agreed = 0;
-  for (const { label, verdict } of pairs) {
-    humans.set(String(label), (humans.get(String(label)) ?? 0) + 1);
-    judges.set(String(verdict), (judges.get(String(verdict)) ?? 0) + 1);
-    if (label === verdict) agreed += 1;
-  }
-  let byChance = 0;
-  for (const [label, count] of humans) byChance += count * (judges.get(label) ?? 0);
-  const kappa = (n * agreed - byChance) / (n * n - byChance);
+  const agreed = pairs.filter(({ label, verdict }) => label === verdict).length;
+  const shareOf = (side: keyof Pair, text: string) =>
+    pairs.filter((pair) => String(pair[side]) === text).length / n;
+  const labels = new Set(pairs.map(({ label }) => String(label)));
+  let chance = 0;
+  for (const text of labels) chance += shareOf('label', text) * shareOf('verdict', text);
+  const map = (agreement: number) => (agreement - chance) / (1 - chance);
+  const kappa = map(agreed / n);
   const { low, high } = wilson(agreed, n);
-  const scale = (end: number) => (n * n * end - byChance) / (n * n - byChance);
   const interval = Number.isNaN(kappa)
     ? { low: -1, high: 1 }
-    : { low: Math.max(-1, scale(low)), high: scale(high) };
+    : { low: Math.max(-1, map(low)), high: map(high) };
   return { kappa, interval };
 }
 

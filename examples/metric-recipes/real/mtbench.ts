@@ -3,26 +3,21 @@
 // first turn with the two first answers, and its label is the side that every expert chose,
 // `candidate`, `baseline` or `tie`: the `preference` recipe. The side of each model is a seeded coin
 // flip. An item needs at least two votes, all alike: with a vote that differs a label is a coin
-// flip, and with one vote an opinion. A tie is the weak class even then, so `metadata.tie` marks it
-// and the analysis reports it apart.
+// flip, and with one vote an opinion. Of the 910 items of the pinned file, 715 have no vote that
+// differs, but 425 of them have one vote only: 290 items remain, 47 of them ties. A tie is the weak
+// class even then (a blind read, not in the repository, agreed with 0 of 4 unanimous ties), so
+// `metadata.tie` marks it and the results report it apart. `metadata.identical` marks the 5 items
+// whose two answers are the same text, all of them ties.
 //
 // Run: node examples/metric-recipes/real/mtbench.ts [--cache DIR] [--check] [--rewrite-manifest]
 import type { Metadata } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  rankOf,
-  readParquet,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { readParquet } from './shared/parquet.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from './shared/selection.ts';
 import { NO_STRATUM } from './strata.ts';
 import {
   arrayAt,
@@ -345,4 +340,4 @@ export const mtbenchConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(mtbenchConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(mtbenchConverter, process.argv.slice(2));

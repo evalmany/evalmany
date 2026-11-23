@@ -1,5 +1,5 @@
-// The model module of the README, run against a fake `fetch`: no network, no key, no paid call. The
-// test writes the first `js` block of the README as a module and imports it, so a README that
+// The model module of `model-module.md`, run against a fake `fetch`: no network, no key, no paid
+// call. The test writes the first `js` block of that file as a module and imports it, so a doc that
 // breaks the module breaks the test.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { isInfrastructureError, type ModelClient, type ModelRequest } from '@tri
 import { describeValue } from '@trialkit/core/util';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-const readme = fileURLToPath(new URL('../README.md', import.meta.url));
+const doc = fileURLToPath(new URL('../model-module.md', import.meta.url));
 // Inside node_modules, so that the module finds `@trialkit/core` as the example does, and Git
 // ignores what a stopped test leaves.
 const scratch = fileURLToPath(new URL('../node_modules/', import.meta.url));
@@ -46,12 +46,11 @@ function chatReply(finishReason: string | null = 'stop') {
   };
 }
 
-/** The first `js` block after the heading of the model module. */
+/** The first `js` block of the doc of the model module. */
 async function moduleSource(): Promise<string> {
-  const text = await readFile(readme, 'utf8');
-  const section = text.slice(text.indexOf('## The model module'));
-  const block = /```js\n([\s\S]*?)\n```/.exec(section)?.[1];
-  if (block === undefined) throw new Error('The model module of the README has no js block');
+  const text = await readFile(doc, 'utf8');
+  const block = /```js\n([\s\S]*?)\n```/.exec(text)?.[1];
+  if (block === undefined) throw new Error('The doc of the model module has no js block');
   return `${block}\n`;
 }
 
@@ -93,7 +92,7 @@ afterAll(async () => {
   if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
-describe('the model module of the README', () => {
+describe('the model module of model-module.md', () => {
   it('returns the text, the provider that answered and the usage of a finished reply', async () => {
     const sent = fakeFetch(chatReply());
     const { model } = await load();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankOf, type Selection } from '../../real/common.ts';
+import { rankOf, type Selection } from '../../real/shared/selection.ts';
 import {
   apportion,
   clip,
@@ -119,6 +119,23 @@ describe('selectBalanced', () => {
     expect(backward.development.map(({ id }) => id)).toEqual(
       forward.development.map(({ id }) => id),
     );
+  });
+
+  it('changes with the seed, the recipe and the dataset', () => {
+    const open = Array.from({ length: 60 }, (_, group) => [
+      item(`g${group}-f`, `g${group}`, 'fail'),
+      item(`g${group}-p`, `g${group}`, 'pass'),
+    ]).flat();
+    const holdout = (chosen: Selection) =>
+      selectBalanced(chosen, open, { perLabel }).holdout.map(({ id }) => id);
+    const base = holdout(selection);
+    for (const other of [
+      { ...selection, seed: 'another-seed' },
+      { ...selection, recipe: 'other-recipe' },
+      { ...selection, dataset: 'other-set' },
+    ]) {
+      expect(holdout(other)).not.toEqual(base);
+    }
   });
 
   it('gives each label the same mix of strata', () => {
@@ -318,6 +335,12 @@ describe('selectBalanced', () => {
     expect(() =>
       selectBalanced(selection, [item('x', 'g', 'fail'), item('x', 'h', 'pass')], { perLabel }),
     ).toThrow('the id "x" is used twice');
+    expect(() => selectBalanced({ ...selection, seed: 'a|b' }, candidates, { perLabel })).toThrow(
+      'selection.seed must be letters, digits, "_", "." and "-", got "a|b"',
+    );
+    expect(() =>
+      selectBalanced({ ...selection, dataset: 'Demo Set' }, candidates, { perLabel }),
+    ).toThrow('selection.dataset must be lowercase words joined by "-", got "Demo Set"');
   });
 });
 

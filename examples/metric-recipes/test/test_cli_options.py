@@ -6,6 +6,7 @@ The pilot, the folders of fixtures and the calls at the same time. No paid clien
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -168,6 +169,21 @@ def test_a_folder_that_is_no_folder_is_refused_before_the_module_loads(tmp_path:
     assert result.returncode != 0
     assert "--fixtures must name a folder" in result.stderr
     assert "the module must not load" not in result.stderr
+
+
+def test_one_file_for_the_freeze_and_the_report_is_refused_before_the_module_loads(
+    tmp_path: Path,
+) -> None:
+    module_path = tmp_path / "model.py"
+    module_path.write_text('raise RuntimeError("the module must not load")', encoding="utf-8")
+    same = tmp_path / "same.json"
+    # The same path, and the same path spelled through another folder.
+    for other in (str(same), os.sep.join([str(tmp_path), "x", "..", "same.json"])):
+        result = run(str(module_path), "development", str(same), other)
+        assert result.returncode != 0
+        assert "FREEZE_JSON and REPORT_JSON must name different files" in result.stderr
+        assert "the module must not load" not in result.stderr
+        assert not same.exists()
 
 
 def test_a_pilot_that_needs_a_recipe_the_folder_lacks_is_refused_before_the_report(

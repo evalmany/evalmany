@@ -9,8 +9,8 @@ Run the 25 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise
 From the repository root, after `pnpm install`, `uv sync` and `pnpm build`. Git ignores `eval-results/`: keep the module, the freezes and the reports there.
 
 1. **Key.** Make an OpenRouter key for this run only, with a credit limit of USD 1. Set `OPENROUTER_API_KEY` in the shell that runs the commands (PowerShell: `$env:OPENROUTER_API_KEY = 'sk-or-...'`). The modules below read it; no package of the repository reads it.
-2. **Model module.** Copy [the module](#the-model-module) to `eval-results/judge.mjs` and `eval-results/judge.py`. It exports `model` and `settings`.
-3. **Commands.** Run development, read the report, then run holdout. The report paths must be new. Run one language or both.
+2. **Model module.** Copy [the model module](model-module.md) to `eval-results/judge.mjs` and `eval-results/judge.py`. It exports `model` and `settings`.
+3. **Commands.** Run development, read the report, then run holdout. The report paths must be new, and the freeze and the report are two files. Run one language or both.
 
    ```sh
    mkdir eval-results
@@ -35,7 +35,7 @@ From the repository root, after `pnpm install`, `uv sync` and `pnpm build`. Git 
 Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 439 for development and 2,080 for holdout. `context-relevance` is not among them: its public candidates (TREC DL and the WikiEval contexts) failed a blind read against its definition, so it waits for in-house labels. The labels of IFEval come from its strict and loose verifiers, not from people. A person runs every paid command. Two models: DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5, both through OpenRouter, with reasoning off. A real fixture has at least 20 cases in each split, provenance in `evalCase.metadata` and the marker `real`: [the rules](../../spec/calibration.md#real-data-fixtures).
 
 1. **Key.** Make an OpenRouter key for this run only, with a credit limit of USD 5. Wave 1 costs under USD 1 for each model (the table below), and the limit also covers a pilot, a second run and a mistake in the reasoning setting.
-2. **Model module.** [The module](#the-model-module) takes `JUDGE=deepseek` (default) or `JUDGE=haiku`, and `JUDGE_MAX_TOKENS` for the output limit (default 500; IFEval needs more). It pins the provider, turns reasoning off, caps the output, and returns the cost and the reasoning tokens of each reply.
+2. **Model module.** [The model module](model-module.md) takes `JUDGE=deepseek` (default) or `JUDGE=haiku`, and `JUDGE_MAX_TOKENS` for the output limit (default 500; IFEval needs more). It pins the provider, turns reasoning off, caps the output, and returns the cost and the reasoning tokens of each reply.
 3. **Data.** Read a committed set from `examples/metric-recipes/real/samples/<set>` (no download), and a manifest-only set from `eval-results/real/<set>`, where its converter rebuilds it; the table below says which kind each set is. A converter downloads the pinned files into a cache outside the repository, makes no model call, and writes the fixtures, the manifest and the notice; `--check` rebuilds and compares with the committed bytes and writes nothing.
 
    ```sh
@@ -55,19 +55,21 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
      --concurrency 8
    ```
 
-5. **Development, then holdout.** One folder of fixtures for each run, and `--concurrency` for the calls at the same time (an integer from 1 to 32, default 1; the report is the same at any value). At about 3 s a call, one call at a time takes about 2.2 hours for Wave 1, and 8 at a time about 20 minutes. Run holdout once, after the templates are frozen. A template change after it needs a new holdout before its numbers are published.
+5. **Development, then holdout.** One folder of fixtures for each run, and `--concurrency` for the calls at the same time (an integer from 1 to 32, default 1; the report is the same at any value). At about 3 s a call, one call at a time takes about 2.2 hours for Wave 1, and 8 at a time about 20 minutes. Run holdout once, after the templates are frozen. A template change after it needs a new holdout before its numbers are published. The TypeScript reports go into the folder `eval-results/w1/` with the names below, where [the summarizer](#wave-1-results) reads them; make it first.
 
    ```sh
    # ragtruth is manifest-only, so it is read from eval-results/real. A committed set is read from
    # examples/metric-recipes/real/samples, for example --fixtures examples/metric-recipes/real/samples/hagrid.
-   node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/ragtruth-freeze.json eval-results/ragtruth-development.json --fixtures eval-results/real/ragtruth --concurrency 8
-   node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/ragtruth-freeze.json eval-results/ragtruth-holdout.json --fixtures eval-results/real/ragtruth --concurrency 8
-   # The Python commands keep a freeze of their own, so the Python development run comes first.
-   uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/ragtruth-freeze-py.json eval-results/ragtruth-development-py.json --fixtures eval-results/real/ragtruth --concurrency 8
-   uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/ragtruth-freeze-py.json eval-results/ragtruth-holdout-py.json --fixtures eval-results/real/ragtruth --concurrency 8
+   # With JUDGE=haiku the names end in -haiku.
+   node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w1/freeze-ragtruth-deepseek.json eval-results/w1/dev-ragtruth-deepseek.json --fixtures eval-results/real/ragtruth --concurrency 8
+   node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w1/freeze-ragtruth-deepseek.json eval-results/w1/holdout-ragtruth-deepseek.json --fixtures eval-results/real/ragtruth --concurrency 8
+   # The Python commands keep a freeze of their own, so the Python development run comes first. The
+   # summarizer reads no Python report: keep them out of eval-results/w1.
+   uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/freeze-ragtruth-deepseek-py.json eval-results/dev-ragtruth-deepseek-py.json --fixtures eval-results/real/ragtruth --concurrency 8
+   uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/freeze-ragtruth-deepseek-py.json eval-results/holdout-ragtruth-deepseek-py.json --fixtures eval-results/real/ragtruth --concurrency 8
    ```
 
-6. **Read the summary.** For each recipe the command prints the agreement with its interval and kappa, the rate of each class with a 95% Wilson interval (`TPR` is the share of human passes that the judge passed, `TNR` the share of human failures that it failed, and balanced accuracy is their mean), and the tokens, reasoning tokens and cost. A judge that over-flags failures shows a low `TNR` next to a high `TPR`, which agreement alone hides. A report keeps `confusion` for the rest.
+6. **Read the summary.** For each recipe the command prints the agreement with its interval and kappa, the rate of each class with a 95% Wilson interval (`TPR` is the share of human passes that the judge passed, `TNR` the share of human failures that it failed, and balanced accuracy is their mean), and the tokens, reasoning tokens and cost. A judge that is too strict shows a low `TPR` next to a high `TNR`, and a judge that is too lenient the reverse; agreement alone hides both. A report keeps `confusion` for the rest.
 
 **Cost.** The pilot (60 calls of `faithfulness`, `citation-grounding` and `context-sufficiency`, reasoning off, provider pinned) cost USD 0.0054 on DeepSeek and USD 0.0139 on Haiku, with no reasoning tokens and no errors: USD 0.00009 and USD 0.00023 a call. Haiku used about 1.8 times the input tokens of DeepSeek for the same prompts. The table multiplies the calls of each recipe by that cost. A recipe with longer evidence (`summary-quality`, `preference`) costs more a call than the pilot's three, so read the table as the least; the USD 5 limit leaves room.
 
@@ -87,11 +89,7 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
 
 `preference` asks twice, so it makes two calls for each item. Each row is rounded on its own, so the rows can differ from the total by $0.001. `faithfulness` has two sets (RAGTruth and FRANK) and `citation-grounding` two (HAGRID and AttributionBench). The pinned DeepInfra endpoint charges USD 0.098 and 0.294 per million input and output tokens. OpenRouter lists a doubled DeepSeek price on weekdays from 01:00 to 04:00 and from 06:00 to 10:00 UTC: run outside those hours. A reply that carries hidden reasoning costs more, and the pilot had none: DeepSeek reasons at `high` and Haiku at `medium` unless a request says `none`, which is why the module sends it.
 
-**The provider pin.** OpenRouter routes a model to about 50 providers that differ in precision, price and the parameters that they accept, so the default routing would mix them and change verdicts between runs. The module sends `provider: { order: [...], allow_fallbacks: false, require_parameters: true }`: DeepSeek goes to `deepinfra/fp8` (fp8, structured output, `temperature`, `reasoning`, `seed`) and Haiku to `anthropic`. No endpoint of Haiku takes `temperature`, so its `settings.temperature` is `null`. A reply that came from another provider shows in `replyModels` of the report, because the module writes the provider that answered into `model`. To measure the provider effect, run 100 holdout items through a second provider.
-
-**Converters.** `real/common.ts` holds what they share: pinned downloads, ranking, the split by group, and the writers. The rules are in [the spec](../../spec/calibration.md#conversion). A set whose license allows redistribution (MIT, Apache-2.0, CC0, CC BY, CC BY-SA) has its samples and a `NOTICE` in `real/samples/<name>/`; every other set stays manifest-only, and the converter rebuilds it into `eval-results/real/<name>/`. `real/manifests/<name>.json` is always committed. Biome does not format `real/manifests/` and `real/samples/`, because the `fixtureHash` of a freeze is the hash of the bytes that the converter wrote.
-
-**Sets built so far.** `node examples/metric-recipes/real/<file>.ts [--cache DIR] [--check] [--rewrite-manifest]` writes the folder below that has the name of the file. Run a folder with `--fixtures examples/metric-recipes/real/samples/hagrid` or `--fixtures eval-results/real/<folder>`.
+**Converters.** `node examples/metric-recipes/real/<file>.ts [--cache DIR] [--check] [--rewrite-manifest]` writes the folder of the table below that has the name of the file, but `summeval.ts` writes `summeval-news`. Run a folder with `--fixtures examples/metric-recipes/real/samples/hagrid` or `--fixtures eval-results/real/<folder>`. `real/shared/` holds what the converters share, one module for each job: pinned downloads (`download.ts`, `hash.ts`), the Parquet reader (`parquet.ts`), the datasets and their licenses (`dataset.ts`), ranking and the split by group (`selection.ts`), the fixtures, manifest and notice (`fixture.ts`, `manifest.ts`), the writers and the `--check` comparison (`files.ts`, `convert.ts`) and the command line (`cli.ts`) ([the rules](../../spec/calibration.md#conversion)). A set whose license allows redistribution (MIT, Apache-2.0, CC0, CC BY, CC BY-SA) has its samples and a `NOTICE` in `real/samples/<name>/`; every other set stays manifest-only, and the converter rebuilds it into `eval-results/real/<name>/`. `real/manifests/<name>.json` is always committed. Biome does not format `real/manifests/` and `real/samples/`, because the `fixtureHash` of a freeze is the hash of the bytes that the converter wrote.
 
 | Folder             | Recipe                                                     | Source (pinned)                                                                                                              | Sample        | License and decision                                                                                                                                                                                                          | Cases per label, development / holdout                                                 |
 | ------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -107,18 +105,14 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
 | `wikieval`         | `answer-relevance`                                         | WikiEval                                                                                                                     | manifest-only | the card states no license                                                                                                                                                                                                    | 10 + 10 / 40 + 40                                                                      |
 | `ifeval`           | `instruction-following`                                    | IFEval prompts (`google/IFEval` 966cd89) and the responses of DeepSeek V4.1 Flash 1017 and Haiku 5.5                         | committed     | Apache-2.0 prompts; each response is the output of the model that `metadata.model` names, whose provider may set terms                                                                                                        | 17 / 85 of each label (the most that the responses allow)                              |
 
-- Holdout comes from the test split of the source where it has one. SummEval has none and splits by article. RAGTruth holdout uses all 300 test text sources, so no spare sources exist.
-- The `rules` of each manifest state the choices. RAGTruth keeps one answer per source for faithfulness and at most two for alignment; `metadata.implicitOnly` is true on a failing faithfulness case whose spans are all `implicit_true`, so report that subset apart (the sensitivity run). SummEval keeps at most two summaries per article and label; it also excludes one article for every model, because Anthropic's moderation refused it on OpenRouter on 2026-11-19 (`rules.excluded` of its manifest); every other article keeps its split, and the next cases by rank took the place of the article's 4 holdout cases (20 / 100 per label stay); `metadata.failBy` (`none`, `consistency`, `relevance`, `both`) reports the relevance-only failures apart, and the shipped rubric is not run, because it fails news summaries that the experts passed. HAGRID is the primary `citation-grounding` set. It turns `[a, b]` into `[a][b]` and drops an answer that no strict reading of its citations can judge as labeled (a chunk without `[N]`, also a cut-off tail; a marker after the full stop of its sentence; no final punctuation or marker), so it stays a loose set: annotator leniency caps a strict judge near 0.75. `metadata.repeatsSentence` is true on the answers that say one sentence twice (16 of the 90 failures, 1 of the 90 passes): report TNR with and without them. AttributionBench is a secondary cross-check, and a noisy one: a blind read of 30 of its cases agreed with 21 labels. It keeps the items with one reference and changes each `[N]` to `[1]`, and only the parts above, because a first blind read agreed on 16 of 16 items of them and on 7 of 14 of ExpertQA and BEGIN. FRANK fails a summary only for a relation, entity, circumstance or out-of-article error, and leaves out a summary that has only grammar, coreference or discourse-link errors, and any summary with the token `UNK`. FRANK also excludes one article for every model, because Anthropic's moderation refused it on OpenRouter on 2026-11-19 (`rules.excluded` of its manifest); the next case by rank took its place, so the counts stay 10 / 50 per label.
-- Strata (task, domain, part, answer type) match across labels; SummEval has none.
-- **`sufficiency`, `musique`.** SQuAD and MuSiQue each give half of the `sufficient` and `insufficient` cases. A WikiContradict question whose two passages are the same text (60 of 253) gives no case, because such a contradiction often needs knowledge from outside the text, and the Wikipedia tag `[contradictory]` is cut from the passages. A MuSiQue question with a knowledge-base step (`>>`, 3,188 of 4,834 rows) gives no case, because its paragraph need not state the triple; 51 questions with 4 hops remain, so 2, 3 and 4 hops are equal parts. The answerable twin of a MuSiQue question passes and its unanswerable twin fails; the reference is the decomposition.
-- **`mtbench`.** An item needs at least 2 votes, all alike, for every label: 290 of 910 items have no dissenting vote, 47 of them ties. At most 4 items of a question stay, by rank. Ties get 10 development and 30 holdout cases where candidate and baseline get 15 and 45, and `metadata.tie` is true on them: a tie is the weak class even when unanimous (a blind read agreed with 0 of 4 unanimous ties), so report ties apart and keep them out of the headline agreement. Five items with identical answers (all ties) carry `identical` true.
-- **`msmarco`.** A list is the selected passage with 4 hard negatives: unselected passages of the same query that hold under 30% of the content words of every answer, chosen by rank and kept in file order. A query with fewer than 4 of them is dropped: 11,107 of the 49,952 rows that reach that check (`rules.dropped` of the manifest counts every drop; 38,842 rows make a case). The selected passage must hold 75% of the content words of the reference (2,490 rows go). Words cannot detect a passage that only implies the answer, and a negative can still support it in part (a blind read of 142 passages that the filter keeps found 6, 4%), so a person re-reads 50 items before the paid run. A guess from the words of the query alone puts the selected passage strictly first in 83 of the 240 cases.
-- **`wikieval`.** 50 pages: the good answer passes and the poor answer fails.
-- **`ifeval`.** `node examples/metric-recipes/real/ifeval-generate.ts --paid` wrote the 772 responses of DeepSeek and Haiku into the cache, and `real/ifeval.ts` labels them with the ported verifiers. It reads `<cache>/ifeval/responses.jsonl`, whose SHA-256 is in the manifest, so a rebuild with `--check` needs the cache of the paid run; the committed sample is what the judges read. The port verifies 20 of 25 instruction types, so 386 of 541 prompts remain. The writer predicts the label: Haiku wrote 78 of the 102 failing responses and DeepSeek 70 of the 102 passing ones, so read agreement with that confound in mind (a Haiku judge grades mostly its own failures). The tests are `test/real/{converters,ifeval,ifeval-verifiers}.test.ts`, and the port is checked against 313 verdicts of the official code (commit e2c3f9b85ff9, nltk 3.9.1) in `test/real/fixtures/ifeval-verdicts.json`.
+- The `rules` of each manifest in [`real/manifests/`](real/manifests) state the filters, caps, counts and drops of its set, and the head of each converter says why. The blind reads and audits that those heads count are manual and not in the repository.
+- Holdout comes from the test split of the source where it has one. SummEval has none and splits by article. RAGTruth holdout uses all 300 test text sources, so no spare sources exist. Strata (task, domain, part, answer type) match across labels; SummEval has none.
+- A group keeps the cases of one source in one split, not every text: the group of MuSiQue is the question, and its questions share paragraphs, so 69 of the 200 holdout cases of `musique` and 14 of the 210 of `sufficiency` show a paragraph that a development case shows.
+- `ifeval-generate.ts --paid` wrote the 772 responses that `real/ifeval.ts` labels with a port of the official verifiers, so a rebuild of `ifeval` needs the cache of that paid run. The port and its test verdicts derive from Apache-2.0 code: [the notice](THIRD_PARTY_NOTICES.md) holds the license.
 
 ## Wave 1 results
 
-The holdout of each set, run on 2026-11-19 with the two models of the run, reasoning off and the provider pinned. [`results/wave1.json`](results/wave1.json) holds every number below with the identity of the judge, its settings, the fixture hash, the mapping, the cost and the verdict of each case, and no dataset text. `node examples/metric-recipes/results/summarize.ts` writes it from the reports of the run, and `--check` rebuilds it and compares. A cell is the agreement with the stored labels and its 95% Wilson interval, in percent; n is the number of holdout cases. The labels are human, except those of IFEval, which its strict and loose verifiers give.
+The holdout of each set, run on 2026-11-19 with the two models of the run, reasoning off and the provider pinned. [`results/wave1.json`](results/wave1.json) holds the table with the identity of the judge, its settings, the hashes of the freeze (fixture, template and requests), the mapping, the cost, the verdict and the flags of each case, and the estimates of each value of a flag (`subsets`), and no dataset text. A cell is the agreement with the stored labels and its 95% Wilson interval, in percent; n is the number of holdout cases. The labels are human, except those of IFEval, which its strict and loose verifiers give.
 
 | Set / recipe                                         | n   | DeepSeek       | Haiku          |
 | ---------------------------------------------------- | --- | -------------- | -------------- |
@@ -132,170 +126,24 @@ The holdout of each set, run on 2026-11-19 with the two models of the run, reaso
 | `hagrid` / `citation-grounding`                      | 150 | 74% (66 to 80) | 75% (67 to 81) |
 | `sufficiency` / `context-sufficiency`                | 210 | 71% (65 to 77) | 69% (62 to 74) |
 | `musique` / `reference-coverage`                     | 200 | 80% (73 to 85) | 76% (70 to 81) |
-| `mtbench` / `preference`                             | 120 | 85% (78 to 90) | 87% (79 to 92) |
+| `mtbench` / `preference` (no ties)                   | 90  | 93% (86 to 97) | 94% (88 to 98) |
+| `mtbench` / `preference` (ties)                      | 30  | 60% (42 to 75) | 63% (46 to 78) |
 | `msmarco` / `context-ranking`                        | 200 | 88% (83 to 92) | 82% (76 to 87) |
 
-These are public-data numbers, with intervals of about ±4 to ±8 points. They do not replace calibrating on your own labeled data.
+These are public-data numbers, with intervals of about ±4 to ±8 points, and ±16 to ±17 on the ties of MT-Bench. An interval covers the sampling of the cases, not the variance of the judge: the two DeepSeek runs of SummEval share 196 cases, and 10 of the 196 verdicts differ at temperature 0. The numbers do not replace calibrating on your own labeled data.
 
-- **IFEval on DeepSeek is incomplete.** 3 of 170 replies never ended at 2,000 tokens, plus 1 transient 503. No agreement is published; its entry in the JSON lists the four cases.
-- **SummEval news shows a definition gap.** The metric requires coverage of every material point, and no SummEval label tests coverage, so its numbers measure the gap, with judge strictness on top (43 of 83 classified rows are judge errors).
-- **WikiEval's holdout has 13 on-topic "bad" answers.** DeepSeek passed none of the development bad answers (Haiku passed one), so its 20 of 20 there says little. A bad answer is a deliberately incomplete answer that annotators judged less relevant than the good one, so it can still answer the question.
-- **The main judge weaknesses**, counted in rows (a row is one model's disagreement with one stored label, read and classified): MS MARCO position misreads, 40 of 48 judge-error rows, where the judge states that a source comes before or after another when it does not; leniency on unsupported citation claims, 65 judge-error rows on 45 cases of HAGRID and AttributionBench; IFEval judge errors, 44 of 60 rows, mostly miscounts of commas, words and letters (27 of the rows are DeepSeek's incomplete run); and failing an unsupported addition that the `context-alignment` template passes, 19 rows.
-- **The known label limits.** MuSiQue has two families of questions that share a garbled step: they are 17 of its 100 stored passes, and the judges pass 3 and 1 of them. In most RAGTruth faithfulness disagreements the stored label is wrong and the judge right (66 of 77 rows: 55 annotator misses, 11 false alarms).
-- **The known converter defect.** WikiContradict 164 and 165 are two passages that differ only by a doubled space, so the converter kept them as a conflict and both judges call them sufficient. The fix makes a new fixture, so it comes in the next wave; the `sufficiency` agreement would move by less than a point.
+`node examples/metric-recipes/results/summarize.ts` writes the file, and `--check` rebuilds it and compares. It reads files that Git ignores: the holdout reports of the TypeScript commands in `eval-results/w1/` (another folder with the option `--reports`), named `holdout-<set>-<model>.json`, where `<set>` is the folder of the fixtures (`summeval-news`) and `<model>` is `deepseek` or `haiku`, and the fixtures that the converters rebuilt in `eval-results/real/` (the option `--fixtures`), whose bytes must be those that the manifests pin: it copies the flags of each case from them. Two lists in it decide what it publishes: `INCOMPLETE` names the runs that it publishes without an agreement, and `SUPERSEDED` names the runs that a rebuild of their fixture replaced, whose reports stay in `superseded/` below the reports.
 
-## The model module
+CI checks the request identity (`requestsHash`) of the entries of committed samples only: it rebuilds the requests that the judge sends and compares their hash with the file. The 14 entries of manifest-only sets need downloads, so `node examples/metric-recipes/results/summarize.ts --requests` checks them on a machine that has run the converters (`--fixtures` names their folder): it rebuilds the requests of every entry of `wave1.json` from its fixture and settings and stops on a different hash, and each converter's `--check` checks its fixtures against the manifest.
 
-Export `model` and `settings`. `settings` is a flat JSON object of the non-secret provider settings; its optional `temperature` (`null` means none) also goes to each judge. Return `usage.cost` and `usage.reasoningTokens` from the reply: OpenRouter gives both, and the report then holds the dollars and the hidden tokens of the run. Return text only for a finished reply: one that does not end with `stop` (`length` when the output limit cut it) is no verdict, so the module raises an infrastructure error with the reason of the provider, and the case is in `errors` of the report, where a cut reply would otherwise show as "not valid JSON". `JUDGE_MAX_TOKENS` sets the output limit, 500 by default; the module refuses a value that is no positive integer when it loads. IFEval ran at 1000 for Haiku and 2000 for DeepSeek, and DeepSeek still did not finish 3 of 170 holdout replies.
-
-```js
-// eval-results/judge.mjs
-import { fromFunction, infrastructureError } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
-
-const MODELS = {
-  deepseek: { id: 'deepseek/deepseek-v4.1-flash-1017', provider: 'deepinfra/fp8', temperature: 0 },
-  haiku: { id: 'anthropic/claude-haiku-5.5', provider: 'anthropic', temperature: null },
-};
-const choice = MODELS[process.env.JUDGE ?? 'deepseek'];
-if (!choice) throw new Error(`JUDGE must be deepseek or haiku, got ${process.env.JUDGE}`);
-// 500 for most recipes; IFEval needs more, because its reasons quote long answers.
-const limit = process.env.JUDGE_MAX_TOKENS ?? '500';
-if (!/^[0-9]+$/.test(limit) || Number(limit) < 1) {
-  throw new Error(`JUDGE_MAX_TOKENS must be a positive integer, got ${describeValue(limit)}`);
-}
-const MAX_OUTPUT_TOKENS = Number(limit);
-
-export const settings = {
-  temperature: choice.temperature,
-  provider: choice.provider,
-  reasoning_effort: 'none',
-  max_tokens: MAX_OUTPUT_TOKENS,
-};
-export const model = fromFunction(`openrouter:${choice.id}`, async (request, signal) => {
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    signal,
-    headers: {
-      authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: choice.id,
-      messages: request.messages,
-      temperature: request.temperature,
-      max_tokens: MAX_OUTPUT_TOKENS,
-      reasoning: { effort: 'none' },
-      provider: { order: [choice.provider], allow_fallbacks: false, require_parameters: true },
-      response_format: {
-        type: 'json_schema',
-        json_schema: { ...request.jsonSchema, strict: true },
-      },
-    }),
-  });
-  if (!response.ok) throw new Error(`OpenRouter ${response.status}: ${await response.text()}`);
-  const body = await response.json();
-  const [first] = body.choices;
-  // A reply cut at the token limit is not a verdict: it is an infrastructure error.
-  if (first.finish_reason !== 'stop') {
-    throw infrastructureError(`OpenRouter reply ended with ${first.finish_reason}`);
-  }
-  return {
-    text: first.message.content,
-    // The provider that answered, so that `replyModels` of a report shows a provider that changed.
-    model: `${body.model} via ${body.provider}`,
-    usage: {
-      inputTokens: body.usage.prompt_tokens,
-      outputTokens: body.usage.completion_tokens,
-      reasoningTokens: body.usage.completion_tokens_details?.reasoning_tokens,
-      cost: body.usage.cost,
-    },
-  };
-});
-```
-
-```python
-# eval-results/judge.py
-import asyncio
-import json
-import os
-import urllib.request
-from typing import Any
-
-from trialkit.core import InfrastructureError, TokenUsage
-from trialkit.core.util import describe_value
-from trialkit.judge import ModelReply, ModelRequest, from_function
-
-MODELS = {
-    "deepseek": ("deepseek/deepseek-v4.1-flash-1017", "deepinfra/fp8", 0),
-    "haiku": ("anthropic/claude-haiku-5.5", "anthropic", None),
-}
-choice = os.environ.get("JUDGE", "deepseek")
-if choice not in MODELS:
-    raise ValueError(f"JUDGE must be deepseek or haiku, got {choice!r}")
-MODEL, PROVIDER, TEMPERATURE = MODELS[choice]
-# 500 for most recipes; IFEval needs more, because its reasons quote long answers.
-limit = os.environ.get("JUDGE_MAX_TOKENS", "500")
-if not (limit.isascii() and limit.isdigit() and int(limit) > 0):
-    raise ValueError(f"JUDGE_MAX_TOKENS must be a positive integer, got {describe_value(limit)}")
-MAX_OUTPUT_TOKENS = int(limit)
-
-settings = {
-    "temperature": TEMPERATURE,
-    "provider": PROVIDER,
-    "reasoning_effort": "none",
-    "max_tokens": MAX_OUTPUT_TOKENS,
-}
-
-
-def post(body: dict[str, Any]) -> dict[str, Any]:
-    http = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
-            "Content-Type": "application/json",
-        },
-    )
-    with urllib.request.urlopen(http, timeout=120) as response:
-        return json.load(response)  # type: ignore[no-any-return]
-
-
-async def generate(request: ModelRequest) -> ModelReply:
-    body: dict[str, Any] = {
-        "model": MODEL,
-        "messages": [{"role": item.role, "content": item.content} for item in request.messages],
-        "max_tokens": MAX_OUTPUT_TOKENS,
-        "reasoning": {"effort": "none"},
-        "provider": {"order": [PROVIDER], "allow_fallbacks": False, "require_parameters": True},
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {**request.json_schema, "strict": True},
-        },
-    }
-    if request.temperature is not None:
-        body["temperature"] = request.temperature
-    reply = await asyncio.to_thread(post, body)
-    first = reply["choices"][0]
-    # A reply cut at the token limit is not a verdict: it is an infrastructure error.
-    if first.get("finish_reason") != "stop":
-        raise InfrastructureError(f"OpenRouter reply ended with {first.get('finish_reason')}")
-    usage = reply["usage"]
-    details = usage.get("completion_tokens_details") or {}
-    return ModelReply(
-        text=first["message"]["content"],
-        # The provider that answered, so that `replyModels` of a report shows a provider that changed.
-        model=f"{reply['model']} via {reply.get('provider')}",
-        usage=TokenUsage(
-            input_tokens=usage["prompt_tokens"],
-            output_tokens=usage["completion_tokens"],
-            reasoning_tokens=details.get("reasoning_tokens"),
-            cost=usage.get("cost"),
-        ),
-    )
-
-
-model = from_function(f"openrouter:{MODEL}", generate)
-```
+- **MT-Bench ties are a row of their own.** A tie is the weak class even when every vote agrees, so the first row leaves the 30 ties out, as the `rules` of the manifest say.
+- **HAGRID without the repeat answers.** 15 of the 75 failing holdout answers say one sentence twice, and both judges fail 14 of them. Without them `TNR` falls from 57% to 48% for DeepSeek (29 of 60) and from 63% to 55% for Haiku (33 of 60).
+- **IFEval on DeepSeek is incomplete.** 3 of 170 replies never ended at 2,000 tokens, plus 1 transient 503. No agreement is published; its entry in the JSON lists the four cases. The writer predicts the label: Haiku wrote 78 of the 102 failing responses and DeepSeek 70 of the 102 passing ones, so a Haiku judge grades mostly its own failures.
+- **SummEval news shows a definition gap.** The metric requires coverage of every material point, and no SummEval label tests coverage: the judges fail 64 (DeepSeek) and 96 (Haiku) of the 100 summaries that the experts passed, and 98 and 100 of the 100 that they failed. The `subsets` by `failBy` split the failures by the rating that failed them.
+- **The counts of this item come from a manual reading** of each disagreement and of the development runs, which is not in the repository. A row is one model's disagreement with one stored label.
+  - WikiEval's holdout has 13 on-topic "bad" answers, and DeepSeek passed none of the development bad answers (Haiku passed one), so its 20 of 20 there says little. A bad answer is a deliberately incomplete answer that annotators judged less relevant than the good one, so it can still answer the question.
+  - The main judge weaknesses: MS MARCO position misreads, 40 of 48 judge-error rows, where the judge states that a source comes before or after another when it does not; leniency on unsupported citation claims, 65 judge-error rows on 45 cases of HAGRID and AttributionBench; IFEval judge errors, 44 of 60 rows, mostly miscounts of commas, words and letters (27 of the rows are DeepSeek's incomplete run); failing an unsupported addition that the `context-alignment` template passes, 19 rows; and SummEval, where 43 of 83 classified rows are judge errors.
+  - The known label limits: MuSiQue has two families of questions that share a garbled step, 17 of its 100 stored passes, and the judges pass 3 and 1 of them. In most RAGTruth faithfulness disagreements the stored label is wrong and the judge right (66 of 77 rows: 55 annotator misses, 11 false alarms).
+- **The known converter defect.** WikiContradict 164 and 165 are two passages that differ only by a doubled space, so the converter kept them as a conflict and both judges call them sufficient. The dataset marks them `samepassage`: `real/wikicontradict.ts` lists them, and a rebuild stops when that flag and the text disagree on any other question. The fix makes a new fixture, so it comes in the next wave; the `sufficiency` agreement would move by less than a point.
 
 Definitions and data contracts: [judge templates](../../spec/judge-templates/README.md#metric-templates), [fixture contract, real-data rules and report](../../spec/calibration.md#metric-recipe-calibration), [TypeScript API](../../packages/judge/README.md#metric-judges), [Python API](../../python/judge/README.md#metric-judges).

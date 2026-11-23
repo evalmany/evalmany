@@ -12,18 +12,11 @@
 // Run: node examples/metric-recipes/real/wikieval.ts [--cache DIR] [--check] [--rewrite-manifest]
 import type { Metadata } from '@trialkit/core';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  readParquet,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { readParquet } from './shared/parquet.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import { NO_STRATUM } from './strata.ts';
 import { recordOf, type Stratified, selectBalanced, shippedRubric, stringAt } from './support.ts';
 
@@ -170,4 +163,4 @@ export const wikievalConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(wikievalConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(wikievalConverter, process.argv.slice(2));

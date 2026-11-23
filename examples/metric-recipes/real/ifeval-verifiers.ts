@@ -1,5 +1,11 @@
-// The strict and loose verifiers of IFEval, ported from Google's `instruction_following_eval`
-// (github.com/google-research/google-research at the commit in `IFEVAL_COMMIT`, Apache-2.0).
+// Copyright 2026 The Google Research Authors.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"): ../THIRD_PARTY_NOTICES.md holds
+// the text of the License. This file is not under the MIT license of the repository.
+//
+// Changed by the trialkit authors: a TypeScript port of the strict and loose verifiers of Google's
+// `instruction_following_eval` (`instructions.py`, `instructions_util.py` and `evaluation_lib.py`
+// of github.com/google-research/google-research at the commit in `IFEVAL_COMMIT`).
 //
 // The port covers the 20 instruction types whose official check is plain string work. The other 5
 // need `langdetect` (`language:response_language`, `change_case:english_capital`,

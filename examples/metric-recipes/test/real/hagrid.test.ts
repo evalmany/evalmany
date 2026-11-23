@@ -3,7 +3,6 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { allowsSample, type Converter, convert, noticeText } from '../../real/common.ts';
 import {
   HAGRID,
   HAGRID_QUOTES,
@@ -13,6 +12,10 @@ import {
   specOf,
   unjudgeable,
 } from '../../real/hagrid.ts';
+import { convert } from '../../real/shared/convert.ts';
+import type { Converter } from '../../real/shared/converter.ts';
+import { allowsSample } from '../../real/shared/dataset.ts';
+import { noticeText } from '../../real/shared/manifest.ts';
 import { shippedRubric } from '../../real/support.ts';
 
 // --- Synthetic HAGRID rows ---------------------------------------------------------------------

@@ -2,7 +2,8 @@
 // 5 by 3 experts for coherence, consistency, fluency and relevance. The converter makes the
 // `summary-quality` fixture with a news rubric that this file fixes before any model run. The
 // rubric of the shipped fixture, written for notices (decisions, dates, amounts), fails news
-// summaries that the experts passed (calib-audit.md), so the converter makes no fixture with it.
+// summaries that the experts passed (a manual audit that is not in the repository), so the
+// converter makes no fixture with it.
 //
 // Each summary comes with its expert ratings and its system from one row of the original
 // `model_annotations.aligned.jsonl` (the release of 19 April 2020, which the README links; the
@@ -26,18 +27,11 @@
 import { readFile } from 'node:fs/promises';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  readParquet,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { readParquet } from './shared/parquet.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import {
   arrayAt,
   jsonLines,
@@ -417,4 +411,4 @@ export const summevalNewsConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(summevalNewsConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(summevalNewsConverter, process.argv.slice(2));

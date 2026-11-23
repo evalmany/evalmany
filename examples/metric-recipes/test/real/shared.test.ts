@@ -1,30 +1,21 @@
-// The helpers that every converter shares: downloads, ranking and selection, the Parquet reader, and
-// the files that a conversion writes. Synthetic input only: no download, no dataset, no model call.
+// The modules of `real/shared/` that every converter uses: downloads, ranking, the Parquet reader,
+// and the files that a conversion writes. Synthetic input only: no download, no dataset, no model
+// call.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  type BuildContext,
-  type Candidate,
-  type Converter,
-  convert,
-  type Dataset,
-  download,
-  evidenceFits,
-  fileText,
-  MAX_EVIDENCE_BYTES,
-  noticeText,
-  provenance,
-  rankOf,
-  readParquet,
-  SEED,
-  selectCases,
-  sourceUrl,
-  splitGroups,
-} from '../../real/common.ts';
+import { convert } from '../../real/shared/convert.ts';
+import type { BuildContext, Converter } from '../../real/shared/converter.ts';
+import { type Dataset, provenance } from '../../real/shared/dataset.ts';
+import { download, sourceUrl } from '../../real/shared/download.ts';
+import { fileText } from '../../real/shared/files.ts';
+import { noticeText } from '../../real/shared/manifest.ts';
+import { readParquet } from '../../real/shared/parquet.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from '../../real/shared/selection.ts';
+import { selectBalanced } from '../../real/support.ts';
 import type { RecipeCase } from '../../recipes.ts';
 
 const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -146,7 +137,7 @@ describe('downloads', () => {
   });
 });
 
-describe('ranking and selecting', () => {
+describe('ranking and evidence', () => {
   const selection = { dataset: 'example-set', recipe: 'faithfulness', seed: SEED };
 
   it('ranks an item by the SHA-256 of dataset, recipe, seed and id', () => {
@@ -154,117 +145,6 @@ describe('ranking and selecting', () => {
       '0c91e23c766db745834e17e994ba58d4085cd612fa73ae5561e4ebea4dd4576a',
     );
     expect(rankOf(selection, 'item-0')).toBe(sha256(`example-set|faithfulness|${SEED}|item-0`));
-  });
-
-  /** 120 candidates: 40 groups of 3 items, labels in turn. */
-  const candidates: Candidate<number>[] = Array.from({ length: 120 }, (_, index) => ({
-    id: `item-${index}`,
-    group: `group-${index % 40}`,
-    label: index % 2 === 0,
-    value: index,
-  }));
-  const rules = { labels: [true, false], perLabel: { development: 5, holdout: 12 } } as const;
-
-  it('gives the same cases for the same candidates in any order', () => {
-    const forward = selectCases(selection, candidates, rules);
-    const backward = selectCases(selection, [...candidates].reverse(), rules);
-    expect(backward).toEqual(forward);
-    expect(forward.development.map(({ id }) => id)).toEqual(
-      selectCases(selection, candidates, rules).development.map(({ id }) => id),
-    );
-  });
-
-  it('changes with the seed, the recipe and the dataset', () => {
-    const base = selectCases(selection, candidates, rules).holdout.map(({ id }) => id);
-    for (const other of [
-      { ...selection, seed: 'another-seed' },
-      { ...selection, recipe: 'answer-relevance' },
-      { ...selection, dataset: 'other-set' },
-    ]) {
-      expect(selectCases(other, candidates, rules).holdout.map(({ id }) => id)).not.toEqual(base);
-    }
-  });
-
-  it('takes the counts of each label in each split, and none of the items twice', () => {
-    const { development, holdout } = selectCases(selection, candidates, rules);
-    const count = (items: Candidate<number>[], label: boolean) =>
-      items.filter((i) => i.label === label).length;
-    expect([count(development, true), count(development, false)]).toEqual([5, 5]);
-    expect([count(holdout, true), count(holdout, false)]).toEqual([12, 12]);
-    const ids = [...development, ...holdout].map(({ id }) => id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it('never splits a group between development and holdout', () => {
-    const { development, holdout } = selectCases(selection, candidates, rules);
-    const groups = (items: Candidate<number>[]) => new Set(items.map(({ group }) => group));
-    const shared = [...groups(development)].filter((group) => groups(holdout).has(group));
-    expect(shared).toEqual([]);
-  });
-
-  it('keeps at most the capped number of items for each group, or for each group and label', () => {
-    const one = selectCases(selection, candidates, { ...rules, capPerGroup: 1 });
-    const perGroup = new Map<string, number>();
-    for (const { group } of [...one.development, ...one.holdout]) {
-      perGroup.set(group, (perGroup.get(group) ?? 0) + 1);
-    }
-    expect(Math.max(...perGroup.values())).toBe(1);
-    const byLabel = selectCases(selection, candidates, {
-      ...rules,
-      capPerGroup: 1,
-      capBy: 'groupAndLabel',
-    });
-    const counts = new Map<string, number>();
-    for (const { group, label } of [...byLabel.development, ...byLabel.holdout]) {
-      const key = `${group}/${String(label)}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    expect(Math.max(...counts.values())).toBe(1);
-  });
-
-  it('keeps the split that the source fixes for a group', () => {
-    const fixed = candidates.map((item) => ({
-      ...item,
-      ...(item.group === 'group-3' && { split: 'holdout' as const }),
-      ...(item.group === 'group-4' && { split: 'development' as const }),
-    }));
-    const { development, holdout } = selectCases(selection, fixed, rules);
-    expect(development.some(({ group }) => group === 'group-3')).toBe(false);
-    expect(holdout.some(({ group }) => group === 'group-4')).toBe(false);
-    const assigned = splitGroups(selection, fixed, {
-      development: new Map([
-        ['true', 5],
-        ['false', 5],
-      ]),
-      holdout: new Map([
-        ['true', 12],
-        ['false', 12],
-      ]),
-    });
-    expect(assigned.get('group-3')).toBe('holdout');
-    expect(assigned.get('group-4')).toBe('development');
-  });
-
-  it('says which split cannot fill which count, and refuses bad rules', () => {
-    expect(() =>
-      selectCases(selection, candidates, { ...rules, perLabel: { development: 5, holdout: 100 } }),
-    ).toThrow(/^select: (development|holdout) needs \d+ true items of faithfulness and has \d+$/);
-    expect(() =>
-      selectCases(selection, candidates, { ...rules, perLabel: { development: 5, holdout: -1 } }),
-    ).toThrow('rules.perLabel.holdout must give an integer of at least 0 for true, got -1');
-    expect(() => selectCases(selection, candidates, { ...rules, capPerGroup: 0 })).toThrow(
-      'rules.capPerGroup must be an integer of at least 1, got 0',
-    );
-    expect(() =>
-      selectCases(
-        selection,
-        [...candidates, { ...candidates[0], value: 1 } as Candidate<number>],
-        rules,
-      ),
-    ).toThrow('select: the id "item-0" is used twice');
-    expect(() => selectCases({ ...selection, seed: 'a|b' }, candidates, rules)).toThrow(
-      'selection.seed must be letters',
-    );
   });
 
   it('measures the evidence of a case in UTF-8 bytes together', () => {
@@ -360,14 +240,11 @@ describe('the files of a conversion', () => {
         const file = await context.download(dataset, 'data/items.json', sha256(body));
         const rows = JSON.parse(await readFile(file.file, 'utf8')) as typeof ITEMS;
         const selection = { dataset: dataset.id, recipe: 'faithfulness', seed: SEED };
-        const picked = selectCases(
+        const counts = { true: perSplit, false: perSplit };
+        const picked = selectBalanced(
           selection,
-          rows.map((row) => ({ id: row.id, group: row.group, label: row.label, value: row })),
-          {
-            labels: [true, false],
-            perLabel: { development: perSplit, holdout: perSplit },
-            capPerGroup: 1,
-          },
+          rows.map((row) => ({ ...row, stratum: 'all', value: row })),
+          { perLabel: { development: counts, holdout: counts }, capPerGroup: 1 },
         );
         const cases = (['development', 'holdout'] as const).flatMap((split) =>
           picked[split].map(

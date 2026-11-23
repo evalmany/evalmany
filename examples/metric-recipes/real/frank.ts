@@ -7,7 +7,8 @@
 // a relation (predicate), entity, circumstance or out-of-article error. A summary whose only errors
 // are grammar, coreference or discourse-link errors has a faithful content, so it is left out, not
 // relabeled. A summary that holds the token `UNK` (a word that the model could not write) is left
-// out too: it was always a fail, so the token would predict the label (calib-audit.md).
+// out too: it was always a fail in a manual audit that is not in the repository, so the token would
+// predict the label.
 //
 // An article that a provider refuses to read is excluded for every model, so that all models judge
 // the same cases. `EXCLUDED` names it with the reason, and the manifest lists it in
@@ -21,17 +22,10 @@
 import { readFile } from 'node:fs/promises';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import {
   numberAt,
   recordOf,
@@ -312,4 +306,4 @@ export const frankConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(frankConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(frankConverter, process.argv.slice(2));

@@ -310,6 +310,38 @@ describe('ifeval-generate', () => {
     expect(attempts).toBe(1);
   });
 
+  it.each([
+    ['a reply without text', () => reply('  ')],
+    ['a reply that is no JSON', () => new Response('<html>', { status: 200 })],
+    [
+      'a response whose body cannot be read',
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(new Error('socket reset'));
+            },
+          }),
+        ),
+    ],
+  ])('stops at %s without a retry, and names the request once', async (_what, respond) => {
+    const { cache } = await folder();
+    const waits: number[] = [];
+    let attempts = 0;
+    const error = await generate(
+      generateOptions(['--paid', '--cache', cache, '--model', 'x/y'], {}),
+      [prompt(1)],
+      deps(async () => {
+        attempts += 1;
+        return respond();
+      }, waits),
+    ).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message.split('x/y on prompt 1').length).toBe(2);
+    expect(attempts).toBe(1);
+    expect(waits).toEqual([]);
+  });
+
   it('never has more requests open than the concurrency allows', async () => {
     const { cache } = await folder();
     let open = 0;

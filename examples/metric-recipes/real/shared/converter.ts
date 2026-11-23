@@ -1,0 +1,76 @@
+// What a converter is, what it hands `convert`, and what `convert` returns.
+import { describeValue } from '@trialkit/core/util';
+import type { RecipeCase, Split } from '../../recipes.ts';
+import { checkDataset, type Dataset, NAME } from './dataset.ts';
+import type { Downloaded } from './download.ts';
+
+/** The fixture of one recipe that a converter makes. */
+export interface FixtureSpec {
+  /** The id of the recipe. The file is `<recipe>.v<version>.json`, with the version of its template. */
+  readonly recipe: string;
+  readonly rubric: string;
+  /** `<name>@<version>` of the conversion rule, as in `metadata.mapping` of each case. */
+  readonly mapping: string;
+  /** The filters, caps and counts of the selection, for the manifest. Any JSON value. */
+  readonly rules: unknown;
+  readonly cases: readonly RecipeCase[];
+}
+
+/** What a converter hands `convert`. */
+export interface Converter {
+  /** The folder, the manifest and the notice: the id of its dataset, for a converter of one. */
+  readonly name: string;
+  readonly datasets: readonly Dataset[];
+  build(context: BuildContext): Promise<FixtureSpec[]>;
+}
+
+export interface BuildContext {
+  /** The folder of the cache, outside the repository: where a converter finds files that it made. */
+  readonly cache: string;
+  /** Downloads a file of the dataset into the cache, and checks the SHA-256 that the converter pins. */
+  download(dataset: Dataset, path: string, sha256: string): Promise<Downloaded>;
+}
+
+export interface ConvertOptions {
+  /** The folder of the cache, outside the repository. */
+  cache: string;
+  /** Rebuild and compare with the committed manifest and samples, and write nothing. */
+  check?: boolean | undefined;
+  /** Replace a committed manifest that differs. */
+  rewriteManifest?: boolean | undefined;
+  /** Replace the folder of committed samples, the manifests and the rebuilt data, for tests. */
+  samples?: string | undefined;
+  manifests?: string | undefined;
+  results?: string | undefined;
+  fetch?: typeof fetch | undefined;
+}
+
+export interface Converted {
+  readonly name: string;
+  readonly sample: 'committed' | 'manifest-only';
+  /** The folder of the fixtures and the notice. */
+  readonly folder: string;
+  readonly manifestFile: string;
+  readonly fixtures: readonly {
+    readonly recipe: string;
+    readonly file: string;
+    readonly sha256: string;
+    readonly counts: Record<Split, Record<string, number>>;
+  }[];
+}
+
+export function checkConverter(converter: Converter): void {
+  if (!NAME.test(converter.name)) {
+    throw new TypeError(
+      `converter.name must be lowercase words joined by "-", got ${describeValue(converter.name)}`,
+    );
+  }
+  if (converter.datasets.length === 0) throw new TypeError('converter.datasets must not be empty');
+  const ids = new Set<string>();
+  for (const dataset of converter.datasets) {
+    checkDataset(dataset);
+    if (ids.has(dataset.id))
+      throw new TypeError(`converter.datasets has the id ${describeValue(dataset.id)} twice`);
+    ids.add(dataset.id);
+  }
+}

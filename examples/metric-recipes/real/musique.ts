@@ -6,22 +6,19 @@
 //   `sufficiency.ts` builds (the sources are the supporting paragraphs and 3 others), and
 // - the `reference-coverage` fixture of this converter: the same sources, with the decomposition
 //   of the question as the reference. The answerable twin passes, and the unanswerable twin fails.
+//
+// A question with a knowledge-base step (`>>`, 3,188 of the 4,834 rows of the dev file) gives no
+// case, because its paragraph need not state the triple. 51 questions with 4 hops remain, so 2, 3
+// and 4 hops are equal parts. The group of a case is its question, and MuSiQue questions share
+// paragraphs, so a holdout case can show a paragraph that a development case shows.
 import { readFile } from 'node:fs/promises';
 import type { Metadata } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
-import {
-  type Converter,
-  type Dataset,
-  evidenceFits,
-  type FixtureSpec,
-  isMainModule,
-  MAX_EVIDENCE_BYTES,
-  provenance,
-  rankOf,
-  runConverter,
-  SEED,
-} from './common.ts';
+import { runConverter } from './shared/cli.ts';
+import type { Converter, FixtureSpec } from './shared/converter.ts';
+import { type Dataset, provenance } from './shared/dataset.ts';
+import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from './shared/selection.ts';
 import { inStratum, NO_STRATUM, perStratum } from './strata.ts';
 import {
   arrayAt,
@@ -373,4 +370,4 @@ export const musiqueConverter: Converter = {
   },
 };
 
-if (isMainModule(import.meta.url)) await runConverter(musiqueConverter, process.argv.slice(2));
+if (import.meta.main) await runConverter(musiqueConverter, process.argv.slice(2));

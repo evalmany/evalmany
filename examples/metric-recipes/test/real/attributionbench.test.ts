@@ -11,7 +11,9 @@ import {
   rowsOf,
   specOf,
 } from '../../real/attributionbench.ts';
-import { allowsSample, type Converter, convert } from '../../real/common.ts';
+import { convert } from '../../real/shared/convert.ts';
+import type { Converter } from '../../real/shared/converter.ts';
+import { allowsSample } from '../../real/shared/dataset.ts';
 
 // --- Synthetic AttributionBench files ----------------------------------------------------------
 

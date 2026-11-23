@@ -2,8 +2,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { allowsSample, type Converter, convert } from '../../real/common.ts';
 import { passagesOf, RAGTRUTH, type RagtruthSpecs, rowsOf, specsOf } from '../../real/ragtruth.ts';
+import { convert } from '../../real/shared/convert.ts';
+import type { Converter } from '../../real/shared/converter.ts';
+import { allowsSample } from '../../real/shared/dataset.ts';
 import { shippedRubric } from '../../real/support.ts';
 
 // --- Synthetic RAGTruth files ------------------------------------------------------------------

@@ -6,6 +6,7 @@ import asyncio
 import importlib.util
 import json
 import math
+import os
 import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -239,8 +240,15 @@ def parse_arguments(argv: Sequence[str]) -> Arguments:
             run = Run("pilot", _concurrency_of(concurrency))
             return Arguments(module_path, run, rest[0], fixtures)
         if mode in _SPLIT_MODES and len(rest) == 2:
+            freeze_path, report_path = rest
+            # The report is reserved before the freeze is saved: one file for both spoils the run.
+            if os.path.abspath(freeze_path) == os.path.abspath(report_path):
+                raise ValueError(
+                    "FREEZE_JSON and REPORT_JSON must name different files, "
+                    f"got {describe_value(freeze_path)} and {describe_value(report_path)}"
+                )
             run = Run(_SPLIT_MODES[mode], _concurrency_of(concurrency))
-            return Arguments(module_path, run, rest[1], fixtures, freeze_path=rest[0])
+            return Arguments(module_path, run, report_path, fixtures, freeze_path=freeze_path)
     raise ValueError(USAGE)
 
 
@@ -397,6 +405,9 @@ async def main() -> None:
     supplied = importlib.util.module_from_spec(module_spec)
     sys.modules[module_spec.name] = supplied
     module_spec.loader.exec_module(supplied)
+    for name in ("model", "settings"):
+        if not hasattr(supplied, name):
+            raise TypeError(f"The supplied module must export {name}")
     settings = settings_from(supplied.settings)
     model: ModelClient = supplied.model
     # Whatever can refuse the run without a model call comes before the report exists: a refused run
