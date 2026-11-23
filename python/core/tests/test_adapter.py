@@ -22,6 +22,7 @@ from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    Event,
     InfrastructureError,
     ScoreValue,
     TrialContext,
@@ -762,16 +763,24 @@ class TestTracebackOfAFailedTest:
 class TestStartingAndClosing:
     @asynctest
     async def test_starts_the_run_with_the_first_test_that_runs_and_close_ends_it(self) -> None:
-        reporter = MemoryReporter()
-        suite = create_suite(PASSING, reporters=[reporter])
-        assert reporter.events == []
+        received = asyncio.Event()
+        types: list[str] = []
+
+        class Reporter:
+            async def on_event(self, event: Event) -> None:
+                types.append(event["type"])
+                received.set()
+
+        suite = create_suite(PASSING, reporters=[Reporter()])
+        assert types == []
 
         await execute(suite, "first")
 
-        assert reporter.types()[0] == "RunStarted"
-        assert reporter.types()[-1] != "RunCompleted"
+        await asyncio.wait_for(received.wait(), timeout=10)
+        assert types[0] == "RunStarted"
+        assert "RunCompleted" not in types
         assert await suite.close() == []
-        assert reporter.types()[-1] == "RunCompleted"
+        assert types[-1] == "RunCompleted"
 
     @asynctest
     async def test_closes_the_reporters_once_also_when_the_eval_has_no_set_checks(self) -> None:
@@ -857,6 +866,7 @@ class TestStartingAndClosing:
         )
 
         await execute(suite, "first")
+        await suite.close()
 
         started = reporter.events[0]
         assert started["labels"] == {"model": "a"}
@@ -869,6 +879,7 @@ class TestStartingAndClosing:
         suite = create_suite(PASSING, reporters=[reporter])
 
         await execute(suite, "first")
+        assert await suite.close() == []
 
         started = reporter.events[0]
         assert "config" not in started
