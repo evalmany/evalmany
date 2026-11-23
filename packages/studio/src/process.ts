@@ -1,9 +1,9 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { MAX_TIMER_MS } from '@trialkit/core/internal';
 
 export const DEFAULT_RUN_TIMEOUT_MS = 600_000;
 
-/** The time that a test runner gets to stop after its run limit, counted from `RunStarted`. */
+/** The grace for a test runner to exit after its run limit or `RunCompleted`. */
 export const RUNNER_CLEANUP_MS = 1_000;
 
 /**
@@ -25,20 +25,25 @@ export const MAX_LINE_BYTES = 2 * 1024 * 1024;
 export const MAX_EVENTS = 10_000;
 export const MAX_EVENT_BYTES = 16 * 1024 * 1024;
 
-/** Terminates a detached process tree, including its descendants. */
-export function killTree(pid: number | undefined): void {
-  if (pid === undefined) return;
+/**
+ * Kills the Windows process tree, or one detached POSIX process group. A test runner has its own
+ * group: the action child's abort handler stops it before the supervisor's one-second kill.
+ * Returns the Windows taskkill process so a caller can confirm that its cleanup killed the tree.
+ */
+export function killTree(pid: number | undefined): ChildProcess | undefined {
+  if (pid === undefined) return undefined;
   if (process.platform === 'win32') {
     const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
       stdio: 'ignore',
       windowsHide: true,
     });
     killer.on('error', () => {});
-    return;
+    return killer;
   }
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
     // The process group already ended.
   }
+  return undefined;
 }

@@ -5,7 +5,14 @@ import { compare } from '../src/page/comparison-view.js';
 import type { PageState } from '../src/page/page.js';
 import { comparePair } from '../src/server/saved-run.js';
 import { withRecorder } from './compare-history.js';
-import { comparisonOf, discoveryState, hostile, pageState, started } from './page-fixtures.js';
+import {
+  comparisonOf,
+  discoveryState,
+  fragment,
+  hostile,
+  pageState,
+  started,
+} from './page-fixtures.js';
 
 const SAVED = { model: 'small' };
 const CHANGED = { model: 'large' };
@@ -52,14 +59,14 @@ describe('Your changes vs saved', () => {
         config: CHANGED,
       });
       const text = compare(pairState(compared(saved, changed))).text;
-      expect(text).toContain('<h2>Your changes vs saved</h2>');
-      expect(text).toContain('<p>No gate regression.</p>');
-      expect(text).not.toContain('Regression.');
-      expect(text).toContain(
-        '<li class="flip flipped">a: pass → fail <span class="kind">flipped</span></li>',
-      );
-      expect(text).toContain(
-        '<p class="muted">Only a case tagged regression fails the gate when it goes from pass to fail.</p>',
+      const document = fragment(text);
+      expect(document.querySelector('h2')?.textContent).toBe('Your changes vs saved');
+      expect(document.textContent).toContain('No gate regression.');
+      expect(document.textContent).not.toContain('Regression.');
+      expect(document.querySelector('.flip')?.textContent).toContain('a: pass → fail');
+      expect(document.querySelector('.kind')?.textContent).toBe('flipped');
+      expect(document.textContent).toContain(
+        'Only a case tagged regression fails the gate when it goes from pass to fail.',
       );
       expect(
         inOrder(
@@ -91,11 +98,11 @@ describe('Your changes vs saved', () => {
         tags,
       });
       const text = compare(pairState(compared(saved, changed))).text;
-      expect(text).toContain('<p>Regression.</p>');
-      expect(text).toContain('<li>gated cases changed from pass to fail or error: a</li>');
-      expect(text).toContain(
-        '<li class="flip regression">a: pass → fail <span class="kind">regression</span></li>',
-      );
+      const document = fragment(text);
+      expect(document.textContent).toContain('Regression.');
+      expect(document.textContent).toContain('gated cases changed from pass to fail or error: a');
+      expect(document.querySelector('.flip')?.textContent).toContain('a: pass → fail');
+      expect(document.querySelector('.kind')?.textContent).toBe('regression');
       expect(text).not.toContain('No gate regression');
       expect(text).not.toContain('fails the gate when it goes from pass to fail');
     });
@@ -121,7 +128,7 @@ describe('Your changes vs saved', () => {
       'the trial pass rate fell, with its 95% interval below 0',
       'the run stopped early',
     ]) {
-      expect(text).toContain(`<li>${reason}</li>`);
+      expect(text).toContain(reason);
     }
     const one = compare(
       pairState(
@@ -134,7 +141,7 @@ describe('Your changes vs saved', () => {
         }),
       ),
     ).text;
-    expect(one.match(/<li>/g)).toHaveLength(1);
+    expect(fragment(one).querySelectorAll('li')).toHaveLength(1);
   });
 
   it('names the gate that a flip needs: any case, no case, or a tag', () => {
@@ -156,10 +163,10 @@ describe('Your changes vs saved', () => {
         config: CHANGED,
       });
       const text = compare(pairState(compared(saved, changed))).text;
-      expect(text).toContain('<p>No regression verdict: only 2 of 3 cases were compared.</p>');
-      expect(text).toContain('<p>Compared 2 of 3 cases.</p>');
+      expect(text).toContain('No regression verdict: only 2 of 3 cases were compared.');
+      expect(text).toContain('Compared 2 of 3 cases.');
       expect(text).not.toContain('No gate regression');
-      expect(text).not.toContain('<p>Regression.</p>');
+      expect(text).not.toContain('Regression.');
       // The flip and the rates still show.
       expect(text).toContain('b: pass → fail');
       expect(text).toContain('Case pass rate: 100.0% → 50.0%');
@@ -199,25 +206,23 @@ describe('Your changes vs saved', () => {
       const edited = compare(
         pairState(compared(saved, changed, { total: 3, selectionEdited: true })),
       ).text;
-      expect(edited).toContain(
-        '<p>No regression verdict: the cases differ from the saved cases.</p>',
-      );
-      expect(edited).toContain('<p>Compared 3 of 3 cases.</p>');
+      expect(edited).toContain('No regression verdict: the cases differ from the saved cases.');
+      expect(edited).toContain('Compared 3 of 3 cases.');
       expect(edited).toContain('a: pass → fail');
       const verdict = compare(pairState(compared(saved, changed))).text;
-      expect(verdict).toContain('<p>No gate regression.</p>');
+      expect(verdict).toContain('No gate regression.');
       expect(verdict).not.toContain('No regression verdict');
     });
   });
 
   it('says that the comparison appears when the runs end', () => {
     const text = compare(pairState(undefined)).text;
-    expect(text).toContain('<p>The comparison appears when the runs end.</p>');
+    expect(text).toContain('The comparison appears when the runs end.');
   });
 
   it('gives the reason when the runs have no comparison, and compares with no older run', () => {
     const text = compare(pairState({ refused: 'Saved run has an error case.' })).text;
-    expect(text).toContain('<p>No comparison: Saved run has an error case.</p>');
+    expect(text).toContain('No comparison: Saved run has an error case.');
     expect(text).not.toContain('Compared');
     expect(text).not.toContain('run-saved');
   });
@@ -225,17 +230,11 @@ describe('Your changes vs saved', () => {
   it('shows the first line of a long refusal and the rest behind Details', () => {
     const refused = 'Saved run failed: Error: boom\nChild exit code: 1\nstack line';
     const text = compare(pairState({ refused })).text;
-    expect(text).toContain('<p>No comparison: Saved run failed: Error: boom</p>');
-    expect(text).toContain(
-      '<details><summary>Details</summary><pre>Child exit code: 1\nstack line</pre></details>',
+    const document = fragment(text);
+    expect(document.textContent).toContain('No comparison: Saved run failed: Error: boom');
+    expect(document.querySelector('details pre')?.textContent).toBe(
+      'Child exit code: 1\nstack line',
     );
-  });
-
-  it('is a fragment that swaps itself out of band when asked', () => {
-    expect(compare(pageState(), true).text).toMatch(
-      /^<section id="compare" hx-swap-oob="outerHTML">/,
-    );
-    expect(compare(pageState()).text).toMatch(/^<section id="compare">/);
   });
 });
 
@@ -244,7 +243,7 @@ describe('the saved side of the comparison', () => {
   const time = new Date(2026, 2, 4, 10, 15, 7).toISOString();
 
   function line(text: string): string | undefined {
-    return /<p class="saved-side">([^<]*)<\/p>/.exec(text)?.[1];
+    return fragment(text).querySelector('.saved-side')?.textContent ?? undefined;
   }
 
   it('says that the saved config ran now', () => {
@@ -269,7 +268,7 @@ describe('the saved side of the comparison', () => {
     });
     const text = compare(state).text;
     expect(text).not.toContain('<script>');
-    expect(line(text)).toContain('&lt;script&gt;');
+    expect(line(text)).toContain('<script>');
     expect(Buffer.byteLength(line(text) ?? '')).toBeLessThan(400);
   });
 
@@ -300,7 +299,7 @@ describe('without a comparison', () => {
 
   it('says in one sentence what Run and compare does, before any run', () => {
     const text = compare(pageState()).text;
-    expect(text).toContain(`<p>${intro}</p>`);
+    expect(text).toContain(intro);
     expect(text).not.toContain(asked);
     expect(text).not.toContain('class="saved-side"');
   });
@@ -316,7 +315,7 @@ describe('without a comparison', () => {
     const state = pageState({ singleRunRequested: true, events: [started('run-1', 'a', 1)] });
     const text = compare(state).text;
     expect(text).toContain(
-      `<p>${asked} Use Run and compare to compare your changes with the saved config.</p>`,
+      `${asked} Use Run and compare to compare your changes with the saved config.`,
     );
     expect(text).not.toContain(intro);
     expect(text).not.toContain('class="saved-side"');

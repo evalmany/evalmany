@@ -49,6 +49,19 @@ describe('resolveRunOptions', () => {
     expect(resolveRunOptions(options, { test: true })).toEqual(expected);
   });
 
+  it.each([false, true])('validates every limit before serializing options (test=%s)', (test) => {
+    for (const name of ['tokenBudget', 'maxErrors', 'runTimeoutMs']) {
+      for (const value of [Infinity, Number.NaN, -5, 0, 1.5, '5']) {
+        expect(() => resolveRunOptions({ [name]: value }, { test })).toThrow(
+          new RegExp(`runOptions\\.${name}.*got`),
+        );
+      }
+    }
+    expect(() => resolveRunOptions({ runTimeoutMs: 2 ** 31 }, { test })).toThrow(
+      /runOptions\.runTimeoutMs.*got 2147483648/,
+    );
+  });
+
   it('still rejects a set concurrency for a test-file run', () => {
     expect(() => resolveRunOptions({ concurrency: 2 }, { test: true })).toThrow(
       'runOptions.concurrency is not available with test',

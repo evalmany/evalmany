@@ -18,12 +18,19 @@ document.body.addEventListener('htmx:configRequest', (event) => {
   event.detail.headers['X-Studio-Tab'] = tabId;
 });
 
-document.body.addEventListener('htmx:responseError', (event) => {
+function showRequestError(text) {
   const status = document.getElementById('status');
   if (!status) return;
-  const { status: code, responseText } = event.detail.xhr;
   const message = document.createElement('p');
   message.className = 'error';
-  message.textContent = `Request failed (${code}): ${responseText}`;
+  message.textContent = text;
   status.replaceChildren(message);
+}
+
+document.body.addEventListener('htmx:responseError', (event) => {
+  const { status: code, responseText } = event.detail.xhr;
+  showRequestError(`Request failed (${code}): ${responseText}`);
+});
+document.body.addEventListener('htmx:sendError', () => {
+  showRequestError('Network error: the request could not reach Studio. Reload before retrying.');
 });

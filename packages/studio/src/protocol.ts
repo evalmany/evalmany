@@ -1,6 +1,6 @@
 // The protocol between the studio server and the child process that runs the user's studio file.
 // The language-neutral contract is spec/schemas/studio-protocol.schema.json; this file is its
-// TypeScript form. A Python child can serve the same page later.
+// TypeScript form.
 
 import { isAbsolute } from 'node:path';
 import type { TrialkitEvent } from '@trialkit/core';

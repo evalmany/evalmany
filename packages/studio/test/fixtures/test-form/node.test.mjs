@@ -126,6 +126,11 @@ describeEval(
   },
 );
 
+if (config.mode === 'linger') {
+  // Keep an open handle after RunCompleted, as an app's DB pool can do.
+  setInterval(() => {}, 1_000);
+}
+
 if (config.mode === 'exit-1') {
   // Every case passes, but the runner exits with code 1, as a teardown of the app can make it do.
   process.on('exit', () => {

@@ -5,8 +5,7 @@ import { casesFromRows, type EvalCase, runEval } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { isStudio } from '../brand.js';
-import type { StudioDefinition, StudioRunOptions, StudioTestDefinition } from '../index.js';
-import { isRunTimeoutMs } from '../process.js';
+import type { StudioDefinition, StudioTestDefinition } from '../index.js';
 import {
   type ChildLine,
   type JsonObject,
@@ -32,9 +31,11 @@ function writeLine(line: ChildLine): Promise<void> {
   return promise;
 }
 
-/** Announces a valid resolved budget; invalid options are still reported by the run validator. */
-async function announceTimeout({ runTimeoutMs }: StudioRunOptions): Promise<void> {
-  if (isRunTimeoutMs(runTimeoutMs)) await writeLine({ type: 'timeout', ms: runTimeoutMs });
+/** Announces the validated run limit before any events. */
+async function announceTimeout({
+  runTimeoutMs,
+}: ReturnType<typeof resolveRunOptions>): Promise<void> {
+  await writeLine({ type: 'timeout', ms: runTimeoutMs });
 }
 
 /** Read only LF-delimited lines: U+2028 and U+2029 can occur inside JSON strings. */

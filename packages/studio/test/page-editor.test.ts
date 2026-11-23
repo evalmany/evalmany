@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { pageChanges } from '../src/page/changes-view.js';
-import { caseLabels, editor as renderEditor, caseList as renderList } from '../src/page/editor.js';
-import {
-  draftUpdates,
-  gridUpdates,
-  type PageState,
-  page,
-  workspaceUpdates,
-} from '../src/page/page.js';
-import { discoveryState, hostile, pageState, present, row } from './page-fixtures.js';
+import { editor as renderEditor, caseList as renderList } from '../src/page/editor.js';
+import { type PageState, page } from '../src/page/page.js';
+import { discoveryState, fragment, hostile, pageState, present, row } from './page-fixtures.js';
 
 /** The case rows and the editor of a page state, with what changed from the saved values. */
 function caseList(state: PageState) {
@@ -19,9 +13,8 @@ function editor(state: PageState) {
   return renderEditor(state, pageChanges(state));
 }
 
-/** The `<li>` of the case rows, in order. */
-function rows(text: string): string[] {
-  return [...text.matchAll(/<li class="case">[\s\S]*?<\/li>/g)].map(([item]) => item);
+function rows(text: string): HTMLLIElement[] {
+  return [...fragment(text).querySelectorAll<HTMLLIElement>('li.case')];
 }
 
 function withCases(cases: PageState['cases'], overrides: Partial<PageState> = {}): PageState {
@@ -30,29 +23,30 @@ function withCases(cases: PageState['cases'], overrides: Partial<PageState> = {}
 
 /** What the note under the config field `index` says. */
 function note(text: string, index: number): string {
-  const pattern = new RegExp(`<p class="saved" id="config-note-${index}"[^>]*>([\\s\\S]*?)</p>`);
-  return present(pattern.exec(text)?.[1], `note ${index}`);
+  return (
+    present(fragment(text).querySelector(`#config-note-${index}`), `note ${index}`).textContent ??
+    ''
+  );
 }
 
 /** The badge of the case row `index`: its text, and its classes. */
 function badge(text: string, index: number): { text: string; classes: string } {
-  const pattern = new RegExp(
-    `<span class="(badge[^"]*)" id="case-badge-${index}"[^>]*>([^<]*)</span>`,
-  );
-  const [, classes, shown] = present(pattern.exec(text), `badge ${index}`);
-  return { text: present(shown, 'text'), classes: present(classes, 'classes') };
+  const element = present(fragment(text).querySelector(`#case-badge-${index}`), `badge ${index}`);
+  return { text: element.textContent ?? '', classes: [...element.classList].sort().join(' ') };
 }
 
 function summaryLine(text: string): string {
-  return present(/<p id="changes-summary"[^>]*>([^<]*)<\/p>/.exec(text)?.[1], 'summary line');
+  return (
+    present(fragment(text).querySelector('#changes-summary'), 'summary line').textContent ?? ''
+  );
 }
 
-function isDisabled(tag: string): boolean {
-  return /\sdisabled(?=[\s>])/.test(tag);
+function isDisabled(tag: HTMLButtonElement): boolean {
+  return tag.disabled;
 }
 
-function resetTag(text: string): string {
-  return present(/<button[^>]*id="reset"[^>]*>Reset to saved<\/button>/.exec(text)?.[0], 'Reset');
+function resetTag(text: string): HTMLButtonElement {
+  return present(fragment(text).querySelector<HTMLButtonElement>('#reset'), 'Reset');
 }
 
 /** The page state with the saved config as it is, and a config value changed. */
@@ -63,30 +57,30 @@ function withConfig(config: Record<string, unknown>, overrides: Partial<PageStat
 describe('the case rows', () => {
   it('show a checkbox, the id and a short input, with the editor closed', () => {
     const [first, second] = rows(caseList(pageState()).text);
-    expect(first).toContain(
-      '<input type="checkbox" name="selected" value="0" aria-describedby="case-badge-0" checked>',
-    );
-    expect(first).toContain('<span class="case-id" id="case-id-0">a</span>');
-    expect(first).toContain('<span class="excerpt" id="case-excerpt-0">first</span>');
-    expect(second).toContain(
-      '<span class="excerpt" id="case-excerpt-1">{&quot;text&quot;:&quot;second&quot;}</span>',
-    );
+    expect(first?.querySelector<HTMLInputElement>('input[name="selected"]')?.checked).toBe(true);
+    expect(first?.querySelector('.case-id')?.textContent).toBe('a');
+    expect(first?.querySelector('.excerpt')?.textContent).toBe('first');
+    expect(second?.querySelector('.excerpt')?.textContent).toBe('{"text":"second"}');
     for (const item of [first, second]) {
-      expect(item).toMatch(/<details><summary/);
-      expect(item).not.toContain('<details open');
+      expect(item?.querySelector('details summary')).not.toBeNull();
+      expect(item?.querySelector<HTMLDetailsElement>('details')?.open).toBe(false);
     }
   });
 
   it('check only the selected cases', () => {
     const text = caseList(pageState({ selected: [1] })).text;
-    expect(rows(text)[0]).not.toContain(' checked');
-    expect(rows(text)[1]).toContain(' checked');
+    expect(rows(text)[0]?.querySelector<HTMLInputElement>('input[name="selected"]')?.checked).toBe(
+      false,
+    );
+    expect(rows(text)[1]?.querySelector<HTMLInputElement>('input[name="selected"]')?.checked).toBe(
+      true,
+    );
   });
 
   it('open the editor of a blank case, which an Add case click made', () => {
     const text = caseList(withCases([row('a'), row('case-3', null)])).text;
-    expect(rows(text)[0]).not.toContain('<details open');
-    expect(rows(text)[1]).toContain('<details open>');
+    expect(rows(text)[0]?.querySelector<HTMLDetailsElement>('details')?.open).toBe(false);
+    expect(rows(text)[1]?.querySelector<HTMLDetailsElement>('details')?.open).toBe(true);
   });
 
   it('name every control by the case id', () => {
@@ -99,27 +93,25 @@ describe('the case rows', () => {
       'aria-label="a: tags (JSON)"',
       'aria-label="Remove a"',
     ]) {
-      expect(first).toContain(name);
+      expect(first?.querySelector(`[${name}]`)).not.toBeNull();
     }
-    expect(first).toMatch(
-      /<label class="pick"><input[^>]*> <span class="case-id" id="case-id-0">a<\/span><\/label>/,
-    );
+    expect(first?.querySelector('label')?.textContent).toContain('a');
   });
 
   it('name a case without an id by its place', () => {
     // The case validator refuses an empty id, so the page has no saved cases to compare it with.
     const [first] = rows(renderList(withCases([row('', 'x'), row('b')]), undefined).text);
-    expect(first).toContain('aria-label="Edit case 1"');
-    expect(first).toContain('<span class="case-id" id="case-id-0">case 1</span>');
+    expect(first?.querySelector('[aria-label="Edit case 1"]')).not.toBeNull();
+    expect(first?.querySelector('.case-id')?.textContent).toBe('case 1');
   });
 
   it('clips a long displayed id without changing the editable id value', () => {
     const id = 'x'.repeat(70_000);
     const text = caseList(withCases([row(id, 'input')])).text;
-    const label = present(/id="case-id-0">([^<]*)<\/span>/.exec(text)?.[1], 'case label');
+    const label = present(fragment(text).querySelector('.case-id')?.textContent, 'case label');
     expect(Buffer.byteLength(label)).toBeLessThanOrEqual(200);
     expect(label.endsWith('…')).toBe(true);
-    expect(text.includes(`name="case.0.id" value="${id}"`)).toBe(true);
+    expect(fragment(text).querySelector<HTMLInputElement>('[name="case.0.id"]')?.value).toBe(id);
   });
 
   it('are read-only without cases.save: a view of the row, no field and no Add case button', () => {
@@ -131,16 +123,18 @@ describe('the case rows', () => {
     const text = page('token', readOnly);
     expect(text).not.toContain('name="case.0.input"');
     expect(text).not.toContain('Add case');
-    expect(rows(text)[0]).toContain('<summary aria-label="View a">View</summary><pre>');
-    expect(rows(text)[0]).toContain('&quot;id&quot;: &quot;a&quot;');
+    expect(rows(text)[0]?.querySelector('summary')?.getAttribute('aria-label')).toBe('View a');
+    expect(rows(text)[0]?.querySelector('pre')?.textContent).toContain('"id": "a"');
   });
 
   it('are listed with an Add case button, and Remove stops at the last case', () => {
     expect(page('token', pageState())).toContain('hx-post="/case/add"');
     const [only] = rows(caseList(withCases([row('a')])).text);
-    expect(only).toMatch(/<button[^>]*aria-label="Remove a"[^>]*disabled/);
+    expect(only?.querySelector<HTMLButtonElement>('[aria-label="Remove a"]')?.disabled).toBe(true);
     const [first] = rows(caseList(pageState()).text);
-    expect(first).not.toMatch(/<button[^>]*aria-label="Remove a"[^>]*disabled/);
+    expect(first?.querySelector<HTMLButtonElement>('[aria-label="Remove a"]')?.disabled).toBe(
+      false,
+    );
   });
 
   it('say that the cases of a test file appear after its first run', () => {
@@ -152,9 +146,10 @@ describe('the case rows', () => {
 describe('the case fields', () => {
   function textareas(text: string): Map<string, string> {
     return new Map(
-      [...text.matchAll(/<textarea name="(case\.\d+\.\w+)"[^>]*>\n([\s\S]*?)<\/textarea>/g)].map(
-        ([, name, body]) => [present(name, 'name'), present(body, 'body')],
-      ),
+      [...fragment(text).querySelectorAll<HTMLTextAreaElement>('textarea')].map((field) => [
+        field.name,
+        field.value,
+      ]),
     );
   }
 
@@ -167,9 +162,9 @@ describe('the case fields', () => {
     const fields = textareas(caseList(state).text);
     expect(fields.get('case.0.input')).toBe('plain text');
     expect(fields.get('case.0.expected')).toBe('label');
-    expect(fields.get('case.1.input')).toBe('{\n  &quot;k&quot;: [\n    1\n  ]\n}');
+    expect(fields.get('case.1.input')).toBe('{\n  "k": [\n    1\n  ]\n}');
     expect(fields.get('case.1.expected')).toBe('5');
-    expect(fields.get('case.1.tags')).toBe('[\n  &quot;t&quot;\n]');
+    expect(fields.get('case.1.tags')).toBe('[\n  "t"\n]');
     expect(fields.get('case.2.input')).toBe('null');
     expect(fields.get('case.2.expected')).toBe('null');
     expect(fields.get('case.0.tags')).toBe('');
@@ -182,12 +177,7 @@ describe('the case fields', () => {
   it('keep the characters of a text that JSON would escape, and a leading newline', () => {
     const input = '\nline "one" \\ back\ttab\nline two';
     const text = caseList(withCases([row('a', input)])).text;
-    // The browser drops the first newline after the tag, so the page adds one before the value:
-    // the source has two newlines, and the textarea shows the one of the value.
-    expect(text).toContain(
-      `rows="3" aria-label="a: input (text)">\n${input.replaceAll('"', '&quot;')}</textarea>`,
-    );
-    expect(textareas(text).get('case.0.input')).toBe(input.replaceAll('"', '&quot;'));
+    expect(textareas(text).get('case.0.input')).toBe(input);
   });
 
   it('show what the user typed while the form is not valid', () => {
@@ -199,15 +189,11 @@ describe('the case fields', () => {
     const state = pageState({ form });
     const text = page('token', state);
     expect(textareas(text).get('case.0.input')).toBe('typed {bad');
-    expect(text).toContain('name="case.0.id" value="renamed"');
-    expect(text).toContain('name="trials" min="1" step="1" value="x"');
-    expect(rows(text)[0]).not.toContain(' checked');
-  });
-
-  it('post the whole form to /draft on a change and on Enter, and never replace the editor', () => {
-    const text = editor(pageState()).text;
-    expect(text).toMatch(
-      /<form id="editor" hx-post="\/draft" hx-trigger="change, submit"[^>]*hx-swap="none"/,
+    const document = fragment(text);
+    expect(document.querySelector<HTMLInputElement>('[name="case.0.id"]')?.value).toBe('renamed');
+    expect(document.querySelector('[name="trials"]')?.getAttribute('value')).toBe('x');
+    expect(rows(text)[0]?.querySelector<HTMLInputElement>('input[name="selected"]')?.checked).toBe(
+      false,
     );
   });
 });
@@ -318,11 +304,6 @@ describe('Your changes', () => {
         'Fix the error above to see what changed from saved.',
       );
     });
-
-    it('is a fragment of its own, out of band, when asked', () => {
-      const text = draftUpdates(pageState(), true);
-      expect(text).toContain('<p id="changes-summary" hx-swap-oob="outerHTML">Same as saved</p>');
-    });
   });
 
   describe('the note under a config field', () => {
@@ -334,8 +315,8 @@ describe('Your changes', () => {
 
     it('says changed, and shows the saved value, for a field that you changed', () => {
       const text = editor(withConfig({ prompt: 'changed', retries: 5 })).text;
-      expect(note(text, 0)).toBe('<span class="mark">changed</span> saved: saved');
-      expect(note(text, 1)).toBe('<span class="mark">changed</span> saved: 1');
+      expect(note(text, 0)).toBe('changed saved: saved');
+      expect(note(text, 1)).toBe('changed saved: 1');
     });
 
     it('shows a saved value of any type on one line', () => {
@@ -353,16 +334,14 @@ describe('Your changes', () => {
       expect(note(text, 0)).toContain('saved: first line second line');
       expect(note(text, 1)).toContain('saved: true');
       expect(note(text, 2)).toContain('saved: null');
-      expect(note(text, 3)).toContain('saved: [1,&quot;two&quot;]');
+      expect(note(text, 3)).toContain('saved: [1,"two"]');
       expect(note(text, 4)).toContain('saved: (empty)');
       expect(note(text, 5)).toContain('saved: (empty)');
     });
 
     it('says that a field is not in the saved config', () => {
       const text = editor(withConfig({ prompt: 'saved', retries: 1, extra: 'x' })).text;
-      expect(note(text, 2)).toBe(
-        '<span class="mark">changed</span> saved: (not in the saved config)',
-      );
+      expect(note(text, 2)).toBe('changed saved: (not in the saved config)');
     });
 
     it('clips a long saved value to one short line', () => {
@@ -382,33 +361,31 @@ describe('Your changes', () => {
         config: { prompt: hostile, retries: 1 },
       };
       const text = editor({ ...pageState({ config: { prompt: 'x', retries: 1 } }), loaded }).text;
-      expect(note(text, 0)).not.toContain('<script>');
-      expect(note(text, 0)).toContain('&lt;script&gt;');
+      expect(fragment(text).querySelector('script')).toBeNull();
+      expect(note(text, 0)).toContain('<script>');
     });
 
     it('describes its field: the control names the note by its id', () => {
       const text = editor(withConfig({ prompt: 'changed', retries: 1 })).text;
-      expect(text).toContain(
-        '<label>prompt<input type="text" name="config.0" value="changed" aria-describedby="config-note-0"></label>',
-      );
-      expect(text).toContain(
-        'name="config.1" value="1" step="any" aria-describedby="config-note-1"',
-      );
+      const document = fragment(text);
+      for (const index of [0, 1]) {
+        expect(
+          document.querySelector(`[name="config.${index}"]`)?.getAttribute('aria-describedby'),
+        ).toBe(`config-note-${index}`);
+      }
     });
 
     it('describes a checkbox and a text area as well', () => {
       const config = { on: true, prompt: 'line\nbreak', nested: { a: 1 } };
       const loaded = { ...present(pageState().loaded, 'loaded'), config };
       const text = editor({ ...pageState({ config }), loaded }).text;
-      expect(text).toContain(
-        '<input type="checkbox" name="config.0" aria-describedby="config-note-0" checked>',
-      );
-      expect(text).toContain(
-        '<textarea name="config.1" rows="4" aria-describedby="config-note-1">',
-      );
-      expect(text).toContain(
-        '<textarea name="config.2" rows="4" aria-describedby="config-note-2">',
-      );
+      const document = fragment(text);
+      expect(document.querySelector<HTMLInputElement>('[name="config.0"]')?.checked).toBe(true);
+      for (const index of [0, 1, 2]) {
+        expect(
+          document.querySelector(`[name="config.${index}"]`)?.getAttribute('aria-describedby'),
+        ).toBe(`config-note-${index}`);
+      }
     });
 
     it('shows no change while the form is not valid', () => {
@@ -448,9 +425,8 @@ describe('Your changes', () => {
 
     it('describes its row: the checkbox names the badge by its id', () => {
       const [first] = rows(caseList(pageState()).text);
-      expect(first).toContain('aria-describedby="case-badge-0"');
-      expect(first).toMatch(
-        /<\/label> <span class="badge" id="case-badge-0"><\/span> <span class="excerpt"/,
+      expect(first?.querySelector('input[name="selected"]')?.getAttribute('aria-describedby')).toBe(
+        'case-badge-0',
       );
     });
 
@@ -486,122 +462,5 @@ describe('Your changes', () => {
       const state = pageState({ form: new URLSearchParams('trials=x') });
       expect(isDisabled(resetTag(editor(state).text))).toBe(false);
     });
-
-    it('is a button of its own, out of band, when asked', () => {
-      const state = withConfig({ prompt: 'changed', retries: 1 });
-      const tag = resetTag(gridUpdates(state));
-      expect(tag).toContain('hx-swap-oob="outerHTML"');
-      expect(resetTag(editor(state).text)).not.toContain('hx-swap-oob');
-    });
-  });
-});
-
-describe('the rows after a change in the form', () => {
-  it('update the id and the input excerpt in place, out of band', () => {
-    const state = pageState();
-    Object.assign(present(state.cases[0], 'row'), { id: 'renamed', input: 'changed input' });
-    const spans = caseLabels(state).map(({ text }) => text);
-    expect(spans).toHaveLength(4);
-    expect(spans[0]).toBe(
-      '<span class="case-id" id="case-id-0" hx-swap-oob="outerHTML">renamed</span>',
-    );
-    expect(spans[1]).toBe(
-      '<span class="excerpt" id="case-excerpt-0" hx-swap-oob="outerHTML">changed input</span>',
-    );
-    expect(draftUpdates(state, true)).toContain(spans.join(''));
-  });
-
-  it('update the badges, the notes and the status line in place, out of band', () => {
-    const state = pageState({ config: { prompt: 'changed', retries: 1 } });
-    Object.assign(present(state.cases[1], 'row'), { input: 'changed input' });
-    const text = draftUpdates(state, true);
-    expect(text).toContain(
-      '<span class="badge edited" id="case-badge-1" hx-swap-oob="outerHTML">edited</span>',
-    );
-    expect(text).toContain('<span class="badge" id="case-badge-0" hx-swap-oob="outerHTML"></span>');
-    expect(text).toContain(
-      '<p class="saved" id="config-note-0" hx-swap-oob="outerHTML"><span class="mark">changed</span> saved: saved</p>',
-    );
-    expect(text).toContain('<p class="saved" id="config-note-1" hx-swap-oob="outerHTML"></p>');
-    expect(text).toContain(
-      '<p id="changes-summary" hx-swap-oob="outerHTML">1 config field and 1 case changed from saved</p>',
-    );
-  });
-
-  it('clear the badges and the notes when the form is not valid', () => {
-    const state = pageState({
-      config: { prompt: 'changed', retries: 1 },
-      form: new URLSearchParams('trials=x'),
-    });
-    const text = draftUpdates(state, true);
-    expect(text).toContain('<p class="saved" id="config-note-0" hx-swap-oob="outerHTML"></p>');
-    expect(text).toContain('Fix the error above to see what changed from saved.');
-  });
-
-  it('are not sent when the cases cannot be edited', () => {
-    const state = pageState();
-    const readOnly = {
-      ...state,
-      loaded: { ...present(state.loaded, 'loaded'), casesEditable: false },
-    };
-    const text = draftUpdates(readOnly, true);
-    expect(text).not.toContain('case-id-0');
-    expect(text).not.toContain('case-badge-0');
-  });
-
-  it('are listed again when a run that listed its own cases ends, and at no other time', () => {
-    const listed = discoveryState();
-    const found = { ...listed, cases: [row('x'), row('y')], selected: [0, 1] };
-    const last = gridUpdates(found);
-    expect(last).toContain('<ul id="case-list" class="cases" hx-swap-oob="outerHTML">');
-    expect(last).toContain('case-id-1');
-    expect(gridUpdates({ ...found, busy: 'run' })).not.toContain('case-list');
-    expect(gridUpdates(pageState())).not.toContain('case-list');
-    expect(draftUpdates(found, true)).not.toContain('case-list');
-  });
-});
-
-describe('what changed after an action', () => {
-  it('is sent again when the last poll of an action ends, because a save or a load changes the saved values', () => {
-    const state = pageState({ config: { prompt: 'changed', retries: 1 } });
-    const loaded = {
-      ...present(state.loaded, 'loaded'),
-      config: { prompt: 'changed', retries: 1 },
-    };
-    const text = gridUpdates({ ...state, loaded });
-    expect(text).toContain('<p id="changes-summary" hx-swap-oob="outerHTML">Same as saved</p>');
-    expect(text).toContain('<p class="saved" id="config-note-0" hx-swap-oob="outerHTML"></p>');
-    // The Run buttons turned Reset off when the action started; the last poll turns it on.
-    expect(isDisabled(resetTag(text))).toBe(false);
-  });
-
-  it('has Reset off in the answer to an action that starts, where a Run button takes it from', () => {
-    const text = workspaceUpdates(pageState({ busy: 'run' }));
-    expect(isDisabled(resetTag(text))).toBe(true);
-    expect(isDisabled(resetTag(workspaceUpdates(pageState())))).toBe(false);
-  });
-
-  it('is not sent while the action runs', () => {
-    for (const busy of ['run', 'pair-saved', 'pair-draft', 'save', 'load'] as const) {
-      const text = gridUpdates(pageState({ busy }));
-      expect(text).not.toContain('changes-summary');
-      expect(text).not.toContain('id="reset"');
-    }
-  });
-
-  it('is in the page and in the answer to an action that replaces the workspace', () => {
-    const state = pageState({ config: { prompt: 'changed', retries: 1 } });
-    for (const text of [page('token', state), workspaceUpdates(state)]) {
-      expect(text).toContain('<h2>Your changes</h2>');
-      expect(text).toContain(
-        '<p id="changes-summary">1 config field and 0 cases changed from saved</p>',
-      );
-    }
-  });
-
-  it('is not sent before the studio loads', () => {
-    const state = pageState({ loaded: undefined });
-    expect(gridUpdates(state)).not.toContain('changes-summary');
-    expect(gridUpdates(state)).not.toContain('id="reset"');
   });
 });

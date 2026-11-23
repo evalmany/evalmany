@@ -45,4 +45,8 @@ it('shows a failed htmx request as text in the status region', async () => {
   expect(status.className).not.toContain('error');
   expect(status.children[0]?.textContent).toContain('<script>bad</script>');
   expect(status.children[0]?.className).toContain('error');
+  const sendError = listeners.get('htmx:sendError') as (() => void) | undefined;
+  expect(sendError).toBeDefined();
+  sendError?.();
+  expect(status.children[0]?.textContent).toContain('Network error');
 });

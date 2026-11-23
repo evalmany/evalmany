@@ -90,7 +90,7 @@ function indexTrials(events: readonly TrialkitEvent[]): RunTrials {
 }
 
 /** The rows that ran, then any case that has trials but no row (a run that listed its own cases). */
-function caseRows(slices: readonly RunSlice[], runs: readonly RunTrials[]): JsonObject[] {
+function displayedCases(slices: readonly RunSlice[], runs: readonly RunTrials[]): JsonObject[] {
   const rows = slices.find(({ view }) => view.cases.length > 0)?.view.cases ?? [];
   const known = new Set(rows.map(rowId));
   const extra = new Set(runs.flatMap((run) => [...run.keys()]).filter((id) => !known.has(id)));
@@ -101,7 +101,7 @@ function caseRows(slices: readonly RunSlice[], runs: readonly RunTrials[]): Json
 export function caseAt(state: PageState, index: number): JsonObject | undefined {
   const slices = runSlices(state);
   const runs = slices.map(({ view }) => indexTrials(view.events));
-  return caseRows(slices, runs)[index];
+  return displayedCases(slices, runs)[index];
 }
 
 function outputText(value: unknown): string {
@@ -231,7 +231,7 @@ export function trials(state: PageState, outOfBand = false): Html {
     ${usageNote(slices)}
     ${
       runs.some((run) => run.size > 0)
-        ? html`<ol class="case-cards">${caseRows(slices, runs).map((row, index) => caseCard(row, index, slices, runs, flips.get(rowId(row))))}</ol>`
+        ? html`<ol class="case-cards">${displayedCases(slices, runs).map((row, index) => caseCard(row, index, slices, runs, flips.get(rowId(row))))}</ol>`
         : html`<p>No trials yet.</p>`
     }
     ${slices.map(reportButton)}

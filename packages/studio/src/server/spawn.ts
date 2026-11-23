@@ -13,6 +13,7 @@ const MAX_STDERR_BYTES = 64 * 1024;
 const FIRST_OUTPUT_BYTES = 16 * 1024;
 const LAST_OUTPUT_BYTES = MAX_STDERR_BYTES - FIRST_OUTPUT_BYTES;
 const GRACE_MS = 1_000;
+const DRAIN_MS = 100;
 const NEWLINE = Buffer.from('\n');
 
 export interface ActionChild {
@@ -58,6 +59,7 @@ export function superviseAction(
   let lastCursor = 0;
   let outputBytes = 0;
   let timer: NodeJS.Timeout | undefined;
+  let drainTimer: NodeJS.Timeout | undefined;
   let aborted = false;
 
   function notify(): void {
@@ -197,7 +199,7 @@ export function superviseAction(
   }
 
   child.stdout.on('data', (chunk: Buffer) => {
-    if (failure) return;
+    if (failure || ended) return;
     let start = 0;
     while (start < chunk.length) {
       const newline = chunk.indexOf(10, start);
@@ -219,14 +221,27 @@ export function superviseAction(
     code: number | null;
     stderr: string;
   }>();
-  child.on('close', (code) => {
+  function finish(code: number | null): void {
+    if (ended) return;
     clearTimeout(timer);
+    clearTimeout(drainTimer);
     ended = true;
     if (pendingBytes > 0 && !failure && pending) accept(pending.subarray(0, pendingBytes), false);
     if (!(sawResult || failure) && code === 0) fail('Child did not return a result');
+    child.stdin.destroy();
+    child.stdout.destroy();
+    child.stderr.destroy();
     notify();
     resolveDone({ code, stderr: output() });
+  }
+  child.once('exit', (code) => {
+    clearTimeout(timer);
+    // A descendant can retain our pipes after the action process exits. Kill its process group
+    // and allow buffered output a short drain; pipe close must not define the action's lifetime.
+    if (process.platform !== 'win32') killTree(child.pid);
+    drainTimer = setTimeout(() => finish(code), DRAIN_MS);
   });
+  child.once('close', finish);
 
   const lines: AsyncIterable<ChildLine> = {
     async *[Symbol.asyncIterator]() {
@@ -271,7 +286,9 @@ function lineType(value: object): 'event' | 'result' | 'timeout' | undefined {
     value.type === 'event' &&
     'event' in value &&
     typeof value.event === 'object' &&
-    value.event !== null
+    value.event !== null &&
+    !Array.isArray(value.event) &&
+    Object.keys(value).length === 2
   )
     return 'event';
   if (value.type === 'result' && validResult(value)) return 'result';
@@ -280,6 +297,7 @@ function lineType(value: object): 'event' | 'result' | 'timeout' | undefined {
 
 function validResult(value: object): boolean {
   if (!('ok' in value) || typeof value.ok !== 'boolean') return false;
+  if (Object.keys(value).length !== 3) return false;
   if (value.ok) {
     return (
       'value' in value &&
@@ -292,6 +310,7 @@ function validResult(value: object): boolean {
     'error' in value &&
     typeof value.error === 'object' &&
     value.error !== null &&
+    Object.keys(value.error).length === 2 &&
     'name' in value.error &&
     typeof value.error.name === 'string' &&
     'message' in value.error &&

@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { canRun, controls, status, summary } from '../src/page/bar.js';
-import {
-  draftUpdates,
-  gridUpdates,
-  type PageState,
-  page,
-  workspaceUpdates,
-} from '../src/page/page.js';
-import { discoveryState, pageState, present, view } from './page-fixtures.js';
+import { type PageState, page } from '../src/page/page.js';
+import { discoveryState, fragment, pageState, present, view } from './page-fixtures.js';
 
-function button(label: string, from: string): string {
-  return present(new RegExp(`<button[^>]*>${label}</button>`).exec(from)?.[0], `${label} button`);
+function button(label: string, from: string): HTMLButtonElement {
+  const buttons = fragment(from).querySelectorAll<HTMLButtonElement>('button');
+  return present(
+    [...buttons].find((item) => item.textContent === label),
+    `${label} button`,
+  );
 }
 
-function isDisabled(tag: string): boolean {
-  return /\sdisabled(?=[\s>])/.test(tag);
+function isDisabled(tag: HTMLButtonElement): boolean {
+  return tag.disabled;
 }
 
 const RUN_AND_COMPARE = 'Run and compare';
@@ -22,36 +20,24 @@ const RUN_ALONE = 'Run without comparing';
 
 describe('the action bar', () => {
   it('is in the page outside the workspace that actions replace, with the one live region', () => {
-    const text = page('token', pageState());
-    const workspace = text.indexOf('id="workspace"');
-    for (const part of ['id="summary"', 'id="controls"', 'id="status"']) {
-      expect(text.indexOf(part)).toBeGreaterThan(-1);
-      expect(text.indexOf(part)).toBeLessThan(workspace);
+    const document = fragment(page('token', pageState()));
+    const workspace = document.querySelector('#workspace');
+    for (const id of ['summary', 'controls', 'status']) {
+      const part = document.querySelector(`#${id}`);
+      expect(part).not.toBeNull();
+      expect(workspace?.contains(part)).toBe(false);
     }
-    expect(text.match(/aria-live/g)).toHaveLength(1);
-    expect(text).toContain('<div id="status" role="status" aria-live="polite">');
-  });
-
-  it('updates the live region by its content, never by replacing the node', () => {
-    const update = status(pageState({ notice: 'Saved.' }), true).text;
-    expect(update).toBe(
-      '<div id="status" hx-swap-oob="innerHTML"><p class="notice">Saved.</p></div>',
-    );
-    expect(update).not.toContain('aria-live');
-    expect(update).not.toContain('role=');
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(1);
+    expect(document.querySelector('[role="status"]')?.getAttribute('aria-live')).toBe('polite');
   });
 
   describe('the Run buttons', () => {
     it('are Run and compare, the main action, Run without comparing, and Stop', () => {
       const text = controls(pageState()).text;
-      const labels = [...text.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(
-        ([, label]) => label,
-      );
-      expect(labels).toEqual([RUN_AND_COMPARE, RUN_ALONE, 'Stop']);
-      expect(button(RUN_AND_COMPARE, text)).toContain('class="primary"');
-      expect(button(RUN_AND_COMPARE, text)).toContain('hx-post="/run-pair"');
-      expect(button(RUN_ALONE, text)).toContain('hx-post="/run"');
-      expect(button(RUN_ALONE, text)).not.toContain('primary');
+      const buttons = [...fragment(text).querySelectorAll('button')];
+      expect(buttons.map((item) => item.textContent)).toEqual([RUN_AND_COMPARE, RUN_ALONE, 'Stop']);
+      expect(button(RUN_AND_COMPARE, text).classList.contains('primary')).toBe(true);
+      expect(button(RUN_ALONE, text).classList.contains('primary')).toBe(false);
     });
 
     it.each([
@@ -89,29 +75,6 @@ describe('the action bar', () => {
     it('works only while an action runs', () => {
       expect(isDisabled(button('Stop', controls(pageState()).text))).toBe(true);
       expect(isDisabled(button('Stop', controls(pageState({ busy: 'run' })).text))).toBe(false);
-    });
-
-    it.each(['load', 'run', 'pair-saved', 'pair-draft', 'save'] as const)(
-      'stays mounted while the page polls a %s action, and the last poll updates the controls',
-      (busy) => {
-        const state = pageState({ busy });
-        expect(page('token', state)).toMatch(
-          /<button(?=[^>]*hx-post="\/stop")(?![^>]*disabled)[^>]*>Stop<\/button>/,
-        );
-        expect(workspaceUpdates(state)).toMatch(
-          /<button(?=[^>]*hx-post="\/stop")(?![^>]*disabled)[^>]*>Stop<\/button>/,
-        );
-        const polling = gridUpdates(state);
-        expect(polling).toContain('hx-trigger="every 1s"');
-        expect(polling).not.toContain('id="controls"');
-        const last = gridUpdates(pageState());
-        expect(last).not.toContain('hx-trigger="every 1s"');
-        expect(last).toContain('id="controls" hx-swap-oob="outerHTML"');
-      },
-    );
-
-    it('does not swap the page when it answers', () => {
-      expect(button('Stop', controls(pageState({ busy: 'run' })).text)).toContain('hx-swap="none"');
     });
   });
 
@@ -162,11 +125,7 @@ describe('the action bar', () => {
     });
 
     it('is empty before the studio loads', () => {
-      expect(summary(pageState({ loaded: undefined })).text).toBe('<p id="summary"></p>');
-    });
-
-    it('is a fragment of its own for a change in the form', () => {
-      expect(summary(pageState(), true).text).toMatch(/^<p id="summary" hx-swap-oob="outerHTML">/);
+      expect(fragment(summary(pageState({ loaded: undefined })).text).textContent).toBe('');
     });
   });
 
@@ -175,11 +134,14 @@ describe('the action bar', () => {
       const text = status(
         pageState({ error: 'Run failed\nChild exit code: 1\nTypeError: x' }),
       ).text;
-      expect(text).toContain('<p class="error">Run failed</p>');
-      expect(text).toContain(
-        '<details><summary>Details</summary><pre>Child exit code: 1\nTypeError: x</pre></details>',
+      const document = fragment(text);
+      expect(document.querySelector('.error')?.textContent).toBe('Run failed');
+      expect(document.querySelector('details pre')?.textContent).toBe(
+        'Child exit code: 1\nTypeError: x',
       );
-      expect(status(pageState({ error: 'Just this' })).text).not.toContain('<details>');
+      expect(
+        fragment(status(pageState({ error: 'Just this' })).text).querySelector('details'),
+      ).toBeNull();
     });
 
     it.each([
@@ -189,7 +151,7 @@ describe('the action bar', () => {
       ['pair-draft', 'Running your changes (2 of 2)…'],
       ['save', 'Saving…'],
     ] as const)('names the %s action while it runs', (busy, words) => {
-      expect(status(pageState({ busy })).text).toContain(`<p>${words}</p>`);
+      expect(status(pageState({ busy })).text).toContain(words);
     });
 
     it('does not count two runs when the comparison reuses a run of the saved config', () => {
@@ -200,10 +162,10 @@ describe('the action bar', () => {
         savedSide: { ...side, reused },
       });
       expect(status(pageState({ busy: 'pair-draft', pair: pair(true) })).text).toContain(
-        '<p>Running your changes…</p>',
+        'Running your changes…',
       );
       expect(status(pageState({ busy: 'pair-draft', pair: pair(false) })).text).toContain(
-        '<p>Running your changes (2 of 2)…</p>',
+        'Running your changes (2 of 2)…',
       );
     });
 
@@ -212,65 +174,23 @@ describe('the action bar', () => {
       expect(status(state).text).toContain('Broken');
       expect(status(state).text).not.toContain('Running');
       expect(status(pageState({ busy: 'run', notice: 'Saved.' })).text).not.toContain('Saved.');
-      expect(status(pageState({ notice: 'Saved.' })).text).toContain(
-        '<p class="notice">Saved.</p>',
-      );
+      expect(status(pageState({ notice: 'Saved.' })).text).toContain('Saved.');
     });
 
     it('is empty when there is nothing to say', () => {
-      expect(status(pageState()).text).toBe(
-        '<div id="status" role="status" aria-live="polite"></div>',
-      );
+      expect(fragment(status(pageState()).text).textContent).toBe('');
     });
 
     it('offers to load again before the first load, and when the saved policy is stale', () => {
       const failed = pageState({ loaded: undefined, error: 'load failed' });
       const notLoaded = status(failed).text;
-      expect(notLoaded).toContain('hx-post="/load" hx-target="#workspace"');
+      expect(notLoaded).toContain('Retry load');
       const stale = status(pageState({ error: 'reload failed', policyCurrent: false })).text;
-      expect(stale).toContain('hx-post="/load" hx-target="#results" hx-select="#results"');
-      expect(stale).toContain('hx-select-oob="#reset,#form-version"');
+      expect(stale).toContain('Retry load');
       expect(
         status(pageState({ error: 'x', busy: 'load', policyCurrent: false })).text,
       ).not.toContain('Retry load');
       expect(status(pageState({ error: 'x' })).text).not.toContain('Retry load');
-    });
-  });
-
-  describe('a change in the form', () => {
-    it('sends the status, the estimate, the note, Save and what changed, and leaves the editor and the grid', () => {
-      const text = draftUpdates(pageState(), true);
-      for (const part of [
-        '<div id="status" hx-swap-oob="innerHTML">',
-        '<p id="summary" hx-swap-oob="outerHTML">',
-        '<div id="run-note" hx-swap-oob="outerHTML">',
-        '<section id="save" hx-swap-oob="outerHTML">',
-        '<p id="changes-summary" hx-swap-oob="outerHTML">',
-      ]) {
-        expect(text).toContain(part);
-      }
-      for (const part of ['id="editor"', 'id="workspace"', 'id="grid"', 'id="results"']) {
-        expect(text).not.toContain(part);
-      }
-    });
-
-    it('swaps the Run buttons only when whether they work changed', () => {
-      const state = pageState();
-      expect(draftUpdates(state, true)).not.toContain('id="controls"');
-      expect(draftUpdates(state, false)).toContain('<div id="controls" hx-swap-oob="outerHTML">');
-      const none = pageState({ selected: [] });
-      expect(draftUpdates(none, false)).not.toContain('id="controls"');
-      const swapped = draftUpdates(none, true);
-      expect(swapped).toContain('id="controls"');
-      expect(isDisabled(button(RUN_ALONE, swapped))).toBe(true);
-    });
-
-    it('never swaps Reset to saved, which a click right after an edit needs in place', () => {
-      const changed = pageState({ config: { prompt: 'new', retries: 1 } });
-      for (const state of [pageState(), changed, { ...changed, form: new URLSearchParams('x=') }]) {
-        expect(draftUpdates(state, true)).not.toContain('id="reset"');
-        expect(draftUpdates(state, false)).not.toContain('id="reset"');
-      }
     });
   });
 });

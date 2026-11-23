@@ -15,6 +15,23 @@
       "line": "{\"type\":\"timeout\",\"ms\":10,\"extra\":true}"
     },
     { "why": "event without payload", "line": "{\"type\":\"event\"}" },
+    {
+      "why": "event with an unknown envelope field",
+      "line": "{\"type\":\"event\",\"event\":{\"schemaVersion\":1,\"time\":\"2026-01-01T00:00:00.000Z\",\"type\":\"TrialStarted\",\"runId\":\"run\",\"caseId\":\"a\",\"trial\":1},\"extra\":true}"
+    },
+    { "why": "event with an array payload", "line": "{\"type\":\"event\",\"event\":[]}" },
+    {
+      "why": "success result with an unknown field",
+      "line": "{\"type\":\"result\",\"ok\":true,\"value\":{\"saved\":true},\"extra\":true}"
+    },
+    {
+      "why": "error result with an unknown envelope field",
+      "line": "{\"type\":\"result\",\"ok\":false,\"error\":{\"name\":\"Error\",\"message\":\"bad\"},\"extra\":true}"
+    },
+    {
+      "why": "error result with an unknown error field",
+      "line": "{\"type\":\"result\",\"ok\":false,\"error\":{\"name\":\"Error\",\"message\":\"bad\",\"extra\":true}}"
+    },
     { "why": "result with null value", "line": "{\"type\":\"result\",\"ok\":true,\"value\":null}" },
     { "why": "result with null error", "line": "{\"type\":\"result\",\"ok\":false,\"error\":null}" }
   ]

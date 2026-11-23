@@ -29,16 +29,26 @@ afterEach(async () => {
 });
 
 /**
- * Waits until a process no longer exists. A killed process stays visible to `kill(pid, 0)` until
- * its parent reaps it, and an orphan waits for init, so the check polls. Real time is required: the
- * OS reaps the process, and a process that was never killed keeps running past the 5 s limit.
+ * Waits until a process is no longer active. A killed process can stay visible to `kill(pid, 0)`
+ * as a zombie until its parent or init reaps it. Poll the OS state: process termination cannot
+ * use fake timers, and a process that was never killed keeps running past the 5 s guard.
  */
 async function exited(pid: number): Promise<boolean> {
   for (let waited = 0; waited < 5000; waited += 50) {
     try {
       process.kill(pid, 0);
-    } catch {
-      return true;
+      if (process.platform === 'linux') {
+        const status = await readFile(`/proc/${pid}/stat`, 'utf8');
+        if (/\) Z /.test(status)) return true; // A zombie has exited; some test hosts do not reap it.
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return true;
+      }
+      throw error;
     }
     await sleep(50);
   }
@@ -186,6 +196,54 @@ it('aborts a hanging process tree after the grace period', async () => {
   expect(result.code).not.toBe(0);
   expect(await exited(pid)).toBe(true);
 });
+
+it.each(['inherit', 'ignore'] as const)(
+  'ends on child exit and stops a grandchild with %s pipes',
+  async (stdio) => {
+    const childPath = await script(`
+      import { spawn } from 'node:child_process';
+      process.stdin.once('data', () => {
+        const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          stdio: ${JSON.stringify(stdio)},
+        });
+        console.error('GRANDCHILD ' + grandchild.pid);
+        process.stdout.write('{"type":"result","ok":true,"value":{"saved":true}}\\n',
+          () => process.exit(0));
+      });
+    `);
+    const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
+    // This is a real process-lifecycle guard, not a bound on normal action speed. The old
+    // supervisor waits forever for an inherited pipe, until this abort reports a failure.
+    let expired = false;
+    const deadline = setTimeout(() => {
+      expired = true;
+      child.abort();
+    }, 5_000);
+    let pid = 0;
+    try {
+      const lines = [];
+      for await (const line of child.lines) lines.push(line);
+      const done = await child.done;
+      expect(expired).toBe(false);
+      expect(done.code).toBe(0);
+      expect(lines).toEqual([{ type: 'result', ok: true, value: { saved: true } }]);
+      pid = Number(/GRANDCHILD (\d+)/.exec(done.stderr)?.[1]);
+      expect(pid).toBeGreaterThan(0);
+      expect(await exited(pid)).toBe(true);
+    } finally {
+      clearTimeout(deadline);
+      if (pid > 0) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // It already exited.
+        }
+      }
+      child.abort();
+      await child.done;
+    }
+  },
+);
 
 it('accepts a trial with a 1 MiB span list and its protocol envelope', async () => {
   const childPath = await script(`

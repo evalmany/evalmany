@@ -40,7 +40,7 @@
         "dir": {
           "type": "string",
           "minLength": 1,
-          "description": "Absolute path to the run folder on the server's host."
+          "description": "Path to the run folder on the server's host. The server supplies an absolute path; a relative path starts in the child's working directory."
         },
         "tempDir": {
           "type": "string",

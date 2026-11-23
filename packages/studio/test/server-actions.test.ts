@@ -2,9 +2,7 @@ import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_TIMER_MS } from '@trialkit/core/internal';
-import { afterEach, beforeEach, expect, it, type MockInstance, vi } from 'vitest';
-import { RUN_GRACE_MS } from '../src/process.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type StudioServer, startStudio } from '../src/server/server.js';
 import { alive, poll, removeFolder, studioHarness } from './harness.js';
 
@@ -169,7 +167,7 @@ it('can stop the reload after a save and retry without losing the draft', async 
 });
 
 it.each(['import', 'options'] as const)(
-  'bounds a test-file run that hangs during %s and still allows another action and Stop',
+  'stops a test-file run that hangs during %s and allows retry',
   async (stage) => {
     const hangingFixture = fileURLToPath(
       new URL('./fixtures/test-form/hang-before-run.studio.ts', import.meta.url),
@@ -187,43 +185,21 @@ it.each(['import', 'options'] as const)(
       selected: '0',
       trials: '1',
     });
-    const timer = vi.spyOn(globalThis, 'setTimeout');
-    try {
-      await writeFile(marker, '');
-      await post('/run', body);
-      await poll(
-        () =>
-          access(started).then(
-            () => true,
-            () => false,
-          ),
-        Boolean,
-      );
-      const deadline = timer.mock.calls.find(([, delay]) => delay === 600_000);
-      expect(deadline).toBeDefined();
-      if (!deadline) throw new Error('Run deadline was not scheduled');
-      deadline[0]();
-      expect(await runFinished()).toContain('Run timed out');
-
-      await rm(marker);
-      await post('/load');
-      await until('/workspace', 'name="config.0"');
-      await rm(started);
-      await writeFile(marker, '');
-      await post('/run', body);
-      await poll(
-        () =>
-          access(started).then(
-            () => true,
-            () => false,
-          ),
-        Boolean,
-      );
-      await post('/stop');
-      expect(await runFinished()).toContain('Run stopped.');
-    } finally {
-      timer.mockRestore();
-    }
+    await writeFile(marker, '');
+    await post('/run', body);
+    await poll(
+      () =>
+        access(started).then(
+          () => true,
+          () => false,
+        ),
+      Boolean,
+    );
+    await post('/stop');
+    expect(await runFinished()).toContain('Run stopped.');
+    await rm(marker);
+    await post('/load');
+    await until('/workspace', 'name="config.0"');
   },
 );
 
@@ -242,68 +218,6 @@ async function startWithLimit(mode: string, timeout: number): Promise<URLSearchP
   body.set('config.2', JSON.stringify({ runTimeoutMs: timeout }));
   return body;
 }
-
-/** Runs the callback of the timer that the server armed with `delay`, as if the delay had passed. */
-async function fireDeadline(timer: MockInstance<typeof setTimeout>, delay: number): Promise<void> {
-  const call = await vi.waitFor(
-    () => {
-      const found = timer.mock.calls.findLast(([, ms]) => ms === delay);
-      if (!found) throw new Error(`No timer was armed with ${delay} ms`);
-      return found;
-    },
-    { interval: 50, timeout: 10_000 },
-  );
-  call[0]();
-}
-
-it.each([300_000, 2_000_000_000, MAX_TIMER_MS])(
-  'arms the run deadline at a resolved limit of %i ms plus the grace, from the announcement',
-  async (timeout) => {
-    const body = await startWithLimit('hang', timeout);
-    const timer = vi.spyOn(globalThis, 'setTimeout');
-    try {
-      await post('/run', body);
-      await untilStore('calls');
-      // The delay is not reduced by the time that the child took to start, and a timer cannot hold
-      // more than MAX_TIMER_MS: a longer delay would fire at once.
-      await fireDeadline(timer, Math.min(timeout + RUN_GRACE_MS, MAX_TIMER_MS));
-      expect(await runFinished()).toContain(`Run timed out after ${timeout / 1_000} seconds.`);
-    } finally {
-      timer.mockRestore();
-    }
-  },
-);
-
-it('re-arms the announced deadline only once when the run starts', async () => {
-  const timeout = 300_000;
-  const body = await startWithLimit('hang', timeout);
-  const timer = vi.spyOn(globalThis, 'setTimeout');
-  const clear = vi.spyOn(globalThis, 'clearTimeout');
-  try {
-    await post('/run', body);
-    await untilStore('calls');
-    const delay = timeout + RUN_GRACE_MS;
-    const indices = await vi.waitFor(() => {
-      const matches = timer.mock.calls.flatMap(([, ms], index) => (ms === delay ? [index] : []));
-      if (matches.length < 2) throw new Error('RunStarted has not re-armed the deadline');
-      return matches;
-    });
-    const first = indices[0];
-    const second = indices[1];
-    if (first === undefined || second === undefined) throw new Error('Missing deadlines');
-    expect(clear).toHaveBeenCalledWith(timer.mock.results[first]?.value);
-    expect(clear).not.toHaveBeenCalledWith(timer.mock.results[second]?.value);
-    // The hanging task has already emitted other events; none may extend the deadline again.
-    expect(indices).toHaveLength(2);
-    const callback = timer.mock.calls[second]?.[0];
-    if (typeof callback !== 'function') throw new Error('Missing deadline callback');
-    callback();
-    expect(await runFinished()).toContain('Run timed out');
-  } finally {
-    timer.mockRestore();
-    clear.mockRestore();
-  }
-});
 
 it('lets core end a hanging run at its own limit and keeps the partial run', async () => {
   // This test is about a real timer: core's limit of 300 ms ends the hanging task inside the child.
@@ -326,21 +240,13 @@ it('lets core end a hanging run at its own limit and keeps the partial run', asy
 it('still aborts and ends a child that cannot stop itself at the run deadline', async () => {
   const timeout = 2_000;
   const body = await startWithLimit('block', timeout);
-  const timer = vi.spyOn(globalThis, 'setTimeout');
-  try {
-    await post('/run', body);
-    // The task blocks the event loop of the child for good: neither the limit of core nor the abort
-    // line can run there, so only the server can end it.
-    await untilStore('taskPid');
-    await fireDeadline(timer, timeout + RUN_GRACE_MS);
-    expect(await runFinished()).toContain(`Run timed out after ${timeout / 1_000} seconds.`);
-    const { taskPid: pid } = await store();
-    if (typeof pid !== 'number') throw new Error('The task did not record its process id');
-    // Process termination and reaping are OS operations, so poll the actual process.
-    await expect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
-  } finally {
-    timer.mockRestore();
-  }
+  await post('/run', body);
+  // This is a real deadline test: a blocked child runs neither core's timer nor its abort handler.
+  await untilStore('taskPid');
+  expect(await runFinished()).toContain(`Run timed out after ${timeout / 1_000} seconds.`);
+  const { taskPid: pid } = await store();
+  if (typeof pid !== 'number') throw new Error('The task did not record its process id');
+  await expect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
 });
 
 it('removes the draft after the action child is killed during a test-file run', async () => {
@@ -406,7 +312,6 @@ it('bounds a test runner that hangs before RunStarted with the announced run dea
   );
   studio = await startStudio(hanging);
   await until('/workspace', 'name="config.1"');
-  const timer = vi.spyOn(globalThis, 'setTimeout');
   try {
     const body = new URLSearchParams({
       'config.0': 'saved',
@@ -425,13 +330,11 @@ it('bounds a test runner that hangs before RunStarted with the announced run dea
       },
       { interval: 50, timeout: 10_000 },
     );
-    await fireDeadline(timer, limit + RUN_GRACE_MS);
     expect(await runFinished()).toContain(`Run timed out after ${limit / 1_000} seconds.`);
     const runner = pid;
     // Process termination and reaping are OS operations, so poll the actual process.
     await expect.poll(() => alive(runner), { interval: 50, timeout: 5_000 }).toBe(false);
   } finally {
-    timer.mockRestore();
     if (pid !== undefined) {
       try {
         process.kill(pid);

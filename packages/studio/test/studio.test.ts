@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineEval, type EvalDefinition } from '@trialkit/core';
+import { isPlainObject } from '@trialkit/core/util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -177,6 +178,26 @@ const validRequest = ajv.compile({
   $ref: 'https://trialkit.dev/schemas/studio-protocol/1.json#/$defs/request',
 });
 const validLine = ajv.compile({ $ref: 'https://trialkit.dev/schemas/studio-protocol/1.json' });
+const validRunRequest = ajv.compile({
+  $ref: 'https://trialkit.dev/schemas/studio-protocol/1.json#/$defs/run',
+});
+
+function assertRunSchemaReason(value: unknown, message: string): void {
+  if (!isPlainObject(value) || value['action'] !== 'run') return;
+  expect(validRunRequest(value)).toBe(false);
+  const field = /^request\.(\w+)/.exec(message)?.[1];
+  for (const error of validRunRequest.errors ?? []) {
+    if (field) {
+      expect(
+        error.instancePath === `/${field}` ||
+          error.instancePath.startsWith(`/${field}/`) ||
+          error.params['missingProperty'] === field,
+      ).toBe(true);
+    } else {
+      expect(error.params['additionalProperty']).toBe('extra');
+    }
+  }
+}
 
 describe('protocol request fixtures', () => {
   it.each(requests.valid)('accepts $why in both parser and schema', ({ line }) => {
@@ -199,6 +220,7 @@ describe('protocol request fixtures', () => {
       return;
     }
     expect(validRequest(value)).toBe(false);
+    assertRunSchemaReason(value, message);
   });
 
   it('checks aborts, result alternatives and the referenced event schema', () => {

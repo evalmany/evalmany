@@ -15,10 +15,9 @@ interface FindBaseOptions {
 }
 
 /**
- * The latest run of the eval that ran the saved config: it completed without `stoppedBy` and with
- * no case in `error` (an outage, or a Stop during a trial, which core records as an error trial
- * without `stoppedBy`) and its `config` is canonically equal to the saved config. A run that
- * recorded no config never matches. Runs that start at the same time order by run id.
+ * The latest run of the eval that satisfies `completionProblem` and ran the saved config.
+ * The config is canonically equal to the saved value; a run without config never matches.
+ * Runs that start at the same time order by run id.
  */
 export function findBase(
   runs: readonly HistoryRun[],
@@ -29,9 +28,7 @@ export function findBase(
     .filter(
       (run) =>
         run.evalName === evalName &&
-        run.completed &&
-        run.stoppedBy === undefined &&
-        run.outcomes.error === 0 &&
+        completionProblem(run) === undefined &&
         run.config !== undefined &&
         canonicalJson(run.config) === saved,
     )
@@ -86,6 +83,15 @@ export function findReusableSavedRun(
   return findBase(matching, options);
 }
 
+/** A saved candidate must have run a case to a verdict, without an interruption or error. */
+export function completionProblem(run: HistoryRun, name = 'Run'): string | undefined {
+  if (!run.completed) return `${name} did not complete`;
+  if (run.stoppedBy !== undefined) return `${name} ${stoppedText(run.stoppedBy)}.`;
+  if (run.outcomes.error > 0 || run.errors > 0) return `${name} has an error case or trial.`;
+  if (run.outcomes.pass + run.outcomes.fail === 0) return `${name} ran no case`;
+  return undefined;
+}
+
 /** How the page says that a run stopped early: one text for each cause that core records. */
 export function stoppedText(stoppedBy: string): string {
   switch (stoppedBy) {
@@ -115,12 +121,8 @@ export function comparePair(
     ['Saved', saved],
     ['Your changes', draft],
   ] as const) {
-    if (!run.completed) return { refused: `${name} run did not complete.` };
-    if (run.stoppedBy !== undefined) {
-      return { refused: `${name} run ${stoppedText(run.stoppedBy)}.` };
-    }
-    if (run.outcomes.error > 0 || run.errors > 0)
-      return { refused: `${name} run has an error case or trial.` };
+    const problem = completionProblem(run, `${name} run`);
+    if (problem) return { refused: problem };
   }
   if (saved.evalName !== draft.evalName) {
     return { refused: 'Saved config and your changes have different eval names.' };

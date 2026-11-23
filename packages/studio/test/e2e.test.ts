@@ -2,6 +2,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { type StudioServer, startStudio } from '../src/server/server.js';
 import { poll, removeFolder, studioHarness } from './harness.js';
@@ -158,6 +159,38 @@ it('keeps an edited comparison without a verdict after saving, until a new compa
   expect(next).toContain('<p>No gate regression.</p>');
   expect(next).not.toContain('No regression verdict');
 });
+
+it.each(['/run', '/run-pair'])(
+  'refuses Save when every selected case skips with %s',
+  async (path) => {
+    await studio.close();
+    const storePath = join(folder, 'store.json');
+    await writeFile(
+      storePath,
+      JSON.stringify({
+        config: { prompt: 'saved' },
+        cases: [{ id: 'a', input: 'one', skip: 'disabled' }],
+      }),
+    );
+    studio = await startStudio(fixture);
+    await until('/workspace', 'name="config.0"');
+    await post(path, draft('one'));
+    const finished = await runFinished();
+    expect(finished).toMatch(/run ran no case/i);
+    const workspace = await get('/workspace');
+    const document = JSDOM.fragment(workspace);
+    expect(document.querySelector<HTMLButtonElement>('button[hx-post="/save"]')?.disabled).toBe(
+      true,
+    );
+    await saveDraft(draft('one'));
+    const saved = JSON.parse(await readFile(storePath, 'utf8')) as {
+      config: { prompt: string };
+      calls?: number;
+    };
+    expect(saved.config.prompt).toBe('saved');
+    expect(saved.calls).toBeUndefined();
+  },
+);
 
 it('runs only one child at a time and Stop aborts a hanging task', async () => {
   await studio.close();

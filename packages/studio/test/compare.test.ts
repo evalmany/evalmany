@@ -89,6 +89,38 @@ describe('findBase', () => {
     });
   });
 
+  it('rejects a passing case with a recorded error trial from both saved-base paths', async () => {
+    await withRecorder(async (record) => {
+      const clean = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: { a: 'pass' },
+        config: SAVED,
+      });
+      const retried = await record({
+        time: '2026-11-02T10:00:00Z',
+        script: { a: 'pass' },
+        config: SAVED,
+        errorBeforePass: true,
+      });
+      expect(retried.completed).toBe(true);
+      expect(retried.outcomes).toMatchObject({ pass: 1, error: 0 });
+      expect(retried.errors).toBe(1);
+      expect(findBase([retried, clean], options)?.runId).toBe(clean.runId);
+      expect(findBase([retried], options)).toBeUndefined();
+      const rows = [{ id: 'a', input: 'a', expected: 'right' }];
+      expect(
+        findReusableSavedRun([retried], {
+          ...options,
+          loadedCases: rows,
+          selection: rows,
+          trials: 1,
+          policy: retried.policy,
+          scorers: [{ name: 'exact', version: '1' }],
+        }),
+      ).toBeUndefined();
+    });
+  });
+
   it('orders runs that started at the same time by run id', async () => {
     await withRecorder(async (record) => {
       const first = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });

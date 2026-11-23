@@ -9,7 +9,6 @@ import { canonicalJson, isPlainObject } from '@trialkit/core/util';
 import { inputHash } from '../case-hash.js';
 import type { StudioRunOptions, StudioTestDefinition } from '../index.js';
 import {
-  isRunTimeoutMs,
   killTree,
   MAX_EVENT_BYTES,
   MAX_EVENTS,
@@ -17,6 +16,7 @@ import {
   RUNNER_CLEANUP_MS,
 } from '../process.js';
 import type { JsonObject, RunValue, StudioRequest } from '../protocol.js';
+import type { resolveRunOptions } from './options.js';
 
 type RunRequest = Extract<StudioRequest, { action: 'run' }>;
 
@@ -26,9 +26,14 @@ interface TestRun {
   request: RunRequest;
   cases: EvalCase<unknown, unknown>[];
   allCases: EvalCase<unknown, unknown>[];
-  options: StudioRunOptions;
+  options: ReturnType<typeof resolveRunOptions>;
   signal: AbortSignal;
   emit: (event: TrialkitEvent) => Promise<void>;
+}
+
+interface RunnerExit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
 }
 
 /** Starts the installed runner and forwards the reporter's complete lines while it runs. */
@@ -97,9 +102,6 @@ async function executeRunner(
 ): Promise<{ events: TrialkitEvent[]; code: number | null }> {
   if (signal.aborted) throw new Error('test run aborted');
   const timeout = options.runTimeoutMs;
-  if (!isRunTimeoutMs(timeout)) {
-    throw new TypeError('runTimeoutMs must be a positive integer within the timer limit');
-  }
   const selected = new Map(cases.map((item) => [item.id, inputHash(item.input)]));
   // This is the one environment construction in trialkit: inherit the server's environment and
   // add the draft path only for the runner we start. The test file reads the variable, not Studio.
@@ -113,6 +115,10 @@ async function executeRunner(
   runner.stdout.pipe(process.stderr, { end: false });
   runner.stderr.pipe(process.stderr, { end: false });
   let closed = false;
+  let runnerExit: RunnerExit | undefined;
+  let cleanupRequested = false;
+  let cleanupExitSignal: NodeJS.Signals | undefined;
+  let cleanupKill: Promise<boolean> | undefined;
   let timer: NodeJS.Timeout | undefined;
   const { promise: ended, resolve: resolveEnd } = Promise.withResolvers<{
     code: number | null;
@@ -122,23 +128,29 @@ async function executeRunner(
     closed = true;
     resolveEnd({ code: null, error });
   });
+  runner.once('exit', (code, exitSignal) => {
+    runnerExit = { code, signal: exitSignal };
+  });
   runner.once('close', (code) => {
     closed = true;
     resolveEnd({ code });
   });
   const stop = () => {
+    if (runner.pid === undefined) return;
     if (process.platform === 'win32') {
-      // Windows cannot signal a process group; taskkill must find the tree before its root exits.
-      killTree(runner.pid);
-    } else {
-      try {
-        if (runner.pid !== undefined) process.kill(-runner.pid, 'SIGTERM');
-      } catch {
-        // The group already ended.
-      }
-      // The supervisor's grace is one second. Kill this separate group before it can kill us.
-      timer ??= setTimeout(() => killTree(runner.pid), 500);
+      cleanupKill =
+        stopWindowsRunner(runner.pid, cleanupRequested && runnerExit === undefined) ?? cleanupKill;
+      return;
     }
+    const exitSignal = cleanupRequested ? 'SIGKILL' : 'SIGTERM';
+    try {
+      process.kill(-runner.pid, exitSignal);
+      if (cleanupRequested && runnerExit === undefined) cleanupExitSignal = exitSignal;
+    } catch {
+      // The group already ended.
+    }
+    // The supervisor's grace is one second. Kill this separate group before it can kill us.
+    if (!cleanupRequested) timer ??= setTimeout(() => killTree(runner.pid), 500);
   };
   signal.addEventListener('abort', stop, { once: true });
   if (signal.aborted) stop();
@@ -182,6 +194,13 @@ async function executeRunner(
       events.push(typed);
       if (typed.type === 'RunStarted') armDeadline();
       await emit(typed);
+      if (typed.type === 'RunCompleted') {
+        clearTimeout(deadline);
+        deadline = setTimeout(() => {
+          cleanupRequested = true;
+          stop();
+        }, RUNNER_CLEANUP_MS);
+      }
     };
     const acceptBuffered = async () => {
       let newline = pending.indexOf(10);
@@ -219,7 +238,8 @@ async function executeRunner(
     if (pending.length !== 0) throw new Error('test runner event file ended without a newline');
     if (signal.aborted) throw new Error('test run aborted');
     if (result.error) throw result.error;
-    return { events, code: result.code };
+    const treeKilled = cleanupKill !== undefined && (await cleanupKill);
+    return { events, code: runnerExitCode(runnerExit, result.code, cleanupExitSignal, treeKilled) };
   } catch (error) {
     killTree(runner.pid);
     await ended;
@@ -227,10 +247,33 @@ async function executeRunner(
   } finally {
     clearTimeout(timer);
     clearTimeout(deadline);
-    if (signal.aborted || timedOut) killTree(runner.pid);
+    if (signal.aborted || timedOut || cleanupRequested) killTree(runner.pid);
     signal.removeEventListener('abort', stop);
     await reader?.close();
   }
+}
+
+/** taskkill reports a numeric exit, so confirm its success before ignoring that exit as cleanup. */
+function stopWindowsRunner(
+  pid: number | undefined,
+  cleanupTargeted: boolean,
+): Promise<boolean> | undefined {
+  const killer = killTree(pid);
+  if (!cleanupTargeted || killer === undefined) return undefined;
+  const killed = Promise.withResolvers<boolean>();
+  killer.once('error', () => killed.resolve(false));
+  killer.once('close', (code) => killed.resolve(code === 0));
+  return killed.promise;
+}
+
+function runnerExitCode(
+  exit: RunnerExit | undefined,
+  fallback: number | null,
+  cleanupSignal: NodeJS.Signals | undefined,
+  treeKilled: boolean,
+): number | null {
+  if (treeKilled || (cleanupSignal !== undefined && exit?.signal === cleanupSignal)) return 0;
+  return exit?.code ?? fallback;
 }
 
 interface StreamCheck {

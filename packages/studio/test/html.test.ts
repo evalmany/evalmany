@@ -13,6 +13,7 @@ import {
 } from '../src/page/page.js';
 import {
   finished,
+  fragment,
   hostile,
   hostileComparison,
   modelSpan,
@@ -69,14 +70,24 @@ describe('HTML', () => {
 
   it('uses the shared builder for nested, trusted and optional markup', () => {
     const markup = html`${['&<>"\'', [html`<b>${'<x>'}</b>`, raw('<i>safe</i>')]]}${false}${null}${undefined}${0}${true}`;
-    expect(String(markup)).toBe('&amp;&lt;&gt;&quot;&#39;<b>&lt;x&gt;</b><i>safe</i>0true');
+    const document = fragment(String(markup));
+    expect(document.textContent).toBe('&<>"\'<x>safe0true');
+    expect(document.querySelector('b')?.textContent).toBe('<x>');
+    expect(document.querySelector('i')?.textContent).toBe('safe');
   });
 
   it('writes a boolean attribute and an out-of-band attribute only when asked', () => {
+    const text =
+      html`<b${flag('disabled', true)}${flag('checked', false)}${oob(true)}${oob(false)}></b>`.text;
+    const element = present(fragment(text).querySelector('b'), 'element');
+    expect(element.hasAttribute('disabled')).toBe(true);
+    expect(element.hasAttribute('checked')).toBe(false);
+    expect(element.getAttribute('hx-swap-oob')).toBe('outerHTML');
     expect(
-      html`<b${flag('disabled', true)}${flag('checked', false)}${oob(true)}${oob(false)}>`.text,
-    ).toBe('<b disabled hx-swap-oob="outerHTML">');
-    expect(oob(true, 'innerHTML')?.text).toBe(' hx-swap-oob="innerHTML"');
+      fragment(`<b${oob(true, 'innerHTML')}></b>`)
+        .querySelector('b')
+        ?.getAttribute('hx-swap-oob'),
+    ).toBe('innerHTML');
   });
 
   it('keeps hostile config, cases, errors, outputs, scores, spans, diffs and comparisons inert in the page and in every fragment', () => {
@@ -149,10 +160,8 @@ describe('HTML', () => {
     (prompt) => {
       const current = pageState({ config: { prompt: `${prompt}</textarea>` } });
       const text = page('token', current);
-      // The browser discards the first newline after the opening tag.
-      expect(text).toContain(
-        `<textarea name="config.0" rows="4" aria-describedby="config-note-0">\n${prompt}&lt;/textarea&gt;</textarea>`,
-      );
+      const field = fragment(text).querySelector<HTMLTextAreaElement>('textarea[name="config.0"]');
+      expect(field?.value).toBe(`${prompt.replace(/\r\n/g, '\n')}</textarea>`);
     },
   );
 

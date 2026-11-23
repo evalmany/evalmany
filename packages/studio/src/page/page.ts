@@ -12,7 +12,7 @@ import { parseStepsQuery, stepsPanel } from './trajectory.js';
 import { caseAt, completedTrial, runNote, runSlices, trials } from './trials.js';
 
 export { canRun } from './bar.js';
-export type { PageState, PairView, RunView, SavedSide } from './state.js';
+export type { PageState, RunView } from './state.js';
 
 /**
  * The sentinel that asks `/grid` for an update every second while an action runs. Its address

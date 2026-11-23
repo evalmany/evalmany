@@ -171,6 +171,47 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
     },
   );
 
+  test('keeps a completed run when the runner leaves an open handle', alone, async ({ dir }) => {
+    const output = await start(
+      'node',
+      workspace('node-test'),
+      request(dir, { prompt: 'draft', mode: 'linger' }),
+    ).completion;
+    const run = result(output);
+    expect(output.code).toBe(0);
+    expect(events(output).at(-1)).toMatchObject({
+      type: 'RunCompleted',
+      summary: { ok: true, cases: { pass: 2 } },
+    });
+    expect(await readFile(run.file, 'utf8')).toContain('"type":"RunCompleted"');
+  });
+
+  test(
+    'keeps a runner failure when an inherited pipe delays close after RunCompleted',
+    alone,
+    async ({ dir }) => {
+      const preload = new URL('./fixtures/test-form/exit-pipe.mjs', import.meta.url).href;
+      // The preload runs in Jest's CLI, so the supervised runner, not a test worker, exits.
+      const output = await start(
+        'jest',
+        workspace('jest-30'),
+        request(dir, { prompt: 'draft', mode: 'exit-pipe' }),
+        { NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${preload}` },
+      ).completion;
+      expect(events(output).at(-1)).toMatchObject({
+        type: 'RunCompleted',
+        summary: { ok: true, cases: { pass: 2 } },
+      });
+      expect(output.stderr).toContain('RUNNER_EXIT 1');
+      expect(output.stderr).toContain('RUNNER_EXIT_EVENT 1');
+      expect(output.lines.at(-1)).toMatchObject({
+        type: 'result',
+        ok: false,
+        error: { message: 'test runner exited 1 without a recorded failure' },
+      });
+    },
+  );
+
   test.for(runners)(
     'records partial set checks on the full dataset in $name',
     async ({ name, cwd }, { dir }) => {
@@ -517,7 +558,7 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
       ok: false,
       error: {
         name: 'TypeError',
-        message: 'runTimeoutMs must be a positive integer within the timer limit',
+        message: expect.stringMatching(/^runOptions\.runTimeoutMs.*got 0$/),
       },
     });
     expect(events(output)).toEqual([]);

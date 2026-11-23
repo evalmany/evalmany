@@ -6,6 +6,10 @@
       "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{\"prompt\":\"hello\"},\"cases\":[{\"id\":\"a\",\"input\":null}],\"trials\":2,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}"
     },
     {
+      "why": "relative run directory is resolved by the child",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"/scratch\"}"
+    },
+    {
       "why": "run with an empty selection reaches the shared case validator",
       "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"/history\",\"tempDir\":\"/scratch\"}"
     },
@@ -51,33 +55,48 @@
     },
     {
       "why": "config is not an object",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":[],\"cases\":[],\"trials\":1,\"dir\":\"out\"}",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":[],\"cases\":[],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"/scratch\"}",
       "message": "request.config must be an object, got []"
     },
     {
       "why": "cases are not objects",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[1],\"trials\":1,\"dir\":\"out\"}",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[1],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"/scratch\"}",
       "message": "request.cases must be an array of objects, got [1]"
     },
     {
       "why": "fractional trials",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1.5,\"dir\":\"out\"}",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1.5,\"dir\":\"out\",\"tempDir\":\"/scratch\"}",
       "message": "request.trials must be an integer >= 1, got 1.5"
     },
     {
       "why": "zero trials",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":0,\"dir\":\"out\"}",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":0,\"dir\":\"out\",\"tempDir\":\"/scratch\"}",
       "message": "request.trials must be an integer >= 1, got 0"
     },
     {
       "why": "empty dir",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"\"}",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"\",\"tempDir\":\"/scratch\"}",
       "message": "request.dir must be a non-empty string, got \"\""
     },
     {
       "why": "invalid test-file discovery",
-      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"casesFromRun\":false}",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"casesFromRun\":false,\"tempDir\":\"/scratch\"}",
       "message": "request.casesFromRun must be true, got false"
+    },
+    {
+      "why": "unknown run field",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"/scratch\",\"extra\":true}",
+      "message": "request: unknown field \"extra\""
+    },
+    {
+      "why": "allCases contains a non-row",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"allCases\":[null],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"/scratch\"}",
+      "message": "request.allCases must be an array of objects, got [null]"
+    },
+    {
+      "why": "allCases is not an array",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"allCases\":{},\"trials\":1,\"dir\":\"out\",\"tempDir\":\"/scratch\"}",
+      "message": "request.allCases must be an array of objects, got {}"
     },
     {
       "why": "missing temporary directory",
@@ -93,6 +112,16 @@
       "why": "relative temporary directory",
       "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"tempDir\":\"relative\"}",
       "message": "request.tempDir must be an absolute path, got \"relative\""
+    },
+    {
+      "why": "unknown config save field",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"config\",\"next\":{},\"loaded\":{},\"extra\":true}",
+      "message": "request: unknown field \"extra\""
+    },
+    {
+      "why": "unknown cases save field",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"cases\",\"next\":[],\"loaded\":[],\"extra\":true}",
+      "message": "request: unknown field \"extra\""
     },
     {
       "why": "unknown save target",

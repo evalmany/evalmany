@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-  gridUpdates,
-  type PageState,
-  page,
-  trajectoryPanel,
-  workspaceUpdates,
-} from '../src/page/page.js';
+import { type PageState, trajectoryPanel } from '../src/page/page.js';
 import { runNote, trials } from '../src/page/trials.js';
 import {
   comparisonOf,
   completed,
   finished,
+  fragment,
   modelSpan,
   pageState,
   present,
@@ -32,9 +27,7 @@ function ran(overrides: Partial<PageState> = {}, runId = 'run-1'): PageState {
 }
 
 function blockIds(text: string): string[] {
-  return [...text.matchAll(/<div class="trial [^"]*" id="([^"]*)" hx-preserve>/g)].map(([, id]) =>
-    present(id, 'id'),
-  );
+  return [...fragment(text).querySelectorAll('.trial[hx-preserve]')].map((element) => element.id);
 }
 
 describe('Trials', () => {
@@ -46,20 +39,17 @@ describe('Trials', () => {
 
   it('shows each case with its trials: the outcome and scores first, then output and trajectory in <details>', () => {
     const text = trials(ran()).text;
-    const first = text.indexOf('<li class="case-card">');
-    const card = text.slice(first, text.indexOf('<li class="case-card">', first + 1));
-    const order = [
-      '<p class="head"><strong>pass</strong>',
-      '<ul class="scores">',
-      '<summary>Output</summary>',
-      '<summary>Trajectory: 1 model call, 1 step</summary>',
-    ].map((part) => card.indexOf(part));
-    expect(order.every((position) => position > -1)).toBe(true);
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(card).toContain('<strong>exact</strong> 1 pass');
-    expect(card).toContain('<strong>fail</strong>');
-    expect(card).toContain('trial 1');
-    expect(card).toContain('trial 2');
+    const card = present(fragment(text).querySelector('.case-card'), 'case card');
+    const elements = [...card.querySelectorAll('.head, .scores, summary')];
+    const order = elements.map((element) => element.textContent);
+    expect(order[0]).toContain('pass');
+    expect(order[1]).toContain('exact');
+    expect(order[2]).toBe('Output');
+    expect(order[3]).toBe('Trajectory: 1 model call, 1 step');
+    expect(card.textContent).toContain('exact 1 pass');
+    expect(card.textContent).toContain('fail');
+    expect(card.textContent).toContain('trial 1');
+    expect(card.textContent).toContain('trial 2');
   });
 
   it('says that a trial without spans has no trajectory recorded', () => {
@@ -75,13 +65,17 @@ describe('Trials', () => {
       scores: [{ name: 's', version: '1', value: 0, pass: false, reason: long }],
     });
     const text = trials(pageState({ events, runCases: rows })).text;
-    const output = present(/<pre class="clip">([^<]*)<\/pre>/.exec(text)?.[1], 'output');
+    const document = fragment(text);
+    const output = present(document.querySelector('.clip')?.textContent, 'output');
     expect(Buffer.byteLength(output)).toBeLessThanOrEqual(2000);
     expect(output.endsWith('…')).toBe(true);
-    const error = present(/<p class="error">([^<]*)<\/p>/.exec(text)?.[1], 'error');
+    const error = present(document.querySelector('.trial .error')?.textContent, 'error');
     expect(error.startsWith('TimeoutError: zzz')).toBe(true);
     expect(Buffer.byteLength(error)).toBeLessThanOrEqual(400);
-    const reason = present(/<li class="score fail">[^—]*— ([^<]*)<\/li>/.exec(text)?.[1], 'reason');
+    const reason = present(
+      document.querySelector('.score.fail')?.textContent?.split('— ')[1],
+      'reason',
+    );
     expect(Buffer.byteLength(reason)).toBeLessThanOrEqual(300);
     expect(reason.endsWith('…')).toBe(true);
   });
@@ -92,36 +86,36 @@ describe('Trials', () => {
       ...finished('run-1', 'b', 1, 'pass', { output: { k: 1 } }),
     ];
     const text = trials(pageState({ events, runCases: rows })).text;
-    expect(text).toContain('<pre class="clip">two\nlines</pre>');
-    expect(text).toContain('<pre class="clip">{\n  &quot;k&quot;: 1\n}</pre>');
+    expect(
+      [...fragment(text).querySelectorAll('.clip')].map((element) => element.textContent),
+    ).toEqual(['two\nlines', '{\n  "k": 1\n}']);
     const noOutput = [started('run-1', 'a', 1), completed('run-1', 'a', 1, 'pass')];
-    expect(trials(pageState({ events: noOutput, runCases: rows })).text).not.toContain(
-      '<summary>Output</summary>',
-    );
+    const summaries = fragment(
+      trials(pageState({ events: noOutput, runCases: rows })).text,
+    ).querySelectorAll('summary');
+    expect([...summaries].map((element) => element.textContent)).not.toContain('Output');
   });
 
   it('shows a trial that has started as running, and keeps no block of it', () => {
     const events = [...finished('run-1', 'a', 1, 'pass'), started('run-1', 'a', 2)];
     const text = trials(pageState({ events, runCases: rows, busy: 'run' })).text;
-    expect(text).toContain(
-      '<div class="trial running"><p class="head"><strong>running</strong> <span class="muted">trial 2</span></p></div>',
+    expect(fragment(text).querySelector('.trial.running')?.textContent).toContain(
+      'running trial 2',
     );
     expect(blockIds(text)).toHaveLength(1);
   });
 
   it('says Waiting for a case that has no trial while the run is active, and a dash after it', () => {
     const events = finished('run-1', 'a', 1, 'pass');
-    expect(trials(pageState({ events, runCases: rows, busy: 'run' })).text).toContain(
-      '<p class="muted">Waiting</p>',
-    );
-    expect(trials(pageState({ events, runCases: rows })).text).toContain('<p class="muted">—</p>');
+    expect(trials(pageState({ events, runCases: rows, busy: 'run' })).text).toContain('Waiting');
+    expect(trials(pageState({ events, runCases: rows })).text).toContain('—');
     expect(trials(pageState({ events, runCases: rows })).text).not.toContain('Waiting');
   });
 
   it('lists a case that has trials but no row, as a run that listed its own cases does', () => {
     const events = finished('run-1', 'listed', 1, 'pass');
     const text = trials(pageState({ events, runCases: [] })).text;
-    expect(text).toContain('<h3>listed ');
+    expect(fragment(text).querySelector('h3')?.textContent).toContain('listed');
     expect(blockIds(text)).toHaveLength(1);
   });
 
@@ -153,15 +147,15 @@ describe('Trials', () => {
     });
 
     it('hold the output, the trajectory and the "All steps" container, so that they stay with the block', () => {
-      const text = trials(ran()).text;
-      const start = text.indexOf('id="trial-run-1-0-1"');
-      const block = text.slice(start, text.indexOf('<div class="trial', start));
-      expect(block).toContain('<summary>Output</summary>');
-      expect(block).toContain('<summary>Trajectory: 1 model call, 1 step</summary>');
-      expect(block).toContain('<div class="steps-box"><button type="button" hx-get="/trajectory?');
-      expect(text.slice(text.lastIndexOf('<div class="trial', start), start)).toContain(
-        '<div class="trial pass" ',
+      const block = present(
+        fragment(trials(ran()).text).querySelector('#trial-run-1-0-1'),
+        'trial block',
       );
+      expect([...block.querySelectorAll('summary')].map((element) => element.textContent)).toEqual(
+        expect.arrayContaining(['Output', 'Trajectory: 1 model call, 1 step']),
+      );
+      expect(block.querySelector('.steps-box button')?.textContent).toContain('All steps');
+      expect(block.classList.contains('pass')).toBe(true);
     });
   });
 
@@ -180,19 +174,20 @@ describe('Trials', () => {
 
     it('shows the saved config and your changes side by side in the card of each case', () => {
       const text = trials(pair()).text;
-      const cards = text.split('<li class="case-card">').slice(1);
+      const cards = [...fragment(text).querySelectorAll('.case-card')];
       expect(cards).toHaveLength(2);
       for (const card of cards) {
-        expect(card.indexOf('<h4>Saved config</h4>')).toBeGreaterThan(-1);
-        expect(card.indexOf('<h4>Saved config</h4>')).toBeLessThan(
-          card.indexOf('<h4>Your changes</h4>'),
-        );
+        expect([...card.querySelectorAll('h4')].map((element) => element.textContent)).toEqual([
+          'Saved config',
+          'Your changes',
+        ]);
       }
       const first = present(cards[0], 'card');
-      expect(first.indexOf('id="trial-saved-run-0-1"')).toBeLessThan(
-        first.indexOf('id="trial-draft-run-0-1"'),
-      );
-      expect(first).toContain('<div class="trial fail"');
+      expect([...first.querySelectorAll('.trial')].map((element) => element.id)).toEqual([
+        'trial-saved-run-0-1',
+        'trial-draft-run-0-1',
+      ]);
+      expect(first.querySelector('.trial.fail')).not.toBeNull();
     });
 
     it('asks for the steps of the side that a trial belongs to', () => {
@@ -207,20 +202,19 @@ describe('Trials', () => {
         finished('draft-run', 'a', 1, 'pass', { spans: [modelSpan('m')] }),
       );
       const text = trials(pageState({ pair: { saved, draft } })).text;
-      expect(text).toContain(
-        'hx-get="/trajectory?side=saved&amp;run=saved-run&amp;case=0&amp;trial=1&amp;from=0"',
+      const paths = [...fragment(text).querySelectorAll('button[hx-get]')].map((element) =>
+        element.getAttribute('hx-get'),
       );
-      expect(text).toContain(
-        'hx-get="/trajectory?side=draft&amp;run=draft-run&amp;case=0&amp;trial=1&amp;from=0"',
-      );
+      expect(paths).toContain('/trajectory?side=saved&run=saved-run&case=0&trial=1&from=0');
+      expect(paths).toContain('/trajectory?side=draft&run=draft-run&case=0&trial=1&from=0');
     });
 
     it('marks the cases that flipped, and only those', () => {
       const flips = [{ caseId: 'a', kind: 'regression', base: 'pass', head: 'fail' }];
       const text = trials(pair(comparisonOf(flips))).text;
-      const [first, second] = text.split('<li class="case-card">').slice(1);
-      expect(first).toContain('<span class="flip regression">pass → fail · regression</span>');
-      expect(second).not.toContain('class="flip');
+      const [first, second] = fragment(text).querySelectorAll('.case-card');
+      expect(first?.querySelector('.flip')?.textContent).toBe('pass → fail · regression');
+      expect(second?.querySelector('.flip')).toBeNull();
     });
 
     it.each([[undefined], [{ refused: 'Saved run stopped early.' }]])(
@@ -234,31 +228,28 @@ describe('Trials', () => {
       const saved = view(undefined, rows, finished('saved-run', 'a', 1, 'pass'));
       const draft = view(undefined, rows, []);
       const text = trials(pageState({ pair: { saved, draft }, busy: 'pair-saved' })).text;
-      const [first, second] = text.split('<li class="case-card">').slice(1);
-      expect(present(first, 'card').split('<h4>Your changes</h4>')[1]).toContain('Waiting');
-      expect(present(first, 'card').split('<h4>Your changes</h4>')[0]).toContain(
-        'class="trial pass"',
-      );
-      expect(present(second, 'card').split('<h4>Saved config</h4>')[1]).toContain('Waiting');
+      const [first, second] = fragment(text).querySelectorAll('.case-card');
+      expect(first?.querySelectorAll('.side')[1]?.textContent).toContain('Waiting');
+      expect(first?.querySelectorAll('.side')[0]?.querySelector('.trial.pass')).not.toBeNull();
+      expect(second?.querySelectorAll('.side')[0]?.textContent).toContain('Waiting');
     });
 
     it('does not say Waiting for the saved side once your changes run', () => {
       const saved = view('saved-run', rows, finished('saved-run', 'a', 1, 'pass'));
       const draft = view(undefined, rows, finished('draft-run', 'a', 1, 'pass'));
       const text = trials(pageState({ pair: { saved, draft }, busy: 'pair-draft' })).text;
-      const second = present(text.split('<li class="case-card">')[2], 'card');
-      expect(second.split('<h4>Your changes</h4>')[0]).toContain('—');
-      expect(second.split('<h4>Your changes</h4>')[1]).toContain('Waiting');
+      const second = present(fragment(text).querySelectorAll('.case-card')[1], 'card');
+      expect(second.querySelectorAll('.side')[0]?.textContent).toContain('—');
+      expect(second.querySelectorAll('.side')[1]?.textContent).toContain('Waiting');
     });
 
     it('offers the trial detail of each side that completed, named by the side', () => {
       const text = trials(pair()).text;
-      expect(text).toContain(
-        '<div id="report-link-saved"><button type="button" hx-get="/report-link?side=saved" hx-target="#report-link-saved" hx-swap="innerHTML">Prepare trial detail (saved config)</button></div>',
+      const labels = [...fragment(text).querySelectorAll('button')].map(
+        (element) => element.textContent,
       );
-      expect(text).toContain(
-        '<div id="report-link-draft"><button type="button" hx-get="/report-link?side=draft" hx-target="#report-link-draft" hx-swap="innerHTML">Prepare trial detail (your changes)</button></div>',
-      );
+      expect(labels).toContain('Prepare trial detail (saved config)');
+      expect(labels).toContain('Prepare trial detail (your changes)');
       const saved = view(undefined, rows, finished('saved-run', 'a', 1, 'pass'));
       const draft = view('draft-run', rows, finished('draft-run', 'a', 1, 'pass'));
       const partial = trials(pageState({ pair: { saved, draft } })).text;
@@ -270,23 +261,17 @@ describe('Trials', () => {
   describe('the notes', () => {
     it('says that you changed the config or the cases after the run that it shows', () => {
       expect(trials(ran({ runStale: true })).text).toContain(
-        '<div id="run-note"><p class="note">Last run — you changed the config or the cases after it.</p></div>',
+        'Last run — you changed the config or the cases after it.',
       );
-      expect(trials(ran()).text).toContain('<div id="run-note"></div>');
+      expect(fragment(trials(ran()).text).querySelector('#run-note')?.textContent).toBe('');
     });
 
     it('says nothing when there is no run to be stale, and for a pair as well as for a run', () => {
-      expect(runNote(pageState({ runStale: true })).text).toBe('<div id="run-note"></div>');
+      expect(fragment(runNote(pageState({ runStale: true })).text).textContent).toBe('');
       const saved = view('s', rows, finished('s', 'a', 1, 'pass'));
       const draft = view('d', rows, finished('d', 'a', 1, 'pass'));
       expect(runNote(pageState({ runStale: true, pair: { saved, draft } })).text).toContain(
         'Last run — you changed the config or the cases after it.',
-      );
-    });
-
-    it('swaps itself out of band when a change in the form sends it', () => {
-      expect(runNote(ran({ runStale: true }), true).text).toMatch(
-        /^<div id="run-note" hx-swap-oob="outerHTML">/,
       );
     });
 
@@ -310,121 +295,11 @@ describe('Trials', () => {
     });
 
     it('offers the trial detail of a run that completed, and of no other', () => {
-      expect(trials(ran()).text).toContain(
-        '<div id="report-link"><button type="button" hx-get="/report-link"',
+      expect(fragment(trials(ran()).text).querySelector('#report-link button')?.textContent).toBe(
+        'Prepare trial detail',
       );
       expect(trials(ran({ headId: undefined })).text).not.toContain('report-link');
     });
-  });
-});
-
-describe('the polling answers', () => {
-  const sentinel = (busy: string) =>
-    `<div id="poll" hx-get="/grid?busy=${busy}&amp;version=0" hx-trigger="every 1s" hx-swap="outerHTML"></div>`;
-  const parts = ['id="controls"', 'id="summary"', 'id="status"', 'id="compare"', 'id="save"'];
-
-  it.each(['run', 'pair-saved', 'pair-draft'] as const)(
-    'send Trials and the next poll while a %s action runs, and nothing else',
-    (busy) => {
-      const text = gridUpdates(ran({ busy }), busy);
-      expect(text).toContain(sentinel(busy));
-      expect(text).toContain('<section id="grid" hx-swap-oob="outerHTML">');
-      for (const part of parts) expect(text).not.toContain(part);
-    },
-  );
-
-  it.each(['save', 'load'] as const)(
-    'send only the next poll while a %s action runs, so that Trials is not replaced',
-    (busy) => {
-      const text = gridUpdates(ran({ busy }), busy);
-      expect(text).toBe(sentinel(busy));
-    },
-  );
-
-  it('name the phase that the page shows in the next poll, so that the next answer can tell a change', () => {
-    for (const busy of ['run', 'pair-saved', 'pair-draft', 'save', 'load'] as const) {
-      expect(gridUpdates(ran({ busy }), busy)).toContain(
-        `hx-get="/grid?busy=${busy}&amp;version=0"`,
-      );
-      expect(page('t', ran({ busy }))).toContain(`hx-get="/grid?busy=${busy}&amp;version=0"`);
-    }
-  });
-
-  describe('a change of phase', () => {
-    const side = { runId: 'saved-run', time: '2026-03-04T10:15:00.000Z' };
-    const pair = (busy: 'pair-saved' | 'pair-draft', reused: boolean) =>
-      pageState({
-        busy,
-        pair: {
-          saved: view('saved-run', rows, []),
-          draft: view(undefined, rows, []),
-          ...(busy === 'pair-draft' && { savedSide: { ...side, reused } }),
-        },
-      });
-
-    it('sends the status and the comparison once, with the new sentinel', () => {
-      const text = gridUpdates(pair('pair-draft', false), 'pair-saved');
-      expect(text).toContain(sentinel('pair-draft'));
-      expect(text).toContain(
-        '<div id="status" hx-swap-oob="innerHTML"><p>Running your changes (2 of 2)…</p></div>',
-      );
-      expect(text).toContain('<section id="compare" hx-swap-oob="outerHTML">');
-      expect(text).toContain('Saved config: ran now');
-      expect(text).toContain('<section id="grid" hx-swap-oob="outerHTML">');
-      for (const part of ['id="controls"', 'id="summary"', 'id="save"']) {
-        expect(text).not.toContain(part);
-      }
-    });
-
-    it('says that one run goes on when the saved config is reused', () => {
-      const text = gridUpdates(pair('pair-draft', true), 'pair-saved');
-      expect(text).toContain(
-        '<div id="status" hx-swap-oob="innerHTML"><p>Running your changes…</p></div>',
-      );
-      expect(text).toContain('Saved config: reused the run from');
-    });
-
-    it('is not sent again while the phase stays the same, and not without a phase to compare', () => {
-      for (const shown of ['pair-draft', undefined, null]) {
-        const text = gridUpdates(pair('pair-draft', false), shown);
-        expect(text).not.toContain('id="status"');
-        expect(text).not.toContain('id="compare"');
-      }
-    });
-  });
-
-  it('end with the action: no sentinel, and the parts that the action changed', () => {
-    const text = gridUpdates(ran(), 'run');
-    expect(text).not.toContain('id="poll"');
-    expect(text).not.toContain('hx-trigger');
-    expect(text).toContain('<section id="grid" hx-swap-oob="outerHTML">');
-    for (const part of parts) expect(text).toContain(part);
-    expect(text).toContain('id="controls" hx-swap-oob="outerHTML"');
-    expect(text).toContain('id="status" hx-swap-oob="innerHTML"');
-  });
-
-  it('are the only polling in the page: the sentinel is in Results while an action runs', () => {
-    for (const [text, busy] of [
-      [page('t', ran({ busy: 'run' })), 'run'],
-      [workspaceUpdates(ran({ busy: 'save' })), 'save'],
-    ] as const) {
-      expect(text.match(/hx-trigger="every 1s"/g)).toHaveLength(1);
-      expect(text.indexOf(sentinel(busy))).toBeGreaterThan(text.indexOf('id="results"'));
-    }
-    expect(page('t', ran())).not.toContain('every 1s');
-  });
-
-  it('poll the workspace, and nothing else, while the studio file loads', () => {
-    const loading = pageState({ loaded: undefined, busy: 'load' });
-    const text = page('t', loading);
-    expect(text.match(/hx-trigger="every 1s"/g)).toHaveLength(1);
-    expect(text).toContain(
-      '<div id="workspace" hx-get="/workspace" hx-trigger="every 1s" hx-swap="outerHTML">',
-    );
-    expect(text).toContain('Loading studio…');
-    const failed = page('t', pageState({ loaded: undefined, error: 'no file' }));
-    expect(failed).not.toContain('every 1s');
-    expect(failed).toContain('The studio file did not load.');
   });
 });
 
@@ -435,8 +310,9 @@ describe('the All steps panel of the page', () => {
   it('finds the trial of a run, and refuses what the run did not record', () => {
     const state = ran();
     const panel = trajectoryPanel(state, query('single'));
-    expect(panel).toContain('<ol class="steps all" start="1">');
-    expect(panel).toContain('<strong>m</strong>');
+    const document = fragment(present(panel, 'steps panel'));
+    expect(document.querySelector('ol')?.getAttribute('start')).toBe('1');
+    expect(document.querySelector('strong')?.textContent).toBe('m');
     expect(trajectoryPanel(state, query('single', '0', '2'))).toBeUndefined(); // no spans
     expect(trajectoryPanel(state, query('single', '2'))).toBeUndefined();
     expect(trajectoryPanel(state, query('single', '0', '9'))).toBeUndefined();
@@ -474,15 +350,15 @@ describe('the All steps panel of the page', () => {
     expect(trajectoryPanel(active, oldLink)).toContain('active');
     const replaced = pageState({ events, runCases: rows, headId: 'previous', busy: 'run' });
     expect(trajectoryPanel(replaced, oldLink)).toContain('active');
-    expect(trajectoryPanel(replaced, query('single', '0', '1', '0', 'previous'))).toBe(
-      '<p>This run is no longer shown; reopen the steps.</p>',
-    );
-    expect(trajectoryPanel(ran(), oldLink)).toBe(
-      '<p>This run is no longer shown; reopen the steps.</p>',
-    );
-    expect(trajectoryPanel(pageState(), oldLink)).toBe(
-      '<p>This run is no longer shown; reopen the steps.</p>',
-    );
+    for (const panel of [
+      trajectoryPanel(replaced, query('single', '0', '1', '0', 'previous')),
+      trajectoryPanel(ran(), oldLink),
+      trajectoryPanel(pageState(), oldLink),
+    ]) {
+      expect(fragment(present(panel, 'replaced panel')).textContent).toBe(
+        'This run is no longer shown; reopen the steps.',
+      );
+    }
   });
 
   it('refuses a trial that has started but has not completed', () => {

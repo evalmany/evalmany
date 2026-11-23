@@ -36,6 +36,8 @@ export interface Recording {
   trials?: number;
   /** Stops the run after its first trial (`stoppedBy: 'tokenBudget'`). Each trial uses 15 tokens. */
   stopEarly?: boolean;
+  /** Record one retryable error before the first case passes. */
+  errorBeforePass?: boolean;
   /** Writes the file without its `RunCompleted` line, as a run that crashed leaves it. */
   incomplete?: boolean;
   /** Simulates an older writer that did not record case input hashes. */
@@ -79,6 +81,7 @@ export async function withRecorder(use: (record: Recorder) => Promise<void>): Pr
 async function record(dir: string, recording: Recording): Promise<string> {
   const { time, script, config, evalName, inputs, tags, trials, stopEarly, incomplete } = recording;
   vi.setSystemTime(new Date(time));
+  let recordedError = false;
   const result = await runEval(
     {
       name: evalName ?? 'triage',
@@ -95,10 +98,12 @@ async function record(dir: string, recording: Recording): Promise<string> {
       },
       scorers: [exact],
       trials: trials ?? 1,
+      errorRetries: recording.errorBeforePass ? 1 : 0,
       async task(_input, ctx) {
         ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
         const step = script[ctx.caseId];
-        if (step === 'error') {
+        if (step === 'error' || (recording.errorBeforePass && !recordedError)) {
+          recordedError = true;
           throw Object.assign(new Error(`scripted error in ${ctx.caseId}`), { status: 503 });
         }
         return step === 'pass' ? 'right' : 'wrong';

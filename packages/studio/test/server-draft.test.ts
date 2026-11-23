@@ -1,10 +1,14 @@
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type StudioServer, startStudio } from '../src/server/server.js';
+import { spawnAction } from '../src/server/spawn.js';
 import { studioHarness } from './harness.js';
 
+const loadState = vi.hoisted(() => ({ text: 'old' }));
+
 vi.mock('../src/server/spawn.js', () => ({
-  spawnAction: () => ({
+  spawnAction: vi.fn(() => ({
     lines: {
       async *[Symbol.asyncIterator]() {
         yield {
@@ -13,7 +17,7 @@ vi.mock('../src/server/spawn.js', () => ({
           value: {
             evalName: 'eval',
             config: {
-              text: 'old',
+              text: loadState.text,
               count: 2,
               flag: true,
               object: { a: 1 },
@@ -32,16 +36,19 @@ vi.mock('../src/server/spawn.js', () => ({
     },
     abort() {},
     done: Promise.resolve({ code: 0, stderr: '' }),
-  }),
+  })),
 }));
 
 let studio: StudioServer;
+let closed = false;
 beforeEach(async () => {
+  closed = false;
+  loadState.text = 'old';
   studio = await startStudio('unused');
   await until('/workspace', 'Loaded.');
 });
 afterEach(async () => {
-  await studio.close();
+  if (!closed) await studio.close();
 });
 
 function form(): URLSearchParams {
@@ -293,4 +300,107 @@ it('rejects a late edit when Reset arrives before its request body completes', a
     studio.server.off('request', observe);
     pending.destroy();
   }
+});
+
+it('does not start an action from a form that finishes during close', async () => {
+  const body = form();
+  body.set('version', '0');
+  const reached = Promise.withResolvers<void>();
+  studio.server.once('request', () => reached.resolve());
+  const finished = Promise.withResolvers<number>();
+  const pending = httpRequest(`${studio.address}/run`, {
+    method: 'POST',
+    headers: {
+      'X-Studio-Token': studio.token,
+      Origin: studio.address,
+      'Sec-Fetch-Site': 'same-origin',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+  });
+  pending.on('error', finished.reject);
+  pending.on('response', (response) => {
+    response.resume();
+    response.on('end', () => finished.resolve(response.statusCode ?? 0));
+  });
+  const calls = vi.mocked(spawnAction).mock.calls.length;
+  let closing: Promise<void> | undefined;
+  try {
+    const encoded = body.toString();
+    pending.write(encoded.slice(0, 1));
+    await reached.promise;
+    closing = studio.close();
+    closed = true;
+    pending.end(encoded.slice(1));
+    expect(await finished.promise).toBe(400);
+    await closing;
+    expect(vi.mocked(spawnAction).mock.calls).toHaveLength(calls);
+  } finally {
+    pending.destroy();
+    await closing;
+  }
+});
+
+it.each([16 * 1024 * 1024 + 1, 17 * 1024 * 1024])(
+  'answers an unfinished oversized form of %i bytes without resetting the response',
+  async (bytesToSend) => {
+    const received = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<{ status?: number; text?: string; error?: Error }>();
+    const disconnected = Promise.withResolvers<void>();
+    let receivingResponse: ServerResponse | undefined;
+    const observe = (request: IncomingMessage, response: ServerResponse) => {
+      receivingResponse = response;
+      let bytes = 0;
+      request.on('data', (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > 16 * 1024 * 1024) received.resolve();
+      });
+    };
+    studio.server.once('request', observe);
+    const prefix = `config.0=${'x'.repeat(bytesToSend - 'config.0='.length)}`;
+    const pending = httpRequest(`${studio.address}/draft`, {
+      method: 'POST',
+      agent: false,
+      headers: {
+        'X-Studio-Token': studio.token,
+        Origin: studio.address,
+        'Sec-Fetch-Site': 'same-origin',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(prefix) + 1,
+      },
+    });
+    pending.on('error', (error) => finished.resolve({ error }));
+    pending.once('close', () => disconnected.resolve());
+    pending.on('response', (response) => {
+      response.once('error', (error) => finished.resolve({ error }));
+      let text = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => {
+        text += chunk;
+      });
+      response.on('end', () => finished.resolve({ status: response.statusCode ?? 0, text }));
+    });
+    try {
+      pending.write(prefix);
+      await received.promise;
+      // Let the over-limit read finish, but never send the final byte. The response must not
+      // depend on the rest of the upload, and returning from the reader must not reset it.
+      await nextTurn();
+      expect(receivingResponse?.headersSent).toBe(true);
+      const response = await finished.promise;
+      expect(response.error).toBeUndefined();
+      expect(response.status).toBe(400);
+      expect(response.text).toContain('Form is too large');
+      await disconnected.promise;
+    } finally {
+      studio.server.off('request', observe);
+      pending.destroy();
+    }
+  },
+);
+
+it('refuses loaded data whose encoded form exceeds the request limit', async () => {
+  await studio.close();
+  loadState.text = '+'.repeat(6 * 1024 * 1024);
+  studio = await startStudio('unused');
+  expect(await studio.initialLoad).toContain('Loaded data produces a form larger than 16 MiB');
 });

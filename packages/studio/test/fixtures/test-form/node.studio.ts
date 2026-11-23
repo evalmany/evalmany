@@ -4,6 +4,7 @@ import { studio } from '@trialkit/studio';
 const limits = new Map<unknown, number>([
   ['slow-hang', 300],
   ['block-runner', 300],
+  ['linger', 3_000],
   ['bad-limit', 0],
 ]);
 

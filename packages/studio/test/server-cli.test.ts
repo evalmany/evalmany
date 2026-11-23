@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,58 @@ it('rejects a missing studio file without starting a server', () => {
   expect(result.status).toBe(2);
   expect(result.stderr).toContain(missing);
   expect(result.stdout).not.toContain('http://');
+});
+
+it('exits with code 1 when the loopback port is occupied', async () => {
+  const listener = createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  try {
+    const address = listener.address();
+    if (!address || typeof address === 'string') throw new Error('Missing loopback port');
+    const fixture = fileURLToPath(new URL('./fixtures/invalid.studio.ts', import.meta.url));
+    const result = spawnSync(
+      process.execPath,
+      ['--import', loader, bin, fixture, '--port', String(address.port)],
+      { encoding: 'utf8', timeout: 10_000 },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('EADDRINUSE');
+    expect(result.stdout).not.toContain('http://');
+  } finally {
+    const closing = Promise.withResolvers<void>();
+    listener.close((error) => (error ? closing.reject(error) : closing.resolve()));
+    await closing.promise;
+  }
+});
+
+it('reports a failed temporary-folder cleanup on CLI shutdown', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-cli-cleanup-'));
+  const store = join(folder, 'store.json');
+  await writeFile(
+    store,
+    JSON.stringify({
+      config: { prompt: 'saved', mode: 'hang' },
+      cases: [{ id: 'a', input: 'one' }],
+    }),
+  );
+  const bootstrap = fileURLToPath(new URL('./fixtures/cleanup-cli.mjs', import.meta.url));
+  const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
+  const result = spawnSync(process.execPath, ['--import', loader, bootstrap, fixture], {
+    cwd: folder,
+    env: { ...process.env, TRIALKIT_STUDIO_TEST_STORE: store },
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  try {
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Could not remove temporary directory');
+    expect(result.stderr).toContain('cleanup fixture failure');
+  } finally {
+    const leftover = /CLEANUP_PATH ([^\r\n]+)/.exec(result.stderr)?.[1];
+    if (leftover) await removeFolder(leftover);
+    await removeFolder(folder);
+  }
 });
 
 it('prints the first load error to stderr', async () => {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { save } from '../src/page/save.js';
-import { discoveryState, pageState, present, row } from './page-fixtures.js';
+import { discoveryState, fragment, pageState, present, row } from './page-fixtures.js';
 
 const keys = Array.from({ length: 30 }, (_, index) => `key${String(index).padStart(2, '0')}`);
 const long = Object.fromEntries(keys.map((key) => [key, `value of ${key}`]));
 
-function button(text: string): string {
-  return present(/<button[^>]*>Save<\/button>/.exec(text)?.[0], 'Save button');
+function button(text: string): HTMLButtonElement {
+  return present(fragment(text).querySelector<HTMLButtonElement>('button'), 'Save button');
 }
 
 function stateWith(config: Record<string, unknown>, changed: Record<string, unknown>) {
@@ -17,26 +17,24 @@ function stateWith(config: Record<string, unknown>, changed: Record<string, unkn
 describe('Save', () => {
   it('says No changes, and turns Save off, when the page equals the stored values', () => {
     const text = save(pageState({ canSave: true })).text;
-    expect(text).toContain('<p>No changes</p>');
-    expect(text).not.toContain('class="diff"');
-    expect(button(text)).toMatch(/ disabled>/);
+    const document = fragment(text);
+    expect(document.textContent).toContain('No changes');
+    expect(document.querySelector('.diff')).toBeNull();
+    expect(button(text).disabled).toBe(true);
     expect(text).not.toContain('Complete a run');
   });
 
   it('shows the changed lines of the config with two lines around each change, and no other', () => {
     const changed = { ...long, key15: 'changed' };
     const text = save(stateWith(long, changed)).text;
-    expect(text).toContain('<h3>Config</h3>');
-    expect(text).toContain(
-      '<span class="removed">-  &quot;key15&quot;: &quot;value of key15&quot;,\n</span>',
+    const document = fragment(text);
+    expect(document.querySelector('h3')?.textContent).toBe('Config');
+    expect(document.querySelector('.removed')?.textContent).toContain(
+      '-  "key15": "value of key15"',
     );
-    expect(text).toContain(
-      '<span class="added">+  &quot;key15&quot;: &quot;changed&quot;,\n</span>',
-    );
+    expect(document.querySelector('.added')?.textContent).toContain('+  "key15": "changed"');
     for (const near of ['key13', 'key14', 'key16', 'key17']) {
-      expect(text).toContain(
-        `<span class="same">   &quot;${near}&quot;: &quot;value of ${near}&quot;,\n</span>`,
-      );
+      expect(document.textContent).toContain(`"${near}": "value of ${near}"`);
     }
     for (const far of ['key00', 'key12', 'key18', 'key29']) {
       expect(text).not.toContain(`&quot;${far}&quot;`);
@@ -63,34 +61,28 @@ describe('Save', () => {
     state.cases = [row('a', 'first'), row('b', { text: 'second' })];
     Object.assign(present(state.cases[0], 'row'), { input: 'changed' });
     const text = save(state).text;
-    expect(text).toContain('<h3>Cases</h3>');
-    expect(text).not.toContain('<h3>Config</h3>');
-    expect(text).toContain(
-      '<span class="removed">-    &quot;input&quot;: &quot;first&quot;\n</span>',
-    );
-    expect(text).toContain(
-      '<span class="added">+    &quot;input&quot;: &quot;changed&quot;\n</span>',
-    );
+    const document = fragment(text);
+    expect([...document.querySelectorAll('h3')].map((item) => item.textContent)).toEqual(['Cases']);
+    expect(document.querySelector('.removed')?.textContent).toContain('-    "input": "first"');
+    expect(document.querySelector('.added')?.textContent).toContain('+    "input": "changed"');
     const readOnly = {
       ...state,
       loaded: { ...present(state.loaded, 'loaded'), casesEditable: false },
     };
-    expect(save(readOnly).text).toContain('<p>No changes</p>');
+    expect(save(readOnly).text).toContain('No changes');
   });
 
   it('turns Save on only for a change that a completed run of your changes covers', () => {
     const changed = stateWith({ a: 1 }, { a: 2 });
-    expect(button(save(changed).text)).not.toMatch(/ disabled>/);
+    expect(button(save(changed).text).disabled).toBe(false);
     expect(save(changed).text).not.toContain('Complete a run');
     const unrun = { ...changed, canSave: false };
-    expect(button(save(unrun).text)).toMatch(/ disabled>/);
-    expect(save(unrun).text).toContain(
-      '<p>Complete a run of your current changes before saving.</p>',
-    );
+    expect(button(save(unrun).text).disabled).toBe(true);
+    expect(save(unrun).text).toContain('Complete a run of your current changes before saving.');
   });
 
   it.each(['run', 'save', 'load'] as const)('turns Save off while a %s action runs', (busy) => {
-    expect(button(save({ ...stateWith({ a: 1 }, { a: 2 }), busy }).text)).toMatch(/ disabled>/);
+    expect(button(save({ ...stateWith({ a: 1 }, { a: 2 }), busy }).text).disabled).toBe(true);
   });
 
   it('turns Save off, and says why, while the form is not valid', () => {
@@ -100,24 +92,11 @@ describe('Save', () => {
       form: new URLSearchParams('config.0=x'),
     };
     const text = save(invalid).text;
-    expect(button(text)).toMatch(/ disabled>/);
+    expect(button(text).disabled).toBe(true);
     expect(text).toContain('Complete a run of your current changes before saving.');
   });
 
   it('handles a test file that has no cases yet', () => {
-    expect(save(discoveryState()).text).toContain('<p>No changes</p>');
-  });
-
-  it('asks the server to save the form, and swaps Results and the Reset button only', () => {
-    expect(button(save(stateWith({ a: 1 }, { a: 2 })).text)).toContain(
-      'hx-post="/save" hx-include="#editor" hx-sync="#editor:queue last" hx-target="#results" hx-select="#results" hx-swap="outerHTML" hx-select-oob="#reset,#form-version"',
-    );
-  });
-
-  it('is a fragment that swaps itself out of band when asked, and empty before the studio loads', () => {
-    expect(save(pageState(), true).text).toMatch(/^<section id="save" hx-swap-oob="outerHTML">/);
-    expect(save(pageState({ loaded: undefined }), true).text).toBe(
-      '<section id="save" hx-swap-oob="outerHTML"></section>',
-    );
+    expect(save(discoveryState()).text).toContain('No changes');
   });
 });

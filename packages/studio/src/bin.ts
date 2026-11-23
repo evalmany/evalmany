@@ -54,7 +54,8 @@ async function main(args: string[]): Promise<number> {
       if (closing) return;
       closing = true;
       process.exitCode = exitCode;
-      void studio.close().catch(() => {
+      void studio.close().catch((error: unknown) => {
+        process.stderr.write(`${errorMessage(error)}\n`);
         process.exitCode = 1;
       });
     };

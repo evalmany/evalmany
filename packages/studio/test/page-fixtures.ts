@@ -1,6 +1,7 @@
 // Fixtures for the page tests: a page state, run events, spans and a comparison.
 
 import type { Span, TrialCompleted, TrialkitEvent } from '@trialkit/core';
+import { JSDOM } from 'jsdom';
 import type { StudioComparison } from '../src/comparison-result.js';
 import type { PageState, RunView } from '../src/page/state.js';
 import type { JsonObject } from '../src/protocol.js';
@@ -12,6 +13,11 @@ export const hostile = '<script>alert(1)</script>" hx-get="/steal" </textarea>';
 export function present<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) throw new Error(`${what} is missing`);
   return value;
+}
+
+/** Parses markup so assertions do not depend on tag names or attribute order. */
+export function fragment(markup: string): DocumentFragment {
+  return JSDOM.fragment(markup);
 }
 
 export function row(id: string, input: unknown = id, extra: JsonObject = {}): JsonObject {
