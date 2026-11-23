@@ -53,6 +53,11 @@ def _read_metric(metric: object) -> tuple[JudgeTemplate, tuple[str, ...]]:
         )
     if compares_two_responses(template):
         raise use_pairwise(_JUDGE, template)
+    if template.output == "grade":
+        raise TypeError(
+            f'{_JUDGE}: template {template.id}@{template.version} has output "grade", '
+            f'but {_JUDGE} needs "verdict" or "choice"'
+        )
     return template, tuple(template.evidence)
 
 

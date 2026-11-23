@@ -56,7 +56,7 @@ class JudgeTemplate:
     description: str
     system: str
     user: str
-    output: Literal["verdict", "choice"]
+    output: Literal["verdict", "choice", "grade"]
     schema: Mapping[str, Any]
     requires: Sequence[str] = field(default_factory=list)
     labels: Sequence[str] = field(default_factory=list)
@@ -146,9 +146,9 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
         raise TypeError(f"judge template must be an object, got {describe_value(data)}")
     _check_keys(data)
     output = data.get("output", _MISSING)
-    if output not in ("verdict", "choice"):
+    if output not in ("verdict", "choice", "grade"):
         raise TypeError(
-            f'judge template "output" must be "verdict" or "choice", got {_shown(output)}'
+            f'judge template "output" must be "verdict", "choice" or "grade", got {_shown(output)}'
         )
     schema = data.get("schema", _MISSING)
     if not isinstance(schema, Mapping):
@@ -495,7 +495,11 @@ def _schema_keys(node: Mapping[str, Any], structural: tuple[str, ...]) -> bool:
 def _check_schema(schema: Mapping[str, Any], output: str) -> None:
     names = {
         "reason": "string",
-        "pass" if output == "verdict" else "label": "boolean" if output == "verdict" else "string",
+        **{
+            "verdict": {"pass": "boolean"},
+            "choice": {"label": "string"},
+            "grade": {"grade": "integer"},
+        }[output],
     }
     properties = schema.get("properties")
     required = schema.get("required")
@@ -516,12 +520,29 @@ def _check_schema(schema: Mapping[str, Any], output: str) -> None:
             if (
                 not isinstance(item, Mapping)
                 or item.get("type") != kind
-                or not _schema_keys(item, ("type",))
+                or not _schema_keys(
+                    item, ("type", "minimum", "maximum") if name == "grade" else ("type",)
+                )
+                or (
+                    name == "grade"
+                    and (
+                        isinstance(item.get("minimum"), bool)
+                        or isinstance(item.get("maximum"), bool)
+                        or not isinstance(item.get("minimum"), int | float)
+                        or not isinstance(item.get("maximum"), int | float)
+                        or item.get("minimum") != 1
+                        or item.get("maximum") != 10
+                    )
+                )
             ):
                 valid = False
                 break
     if not valid:
-        verdict = "pass: boolean" if output == "verdict" else "label: string"
+        verdict = {
+            "verdict": "pass: boolean",
+            "choice": "label: string",
+            "grade": "grade: integer 1..10",
+        }[output]
         raise TypeError(
             f'judge template "schema" must describe exactly {{ reason: string, {verdict} }}'
         )
@@ -534,6 +555,9 @@ classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
 # The template of `pairwise_judge`. It reads two responses, so it is no constant of `metrics`.
 preference_v1 = _builtin("preference.v1")
+steps_v1 = _builtin("steps.v1")
+conversation_steps_v1 = _builtin("conversation-steps.v1")
+evaluation_steps_v1 = _generation("evaluation-steps.v1")
 
 
 class Tool(TypedDict):

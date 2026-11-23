@@ -291,7 +291,7 @@ def test_a_template_keeps_the_rubric_in_system_and_asks_for_the_reason_before_th
         {"rubric", "choices"} if labelled else {"rubric"}
     )
     assert not {"rubric", "choices"} & set(_PLACEHOLDER.findall(template.user))
-    verdict = "pass" if template.output == "verdict" else "label"
+    verdict = {"verdict": "pass", "choice": "label", "grade": "grade"}[template.output]
     assert list(template.schema["properties"]) == ["reason", verdict]
     assert list(template.schema["required"]) == ["reason", verdict]
     assert template.schema["type"] == "object"

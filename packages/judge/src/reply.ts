@@ -42,6 +42,16 @@ export function parseChoice(reply: ModelReply, scores: ReadonlyMap<string, numbe
   return { reason, label, value };
 }
 
+/** Reads exactly `{ reason, grade }`, with an integer grade from 1 through 10. */
+export function parseGrade(reply: ModelReply): { reason: string; grade: number } {
+  const { reason, grade } = readFields(reply, ['reason', 'grade']);
+  if (typeof reason !== 'string')
+    throw unreadable(`"reason" must be a string, got ${describeValue(reason)}`);
+  if (typeof grade !== 'number' || !Number.isInteger(grade) || grade < 1 || grade > 10)
+    throw unreadable(`"grade" must be an integer from 1 to 10, got ${describeValue(grade)}`);
+  return { reason, grade };
+}
+
 function readFields(reply: ModelReply, names: readonly string[]): Record<string, unknown> {
   const object = readObject(reply, 'judge');
   const problem = fieldsProblem(object, names);

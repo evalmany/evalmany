@@ -1105,8 +1105,7 @@
       "gevalWorkflow": {
         "feature": "G-Eval workflow (evaluation steps and score controls)",
         "group": "Judge types and custom metrics",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/57",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: G-Eval takes criteria or evaluation steps, not both. It turns criteria into steps, or follows the steps that you supply, and grades the output from 1 to 10 against them. An optional rubric of score bands confines the score range. The pass threshold defaults to 0.5, and strict mode makes the score binary and sets the threshold to 1. G-Eval weights the grade by the model's token probabilities when the model returns them, and uses the raw integer otherwise. `ConversationalGEval` does the same over a whole conversation",
           "source": "https://deepeval.com/docs/metrics-llm-evals",
@@ -1116,13 +1115,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No steps workflow. A judge sends the rubric or labels that you write, with no generated or frozen steps, and returns a verdict or a label, not a 1 to 10 grade. It has no score bands and no strict mode: a classifier passes a label when its score is at least 0.5, or when your `pass` function says so. The model port returns text and usage, with no token probabilities. Probability weighting needs a model-port contract first",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`generateSteps` (`generate_steps`) drafts evaluation steps from criteria in one versioned call, or validates supplied steps (criteria XOR steps). The app reviews and freezes the steps before `stepsJudge` (`steps_judge`) runs. The judge grades 1..10 with value (grade-1)/9, validated inclusive score bands, threshold 0.5, and binary strict mode at threshold 1; only grade 10 is best. `conversationStepsJudge` (`conversation_steps_judge`) grades a whole Conversation. Steps, template, model and score controls are recorded for calibration. These text-model judges use the raw grade. Probability weighting comes through the provider-neutral DecisionClient score primitive with per-level probabilities; it is not implemented by this workflow",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#frozen-evaluation-steps",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#frozen-evaluation-steps"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and packages/core/README.md; documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read both judge implementations, shared spec templates and steps-judge.json fixtures; offline fake-model tests cover generation, raw and strict grades, bands, conversation evidence and calibration identity; no live model calls",
           "verified": true
         }
       },

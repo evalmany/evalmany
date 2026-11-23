@@ -1,8 +1,8 @@
 import { canonicalJson, describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 import { checkWellFormed } from './options.js';
 
-/** What the model replies. `verdict`: `{ reason, pass }`. `choice`: `{ reason, label }`. */
-export type TemplateOutput = 'verdict' | 'choice';
+/** What the model replies: a verdict, a choice label, or an integer grade from 1 through 10. */
+export type TemplateOutput = 'verdict' | 'choice' | 'grade';
 
 /**
  * A judge prompt as data. The files in `spec/judge-templates` have this shape, and the Python
@@ -122,6 +122,7 @@ const COMMON_NAMES = ['input', 'output', 'expected', 'rubric', 'context'];
 const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
   verdict: COMMON_NAMES,
   choice: [...COMMON_NAMES, 'choices'],
+  grade: COMMON_NAMES,
 };
 
 /** The keys of a template, in the order of `JudgeTemplate`. */
@@ -155,9 +156,9 @@ export function loadTemplate(data: unknown): JudgeTemplate {
   }
   checkKeys(data);
   const { output, schema, requires = [], labels = [], evidence: declared } = data;
-  if (output !== 'verdict' && output !== 'choice') {
+  if (output !== 'verdict' && output !== 'choice' && output !== 'grade') {
     throw new TypeError(
-      `judge template "output" must be "verdict" or "choice", got ${describeValue(output)}`,
+      `judge template "output" must be "verdict", "choice" or "grade", got ${describeValue(output)}`,
     );
   }
   if (!isPlainObject(schema)) {
@@ -500,7 +501,7 @@ function freezeJson(value: unknown): void {
 }
 
 function checkReplySchema(output: TemplateOutput, schema: Record<string, unknown>): void {
-  const names = ['reason', output === 'verdict' ? 'pass' : 'label'];
+  const names = ['reason', { verdict: 'pass', choice: 'label', grade: 'grade' }[output]];
   const { properties, required, type: rootType, additionalProperties } = schema;
   const rootKeys = ['type', 'properties', 'required', 'additionalProperties'];
   const metadata = ['description', 'title', '$comment', '$schema', '$id'];
@@ -522,13 +523,25 @@ function checkReplySchema(output: TemplateOutput, schema: Record<string, unknown
       const property = properties[name];
       if (!isPlainObject(property)) return false;
       const { type: propertyType } = property;
+      if (name === 'grade') {
+        return (
+          propertyType === 'integer' &&
+          property['minimum'] === 1 &&
+          property['maximum'] === 10 &&
+          validMetadata(property, ['type', 'minimum', 'maximum'])
+        );
+      }
       return (
         propertyType === (name === 'pass' ? 'boolean' : 'string') &&
         validMetadata(property, ['type'])
       );
     });
   if (!matches) {
-    const verdict = output === 'verdict' ? 'pass: boolean' : 'label: string';
+    const verdict = {
+      verdict: 'pass: boolean',
+      choice: 'label: string',
+      grade: 'grade: integer 1..10',
+    }[output];
     throw new TypeError(
       `judge template "schema" must describe exactly { reason: string, ${verdict} }`,
     );

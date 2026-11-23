@@ -239,7 +239,7 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
 }
 
 /** Strings stay unchanged; every other default must be non-null canonical JSON. */
-function defaultText(
+export function defaultText(
   judge: string,
   picker: 'input' | 'output',
   value: unknown,
@@ -261,7 +261,7 @@ function defaultText(
  * The text that a picker returned. `undefined` is a mistake in the picker, or in the dataset for a
  * case that lacks what the picker reads, so it throws `misuseError`: the trial ends in `error`.
  */
-function textFrom(
+export function textFrom(
   judge: string,
   picker: 'input' | 'output' | 'expected' | 'context',
   text: string | undefined,
@@ -282,7 +282,7 @@ function textFrom(
  * The reference answer of a case. A string `expected` option is the same for every case, also for
  * a case without `expected`. Without the option, a string `expected` of the case is the reference.
  */
-function referenceFrom<I, O, E>(
+export function referenceFrom<I, O, E>(
   judge: string,
   options: JudgeOptions<I, O, E>,
   suppressDefault: boolean,
@@ -303,7 +303,7 @@ function referenceFrom<I, O, E>(
  * Checks the types of the options, so that a bad option throws when the judge is made. `passLabel` is
  * the rule of a classifier; another judge has none.
  */
-function checkOptions<I, O, E>(
+export function checkOptions<I, O, E>(
   judge: string,
   options: JudgeOptions<I, O, E>,
   passLabel: unknown,

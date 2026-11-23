@@ -57,6 +57,7 @@ describeEval('refund-answer', { task: answer }, (it) => {
 - `@trialkit/judge/ai-sdk`: `aiSdkModel` and the types `AiSdkModelOptions` and `AiSdkLanguageModel`.
 - `@trialkit/judge/generate`: `generateCases` and the types `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, `EvalCase` and `TokenUsage`.
 - `@trialkit/judge/yaml` (reads files): `readTemplate` and `readPrompt`.
+- The root also exports `generateSteps`, `stepsJudge`, `conversationStepsJudge`, `stepsV1`, `conversationStepsV1` and the types `GenerateStepsOptions`, `StepsOptions`, `StepsJudgeOptions`, `ConversationStepsJudgeOptions` and `ScoreBand`. See [Frozen evaluation steps](#frozen-evaluation-steps).
 
 Only `/yaml` uses Node file APIs; it works in Node.js, Bun and Deno. The root, `/metrics`, `/generate`, `/openai`, `/anthropic` and `/ai-sdk` use web APIs. `/ai-sdk` adapts a model client; `@trialkit/core/ai-sdk` instead converts completed SDK results to spans. If the cases peer is missing, the YAML readers name the peer and the install command.
 
@@ -86,6 +87,54 @@ A score has `name`, `version`, `value`, `pass`, `reason` and `data.judge`, which
 The judge reads `reply.json` when it is an object, else `reply.text` with exactly one JSON object, optionally in one `json` fence. A rubric reply must be exactly `{ reason: string, pass: boolean }`, and a classifier reply exactly `{ reason: string, label: <one of choices> }`. Any other reply, and every rejected `model.generate` call (also a plain `Error` of a custom client), is an infrastructure error: the trial ends in `error`. [Reply](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply) has the rules.
 
 `trajectoryJudge(options)` takes `model`, `rubric`, `name` (default `trajectory`), `template` (default `trajectoryV1`), `input`, `expected` and `temperature`, with the rules above. It has no `output` or `context` option. Its options type is `TrajectoryJudgeOptions<I, E>`: the `input` type first, then the `expected` type. A custom template needs verdict output and no context placeholder. The judge grades the spans that the trial recorded (`ctx.span`) as canonical JSON in record order: span names, ids, parent ids and status, and the selected GenAI attributes (operation, model, system instructions, messages and tool calls). No spans, or spans that cannot be rendered, are misuse. The judge model sees captured messages and tool results: redact secrets before `ctx.span`. [Trajectory scoring](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#trajectory-scoring) has the contract.
+
+## Frozen evaluation steps
+
+Draft steps once, review them, then save approved steps in code or a file. Frozen steps make runs comparable. A judge never generates steps during an eval.
+
+```ts
+import { fromFunction } from '@trialkit/core';
+import { conversationStepsJudge, generateSteps, stepsJudge } from '@trialkit/judge';
+
+const model = fromFunction('fake:steps', (request) => ({
+  text: JSON.stringify(
+    request.jsonSchema?.name === 'evaluation-steps'
+      ? { steps: ['Check every factual claim against the reference.'] }
+      : { reason: 'Every claim follows from the reference.', grade: 10 },
+  ),
+  model: 'fake-1',
+}));
+const draft = await generateSteps({
+  model,
+  criteria: 'Every factual claim must follow from the reference.',
+});
+// Review draft, edit it, and save approved steps. Do not draft again in the eval.
+const steps = ['Check every factual claim against the reference.'] as const;
+const quality = stepsJudge({ model, steps });
+const dialogueQuality = conversationStepsJudge({ model, steps });
+```
+
+`generateSteps(options)` takes `criteria` XOR `steps`. Nonblank `criteria` needs a `model` and makes one call with the versioned generation template `evaluation-steps@1`. Optional `temperature` is unset by default (0..2); optional `signal` cancels the call. The result is a frozen array of nonblank strings. `{ steps }` instead validates and copies supplied steps without a call, and takes no model, temperature or signal. Empty lists and blank steps are refused. Read the returned draft before you save it.
+
+`stepsJudge(options)` returns a `Scorer` with version `steps@1`. Its options type is `StepsJudgeOptions<I, O, E>`; the shared score controls are `StepsOptions`. `conversationStepsJudge(options)` uses `conversation-steps@1` and `ConversationStepsJudgeOptions<O>`. It grades a full `Conversation`, with the same validated, numbered transcript as the conversation metrics. Only its `output` picker differs: `(output) => Conversation | undefined`, default the task output. It has no `input`, `expected` or `context` option.
+
+| Option                        | Default                         | Meaning                                                                                                                                                                                                                                                                                             |
+| ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                       | Required                        | A core `ModelClient`.                                                                                                                                                                                                                                                                               |
+| `steps`                       | Required                        | A nonempty ordered array of nonblank strings. The judge copies it at creation. `criteria` is not a judge option.                                                                                                                                                                                    |
+| `name`                        | `steps` or `conversation-steps` | Scorer name.                                                                                                                                                                                                                                                                                        |
+| `scoreBands`                  | None                            | A nonempty array of `ScoreBand` objects: `{ min, max, description }`. Bounds are inclusive integers in 1..10; ranges cannot overlap; descriptions are nonblank. Gaps are allowed. The prompt selects the applicable description, then a grade in its range. A grade outside all ranges is an error. |
+| `threshold`                   | `0.5`                           | A number in [0, 1]. Pass means normalized value >= threshold.                                                                                                                                                                                                                                       |
+| `strict`                      | `false`                         | Only grade 10 scores 1; grades 1..9 score 0. The threshold becomes 1. Best means every applicable step is fully met with no defect, throughout the conversation for its form. Strict bands must include 10; a lower band's maximum is not best.                                                     |
+| `temperature`                 | Unset                           | A number in [0, 2]; unset sends no request field.                                                                                                                                                                                                                                                   |
+| `input`, `output`, `expected` | Generic judge defaults          | Single-output form: the same [picker rules](#judges). Structured expected values are not sent without a picker.                                                                                                                                                                                     |
+| `context`                     | None, shown as `(none)`         | Single-output form: background selected with `(evalCase, output) => string \| undefined`.                                                                                                                                                                                                           |
+
+The strict reply is exactly `{ reason: string, grade: integer }`, with grade in 1..10. Structured-output precedence and JSON fences follow the [reply rules](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply). The raw value is `(grade - 1) / 9`; `data.grade` keeps the integer, also in strict mode. Steps and score bands are copied. `data.judge` records `stepsHash`, bands, effective threshold and strict mode in its settings hash, plus the template, model and temperature. `calibrate` works with boolean human labels.
+
+These text-model judges use the raw integer, without token-probability weighting. Weighting belongs to the provider-neutral `DecisionClient` port, whose `score` primitive returns per-level probabilities, not to provider-specific token fields. It is not part of this workflow. The options object leaves room for an additive `decisions?: DecisionClient` option.
+
+The [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md) fixes the preparation, grading and identity rules.
 
 ## Metric judges
 

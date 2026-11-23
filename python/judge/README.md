@@ -72,6 +72,60 @@ The judge grades the spans that the trial recorded, not the final output. The mo
 
 The judge sends captured messages, arguments and results to the model: redact secrets before `ctx.span`. Use [`tool_calls` and `tool_policy`](https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md) for deterministic requirements and limits.
 
+## Frozen evaluation steps
+
+Draft steps once, review them, then save approved steps in code or a file. `steps_judge` and `conversation_steps_judge` never generate steps during an eval.
+
+```python
+from trialkit.judge import (
+    ModelReply,
+    conversation_steps_judge,
+    from_function,
+    generate_steps,
+    steps_judge,
+)
+
+model = from_function(
+    "fake:steps",
+    lambda request: ModelReply(
+        text='{"steps":["Check every claim against the reference."]}'
+        if request.json_schema is not None and request.json_schema["name"] == "evaluation-steps"
+        else '{"reason":"Every claim follows from the reference.","grade":10}',
+        model="fake-1",
+    ),
+)
+
+
+async def draft_policy() -> tuple[str, ...]:
+    return await generate_steps(model=model, criteria="Every claim follows from the reference.")
+
+
+# Review the draft, edit it, and save approved steps. Do not draft again in the eval.
+steps = ("Check every claim against the reference.",)
+quality = steps_judge(model=model, steps=steps)
+dialogue_quality = conversation_steps_judge(model=model, steps=steps)
+```
+
+`generate_steps` takes keyword-only `criteria` XOR `steps`, both `None` by default but exactly one required. Nonblank criteria need a `model` and make one call with `evaluation-steps@1`. `temperature` defaults to `None` (otherwise 0..2). Supplied steps are validated and copied without a call; do not set model or temperature on that path. The result is a tuple of nonblank strings. Review it before you save it. Async task cancellation propagates.
+
+`steps_judge` grades one output with `steps@1`. `conversation_steps_judge` grades a full `Conversation` with `conversation-steps@1`, using the validated, numbered transcript of the conversation metrics. Its optional `output` picker returns the conversation (`None` is misuse); by default the output is the conversation. It has no `input`, `expected` or `context` option. `steps_v1` and `conversation_steps_v1` are the versioned templates.
+
+| Option                        | Default                             | Meaning                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                       | Required                            | A `ModelClient`.                                                                                                                                                                                                                                                                        |
+| `steps`                       | Required                            | A nonempty list or tuple of nonblank strings, copied at creation. `criteria` is not a judge option.                                                                                                                                                                                     |
+| `name`                        | `"steps"` or `"conversation-steps"` | Scorer name.                                                                                                                                                                                                                                                                            |
+| `score_bands`                 | `None`                              | A nonempty sequence of `ScoreBand` mappings: `min`, `max`, `description`. Inclusive integer ranges in 1..10, non-overlapping, with nonblank descriptions. Gaps are allowed. The prompt selects a fitting description and a grade in that range; a grade outside all ranges is an error. |
+| `threshold`                   | `0.5`                               | A number in [0, 1]. Pass means normalized value >= threshold.                                                                                                                                                                                                                           |
+| `strict`                      | `False`                             | Grade 10 scores 1; every other grade scores 0; threshold becomes 1. Best means every applicable step is fully met without a defect, throughout a conversation for that form. Strict bands must include 10, not just a lower maximum.                                                    |
+| `temperature`                 | `None`                              | Unset sends no temperature; otherwise 0..2.                                                                                                                                                                                                                                             |
+| `input`, `output`, `expected` | Generic judge defaults              | Single-output form: the same [picker rules](#judges). Structured expected values are not sent without a picker.                                                                                                                                                                         |
+| `context`                     | `None`, shown as `(none)`           | Single-output form: `(case, output) -> str` background.                                                                                                                                                                                                                                 |
+
+The reply is exactly a string `reason` and an integer `grade` in 1..10. The value is `(grade - 1) / 9`; `data["grade"]` keeps the raw grade, also in strict mode. Bad replies and failed calls are infrastructure errors. The judge identity records `stepsHash`, bands, effective threshold and strict mode in the settings hash, with the template, model and temperature. Use `calibrate` with boolean human labels.
+
+These text-model judges do not weight grades by token probabilities. Weighting belongs to the provider-neutral `DecisionClient` score primitive, which returns per-level probabilities. It is not part of this workflow. The keyword API permits an additive `decisions` option without changing existing calls. The [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md) fixes the rules.
+
 ## Metric judges
 
 A metric names one property to grade, such as faithfulness. It fixes the evidence fields, how the prompt shows them and the reply, so you write no prompt and no picker. You give the evidence.

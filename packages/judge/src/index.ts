@@ -40,6 +40,15 @@ export {
   toolDecisions,
 } from './projection.js';
 export {
+  type ConversationStepsJudgeOptions,
+  conversationStepsJudge,
+  type StepsJudgeOptions,
+  type StepsOptions,
+  stepsJudge,
+} from './steps.js';
+export { type GenerateStepsOptions, generateSteps } from './steps-generation.js';
+export type { ScoreBand } from './steps-options.js';
+export {
   type JudgeTemplate,
   loadTemplate,
   type Metric,
@@ -50,8 +59,10 @@ export {
 export {
   classifierV1,
   classifierV2,
+  conversationStepsV1,
   preferenceV1,
   rubricV1,
   rubricV2,
+  stepsV1,
   trajectoryV1,
 } from './templates.js';

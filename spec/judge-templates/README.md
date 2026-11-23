@@ -10,6 +10,7 @@ One file for each template version: `<id>.v<version>.json`.
 - `rubric.v2.json` and `classifier.v2.json` add a `<context>` part and a `{{context}}` placeholder in `user` to version 1, for a judge that checks an output against background such as retrieved sources.
 - `trajectory.v1.json` grades an ordered agent transcript against a rubric, with the strict verdict reply of `rubric.v1`.
 - `preference.v1.json` compares two responses to one request for the [pairwise judge](#pairwise-judge) (reply `{ "reason", "label" }` with `A`, `B` or `tie`). The generator assembles it from `metrics/preference.yaml` like a metric template, but no metric judge reads it.
+- `steps.v1.json` and `conversation-steps.v1.json` grade against reviewed, frozen evaluation steps (reply `{ "reason", "grade" }`, an integer 1..10). These are generic judge templates, like `rubric`, not built-in metric templates. [Frozen evaluation steps](../steps-judge.md) defines their workflow, score bands, strict mode and identity.
 - The 25 metric templates, all version 1, one for each metric of [The metrics](#the-metrics). Their sources are `metrics/<id>.yaml`; the generated files are `<id>.v1.json`.
 - `parts.yaml` and `metrics/` (one `<id>.yaml` for each metric) are not templates: the generator assembles the [metric templates](#metric-templates) from them.
 
@@ -28,7 +29,7 @@ A template file has these fields:
 | `description` | What the template does, in one or two sentences.                                                                                                                  |
 | `system`      | The system prompt, with placeholders.                                                                                                                             |
 | `user`        | The user prompt, with placeholders.                                                                                                                               |
-| `output`      | `verdict`: the model replies `{ "reason", "pass" }`. `choice`: the model replies `{ "reason", "label" }`.                                                         |
+| `output`      | `verdict`: `{ "reason", "pass" }`; `choice`: `{ "reason", "label" }`; `grade`: `{ "reason", "grade" }`, with an integer 1..10.                                    |
 | `schema`      | The JSON Schema of the reply. A judge sends it as the structured-output schema. `reason` comes first, then the verdict.                                           |
 | `requires`    | Optional array, default empty. `["expected"]` requires a nonblank selected reference and an `{{expected}}` placeholder.                                           |
 | `labels`      | Optional array, default empty. A nonempty array fixes the exact classifier labels and their order.                                                                |
@@ -42,6 +43,8 @@ A missing or invalid generic field, a bad `requires`, `labels`, `evidence`, `rub
 A judge refuses a lone surrogate in its own rubric, name, fixed reference, template text or prompt override when it is made. The `TypeError` names the option and value. Free text in evidence can keep a lone surrogate: transport escapes it as JSON, and a rendered system-prompt hash replaces it with U+FFFD before UTF-8 encoding, as `TextEncoder` does. Structured evidence still follows its canonical-JSON rules.
 
 For the generic judges, creation checks load the template and refuse its kind first (pairwise, metric, then wrong output), before rubric, name, model, pickers and temperature. A classifier checks its choice map before loading the template. Context and reference contracts follow; the pass rule runs last.
+
+Metric judges accept only `verdict` or `choice` output. A metric template with `grade` output is refused when the judge is made, before any model call.
 
 ## Placeholders
 
@@ -213,6 +216,7 @@ The object has exactly the fields of the template's `output` kind, and no others
 
 - `verdict`: `reason` (a string) and `pass` (a boolean).
 - `choice`: `reason` (a string) and `label` (a string that is one of the labels).
+- `grade`: `reason` (a string) and `grade` (an integer from 1 through 10). Its exact schema uses `type: "integer"`, `minimum: 1`, `maximum: 10`. The bounds must be numbers, not booleans or numeric strings. Score bands can further restrict the accepted grade.
 
 Any other reply is an error (`judge reply unreadable: ...`), never a pass and never a fail.
 
@@ -243,6 +247,7 @@ Both judge suites (`packages/judge/test/` and `python/judge/tests/`) read each f
 - `judge-options.json` pins rubric and temperature checks, label order and labels that core cannot write as JSON, reference absence, canonical default text, template contracts, the whole message of each template metadata error (also an unknown template key, and the UTF-16 order of the first one), the order of creation checks (a classifier's pass rule runs last) and the settings that each judge kind records, with their hash.
 - `judge-template-hashes.json`: the `templateHash` of each built-in judge template, the SHA-256 of its canonical JSON; `pnpm generate:templates` writes it. The calibration freeze of `examples/metric-recipes` records this hash, and both calibration test suites of that example read the file too. A field that only one language has (for example a Python dataclass field with a non-`None` default) fails a test.
 - `pairwise.json`: the pairwise judge: the nine reply pairs with their labels, the tie of disagreeing orders and `orderConsistent`, pass rules and the recorded settings with their hashes, usage, unreadable and failed calls, misuse with zero calls, creation errors and the judges that refuse `preference@1`. The prompts of both calls are the `pairwise` row of `judge-prompts/metric-recipes.json`, which `pnpm generate:templates` makes from the template (`users` holds the user prompt of each call).
+- `steps-judge.json`: step generation with criteria XOR steps, strict grade replies, all ten raw and binary scores, score bands, output and conversation evidence, and reproducible step/settings hashes. [Frozen evaluation steps](../steps-judge.md) has the contract.
 - `read-template-files/`: YAML files for `readTemplate` and `read_template`: a metric template with block scalars, a classifier with labels, a copy of `faithfulness` with another prompt, and files that are refused (a repeated key, a date or a number as the version, a misspelled key `lables`, a missing placeholder). `expected.json` gives for each file the loaded `template` as JSON, or the first `error`: `{ line, reason }` for a YAML problem (the message is `<file>:<line>: <reason>`) and `{ reason }` for a template that `loadTemplate` refuses (the message is `<file>: <reason>`). `scripts/install-test.mjs` reads two of the files through the packed packages.
 - `read-prompt-files/`: YAML files for `readPrompt` and `read_prompt`: a prompt with `|-` text of several lines (the file of the override example), the same prompt with `|`, a prompt for another kind of judge, and files that are refused (a missing `user`, a key that is no part, a blank or non-string text, a root that is not a mapping, an empty file, a repeated key, a tab in the text). `expected.json` gives for each file the `prompt` with the exact text of `system` and `user`, or the first `error`, in the shapes of the template files. `scripts/install-test.mjs` reads two of the files through the packed packages.
 - `metric-evidence.json` and `conversations.json`: see [Metric evidence](../metric-evidence.md) and [Conversations](../conversation.md).

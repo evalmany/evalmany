@@ -237,6 +237,11 @@ function metricTemplate(metric: unknown): {
     );
   }
   refusePairwise(JUDGE, template);
+  if (template.output === 'grade') {
+    throw new TypeError(
+      `${JUDGE}: template ${template.id}@${template.version} has output "grade", but ${JUDGE} needs "verdict" or "choice"`,
+    );
+  }
   return { template, fields: template.evidence };
 }
 

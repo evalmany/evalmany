@@ -319,14 +319,14 @@
       "id": "bad-output",
       "base": "verdict",
       "patch": { "output": "bad!" },
-      "error": "judge template \"output\" must be \"verdict\" or \"choice\", got \"bad!\""
+      "error": "judge template \"output\" must be \"verdict\", \"choice\" or \"grade\", got \"bad!\""
     },
     {
       "id": "missing-output",
       "base": "verdict",
       "omit": "output",
       "patch": {},
-      "error": "judge template \"output\" must be \"verdict\" or \"choice\", got undefined"
+      "error": "judge template \"output\" must be \"verdict\", \"choice\" or \"grade\", got undefined"
     },
     {
       "id": "bad-schema",

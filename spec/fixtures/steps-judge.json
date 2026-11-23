@@ -1,0 +1,103 @@
+{
+  "criteria": "Check facts against the reference and penalize omitted required details.",
+  "steps": [
+    "Check every factual claim against the reference.",
+    "Penalize omitted required details."
+  ],
+  "case": {
+    "id": "answer",
+    "input": "Which plan has phone support?",
+    "expected": "The Plus plan."
+  },
+  "output": "The Plus plan has phone support.",
+  "scoreBands": [
+    { "min": 1, "max": 3, "description": "Incorrect facts." },
+    { "min": 7, "max": 10, "description": "Correct facts, with completeness deciding the grade." }
+  ],
+  "conversation": {
+    "turns": [
+      { "id": "u1", "role": "user", "content": "Which plan has phone support?" },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "content": "The Plus plan.",
+        "retrievedContexts": ["PRIVATE SNAPSHOT"],
+        "spanIds": ["PRIVATE SPAN"]
+      },
+      { "id": "u2", "role": "user", "content": "Thank you." },
+      { "id": "a2", "role": "assistant", "content": "You are welcome." }
+    ]
+  },
+  "identity": {
+    "temperature": null,
+    "evidence": "canonical-json",
+    "stepsHash": "sha256:ab2b6ad494e880339763a27449b6f35d91a725ddf7eb5a7ddf41c145cce78527",
+    "scoreBands": [],
+    "threshold": 0.5,
+    "strict": false,
+    "settingsHash": "sha256:2e71acfb68c43da456b3c530f5dbad3af4694d2d98592e1e55128335bed234bd"
+  },
+  "grades": [
+    { "grade": 1, "value": 0, "pass": false, "strictValue": 0 },
+    { "grade": 2, "value": 0.1111111111111111, "pass": false, "strictValue": 0 },
+    { "grade": 3, "value": 0.2222222222222222, "pass": false, "strictValue": 0 },
+    { "grade": 4, "value": 0.3333333333333333, "pass": false, "strictValue": 0 },
+    { "grade": 5, "value": 0.4444444444444444, "pass": false, "strictValue": 0 },
+    { "grade": 6, "value": 0.5555555555555556, "pass": true, "strictValue": 0 },
+    { "grade": 7, "value": 0.6666666666666666, "pass": true, "strictValue": 0 },
+    { "grade": 8, "value": 0.7777777777777778, "pass": true, "strictValue": 0 },
+    { "grade": 9, "value": 0.8888888888888888, "pass": true, "strictValue": 0 },
+    { "grade": 10, "value": 1, "pass": true, "strictValue": 1 }
+  ],
+  "acceptedReplies": [
+    { "text": "{\"reason\":\"r\",\"grade\":7}", "grade": 7 },
+    { "text": "\ufeff```json\n{\"reason\":\"r\",\"grade\":10.0}\n```\ufeff", "grade": 10 },
+    { "text": "invalid text", "json": { "reason": "structured wins", "grade": 1 }, "grade": 1 },
+    { "text": "{\"reason\":\"text wins\",\"grade\":8}", "json": [], "grade": 8 }
+  ],
+  "rejectedReplies": [
+    { "json": { "reason": "r", "grade": 0 }, "error": "integer from 1 to 10" },
+    { "json": { "reason": "r", "grade": 11 }, "error": "integer from 1 to 10" },
+    { "json": { "reason": "r", "grade": 1.5 }, "error": "integer from 1 to 10" },
+    { "json": { "reason": "r", "grade": true }, "error": "integer from 1 to 10" },
+    { "json": { "reason": "r", "grade": "7" }, "error": "integer from 1 to 10" },
+    { "json": { "reason": 7, "grade": 7 }, "error": "reason" },
+    { "json": { "grade": 7 }, "error": "missing" },
+    { "json": { "reason": "r", "grade": 7, "extra": true }, "error": "unexpected" },
+    { "text": "before {\"reason\":\"r\",\"grade\":7}", "error": "not valid JSON" },
+    { "text": "```\n{\"reason\":\"r\",\"grade\":7}\n```", "error": "not valid JSON" },
+    { "text": "{\"reason\":\"r\",\"grade\":NaN}", "error": "not valid JSON" },
+    { "text": "[]", "error": "not a JSON object" }
+  ],
+  "badSteps": [[], "one step", [""], ["\ufeff"], [3], ["\ud800"]],
+  "badBands": [
+    [],
+    [{ "min": 0, "max": 10, "description": "bad" }],
+    [{ "min": 1, "max": 11, "description": "bad" }],
+    [{ "min": 1.5, "max": 10, "description": "bad" }],
+    [{ "min": 3, "max": 2, "description": "bad" }],
+    [{ "min": 1, "max": 10, "description": "" }],
+    [{ "min": 1, "max": 5, "description": "low" }, { "min": 5, "max": 10, "description": "high" }],
+    [{ "min": 1, "max": 10, "description": "all", "extra": true }]
+  ],
+  "acceptedGenerationReplies": [
+    {
+      "text": "{\"steps\":[\"Check facts.\",\"Check coverage.\"]}",
+      "steps": ["Check facts.", "Check coverage."]
+    },
+    {
+      "text": "\ufeff```json\n{\"steps\":[\"Check {{output}}.\"]}\n```",
+      "steps": ["Check {{output}}."]
+    },
+    { "text": "not JSON", "json": { "steps": ["Check facts."] }, "steps": ["Check facts."] }
+  ],
+  "rejectedGenerationReplies": [
+    { "json": { "steps": [] } },
+    { "json": { "steps": [""] } },
+    { "json": { "steps": [true] } },
+    { "json": { "steps": "check facts" } },
+    { "json": { "steps": ["check"], "extra": true } },
+    { "json": {} },
+    { "text": "not JSON" }
+  ]
+}

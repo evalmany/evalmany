@@ -29,16 +29,19 @@ from ._model import (
 )
 from ._pairwise import PairwiseEvidence, PairwiseLabel, pairwise_judge
 from ._projection import RetrievalTurn, ToolDecision, retrieval_turns, tool_decisions
+from ._steps import ScoreBand, conversation_steps_judge, generate_steps, steps_judge
 from ._templates import (
     JudgeTemplate,
     Metric,
     Tool,
     classifier_v1,
     classifier_v2,
+    conversation_steps_v1,
     load_template,
     preference_v1,
     rubric_v1,
     rubric_v2,
+    steps_v1,
     trajectory_v1,
 )
 
@@ -61,6 +64,7 @@ __all__ = [
     "PairwiseEvidence",
     "PairwiseLabel",
     "RetrievalTurn",
+    "ScoreBand",
     "Scorer",
     "Stability",
     "StabilityError",
@@ -72,7 +76,10 @@ __all__ = [
     "classifier_judge",
     "classifier_v1",
     "classifier_v2",
+    "conversation_steps_judge",
+    "conversation_steps_v1",
     "from_function",
+    "generate_steps",
     "load_template",
     "metric_judge",
     "openai_model",
@@ -82,6 +89,8 @@ __all__ = [
     "rubric_judge",
     "rubric_v1",
     "rubric_v2",
+    "steps_judge",
+    "steps_v1",
     "tool_decisions",
     "trajectory_judge",
     "trajectory_v1",

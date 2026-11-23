@@ -187,6 +187,12 @@ export async function askJudge(
   return reply;
 }
 
+/** Builds the immutable identity record of one judged response. */
+export type JudgeRecorder = (
+  system: string,
+  replyModel: string,
+) => Promise<Record<string, unknown>>;
+
 /**
  * Makes the `data.judge` record of a score from the system prompt that the judge sent and the model
  * that replied. The settings are hashed once, at the first record, so a reply that is unreadable
@@ -194,11 +200,13 @@ export async function askJudge(
  */
 export function judgeRecorder(
   setup: JudgeSetup,
-): (system: string, replyModel: string) => Promise<Record<string, unknown>> {
+  extraSettings: Readonly<Record<string, unknown>> = {},
+): JudgeRecorder {
   const { template, model, temperature, evidenceRule, classifier, promptSource } = setup;
   const settings = {
     temperature: temperature ?? null,
     evidence: evidenceRule,
+    ...extraSettings,
     ...(classifier && {
       choices: Object.freeze(Object.fromEntries(classifier.scores)),
       ...(classifier.expectedLabels

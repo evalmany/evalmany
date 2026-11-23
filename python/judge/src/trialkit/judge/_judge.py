@@ -260,14 +260,16 @@ async def ask_judge(setup: Setup, system: str, user: str, ctx: TrialContext) -> 
     return reply
 
 
-def recorder(setup: Setup) -> Callable[[str, str], dict[str, Any]]:
+def recorder(
+    setup: Setup, extra_settings: Mapping[str, object] | None = None
+) -> Callable[[str, str], dict[str, Any]]:
     """The `judge` record of a score, made by `record(reply_model, system)`.
 
     The keys are in the order of the TypeScript record: the model and the prompt, then the
     settings, then their hash. The settings and their hash are the same for every score of a judge.
     A judge grades many cases with one system prompt, so the hash of the last one is kept.
     """
-    settings = _settings(setup)
+    settings = freeze({**_settings(setup), **(extra_settings or {})})
     settings_hash = "sha256:" + sha256_hex(canonical_json(settings))
     version = f"{setup.template.id}@{setup.template.version}"
     last_system: str | None = None

@@ -52,7 +52,7 @@ def case_of(recipe_id: str, suffix: str) -> dict[str, Any]:
 
 
 def test_the_table_has_a_recipe_of_its_own_for_each_metric_template_and_applies_others() -> None:
-    generic = {"rubric", "classifier", "trajectory"}
+    generic = {"rubric", "classifier", "trajectory", "steps", "conversation-steps"}
     templates = sorted(
         recipe_id
         for recipe_id in (

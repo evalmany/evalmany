@@ -4,7 +4,7 @@ Prompts for the model call that drafts eval cases, as data (rationale: [design](
 
 ## Files
 
-- One file per template version: `<id>.v<version>.json`. Today there is one: `cases.v1.json`.
+- One file per template version: `<id>.v<version>.json`. `cases.v1.json` drafts eval cases. `evaluation-steps.v1.json` drafts ordered evaluation steps for a person to review and freeze; [Frozen evaluation steps](../steps-judge.md) defines its one-call request, strict reply and options.
 - Never change the text of a released version. A changed prompt gives different drafts, and the version is in the provenance of every row (`cases@1`). A change needs a new file (`cases.v1.json`). Keep the old file. Nothing is published yet, so until the first publish a change may rewrite the file.
 - Each judge package holds a copy. After a new or changed file, run `pnpm build`, `pnpm generate:templates` and `pnpm format`. The generator writes `packages/judge/src/generation-templates.ts` and copies the JSON file into `python/judge/src/trialkit/judge/`. It refuses a file name that is not `<id>.v<version>.json`, a missing or unknown field, a placeholder in `system`, a `placeholders` list that differs from the names that the prompts use, and a file name that `spec/judge-templates/` also has. Tests compare each copy with this file, and check the reply schema against the strict-schema rules.
 
@@ -22,22 +22,24 @@ Prompts for the model call that drafts eval cases, as data (rationale: [design](
 
 A placeholder is `{{name}}`, with no spaces inside the braces. Rendering is one pass of text replacement, as for judge templates: a value that contains `{{...}}` stays as it is.
 
-| Placeholder  | Value                                                                                                                                                                |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{{count}}`  | The `count` option, as decimal digits.                                                                                                                               |
-| `{{seed}}`   | The `seed` option, as decimal digits.                                                                                                                                |
-| `{{source}}` | The canonical JSON of the source as the model sees it: `{"cases":[{"expected":...,"input":...}]}`, `{"documents":[{"id":...,"text":...}]}` or `{"description":...}`. |
+| Placeholder    | Value                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{{count}}`    | The `count` option, as decimal digits.                                                                                                                               |
+| `{{seed}}`     | The `seed` option, as decimal digits.                                                                                                                                |
+| `{{source}}`   | The canonical JSON of the source as the model sees it: `{"cases":[{"expected":...,"input":...}]}`, `{"documents":[{"id":...,"text":...}]}` or `{"description":...}`. |
+| `{{criteria}}` | Nonblank criteria for `evaluation-steps@1`; only that template has this placeholder.                                                                                 |
 
 - A seed case shows only its `input` and its `expected` value (`null` when it has none). Its id, tags, metadata, `skip` and `xfail` are not sent.
 - The cases that the caller gives as `existing` are never sent.
 
 ## Request
 
-One call, with two messages (`system`, then `user`), the `schema` as the structured-output schema (its name is the template `id`), `maxOutputTokens` always, and `temperature` only when the caller sets one. The rendered prompts (`system` and `user` together) have at most 65536 bytes of UTF-8. A larger prompt is refused before the call.
+For case generation: one call, with two messages (`system`, then `user`), the `schema` as the structured-output schema (its name is the template `id`), `maxOutputTokens` always, and `temperature` only when the caller sets one. The rendered prompts (`system` and `user` together) have at most 65536 bytes of UTF-8. A larger prompt is refused before the call. Step generation also sends two messages and its schema, with optional temperature, but no case-count, token-limit or seed option.
 
 ## Reply
 
 The reader takes the structured output when it is an object, and else the reply text as JSON, with one surrounding `json` fence removed, as a judge does.
+The rules below describe case generation. Step generation instead requires exactly `{ "steps": [nonblank string, ...] }`, with at least one step and no other key. Invalid draft replies are infrastructure errors and return no steps.
 
 - The reply text has at most 65536 bytes of UTF-8, and so has the canonical JSON of the structured output, which is the `json` of the reply whatever its kind: an array or a string counts too, although the reader does not take it. A structured output that is not JSON is refused. Each is checked on its own, also when the reader takes the other.
 - The object has exactly one field, `cases`: an array of exactly `count` objects with exactly the fields `input` and `expected`. `expected: null` means that the case has no reference answer.
