@@ -15,7 +15,7 @@ from trialkit.cli._history.types import History, HistoryRun
 from trialkit.cli._json import to_json
 from trialkit.cli._model._counts import UnsafeCountError
 from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.config import ConfigSelector, matches_config
+from trialkit.cli._model.config import ConfigSelector, config_ambiguity, matches_config
 from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_regression
 from trialkit.cli._model.stats import FisherLimitError
 from trialkit.cli._model.summary import summarize_history
@@ -34,7 +34,8 @@ Commands:
 
 report: --format markdown|json (required), --by, --mark, --eval, --since, --last, --k, --out
 compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
-         --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base
+         --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base,
+         --allow-removed
 Use npx trialkit report for HTML. Exit codes: 0 success, 1 failure, 2 invalid arguments.
 """
 
@@ -76,7 +77,7 @@ def _output(path: str, text: str) -> None:
 
 def _report(args: Arguments) -> int:
     for path in args.paths:
-        if not Path(path).exists():
+        if not path or not Path(path).exists():
             raise UsageError(f"{path}: no such file or directory")
     history = read_history(args.paths)
     for warning in history["warnings"]:
@@ -144,24 +145,21 @@ def _lack(
 
 
 def _reject_ambiguous(path: str, runs: list[HistoryRun], configs: list[ConfigSelector]) -> None:
-    named = next((item for item in configs if item.kind == "hash"), None)
-    hashes = list(dict.fromkeys(run["configHash"] for run in runs if "configHash" in run))
-    if named is not None and len(hashes) > 1:
-        shown = ", ".join(show_apart([hash_value(value) for value in hashes]))
-        raise UsageError(
-            f"{named.label} matches {plural(len(hashes), 'config')} in {path}: "
-            f"{shown}. Give more digits."
-        )
+    ambiguity = config_ambiguity(runs, configs, path)
+    if ambiguity is not None:
+        raise UsageError(ambiguity)
 
 
 def _read_sides(
     args: Arguments,
-) -> tuple[list[HistoryRun], list[HistoryRun], list[str], str | None]:
+) -> tuple[_Selection, _Selection, list[str], str | None]:
     base, head = args.paths
+    if not base:
+        raise UsageError(f"{base}: no such file or directory")
     exists = Path(base).exists()
     if not exists and not args.allow_missing_base:
         raise UsageError(f"{base}: no such file or directory")
-    if not Path(head).exists():
+    if not head or not Path(head).exists():
         raise UsageError(f"{head}: no such file or directory")
     first: History = read_history([base]) if exists else {"runs": [], "warnings": []}
     second = first if Path(base).resolve() == Path(head).resolve() else read_history([head])
@@ -178,10 +176,12 @@ def _read_sides(
         else (f"{base}: no such file or directory", True)
     )
     head_lack = _lack(head, after, args.eval_name, args.head_config)
+    if after[2] or (head_lack and head_lack[1] and any(run["completed"] for run in before[2])):
+        head_lack = None
     no_base = base_lack[0] if args.allow_missing_base and base_lack and base_lack[1] else None
     lacks = (None if no_base is not None else base_lack, head_lack)
     problems = [lack[0] for lack in lacks if lack is not None]
-    return before[2], after[2], problems, no_base
+    return before, after, problems, no_base
 
 
 def _notices(
@@ -221,13 +221,16 @@ def _gate_error(args: Arguments, comparison: Comparison, failure: str) -> None:
             if item["regression"] is not None
         ]
         lines.extend(
-            f"- {not_compared_text(item)}\n"
+            f"- {not_compared_text(item, comparison['gate'])}\n"
             for item in comparison["notCompared"]
             if unpaired_regression(item)
         )
         _stderr(f"trialkit: regression in {plural(len(lines), 'eval')}:\n{''.join(lines)}")
     else:
-        details = "".join(f"- {not_compared_text(item)}\n" for item in comparison["notCompared"])
+        details = "".join(
+            f"- {not_compared_text(item, comparison['gate'])}\n"
+            for item in comparison["notCompared"]
+        )
         base, head = args.paths
         _stderr(
             f"trialkit: nothing was compared: no eval has a completed run in both {base} and "
@@ -242,8 +245,8 @@ def _compare(args: Arguments) -> int:
             _stderr(f"trialkit: {problem}\n")
         return 1
     assert args.compare is not None
-    comparison = compare_runs(before, after, args.compare)
-    _notices(args, comparison, before, after, no_base)
+    comparison = compare_runs(before[1], after[1], args.compare)
+    _notices(args, comparison, before[2], after[2], no_base)
     from trialkit.cli._render.comparison import render_comparison
 
     text = render_comparison(comparison, args.format)

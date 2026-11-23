@@ -5,7 +5,7 @@ import type { RateEstimate } from '../read/types.js';
 import { breaksComparison, changeTexts } from './rows.js';
 
 /** The number of series colors in the style sheet (`.c0` to `.c9`). */
-export const PALETTE_SIZE = 10;
+const PALETTE_SIZE = 10;
 
 const TREND = { width: 960, height: 300, top: 16, right: 20, bottom: 40, left: 64, pad: 16 };
 const PANEL = { width: 320, height: 150, top: 18, right: 8, bottom: 22, left: 8 };
@@ -29,7 +29,7 @@ interface Scales {
 }
 
 /** The CSS classes of a series: a color, and a dash pattern after the colors repeat. */
-export function seriesClass(colorIndex: number): string {
+function seriesClass(colorIndex: number): string {
   const dash = Math.floor(colorIndex / PALETTE_SIZE) % 3;
   return `c${colorIndex % PALETTE_SIZE}${dash > 0 ? ` d${dash}` : ''}`;
 }
@@ -198,7 +198,7 @@ function labelMarks(points: readonly TrendPoint[]): Html {
   })}</g>`;
 }
 
-export interface HistogramChart {
+interface HistogramChart {
   bins: readonly HistogramBin[];
   /** One label per bin, under its bar; or one more than the bins, at the bin edges. */
   ticks: readonly string[];

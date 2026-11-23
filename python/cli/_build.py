@@ -1,7 +1,7 @@
 """Embed the release commit in both the source distribution and the wheel.
 
-Editable installs use the known source-tree pin. A wheel built from an sdist keeps the pin that
-its sdist build embedded, without requiring Git at the consumer's machine.
+An editable source install resolves its pin from Git at runtime. A wheel built from a generated
+sdist keeps that sdist's verified pin without requiring Git on the consumer's machine.
 """
 
 from __future__ import annotations
@@ -19,30 +19,37 @@ import uv_build
 
 _ROOT = Path(__file__).resolve().parent
 _VERSION = Path("src/trialkit/cli/_version.py")
-_PIN = re.compile(r'^ACTION_COMMIT = "[a-f0-9]{40}"$', re.MULTILINE)
+_PIN = re.compile(r'^ACTION_COMMIT = "([a-f0-9]{40}|__TRIALKIT_ACTION_COMMIT__)"$', re.MULTILINE)
+_NO_PIN = (
+    "cannot embed the CLI action commit: build from a Git checkout containing action/action.yml "
+    "or from a generated trialkit source distribution with its embedded pin"
+)
 
 
 def _release_commit() -> str | None:
     repository = _ROOT.parent.parent
-    if not (repository / ".git").exists() or not (repository / "action/action.yml").is_file():
+    if not (repository / ".git").exists():
         return None
-    commit = subprocess.run(
-        ["git", "rev-parse", "--verify", "HEAD^{commit}"],
-        cwd=repository,
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    ).stdout.strip()
-    if not re.fullmatch(r"[a-f0-9]{40}", commit):
-        raise RuntimeError("cannot embed the CLI commit: git did not return a 40-hex SHA")
-    subprocess.run(
-        ["git", "cat-file", "-e", f"{commit}:action/action.yml"],
-        cwd=repository,
-        check=True,
-        capture_output=True,
-        timeout=30,
-    )
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            raise RuntimeError(_NO_PIN)
+        subprocess.run(
+            ["git", "cat-file", "-e", f"{commit}:action/action.yml"],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError(_NO_PIN) from error
     return commit
 
 
@@ -56,6 +63,15 @@ def _build(
     if metadata is not None:
         metadata = str(Path(metadata).resolve())
     commit = _release_commit()
+    text = (_ROOT / _VERSION).read_text(encoding="utf-8")
+    pins = _PIN.findall(text)
+    if len(pins) != 1:
+        raise RuntimeError("CLI action pin is missing or repeated")
+    if commit is None:
+        # An extracted sdist carries PKG-INFO and the pin validated when it was built from Git.
+        if not (_ROOT / "PKG-INFO").is_file() or not re.fullmatch(r"[a-f0-9]{40}", pins[0]):
+            raise RuntimeError(_NO_PIN)
+        commit = pins[0]
     with tempfile.TemporaryDirectory(prefix="trialkit-build-") as directory:
         project = Path(directory) / "cli"
         shutil.copytree(
@@ -66,13 +82,9 @@ def _build(
             ),
         )
         version = project / _VERSION
-        text = version.read_text(encoding="utf-8")
-        if len(_PIN.findall(text)) != 1:
-            raise RuntimeError("CLI action pin is missing or repeated")
-        if commit is not None:
-            version.write_text(
-                _PIN.sub(f'ACTION_COMMIT = "{commit}"', text), encoding="utf-8", newline="\n"
-            )
+        version.write_text(
+            _PIN.sub(f'ACTION_COMMIT = "{commit}"', text), encoding="utf-8", newline="\n"
+        )
         previous = Path.cwd()
         try:
             os.chdir(project)

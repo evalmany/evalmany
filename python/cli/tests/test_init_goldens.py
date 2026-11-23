@@ -315,9 +315,13 @@ def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
     assert workflow["on"] == "pull_request"
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["jobs"]["comment"]["permissions"] == {"pull-requests": "write"}
+    assert workflow["jobs"]["comment"]["needs"] == "compare"
+    assert all(job["timeout-minutes"] > 0 for job in workflow["jobs"].values())
     for step in steps:
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@[a-f0-9]{40}", step["uses"]), step["uses"]
+        if step.get("uses", "").startswith("actions/checkout@"):
+            assert step["with"]["persist-credentials"] is False
     assert f"lzehrung/trialkit/action@{SHA} # v0.1.0\n" in text
     assert re.search(r"API_KEY|pull_request_target|secrets\.", text) is None
 

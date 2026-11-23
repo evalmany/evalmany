@@ -114,6 +114,8 @@ def decode_event(event: Mapping[str, Any]) -> DecodedEvent | None:
     also for a type that a later schema version adds. Raises `InvalidEvent`."""
     kind = event["type"]
     try:
+        if "time" in event:
+            _field(event, "time", _time)
         if kind == "RunStarted":
             return _run_started(event)
         if kind == "TrialCompleted":

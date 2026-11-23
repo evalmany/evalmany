@@ -233,8 +233,7 @@ const firstLine = (text) => (text ?? '').split('\n', 1)[0].trim();
 const sameLogin = (login, other) => login?.toLowerCase() === other.toLowerCase();
 
 /** The first comment of the pull request that the owner wrote and whose first line is the marker. */
-async function findComment(api, { path, marker, author }) {
-  const owner = await ownerOf(api, author);
+async function findComment(api, { path, marker, owner }) {
   for (let page = 1; ; page += 1) {
     const comments = await request(api, 'GET', `${path}?per_page=${PAGE_SIZE}&page=${page}`);
     const found = comments.find(
@@ -248,13 +247,14 @@ async function findComment(api, { path, marker, author }) {
 /** Edits the comment that the marker names, or posts a new one. */
 async function saveComment(api, { repository, number, marker, author, body }) {
   const issues = `/repos/${repository}/issues`;
-  const existing = await findComment(api, { path: `${issues}/${number}/comments`, marker, author });
+  const owner = await ownerOf(api, author);
+  const existing = await findComment(api, { path: `${issues}/${number}/comments`, marker, owner });
   if (existing !== undefined) {
     const comment = await request(api, 'PATCH', `${issues}/comments/${existing.id}`, { body });
-    return { verb: 'Updated', comment };
+    return { verb: 'Updated', comment, owner };
   }
   const comment = await request(api, 'POST', `${issues}/${number}/comments`, { body });
-  return { verb: 'Posted', comment };
+  return { verb: 'Posted', comment, owner };
 }
 
 /** Appends to a file that the runner reads (`GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`), when there is one. */
@@ -297,7 +297,7 @@ export async function run(env, io) {
     token: inputs.token,
     timeoutMs: io.timeoutMs ?? REQUEST_TIMEOUT_MS,
   };
-  const { verb, comment } = await saveComment(api, {
+  const { verb, comment, owner } = await saveComment(api, {
     repository,
     number: pull.number,
     marker: inputs.marker,
@@ -306,6 +306,18 @@ export async function run(env, io) {
   });
   await appendTo(env.GITHUB_OUTPUT, `url=${comment.html_url}\n`);
   io.write(`${verb} the comment: ${comment.html_url}\n`);
+  if (
+    verb === 'Posted' &&
+    typeof comment.user?.login === 'string' &&
+    !sameLogin(comment.user.login, owner)
+  ) {
+    io.write(
+      command(
+        'warning',
+        `The comment was written by ${comment.user.login}, but the expected author is ${owner}. The next run cannot find it; set the author input to ${comment.user.login}.`,
+      ),
+    );
+  }
 }
 
 async function main() {

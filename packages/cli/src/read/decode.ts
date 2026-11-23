@@ -9,6 +9,7 @@ import type {
 import type { ReadEvent } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { addCounts, safeCount, UnsafeCount } from '../model/counts.js';
+import { isIsoTime } from '../util.js';
 import {
   type CaseRecord,
   type CheckRecord,
@@ -89,11 +90,8 @@ export interface CompletedEvent {
   stoppedBy?: StoppedBy;
 }
 
-/** The name of the attachment that records the input and output of each call of the task. */
-export const RUN_ATTACHMENT = 'run';
-
 /** What a `run` attachment records: the input of a task call and, when it returned, its output. */
-export interface RunCall {
+interface RunCall {
   caseId: string;
   trial: number;
   input: unknown;
@@ -125,6 +123,7 @@ export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
   const { type, runId } = event;
   const json = event as unknown as Json;
   try {
+    if (Object.hasOwn(json, 'time')) field(json, 'time', isIsoTime);
     if (type === 'RunStarted') return { type, runId, ...runStarted(json) };
     if (type === 'TrialCompleted') return { type, runId, ...trialCompleted(json) };
     if (type === 'CaseStarted') return { type, runId, ...caseStarted(json) };
@@ -167,7 +166,7 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
   const config = optionalConfig(configValue);
   const configHash = optionalHash(event, 'configHash');
   return {
-    time: field(event, 'time', isTime),
+    time: field(event, 'time', isIsoTime),
     evalName: field(event, 'evalName', isString),
     dataset: {
       id: field(dataset, 'id', isString, 'dataset.id'),
@@ -411,8 +410,6 @@ function object(value: unknown, path: string): Json {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string';
-const isTime = (value: unknown): value is string =>
-  isString(value) && !Number.isNaN(Date.parse(value));
 export const isPositiveCount = (value: unknown): value is number => safeCount(value) && value >= 1;
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
 const isDuration = (value: unknown): value is number =>

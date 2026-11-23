@@ -1,0 +1,44 @@
+{
+  "hashes": [
+    "sha256:ab12000000000000000000000000000000000000000000000000000000000000",
+    "sha256:ab34000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "cases": [
+    {
+      "name": "ambiguous prefix",
+      "hashes": [0, 1],
+      "selectors": ["sha256:ab"],
+      "latest": null
+    },
+    {
+      "name": "field disambiguates prefix",
+      "hashes": [0, 1],
+      "selectors": ["sha256:ab", "cohort=selected"],
+      "latest": 0
+    },
+    {
+      "name": "field before prefix also disambiguates",
+      "hashes": [0, 1],
+      "selectors": ["cohort=selected", "sha256:ab"],
+      "latest": 0
+    },
+    {
+      "name": "unique prefix",
+      "hashes": [0, 1],
+      "selectors": ["sha256:ab1"],
+      "latest": 0
+    },
+    {
+      "name": "longer prefix disambiguates short prefix",
+      "hashes": [0, 1],
+      "selectors": ["sha256:ab", "sha256:ab1"],
+      "latest": 0
+    },
+    {
+      "name": "multiple runs with the same full hash",
+      "hashes": [0, 0],
+      "selectors": ["sha256:ab"],
+      "latest": 1
+    }
+  ]
+}

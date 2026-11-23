@@ -3007,10 +3007,10 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Set checks fail a run on a rate threshold. `trialkit compare --fail-on-regression` gates a head run against a base run: flips of tagged cases, set-check flips, a verdict that turns into `error`, a fall of the trial pass rate whose 95% interval is wholly below zero, an incomplete head run, and an optional cost limit. Other flips are listed, not gated",
+          "value": "Set checks fail a run on a rate threshold. `trialkit compare --fail-on-regression` gates a head run against a base run: flips of tagged cases, set-check flips, a verdict that turns into `error`, a fall of the trial pass rate whose 95% interval is wholly below zero, an incomplete head run, a missing head series or no comparable cases for a base with pass or fail cases, and an optional cost limit. Other flips are listed, not gated",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule",
-          "retrieved": "2026-11-09",
-          "method": "Read the regression rule in packages/cli/README.md; documented behavior, not a live run",
+          "retrieved": "2026-11-21",
+          "method": "Read the regression rule in packages/cli/README.md and spec/cli.md; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -3187,11 +3187,11 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`trialkit compare base head` pairs the latest completed runs by eval and labels, compares the cases that both runs have, lists flips, and shows 95% Newcombe intervals for rate changes. It reads local JSON Lines files",
+          "value": "`trialkit compare base head` pairs the latest completed base run with the newest head run by eval and labels, compares the cases that both runs have, lists flips, and shows 95% Newcombe intervals for rate changes. It reads local JSON Lines files",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare",
           "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#comparing-runs"],
-          "retrieved": "2026-11-09",
-          "method": "Read the Compare section of packages/cli/README.md and the Comparing runs section of docs/design.md; documented behavior, not a live run",
+          "retrieved": "2026-11-21",
+          "method": "Read the Compare section of packages/cli/README.md, spec/cli.md and the Comparing runs section of docs/design.md; documented behavior, not a live run",
           "verified": true
         }
       },

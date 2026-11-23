@@ -105,7 +105,7 @@ def _comparison_blocks(model: Comparison) -> list[Block]:
         Heading(1, "trialkit compare"),
         Paragraph(_summary_text(model["evals"], model["notCompared"], model["by"])),
         *(block for evaluation in model["evals"] for block in _eval_blocks(evaluation, gate)),
-        *_not_compared_blocks(model["notCompared"]),
+        *_not_compared_blocks(model["notCompared"], gate),
     ]
 
 
@@ -120,12 +120,21 @@ def _summary_text(
         else "Runs are paired by eval name."
     )
     failures = sum(1 for series in not_compared if unpaired_regression(series))
-    # `series` is the same in the singular and the plural, so `plural` would write `seriess`.
+    names = ", ".join(eval_text(series["name"], series["key"]) for series in not_compared)
+    count = f" {len(not_compared)} series not compared ({names})." if not_compared else ""
     extra = f" {failures} uncompared series failed the gate." if failures > 0 else ""
+    removed = [series for series in not_compared if series.get("allowedRemoval")]
+    removals = (
+        " Allowed removals: "
+        + ", ".join(eval_text(series["name"], series["key"]) for series in removed)
+        + "."
+        if removed
+        else ""
+    )
     if not evals:
         return (
             "Nothing was compared: no eval has a completed run in both base and head with a case "
-            f"that passed or failed in both runs.{extra} {pairing}"
+            f"that passed or failed in both runs.{count}{extra}{removals} {pairing}"
         )
     regressed = sum(1 for item in evals if item["regression"] is not None)
     verdict = (
@@ -133,7 +142,7 @@ def _summary_text(
     )
     shown = "no regression detected" if regressed == 0 and failures == 0 else verdict
     return (
-        f"{plural(len(evals), 'eval')} compared; {shown}.{extra} {pairing} "
+        f"{plural(len(evals), 'eval')} compared; {shown}.{count}{extra}{removals} {pairing} "
         "A change is head minus base, in percentage points (pp), with its 95% interval."
     )
 
@@ -398,7 +407,8 @@ def regression_text(evaluation: EvalComparison, gate: GateRule) -> str:
 
 
 def _case_reasons(regression: Regression, only_base: Sequence[str], tagged: str) -> list[str]:
-    cases, errored = regression["cases"], regression["errored"]
+    cases = regression["cases"]
+    errored = [case_id for case_id in regression["errored"] if case_id not in cases]
     reasons: list[str] = []
     if cases:
         reasons.append(f"{plural(len(cases), 'case')} {tagged}{_WORSE} ({ids_text(cases)})")
@@ -676,13 +686,13 @@ def _rate_cell(rate: Mapping[str, Any] | None) -> str:
     return f"{percent(rate['rate'])} ({rate['passes']}/{rate['n']})"
 
 
-def _not_compared_blocks(not_compared: Sequence[NotCompared]) -> list[Block]:
+def _not_compared_blocks(not_compared: Sequence[NotCompared], gate: GateRule) -> list[Block]:
     if not not_compared:
         return []
     return [
         Heading(2, "Not compared"),
-        Bullets([not_compared_text(series) for series in not_compared]),
-        *(block for series in not_compared for block in _estimate_blocks(series)),
+        Bullets([not_compared_text(series, gate) for series in not_compared]),
+        *(block for series in not_compared for block in _uncompared_details(series)),
     ]
 
 
@@ -698,17 +708,58 @@ def _estimate_blocks(series: NotCompared) -> list[Block]:
     ]
 
 
-def not_compared_text(series: NotCompared) -> str:
+def _uncompared_details(series: NotCompared) -> list[Block]:
+    comparison = series.get("comparison")
+    if comparison is None:
+        return _estimate_blocks(series)
+    differences = comparison["differences"]
+    labels = [item for item in differences if item["kind"] == "label"]
+    configs = [item for item in differences if item["kind"] == "config"]
+    warnings = [item for item in differences if item["kind"] not in ("label", "config")]
+    return [
+        Heading(3, eval_text(series["name"], series["key"])),
+        Bullets(
+            [
+                _run_text("Base", comparison["base"]),
+                _run_text("Head", comparison["head"]),
+                *_config_text(configs),
+                *_labels_text(labels),
+            ]
+        ),
+        *_warning_blocks(warnings),
+        *_cases_blocks(comparison["cases"]),
+        *_flip_blocks(comparison["flips"]),
+        *_check_flip_blocks(comparison["checkFlips"]),
+        *_pass_k_blocks(series.get("passK")),
+        *_pairwise_blocks(series.get("pairwise")),
+        *_value_blocks("Usage", comparison.get("usage")),
+        *_value_blocks("Trial metric means", comparison.get("metrics")),
+    ]
+
+
+def not_compared_text(series: NotCompared, gate: GateRule | None = None) -> str:
     """`triage: no run in base`, `broken: no run in head completed`, `stable: no case is in both
     runs (only in base: a; only in head: b)`, `edited: no case is in both runs with the same input
     (input changed: a, b)`, `errors: no case passed or failed in both runs (in both runs: a, b)`.
     An eval with `by` labels gets its values: `triage · gpt-5.2`."""
     problems = [*_side_problems("base", series["base"]), *_side_problems("head", series["head"])]
+    if series.get("headNewestIncomplete"):
+        problems = [
+            "newest run in head did not complete" if item == "no run in head completed" else item
+            for item in problems
+        ]
+    if series.get("allowedRemoval"):
+        problems.append("removal allowed")
+    has_comparison = "comparison" in series and gate is not None
+    if "comparison" in series and gate is not None:
+        reason = regression_text(series["comparison"], gate)
+        if reason:
+            problems.append(reason)
     stopped_by = series.get("headStoppedBy")
-    if stopped_by is not None:
+    if not has_comparison and stopped_by is not None:
         problems.append(f"head run stopped early ({stopped_by})")
     partial = series.get("headPartial")
-    if partial is not None:
+    if not has_comparison and partial is not None:
         problems.append(f"{partial['ran']} of {partial['size']} cases ran in head")
     cases = series.get("cases")
     only_base, only_head = series.get("checksOnlyBase"), series.get("checksOnlyHead")
@@ -717,7 +768,7 @@ def not_compared_text(series: NotCompared) -> str:
         *([] if cases is None else [_no_case_text(cases)]),
         *([f"set checks only in base: {ids_text(only_base)}"] if only_base else []),
         *([f"set checks only in head: {ids_text(only_head)}"] if only_head else []),
-        *_head_cost_text(series.get("cost")),
+        *([] if has_comparison else _head_cost_text(series.get("cost"))),
     ]
     return f"{eval_text(series['name'], series['key'])}: {'; '.join(reasons)}"
 

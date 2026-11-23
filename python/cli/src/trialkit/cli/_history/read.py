@@ -95,7 +95,7 @@ def read_history(paths: Sequence[str]) -> History:
                 for warning in _evidence_warnings(run)
             )
             with in_context(f"{found.file}: run {run.run_id}"):
-                runs.append(_read_run(run, found.file))
+                runs.append(_read_run(run, found.file, warnings))
     return {"runs": runs, "warnings": warnings}
 
 
@@ -134,7 +134,7 @@ def _file_warnings(file: str, problems: Sequence[ReadProblem]) -> list[str]:
     return warnings
 
 
-def _read_run(run: ReadRun, file: str) -> HistoryRun:
+def _read_run(run: ReadRun, file: str, warnings: list[str]) -> HistoryRun:
     first, *rest = run.events
     builder = _Builder()
     for event in rest:
@@ -143,6 +143,14 @@ def _read_run(run: ReadRun, file: str) -> HistoryRun:
         decoded = decode_event(event)
         if decoded is not None:
             _add_event(builder, decoded)
+    cases = {item["caseId"]: item for item in builder.cases}
+    checks = {item["name"]: item for item in builder.checks}
+    if len(cases) != len(builder.cases) or len(checks) != len(builder.checks):
+        warnings.append(
+            f"{file}: run {run.run_id}: duplicate case id or set check name; last result kept"
+        )
+        builder.cases = list(cases.values())
+        builder.checks = list(checks.values())
     started = decode_event(first)
     assert isinstance(started, StartedEvent)
     return _build_run(started, builder, file)

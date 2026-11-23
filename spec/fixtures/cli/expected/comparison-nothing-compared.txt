@@ -1,6 +1,6 @@
 ## trialkit compare
 
-Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 4 uncompared series failed the gate. Runs are paired by eval name and by the config.
+Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 8 series not compared (triage · m\_1, broken, stable\_cases, edited, errors, stopped, costly, unknown). 4 uncompared series failed the gate. Runs are paired by eval name and by the config.
 
 ### Not compared
 

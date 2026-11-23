@@ -1,0 +1,9 @@
+{"schemaVersion":1,"runId":"a-head","time":"2026-11-02T10:00:00Z","type":"RunStarted","evalName":"A","dataset":{"id":"cases","hash":"h","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"m"}}
+{"schemaVersion":1,"runId":"a-head","time":"2026-11-02T10:00:01Z","type":"CaseStarted","caseId":"a","tags":[]}
+{"schemaVersion":1,"runId":"a-head","time":"2026-11-02T10:00:02Z","type":"CaseCompleted","caseId":"a","outcome":"pass","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"a-head","time":"2026-11-02T10:00:03Z","type":"RunCompleted","summary":{"ok":true}}
+{"schemaVersion":1,"runId":"b-head-old","time":"2026-11-02T10:00:00Z","type":"RunStarted","evalName":"B","dataset":{"id":"cases","hash":"h","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"m"}}
+{"schemaVersion":1,"runId":"b-head-old","time":"2026-11-02T10:00:01Z","type":"CaseStarted","caseId":"b","tags":[]}
+{"schemaVersion":1,"runId":"b-head-old","time":"2026-11-02T10:00:02Z","type":"CaseCompleted","caseId":"b","outcome":"pass","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"b-head-old","time":"2026-11-02T10:00:03Z","type":"RunCompleted","summary":{"ok":true}}
+{"schemaVersion":1,"runId":"b-head-new","time":"2026-11-02T11:00:00Z","type":"RunStarted","evalName":"B","dataset":{"id":"cases","hash":"h","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"m"}}

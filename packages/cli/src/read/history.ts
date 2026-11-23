@@ -4,6 +4,7 @@ import {
   LOG_ATTACHMENT,
   type LogEntry,
   MAX_LOG_BYTES,
+  RUN_ATTACHMENT,
   validateSpans,
 } from '@trialkit/core/internal';
 import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
@@ -19,7 +20,6 @@ import {
   decodeRunAttachment,
   InvalidEvent,
   isPositiveCount,
-  RUN_ATTACHMENT,
   type StartedEvent,
   type TrialEvent,
 } from './decode.js';
@@ -82,7 +82,7 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
           (warning) => `${file}: run ${run.runId}: ${warning}; spans omitted`,
         ),
       );
-      runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file)));
+      runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file, warnings)));
     }
   }
   return { runs, warnings };
@@ -281,7 +281,7 @@ function fileWarnings(file: string, problems: readonly ReadProblem[]): string[] 
   return warnings;
 }
 
-function readRun({ events }: ReadRun, file: string): HistoryRun {
+function readRun({ events }: ReadRun, file: string, warnings: string[]): HistoryRun {
   const [first, ...rest] = events;
   const builder: RunBuilder = {
     tags: new Map(),
@@ -309,6 +309,15 @@ function readRun({ events }: ReadRun, file: string): HistoryRun {
     if (event.type === 'TrialStarted') builder.startedTrials++;
     const decoded = decodeEvent(event);
     if (decoded) addEvent(builder, decoded);
+  }
+  const cases = new Map(builder.cases.map((item) => [item.caseId, item]));
+  const checks = new Map(builder.checks.map((item) => [item.name, item]));
+  if (cases.size !== builder.cases.length || checks.size !== builder.checks.length) {
+    warnings.push(
+      `${file}: run ${first.runId}: duplicate case id or set check name; last result kept`,
+    );
+    builder.cases = [...cases.values()];
+    builder.checks = [...checks.values()];
   }
   return buildRun(decodeEvent(first), builder, file);
 }

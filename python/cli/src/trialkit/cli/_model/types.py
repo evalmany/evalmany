@@ -47,6 +47,10 @@ class CompareOptions:
     gate_rate: bool = True
     max_cost: float | None = None
     k: list[int] | None = None
+    allow_removed: list[str] | None = None
+    # Select configs from complete histories. Default: all.
+    base_config: list[str] | None = None
+    head_config: list[str] | None = None
 
 
 class GateRule(TypedDict):
@@ -163,6 +167,11 @@ class NotCompared(TypedDict):
     base: str
     head: str
     cases: NotRequired[dict[str, list[str]]]
+    noComparableCases: NotRequired[Literal[True]]
+    baseNoVerdicts: NotRequired[Literal[True]]
+    allowedRemoval: NotRequired[Literal[True]]
+    headNewestIncomplete: NotRequired[Literal[True]]
+    comparison: NotRequired[EvalComparison]
     passK: NotRequired[list[dict[str, Any]]]
     pairwise: NotRequired[list[dict[str, Any]]]
     checksOnlyBase: NotRequired[list[str]]

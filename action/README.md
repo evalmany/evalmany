@@ -46,6 +46,8 @@ The output `url` is the address of the comment.
 
 Anyone can write a comment that starts with the marker, so the action edits only comments that its own account wrote. A user token is its own account: `GET /user` names it, and `author` is ignored. An app token has no user (`github.token` is one): GitHub refuses `GET /user` with 403, and the account is `author`, which is `github-actions[bot]` by default, the writer of the comments of `github.token`. With the token of another app, set `author` to its bot, such as `my-app[bot]`. The type of an account is no proof: another bot with the marker is not edited. Any other answer to `GET /user`, such as 401 or 500, fails the step.
 
+When a newly posted comment has a different author from the expected account, the action warns that the next run cannot find it and names the `author` to set.
+
 ## Pin the action by commit SHA
 
 A tag can move, and a commit SHA cannot. Pin `uses:` to the full SHA of a release commit, and write the version after it in a comment:

@@ -110,10 +110,17 @@ function installArgs(pm: PackageManager, packages: string[]): string[] {
 
 async function install(io: Io, pm: PackageManager, args: string[], cwd: string): Promise<void> {
   if (io.install) return io.install(pm, args, cwd);
-  const result = spawnSync(pm, args, {
+  // Windows package-manager shims are .cmd files. Quote each argument inside cmd's outer quotes
+  // so that metacharacters such as the caret of a version range reach the shim unchanged.
+  const windows = process.platform === 'win32';
+  const command = windows ? (process.env['ComSpec'] ?? 'cmd.exe') : pm;
+  const argv = windows
+    ? ['/d', '/s', '/c', `"${pm} ${args.map((arg) => `"${arg}"`).join(' ')}"`]
+    : args;
+  const result = spawnSync(command, argv, {
     cwd,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    windowsVerbatimArguments: windows,
   });
   if (result.error) throw result.error;
   if (result.status !== 0)

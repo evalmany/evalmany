@@ -99,9 +99,9 @@ describe('compareRuns', () => {
     });
   });
 
-  it('takes the latest completed run of each side, and counts the runs of the eval', () => {
+  it('takes the latest completed base and newest completed head, and counts the runs', () => {
     const { base: baseRef, head: headRef } = evalOf('classify', comparison);
-    // Base also has an older run. Head also has a later run that did not complete.
+    // Base also has an older run. Head has an older run that did not complete.
     expect(baseRef).toEqual({
       runId: scenario.ids.classifyBase,
       time: '2026-10-02T10:00:00.000Z',
@@ -112,6 +112,22 @@ describe('compareRuns', () => {
     });
     expect(headRef).toMatchObject({ runId: scenario.ids.classifyHead, runs: 2 });
     expect(evalOf('stable', comparison).base.runs).toBe(1);
+  });
+
+  it('does not fall back to an older completed head run', () => {
+    const newer = head.runs.map((run) =>
+      run.runId === scenario.ids.classifyCutOff
+        ? { ...run, time: '2026-10-03T11:00:00.000Z' }
+        : run,
+    );
+    const result = compareRuns(base.runs, newer);
+    expect(result.evals.some(({ name }) => name === 'classify')).toBe(false);
+    expect(result.notCompared.find(({ name }) => name === 'classify')).toMatchObject({
+      base: 'completed',
+      head: 'incomplete',
+      headNewestIncomplete: true,
+    });
+    expect(result.regressed).toBe(true);
   });
 
   it('does not depend on the order of the runs; runs that start together order by id', () => {
@@ -598,7 +614,7 @@ describe('series', () => {
       [['model-b'], 'completed', 'none'],
       [['model-c'], 'none', 'completed'],
     ]);
-    expect(result.regressed).toBe(false);
+    expect(result.regressed).toBe(true);
   });
 
   it('lists a series that only one side has, or that did not complete on one side', () => {
@@ -706,9 +722,16 @@ describe('a series without a case in both runs', () => {
             onlyBase: ['a', 'b', 'c'],
             onlyHead: ['a1', 'b1', 'c1'],
           },
+          noComparableCases: true,
+          comparison: expect.objectContaining({
+            base: expect.objectContaining({ runId: expect.any(String) }),
+            head: expect.objectContaining({ runId: expect.any(String) }),
+            flips: [],
+            regression: null,
+          }),
         },
       ],
-      regressed: false,
+      regressed: true,
     });
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(result, format);
@@ -726,12 +749,12 @@ describe('a series without a case in both runs', () => {
     const baseRun = runOf(base, scenario.ids.classifyBase);
     const headRun = runOf(head, scenario.ids.classifyHead);
     const none = compareRuns([baseRun], [{ ...headRun, cases: [] }]);
-    expect(none.evals[0]?.regression).toMatchObject({
+    expect(none.notCompared[0]?.comparison?.regression).toMatchObject({
       partial: { ran: 0, size: headRun.dataset.size },
       removed: ['b'],
     });
-    expect(none.evals[0]?.cases.onlyBase).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
-    expect(none.notCompared).toEqual([]);
+    expect(none.notCompared[0]?.cases?.onlyBase).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(none.evals).toEqual([]);
     const one = compareRuns([baseRun], [{ ...headRun, cases: headRun.cases.slice(0, 1) }]);
     expect(one.evals.map((e) => e.cases.compared)).toEqual([1]);
     expect(one.notCompared).toEqual([]);
@@ -846,6 +869,13 @@ describe('a case whose input changed', () => {
         base: 'completed',
         head: 'completed',
         cases: { uncounted: [], inputChanged: ['x', 'y'], onlyBase: [], onlyHead: [] },
+        noComparableCases: true,
+        comparison: expect.objectContaining({
+          base: expect.objectContaining({ runId: baseRun.runId }),
+          head: expect.objectContaining({ runId: headRun.runId }),
+          flips: [],
+          regression: null,
+        }),
       },
     ]);
     for (const format of ['text', 'markdown'] as const) {
@@ -1005,18 +1035,16 @@ describe('a case that ended in error', () => {
       ['pass', 'fail', 'pass', 'pass'],
       ['error', 'error', 'error', 'error'],
     );
-    expect(result.notCompared).toEqual([]);
-    const [series] = result.evals;
+    expect(result.evals).toEqual([]);
+    const series = result.notCompared[0]?.comparison;
     const none = { base: null, head: null, change: null };
     expect(series?.rates).toEqual({ cases: none, trials: none });
     expect(series?.cases.uncounted).toEqual(['s1', 's2', 's3', 's4']);
     expect(series?.regression?.errored).toEqual(['s1', 's2', 's3', 's4']);
     expect(result.regressed).toBe(true);
     const text = renderComparison(result);
-    expect(text).toContain('Regression: 4 cases ended in error in head (s1, s2, s3, s4).');
-    expect(text).toContain(
-      'No case passed or failed in both runs, so there are no pass rates to compare.',
-    );
+    expect(text).toContain('4 cases ended in error in head (s1, s2, s3, s4)');
+    expect(text).toContain('no case passed or failed in both runs');
   });
 
   it('does not compare a series in which no case passed or failed in both runs', () => {
@@ -1034,6 +1062,11 @@ describe('a case that ended in error', () => {
       base: 'completed',
       head: 'completed',
       cases: { uncounted: ['s1', 's2', 's3', 's4'], inputChanged: [], onlyBase: [], onlyHead: [] },
+      comparison: expect.objectContaining({
+        base: expect.objectContaining({ runId: scenario.ids.stableBase }),
+        head: expect.objectContaining({ runId: scenario.ids.stableHead }),
+        regression: null,
+      }),
     });
     expect(series && notComparedText(series)).toBe(
       'stable · m: no case passed or failed in both runs (in both runs: s1, s2, s3, s4)',

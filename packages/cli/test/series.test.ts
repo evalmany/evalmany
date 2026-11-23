@@ -430,10 +430,13 @@ describe('compareRuns: a series is paired with the series of the same value only
   it('does not pair a run of one value with a run of the value that reads like it', () => {
     const result = comparison('split', ['config.x']);
     expect(result.evals).toEqual([]);
-    expect(result.regressed).toBe(false);
+    // The base-only series had verdicts, so its missing head is a regression.
+    expect(result.regressed).toBe(true);
     expect(
       Object.fromEntries(result.notCompared.map(({ key, base: b, head: h }) => [key[0], [b, h]])),
     ).toEqual({ null: ['completed', 'none'], '"null"': ['none', 'completed'] });
+    // The new head-only series is informational by itself.
+    expect(compareRuns([], runsOf(head, 'split'), { by: ['config.x'] }).regressed).toBe(false);
   });
 
   it('does not pair a label "-" with a run that has no label', () => {

@@ -1,8 +1,9 @@
-import { canonicalJson, isPlainObject } from '@trialkit/core/util';
+import { plural } from '@trialkit/core/internal';
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { SHORT_HASH } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
 import type { Difference } from './types.js';
-import { difference, fieldValue, hashValue, longHash } from './value.js';
+import { difference, fieldValue, hashValue, longHash, showApart } from './value.js';
 
 /** The name in `by` for the hash of the whole config. A name `config.<path>` is a field of the config. */
 export const CONFIG = 'config';
@@ -78,7 +79,7 @@ function fieldDifferences(
  * How `<field>=<value>` of `--base-config` and `--head-config` reads its value: a short hash, JSON,
  * or a string. See `fieldMatch`.
  */
-export type FieldMatch =
+type FieldMatch =
   | { kind: 'shortHash'; text: string }
   | { kind: 'json'; json: string }
   | { kind: 'string'; text: string };
@@ -87,6 +88,67 @@ export type FieldMatch =
 export type ConfigSelector =
   | { kind: 'hash'; label: string; prefix: string }
   | { kind: 'field'; label: string; path: string[]; match: FieldMatch };
+
+/** Parse CLI or library config selectors with the same value semantics. */
+export function configSelectors(
+  label: string,
+  given: readonly string[] | undefined,
+): ConfigSelector[] {
+  if (given === undefined) return [];
+  if (!Array.isArray(given) || given.some((text) => typeof text !== 'string')) {
+    throw new TypeError(`${label} must be a list of config selectors, got ${describeValue(given)}`);
+  }
+  return given.map((text) => configSelector(label, text));
+}
+
+function configSelector(flag: string, text: string): ConfigSelector {
+  const label = `${flag} ${text}`;
+  const prefix = text.endsWith('…') ? text.slice(0, -1) : text;
+  if (/^sha256:[0-9a-f]+$/.test(prefix)) return { kind: 'hash', label, prefix };
+  const at = text.indexOf('=');
+  const path = at > 0 ? text.slice(0, at).split('.') : [];
+  if (path.length === 0 || path.includes('')) {
+    throw new TypeError(
+      `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${text}". A <value> that is JSON means that JSON value (x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).`,
+    );
+  }
+  try {
+    return { kind: 'field', label, path, match: fieldMatch(text.slice(at + 1)) };
+  } catch (error) {
+    throw new TypeError(
+      `${label}: the value is JSON that no config can hold (${errorMessage(error)})`,
+    );
+  }
+}
+
+/** Select configs within the complete history supplied to a comparison. */
+export function selectConfigs(
+  runs: readonly HistoryRun[],
+  selectors: readonly ConfigSelector[],
+): readonly HistoryRun[] {
+  if (selectors.length === 0) return runs;
+  const selected = runs.filter((run) =>
+    selectors.every((selector) => matchesConfig(run, selector)),
+  );
+  const ambiguity = configAmbiguity(selected, selectors);
+  if (ambiguity !== undefined) throw new TypeError(ambiguity);
+  return selected;
+}
+
+/** Explain a hash prefix that still names distinct configs after all selectors matched. */
+export function configAmbiguity(
+  selected: readonly HistoryRun[],
+  selectors: readonly ConfigSelector[],
+  path?: string,
+): string | undefined {
+  const named = selectors.find((selector) => selector.kind === 'hash');
+  if (named === undefined) return undefined;
+  const hashes = new Set(selected.flatMap(({ configHash }) => (configHash ? [configHash] : [])));
+  if (hashes.size < 2) return undefined;
+  const shown = showApart([...hashes].map(hashValue)).join(', ');
+  const location = path === undefined ? '' : ` in ${path}`;
+  return `${named.label} matches ${plural(hashes.size, 'config')}${location}: ${shown}. Give more digits.`;
+}
 
 /**
  * Reads the value of `<field>=<value>` in this order:

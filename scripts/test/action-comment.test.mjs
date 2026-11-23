@@ -131,6 +131,15 @@ describe('the comment of a pull request', () => {
     expect(step.log()).toBe(`Posted the comment: ${comment.html_url}\n`);
   });
 
+  it('warns when an app token posts as an author different from the configured owner', async () => {
+    const step = await act({ comparison: 'text', env: { INPUT_AUTHOR: 'wrong-app[bot]' } });
+    expect(step.github.comments).toHaveLength(1);
+    expect(step.log()).toContain('::warning::');
+    expect(step.log()).toContain('github-actions[bot]');
+    expect(step.log()).toContain('wrong-app[bot]');
+    expect(step.log()).toContain('author');
+  });
+
   it('sends the token and the API version of the request, and never prints the token', async () => {
     const step = await act({ comparison: 'text' });
 

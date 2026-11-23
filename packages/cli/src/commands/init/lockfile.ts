@@ -198,7 +198,12 @@ function matchParts(pattern: readonly string[], path: readonly string[]): boolea
 export function globSelects(pattern: string, path: string): boolean {
   const parts = (value: string): string[] =>
     value.split('/').filter((part) => part !== '' && part !== '.');
-  return matchParts(parts(pattern), parts(path));
+  try {
+    return matchParts(parts(pattern), parts(path));
+  } catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
 }
 
 /** The patterns of the workspace that a folder defines for the package manager, or none. */

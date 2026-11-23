@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { decodeEvent, InvalidEvent } from '../src/read/decode.js';
+
+const times: { time: string; valid: boolean }[] = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/read-runs/cli-times.json', import.meta.url), 'utf8'),
+);
 
 const common = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T10:00:00.000Z' };
 const dataset = { id: 'tickets', hash: 'sha256:abc', size: 3 };
@@ -80,6 +85,13 @@ const decodedTrial = (over: Record<string, unknown>) => ({
 });
 
 describe('decodeEvent', () => {
+  it.each(times)('validates shared event time $time', ({ time, valid }) => {
+    for (const event of [runStarted({ time }), runCompleted({ time })]) {
+      if (valid) expect(() => decode(event)).not.toThrow();
+      else expect(() => decode(event)).toThrow(/invalid time/);
+    }
+  });
+
   describe('a valid event', () => {
     it('gives the fields of RunStarted, and config and configHash only when the event has them', () => {
       expect(decode(runStarted())).toStrictEqual({

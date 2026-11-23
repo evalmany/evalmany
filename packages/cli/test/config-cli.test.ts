@@ -490,7 +490,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       expect(run.code).toBe(1);
       // The reader also warns about the line where the file is cut off.
       expect(run.stderr).toContain('invalid JSON (the line is cut off');
-      expect(run.stderr.endsWith(`trialkit: no completed run in ${cutOff}\n`)).toBe(true);
+      expect(run.stderr).toContain('no run in head completed');
     });
   });
 

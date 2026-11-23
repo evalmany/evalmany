@@ -4,11 +4,13 @@ two configs, and the selectors of `--base-config` and `--head-config`.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from trialkit.cli._format import SHORT_HASH
+from trialkit.cli._format import SHORT_HASH, plural
+from trialkit.cli._history.types import HistoryRun
 from trialkit.cli._json import loads_strict
 from trialkit.cli._model.types import Difference
 from trialkit.cli._model.value import (
@@ -17,6 +19,7 @@ from trialkit.cli._model.value import (
     field_value,
     hash_value,
     long_hash,
+    show_apart,
 )
 from trialkit.cli._util import js_items
 from trialkit.core.util import canonical_json, is_plain_object
@@ -113,6 +116,65 @@ class ConfigSelector:
     # The keys of the field, and how its value is read, for `field`.
     path: tuple[str, ...] = ()
     match: FieldMatch | None = None
+
+
+def config_selectors(label: str, values: list[str] | None) -> list[ConfigSelector]:
+    """Parse CLI or model config selectors with the same value semantics."""
+    if values is None:
+        return []
+    if not isinstance(values, list) or any(not isinstance(text, str) for text in values):
+        raise TypeError(f"{label} must be a list of config selectors, got {values!r}")
+    return [_config_selector(label, text) for text in values]
+
+
+def _config_selector(flag: str, text: str) -> ConfigSelector:
+    label = f"{flag} {text}"
+    prefix = text.removesuffix("…")
+    if re.fullmatch(r"sha256:[0-9a-f]+", prefix):
+        return ConfigSelector("hash", label, prefix=prefix)
+    key, separator, value = text.partition("=")
+    path = key.split(".") if separator else []
+    if not path or "" in path:
+        raise TypeError(
+            f"{flag} must be a config hash (sha256: and its first digits) or "
+            f'<field>=<value>, got "{text}". A <value> that is JSON means that JSON value '
+            '(x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).'
+        )
+    try:
+        return ConfigSelector("field", label, path=tuple(path), match=field_match(value))
+    except (TypeError, ValueError) as error:
+        raise TypeError(f"{label}: the value is JSON that no config can hold ({error})") from error
+
+
+def select_configs(
+    runs: Sequence[HistoryRun], selectors: Sequence[ConfigSelector]
+) -> Sequence[HistoryRun]:
+    """Select configs within the complete history supplied to a comparison."""
+    if not selectors:
+        return runs
+    selected = [run for run in runs if all(matches_config(run, selector) for selector in selectors)]
+    ambiguity = config_ambiguity(selected, selectors)
+    if ambiguity is not None:
+        raise TypeError(ambiguity)
+    return selected
+
+
+def config_ambiguity(
+    selected: Sequence[HistoryRun], selectors: Sequence[ConfigSelector], path: str | None = None
+) -> str | None:
+    """Explain a hash prefix that still names distinct configs after all selectors matched."""
+    named = next((selector for selector in selectors if selector.kind == "hash"), None)
+    if named is None:
+        return None
+    hashes = list(dict.fromkeys(run["configHash"] for run in selected if "configHash" in run))
+    if len(hashes) < 2:
+        return None
+    shown = ", ".join(show_apart([hash_value(value) for value in hashes]))
+    location = "" if path is None else f" in {path}"
+    return (
+        f"{named.label} matches {plural(len(hashes), 'config')}{location}: "
+        f"{shown}. Give more digits."
+    )
 
 
 def field_match(text: str) -> FieldMatch:

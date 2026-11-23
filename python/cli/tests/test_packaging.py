@@ -11,12 +11,119 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+import pytest
 from packaging.requirements import Requirement
 
 from python.core.tests.support import assert_wheel_license
 
 ROOT = Path(__file__).resolve().parents[3]
 PIN = re.compile(r'ACTION_COMMIT = "([a-f0-9]{40})"')
+
+
+def test_source_has_no_claimed_release_commit() -> None:
+    source = (ROOT / "python/cli/src/trialkit/cli/_version.py").read_text(encoding="utf-8")
+    assert 'ACTION_COMMIT = "__TRIALKIT_ACTION_COMMIT__"' in source
+
+
+@pytest.mark.parametrize("kind", ["--wheel", "--sdist"])
+@pytest.mark.parametrize("pin", ["__TRIALKIT_ACTION_COMMIT__", "0" * 40])
+def test_gitless_source_build_without_verified_pin_fails(
+    tmp_path: Path, kind: str, pin: str
+) -> None:
+    uv = shutil.which("uv")
+    assert uv is not None
+    source = tmp_path / "source"
+    shutil.copytree(
+        ROOT / "python/cli",
+        source,
+        ignore=shutil.ignore_patterns(
+            "__pycache__", "*.pyc", "dist", ".pytest_cache", ".ruff_cache"
+        ),
+    )
+    version = source / "src/trialkit/cli/_version.py"
+    text = version.read_text(encoding="utf-8")
+    version.write_text(text.replace("__TRIALKIT_ACTION_COMMIT__", pin), encoding="utf-8")
+    output = tmp_path / "dist"
+    result = subprocess.run(
+        [
+            uv,
+            "build",
+            kind,
+            "--no-build-isolation",
+            "--offline",
+            "--python",
+            sys.executable,
+            "--out-dir",
+            str(output),
+            str(source),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Git checkout" in result.stdout + result.stderr
+    assert not list(output.glob("*.whl"))
+    assert not list(output.glob("*.tar.gz"))
+
+
+def test_source_build_rejects_commit_without_the_action(tmp_path: Path) -> None:
+    uv = shutil.which("uv")
+    assert uv is not None
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "--quiet", str(repo)], check=True, timeout=30)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=trialkit",
+            "-c",
+            "user.email=trialkit@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "--no-verify",
+            "--quiet",
+            "-m",
+            "empty",
+        ],
+        cwd=repo,
+        check=True,
+        timeout=30,
+    )
+    source = repo / "python/cli"
+    shutil.copytree(
+        ROOT / "python/cli",
+        source,
+        ignore=shutil.ignore_patterns(
+            "__pycache__", "*.pyc", "dist", ".pytest_cache", ".ruff_cache"
+        ),
+    )
+    result = subprocess.run(
+        [
+            uv,
+            "build",
+            "--wheel",
+            "--no-build-isolation",
+            "--offline",
+            "--python",
+            sys.executable,
+            "--out-dir",
+            str(tmp_path / "dist"),
+            str(source),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "action/action.yml" in result.stdout + result.stderr
+    assert not list((tmp_path / "dist").glob("*.whl"))
 
 
 def test_wheel_and_sdist_embed_release_commit(tmp_path: Path) -> None:

@@ -221,6 +221,12 @@ export interface CompareOptions {
   maxCost?: number | undefined;
   /** Estimate pass@k and pass^k over cases eligible on both sides. */
   k?: readonly number[] | undefined;
+  /** Allow a named eval that has no head runs to be removed. */
+  allowRemoved?: readonly string[] | undefined;
+  /** Select configs from the complete base history using CLI selector syntax. Default: all. */
+  baseConfig?: readonly string[] | undefined;
+  /** Select configs from the complete head history, without hiding removal evidence. Default: all. */
+  headConfig?: readonly string[] | undefined;
 }
 
 /** The rule that decided which evals regressed: `gateFlips` and `gateRate` of `compareRuns`, with their defaults. */
@@ -386,7 +392,7 @@ export interface Regression {
   cost?: { limit: number; actual: number | null };
 }
 
-/** The comparison of one series of an eval: the latest completed run of each side. */
+/** The comparison of one series of an eval: the latest completed base and newest head run. */
 export interface EvalComparison {
   /** The name of the eval. */
   name: string;
@@ -458,6 +464,16 @@ export interface NotCompared {
    * the cases that only one run has. Each list is sorted.
    */
   cases?: { uncounted: string[]; inputChanged: string[]; onlyBase: string[]; onlyHead: string[] };
+  /** The base had verdicts but the pair has no comparable case. */
+  noComparableCases?: true;
+  /** A missing head has no pass or fail verdict in its completed base. */
+  baseNoVerdicts?: true;
+  /** An explicit option permits the absent head eval. */
+  allowedRemoval?: true;
+  /** An older head run completed, but the newest run did not. */
+  headNewestIncomplete?: true;
+  /** The paired runs and their outcome evidence, even when no case has comparable rates. */
+  comparison?: EvalComparison;
   /** Unavailable estimates and their reason, when `k` was requested. */
   passK?: PassKComparison[];
   pairwise?: PairwiseComparison[];

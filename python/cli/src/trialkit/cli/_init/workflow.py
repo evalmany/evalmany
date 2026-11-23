@@ -66,17 +66,69 @@ def _slash(path: str) -> str:
     return path.replace(os.sep, "/")
 
 
+def _segment_expression(segment: str) -> re.Pattern[str]:
+    """Translate one workspace glob segment, with the same character classes as the JS CLI."""
+    source: list[str] = []
+    index = 0
+    while index < len(segment):
+        char = segment[index]
+        close = segment.find("]", index + 2) if char == "[" else -1
+        if close >= 0:
+            body = segment[index + 1 : close]
+            negated = body.startswith("!")
+            members = body[1:] if negated else body
+            members = re.sub(r"[\\^\]]", lambda match: "\\" + match.group(), members)
+            source.append(
+                r"[\s\S]" if negated and not members else f"[{'^' if negated else ''}{members}]"
+            )
+            index = close
+        elif char == "*":
+            source.append("[^/]*")
+        elif char == "?":
+            source.append("[^/]")
+        else:
+            source.append(re.escape(char))
+        index += 1
+    return re.compile("".join(source))
+
+
+def _utf16_units(text: str) -> str:
+    data = text.encode("utf-16-le", "surrogatepass")
+    return "".join(chr(data[index] | data[index + 1] << 8) for index in range(0, len(data), 2))
+
+
+def _glob_selects(pattern: str, path: str) -> bool:
+    """Match path text, independent of the filesystem and operating system."""
+    pattern_parts = [part for part in _utf16_units(pattern).split("/") if part and part != "."]
+    path_parts = [part for part in _utf16_units(path).split("/") if part and part != "."]
+
+    def match(pattern_index: int, path_index: int) -> bool:
+        if pattern_index == len(pattern_parts):
+            return path_index == len(path_parts)
+        segment = pattern_parts[pattern_index]
+        if segment == "**":
+            return any(
+                match(pattern_index + 1, skipped)
+                for skipped in range(path_index, len(path_parts) + 1)
+            )
+        return (
+            path_index < len(path_parts)
+            and _segment_expression(segment).fullmatch(path_parts[path_index]) is not None
+            and match(pattern_index + 1, path_index + 1)
+        )
+
+    try:
+        return match(0, 0)
+    except re.error:
+        return False
+
+
 def _selects(workspace: Path, patterns: object, folder: Path) -> bool:
-    """True when a glob pattern of the list, relative to `workspace`, selects the folder."""
-    for pattern in patterns if isinstance(patterns, list) else []:
-        if not isinstance(pattern, str):
-            continue
-        try:
-            if any(path.samefile(folder) for path in workspace.glob(pattern)):
-                return True
-        except (ValueError, NotImplementedError, OSError):
-            continue
-    return False
+    """True when a workspace pattern selects the folder's relative path."""
+    if not isinstance(patterns, list):
+        return False
+    path = folder.relative_to(workspace).as_posix()
+    return any(_glob_selects(pattern, path) for pattern in patterns if isinstance(pattern, str))
 
 
 def _is_member(p: Project, workspace: Path) -> bool:

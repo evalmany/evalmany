@@ -1,0 +1,20 @@
+## trialkit compare
+
+Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 1 series not compared (B · m). 1 uncompared series failed the gate. Runs are paired by eval name and by the label model.
+
+### Not compared
+
+- B · m: no case passed or failed in both runs (in both runs: b)
+
+#### B · m
+
+- Base: run b-base, started 2026-11-01 10:00 UTC
+- Head: run b-head, started 2026-11-02 10:00 UTC
+
+Cases that did not pass or fail in both runs, so the rates leave them out: b.
+
+1 case changed outcome (outcome, passed / counted trials), regressions first:
+
+| Case | Base | Head | Kind |
+| :-- | :-- | :-- | :-- |
+| b | pass (1/1) | skip (0/0) | change |

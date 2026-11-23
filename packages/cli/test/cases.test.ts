@@ -117,6 +117,17 @@ it('requires an explicit redaction decision and refuses an empty selection', asy
   await expect(readFile(out)).rejects.toThrow();
 });
 
+it.each(['1e1', '0x10', ' 5 ', ''])('rejects a non-decimal limit %j', async (limit) => {
+  const out = join(await scratch(), 'cases.jsonl');
+  const captureOutput = capture();
+  const code = await main(
+    ['cases', 'from-traces', fixture, '--out', out, '--no-redact', '--limit', limit],
+    captureOutput.io,
+  );
+  expect(code).toBe(2);
+  expect(captureOutput.output().stderr).toContain('--limit');
+});
+
 it('removes the case draft if the evidence file already exists', async () => {
   const dir = await scratch();
   const out = join(dir, 'cases.jsonl');

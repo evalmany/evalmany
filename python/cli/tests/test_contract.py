@@ -12,7 +12,12 @@ import pytest
 
 from trialkit.cli import main
 from trialkit.cli._args import parse
+from trialkit.cli._history.read import read_history
+from trialkit.cli._history.types import HistoryRun
 from trialkit.cli._main import _utf8_text
+from trialkit.cli._model.compare import compare_runs
+from trialkit.cli._model.gate import gate_failure
+from trialkit.cli._model.types import CompareOptions
 from trialkit.cli._render.document import Table, escape_markdown, write_text
 from trialkit.cli._time import parse_time
 from trialkit.cli._util import compare_names, names_order
@@ -22,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 CASES = json.loads((ROOT / "cases.json").read_text(encoding="utf-8"))
 NAMES = json.loads((ROOT / "name-order.json").read_text(encoding="utf-8"))
 FORMATS = json.loads((ROOT / "format-rules.json").read_text(encoding="utf-8"))
+CONFIG_SELECTION = json.loads((ROOT / "config-selection.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("row", CASES, ids=lambda row: row["name"])
@@ -34,6 +40,186 @@ def test_shared_case(
     assert code == row["exitCode"], output.err
     assert output.err == "".join(f"{line}\n" for line in row["stderr"])
     assert output.out.encode("utf-8") == (ROOT / row["expected"]).read_bytes()
+
+
+@pytest.mark.parametrize("selector", ["cohort=selected", 'cohort="selected"'])
+@pytest.mark.parametrize("completed", [True, False])
+def test_model_selects_head_configs_without_allowing_hidden_removals(
+    selector: str, *, completed: bool
+) -> None:
+    base = read_history([str(ROOT / "histories/gate/base.jsonl")])
+    head = read_history([str(ROOT / "histories/gate/head-configured.jsonl")])
+    for run in head["runs"]:
+        if run["evalName"] == "B":
+            run["completed"] = completed
+    result = compare_runs(
+        base["runs"],
+        head["runs"],
+        CompareOptions(head_config=[selector], allow_removed=["B"]),
+    )
+    assert [item["name"] for item in result["evals"]] == ["A"]
+    (missing,) = result["notCompared"]
+    assert (missing["name"], missing["base"], missing["head"]) == ("B", "completed", "none")
+    assert "allowedRemoval" not in missing
+    assert result["regressed"] is True
+
+
+def test_model_keeps_genuine_removals_without_an_extra_history_argument() -> None:
+    base = read_history([str(ROOT / "histories/gate/base.jsonl")])
+    head = read_history([str(ROOT / "histories/gate/head.jsonl")])
+    assert compare_runs(base["runs"], head["runs"]) == compare_runs(
+        base["runs"], head["runs"], CompareOptions()
+    )
+    assert compare_runs(base["runs"], head["runs"])["regressed"] is True
+    removed = compare_runs(base["runs"], head["runs"], CompareOptions(allow_removed=["B"]))
+    assert removed["notCompared"][0]["allowedRemoval"] is True
+    assert removed["regressed"] is False
+
+
+def test_model_selects_base_configs_too() -> None:
+    base = read_history([str(ROOT / "histories/gate/base.jsonl")])
+    head = read_history([str(ROOT / "histories/gate/head-configured.jsonl")])
+    for run in base["runs"]:
+        run["config"] = {"cohort": "selected" if run["evalName"] == "A" else "hidden"}
+    result = compare_runs(
+        base["runs"],
+        head["runs"],
+        CompareOptions(
+            base_config=["cohort=selected"],
+            head_config=["cohort=selected"],
+            allow_removed=["B"],
+        ),
+    )
+    assert [item["name"] for item in result["evals"]] == ["A"]
+    assert result["notCompared"] == []
+    assert result["regressed"] is False
+
+
+@pytest.mark.parametrize(
+    ("options", "option"),
+    [
+        (CompareOptions(base_config=["invalid"]), "base_config"),
+        (CompareOptions(head_config=["invalid"]), "head_config"),
+    ],
+)
+def test_model_validates_config_selectors(options: CompareOptions, option: str) -> None:
+    with pytest.raises(TypeError, match=f"{option}.*invalid"):
+        compare_runs([], [], options)
+
+
+@pytest.mark.parametrize("option", ["base_config", "head_config"])
+@pytest.mark.parametrize("row", CONFIG_SELECTION["cases"], ids=lambda row: row["name"])
+def test_model_config_hash_selection(option: str, row: dict[str, Any]) -> None:
+    base = read_history([str(ROOT / "histories/gate/base.jsonl")])["runs"][0]
+    head = read_history([str(ROOT / "histories/gate/head-configured.jsonl")])["runs"][0]
+    side = "base" if option == "base_config" else "head"
+    source = base if side == "base" else head
+    runs: list[HistoryRun] = [
+        {
+            **source,
+            "runId": f"{side}-{index}",
+            "configHash": CONFIG_SELECTION["hashes"][hash_index],
+            "config": {"cohort": "selected" if hash_index == 0 else "hidden"},
+        }
+        for index, hash_index in enumerate(row["hashes"])
+    ]
+    options = CompareOptions(
+        by=[],
+        base_config=row["selectors"] if side == "base" else None,
+        head_config=row["selectors"] if side == "head" else None,
+    )
+    if row["latest"] is None:
+        with pytest.raises(TypeError, match=f"{option} sha256:ab matches 2 configs"):
+            compare_runs(
+                runs if side == "base" else [base], runs if side == "head" else [head], options
+            )
+    else:
+        comparison = compare_runs(
+            runs if side == "base" else [base], runs if side == "head" else [head], options
+        )
+        compared = comparison["evals"][0]
+        selected = compared["base"] if side == "base" else compared["head"]
+        assert selected["runId"] == f"{side}-{row['latest']}"
+
+
+@pytest.mark.parametrize("side", ["base", "head"])
+def test_cli_config_hash_ambiguity_keeps_flag_and_path(
+    side: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    events = [
+        json.loads(line)
+        for line in (
+            (ROOT / "histories/gate/head-configured.jsonl").read_text(encoding="utf-8").splitlines()
+        )
+    ]
+    for event in events:
+        if event["type"] == "RunStarted":
+            event["configHash"] = CONFIG_SELECTION["hashes"][0 if event["evalName"] == "A" else 1]
+    history = tmp_path / "ambiguous.jsonl"
+    history.write_bytes("".join(f"{json.dumps(event)}\n" for event in events).encode("utf-8"))
+    flag = f"--{side}-config"
+    assert main(["compare", str(history), str(history), flag, "sha256:ab"]) == 2
+    output = capsys.readouterr()
+    assert f"{flag} sha256:ab matches 2 configs in {history}:" in output.err
+
+
+def test_model_cannot_recover_caller_discarded_runs() -> None:
+    base = read_history([str(ROOT / "histories/gate/base.jsonl")])
+    head = read_history([str(ROOT / "histories/gate/head-configured.jsonl")])
+    discarded = [run for run in head["runs"] if run["evalName"] != "B"]
+    result = compare_runs(base["runs"], discarded, CompareOptions(allow_removed=["B"]))
+    assert result["regressed"] is False
+
+
+@pytest.mark.parametrize("format", ["text", "markdown"])
+@pytest.mark.parametrize(
+    ("base", "head"),
+    [("base.jsonl", "skipped.jsonl"), ("base-no-verdicts.jsonl", "head-configured.jsonl")],
+)
+def test_uncompared_cases_keep_run_and_outcome_evidence(
+    format: str, base: str, head: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = [
+        "compare",
+        str(ROOT / "histories/gate" / base),
+        str(ROOT / "histories/gate" / head),
+        "--eval",
+        "B",
+        "--fail-on-regression",
+        "--format",
+        format,
+    ]
+    assert main(args) == 1
+    output = capsys.readouterr().out
+    assert "Base: run b-base" in output
+    assert "Head: run b-head" in output
+    assert "case changed outcome" in output
+    assert "pass (1/1)" in output
+    assert "skip" in output
+    assert "Trial pass rate (passed / counted trials)" not in output
+
+
+def test_an_empty_comparison_is_not_an_allowed_removal() -> None:
+    comparison = compare_runs([], [], CompareOptions(allow_removed=["missing"]))
+    assert (
+        gate_failure(comparison, fail_on_regression=True, missing_base=False) == "nothing compared"
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["report", "", "--format", "json"],
+        ["compare", "", "head"],
+        ["compare", "", "head", "--allow-missing-base"],
+        ["compare", str(ROOT / "histories/base/base.jsonl"), ""],
+    ],
+)
+def test_empty_input_paths_are_usage_errors(
+    arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(arguments) == 2
+    assert "no such file or directory" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("format", ["text", "markdown", "json"])

@@ -33,7 +33,16 @@ export function headStopped({ head, headStoppedBy, headPartial }: NotCompared): 
 
 /** Gate reasons for a series that has no paired completed runs. */
 export function unpairedRegression(series: NotCompared): boolean {
-  return headStopped(series) || series.cost !== undefined;
+  return (
+    headStopped(series) ||
+    series.cost !== undefined ||
+    series.noComparableCases === true ||
+    series.comparison?.regression != null ||
+    (series.base === 'completed' &&
+      series.head === 'none' &&
+      !series.baseNoVerdicts &&
+      !series.allowedRemoval)
+  );
 }
 
 /**
@@ -54,17 +63,19 @@ export function gateFailure(
     evals.some(({ regression }) => regression?.stoppedEarly || regression?.partial !== undefined) ||
     notCompared.some(headStopped);
   if (costFailed || (failOnRegression && regressed) || (!compared && stopped)) return 'regression';
-  if (evals.length === 0 && !missingBase) return 'nothing compared';
+  const onlyRemovals =
+    notCompared.length > 0 && notCompared.every((series) => series.allowedRemoval === true);
+  if (evals.length === 0 && !missingBase && !onlyRemovals) return 'nothing compared';
   return undefined;
 }
 
 /**
  * True when the whole 95% interval of the change of the overall trial pass rate is below 0, so the
  * rate fell. False when the interval includes 0, when a side has no counted trial, and when the two
- * trial pass rates do not compare (`trialRatesApart`). The gate and the output both use this test,
- * so that they agree.
+ * trial pass rates do not compare (`trialRatesApart`). The regression model stores the result in
+ * `trialPassRate`, which the output reads.
  */
-export function trialRateFell({ trials }: PassRateChanges): boolean {
+function trialRateFell({ trials }: PassRateChanges): boolean {
   return trials.change !== null && trials.change.high < 0;
 }
 
@@ -141,7 +152,7 @@ export function changeKind(base: string, head: string): Exclude<FlipKind, 'error
  * pass rates leave such a case out of both sides, so only this test shows that the head run lost
  * the verdict of the case.
  */
-export function endedInError(base: CaseRecord, head: CaseRecord): boolean {
+function endedInError(base: CaseRecord, head: CaseRecord): boolean {
   return (base.outcome === 'pass' || base.outcome === 'fail') && head.outcome === 'error';
 }
 

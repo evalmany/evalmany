@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
 import { parse } from '../src/commands/args.js';
 import { signedPoints } from '../src/format.js';
+import { compareRuns, readHistory } from '../src/index.js';
 import { type Align, escapeMarkdown, writeText } from '../src/render/document.js';
 import { compareNames } from '../src/util.js';
 
@@ -24,6 +25,12 @@ const cases = JSON.parse(readFileSync(new URL('cases.json', root), 'utf8')) as {
   stderr: string[];
   expected: string;
 }[];
+const configSelection = JSON.parse(
+  readFileSync(new URL('config-selection.json', root), 'utf8'),
+) as {
+  hashes: string[];
+  cases: { name: string; hashes: number[]; selectors: string[]; latest: number | null }[];
+};
 
 describe('shared CLI fixtures', () => {
   it.each(cases)('$name', async (row) => {
@@ -51,6 +58,146 @@ describe('shared CLI fixtures', () => {
       process.chdir(previous);
     }
   });
+
+  it('selects head configs inside the public API without allowing hidden removals', async () => {
+    const [base, head] = await Promise.all([
+      readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
+      readHistory([fileURLToPath(new URL('histories/gate/head-configured.jsonl', root))]),
+    ]);
+    for (const selector of ['cohort=selected', 'cohort="selected"']) {
+      for (const completed of [true, false]) {
+        const runs = head.runs.map((run) => (run.evalName === 'B' ? { ...run, completed } : run));
+        const result = compareRuns(base.runs, runs, {
+          headConfig: [selector],
+          allowRemoved: ['B'],
+        });
+        expect(result.evals.map(({ name }) => name)).toEqual(['A']);
+        expect(result.notCompared).toMatchObject([{ name: 'B', base: 'completed', head: 'none' }]);
+        expect(result.notCompared[0]?.allowedRemoval).toBeUndefined();
+        expect(result.regressed).toBe(true);
+      }
+    }
+    expect(compareRuns(base.runs, head.runs)).toEqual(compareRuns(base.runs, head.runs, {}));
+    const unfiltered = compareRuns(base.runs, head.runs, { allowRemoved: ['B'] });
+    expect(unfiltered.evals.map(({ name }) => name)).toEqual(['A', 'B']);
+    expect(unfiltered.notCompared).toEqual([]);
+  });
+
+  it('keeps genuine removals available without a redundant history argument', async () => {
+    const [base, head] = await Promise.all([
+      readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
+      readHistory([fileURLToPath(new URL('histories/gate/head.jsonl', root))]),
+    ]);
+    expect(compareRuns(base.runs, head.runs).regressed).toBe(true);
+    const removed = compareRuns(base.runs, head.runs, { allowRemoved: ['B'] });
+    expect(removed.notCompared[0]?.allowedRemoval).toBe(true);
+    expect(removed.regressed).toBe(false);
+  });
+
+  it('selects base configs within the comparison too', async () => {
+    const [base, head] = await Promise.all([
+      readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
+      readHistory([fileURLToPath(new URL('histories/gate/head-configured.jsonl', root))]),
+    ]);
+    const configuredBase = base.runs.map((run) => ({
+      ...run,
+      config: { cohort: run.evalName === 'A' ? 'selected' : 'hidden' },
+    }));
+    const result = compareRuns(configuredBase, head.runs, {
+      baseConfig: ['cohort=selected'],
+      headConfig: ['cohort=selected'],
+      allowRemoved: ['B'],
+    });
+    expect(result.evals.map(({ name }) => name)).toEqual(['A']);
+    expect(result.notCompared).toEqual([]);
+    expect(result.regressed).toBe(false);
+  });
+
+  it.each(['baseConfig', 'headConfig'] as const)('validates %s selectors', (option) => {
+    expect(() => compareRuns([], [], { [option]: ['invalid'] })).toThrow(
+      new RegExp(`${option}.*invalid`),
+    );
+  });
+
+  describe.each(['baseConfig', 'headConfig'] as const)('%s hash selection', (option) => {
+    it.each(configSelection.cases)('$name', async (row) => {
+      const [base, head] = await Promise.all([
+        readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
+        readHistory([fileURLToPath(new URL('histories/gate/head-configured.jsonl', root))]),
+      ]);
+      const baseRun = base.runs[0];
+      const headRun = head.runs[0];
+      if (baseRun === undefined || headRun === undefined) throw new Error('missing fixture run');
+      const side = option === 'baseConfig' ? 'base' : 'head';
+      const source = side === 'base' ? baseRun : headRun;
+      const runs = row.hashes.map((hash, index) => ({
+        ...source,
+        runId: `${side}-${index}`,
+        configHash: configSelection.hashes[hash] as string,
+        config: { cohort: hash === 0 ? 'selected' : 'hidden' },
+      }));
+      const compare = () =>
+        compareRuns(side === 'base' ? runs : [baseRun], side === 'head' ? runs : [headRun], {
+          by: [],
+          [option]: row.selectors,
+        });
+      if (row.latest === null) {
+        expect(compare).toThrow(new RegExp(`${option} sha256:ab matches 2 configs`));
+      } else {
+        expect(compare().evals[0]?.[side].runId).toBe(`${side}-${row.latest}`);
+      }
+    });
+  });
+
+  it('cannot distinguish caller-discarded runs from real removals', async () => {
+    const [base, head] = await Promise.all([
+      readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
+      readHistory([fileURLToPath(new URL('histories/gate/head-configured.jsonl', root))]),
+    ]);
+    const discarded = head.runs.filter((run) => run.evalName !== 'B');
+    expect(compareRuns(base.runs, discarded, { allowRemoved: ['B'] }).regressed).toBe(false);
+    expect(() =>
+      // @ts-expect-error The old selected-head plus fourth-history API is no longer supported.
+      compareRuns(base.runs, discarded, { allowRemoved: ['B'] }, head.runs),
+    ).toThrow(/complete histories.*headConfig/);
+  });
+
+  it.each(['text', 'markdown'] as const)(
+    'shows run and outcome evidence without rates for uncomparable cases in %s',
+    async (format) => {
+      for (const [base, head] of [
+        ['base.jsonl', 'skipped.jsonl'],
+        ['base-no-verdicts.jsonl', 'head-configured.jsonl'],
+      ]) {
+        let stdout = '';
+        const code = await main(
+          [
+            'compare',
+            fileURLToPath(new URL(`histories/gate/${base}`, root)),
+            fileURLToPath(new URL(`histories/gate/${head}`, root)),
+            '--eval',
+            'B',
+            '--fail-on-regression',
+            '--format',
+            format,
+          ],
+          {
+            stdout: (text) => {
+              stdout += text;
+            },
+            stderr: () => {},
+          },
+        );
+        expect(code).toBe(1);
+        expect(stdout).toContain('Base: run b-base');
+        expect(stdout).toContain('Head: run b-head');
+        expect(stdout).toContain('case changed outcome');
+        expect(stdout).toContain('pass (1/1)');
+        expect(stdout).toContain('skip');
+        expect(stdout).not.toContain('Trial pass rate (passed / counted trials)');
+      }
+    },
+  );
 
   it.each(['text', 'markdown', 'json'])(
     'keeps the rate gate and displays an unavailable detectable fall in %s',

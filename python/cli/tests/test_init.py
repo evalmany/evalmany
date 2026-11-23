@@ -704,6 +704,9 @@ def test_a_build_without_an_action_commit_cannot_write_a_workflow(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(_version, "ACTION_COMMIT", "__TRIALKIT_ACTION_COMMIT__")
+    monkeypatch.setattr(
+        _version, "__file__", str(tmp_path / "outside/python/cli/src/trialkit/cli/_version.py")
+    )
 
     with pytest.raises(ValueError, match="the CLI build has no valid action commit"):
         run(tmp_path, "--yes")

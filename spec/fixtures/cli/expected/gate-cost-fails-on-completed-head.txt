@@ -1,0 +1,41 @@
+trialkit compare
+================
+
+1 eval compared; none with a compared regression. 1 series not compared (B · m). 1 uncompared series failed the gate. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+A · m
+-----
+
+No regression detected. Even a fall to 0% is detected in fewer than 80% of comparisons with 1 and 1 counted trials.
+
+- Base: run a-base, started 2026-11-01 10:00 UTC
+- Head: run a-head, started 2026-11-02 10:00 UTC
+
+No case changed outcome.
+
+Trial pass rate (passed / counted trials), over the 1 case that passed or failed in both runs:
+
+Scope              Base          Head          Change (95% CI)
+---------  ------------  ------------  -----------------------
+All cases  100.0% (1/1)  100.0% (1/1)  0.0 pp (-79.3 to +79.3)
+
+Case pass rate (passed / counted cases):
+
+Scope              Base          Head          Change (95% CI)
+---------  ------------  ------------  -----------------------
+All cases  100.0% (1/1)  100.0% (1/1)  0.0 pp (-79.3 to +79.3)
+
+Usage (head minus base):
+
+Name                 Base     Head   Change
+----------------  -------  -------  -------
+cost USD          unknown      0.1  unknown
+tokens cached     unknown  unknown  unknown
+tokens input      unknown  unknown  unknown
+tokens output     unknown  unknown  unknown
+tokens reasoning  unknown  unknown  unknown
+
+Not compared
+------------
+
+- B · m: newest run in head did not complete; head cost 1 USD exceeds 0.5 USD

@@ -4,6 +4,18 @@ export const MISSING = '-';
 /** What the reports write between the values of a series name: `gpt-5.2 · low`. */
 export const SEPARATOR = ' · ';
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** The date and date-time forms accepted for event times and `--since`. */
+export function isIsoTime(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_DATE.test(value) || Number.isNaN(Date.parse(value)))
+    return false;
+  const fractionAtMidnight = /[T ]24:\d{2}:\d{2}\.(\d+)/.exec(value)?.[1];
+  if (fractionAtMidnight && /[1-9]/.test(fractionAtMidnight)) return false;
+  const day = value.slice(0, 10);
+  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
+}
+
 /** Orders names by ASCII digit runs, then UTF-16 code units, without locale collation. */
 export function compareNames(a: string, b: string): number {
   let left = 0;

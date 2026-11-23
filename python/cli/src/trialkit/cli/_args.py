@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from trialkit.cli._model.config import ConfigSelector, field_match
+from trialkit.cli._model.config import ConfigSelector, config_selectors
 from trialkit.cli._model.types import CompareOptions, SummaryOptions
 from trialkit.cli._time import parse_time
 from trialkit.core.util import trim_text
@@ -47,10 +47,11 @@ _VALUES = frozenset(
         "max-cost",
         "base-config",
         "head-config",
+        "allow-removed",
     }
 )
 _FLAGS = frozenset({"fail-on-regression", "no-gate-rate", "allow-missing-base", "help", "version"})
-_MULTIPLE = frozenset({"gate-flips", "base-config", "head-config"})
+_MULTIPLE = frozenset({"gate-flips", "base-config", "head-config", "allow-removed"})
 
 
 def _tokenize(argv: list[str]) -> tuple[list[str], dict[str, Any]]:
@@ -129,30 +130,10 @@ def _integers(value: str, flag: str) -> list[int]:
 
 
 def _selectors(flag: str, values: list[str]) -> list[ConfigSelector]:
-    result: list[ConfigSelector] = []
-    for text in values:
-        label = f"--{flag} {text}"
-        prefix = text.removesuffix("…")
-        if re.fullmatch(r"sha256:[0-9a-f]+", prefix):
-            result.append(ConfigSelector("hash", label, prefix=prefix))
-            continue
-        key, separator, value = text.partition("=")
-        path = key.split(".") if separator else []
-        if not path or "" in path:
-            raise UsageError(
-                f"--{flag} must be a config hash (sha256: and its first digits) or "
-                f'<field>=<value>, got "{text}". A <value> that is JSON means that JSON value '
-                '(x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).'
-            )
-        try:
-            result.append(
-                ConfigSelector("field", label, path=tuple(path), match=field_match(value))
-            )
-        except (TypeError, ValueError) as error:
-            raise UsageError(
-                f"{label}: the value is JSON that no config can hold ({error})"
-            ) from error
-    return result
+    try:
+        return config_selectors(f"--{flag}", values)
+    except (TypeError, ValueError) as error:
+        raise UsageError(str(error)) from error
 
 
 def _flips(values: list[str] | None) -> Literal["all", "none"] | list[str] | None:
@@ -215,6 +196,7 @@ def parse(argv: list[str]) -> Arguments:
             "no-gate-rate",
             "max-cost",
             "allow-missing-base",
+            "allow-removed",
             "base-config",
             "head-config",
         )
@@ -267,12 +249,18 @@ def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:
     head = _selectors("head-config", values.get("head-config", []))
     k = values.get("k")
     flips = _flips(values.get("gate-flips"))
+    allow_removed = values.get("allow-removed")
+    if allow_removed is not None and any(name == "" for name in allow_removed):
+        raise UsageError('--allow-removed must be a non-empty eval name, got ""')
     options = CompareOptions(
         by=_by(values.get("by"), config_selected=bool(base or head)),
         gate_flips=flips,
         gate_rate=not values.get("no-gate-rate", False),
         max_cost=_max_cost(values.get("max-cost")),
         k=_integers(k, "k") if k is not None else None,
+        allow_removed=allow_removed,
+        base_config=values.get("base-config"),
+        head_config=values.get("head-config"),
     )
     return Arguments(
         "compare",

@@ -1,7 +1,7 @@
 trialkit compare
 ================
 
-1 eval compared; no regression detected. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+1 eval compared; none with a compared regression. 2 series not compared (k, pairs). 2 uncompared series failed the gate. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 empty
 -----

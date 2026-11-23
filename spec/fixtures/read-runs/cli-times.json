@@ -1,0 +1,18 @@
+[
+  { "time": "2026-11-01", "valid": true },
+  { "time": "2026-11-01T10:20", "valid": true },
+  { "time": "2026-11-01 10:20:30.123Z", "valid": true },
+  { "time": "2026-11-01T10:20:30.123456+0530", "valid": true },
+  { "time": "2024-02-29T24:00:00Z", "valid": true },
+  { "time": "1", "valid": false },
+  { "time": "2026", "valid": false },
+  { "time": "2026-11", "valid": false },
+  { "time": "2026-1-1", "valid": false },
+  { "time": "Nov 1, 2026", "valid": false },
+  { "time": "2026/11/01", "valid": false },
+  { "time": "+002026-11-01T10:00:00Z", "valid": false },
+  { "time": "2026-02-30", "valid": false },
+  { "time": "2026-11-01T24:00:00.0001Z", "valid": false },
+  { "time": "2026-11-01T25:00Z", "valid": false },
+  { "time": "2026-11-01T10:00:60Z", "valid": false }
+]

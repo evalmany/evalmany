@@ -82,5 +82,34 @@
   { "why": "a lone star", "pattern": "*", "path": "demo", "selects": true },
   { "why": "a lone star is one folder", "pattern": "*", "path": "a/b", "selects": false },
   { "why": "a star after a prefix", "pattern": "app*", "path": "apps", "selects": true },
-  { "why": "a star before a suffix", "pattern": "*s", "path": "apps", "selects": true }
+  { "why": "a star before a suffix", "pattern": "*s", "path": "apps", "selects": true },
+  { "why": "case is significant", "pattern": "Apps/*", "path": "apps/demo", "selects": false },
+  {
+    "why": "a leading slash is an empty segment",
+    "pattern": "/apps/*",
+    "path": "apps/demo",
+    "selects": true
+  },
+  {
+    "why": "a partial double star stays in one segment",
+    "pattern": "x**",
+    "path": "xyz",
+    "selects": true
+  },
+  {
+    "why": "a partial double star cannot cross a slash",
+    "pattern": "x**",
+    "path": "x/a",
+    "selects": false
+  },
+  { "why": "an invalid range matches nothing", "pattern": "[z-a]", "path": "z", "selects": false },
+  { "why": "dot dot is literal", "pattern": "a/../a", "path": "a", "selects": false },
+  { "why": "a negated closing bracket class", "pattern": "[!]]", "path": "x", "selects": false },
+  { "why": "one question mark is one UTF-16 unit", "pattern": "?", "path": "😀", "selects": false },
+  {
+    "why": "two question marks match a surrogate pair",
+    "pattern": "??",
+    "path": "😀",
+    "selects": true
+  }
 ]

@@ -1,11 +1,11 @@
 """The comparison of two sets of runs, such as the base and a pull request.
 
 It pairs the runs by the eval and the values of the `by` names (default: `model`; a label,
-`config` or `config.<path>`). For each pair of series, it takes the latest completed run of each
-side and compares the outcome of each case and each set check, the pass rates (overall and per tag,
-over the cases that passed or failed in both runs), and what differs between the runs: the dataset,
-the trial policy, the scorers, the judges, the config and the labels. A config that differs is
-information, not a warning: it is what a comparison of two configs is about.
+`config` or `config.<path>`). For each pair, it takes the latest completed base run and the newest
+head run and compares the outcome of each case and each set check, the pass rates (overall and
+per tag, over the cases that passed or failed in both runs), and what differs between the runs: the
+dataset, the trial policy, the scorers, the judges, the config and the labels. A config that differs
+is information, not a warning: it is what a comparison of two configs is about.
 
 It compares a case only when both runs ran the same input: a case whose `inputHash` differs between
 the two runs is listed in `cases.inputChanged`, with no flip and no rate. The README of the command
@@ -22,7 +22,12 @@ from trialkit.cli._format import eval_text, plural, policy_value_text
 from trialkit.cli._history.types import CaseRecord, HistoryRun, RateEstimate, ScorerRecord
 from trialkit.cli._model._counts import UnsafeCountError
 from trialkit.cli._model.changes import label_changes, policy_changes
-from trialkit.cli._model.config import by_text, config_differences
+from trialkit.cli._model.config import (
+    by_text,
+    config_differences,
+    config_selectors,
+    select_configs,
+)
 from trialkit.cli._model.gate import (
     case_flip_kind,
     change_kind,
@@ -116,17 +121,29 @@ class _CasePairs:
 
 
 def compare_runs(
-    base: Sequence[HistoryRun], head: Sequence[HistoryRun], options: CompareOptions | None = None
+    base: Sequence[HistoryRun],
+    head: Sequence[HistoryRun],
+    options: CompareOptions | None = None,
 ) -> Comparison:
     """Compares two sets of runs. Raises a `CompareError` that names the runs when a side has
     several completed runs of a series and no run has a value for any `by` name: nothing tells those
     runs apart, so the latest run would stand for all of them. An empty `by` accepts unlabeled
     histories. It raises too when both sides choose the same run id: a run compared with itself
-    proves no change."""
+    proves no change. Supply complete histories and use `base_config` / `head_config` to select
+    configs. Removal eligibility checks head before selection. Runs discarded by the caller
+    are unknowable."""
     options = options or CompareOptions()
     by = _DEFAULT_BY if options.by is None else options.by
     rule = resolve_gate(options)
-    pairings = _pair_runs(base, head, by)
+    allowed = set(options.allow_removed or [])
+    head_names = {run["evalName"] for run in head} if allowed else set()
+    selected_base = select_configs(
+        base, config_selectors("compare_runs: base_config", options.base_config)
+    )
+    selected_head = select_configs(
+        head, config_selectors("compare_runs: head_config", options.head_config)
+    )
+    pairings = _pair_runs(selected_base, selected_head, by)
     _reject_ambiguous_runs(pairings, by)
     evals: list[EvalComparison] = []
     not_compared: list[NotCompared] = []
@@ -140,7 +157,15 @@ def compare_runs(
         if "regression" in result:
             evals.append(cast("EvalComparison", result))
         else:
-            not_compared.append(cast("NotCompared", result))
+            series = cast("NotCompared", result)
+            if (
+                series["base"] == "completed"
+                and series["head"] == "none"
+                and series["name"] in allowed
+                and series["name"] not in head_names
+            ):
+                series["allowedRemoval"] = True
+            not_compared.append(series)
     return {
         "by": list(by),
         "gate": rule,
@@ -218,8 +243,8 @@ def _ambiguous_runs_message(
             "would use only the latest run.",
             *lines,
             "Give each run a label that tells it apart, for example labels: { model: '<model>' }, "
-            "or choose other names with --by, for example config.model. --by= pairs the latest "
-            "completed run of each eval.",
+            "or choose other names with --by, for example config.model. --by= pairs runs by eval "
+            "alone.",
         ]
     )
 
@@ -227,7 +252,7 @@ def _ambiguous_runs_message(
 def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) -> dict[str, Any]:
     """The comparison of one series, or why it cannot be compared."""
     base_latest = _latest_completed(pairing.base)
-    head_latest = _latest_completed(pairing.head)
+    head_latest = _latest_head(pairing.head)
     if base_latest is None or head_latest is None:
         return _unpaired_series(pairing, base_latest, head_latest, rule, k)
     if base_latest.run["runId"] == head_latest.run["runId"]:
@@ -239,7 +264,7 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
     cases = result["cases"]
     # Each pair that both runs have is counted, or it is not: a series with no counted pair has
     # nothing to compare.
-    if cases["compared"] == len(cases["uncounted"]) and result["regression"] is None:
+    if cases["compared"] == len(cases["uncounted"]):
         series: dict[str, Any] = {
             "name": pairing.name,
             "key": pairing.key,
@@ -251,7 +276,18 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
                 "onlyBase": cases["onlyBase"],
                 "onlyHead": cases["onlyHead"],
             },
+            "comparison": result,
         }
+        if any(case["outcome"] in ("pass", "fail") for case in base_latest.run["cases"]):
+            series["noComparableCases"] = True
+        regression = result["regression"]
+        if regression is not None:
+            if "cost" in regression:
+                series["cost"] = regression["cost"]
+            if "partial" in regression:
+                series["headPartial"] = regression["partial"]
+            if regression["stoppedEarly"] and "stoppedBy" in result["head"]:
+                series["headStoppedBy"] = result["head"]["stoppedBy"]
         for name in ("passK", "pairwise", "checksOnlyBase", "checksOnlyHead"):
             if name in result:
                 series[name] = result[name]
@@ -268,7 +304,8 @@ def _unpaired_series(
 ) -> dict[str, Any]:
     """A series that lacks a completed run on one side: nothing is compared, but the head cost and
     stop still count."""
-    cost = _unpaired_cost(pairing.head, head_latest, rule.get("maxCost"))
+    completed_head = head_latest or (_latest_completed(pairing.head) if pairing.head else None)
+    cost = _unpaired_cost(pairing.head, completed_head, rule.get("maxCost"))
     head_partial = partial_run(head_latest.run) if head_latest else None
     latest = base_latest or head_latest
     reason = (
@@ -282,6 +319,14 @@ def _unpaired_series(
         "base": _side_state(pairing.base, base_latest),
         "head": _side_state(pairing.head, head_latest),
     }
+    if (
+        base_latest is not None
+        and not pairing.head
+        and not any(case["outcome"] in ("pass", "fail") for case in base_latest.run["cases"])
+    ):
+        series["baseNoVerdicts"] = True
+    if head_latest is None and completed_head is not None:
+        series["headNewestIncomplete"] = True
     if k is not None:
         series["passK"] = [not_computed(value, reason) for value in k]
     if (base_latest and "pairwise" in base_latest.run) or (
@@ -318,6 +363,14 @@ def _unpaired_cost(
 def _latest_completed(runs: Sequence[HistoryRun]) -> _Latest | None:
     completed = sorted((run for run in runs if run["completed"]), key=start_order)
     return _Latest(completed[-1], len(runs)) if completed else None
+
+
+def _latest_head(runs: Sequence[HistoryRun]) -> _Latest | None:
+    """A newer incomplete head must not be replaced by an older completed run."""
+    if not runs:
+        return None
+    newest = max(runs, key=start_order)
+    return _Latest(newest, len(runs)) if newest["completed"] else None
 
 
 def _side_state(runs: Sequence[HistoryRun], latest: _Latest | None) -> str:

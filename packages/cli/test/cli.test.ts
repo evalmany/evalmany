@@ -381,9 +381,12 @@ describe('trialkit compare', () => {
       expect(gated.stdout).toBe(plain.stdout);
       expect(gated.stderr).toContain(`trialkit: regression in 1 eval:\n${line}`);
     }
-    expect((await compare('--fail-on-regression')).stderr).toContain(
-      `trialkit: regression in 3 evals:\n${reasons.classify}${reasons.extract}- broken · m: no run in head completed\n`,
-    );
+    const gated = await compare('--fail-on-regression');
+    expect(gated.stderr).toContain('trialkit: regression in 4 evals:');
+    expect(gated.stderr).toContain(reasons.classify);
+    expect(gated.stderr).toContain(reasons.extract);
+    expect(gated.stderr).toContain('- broken · m: no run in head completed');
+    expect(gated.stderr).toContain('- summarize · m: no run in head');
     const stable = await compare('--eval', 'stable', '--fail-on-regression');
     expect(stable.code).toBe(0);
     expect(stable.stdout).toContain('No regression detected.');
@@ -472,16 +475,15 @@ describe('trialkit compare', () => {
       }),
     );
     const incomplete = await cli('compare', scenario.base, cutOff, '--fail-on-regression');
-    expect(incomplete).toMatchObject({ code: 1, stdout: '' });
-    expect(incomplete.stderr).toContain(`trialkit: no completed run in ${cutOff}\n`);
-    expect(incomplete.stderr).not.toContain('regression');
+    expect(incomplete.code).toBe(1);
+    expect(incomplete.stdout).toContain('stable');
+    expect(incomplete.stderr).toContain('no run in head completed');
 
-    // `summarize` is only in base, so head has no run of it.
-    const missing = await compare('--eval', 'summarize');
-    expect(missing).toMatchObject({ code: 1, stdout: '' });
-    expect(missing.stderr).toContain(
-      `trialkit: no runs of eval "summarize" in ${scenario.head}; the evals are: broken, classify, extract, stable, triage\n`,
-    );
+    // `summarize` is only in base: the verdict names the missing head series.
+    const missing = await compare('--eval', 'summarize', '--fail-on-regression');
+    expect(missing.code).toBe(1);
+    expect(missing.stdout).toContain('summarize');
+    expect(missing.stderr).toContain('no run in head');
     const nowhere = await compare('--eval', 'nope');
     expect(nowhere.stderr).toContain(`no runs of eval "nope" in ${scenario.base}; the evals are: `);
     expect(nowhere.stderr).toContain(`no runs of eval "nope" in ${scenario.head}; the evals are: `);
@@ -509,7 +511,7 @@ describe('trialkit compare', () => {
       '- stable · m: no run in head completed',
       '- triage · m: no run in base',
     ];
-    const message = 'trialkit: regression in 1 eval:\n- stable · m: no run in head completed\n';
+    const reason = '- stable · m: no run in head completed\n';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli('compare', base, head, ...flags);
       expect(code).toBe(1);
@@ -518,7 +520,7 @@ describe('trialkit compare', () => {
       );
       for (const line of lines) expect(stdout).toContain(`${line}\n`);
       // The cut-off file of head also gets a warning on stderr.
-      expect(stderr).toContain(message);
+      expect(stderr).toContain(reason);
     }
     const json = await cli('compare', base, head, '--format=json');
     expect(json.code).toBe(1);
@@ -585,9 +587,11 @@ describe('trialkit compare', () => {
       expect(stdout).toContain('Nothing was compared');
       expect(stdout).toContain(line);
       expect(stdout).not.toContain('No regression');
-      expect(stderr).toBe(
-        `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case that passed or failed in both runs:\n${line}\n`,
-      );
+      const message =
+        flags.length > 0
+          ? `trialkit: regression in 1 eval:\n${line}\n`
+          : `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case that passed or failed in both runs:\n${line}\n`;
+      expect(stderr).toBe(message);
     }
   });
 
@@ -624,9 +628,11 @@ describe('trialkit compare', () => {
       expect(code).toBe(1);
       expect(stdout).toContain('Nothing was compared');
       expect(stdout).toContain(line);
-      expect(stderr).toBe(
-        `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case that passed or failed in both runs:\n${line}\n`,
-      );
+      const message =
+        flags.length > 0
+          ? `trialkit: regression in 1 eval:\n${line}\n`
+          : `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case that passed or failed in both runs:\n${line}\n`;
+      expect(stderr).toBe(message);
     }
   });
 
@@ -930,16 +936,14 @@ describe('trialkit compare: cases that ended in error', () => {
   it('fails the gate when every case ended in error, as after an outage', async () => {
     // `hole`: every trial of every case errors in head. No case has a tag or a set check.
     const plain = await compare('hole');
-    expect(plain.code).toBe(0);
-    expect(plain.stdout).toContain(
-      'Regression: 4 cases ended in error in head (h01, h02, h03, h04).',
-    );
-    expect(plain.stdout).toMatch(/^h01\s+pass \(3\/3\)\s+error \(.*\)\s+errored$/m);
+    expect(plain.code).toBe(1);
+    expect(plain.stdout).toContain('4 cases ended in error in head (h01, h02, h03, h04)');
+    expect(plain.stdout).toContain('no case passed or failed in both runs');
     expect(plain.stdout).not.toContain('No regression');
     const gated = await compare('hole', '--fail-on-regression');
     expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
-    expect(gated.stderr).toBe(
-      'trialkit: regression in 1 eval:\n- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)\n',
+    expect(gated.stderr).toContain(
+      '- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)',
     );
   });
 
@@ -971,11 +975,9 @@ describe('trialkit compare: cases that ended in error', () => {
   it('fails the gate for the evals with an error, also when others compare', async () => {
     const all = await cli('compare', errors.base, errors.head, '--fail-on-regression');
     expect(all.code).toBe(1);
-    expect(all.stderr).toBe(
-      'trialkit: regression in 2 evals:\n' +
-        '- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)\n' +
-        '- partial · m: 2 cases ended in error in head (p03, p07)\n',
-    );
+    expect(all.stderr).toContain('trialkit: regression in 2 evals:');
+    expect(all.stderr).toContain('- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)');
+    expect(all.stderr).toContain('- partial · m: 2 cases ended in error in head (p03, p07)');
     expect((await compare('healthy', '--fail-on-regression')).code).toBe(0);
     expect((await cli('compare', errors.base, errors.head)).code).toBe(0);
   });
@@ -1122,8 +1124,9 @@ describe('trialkit compare --allow-missing-base', () => {
     const empty = join(dir, 'head-without-runs');
     await mkdir(empty);
     const noRuns = await cli('compare', scenario.base, empty, '--allow-missing-base');
-    expect(noRuns).toMatchObject({ code: 1, stdout: '' });
-    expect(noRuns.stderr).toBe(`trialkit: no runs in ${empty}\n`);
+    expect(noRuns.code).toBe(1);
+    expect(noRuns.stdout).toContain('no run in head');
+    expect(noRuns.stderr).toContain('nothing was compared');
     // Both sides lack runs: the head decides.
     const both = await cli('compare', join(dir, 'nowhere'), empty, '--allow-missing-base');
     expect(both).toMatchObject({ code: 1, stdout: '' });
@@ -1171,7 +1174,7 @@ describe('trialkit compare --allow-missing-base', () => {
       '--fail-on-regression',
     );
     expect(regressed.code).toBe(1);
-    expect(regressed.stderr).toContain('trialkit: regression in 3 evals:');
+    expect(regressed.stderr).toContain('trialkit: regression in 4 evals:');
     expect(regressed.stderr).not.toContain('notice');
     // Nothing compared, with a base that has runs: still exit 1.
     const same = await cli('compare', renamed.base, renamed.head, '--allow-missing-base');

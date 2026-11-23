@@ -120,7 +120,11 @@ function parseInput(argv: readonly string[]) {
     throw new UsageError('--redact, --input, --output and --existing must not be empty');
   }
   const limit = values.limit === undefined ? 50 : Number(values.limit);
-  if (values.limit === '' || !Number.isSafeInteger(limit) || limit < 1)
+  if (
+    (values.limit !== undefined && !/^\d+$/.test(values.limit)) ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1
+  )
     throw new UsageError(`--limit must be a positive integer, got ${JSON.stringify(values.limit)}`);
   const where: TraceWhere = {};
   if (values.error) where.error = true;

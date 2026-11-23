@@ -1456,6 +1456,24 @@
       "expected": "1 case tagged regression changed from pass to fail or error (b)"
     },
     {
+      "name": "tagged-error-is-not-repeated",
+      "evaluation": {
+        "regression": {
+          "cases": ["b"],
+          "errored": ["b", "c"],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false
+        },
+        "cases": { "onlyBase": [] },
+        "checkFlips": [],
+        "rates": { "trials": { "change": null } },
+        "head": {}
+      },
+      "gate": { "flips": ["regression"], "rate": true },
+      "expected": "1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c)"
+    },
+    {
       "name": "cases-of-every-tag",
       "evaluation": {
         "regression": {

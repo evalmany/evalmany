@@ -19,6 +19,10 @@ uv run pytest evals
 
 Init adds `pytest-trialkit` to the dependency group `dev` of `pyproject.toml` and creates the file when it is missing. A real model adds `trialkit-judge`, and replay adds `vcrpy`. Init prints the install command and `--install` runs it: `uv sync`, or `pip install --group dev` (pip 25.1 or later). pytest must match `>=9.0.3,<10`. It asks questions only when input and output are terminals, unless `--yes` is set; an option answers its question.
 
+An editable source install resolves the action pin from its Git checkout when it writes a GitHub
+workflow. If the checkout or its action commit is unavailable, install a built release or build
+from a checkout containing `action/action.yml`.
+
 | Option                    | Default              | Meaning                                                        |
 | ------------------------- | -------------------- | -------------------------------------------------------------- |
 | `--dir <path>`            | Current folder       | Project to initialize.                                         |
@@ -79,7 +83,7 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 
 `report` requires `--format markdown` or `--format json`; use `npx trialkit report` for HTML.
 
-- `--by <names>`: series labels or `config.<path>`, comma-separated; default `model,prompt`. `--by=` uses one series per eval.
+- `--by <names>`: series labels, `config` or `config.<path>`, comma-separated; default `model,prompt`. `--by=` uses one series per eval.
 - `--mark <labels>`: labels whose changes are marked; default `prompt` when not in `--by`. `--mark=` marks none.
 - `--eval <name>`: select one eval; default all.
 - `--since <date>`: keep runs at or after an ISO 8601 date or date-time; default no limit. A date is UTC; a zone-less date-time is local time.
@@ -90,7 +94,7 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 
 ## Compare
 
-`compare` supports text, Markdown and JSON. It pairs the latest completed base and head runs by eval and series, and compares cases with the same input. It lists cases and series that it cannot compare.
+`compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A newest incomplete head is a regression. It lists cases and series that it cannot compare.
 
 - `--by <names>`: series labels, `config` or `config.<path>`; default `model`. `--by=` pairs by eval only.
 - `--base-config <match>`, `--head-config <match>`: repeatable config hash prefix or `<field>=<value>` selectors; default all.
@@ -101,13 +105,25 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - `--fail-on-regression`: exit 1 when a gate detects a regression; default off.
 - `--gate-flips <tags>`: repeatable comma-separated case tags, or `all` or `none`; default `regression`.
 - `--no-gate-rate`: disable the trial-pass-rate condition; default off.
-- `--max-cost <usd>`: fail when head cost exceeds the finite non-negative limit or is unknown; default off.
+- `--max-cost <usd>`: fail when the latest completed head run's cost exceeds the finite non-negative limit or is unknown; default off.
 - `--allow-missing-base`: allow a missing base path or absent base eval, with a notice; default off.
+- `--allow-removed <eval>`: permit an eval with no head runs to be removed deliberately; repeatable.
 
-`--max-cost` can fail even without `--fail-on-regression`. An allowed missing base does not waive head completion or the cost gate. The [CLI reference](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) explains the gate, selectors, statistics and output.
+`--max-cost` can fail even without `--fail-on-regression`. An allowed missing base does not waive head completion or the cost gate. A completed base series with a pass or fail case is a regression if it has no head run or no comparable cases; `--allow-removed` permits only an eval absent from the unfiltered head history, not one hidden by `--head-config`. With no compared series, all selected series must be allowed removals for that option to let the command pass. The [CLI reference](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) explains the gate, selectors, statistics and output.
 
 To bound computation and keep Fisher results identical in both languages, the [rate contract](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md) limits the Fisher test and each binomial power calculation to 10,000,000 terms. A Fisher test above the limit or a count sum above `2^53 - 1` stops `compare` with exit 2 and a named error. A detectable-fall estimate above the limit instead says `not computed: too many trials to compute`; comparison and the gate still run.
 
 The Python implementation reports a count above `2^53 - 1` as an invalid line. Its history reader, summary and comparison raise an internal `UnsafeCountError` (an `Exception` subclass) when a count sum exceeds that limit. The CLI catches it, prints the run or series, and exits 2; the Python distribution does not expose those functions as a library API.
+
+The internal Python comparison model follows the same rule as the public TypeScript API:
+it takes complete histories and applies `CompareOptions.base_config` and `head_config` inside
+`compare_runs`, before comparing selected runs. These lists use CLI selector syntax and default
+to no filtering. Removal eligibility uses the supplied head before filtering; no fourth history
+argument is needed. Both forms, with omitted or supplied options, use that history as the
+evidence. The library cannot recover runs discarded by a caller before the call. A genuinely
+absent eval remains eligible for `allow_removed` without config filtering.
+Hash prefixes must identify at most one distinct full hash after all selectors have matched.
+Several runs with the same full hash are allowed. Ambiguity errors name `base_config` or
+`head_config` in the model, and the flag and input path in the CLI.
 
 All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, regression or operational error; exit 2 means invalid arguments, an unsafe count sum or a comparison that exceeds the Fisher computation limit.

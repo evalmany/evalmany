@@ -54,7 +54,7 @@ function comparisonBlocks({ by, gate, evals, notCompared }: Comparison): Block[]
     { type: 'heading', level: 1, text: 'trialkit compare' },
     { type: 'paragraph', text: summaryText(evals, notCompared, by) },
     ...evals.flatMap((comparison) => evalBlocks(comparison, gate)),
-    ...notComparedBlocks(notCompared),
+    ...notComparedBlocks(notCompared, gate),
   ];
 }
 
@@ -69,16 +69,22 @@ function summaryText(
       ? 'Runs are paired by eval name.'
       : `Runs are paired by eval name and by ${byText(by)}.`;
   const failures = notCompared.filter(unpairedRegression).length;
-  // `series` is the same in the singular and the plural, so `plural` would write `seriess`.
+  const names = notCompared.map(({ name, key }) => evalText(name, key)).join(', ');
+  const count =
+    notCompared.length > 0 ? ` ${notCompared.length} series not compared (${names}).` : '';
   const extra = failures > 0 ? ` ${failures} uncompared series failed the gate.` : '';
+  const removed = notCompared.filter(({ allowedRemoval }) => allowedRemoval);
+  const removals = removed.length
+    ? ` Allowed removals: ${removed.map(({ name, key }) => evalText(name, key)).join(', ')}.`
+    : '';
   if (evals.length === 0) {
-    return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.${extra} ${pairing}`;
+    return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.${count}${extra}${removals} ${pairing}`;
   }
   const regressed = evals.filter(({ regression }) => regression).length;
   const verdict =
     regressed === 0 ? 'none with a compared regression' : `${regressed} with a regression`;
   const shownVerdict = regressed === 0 && failures === 0 ? 'no regression detected' : verdict;
-  return `${plural(evals.length, 'eval')} compared; ${shownVerdict}.${extra} ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
+  return `${plural(evals.length, 'eval')} compared; ${shownVerdict}.${count}${extra}${removals} ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
 }
 
 function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
@@ -322,7 +328,8 @@ export function regressionText(
 ): string {
   if (!regression) return '';
   const { change } = rates.trials;
-  const { cases, errored, checks, removed = [], partial } = regression;
+  const { cases, checks, removed = [], partial } = regression;
+  const errored = regression.errored.filter((id) => !cases.includes(id));
   const changedChecks = checks.filter((name) =>
     checkFlips.some((check) => check.name === name && check.kind === 'regression'),
   );
@@ -580,20 +587,48 @@ function rateTable(
   };
 }
 
-function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
+function notComparedBlocks(notCompared: readonly NotCompared[], gate: GateRule): Block[] {
   if (notCompared.length === 0) return [];
   return [
     { type: 'heading', level: 2, text: 'Not compared' },
-    { type: 'list', items: notCompared.map(notComparedText) },
-    ...notCompared.flatMap((series): Block[] =>
-      series.passK || series.pairwise
-        ? [
-            { type: 'paragraph', text: evalText(series.name, series.key) },
-            ...passKBlocks(series.passK),
-            ...pairwiseBlocks(series.pairwise),
-          ]
-        : [],
-    ),
+    { type: 'list', items: notCompared.map((series) => notComparedText(series, gate)) },
+    ...notCompared.flatMap(notComparedDetails),
+  ];
+}
+
+function notComparedDetails(series: NotCompared): Block[] {
+  const comparison = series.comparison;
+  if (!comparison) {
+    if (!(series.passK || series.pairwise)) return [];
+    return [
+      { type: 'paragraph', text: evalText(series.name, series.key) },
+      ...passKBlocks(series.passK),
+      ...pairwiseBlocks(series.pairwise),
+    ];
+  }
+  const { base, head, differences, cases, flips, checkFlips } = comparison;
+  const labels = differences.filter(({ kind }) => kind === 'label');
+  const configs = differences.filter(({ kind }) => kind === 'config');
+  const warnings = differences.filter(({ kind }) => kind !== 'label' && kind !== 'config');
+  return [
+    { type: 'heading', level: 3, text: evalText(series.name, series.key) },
+    {
+      type: 'list',
+      items: [
+        runText('Base', base),
+        runText('Head', head),
+        ...configText(configs),
+        ...labelsText(labels),
+      ],
+    },
+    ...warningBlocks(warnings),
+    ...casesBlocks(cases),
+    ...flipBlocks(flips),
+    ...checkFlipBlocks(checkFlips),
+    ...passKBlocks(series.passK),
+    ...pairwiseBlocks(series.pairwise),
+    ...valueBlocks('Usage', comparison.usage),
+    ...valueBlocks('Trial metric means', comparison.metrics),
   ];
 }
 
@@ -603,40 +638,62 @@ function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
  * changed: a, b)`, `errors: no case passed or failed in both runs (in both runs: a, b)`. An eval
  * with `by` labels gets its values: `triage · gpt-5.2`.
  */
-export function notComparedText({
-  name,
-  key,
-  base,
-  head,
-  headStoppedBy,
-  headPartial,
-  cases,
-  checksOnlyBase,
-  checksOnlyHead,
-  cost,
-}: NotCompared): string {
+export function notComparedText(
+  {
+    name,
+    key,
+    base,
+    head,
+    headStoppedBy,
+    headPartial,
+    headNewestIncomplete,
+    allowedRemoval,
+    comparison,
+    cases,
+    checksOnlyBase,
+    checksOnlyHead,
+    cost,
+  }: NotCompared,
+  gate?: GateRule,
+): string {
   const sides = [
     ['base', base],
     ['head', head],
   ] as const;
   const problems = sides.flatMap(([side, state]) => {
     if (state === 'none') return [`no run in ${side}`];
-    return state === 'incomplete' ? [`no run in ${side} completed`] : [];
+    if (state !== 'incomplete') return [];
+    return [
+      side === 'head' && headNewestIncomplete
+        ? 'newest run in head did not complete'
+        : `no run in ${side} completed`,
+    ];
   });
-  if (headStoppedBy !== undefined) problems.push(`head run stopped early (${headStoppedBy})`);
-  if (headPartial) problems.push(`${headPartial.ran} of ${headPartial.size} cases ran in head`);
+  if (allowedRemoval) problems.push('removal allowed');
+  const hasComparison = comparison !== undefined && gate !== undefined;
+  if (hasComparison) {
+    const reason = regressionText(comparison, gate);
+    if (reason) problems.push(reason);
+  }
+  if (!hasComparison && headStoppedBy !== undefined)
+    problems.push(`head run stopped early (${headStoppedBy})`);
+  if (!hasComparison && headPartial)
+    problems.push(`${headPartial.ran} of ${headPartial.size} cases ran in head`);
   const checks = [
     ...(checksOnlyBase?.length ? [`set checks only in base: ${idsText(checksOnlyBase)}`] : []),
     ...(checksOnlyHead?.length ? [`set checks only in head: ${idsText(checksOnlyHead)}`] : []),
   ];
-  const costText: string[] = [];
-  if (cost?.actual === null) {
-    const source = cost.runId ? `run ${cost.runId}` : 'no completed run';
-    costText.push(`head cost is unknown (${source})`);
-  } else if (cost) {
-    costText.push(`head cost ${numberText(cost.actual)} USD exceeds ${numberText(cost.limit)} USD`);
-  }
+  const costText = hasComparison ? [] : unpairedCostText(cost);
   return `${evalText(name, key)}: ${[...problems, ...(cases ? [noCaseText(cases)] : []), ...checks, ...costText].join('; ')}`;
+}
+
+function unpairedCostText(cost: NotCompared['cost']): string[] {
+  if (!cost) return [];
+  if (cost.actual === null) {
+    const source = cost.runId ? `run ${cost.runId}` : 'no completed run';
+    return [`head cost is unknown (${source})`];
+  }
+  return [`head cost ${numberText(cost.actual)} USD exceeds ${numberText(cost.limit)} USD`];
 }
 
 function noCaseText({

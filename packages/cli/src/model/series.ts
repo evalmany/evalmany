@@ -3,7 +3,7 @@ import { CONFIG, type Configured, configPath, configValue } from './config.js';
 import { fieldValue, hashValue, labelValue, type Value } from './value.js';
 
 /** The items (runs) of one series, and what the reports show for its values. */
-export interface SeriesGroup<T> {
+interface SeriesGroup<T> {
   /** The values of the `by` names, in order, as the reports show them. */
   key: string[];
   /** True when no run of the series has a value for any `by` name. */

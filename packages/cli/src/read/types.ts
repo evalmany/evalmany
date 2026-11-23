@@ -50,7 +50,7 @@ export interface CheckRecord {
 }
 
 /** The fields of `data.judge` that decide whether two judges compare. */
-export type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource';
+type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource';
 
 export const JUDGE_FIELDS: readonly JudgeField[] = [
   'template',

@@ -411,5 +411,256 @@
       "trialkit report: judge-limit · m: total tokens exceeds 2^53 - 1: 9007199254740991 + 1"
     ],
     "expected": "expected/empty.txt"
+  },
+  {
+    "name": "gate-missing-series",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/head.jsonl",
+      "--fail-on-regression"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: regression in 1 eval:", "- B · m: no run in head"],
+    "expected": "expected/gate-missing-series.txt"
+  },
+  {
+    "name": "gate-cost-uses-completed-head",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/cost-stale.jsonl",
+      "--max-cost",
+      "1"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/gate-cost-uses-completed-head.txt"
+  },
+  {
+    "name": "gate-cost-fails-on-completed-head",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/cost-stale.jsonl",
+      "--max-cost",
+      "0.5"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- B · m: newest run in head did not complete; head cost 1 USD exceeds 0.5 USD"
+    ],
+    "expected": "expected/gate-cost-fails-on-completed-head.txt"
+  },
+  {
+    "name": "gate-missing-head-base-with-no-verdicts",
+    "args": [
+      "compare",
+      "histories/gate/base-no-verdicts.jsonl",
+      "histories/gate/head.jsonl",
+      "--fail-on-regression"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/gate-missing-head-base-with-no-verdicts.txt"
+  },
+  {
+    "name": "gate-allowed-removal",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/head.jsonl",
+      "--fail-on-regression",
+      "--allow-removed",
+      "X",
+      "--allow-removed",
+      "B"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/gate-allowed-removal.txt"
+  },
+  {
+    "name": "gate-filtered-head-is-not-removed",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/head-configured.jsonl",
+      "--head-config",
+      "cohort=selected",
+      "--fail-on-regression",
+      "--allow-removed",
+      "B"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: regression in 1 eval:", "- B · m: no run in head"],
+    "expected": "expected/gate-filtered-head-is-not-removed.txt"
+  },
+  {
+    "name": "gate-only-allowed-removal",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/head.jsonl",
+      "--eval",
+      "B",
+      "--fail-on-regression",
+      "--allow-removed",
+      "B"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/gate-only-allowed-removal.txt"
+  },
+  {
+    "name": "gate-only-unapproved-removal",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/head.jsonl",
+      "--eval",
+      "B",
+      "--fail-on-regression",
+      "--allow-removed",
+      "A"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: regression in 1 eval:", "- B · m: no run in head"],
+    "expected": "expected/gate-only-unapproved-removal.txt"
+  },
+  {
+    "name": "gate-uncompared-evidence-text",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/skipped.jsonl",
+      "--eval",
+      "B",
+      "--fail-on-regression"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- B · m: no case passed or failed in both runs (in both runs: b)"
+    ],
+    "expected": "expected/gate-uncompared-evidence-text.txt"
+  },
+  {
+    "name": "gate-uncompared-evidence-markdown",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/skipped.jsonl",
+      "--eval",
+      "B",
+      "--fail-on-regression",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- B · m: no case passed or failed in both runs (in both runs: b)"
+    ],
+    "expected": "expected/gate-uncompared-evidence-markdown.txt"
+  },
+  {
+    "name": "gate-no-comparable-cases",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/skipped.jsonl",
+      "--fail-on-regression"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- B · m: no case passed or failed in both runs (in both runs: b)"
+    ],
+    "expected": "expected/gate-no-comparable-cases.txt"
+  },
+  {
+    "name": "gate-base-with-no-verdicts",
+    "args": [
+      "compare",
+      "histories/gate/skipped.jsonl",
+      "histories/gate/base.jsonl",
+      "--fail-on-regression"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/gate-base-with-no-verdicts.txt"
+  },
+  {
+    "name": "gate-skip-is-not-an-allowed-removal",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/skipped.jsonl",
+      "--fail-on-regression",
+      "--allow-removed",
+      "B"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: regression in 1 eval:",
+      "- B · m: no case passed or failed in both runs (in both runs: b)"
+    ],
+    "expected": "expected/gate-no-comparable-cases.txt"
+  },
+  {
+    "name": "gate-newest-incomplete",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/stale.jsonl",
+      "--fail-on-regression"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: regression in 1 eval:", "- B · m: newest run in head did not complete"],
+    "expected": "expected/gate-newest-incomplete.txt"
+  },
+  {
+    "name": "gate-incomplete-is-not-an-allowed-removal",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/stale.jsonl",
+      "--fail-on-regression",
+      "--allow-removed",
+      "B"
+    ],
+    "exitCode": 1,
+    "stderr": ["trialkit: regression in 1 eval:", "- B · m: newest run in head did not complete"],
+    "expected": "expected/gate-newest-incomplete.txt"
+  },
+  {
+    "name": "gate-base-falls-back-to-completed",
+    "args": [
+      "compare",
+      "histories/gate/stale.jsonl",
+      "histories/gate/base.jsonl",
+      "--fail-on-regression"
+    ],
+    "exitCode": 0,
+    "stderr": [],
+    "expected": "expected/gate-base-fallback.txt"
+  },
+  {
+    "name": "gate-allow-removed-empty",
+    "args": [
+      "compare",
+      "histories/gate/base.jsonl",
+      "histories/gate/head.jsonl",
+      "--allow-removed",
+      ""
+    ],
+    "exitCode": 2,
+    "stderr": [
+      "trialkit: --allow-removed must be a non-empty eval name, got \"\"",
+      "Run \"trialkit --help\" for usage."
+    ],
+    "expected": "expected/empty.txt"
   }
 ]

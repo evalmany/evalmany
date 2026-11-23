@@ -11,7 +11,8 @@ HTML. The CLI options, exit codes and gate rules are in the
 Sort display names with this order, independent of locale and operating system. Compare from left
 to right. When both current positions start a run of ASCII digits (`0` through `9`), compare the
 integer values of the complete runs, with no limit on their length. Ignore leading zeros for this
-comparison. If their values are equal, continue after both runs. Otherwise, compare the current
+comparison. If their values differ, sort by those values. If their values are equal, continue
+after both runs. When the current positions do not both start digit runs, compare the current
 UTF-16 code units as unsigned integers and advance by one code unit when they are equal. An ended
 string sorts before one that has more units. If all runs and other units compare equal, compare the
 original strings by UTF-16 code units as a tie-breaker. Thus `case-2` sorts before `case-10`,
@@ -164,6 +165,56 @@ without a zone means local time on the machine running the CLI, including the lo
 rules. Reject an invalid calendar date or date-time. The shared CLI cases use zoned date-times or
 dates, so their expected results do not depend on the machine's time zone. Each implementation also
 tests zone-less date-times against local time.
+
+When a non-attachment event has a `time` field, it follows the same accepted date and date-time
+forms and calendar validation as `--since`. A malformed time is a file problem and the event is
+skipped. The shared `fixtures/read-runs/cli-times.json` rows pin the accepted forms.
+
+When a run contains more than one `CaseCompleted` with the same case id or `CheckCompleted` with
+the same check name, the CLI keeps the last result for that id or name. It emits one warning for
+the run. The `fixtures/read-runs/cli-duplicate-results.json` rows pin this rule.
+
+## Comparison gate
+
+For each series, the base uses its latest completed run. The head uses its newest run by start
+time: when that run is incomplete, the series is not compared and is a regression, even when an
+older head run completed.
+The cost gate separately uses the latest completed head run. If a series has head runs but none
+completed, its cost is unknown. An incomplete newest head still remains a regression.
+
+A completed base series with a pass or fail case is a regression if it has no head run or no
+comparable case. A base with no pass or fail case loses no coverage for either reason. These
+series remain listed under `notCompared`; when any exist, the verdict states the number and
+lists their names. For paired runs with no comparable cases, the report still shows the runs and
+their outcome and flip evidence, but no comparable pass rates.
+
+`--allow-removed <eval>` may be repeated to permit a deliberate removal of all head runs of the
+named eval. An eval is removed only when the unfiltered head history has no run of it, not when
+`--head-config` hides its runs. A comparison with no compared series succeeds for removals only
+when at least one series exists and every selected series is an allowed removal; the verdict names
+those removals. The option does not permit an incomplete run or a pair with no comparable cases,
+and it does not disable the other gate rules. A new head-only series remains informational.
+
+The TypeScript `compareRuns(base, head, options?)` API and the Python comparison model take
+complete histories. Config selection belongs to the comparison: `baseConfig` and `headConfig`
+(`base_config` and `head_config` in Python) are lists of the same selectors as the CLI flags,
+with no selection by default. Both CLIs pass histories before config selection to this rule.
+Removal eligibility uses the supplied head history before applying selectors, whether options
+are omitted or supplied. It never uses only the selected head runs. A genuinely absent eval
+can still be allowed without a filter or an extra history argument.
+The former selected-head plus fourth-history form is not supported.
+
+Config hash prefixes must identify at most one distinct full hash after all selectors for that
+side have matched. A field selector or a longer hash selector may disambiguate a short prefix.
+Several runs with the same full hash are not ambiguous. Both models and CLIs reject ambiguity;
+model errors name the base/head config option, and CLI errors retain the flag and input path.
+The shared [config selection cases](fixtures/cli/config-selection.json) pin ambiguity, field and
+hash disambiguation, unique prefixes and repeated runs with one full hash on both sides.
+
+The library cannot recover runs a caller discarded before calling it. A caller that filters
+arrays outside the library defines a smaller history; the library cannot distinguish that from
+a real removal. Use the comparison's config options with complete histories to retain provenance.
+The shared `gate-filtered-head-is-not-removed` fixture pins this rule for the commands and models.
 
 ## End-to-end fixtures
 

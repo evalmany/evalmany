@@ -38,7 +38,19 @@ def head_stopped(series: NotCompared) -> bool:
 
 def unpaired_regression(series: NotCompared) -> bool:
     """Gate reasons for a series that has no paired completed runs."""
-    return head_stopped(series) or "cost" in series
+    comparison = series.get("comparison")
+    return (
+        head_stopped(series)
+        or "cost" in series
+        or series.get("noComparableCases", False)
+        or (comparison is not None and comparison["regression"] is not None)
+        or (
+            series["base"] == "completed"
+            and series["head"] == "none"
+            and not series.get("baseNoVerdicts", False)
+            and not series.get("allowedRemoval", False)
+        )
+    )
 
 
 def gate_failure(
@@ -66,7 +78,10 @@ def gate_failure(
         or (not compared and stopped)
     ):
         return "regression"
-    if not evals and not missing_base:
+    only_removals = bool(not_compared) and all(
+        series.get("allowedRemoval") is True for series in not_compared
+    )
+    if not evals and not missing_base and not only_removals:
         return "nothing compared"
     return None
 

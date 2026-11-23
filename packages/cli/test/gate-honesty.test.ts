@@ -302,7 +302,7 @@ describe('gate honesty', () => {
     const head = await run(await history('zero-head', [], 4));
     const comparison = compareRuns([base], [head]);
     expect(comparison.regressed).toBe(true);
-    expect(comparison.evals[0]?.regression?.partial).toEqual({ ran: 0, size: 4 });
+    expect(comparison.notCompared[0]?.comparison?.regression?.partial).toEqual({ ran: 0, size: 4 });
   });
 });
 

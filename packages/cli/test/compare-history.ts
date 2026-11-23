@@ -16,7 +16,7 @@ export interface Scenario extends Sides {
     /** `classify` in the base directory: an older run, and the latest one. */
     classifyOld: string;
     classifyBase: string;
-    /** `classify` in the head directory: the completed run, and a later run that did not complete. */
+    /** `classify` in the head directory: the completed run, and an older incomplete run. */
     classifyHead: string;
     classifyCutOff: string;
     extractBase: string;
@@ -97,7 +97,7 @@ const AT_LEAST_ONE = { trials: 3, verdict: { atLeast: 1 }, earlyStop: false };
  * f 1 of 3). Head: another dataset (case g is new), another judge (template, model and rubric),
  * other labels, except `model`, so that the runs pair. b fails (1 of 3) and c errors; b has the tag
  * `regression`, so it regressed, and c only flipped; d passes now. The base directory has an older
- * run, and the head directory has a later run that did not complete.
+ * run, and the head directory has an older run that did not complete.
  *
  * `extract` has 10 cases and the verdict "one pass in three". Every case passes in both runs, but
  * the trial pass rate falls from 30 of 30 to 10 of 30, so no case flips and the rate regressed.
@@ -147,7 +147,7 @@ export async function writeScenario(dir: string): Promise<Scenario> {
       scorers: [exact, judgeScorer(HEAD_JUDGE)],
     });
     const classifyCutOff = await recordCutOff(head, {
-      time: '2026-10-03T11:00:00.000Z',
+      time: '2026-10-03T09:00:00.000Z',
       labels: HEAD_LABELS,
       script: { a: PASS, b: PASS },
       tags: TAGS,

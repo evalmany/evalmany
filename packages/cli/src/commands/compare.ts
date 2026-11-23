@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { plural } from '@trialkit/core/internal';
 import { evalText } from '../format.js';
 import { compareRuns } from '../model/compare.js';
-import { type ConfigSelector, matchesConfig } from '../model/config.js';
+import { type ConfigSelector, configAmbiguity, matchesConfig } from '../model/config.js';
 import { gateFailure, headStopped, unpairedRegression } from '../model/gate.js';
 import type { CompareOptions, Comparison } from '../model/types.js';
 import { hashValue, showApart } from '../model/value.js';
@@ -25,20 +25,22 @@ import { type Io, toJson, warn, writeOutput } from './output.js';
  */
 export async function compare(args: CompareArgs, io: Io): Promise<number> {
   const { base, head, options, format, out, failOnRegression } = args;
-  const { baseRuns, headRuns, problems, noBase } = await readSides(args, io);
+  const { baseRuns, headRuns, selectedRuns, problems, noBase } = await readSides(args, io);
   if (problems.length > 0) {
     for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
     return 1;
   }
   const comparison = compareRuns(baseRuns, headRuns, options);
   if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, io);
-  warnAboutGateTags(options, [...baseRuns, ...headRuns], io);
+  warnAboutGateTags(options, selectedRuns, io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
   await writeOutput(out, text, io);
   const failure = gateFailure(comparison, { failOnRegression, missingBase: noBase !== undefined });
   if (failure === 'regression') io.stderr(regressionMessage(comparison));
   if (failure === 'nothing compared') {
-    const lines = comparison.notCompared.map((series) => `- ${notComparedText(series)}\n`);
+    const lines = comparison.notCompared.map(
+      (series) => `- ${notComparedText(series, comparison.gate)}\n`,
+    );
     io.stderr(
       `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case that passed or failed in both runs:\n${lines.join('')}`,
     );
@@ -65,9 +67,11 @@ function missingBaseNotice(
 
 /** What `compare` reads from the two paths. */
 interface Sides {
-  /** The runs of the base that `--eval` and `--base-config` keep. */
+  /** Complete histories within the eval scope, before config selection. */
   baseRuns: readonly HistoryRun[];
   headRuns: readonly HistoryRun[];
+  /** Selected runs for gate-tag diagnostics. */
+  selectedRuns: readonly HistoryRun[];
   /** Why the command cannot go on: a side has no completed run. */
   problems: string[];
   /** Set when `--allow-missing-base` lets the command go on without a base: why the base has no run. */
@@ -103,12 +107,18 @@ async function readSides(
     ? noCompletedRun(base, baseRuns, evalName, baseConfig)
     : { text: `${base}: no such file or directory`, noRuns: true };
   const headLack = noCompletedRun(head, headRuns, evalName, headConfig);
+  const missingHead =
+    headRuns.selected.length > 0 ||
+    (headLack?.noRuns && baseRuns.selected.some((run) => run.completed))
+      ? undefined
+      : headLack;
   // A base without a run is the first run of a history: `--allow-missing-base` lets it be.
   const noBase = allowMissingBase && baseLack?.noRuns ? baseLack.text : undefined;
-  const lacks = [noBase === undefined ? baseLack : undefined, headLack];
+  const lacks = [noBase === undefined ? baseLack : undefined, missingHead];
   return {
-    baseRuns: baseRuns.selected,
-    headRuns: headRuns.selected,
+    baseRuns: baseRuns.ofEval,
+    headRuns: headRuns.ofEval,
+    selectedRuns: [...baseRuns.selected, ...headRuns.selected],
     problems: lacks.filter((lack) => lack !== undefined).map(({ text }) => text),
     noBase,
   };
@@ -139,14 +149,8 @@ function rejectAmbiguousHashes(
   runs: readonly HistoryRun[],
   configs: readonly ConfigSelector[],
 ): void {
-  const named = configs.find((config) => config.kind === 'hash');
-  const hashes = new Set(runs.flatMap(({ configHash }) => (configHash ? [configHash] : [])));
-  if (named && hashes.size > 1) {
-    const shown = showApart([...hashes].map(hashValue)).join(', ');
-    throw new UsageError(
-      `${named.label} matches ${plural(hashes.size, 'config')} in ${path}: ${shown}. Give more digits.`,
-    );
-  }
+  const ambiguity = configAmbiguity(runs, configs, path);
+  if (ambiguity !== undefined) throw new UsageError(ambiguity);
 }
 
 /** `trialkit: regression in 2 evals:`, and a line for each of them with its reasons. */
@@ -158,7 +162,7 @@ function regressionMessage({ evals, gate, notCompared }: Comparison): string {
       (comparison) =>
         `- ${evalText(comparison.name, comparison.key)}: ${regressionText(comparison, gate)}\n`,
     ),
-    ...unpaired.map((series) => `- ${notComparedText(series)}\n`),
+    ...unpaired.map((series) => `- ${notComparedText(series, gate)}\n`),
   ];
   return `trialkit: regression in ${plural(lines.length, 'eval')}:\n${lines.join('')}`;
 }

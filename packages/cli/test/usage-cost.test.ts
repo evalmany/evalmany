@@ -264,8 +264,22 @@ describe('usage reports and cost gate', () => {
       '--max-cost',
       '1',
     );
-    expect(output.code).toBe(0);
+    // The newest head is incomplete, so the comparison fails even though its last completed
+    // head is within the cost limit. Cost must not be reported as unknown.
+    expect(output.code).toBe(1);
+    expect(output.stderr).toContain('newest run in head did not complete');
     expect(output.stderr).not.toContain('head cost');
+
+    const overLimit = await cli(
+      'compare',
+      join(dir, 'absent-cost-base'),
+      combined,
+      '--allow-missing-base',
+      '--max-cost',
+      '0.5',
+    );
+    expect(overLimit.code).toBe(1);
+    expect(overLimit.stderr).toContain('head cost 1 USD exceeds 0.5 USD');
   });
 
   it('checks head-only series without confusing equal model names across evals', async () => {

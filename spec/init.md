@@ -75,7 +75,7 @@ One conflict stops everything: nothing is written, nothing is removed, and the e
 
 Init writes these lines to stdout, in this order. A line ends with `\n`.
 
-1. `Detected: ` and the detected items, separated by `, `. An item is a name and, in parentheses, where init found it (`npm (--pm)`).
+1. `Detected: ` and the detected items, separated by `, `. An item is a name and, when known, in parentheses where init found it (`npm (--pm)`).
 2. `No workflow: live model calls require a key.`, when CI is `github`, the model is not `fake`, replay is off, and no row concerns an existing workflow.
 3. One line for each row: the action, padded with spaces to 9 characters, one space, the path, and, for a row with a detail, two spaces and the detail.
 4. `install   ` and the install command, in one line.
@@ -154,6 +154,10 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 
 - The workflow runs on `pull_request`, never on `pull_request_target`. Its top-level permissions are `contents: read`.
 - Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `lzehrung/trialkit/action` is pinned to the commit of the release that wrote the workflow (the `# v<version>` comment is the version of the CLI). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
+- In Python, an editable source checkout resolves the action commit from its Git checkout when a
+  workflow is needed. If that is impossible, init refuses to write the workflow and says how to
+  obtain a valid pin. A Python wheel or source distribution requires a verified commit containing
+  `action/action.yml`; a wheel rebuilt from a generated source distribution keeps its embedded pin.
 - The workflow holds no key and no secret.
 - The job `compare` checks out the head without credentials, installs it and replays its evals. The step continues on error: `compare` decides. It then checks out the base commit to `.trialkit-base`, and installs it and replays its evals, unless the base has no copy of this workflow. A base without the workflow is the first run: the comparison gets `--allow-missing-base`.
 - The step that installs the head uses the frozen form (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`, `bun install --frozen-lockfile`, `uv sync --locked`) only when the package manager reads a lockfile for the project. That is a lockfile in the project folder, or a lockfile in a folder above it, up to the Git root, whose workspace lists the project. Otherwise it installs without the flag. A workspace lists a project that has a manifest when a pattern selects the project folder and no exclusion does. The patterns are `packages` in `pnpm-workspace.yaml` (a `!` pattern excludes); `workspaces` in the `package.json` for Yarn and Bun (an array, or an object with `packages`; a `!` pattern excludes); and `members` and `exclude` in `[tool.uv.workspace]` of the `pyproject.toml` for uv, where the project needs a `[project]` table. npm looks in the project folder only. A pattern is a path from the workspace folder with `*`, `**` (any number of folders, also none), `?` and `[...]`; a leading `./` and a trailing `/` do not count. [workspace-globs.json](fixtures/init/workspace-globs.json) pins the patterns. The step that installs the base always installs without the flag (`npm install`, `pnpm install`, `yarn install`, `bun install`, `uv sync`): the base checkout may lack the lockfile, or the membership, that the head has, and a plain install follows a lockfile that applies and does not fail when there is none.
@@ -161,6 +165,11 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 - The job `comment` needs `compare`, runs unless the run was cancelled and only for a pull request of the same repository, has no checkout, has the one right `pull-requests: write`, downloads the artifact and runs the comment action with the marker `<!-- <identity>-compare -->`.
 
 The workflow is the only place where the two CLIs must agree on the structure of a job. The commands in its steps differ by ecosystem.
+
+Workspace patterns match path text case-sensitively on every operating system, not the contents
+of the filesystem. Empty path segments and a leading `./` do not count. Only a complete `**`
+segment matches multiple folders. `?` matches one UTF-16 unit. An invalid character range matches
+no path.
 
 ## `.gitignore`
 

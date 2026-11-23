@@ -11,7 +11,7 @@ import {
   readHistory,
   renderComparison,
 } from '../src/index.js';
-import { trialRatesApart } from '../src/model/gate.js';
+import { gateFailure, trialRatesApart } from '../src/model/gate.js';
 import type { CaseRecord, CheckRecord } from '../src/read/types.js';
 import { writeGate } from './compare-history.js';
 import { runOfEval, useFixtures } from './helpers.js';
@@ -518,7 +518,7 @@ describe('the regression rule', () => {
     };
     const result = compareRuns([before], [after], { gateFlips: 'none' });
     expect(result.regressed).toBe(true);
-    expect(result.evals[0]?.regression?.stoppedEarly).toBe(true);
+    expect(result.notCompared[0]?.comparison?.regression?.stoppedEarly).toBe(true);
   });
 
   it('fails an incomplete head series and a head-only series above the cost limit', () => {
@@ -586,6 +586,20 @@ describe('the regression rule', () => {
 });
 
 describe('the options of the rule', () => {
+  it('accepts only a non-empty set of explicitly allowed removals when nothing is compared', () => {
+    const flags = { failOnRegression: true, missingBase: false };
+    const removed = compareRuns([runOfEval(base, 'flaky')], [], { allowRemoved: ['flaky'] });
+    expect(gateFailure(removed, flags)).toBeUndefined();
+    expect(gateFailure(compareRuns([], [], { allowRemoved: ['flaky'] }), flags)).toBe(
+      'nothing compared',
+    );
+    const mixed = compareRuns([runOfEval(base, 'flaky'), runOfEval(base, 'drop')], [], {
+      allowRemoved: ['flaky'],
+    });
+    expect(gateFailure(mixed, flags)).toBe('regression');
+    expect(gateFailure(mixed, { ...flags, failOnRegression: false })).toBe('nothing compared');
+  });
+
   it('resolves the defaults and says which rule the comparison used', () => {
     expect(compareRuns([], []).gate).toEqual({ flips: ['regression'], rate: true });
     const options = { by: undefined, gateFlips: undefined, gateRate: undefined } as never;
@@ -606,6 +620,11 @@ describe('the options of the rule', () => {
     expect(gate.flips).toEqual(['a', 'b']);
     expect(gate.flips).not.toBe(tags);
     expect(tags).toEqual(['a', 'b', 'a']);
+  });
+  it.each([null, 'name', [''], ['a', 1]])('rejects invalid allowRemoved %j', (value) => {
+    expect(() => compareRuns([], [], { allowRemoved: value } as never)).toThrow(
+      /allowRemoved must be a list of non-empty eval names, got/,
+    );
   });
 
   it.each([

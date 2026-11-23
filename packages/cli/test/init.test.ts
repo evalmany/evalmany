@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { main } from '../src/cli.js';
 import { ACTION_REPOSITORY, BRAND } from '../src/commands/init/branding.js';
@@ -182,6 +182,41 @@ describe('trialkit init', () => {
     ]);
     expect(existsSync(join(root, '.github'))).toBe(false);
   });
+
+  it.skipIf(process.platform !== 'win32')(
+    'passes version ranges to a real Windows npm shim',
+    async () => {
+      const root = scratch();
+      const bin = join(root, 'bin');
+      const capture = join(root, 'received.json');
+      put(
+        root,
+        'bin/record.cjs',
+        "require('node:fs').writeFileSync(process.env.TRIALKIT_CAPTURE, JSON.stringify(process.argv.slice(2)))",
+      );
+      put(
+        root,
+        'bin/npm.cmd',
+        `@echo off\r\n"${process.execPath}" "${join(bin, 'record.cjs')}" %*\r\n`,
+      );
+      vi.stubEnv('PATH', `${bin};${process.env['PATH'] ?? ''}`);
+      vi.stubEnv('TRIALKIT_CAPTURE', capture);
+      try {
+        const result = await run(root, ['--yes', '--install', '--pm', 'npm', '--ci', 'none']);
+        expect(result.code).toBe(0);
+        expect(JSON.parse(readFileSync(capture, 'utf8'))).toEqual([
+          'install',
+          '--save-dev',
+          '@trialkit/core@^0.1.0',
+          '@trialkit/vitest@^0.1.0',
+          'trialkit@^0.1.0',
+          'vitest@^5.0.3',
+        ]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it.each(['29.7.0', '30.0.0'])(
     'plans matching Jest and globals majors for installed %s',

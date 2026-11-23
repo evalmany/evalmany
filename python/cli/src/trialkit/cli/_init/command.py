@@ -143,7 +143,11 @@ def init(args: InitArgs, supplied: Io) -> int:
         pm=choice.pm.value,
         ci=choice.ci,
         force=args.force,
-        sha=_version.ACTION_COMMIT,
+        sha=(
+            _version.action_commit()
+            if choice.ci == "github" and (choice.model == "fake" or choice.replay)
+            else _version.ACTION_COMMIT
+        ),
     )
     files = file_plan(p, settings)
     command = install_command(choice.pm.value)

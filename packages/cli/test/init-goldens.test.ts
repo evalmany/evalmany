@@ -88,12 +88,22 @@ describe('init golden matrix', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' });
     expect(workflow.on).toBe('pull_request');
     expect(workflow.jobs.comment.permissions).toEqual({ 'pull-requests': 'write' });
+    expect(workflow.jobs.comment.needs).toBe('compare');
+    for (const job of Object.values(workflow.jobs) as { 'timeout-minutes'?: number }[]) {
+      expect(job['timeout-minutes']).toBeGreaterThan(0);
+    }
     const steps = [...workflow.jobs.compare.steps, ...workflow.jobs.comment.steps] as {
       uses?: string;
+      with?: Record<string, unknown>;
     }[];
-    for (const { uses } of steps) if (uses) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+    for (const step of steps) {
+      if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+      if (step.uses?.startsWith('actions/checkout@')) {
+        expect(step.with?.['persist-credentials']).toBe(false);
+      }
+    }
     expect(content).toContain(`${ACTION_REPOSITORY}@${SHA} # v${VERSION}`);
-    expect(content).not.toMatch(/pull_request_target|API_KEY/);
+    expect(content).not.toMatch(/pull_request_target|API_KEY|secrets\./);
   });
 
   // One call for every workflow. scripts/actionlint.mjs fails in CI when actionlint is not

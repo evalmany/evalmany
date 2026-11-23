@@ -315,7 +315,7 @@ A dataset hash or trial-policy change marks a run as not comparable to the previ
 
 Comparison pairs runs and cases by identity before it computes changes ([reference](../packages/cli/README.md#compare)).
 
-- A series is an eval plus the selected label, `config` hash or `config.<path>` values, by default `model`, and `compare` pairs the latest completed run of each series. **Why:** a matrix eval (one run per model) compared by eval name alone paired different models.
+- A series is an eval plus the selected label, `config` hash or `config.<path>` values, by default `model`. `compare` pairs the latest completed base run with the newest head run. An incomplete newest head is a regression. **Why:** a matrix eval (one run per model) compared by eval name alone paired different models, and an older successful head must not hide an incomplete newer run.
 - A case is left out only when both runs have an input hash for it and the hashes differ, so the first comparison after an upgrade, and a case that did not start, still count for the gate.
 - Rates count only cases that passed or failed on both sides. **Why:** rates over different case sets make a new hard case look like a regression.
 

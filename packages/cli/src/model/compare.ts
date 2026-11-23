@@ -1,5 +1,6 @@
 import { rateDifference } from '@trialkit/core';
 import { optionNames, plural, rejectUnknownKeys } from '@trialkit/core/internal';
+import { describeValue } from '@trialkit/core/util';
 import { evalText, policyValueText } from '../format.js';
 import { comparePassK, EARLY_STOP, estimates, passKs, stopsEarly } from '../rates.js';
 import {
@@ -12,7 +13,7 @@ import {
 } from '../read/types.js';
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
-import { byText, configDifferences } from './config.js';
+import { byText, configDifferences, configSelectors, selectConfigs } from './config.js';
 import { UnsafeCount } from './counts.js';
 import {
   caseFlipKind,
@@ -109,6 +110,9 @@ const OPTIONS = optionNames<CompareOptions>({
   gateRate: true,
   maxCost: true,
   k: true,
+  allowRemoved: true,
+  baseConfig: true,
+  headConfig: true,
 });
 const FLIP_ORDER: Record<FlipKind, number> = {
   regression: 0,
@@ -123,8 +127,8 @@ const MAX_LISTED_RUNS = 5;
 /**
  * Compares two sets of runs, for example the runs of the base branch and the runs of a pull
  * request. It pairs the runs by the eval and the values of the `by` names (default: `model`; a
- * label, `config` or `config.<path>`). For each pair of series, it takes the latest completed run
- * of each side and compares the outcome of each case and each set check, the pass rates (overall
+ * label, `config` or `config.<path>`). For each pair of series, it takes the latest completed base
+ * and the newest head run and compares the outcome of each case and each set check, the pass rates (overall
  * and per tag, over the cases that passed or failed in both runs), and what differs between the
  * runs: the dataset, the trial policy, the scorers, the judges, the config and the labels. A
  * config that differs is information, not a warning: it is what a comparison of two configs is
@@ -134,10 +138,10 @@ const MAX_LISTED_RUNS = 5;
  * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
  * without an input hash compares as before.
  *
- * The `regression` of each compared series names the reasons. A series without a completed run
- * on a side or a comparable case is listed in `notCompared` unless a gate reason applies. An
- * incomplete head or a failed head-only cost limit also sets `regressed`. See the regression
- * rule in the package README for the complete gate conditions.
+ * A missing head run or a series with no comparable cases is a regression when the base had a
+ * verdict. An incomplete newest head is also a regression. A removed eval can be allowed explicitly.
+ * Supply complete histories and use `baseConfig` / `headConfig` to select configs within them.
+ * Removal eligibility checks head before selection. Runs discarded by the caller are unknowable.
  *
  * Throws an `Error` that names the runs when a side has several completed runs of a series and no
  * run has a value for any `by` name: nothing tells those runs apart, so the latest run would stand
@@ -148,12 +152,28 @@ export function compareRuns(
   base: readonly HistoryRun[],
   head: readonly HistoryRun[],
   options: CompareOptions = {},
+  ...extra: []
 ): Comparison {
+  if (extra.length > 0) {
+    throw new TypeError(
+      'compareRuns: pass complete histories as base and head, and select configs with baseConfig/headConfig; a fourth history argument is not supported',
+    );
+  }
   rejectUnknownKeys('compareRuns', options, OPTIONS);
   const { by = DEFAULT_BY } = options;
   const k = options.k === undefined ? undefined : passKs(options.k, 'compareRuns');
   const gate = resolveGate(options);
-  const pairings = pairRuns(base, head, by);
+  const allowedNames = allowedRemovals(options.allowRemoved);
+  const headNames = new Set(allowedNames.size ? head.map((run) => run.evalName) : []);
+  const selectedBase = selectConfigs(
+    base,
+    configSelectors('compareRuns: baseConfig', options.baseConfig),
+  );
+  const selectedHead = selectConfigs(
+    head,
+    configSelectors('compareRuns: headConfig', options.headConfig),
+  );
+  const pairings = pairRuns(selectedBase, selectedHead, by);
   rejectAmbiguousRuns(pairings, by);
   const evals: EvalComparison[] = [];
   const notCompared: NotCompared[] = [];
@@ -161,7 +181,10 @@ export function compareRuns(
     try {
       const result = compareSeries(pairing, gate, k);
       if ('regression' in result) evals.push(result);
-      else notCompared.push(result);
+      else {
+        if (removalAllowed(result, allowedNames, headNames)) result.allowedRemoval = true;
+        notCompared.push(result);
+      }
     } catch (error) {
       if (error instanceof UnsafeCount || error instanceof FisherLimitError)
         error.context ??= evalText(pairing.name, pairing.key);
@@ -176,6 +199,29 @@ export function compareRuns(
     regressed:
       evals.some(({ regression }) => regression !== null) || notCompared.some(unpairedRegression),
   };
+}
+
+function allowedRemovals(value: unknown): Set<string> {
+  if (value === undefined) return new Set();
+  if (!Array.isArray(value) || value.some((name) => typeof name !== 'string' || name === '')) {
+    throw new TypeError(
+      `compareRuns: allowRemoved must be a list of non-empty eval names, got ${describeValue(value)}`,
+    );
+  }
+  return new Set(value);
+}
+
+function removalAllowed(
+  series: NotCompared,
+  allowed: Set<string>,
+  headNames: Set<string>,
+): boolean {
+  return (
+    series.base === 'completed' &&
+    series.head === 'none' &&
+    allowed.has(series.name) &&
+    !headNames.has(series.name)
+  );
 }
 
 /** The runs of both sides, grouped by eval and series (see `groupSeries`), sorted by eval, then key. */
@@ -244,7 +290,7 @@ function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly stri
   return [
     `cannot choose a run: a side has several completed runs of one eval, and no run has a value for ${byText(by)}. The runs may be one run for each model, and the comparison would use only the latest run.`,
     ...lines,
-    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other names with --by, for example config.model. --by= pairs the latest completed run of each eval.",
+    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other names with --by, for example config.model. --by= pairs runs by eval alone.",
   ].join('\n');
 }
 
@@ -256,7 +302,7 @@ function compareSeries(
 ): EvalComparison | NotCompared {
   const { name, key, base, head } = pairing;
   const baseLatest = latestCompleted(base);
-  const headLatest = latestCompleted(head);
+  const headLatest = latestHead(head);
   if (!(baseLatest && headLatest)) return unpairedSeries(pairing, baseLatest, headLatest, gate, k);
   if (baseLatest.run.runId === headLatest.run.runId) {
     throw new Error(
@@ -265,7 +311,7 @@ function compareSeries(
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
   const result = compareEval(name, key, baseLatest, headLatest, cases, gate, k);
-  if (cases.counted.length === 0 && result.regression === null) {
+  if (cases.counted.length === 0) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
       name,
@@ -273,6 +319,16 @@ function compareSeries(
       base: 'completed',
       head: 'completed',
       cases: { uncounted, inputChanged, onlyBase, onlyHead },
+      ...(baseLatest.run.cases.some(({ outcome }) => outcome === 'pass' || outcome === 'fail') && {
+        noComparableCases: true as const,
+      }),
+      comparison: result,
+      ...(result.regression?.cost && { cost: result.regression.cost }),
+      ...(result.regression?.partial && { headPartial: result.regression.partial }),
+      ...(result.regression?.stoppedEarly &&
+        result.head.stoppedBy && {
+          headStoppedBy: result.head.stoppedBy,
+        }),
       ...(result.passK && { passK: result.passK }),
       ...(result.pairwise && { pairwise: result.pairwise }),
       ...(result.checksOnlyBase && { checksOnlyBase: result.checksOnlyBase }),
@@ -289,7 +345,8 @@ function unpairedSeries(
   gate: GateRule,
   k: readonly number[] | undefined,
 ): NotCompared {
-  const cost = unpairedCost(head, headLatest, gate.maxCost);
+  const completedHead = headLatest ?? latestCompleted(head);
+  const cost = unpairedCost(head, completedHead, gate.maxCost);
   const headPartial = headLatest && partialRun(headLatest.run);
   const policy = (baseLatest ?? headLatest)?.run.policy;
   const reason =
@@ -299,6 +356,15 @@ function unpairedSeries(
     key,
     base: sideState(base, baseLatest),
     head: sideState(head, headLatest),
+    ...(baseLatest &&
+      head.length === 0 &&
+      !baseLatest.run.cases.some(({ outcome }) => outcome === 'pass' || outcome === 'fail') && {
+        baseNoVerdicts: true as const,
+      }),
+    ...(headLatest === undefined &&
+      completedHead !== undefined && {
+        headNewestIncomplete: true as const,
+      }),
     ...(k !== undefined && { passK: k.map((value) => notComputed(value, reason)) }),
     ...((baseLatest?.run.pairwise || headLatest?.run.pairwise) && {
       pairwise: comparePairwise(
@@ -344,11 +410,21 @@ function unpairedCost(
 }
 
 function latestCompleted(runs: readonly HistoryRun[]): Latest | undefined {
+  if (runs.length === 0) return undefined;
   const run = runs
     .filter((candidate) => candidate.completed)
     .sort(byStartTime)
     .at(-1);
   return run && { run, runs: runs.length };
+}
+
+/** A newer incomplete head must not be replaced by an older completed run. */
+function latestHead(runs: readonly HistoryRun[]): Latest | undefined {
+  let latest: HistoryRun | undefined;
+  for (const candidate of runs) {
+    if (latest === undefined || byStartTime(candidate, latest) > 0) latest = candidate;
+  }
+  return latest?.completed ? { run: latest, runs: runs.length } : undefined;
 }
 
 function sideState(runs: readonly HistoryRun[], latest: Latest | undefined): SideState {

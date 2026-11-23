@@ -1,7 +1,13 @@
 import { parseArgs } from 'node:util';
 import { errorMessage } from '@trialkit/core/util';
-import { CONFIG, type ConfigSelector, configPath, fieldMatch } from '../model/config.js';
+import {
+  CONFIG,
+  type ConfigSelector,
+  configPath,
+  configSelectors as parseConfigSelectors,
+} from '../model/config.js';
 import type { CompareOptions, SummaryOptions } from '../model/types.js';
+import { isIsoTime } from '../util.js';
 
 export type ReportFormat = 'html' | 'markdown' | 'json';
 type CompareFormat = 'text' | 'markdown' | 'json';
@@ -34,7 +40,6 @@ export interface CompareArgs {
 const REPORT_FORMATS: readonly string[] = ['html', 'markdown', 'json'] satisfies ReportFormat[];
 const COMPARE_FORMATS: readonly string[] = ['text', 'markdown', 'json'] satisfies CompareFormat[];
 const DEFAULT_HTML_FILE = 'trialkit-report.html';
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export const USAGE = `Usage: trialkit <command> [options]
        trialkit --version
@@ -72,7 +77,7 @@ trialkit compare <base> <head> [options]
 
   <base> and <head> are each a JSON Lines file or a directory of them. A series is the runs of one
   eval that have the same values of the --by names. For each series that both sides have, it
-  takes the latest completed run of each side and shows the cases that changed outcome, the change
+  takes the latest completed base run and the newest head run and shows the cases that changed outcome, the change
   of the pass rates (overall and per tag) with 95% intervals, and what differs between the runs
   (dataset, trial policy, scorers, judges, config, labels). A config that differs is shown, and it
   does not make the runs not comparable: it is what you compare. It compares a case only when both
@@ -84,7 +89,7 @@ trialkit compare <base> <head> [options]
   --by <names>           The labels whose values pair the runs, comma-separated. Default: model.
                          config is the config hash of a run, and config.<path> a field of the
                          config, for example config.model. An empty value (--by=) pairs the
-                         latest completed run of each eval.
+                         latest base and head runs of each eval.
   --base-config <match>  Use only the runs of <base> (--base-config) or of <head> (--head-config)
   --head-config <match>  whose config matches: a config hash (sha256: and its first digits, as a
                          report shows it) or <field>=<value>, for example model=gpt-5.2 or
@@ -106,18 +111,20 @@ trialkit compare <base> <head> [options]
                          - a case that passed or failed in base ended in error in head,
                          - a set check gets worse or loses its base verdict,
                          - the 95% interval of the change of the trial pass rate is below 0, or
-                         - the head run stopped, is partial, or never completed.
+                         - the head run stopped, is partial, or never completed,
+                         - the base has a verdict, but no head run or comparable case.
                          Another case that changed from pass to fail is shown as flipped, and
                          does not fail the gate.
   --gate-flips <tags>    The cases with one of these tags regress when they get worse or lose a
                          base verdict. Comma-separated; repeat for more tags.
                          all: every case. none: no case. Default: regression.
   --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
-  --max-cost <usd>       Fail when the head cost exceeds this amount, or a head trial's cost is
-                         unknown. A finite number >= 0. Default: no cost gate.
+  --max-cost <usd>       Fail when the latest completed head run's cost exceeds this amount or
+                         is unknown. A finite number >= 0. Default: no cost gate.
   --allow-missing-base   Exit with code 0, with a notice on stderr, when <base> does not exist or has
                          no run (of the --eval). For the first pull request, which has no history
                          yet. A <head> that has no run still fails.
+  --allow-removed <eval> Permit a deliberately removed eval with no head runs; repeatable.
 
   Exit codes: 0 the comparison is written, and with --fail-on-regression nothing regressed;
   1 a regression with --fail-on-regression, a side has no completed run (of the --eval and the
@@ -148,6 +155,7 @@ interface Values {
   'no-gate-rate'?: boolean | undefined;
   'max-cost'?: string | undefined;
   'allow-missing-base'?: boolean | undefined;
+  'allow-removed'?: string[] | undefined;
   'base-config'?: string[] | undefined;
   'head-config'?: string[] | undefined;
   help?: boolean | undefined;
@@ -174,6 +182,7 @@ export function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help
       'no-gate-rate': { type: 'boolean' },
       'max-cost': { type: 'string' },
       'allow-missing-base': { type: 'boolean' },
+      'allow-removed': { type: 'string', multiple: true },
       'base-config': { type: 'string', multiple: true },
       'head-config': { type: 'string', multiple: true },
       help: { type: 'boolean', short: 'h' },
@@ -196,6 +205,7 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
     'no-gate-rate',
     'max-cost',
     'allow-missing-base',
+    'allow-removed',
     'base-config',
     'head-config',
   ]);
@@ -232,6 +242,10 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
   }
   const baseConfig = configSelectors('--base-config', values['base-config']);
   const headConfig = configSelectors('--head-config', values['head-config']);
+  const allowRemoved = values['allow-removed'];
+  if (allowRemoved?.some((name) => name === '')) {
+    throw new UsageError('--allow-removed must be a non-empty eval name, got ""');
+  }
   // The two sides differ in config on purpose, so the hash of the whole config cannot pair runs.
   const configChosen = baseConfig.length + headConfig.length > 0;
   return {
@@ -242,6 +256,9 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
       ...byOption(values, configChosen ? [CONFIG] : []),
       ...gateOptions(values),
       ...(values.k !== undefined && { k: parseK(values.k) }),
+      ...(allowRemoved !== undefined && { allowRemoved }),
+      ...(values['base-config'] !== undefined && { baseConfig: values['base-config'] }),
+      ...(values['head-config'] !== undefined && { headConfig: values['head-config'] }),
     },
     baseConfig,
     headConfig,
@@ -281,36 +298,12 @@ function byOption({ by }: Values, leftOut: readonly string[] = []): { by?: strin
   return { by: names.filter((name) => !leftOut.includes(name)) };
 }
 
-/** `sha256:` and at least one hex digit: a config hash, or the start of one. */
-const HASH_START = /^sha256:[0-9a-f]+$/;
-
 /** The selectors of `--base-config` or `--head-config`: each option that was given, in order. */
 function configSelectors(flag: string, given: readonly string[] | undefined): ConfigSelector[] {
-  return (given ?? []).map((text) => configSelector(flag, text));
-}
-
-/**
- * A config hash, `sha256:` and its first hex digits, or `<field>=<value>`. The field is a path of
- * keys, joined by `.`. A report shows a short hash with a `…` at its end, so the `…` may be there.
- * The value is JSON when it is JSON, and a string when it is not (see `fieldMatch`).
- */
-function configSelector(flag: string, text: string): ConfigSelector {
-  const label = `${flag} ${text}`;
-  const prefix = text.endsWith('…') ? text.slice(0, -1) : text;
-  if (HASH_START.test(prefix)) return { kind: 'hash', label, prefix };
-  const at = text.indexOf('=');
-  const path = at > 0 ? text.slice(0, at).split('.') : [];
-  if (path.length === 0 || path.includes('')) {
-    throw new UsageError(
-      `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${text}". A <value> that is JSON means that JSON value (x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).`,
-    );
-  }
   try {
-    return { kind: 'field', label, path, match: fieldMatch(text.slice(at + 1)) };
+    return parseConfigSelectors(flag, given);
   } catch (error) {
-    throw new UsageError(
-      `${label}: the value is JSON that no config can hold (${errorMessage(error)})`,
-    );
+    throw new UsageError(errorMessage(error));
   }
 }
 
@@ -366,17 +359,10 @@ function splitList(text: string): string[] {
 }
 
 function parseSince(text: string): Date {
-  const date = new Date(text);
-  if (!ISO_DATE.test(text) || Number.isNaN(date.getTime()) || rollsOver(text)) {
+  if (!isIsoTime(text)) {
     throw new UsageError(`--since must be an ISO 8601 date or date-time, got "${text}"`);
   }
-  return date;
-}
-
-/** True when the month has no such day. V8 reads `2026-02-30` as March 2 and does not refuse it. */
-function rollsOver(text: string): boolean {
-  const day = text.slice(0, 10);
-  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day;
+  return new Date(text);
 }
 
 function parseK(text: string): number[] {

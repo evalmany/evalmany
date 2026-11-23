@@ -53,6 +53,8 @@ trialkit cases from-traces traces/ --out evals/draft.jsonl --redact ./redact.mjs
 
 The redaction module exports a default function that takes and returns `TraceContent`: `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Redact provenance and score names as well as input, output and spans. You may omit `service` or remove scores; the other provenance fields must remain nonblank strings and `file` must remain a base name. Pass `--no-redact` only when retaining production data is intentional. The command reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows, with at most 128 MiB of input. It writes the new case file and `<name>.evidence.jsonl` without overwriting either. Outputs are evidence, not expected answers; review both files before committing.
 
+Give exactly one of `--redact <module>` and `--no-redact`. The `--out` path must end in `.yaml`, `.yml` or `.jsonl`; `trialkit cases --help` lists the options.
+
 `--attribute key=value` and `--score-below name=number` can be repeated; all filters, including `--error`, must match. Attribute values are parsed as JSON when possible. `--input` and `--output` choose attribute names (defaults: `input.value` and `output.value`); `--existing` names a case file whose inputs must not repeat; `--limit` sets the number of new cases (default: 50, newest first). The command reports malformed input, duplicates and skipped traces. It exits 1 when it writes no case, and 2 for invalid arguments or a missing cases peer.
 
 ## Example
@@ -146,26 +148,27 @@ npx trialkit compare main-results pr-results --by= --fail-on-regression
 npx trialkit compare main-results pr-results --k 1,3
 ```
 
-Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed run on each side. It compares only shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. A config change is reported but is not itself a comparability warning.
+Each side is a JSON Lines file or a directory of them. For every eval and `--by` series, `compare` uses the latest completed base run and the newest head run. An incomplete newest head run is a regression, even when an older run completed. It compares only shared cases with the same recorded input hash (or a missing hash); rates use cases that are `pass` or `fail` in both runs. It lists changed inputs, uncounted cases, and series that were not compared. When both runs exist but no case is comparable, it still shows their run and outcome evidence without comparable rates. A config change is reported but is not itself a comparability warning.
 
 A case in both runs whose outcome differs is a `regression` (a gated case from pass to fail or error), `errored` (any other case from pass or fail to error; it fails the gate too), `flipped` (any other pass to fail), an `improvement` (fail or error to pass) or a `change`. A change in dataset hash, policy, scorer version, judge template, prompt hash, settings hash, prompt source or model warns; a change in config or labels only informs. The prompt source of a judge is `built-in` or `override` (`@trialkit/judge`: a `metricJudge` with a `prompt`), and a history that records none is `built-in`. It has its own line, `judge <scorer> prompt source: built-in → override`, so an override that has the text of the built-in prompt is still a change. Long or multiline config text displays as a short hash.
 
-| Option                  | Default       | Meaning                                                                                                                   |
-| ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `--by <names>`          | `model`       | Comma-separated labels, `config`, or `config.<path>` that pair runs. `--by=` pairs the latest completed run of each eval. |
-| `--base-config <match>` | All base runs | Repeatable base selector: a `sha256:` hash prefix or `<field>=<value>`.                                                   |
-| `--head-config <match>` | All head runs | Repeatable head selector, with the same syntax.                                                                           |
-| `--eval <name>`         | All evals     | Keep one eval.                                                                                                            |
-| `--k <list>`            | Off           | Compare pass@k and pass^k over the same eligible cases; no gate.                                                          |
-| `--format <format>`     | `text`        | `text`, `markdown`, or `json`.                                                                                            |
-| `--out <file>`          | stdout        | Output file, or `-` for stdout.                                                                                           |
-| `--fail-on-regression`  | Off           | Exit 1 when a series meets the regression rule below.                                                                     |
-| `--gate-flips <tags>`   | `regression`  | Repeatable, comma-separated case tags for the flip gate; `all` and `none` stand alone.                                    |
-| `--no-gate-rate`        | Off           | Disable the trial-pass-rate condition in the regression rule.                                                             |
-| `--max-cost <usd>`      | No cost gate  | Finite non-negative USD limit for the latest completed head run; unknown cost fails it.                                   |
-| `--allow-missing-base`  | Off           | Allow a missing base path or no base run of the selected eval; report the first run on stderr.                            |
-| `-h`, `--help`          | —             | Print usage and exit 0.                                                                                                   |
-| `--version`             | —             | Print the version and exit 0.                                                                                             |
+| Option                   | Default       | Meaning                                                                                           |
+| ------------------------ | ------------- | ------------------------------------------------------------------------------------------------- |
+| `--by <names>`           | `model`       | Comma-separated labels, `config`, or `config.<path>` that pair runs. `--by=` pairs by eval alone. |
+| `--base-config <match>`  | All base runs | Repeatable base selector: a `sha256:` hash prefix or `<field>=<value>`.                           |
+| `--head-config <match>`  | All head runs | Repeatable head selector, with the same syntax.                                                   |
+| `--eval <name>`          | All evals     | Keep one eval.                                                                                    |
+| `--k <list>`             | Off           | Compare pass@k and pass^k over the same eligible cases; no gate.                                  |
+| `--format <format>`      | `text`        | `text`, `markdown`, or `json`.                                                                    |
+| `--out <file>`           | stdout        | Output file, or `-` for stdout.                                                                   |
+| `--fail-on-regression`   | Off           | Exit 1 when a series meets the regression rule below.                                             |
+| `--gate-flips <tags>`    | `regression`  | Repeatable, comma-separated case tags for the flip gate; `all` and `none` stand alone.            |
+| `--no-gate-rate`         | Off           | Disable the trial-pass-rate condition in the regression rule.                                     |
+| `--max-cost <usd>`       | No cost gate  | Finite non-negative USD limit for the latest completed head run; unknown cost fails it.           |
+| `--allow-missing-base`   | Off           | Allow a missing base path or no base run of the selected eval; report the first run on stderr.    |
+| `--allow-removed <eval>` | Off           | Repeat to permit an eval with no head runs to be removed deliberately.                            |
+| `-h`, `--help`           | —             | Print usage and exit 0.                                                                           |
+| `--version`              | —             | Print the version and exit 0.                                                                     |
 
 A selector's field value is JSON when valid JSON, otherwise a string. Repeat selectors require every match. A config selector removes whole `config` from pairing because the sides intentionally differ; `config.<path>` still pairs. Ambiguous hash prefixes and malformed selectors exit 2.
 
@@ -180,7 +183,7 @@ with the same input. They show each side's counts, win and not-worse rates, orde
 change. They count cases left out. If no scored case matches, they show each available full-run
 summary with no change. Pairwise results do not affect the gate.
 
-Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable rule detected a regression. It does not prove that no regression occurred. Exit code 1 means a selected side has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum or a Fisher test above the computation limit. The command writes output before code 1 for a comparison or cost gate; it writes no output when it cannot select a completed run. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
+Exit code 0 means the comparison was written and, with `--fail-on-regression`, no applicable rule detected a regression. It does not prove that no regression occurred. Exit code 1 means the base has no completed run, nothing was comparable, a series cannot choose a run, a gate failed, or an operational error occurred. Exit code 2 means invalid arguments, a missing input path, an unsafe count sum or a Fisher test above the computation limit. The command writes output before code 1 for a comparison or cost gate. `--allow-missing-base` does not allow a missing head, a base with no matching config or an incomplete base; an enabled cost gate still runs.
 
 ### The regression rule
 
@@ -191,10 +194,11 @@ A series fails the gate when any applicable condition is true:
 3. A base `pass` or `fail` ends in head `error`, regardless of tags.
 4. A set check changes from `pass` to `fail` or `error`, or a base `pass` or `fail` check is absent, skipped or errored in head. Checks present on only one side are listed.
 5. Unless `--no-gate-rate` is set, the 95% interval of the overall trial-pass-rate change is wholly below 0. When either run stops early with multiple trials and `trials`, `verdict` or `earlyStop` differs, trial rates are not compared and this rule does not run. The output gives the reason; the other rules still apply. A difference only in `errorRetries` does not disable it.
-6. The head has `stoppedBy`, has fewer case results than its recorded dataset size, or has runs but none completed.
+6. The head has `stoppedBy`, has fewer case results than its recorded dataset size, or its newest run did not complete.
 7. With `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
+8. A completed base series has a pass or fail case, but no head run or no comparable cases.
 
-`--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other `pass` to `fail` changes are listed as flips but do not gate the command. A series absent on one side is `notCompared`; it does not fail by itself, but the command exits 1 with no compared series unless `--allow-missing-base` allowed a missing base. A stopped, incomplete, or partial head still fails when no case can be compared, including a head-only series.
+`--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other `pass` to `fail` changes are listed as flips but do not gate the command. A series absent on one side is `notCompared`; a new head-only series is informational. A deliberately removed eval can be permitted by repeating `--allow-removed <eval>`; the eval must have no runs in the unfiltered head history, so `--head-config` cannot make it appear removed. This does not waive incomplete runs, zero comparable cases or any other rule. With no compared series, the command exits 1 unless `--allow-missing-base` allowed a missing base or every selected series is an explicitly allowed removal.
 
 Tagged flips have no noise allowance. Tag cases that must pass even in a sampled run; for `k`
 independent tagged cases with case-pass probability `P`, the chance of at least one pass-to-fail
@@ -236,20 +240,41 @@ another series was compared, subject to the incomplete-head and cost rules.
 
 The package root exports these functions:
 
-| Export                                    | Contract                                                                                                                                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readHistory(paths)`                      | Reads files without attachments and returns `{ runs, warnings }`; warnings cover invalid lines and spans.                                                                         |
-| `summarizeHistory(runs, options?)`        | Builds the report model. `SummaryOptions`: `by` (`['model', 'prompt']`), `mark` (prompt when appropriate), `evalName`, `since`, `last`, and `k` (off).                            |
-| `readTrials(runs, onWarning?)`            | Reads the task attachments, validated spans and logs of runs (`{ runId, file }`, such as the runs of a summary's series). Calls `onWarning` for malformed logs and sequence gaps. |
-| `renderReport(summary, format?, trials?)` | Renders `html` (default) or `markdown`; trials add trace and log evidence.                                                                                                        |
-| `compareRuns(base, head, options?)`       | Builds a comparison. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), `maxCost`, and `k` (both off).                                    |
-| `renderComparison(comparison, format?)`   | Renders `text` (default) or `markdown`; serialize the returned models with `JSON.stringify` for JSON.                                                                             |
+| Export                                    | Contract                                                                                                                                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readHistory(paths)`                      | Reads files without attachments and returns `{ runs, warnings }`; warnings cover invalid lines and spans.                                                                                                         |
+| `summarizeHistory(runs, options?)`        | Builds the report model. `SummaryOptions`: `by` (`['model', 'prompt']`), `mark` (prompt when appropriate), `evalName`, `since`, `last`, and `k` (off).                                                            |
+| `readTrials(runs, onWarning?)`            | Reads the task attachments, validated spans and logs of runs (`{ runId, file }`, such as the runs of a summary's series). Calls `onWarning` for malformed logs and sequence gaps.                                 |
+| `renderReport(summary, format?, trials?)` | Renders `html` (default) or `markdown`; trials add trace and log evidence.                                                                                                                                        |
+| `compareRuns(base, head, options?)`       | Builds a comparison from complete histories. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), `maxCost`, `k`, `allowRemoved`, `baseConfig`, and `headConfig` (all off). |
+| `renderComparison(comparison, format?)`   | Renders `text` (default) or `markdown`; serialize the returned models with `JSON.stringify` for JSON.                                                                                                             |
 
 `readHistory` reports a count above `2^53 - 1` as an invalid line. `readHistory`,
 `summarizeHistory` and `compareRuns` throw an `Error` named `UnsafeCount` when a count sum exceeds
 that limit; the class is not exported. The CLI catches it, prints the run or series, and exits 2.
 
-`compareRuns` validates gate options and rejects an ambiguous series. It does not select configs; filter the `HistoryRun[]` first. `Comparison` has `by`, resolved `gate`, `evals`, `notCompared`, and `regressed`. A compared eval exposes runs, differences, rates, tags, flips, checks, optional usage and metric changes, and `regression`. A `notCompared` series can carry a failed `cost` limit, `headStoppedBy`, or `headPartial`; `regressed` includes these and incomplete head series.
+`compareRuns` validates gate options and rejects an ambiguous series. Pass complete histories;
+`baseConfig` and `headConfig` select runs inside the comparison. Each is a list of config hash
+prefixes or `<field>=<value>` selectors, with the same syntax as the CLI flags. Multiple selectors
+must all match. Omit them to compare unfiltered histories.
+A hash prefix must identify at most one distinct full hash after the other selectors have matched.
+Several runs with the same full hash are allowed. An ambiguous prefix throws an error naming
+`baseConfig` or `headConfig`; the CLI reports the corresponding flag and input path.
+
+`allowRemoved` permits named evals only when no run of the eval exists in the supplied head
+history **before** config selection. For example,
+`compareRuns(base, head, { headConfig: ['cohort=selected'], allowRemoved: ['B'] })`
+does not permit removing B if head contains a B run with another config. Both the CLI and the
+library use this rule. Ordinary calls need no extra history argument.
+The former selected-head plus fourth-history argument is rejected; migrate to complete histories
+and config options.
+
+The library cannot recover data a caller discarded outside it. If the caller filters arrays
+first, those arrays define the complete histories for the call; a discarded eval is
+indistinguishable from a genuine removal. Use the config options rather than prefiltering arrays
+to preserve this evidence. Without config options, a genuinely absent eval can still be allowed.
+
+`Comparison` has `by`, resolved `gate`, `evals`, `notCompared`, and `regressed`. A compared eval exposes runs, differences, rates, tags, flips, checks, optional usage and metric changes, and `regression`. A paired `notCompared` series has a nested `comparison` with run and outcome evidence even when no case is comparable; it can also carry `noComparableCases`, `baseNoVerdicts`, `allowedRemoval`, `headNewestIncomplete`, a failed `cost` limit, `headStoppedBy`, or `headPartial`.
 
 `compareRuns` and `summarizeHistory` reject option keys they do not declare.
 
