@@ -63,6 +63,8 @@ function withoutStack({ name, message, cause }: TrialError): TrialError {
 /**
  * Wraps the reporter of a history that goes into git. The stack of an error lists the folders of the
  * machine that ran the eval, with the name of its user, so the copy has no stack, in a cause too.
+ * The same helper is in examples/config-from-db/promote.ts: each example stays copyable on its own,
+ * so a fix goes into both.
  */
 export function withoutStacks(reporter: Reporter): Reporter {
   return {
@@ -86,7 +88,7 @@ export async function compareModels(
   const { CI } = process.env;
   const results = await Promise.all(
     models.map(async (model) => {
-      const client = clientFor(mode, modelPath('cassettes', set, model, '.json'));
+      const client = clientFor(mode, modelPath('cassettes', set, model, '.json'), set);
       const result = await run(client, model, {
         concurrency: 4,
         reporters: reporters(model),

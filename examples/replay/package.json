@@ -7,7 +7,7 @@
   "scripts": {
     "test": "vitest run",
     "replay": "node scripts/replay.ts",
-    "record": "node scripts/replay.ts --save",
+    "record": "node scripts/record.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

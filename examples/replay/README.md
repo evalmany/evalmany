@@ -4,11 +4,11 @@ Record the HTTP calls of the OpenAI client once, then replay them with the serve
 
 Run these in this directory. Node.js 22.23.4 or later.
 
-| Command       | What it does                                                        |
-| ------------- | ------------------------------------------------------------------- |
-| `pnpm test`   | Records, then checks order, a used-up prompt, and a missing prompt. |
-| `pnpm replay` | Prints the replies and the two 404 messages.                        |
-| `pnpm record` | Does what `pnpm replay` does, and writes `cassettes/chat.json`.     |
+| Command       | What it does                                                                                              |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm test`   | Checks the committed cassette against a new local recording, then checks reply order and both 404 errors. |
+| `pnpm record` | Records the local server, closes it, and writes `cassettes/chat.json`.                                    |
+| `pnpm replay` | Reads `cassettes/chat.json` without starting a server. Prints the replies and both 404 messages.          |
 
 `pnpm replay` prints:
 
@@ -20,15 +20,17 @@ missing: 404 No recording matches POST https://replay.invalid/v1/chat/completion
 ```
 
 - The client always uses `https://replay.invalid/v1`. During a recording, `fetchLocal` sends that call to the local server, and the cassette keeps the placeholder URL, so the port is not part of the request. Replay uses `replayFetch` and no network.
-- The server gives each fixed string of `src/replies.ts` once, in order. A further call is an HTTP error, and the cassette does not keep it. `cassettes/chat.json` does not exist until `pnpm record` writes it.
-- Replay answers the recorded replies of a prompt in order. A call after the last one gets HTTP 404 `{ "error": { "message" } }`, and its message says that the recorded responses are used up: the run made more identical calls than the recording. Each prompt and each new `replayFetch` keeps its own count. A missing prompt gets the same 404 shape: the message names the request and ends with the hint. The client throws `NotFoundError`, and `runEval` ends that case in `error`. `maxRetries` is 0, because a retry would get the same 404.
+- The server returns each reply from `src/replies.ts` once, in order. The cassette does not keep HTTP errors. If a client, prompt or reply change makes the committed cassette stale, run `pnpm record`, then `pnpm format` at the repository root.
+- Each `replayFetch` counts calls per prompt. A call after the last reply gets HTTP 404 and a message that the recorded responses are used up. A missing prompt also gets 404, with the request and recording hint. The client throws `NotFoundError`, and `runEval` marks the case `error`. `maxRetries` is 0 because a retry would get the same 404.
 
 ## Files
 
-| File                | Role                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/session.ts`    | `createClient`. `API_KEY` is `not-a-real-key`. Recording and replay pass different `fetch` wrappers. |
-| `src/backend.ts`    | Local server for `POST /v1/chat/completions`.                                                        |
-| `src/replies.ts`    | Fixed assistant strings. Not a hosted model.                                                         |
-| `scripts/replay.ts` | `pnpm replay` and `pnpm record`.                                                                     |
-| `replay.test.ts`    | Records, then replays.                                                                               |
+| File                  | Role                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/session.ts`      | `createClient`. `API_KEY` is `not-a-real-key`. Recording and replay pass different `fetch` wrappers. |
+| `src/backend.ts`      | Local server for `POST /v1/chat/completions`.                                                        |
+| `src/replies.ts`      | Fixed assistant strings. Not a hosted model.                                                         |
+| `scripts/record.ts`   | `pnpm record`: records the local server and writes the cassette.                                     |
+| `scripts/replay.ts`   | `pnpm replay`: replays the cassette with no server.                                                  |
+| `cassettes/chat.json` | The recording. Two replies for each of two prompts.                                                  |
+| `replay.test.ts`      | Records, then replays. Reloads a file, and checks the committed cassette.                            |

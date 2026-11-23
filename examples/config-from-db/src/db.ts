@@ -2,7 +2,8 @@
 // for each named config, and `tickets`, the cases of the eval. The app reads its config here, so a
 // person can change what the app does without a deploy. Only this module knows how the rows are
 // stored.
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { casesFromRows } from '@trialkit/core';
@@ -41,36 +42,22 @@ function readTables(): Tables {
   return JSON.parse(readFileSync(file(), 'utf8'));
 }
 
-/**
- * Replaces the file in one step: the text goes to a temporary file in the same folder, and a rename
- * puts it over `db.json`. A crash or a full disk leaves the old database, never half of the new one.
- */
+/** Replace both tables together. An incomplete write must not change the database. */
 function writeTables(tables: Tables): void {
   const path = file();
-  const temporary = `${path}.${process.pid}.tmp`;
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  const mode = statSync(path).mode & 0o777;
   try {
-    writeFileSync(temporary, `${JSON.stringify(tables, null, 2)}\n`);
-    replace(temporary, path);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
-
-/**
- * Renames `from` over `to`. On Windows a rename fails with EPERM or EBUSY for a moment while another
- * process (a reader, an antivirus scan) has the file open, so it tries again a few times.
- */
-function replace(from: string, to: string): void {
-  for (let attempt = 1; ; attempt++) {
+    writeFileSync(temporary, `${JSON.stringify(tables, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    chmodSync(temporary, mode);
+    renameSync(temporary, path);
+  } catch (error) {
     try {
-      renameSync(from, to);
-      return;
-    } catch (error) {
-      const { code } = error as { code?: unknown };
-      if (attempt === 10 || (code !== 'EPERM' && code !== 'EBUSY')) throw error;
-      // A short synchronous wait: the writers of this module are synchronous.
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * attempt);
+      rmSync(temporary, { force: true });
+    } catch (cleanup) {
+      throw new Error(`Could not remove ${temporary}: ${String(cleanup)}`, { cause: error });
     }
+    throw error;
   }
 }
 

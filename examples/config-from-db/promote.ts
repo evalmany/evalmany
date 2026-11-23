@@ -1,6 +1,6 @@
 // Runs the eval on the production config and on a candidate config, and asks `trialkit compare`
 // whether the candidate may replace production. The script (`scripts/promote.ts`) and the test use it.
-import { spawnSync } from 'node:child_process';
+import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,13 @@ import { runOptions, ticketsDataset, triageEval } from './triage.eval.ts';
 
 /** The JSON Lines record of each recorded run, with the config that it ran. */
 const HISTORY = fileURLToPath(new URL('./history', import.meta.url));
+
+/**
+ * The longest that `trialkit compare` may run. A safety net for a CLI that hangs, not a bound on
+ * speed. It is shorter than the test limit of vitest.config.ts (60 s), so a hung CLI fails the test
+ * with the reason `ETIMEDOUT` and does not leave Vitest waiting for a call that never returns.
+ */
+const COMPARE_TIMEOUT_MS = 30_000;
 
 interface EvaluatedRun {
   result: RunResult;
@@ -99,7 +106,9 @@ function withoutStack({ name, message, cause }: TrialError): TrialError {
 /**
  * Wraps the reporter of a history that goes into git. The stack of an error lists the folders of the
  * machine that ran the eval, with the name of its user, so the copy has no stack, in a cause too.
- * Core records at most three causes, so the recursion ends.
+ * Core records at most three causes, so the recursion ends. The same helper is in
+ * examples/compare-models/compare-models.ts: each example stays copyable on its own, so a fix goes
+ * into both.
  */
 export function withoutStacks(reporter: Reporter): Reporter {
   return {
@@ -120,24 +129,58 @@ export function withoutStacks(reporter: Reporter): Reporter {
  * `model` too.
  */
 function compareConfigs(history: string, baseHash: string, headHash: string) {
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    [
-      trialkitBin(),
-      'compare',
-      history,
-      history,
-      '--by',
-      'config',
-      '--base-config',
-      baseHash,
-      '--head-config',
-      headHash,
-      '--fail-on-regression',
-    ],
-    { encoding: 'utf8' },
-  );
-  return { status: status ?? 1, stdout, stderr };
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-compare-'));
+  const report = join(dir, 'comparison.txt');
+  try {
+    const child = spawnSync(
+      process.execPath,
+      [
+        trialkitBin(),
+        'compare',
+        history,
+        history,
+        '--by',
+        'config',
+        '--base-config',
+        baseHash,
+        '--head-config',
+        headHash,
+        '--fail-on-regression',
+        '--out',
+        report,
+      ],
+      { encoding: 'utf8', timeout: COMPARE_TIMEOUT_MS },
+    );
+    return cliOutput(child, report);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Only a completed comparison writes the fresh report. Startup output is not a verdict. */
+export function cliOutput(
+  {
+    error,
+    signal,
+    status,
+    stdout,
+    stderr,
+  }: Pick<SpawnSyncReturns<string>, 'error' | 'signal' | 'status' | 'stdout' | 'stderr'>,
+  report?: string,
+) {
+  if (error)
+    throw new Error(`trialkit compare did not run to the end: ${error.message}`, { cause: error });
+  if (status === null) throw new Error(`trialkit compare ended on the signal ${signal}`);
+  const written = report && `trialkit: wrote ${report}`;
+  const lines = stderr.split('\n');
+  if (status !== 0 && !(status === 1 && written && lines.includes(written))) {
+    throw new Error(`trialkit compare failed (exit ${status}): ${stderr.trim()}`);
+  }
+  return {
+    status,
+    stdout: report ? readFileSync(report, 'utf8') : stdout,
+    stderr: written ? lines.filter((line) => line !== written).join('\n') : stderr,
+  };
 }
 
 /** A reporter that keeps the config hash that each run recorded, by run id. */
@@ -156,7 +199,10 @@ function configHashes(): Reporter & { of(runId: string): string } {
   };
 }
 
-/** The `trialkit` command that this app installed: the file that its `bin` names, for Node.js to run. */
+/**
+ * The `trialkit` command that this app installed: the file that its `bin` names, for Node.js to run.
+ * The same function is in examples/history/src/history.ts: each example stays copyable on its own.
+ */
 function trialkitBin(): string {
   const manifest = createRequire(import.meta.url).resolve('trialkit/package.json');
   const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { trialkit: string } };

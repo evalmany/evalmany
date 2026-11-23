@@ -10,7 +10,7 @@ pnpm history       # regression: exits 1
 pnpm history:pass  # unchanged behavior: exits 0
 ```
 
-`pnpm history` writes two baseline runs of the `priority` rule and one run of the `first-match` candidate, prints the report, then compares the candidate with the baseline and exits 1. The excerpt cuts the report, the tables, and the `Source JSONL` lines. The run ids and times change in each run:
+`pnpm history` writes two baseline runs of the `priority` rule and one run of the `first-match` candidate, prints the report, then compares the candidate with the baseline and exits 1. A `trialkit` call that cannot run, or that does not end within 30 seconds, exits 2: it has no verdict. The excerpt cuts the report, the tables, and the `Source JSONL` lines. The run ids and times change in each run:
 
 ```text
 ## trialkit compare

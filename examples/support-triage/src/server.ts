@@ -1,5 +1,9 @@
 // The ticket reaches `triageTicket` unchanged, so one cassette replays for this service and the component eval.
 // A failed request is logged with the `x-request-id` of the response.
+//
+// The HTTP plumbing (`HttpError`, `readBody`, `send`, and the start and close of the server) is the
+// same as in examples/blackbox/src/server.ts. Each example stays copyable on its own, so a fix goes
+// into both.
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { ModelTarget } from './model.ts';

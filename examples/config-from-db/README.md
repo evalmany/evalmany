@@ -26,8 +26,8 @@ Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the ke
 
 ```text
 $ pnpm promote candidate
-ticket-category [model=replay:z-ai/glm-5.3-flash, configName=production]: 7 pass (run f578b95e-b13b-474d-a2a6-24c90a86d85c)
-ticket-category [model=replay:z-ai/glm-5.3-flash, configName=candidate]: 5 pass, 2 fail (run 33dcf4a6-57f8-462e-8cec-4086a20d5d39)
+ticket-category [model=replay:z-ai/glm-5.3-flash, configName=production]: 7 pass (run 7aa9a121-1f37-4752-b5d8-34142ca5e130)
+ticket-category [model=replay:z-ai/glm-5.3-flash, configName=candidate]: 5 pass, 2 fail (run fefe85ba-a512-4cf0-b551-905b81cc880b)
   ✗ crash-and-charge  fail  0 of 3 trials passed, needs 2; category: expected "billing", got "bug"
   ✗ feature-and-login  fail  0 of 3 trials passed, needs 2; category: expected "account", got "other"
 trialkit compare
@@ -40,17 +40,19 @@ ticket-category
 
 Regression: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); the trial pass rate changed by -23.8 pp (95% CI -45.6 to -0.6).
 
-- Base: run f578b95e-b13b-474d-a2a6-24c90a86d85c, started 2026-11-02 05:05 UTC
-- Head: run 33dcf4a6-57f8-462e-8cec-4086a20d5d39, started 2026-11-02 05:05 UTC
+- Base: run 7aa9a121-1f37-4752-b5d8-34142ca5e130, started 2026-11-22 01:17 UTC
+- Head: run fefe85ba-a512-4cf0-b551-905b81cc880b, started 2026-11-22 01:17 UTC
 - Config that differs: effort: medium → low · systemPrompt: sha256:70d45ff02609… → sha256:5765b13da035…
 - Labels that differ: configName production → candidate
 
 2 cases changed outcome (outcome, passed / counted trials), regressions first:
 
 Case               Base        Head        Kind
------------------  ----------  ----------  ----------
-crash-and-charge   pass (3/3)  fail (0/3)  regression
-feature-and-login  pass (2/3)  fail (0/3)  regression
+-----------------  ----------  ----------  ----------------------
+crash-and-charge   pass (3/3)  fail (0/3)  regression (p = 0.050)
+feature-and-login  pass (2/3)  fail (0/3)  regression (p = 0.200)
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
 
 …
 trialkit: regression in 1 eval:
@@ -66,7 +68,7 @@ trialkit compare history history --by config --base-config sha256:e45aace9b6d9 -
 ```
 
 - `triage.eval.test.ts` runs the row `production`, the row that the app reads: a failing case fails the test. An edited row, prompt, ticket, or `src/classify.ts` is a new request: replay answers 404, and the trial ends in `error`. The label `configName` is the row, and `model` is `replay:<model>` on a replay.
-- `--by config` pairs the two runs. `--base-config` and `--head-config` take a hash (full, or the digits a report shows) or `field=value`, for example `effort=low`. A config difference is the change under test, so it stays comparable. [The regression rule](../../packages/cli/README.md#the-regression-rule) defines the gate. The script exits with the code of `trialkit compare` (2 is a bad argument), prints the update when the candidate passes, and never writes the database: the deploy step applies it.
+- `--by config` pairs the two runs. `--base-config` and `--head-config` take a hash (full, or the digits a report shows) or `field=value`, for example `effort=low`. A config difference is the change under test, so it stays comparable. [The regression rule](../../packages/cli/README.md#the-regression-rule) defines the gate. The script exits with the code of `trialkit compare`, or with 2 for a bad argument or a `trialkit` call that cannot run (no verdict). It prints the update when the candidate passes, and never writes the database: the deploy step applies it.
 - A file in the pull request, an MLflow alias, or a gateway route can take the place of the database: pass the active config as `config` and compare it with the candidate. See [Gate a config change](../../docs/guide.md#gate-a-config-change).
 
 ## The studio
@@ -135,10 +137,13 @@ A changed row of `db.json` (a config or a ticket), prompt, or `src/classify.ts` 
 | File                               | Role                                                                                                                                                                                                                 |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `db.json`, `src/db.ts`             | The tables `configs` and `tickets`, and the functions that read and write them: `readConfig`, `writeCandidate`, `queryTickets`, `writeTickets`. `DB_FILE` names another copy.                                        |
+| `db.test.ts`                       | The rows and the table: complete configs, an unknown row name refused, text cases, and a case tagged `regression`.                                                                                                   |
 | `src/classify.ts`                  | One model call. The config and the ticket make the request: model, `reasoning_effort`, prompts, response schema.                                                                                                     |
+| `classify.test.ts`                 | The request that `classify` builds from a config and a ticket, and a reply that is not a JSON object.                                                                                                                |
 | `triage.eval.ts`                   | `ticketsDataset()` reads the table, checks the rows with `casesFromRows`, and names the dataset `tickets-r<revision>`. `triageEval(client, config, dataset)`: 3 trials, `earlyStop: false`, `exact` on the category. |
 | `triage.eval.test.ts`              | The gate on `production`.                                                                                                                                                                                            |
 | `triage.studio.ts`                 | The studio file. `triage.studio.test.ts` tests its functions on a copy of `db.json`: a stale save is refused, and a save round-trips.                                                                                |
 | `promote.ts`, `scripts/promote.ts` | Both configs, then `trialkit compare`.                                                                                                                                                                               |
+| `promote.test.ts`                  | The recorded decision, the text of the decision, `withoutStacks`, and a `trialkit` process that does not run to the end.                                                                                             |
 | `openrouter.ts`                    | The OpenRouter client: replay, live, or record. One cassette for every config.                                                                                                                                       |
 | `cassette.json`, `history/`        | The latest recording, and each run with its `config`.                                                                                                                                                                |

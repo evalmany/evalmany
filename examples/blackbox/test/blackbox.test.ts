@@ -2,8 +2,8 @@
 // setup that fails skips every case and fails the run. The service under test is local. No key.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { runEval } from '@trialkit/core';
-import { afterEach, describe, expect, test } from 'vitest';
-import { blackboxEval, connect, notes, runOptions } from '../evals/blackbox.ts';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { blackboxEval, connect, notes, runOptions, SETUP_TIMEOUT_MS } from '../evals/blackbox.ts';
 import { routeNote } from '../src/route.ts';
 import { startRouter } from '../src/server.ts';
 
@@ -201,6 +201,27 @@ describe('a setup that fails', () => {
     expect(result.checks[0]?.reason).toContain('partial:');
     expect(result.summary.ok).toBe(false);
     expect(seen).toEqual(['/health']);
+  });
+
+  // The limit is a real timer. A fake clock reaches it at once and exactly: the check still waits
+  // one millisecond before the limit and gives up at the limit. Only `setTimeout` and `clearTimeout`
+  // are fake, so the HTTP stack keeps its own clock.
+  test('gives up on a health check that does not answer within the limit, and says so', async () => {
+    const received = Promise.withResolvers<void>();
+    // The service takes the request and never answers it.
+    const url = await fakeService(() => received.resolve());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const ready = connect(url).ready();
+      // The request has reached the service: only the timer of the check is left to fire.
+      await received.promise;
+      await vi.advanceTimersByTimeAsync(SETUP_TIMEOUT_MS - 1);
+      expect(await Promise.race([ready, 'waiting'])).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await ready).toContain(`no answer within ${SETUP_TIMEOUT_MS} ms`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

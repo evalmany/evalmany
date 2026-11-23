@@ -1,4 +1,8 @@
 // The eval scores the JSON a client already receives.
+//
+// The HTTP plumbing (`HttpError`, `readBody`, `send`, and the start and close of the server) is the
+// same as in examples/support-triage/src/server.ts. Each example stays copyable on its own, so a fix
+// goes into both.
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { fakeModel, type NoteModel, readModelRoute } from './model.ts';

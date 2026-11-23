@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
+import { isPlainObject } from '@trialkit/core/util';
 import type { Cassette, CassetteEntry } from '@trialkit/replay';
 import { readCassette, writeCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
@@ -23,6 +24,7 @@ import {
   API_KEY,
   ask,
   BASE_URL,
+  CASSETTE,
   HINT,
   openRecording,
   recordCalls,
@@ -54,19 +56,15 @@ function assistantText(response: CassetteEntry['responses'][number], prompt: str
 }
 
 function assistantContent(body: unknown): string | undefined {
-  if (!isRecord(body)) return undefined;
+  if (!isPlainObject(body)) return undefined;
   const { choices } = body;
   if (!Array.isArray(choices)) return undefined;
   const choice = choices[0];
-  if (!isRecord(choice)) return undefined;
+  if (!isPlainObject(choice)) return undefined;
   const { message } = choice;
-  if (!isRecord(message)) return undefined;
+  if (!isPlainObject(message)) return undefined;
   const { content } = message;
   return typeof content === 'string' ? content : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 describe('replay', () => {
@@ -212,5 +210,13 @@ describe('replay', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  // `pnpm replay` reads this file. A change of a prompt, a reply, the model field or the client
+  // makes the local server record another cassette: record again with `pnpm record`.
+  it('has a committed cassette that is what the local server records now', async () => {
+    const recorded = await withBackend((backend) => recordCalls(backend.origin));
+
+    expect(readCassette(CASSETTE)).toEqual(recorded);
   });
 });

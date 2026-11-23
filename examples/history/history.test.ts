@@ -1,9 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRuns } from '@trialkit/core/node';
 import { describe, expect, it } from 'vitest';
 import { classify } from './src/classify.ts';
-import { generateHistories, invokeCli, withIsolatedDir } from './src/history.ts';
+import { cliOutput, generateHistories, invokeCli, withIsolatedDir } from './src/history.ts';
 import { tickets } from './src/tickets.ts';
 import { EVAL_NAME, MODEL_LABEL } from './src/triage.eval.ts';
 
@@ -77,6 +78,7 @@ describe('history and CLI gate', () => {
       ]);
       expect(htmlReport.status).toBe(0);
       expect(readFileSync(htmlPath, 'utf8')).toContain(headRun.runId);
+      expect(() => invokeCli(['compare', baseDir, headDir, '--out', htmlPath])).toThrow('--out');
     });
 
     expect(existsSync(usedDir)).toBe(false);
@@ -99,6 +101,7 @@ describe('history and CLI gate', () => {
           'json',
         ]);
         expect(compared.status).toBe(status);
+        expect(compared.stderr).not.toContain('trialkit: wrote ');
         const result = JSON.parse(compared.stdout);
         expect(result.regressed).toBe(regressed);
         expect(result.notCompared).toEqual([]);
@@ -120,4 +123,50 @@ describe('history and CLI gate', () => {
       });
     },
   );
+});
+
+// An exit code is a verdict: 1 is a regression. A process that never started, that did not end
+// within its limit or that a signal ended has no exit code, and it must not read as a verdict.
+describe('cliOutput', () => {
+  it('reports a Node startup failure instead of a regression', () => {
+    const args = [
+      '--import',
+      'data:text/javascript,console.log("startup")',
+      'no-such-trialkit-entry.cjs',
+    ];
+    const missing = spawnSync(process.execPath, args, {
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
+    expect(missing.stdout.trim()).toBe('startup');
+    expect(() => cliOutput(missing, 'comparison.txt')).toThrow('no-such-trialkit-entry.cjs');
+  });
+
+  it('throws, and does not return the exit code 1, when the process cannot start', () => {
+    const missing = spawnSync('trialkit-no-such-command', [], {
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
+
+    expect(() => cliOutput(missing)).toThrow('ENOENT');
+  });
+
+  // A real limit on a real child: `spawnSync` blocks until the child ends or its timer kills it, and
+  // a fake clock cannot reach another process, so this test waits 200 ms. A child that listens on a
+  // port never ends on its own.
+  it('throws, and does not return the exit code 1, when the process does not end within its limit', () => {
+    const hung = spawnSync(
+      process.execPath,
+      ['-e', 'require("node:http").createServer().listen(0)'],
+      { encoding: 'utf8', timeout: 200 },
+    );
+
+    expect(() => cliOutput(hung)).toThrow('ETIMEDOUT');
+  });
+
+  it('throws when a signal ended the process', () => {
+    expect(() => cliOutput({ status: null, signal: 'SIGKILL', stdout: '', stderr: '' })).toThrow(
+      'SIGKILL',
+    );
+  });
 });

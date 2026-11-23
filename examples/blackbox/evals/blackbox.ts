@@ -1,5 +1,9 @@
 // Importing this file runs nothing. The task calls `POST /route` and does not import the service.
 // A bad HTTP response is an `infrastructureError`. A wrong queue, urgency, or title fails a scorer.
+//
+// `connect`, the health check and the HTTP calls are the same client as in
+// examples/support-triage/evals/triage.blackbox.ts. Each example stays copyable on its own, so a fix
+// goes into both.
 import {
   type Dataset,
   defineEval,
@@ -75,10 +79,10 @@ const titleScore = exact({
 });
 
 /** Every case tagged `regression` must pass. The service is deterministic, so one trial is enough. */
-export const checks = [rate({ name: 'regressions', where: tag('regression') }).atLeast(1)];
+const checks = [rate({ name: 'regressions', where: tag('regression') }).atLeast(1)];
 
 /** The task of the eval: one health check, then `POST /route`. A failed check skips the case. */
-export function httpTask(service: Service) {
+function httpTask(service: Service) {
   return async (note: string, ctx: TrialContext): Promise<Route> => {
     const problem = await service.ready();
     if (problem) ctx.skip(problem);

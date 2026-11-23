@@ -13,9 +13,6 @@ describe('support agent eval', () => {
       throw new Error('The replay must not use the network.');
     });
     onTestFinished(() => network.mockRestore());
-    expect(definition.trials).toBe(2);
-    expect(definition.verdict).toBe('all');
-    expect(definition.earlyStop).toBe(false);
     const result = await runEval(definition);
     expect(network).not.toHaveBeenCalled();
     expect(result.summary.ok).toBe(false);

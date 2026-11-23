@@ -31,7 +31,7 @@ BLACKBOX_URL=http://127.0.0.1:8787 pnpm blackbox
 ```
 
 - Setup calls `GET /health` once, with a limit of 10 seconds. When that fails, every case skips and `partialChecks: 'fail'` fails the run. The test `setup: <target> is ready` throws the same reason, because Vitest does not print a skip reason.
-- A status other than 2xx, a body that is not JSON, or a body that is not a route ends the trial in `error`: `fetch` does not throw for an HTTP status, so the task throws `infrastructureError`. A wrong queue, urgency, or title fails `expect`. The trial limit is 20 seconds, so a service that does not answer skips instead of timing the trial out.
+- A status other than 2xx, a body that is not JSON, or a body that is not a route ends the trial in `error`: `fetch` does not throw for an HTTP status, so the task throws `infrastructureError`. A wrong queue, urgency, or title fails a scorer (`queue`, `urgency`, `title`). The trial limit is 20 seconds, so a service that does not answer skips instead of timing the trial out.
 - Each trial stores the request and the response, and `traceId` is the `x-request-id` header. The set check `regressions` requires every case tagged `regression` to pass. The service is deterministic (`trials: 1`). The suite writes `eval-results/note-router.<run id>.jsonl` (Git ignores the folder), and `pnpm report` reads it after a build of the repository.
 
 ## Files
@@ -42,8 +42,8 @@ BLACKBOX_URL=http://127.0.0.1:8787 pnpm blackbox
 | `src/model.ts`                 | Deterministic fake model.                                                                                                                   |
 | `src/server.ts`, `src/main.ts` | `GET /health` and `POST /route` (`{"note": "…"}` in, `{"queue", "urgency", "title"}` out). `pnpm serve`. No route exists only for the eval. |
 | `evals/notes.json`             | Dataset.                                                                                                                                    |
-| `evals/blackbox.ts`            | HTTP task. Imports the dataset, not the service.                                                                                            |
-| `evals/suite.ts`               | `describeEval`. `expect` checks the route.                                                                                                  |
+| `evals/blackbox.ts`            | `blackboxEval`: the HTTP task, the scorers, and the set check. Imports the dataset, not the service.                                        |
+| `evals/suite.ts`               | `evalSuite(blackboxEval(service))`, and the `setup:` test.                                                                                  |
 | `evals/router.local.test.ts`   | Starts the service, runs the eval, and closes the service.                                                                                  |
 | `evals/router.remote.test.ts`  | The same eval against `BLACKBOX_URL`.                                                                                                       |
-| `test/`                        | The rules, the HTTP interface, and the pass, fail, error, and setup outcomes.                                                               |
+| `test/`                        | The rules, the HTTP interface, and the pass, fail, error, and setup outcomes of `blackboxEval`.                                             |

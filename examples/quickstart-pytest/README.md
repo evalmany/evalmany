@@ -19,8 +19,8 @@ test_router.py::set checks PASSED                                        [100%]
 ```
 
 - `trials=5` and `verdict="majority"`. Early stop ends a case at three passes or three failures. A wrong answer or invalid model JSON fails a trial. Infrastructure errors stay separate.
-- The set checks require a pass rate of at least 0.75, and every case tagged `regression` to pass. With `-k duplicate`, the check `pass rate` needs cases that did not run, so it is skipped (`partial_checks="skip"`), not passed.
-- The replies are written by hand, not recorded. They show trial counts. To compare trial rates, set `early_stop=False` and use the same trial policy on both sides. The adapter writes JSON Lines to `eval-results/` in the working directory. The tests annotate the fixture `run` with `RunFixture` from `trialkit.pytest` and the output with the `Reply` type of the app.
+- The set checks require a pass rate of at least 0.75, and every case tagged `regression` to pass. `-k "duplicate or checks"` runs the case `test_duplicate_charge` and the set checks: `set checks` shows `PASSED`, and the warning `pass rate: skip — partial: 1 of 4 cases ran` says that the check `pass rate` was skipped (`partial_checks="skip"`), not passed. `-k duplicate` alone deselects `set checks`, so no check runs.
+- The replies are written by hand, not recorded. They show trial counts. To compare trial rates, set `early_stop=False` and use the same trial policy on both sides. The adapter writes JSON Lines to `eval-results/` in the working directory. The tests annotate the fixture `eval_run` with `RunFixture` from `trialkit.pytest` and the output with the `Reply` type of the app.
 
 ## Files
 

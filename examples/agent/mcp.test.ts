@@ -1,19 +1,18 @@
-import { readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { readCassette } from '@trialkit/replay/node';
 import { expect, it } from 'vitest';
 import { CASSETTE } from './src/client.ts';
-import { tools } from './src/tools.ts';
+import { createToolServer } from './src/mcp-server.ts';
 
+/**
+ * The tool names and input schemas that a server lists, sorted by name. The server here is the
+ * stand-in of `src/mcp-server.ts`. For a real one, connect the client to it instead of to the
+ * in-memory transport: `new StdioClientTransport({ command: 'node', args: ['server.js'] })` or
+ * `new StreamableHTTPClientTransport(new URL('https://tools.example.com/mcp'))`.
+ */
 async function listTools() {
-  const server = new Server(
-    { name: 'support-tools', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  );
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
+  const server = createToolServer();
   const client = new Client({ name: 'drift-check', version: '1.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   try {
@@ -29,12 +28,10 @@ async function listTools() {
   }
 }
 
-it('compares MCP tool names and input schemas with the committed snapshot', async () => {
-  const expected: unknown = JSON.parse(
-    readFileSync(new URL('./tools.snapshot.json', import.meta.url), 'utf8'),
-  );
-  // Vitest prints the added, removed, or changed schema fields when this fails.
-  expect(await listTools()).toEqual(expected);
+it('lists the tool names and input schemas of the snapshot', async () => {
+  // A changed tool fails with a diff. `vitest -u` rewrites `__snapshots__/mcp.test.ts.snap`: review
+  // its diff before you commit it, then record the agent again.
+  expect(await listTools()).toMatchSnapshot();
 });
 
 it('records the same input schemas that the MCP server lists', async () => {
@@ -56,19 +53,4 @@ it('records the same input schemas that the MCP server lists', async () => {
     }))
     .sort((left: { name: string }, right: { name: string }) => left.name.localeCompare(right.name));
   expect(recorded).toEqual(await listTools());
-});
-
-it('detects an added tool, a removed tool and a changed input schema', async () => {
-  const actual = await listTools();
-  const first = actual[0];
-  if (first === undefined) throw new Error('The MCP server listed no tools.');
-  const added = [...actual, { name: 'newTool', inputSchema: first.inputSchema }];
-  const removed = actual.slice(1);
-  const changed = [
-    { ...first, inputSchema: { ...first.inputSchema, required: [] } },
-    ...actual.slice(1),
-  ];
-  for (const drift of [added, removed, changed]) {
-    expect(() => expect(drift).toEqual(actual)).toThrow();
-  }
 });

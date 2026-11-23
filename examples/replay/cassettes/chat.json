@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://replay.invalid/v1/chat/completions",
+        "body": {
+          "model": "local-reply",
+          "messages": [
+            {
+              "role": "user",
+              "content": "cycle"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "chatcmpl-local",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "local-reply",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "recorded-cycle-1",
+                  "refusal": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1,
+              "completion_tokens": 1,
+              "total_tokens": 2
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "chatcmpl-local",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "local-reply",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "recorded-cycle-2",
+                  "refusal": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1,
+              "completion_tokens": 1,
+              "total_tokens": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://replay.invalid/v1/chat/completions",
+        "body": {
+          "model": "local-reply",
+          "messages": [
+            {
+              "role": "user",
+              "content": "other"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "id": "chatcmpl-local",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "local-reply",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "recorded-other-1",
+                  "refusal": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1,
+              "completion_tokens": 1,
+              "total_tokens": 2
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "id": "chatcmpl-local",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "local-reply",
+            "choices": [
+              {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {
+                  "role": "assistant",
+                  "content": "recorded-other-2",
+                  "refusal": null
+                }
+              }
+            ],
+            "usage": {
+              "prompt_tokens": 1,
+              "completion_tokens": 1,
+              "total_tokens": 2
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

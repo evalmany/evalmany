@@ -1,6 +1,7 @@
 // The OpenAI client, pointed at a placeholder base URL.
 // Recording sends the HTTP call to the local server and stores the placeholder URL.
 // Replay answers from the cassette and does not use the network.
+import { fileURLToPath } from 'node:url';
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
 import OpenAI from 'openai';
 import { CYCLE_PROMPT, MODEL, OTHER_PROMPT } from './replies.ts';
@@ -10,6 +11,9 @@ export const BASE_URL = `${PLACEHOLDER_ORIGIN}/v1`;
 
 /** Not a credential. Replay does not send it, and the cassette does not keep the header. */
 export const API_KEY = 'not-a-real-key';
+
+/** The recording that `pnpm record` writes and `pnpm replay` reads. It is committed. */
+export const CASSETTE = fileURLToPath(new URL('../cassettes/chat.json', import.meta.url));
 
 export const HINT = [
   'Run `pnpm record` in examples/replay.',
@@ -28,7 +32,8 @@ export function createClient(fetchImpl: typeof fetch): OpenAI {
 
 /**
  * Sends a call the client made to `https://replay.invalid/...` to `origin` instead.
- * The cassette still sees the placeholder URL.
+ * The cassette still sees the placeholder URL. The same rewrite is in examples/agent/src/client.ts:
+ * each example stays copyable on its own.
  */
 export function fetchLocal(origin: string): typeof fetch {
   return (input, init) => {

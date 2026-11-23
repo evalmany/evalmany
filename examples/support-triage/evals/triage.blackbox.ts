@@ -1,5 +1,8 @@
 // Same dataset and checks as the component eval. The task is `POST /triage` and does not import the service.
 // Importing this file runs nothing. The service reports no task tokens, so a trial counts the judge only.
+//
+// `connect`, the health check and the HTTP calls are the same client as in
+// examples/blackbox/evals/blackbox.ts. Each example stays copyable on its own, so a fix goes into both.
 import {
   defineEval,
   infrastructureError,
@@ -11,7 +14,7 @@ import type { Triage } from '../src/triage.ts';
 import { checks, tickets, triageScorers, trialPolicy } from './triage.eval.ts';
 
 /** A service that is up answers its health check in milliseconds. */
-const SETUP_TIMEOUT_MS = 10_000;
+export const SETUP_TIMEOUT_MS = 10_000;
 
 export interface Service {
   /** The base URL, for example `http://127.0.0.1:8787` or `https://triage.example.com/api`. */

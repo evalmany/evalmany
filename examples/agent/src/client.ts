@@ -18,7 +18,10 @@ export function replayClient(): OpenAI {
   });
 }
 
-/** Record the same URL for the real provider and the local server. */
+/**
+ * Record the same URL for the real provider and the local server. The rewrite to `localOrigin` is
+ * `fetchLocal` of examples/replay/src/session.ts: each example stays copyable on its own.
+ */
 export function recordingClient(apiKey: string, cassette: Cassette, localOrigin?: string): OpenAI {
   const transport: typeof fetch =
     localOrigin === undefined

@@ -62,15 +62,11 @@ export function startBackend(): Promise<Backend> {
   });
 }
 
-interface Stats {
-  requests: number;
-}
-
 async function handle(
   request: IncomingMessage,
   response: ServerResponse,
   seen: Map<string, number>,
-  stats: Stats,
+  stats: { requests: number },
 ): Promise<void> {
   try {
     if (!isChatPost(request)) {
@@ -96,20 +92,10 @@ async function handle(
 }
 
 function isChatPost(request: IncomingMessage): boolean {
-  return request.method === 'POST' && requestPath(request.url ?? '') === CHAT_PATH;
-}
-
-function requestPath(url: string): string {
-  let target = url;
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    try {
-      target = new URL(url).pathname;
-    } catch {
-      return '';
-    }
-  }
-  const query = target.indexOf('?');
-  return query === -1 ? target : target.slice(0, query);
+  // A request line of an HTTP server holds a path and a query, not a full URL.
+  return (
+    request.method === 'POST' && new URL(request.url ?? '', 'http://local').pathname === CHAT_PATH
+  );
 }
 
 type Decision =

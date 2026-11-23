@@ -1,11 +1,8 @@
-// Records the local server through the OpenAI client, closes the server, and replays.
-// No hosted model and no API key. `--save` writes cassettes/chat.json.
+// Replays cassettes/chat.json through the OpenAI client. No server runs: `pnpm record` wrote the file
+// from the local server, and replay answers without it. No hosted model and no API key.
 // Needs Node.js 22.23.4 or later: it runs TypeScript directly.
-import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
-import { writeCassette } from '@trialkit/replay/node';
+import { readCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
-import { startBackend } from '../src/backend.ts';
 import {
   CYCLE_PROMPT,
   CYCLE_REPLIES,
@@ -13,28 +10,7 @@ import {
   OTHER_PROMPT,
   OTHER_REPLIES,
 } from '../src/replies.ts';
-import { ask, HINT, recordCalls, replayClient } from '../src/session.ts';
-
-const CASSETTE = fileURLToPath(new URL('../cassettes/chat.json', import.meta.url));
-const USAGE = 'usage: node scripts/replay.ts [--save]';
-
-function readSave(): boolean {
-  try {
-    const parsed = parseArgs({ options: { save: { type: 'boolean', default: false } } });
-    return parsed.values.save === true;
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    console.error(USAGE);
-    process.exit(2);
-  }
-}
-
-function recorded(origin: string, save: boolean) {
-  if (!save) return recordCalls(origin);
-  return recordCalls(origin, (next) => {
-    writeCassette(CASSETTE, next);
-  });
-}
+import { ask, CASSETTE, HINT, replayClient } from '../src/session.ts';
 
 function isNotFound(error: unknown, text: string): boolean {
   return (
@@ -55,29 +31,15 @@ function messageOf(error: unknown, call: string): string {
   return error instanceof Error ? error.message : `The ${call} did not throw.`;
 }
 
-function report(
-  cycle: string[],
-  other: string[],
-  usedUp: unknown,
-  missing: unknown,
-  saved: boolean,
-): void {
-  console.log(`cycle: ${cycle.join(' | ')}`);
-  console.log(`other: ${other.join(' | ')}`);
-  console.log(`used up: ${messageOf(usedUp, 'third call')}`);
-  console.log(`missing: ${messageOf(missing, 'missing prompt')}`);
-  if (saved) console.log('saved cassettes/chat.json');
-  const repliesOk = same(CYCLE_REPLIES, cycle) && same(OTHER_REPLIES, other);
-  const errorsOk = isNotFound(usedUp, 'used up') && isNotFound(missing, 'No recording matches');
-  if (!(repliesOk && errorsOk)) process.exitCode = 1;
-}
-
-const shouldSave = readSave();
-const backend = await startBackend();
-const cassette = await recorded(backend.origin, shouldSave).finally(() => backend.close());
-const client = replayClient(cassette);
-const cycleAnswers = [await ask(client, CYCLE_PROMPT), await ask(client, CYCLE_PROMPT)];
-const otherAnswers = [await ask(client, OTHER_PROMPT), await ask(client, OTHER_PROMPT)];
-const usedUpError = await ask(client, CYCLE_PROMPT).catch((thrown: unknown) => thrown);
-const missingError = await ask(client, MISSING_PROMPT).catch((thrown: unknown) => thrown);
-report(cycleAnswers, otherAnswers, usedUpError, missingError, shouldSave);
+const client = replayClient(readCassette(CASSETTE));
+const cycle = [await ask(client, CYCLE_PROMPT), await ask(client, CYCLE_PROMPT)];
+const other = [await ask(client, OTHER_PROMPT), await ask(client, OTHER_PROMPT)];
+const usedUp = await ask(client, CYCLE_PROMPT).catch((thrown: unknown) => thrown);
+const missing = await ask(client, MISSING_PROMPT).catch((thrown: unknown) => thrown);
+console.log(`cycle: ${cycle.join(' | ')}`);
+console.log(`other: ${other.join(' | ')}`);
+console.log(`used up: ${messageOf(usedUp, 'third call')}`);
+console.log(`missing: ${messageOf(missing, 'missing prompt')}`);
+const repliesOk = same(CYCLE_REPLIES, cycle) && same(OTHER_REPLIES, other);
+const errorsOk = isNotFound(usedUp, 'used up') && isNotFound(missing, 'No recording matches');
+if (!(repliesOk && errorsOk)) process.exitCode = 1;

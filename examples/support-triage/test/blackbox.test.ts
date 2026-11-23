@@ -4,8 +4,8 @@
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fromFunction, type ModelClient, runEval } from '@trialkit/core';
-import { afterEach, describe, expect, it } from 'vitest';
-import { blackboxEval, connect } from '../evals/triage.blackbox.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { blackboxEval, connect, SETUP_TIMEOUT_MS } from '../evals/triage.blackbox.ts';
 import { type RunningServer, startTriageServer } from '../src/server.ts';
 import { type FakeReply, fakeOpenAI } from './fake-openai.ts';
 
@@ -157,6 +157,27 @@ describe('a setup that fails', () => {
     expect(result.cases.every(({ outcome }) => outcome === 'skip')).toBe(true);
     expect(result.cases[0]?.reason).toContain('503');
     expect(seen).toEqual(['/health']);
+  });
+
+  // The limit is a real timer. A fake clock reaches it at once and exactly: the check still waits
+  // one millisecond before the limit and gives up at the limit. Only `setTimeout` and `clearTimeout`
+  // are fake, so the HTTP stack keeps its own clock.
+  it('gives up on a health check that does not answer within the limit, and says so', async () => {
+    const received = Promise.withResolvers<void>();
+    // The service takes the request and never answers it.
+    const url = await fakeService(() => received.resolve());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const ready = connect(url).ready();
+      // The request has reached the service: only the timer of the check is left to fire.
+      await received.promise;
+      await vi.advanceTimersByTimeAsync(SETUP_TIMEOUT_MS - 1);
+      expect(await Promise.race([ready, 'waiting'])).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await ready).toContain(`no answer within ${SETUP_TIMEOUT_MS} ms`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

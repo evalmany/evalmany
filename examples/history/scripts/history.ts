@@ -1,4 +1,5 @@
-// `--pass` keeps the priority rule. The process exits with the compare status.
+// `--pass` keeps the priority rule. The process exits with the compare status: 1 is a regression. A
+// CLI that cannot run has no verdict, so the exit code is 2.
 import { parseArgs } from 'node:util';
 import type { Revision } from '../src/classify.ts';
 import { runHistoryWorkflow } from '../src/history.ts';
@@ -17,7 +18,10 @@ function readRevision(): Revision {
 }
 
 const revision = readRevision();
-const { report, comparison } = await runHistoryWorkflow(revision);
+const { report, comparison } = await runHistoryWorkflow(revision).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(2);
+});
 
 if (report.status !== 0) {
   process.stderr.write(report.stderr);
