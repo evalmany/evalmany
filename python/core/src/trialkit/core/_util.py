@@ -148,10 +148,21 @@ _T = TypeVar("_T")
 
 
 def require_real_timers() -> None:
-    """Refuse patched monotonic clocks before they can stop an asyncio deadline."""
+    """Refuse Python-level clock replacements before they can stop an asyncio deadline."""
     __tracebackhide__ = True
-    if (time.monotonic, time.perf_counter) != _REAL_CLOCKS:
-        raise misuse(TypeError("trialkit requires real monotonic clocks; disable frozen timers"))
+    clocks = (time.monotonic, time.perf_counter)
+    for clock, initial, name in zip(
+        clocks, _REAL_CLOCKS, ("monotonic", "perf_counter"), strict=True
+    ):
+        if (
+            clock is not initial
+            or not inspect.isbuiltin(clock)
+            or getattr(clock, "__module__", None) != "time"
+            or getattr(clock, "__name__", None) != name
+        ):
+            raise misuse(
+                TypeError("trialkit requires real monotonic clocks; disable frozen timers")
+            )
 
 
 def require_plain_function(path: str, value: object) -> None:

@@ -130,9 +130,7 @@ async function settle(report: TestReport, ctx: TestContext): Promise<void> {
 /** What the runner gives the trials of one test-form case. */
 function trialHooks(ctx: TestContext): TrialHooks {
   return createTrialHooks({
-    getState: () => expect.getState(),
-    resetAssertions: () =>
-      expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false }),
+    expect,
     withinTrial,
     refused() {
       // Vitest stores soft failures on the test and refuses annotations while it is failed.

@@ -187,6 +187,19 @@ class _Outcomes:
             self.checks.append(event["outcome"])
 
 
+def _missing_line(counted: Collection[str], missing: Collection[str]) -> str:
+    names = [f'"{case_id}"' for case_id in missing]
+    return (
+        f"set checks are partial: {len(missing)} of {len(counted)} cases did not run in "
+        f"this pytest-xdist worker: {named_cases(names)}. Another worker has them. Run "
+        "pytest with `--dist loadfile` or `--dist loadscope`, so that one worker runs the "
+        "tests of a module or class."
+    )
+
+
+Partial = tuple[str, dict[str, str | None], list[str]]
+
+
 class SuiteRun:
     """One run of a suite, in one pytest session.
 
@@ -197,6 +210,7 @@ class SuiteRun:
 
     - `selected`: the names of the tests that the session runs. pytest dropped the others on
       purpose: `-k`, a node id, `--lf` and the like. Default: all tests.
+    - `skipped`: names that pytest skipped, shared with the registry as reports arrive.
     - `worker`: this session is a worker of pytest-xdist.
     """
 
@@ -205,11 +219,13 @@ class SuiteRun:
         declaration: Declaration,
         *,
         selected: Collection[str] | None = None,
+        skipped: Collection[str] | None = None,
         worker: bool = False,
         grouped_files: bool = False,
     ) -> None:
         self._declaration = declaration
         self._selected = None if selected is None else frozenset(selected)
+        self._skipped = () if skipped is None else skipped
         self._worker = worker
         self._outcomes = _Outcomes()
         factory = declaration.make_suite
@@ -269,18 +285,19 @@ class SuiteRun:
                 remaining -= size
         return "\n".join(lines)
 
-    def close(self) -> list[str]:
+    def close(self, *, report_missing: bool = True) -> list[str]:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.
 
-        It returns nothing when no test ran. See `Suite.close` for the lines of the suite. The
-        line of the plugin follows them: see `_missing`.
+        It returns nothing when no test ran. A worker may defer its missing-case line until the
+        controller has collected pytest skips from every worker.
         """
         runner = self._runner
         if runner is None:
             return []
         try:
             lines = self._call(self._suite.close())
-            return [*lines, *self._missing()]
+            counted, missing = self.missing() if report_missing else ([], [])
+            return [*lines, _missing_line(counted, missing)] if missing else lines
         finally:
             if self._loop_thread is not None:
                 runner.get_loop().call_soon_threadsafe(runner.get_loop().stop)
@@ -289,31 +306,28 @@ class SuiteRun:
             self._runner = None
             runner.close()
 
-    def _missing(self) -> list[str]:
-        """Says that a set check is partial because another pytest-xdist worker has cases.
+    def missing(self) -> tuple[list[str], list[str]]:
+        """The selected cases and those absent from a worker's partial set check.
 
         A check over some of its cases is not a pass. With `-k`, a node id and the like the user
         chose the cases, so the check skips and that is all. In a worker of pytest-xdist the cases
         that this worker did not run are no choice: another worker has them. `Suite.close` cannot
         see them, because a case that did not run has no result. It has the line for a case that
-        skipped while it ran. A suite without a skipped set check has no partial check. The cases
-        that the dataset marks `skip` never count.
+        skipped while it ran. A suite without a skipped set check has no partial check. Cases that
+        the dataset marks `skip` never count; pytest skips are also a choice, not a worker split.
         """
         if not self._worker or "skip" not in self._outcomes.checks:
-            return []
+            return [], []
         counted = [
             case_id
             for case_id in self._declaration.cases
-            if self._selected is None or case_id in self._selected
+            if (
+                (self._selected is None or case_id in self._selected)
+                and case_id not in self._skipped
+            )
         ]
-        missing = [f'"{case_id}"' for case_id in counted if case_id not in self._outcomes.cases]
-        if not missing:
-            return []
-        return [
-            f"set checks are partial: {len(missing)} of {len(counted)} cases did not run in "
-            f"this pytest-xdist worker: {named_cases(missing)}. Another worker has them. Run "
-            "pytest with `--dist loadfile`, so that one worker runs all the tests of a module."
-        ]
+        missing = [case_id for case_id in counted if case_id not in self._outcomes.cases]
+        return counted, missing
 
     def _call(self, coroutine: Coroutine[Any, Any, T]) -> T:
         __tracebackhide__ = True
@@ -355,6 +369,11 @@ class Registry:
         self._worker = worker
         self._grouped_files = grouped_files
         self._selected: dict[Declaration, list[str]] = {}
+        self._skipped: dict[Declaration, set[str]] = {}
+        self._nodeids: dict[Declaration, dict[str, str]] = {}
+        self.skipped_nodes: set[str] = set()
+        self.partials: list[Partial] = []
+        self._worker_partials: list[tuple[str, Partial]] = []
 
     def select(self, items: Iterable[pytest.Item]) -> None:
         """Takes the tests that the session will run. pytest has dropped the others on purpose."""
@@ -363,6 +382,12 @@ class Registry:
             if found is not None:
                 declaration, name = found
                 self._selected.setdefault(declaration, []).append(name)
+                self._nodeids.setdefault(declaration, {})[name] = item.nodeid
+
+    def skip(self, declaration: Declaration, name: str, nodeid: str) -> None:
+        """Records a case that pytest skipped before it could reach a verdict."""
+        self._skipped.setdefault(declaration, set()).add(name)
+        self.skipped_nodes.add(nodeid)
 
     def run_of(self, declaration: Declaration) -> SuiteRun:
         """The run of the declared suite in this session. The first call makes it, and its suite."""
@@ -371,6 +396,7 @@ class Registry:
             run = self.runs[declaration] = SuiteRun(
                 declaration,
                 selected=self._selected.get(declaration),
+                skipped=self._skipped.setdefault(declaration, set()),
                 worker=self._worker,
                 grouped_files=self._grouped_files,
             )
@@ -383,10 +409,39 @@ class Registry:
         runs, self.runs = self.runs, {}
         for declaration, run in runs.items():
             try:
-                lines = run.close()
+                lines = run.close(report_missing=False) if self._worker else run.close()
+                if self._worker:
+                    counted, missing = run.missing()
+                    if missing:
+                        nodeids = self._nodeids.get(declaration, {})
+                        self.partials.append(
+                            (
+                                declaration.name,
+                                {name: nodeids.get(name) for name in counted},
+                                missing,
+                            )
+                        )
             except Exception as error:
                 lines = [f"the run did not close: {type(error).__name__}: {error_message(error)}"]
             self.problems.extend(f"{declaration.name}: {line}" for line in lines)
+
+    def receive_worker(
+        self, worker: str, skipped: Iterable[str], partials: Iterable[Partial]
+    ) -> None:
+        """Collects worker skips before deciding whether any partial check signals a split."""
+        self.skipped_nodes.update(skipped)
+        self._worker_partials.extend((worker, partial) for partial in partials)
+
+    def resolve_partials(self) -> None:
+        """Reports missing cases after excluding the pytest skips of every worker."""
+        for worker, (name, nodes, missing) in self._worker_partials:
+            counted = [
+                case_id for case_id, nodeid in nodes.items() if nodeid not in self.skipped_nodes
+            ]
+            remaining = [case_id for case_id in missing if nodes[case_id] not in self.skipped_nodes]
+            if remaining:
+                self.problems.append(f"[{worker}] {name}: {_missing_line(counted, remaining)}")
+        self._worker_partials.clear()
 
 
 REGISTRY = pytest.StashKey[Registry]()

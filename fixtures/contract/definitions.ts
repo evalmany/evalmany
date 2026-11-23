@@ -53,17 +53,17 @@ const CONFIG = { model: 'contract', effort: 'low' };
  * run from this directory: jsonlFile writes one file per run, also when suites share it.
  */
 const { TRIALKIT_CONTRACT_EVENTS: eventsDir } = process.env;
-export const reporters: Reporter[] = eventsDir ? [jsonlFile({ dir: eventsDir })] : [];
+const reporters: Reporter[] = eventsDir ? [jsonlFile({ dir: eventsDir })] : [];
 
 /** A reporter that fails when the run starts, as a results file that cannot be created does. */
-export const failingReporter: Reporter = {
+const failingReporter: Reporter = {
   onEvent(event) {
     if (event.type === 'RunStarted') throw new Error('disk full');
   },
 };
 
 /** A reporter that takes SLOW_MS to close, as an upload does. */
-export const slowReporter: Reporter = {
+const slowReporter: Reporter = {
   onEvent() {
     // It keeps nothing.
   },
@@ -114,7 +114,7 @@ function check(name: string, where?: string): SetCheck {
 }
 
 /** Each case outcome, a failing set check and a passing set check. */
-export const outcomes = scripted(
+const outcomes = scripted(
   'outcomes',
   [
     { id: 'passes', input: ['right'], tags: ['core', 'stable'] },
@@ -135,7 +135,7 @@ export const outcomes = scripted(
 );
 
 /** Set checks that pass. */
-export const passingChecks = scripted(
+const passingChecks = scripted(
   'passing checks',
   [
     { id: 'first', input: ['right'] },
@@ -149,7 +149,7 @@ export const passingChecks = scripted(
  * cases is partial and skips. `not-ready` is marked `skip` in the dataset, so no check covers it.
  * The check over the tag `ran` passes.
  */
-export const partialChecks = scripted(
+const partialChecks = scripted(
   'partial checks',
   [
     { id: 'ran', input: ['right'], tags: ['ran'] },
@@ -163,7 +163,7 @@ export const partialChecks = scripted(
  * For a suite with the run options `filter` (it drops `dropped`), `partialChecks`, `labels` and
  * `config`.
  */
-export const runOptions = scripted(
+const runOptions = scripted(
   'run options',
   [
     { id: 'kept', input: ['right'] },
@@ -173,10 +173,10 @@ export const runOptions = scripted(
 );
 
 /** An error case: its test fails with an infrastructure error. */
-export const errors = scripted('errors', [{ id: 'broken', input: ['throw'] }], {});
+const errors = scripted('errors', [{ id: 'broken', input: ['throw'] }], {});
 
 /** A definition that core refuses (no scorers): declaring its suite throws, and no run starts. */
-export const invalid: EvalDefinition<Script, string> = {
+const invalid: EvalDefinition<Script, string> = {
   ...scripted('invalid', [{ id: 'case', input: ['right'] }], { checks: [check('all cases pass')] }),
   scorers: [],
 };
@@ -185,35 +185,35 @@ export const invalid: EvalDefinition<Script, string> = {
  * A definition whose case has `skip: false`, as a user writes it by mistake: a mark is a reason,
  * a non-empty string. Core refuses it, so declaring its suite throws, and no run starts.
  */
-export const falseSkipMark: EvalDefinition<Script, string> = scripted(
+const falseSkipMark: EvalDefinition<Script, string> = scripted(
   'false skip mark',
   [{ id: 'case', input: ['right'], skip: false as never }],
   {},
 );
 
 /** For a suite with failingReporter: its tests pass, and the suite reports the reporter error. */
-export const reporterErrors = scripted('reporter errors', [{ id: 'first', input: ['right'] }], {
+const reporterErrors = scripted('reporter errors', [{ id: 'first', input: ['right'] }], {
   checks: [check('all cases pass')],
 });
 
 /** A case that runs longer than the test timeout of the contract configs. */
-export const testTimeout = scripted('test timeout', [{ id: 'slow', input: ['slow'] }], {});
+const testTimeout = scripted('test timeout', [{ id: 'slow', input: ['slow'] }], {});
 
 /** A case that never answers, for a suite with trialTimeoutMs. */
-export const trialTimeout = scripted('trial timeout', [{ id: 'hangs', input: ['hang'] }], {});
+const trialTimeout = scripted('trial timeout', [{ id: 'hangs', input: ['hang'] }], {});
 
 /**
  * For a suite with slowReporter. It has no set checks, so the hook that ends the suite closes the
  * reporters, and that takes longer than the hook timeout of the contract configs.
  */
-export const slowClose = scripted('slow close', [{ id: 'first', input: ['right'] }], {});
+const slowClose = scripted('slow close', [{ id: 'first', input: ['right'] }], {});
 
 /**
  * For a suite with the option `tokenBudget`: the first case uses the whole budget, so the second
  * does not start, and its test skips. No test fails, but the run stopped early, so the suite fails
  * when it closes.
  */
-export const overBudget = scripted(
+const overBudget = scripted(
   'token budget',
   [
     { id: 'first', input: ['spend'] },
@@ -274,7 +274,7 @@ const noCases = scripted('no cases', [], {});
  * Every case skips itself, as a task does without a test account. No test fails, but no case
  * ran to a verdict, so the suite fails when it closes.
  */
-export const allSkipped = scripted(
+const allSkipped = scripted(
   'all skipped',
   [
     { id: 'first', input: ['skip'] },
@@ -287,14 +287,10 @@ export const allSkipped = scripted(
  * For a suite with no `reporters` option: the adapter writes its run to `eval-results/` in the
  * working directory, where scripts/contract.mjs reads it.
  */
-export const defaultReporter = scripted(
-  'default reporter',
-  [{ id: 'first', input: ['right'] }],
-  {},
-);
+const defaultReporter = scripted('default reporter', [{ id: 'first', input: ['right'] }], {});
 
 /** For a suite with `reporters: []`: it records nothing. */
-export const noReporters = scripted('no reporters', [{ id: 'first', input: ['right'] }], {});
+const noReporters = scripted('no reporters', [{ id: 'first', input: ['right'] }], {});
 
 /**
  * Declares the suite of `refused`, which must throw `message`, and returns an eval named `name`
@@ -348,7 +344,7 @@ const sameJson: Scorer<unknown, unknown, unknown> = {
 };
 
 /** The dataset and the output hold objects of another realm. Each must count as a plain JSON object. */
-export const foreignRealm = defineEval({
+const foreignRealm = defineEval({
   name: 'foreign realm',
   dataset: {
     id: 'foreign realm',
@@ -801,20 +797,31 @@ function formDuplicate(describeEval: DescribeEval, expect: Expect): void {
 }
 
 /**
- * Runner hooks surround cases, not trials. Both cases run three bodies with the same setup, and
- * each case gets its own setup. A dedicated test file keeps this hook out of other evals.
+ * Runner hooks surround cases, not trials. Each case gets one setup and teardown, and its three
+ * trials share the setup. A dedicated test file keeps these hooks out of other evals.
  */
 function formLifecycle(
   describeEval: DescribeEval,
   expect: Expect,
   beforeEach: (hook: () => void) => unknown,
+  afterEach: (hook: () => void) => unknown,
+  afterAll: (hook: () => void) => unknown,
 ): void {
   let setups = 0;
+  let teardowns = 0;
   let previous = 0;
   let fixture = { calls: 0 };
   beforeEach(() => {
+    strictEqual(teardowns, setups);
     setups++;
     fixture = { calls: 0 };
+  });
+  afterEach(() => {
+    teardowns++;
+    strictEqual(teardowns, setups);
+  });
+  afterAll(() => {
+    strictEqual(teardowns, setups);
   });
   describeEval('form lifecycle', { task, trials: 3, reporters }, (it) => {
     const body = (): EvalTestBody<Script, string> => {
@@ -854,11 +861,12 @@ export interface RunnerFeatures {
 
 /**
  * The `expect` of Vitest and Jest, with the features that do not combine with trials: `soft` (only
- * Vitest) and `assertions`. A runner that lacks a feature has no such property.
+ * Vitest) and assertion counting. A runner that lacks a feature has no such property.
  */
 export type RunnerExpect = Expect & {
   soft?: Expect;
   assertions?: (count: number) => void;
+  hasAssertions?: () => void;
 };
 
 /**
@@ -889,6 +897,12 @@ function formRefusals(
     if (expect.assertions) {
       it('expected assertions', async ({ run }) => {
         expect.assertions?.(1);
+        expect(await run(['right'])).toBe('right');
+      });
+    }
+    if (expect.hasAssertions) {
+      it('has assertions', async ({ run }) => {
+        expect.hasAssertions?.();
         expect(await run(['right'])).toBe('right');
       });
     }
@@ -1031,8 +1045,10 @@ export const suites = {
     describeEval: DescribeEval,
     expect: Expect,
     beforeEach: (hook: () => void) => unknown,
+    afterEach: (hook: () => void) => unknown,
+    afterAll: (hook: () => void) => unknown,
   ): void {
-    formLifecycle(describeEval, expect, beforeEach);
+    formLifecycle(describeEval, expect, beforeEach, afterEach, afterAll);
   },
 
   matchers(describeEval: DescribeEval, expect: Expect, test: OrdinaryTest): void {

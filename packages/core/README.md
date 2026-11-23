@@ -118,6 +118,8 @@ A log entry (a `trialkit.log.v1` attachment) has a one-based sequence and a tria
 | `tokenBudget`                          | No budget | Positive limit for input plus output tokens that reach `addUsage`. Running trials finish; later work does not start.                                |
 | `concurrency`                          | `1`       | `RunOptions` only: an integer of at least 1, or `Infinity`.                                                                                         |
 
+In `describeEval`, the `filter` predicate gets a case with its id and marks but no input (`undefined`).
+
 A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`, set only when that cause changed what ran: it kept a case or a trial from starting, or a guard (`runTimeoutMs`, `maxErrors`) cut a trial whose work had not settled. Work that settled before the guard fired keeps its result and sets no flag. A `filter` that throws stops new work (`stoppedBy: 'error'`) and records no event for its case; `runEval` finishes the run, then rethrows. `Run.runCase` takes an optional case-only `AbortSignal`. A call that fails up front (a duplicate id, an id outside the dataset, a call after `finish()`) does not mark the run.
 
 #### The config of a run
@@ -401,7 +403,9 @@ The context keeps `attachments` (each `attach` and `log`, in call order), `usage
 | `Suite`                                                             | `name`, ordered `tests`, `select(names)` and `close()`. `close()` rejects for a reporter error, an incomplete run, cases ran but none reached a verdict, a failed check whose test did not run, a partial check that running skips caused, or a `tokenBudget` that counted no token. |
 | `SuiteTest`                                                         | A case id or `set checks`, an optional `mode: 'only' \| 'skip'`, and a one-shot `run(signal?, hooks?)`.                                                                                                                                                                              |
 | `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }` or `{ status: 'fail'; error }`; a case report also has its outcome, trial-count text and, for a failed case, bounded logs.                                                                                             |
-| `createTrialHooks(options)`                                         | Builds the shared assertion-count and snapshot checks. Options: `getState()` (the runner's `expectedAssertionsNumber`, `isExpectingAssertions` and `snapshotState`), `resetAssertions()`, and the optional `withinTrial` and `refused()`, which default to absent.                   |
+| `createTrialHooks(options)`                                         | Builds the shared assertion-count and snapshot checks. Pass `expect` with the runner's `getState()` and `setState()` methods, plus optional `withinTrial` and `refused()`.                                                                                                           |
+
+`createTrialHooks` now takes `expect` in place of separate `getState` and `resetAssertions` options; adapters using the old signature must update.
 
 `caller` is the adapter function that the app called (`evalSuite`, `describeEval`): a failure that has no frame in the app's code gets that call's frames, so the runner points at it.
 

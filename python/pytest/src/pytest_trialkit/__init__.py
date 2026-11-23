@@ -42,6 +42,8 @@ from trialkit.core.adapter import CHECKS_TEST
 
 # The key of the problems of a pytest-xdist worker in `config.workeroutput`.
 _WORKER_PROBLEMS = "trialkit_problems"
+_WORKER_SKIPPED = "trialkit_skipped"
+_WORKER_PARTIALS = "trialkit_partials"
 _WORKER_DIST = "trialkit_dist"
 # The name of the property of a test that has the trial counts of its case: `2/3 trials passed`.
 _TRIALS = "trials"
@@ -252,22 +254,25 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 def pytest_runtest_makereport(
     item: pytest.Item,
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Gives a skipped test of an eval the location of its declaration, as a skip mark does.
+    """Records pytest skips and gives an eval's skipped test the declaration's location.
 
-    Without it, `-rs` and the JUnit report name the line of the adapter that skipped the test.
+    Without the location change, `-rs` and JUnit name the adapter that skipped the test.
     """
     report = yield
-    if report.skipped and isinstance(report.longrepr, tuple) and test_of(item) is not None:
-        path, line = item_location(item)
-        report.longrepr = (path, line, report.longrepr[2])
-    if report.when == "call" and report.failed:
-        found = test_of(item)
-        if found is not None:
-            declaration, name = found
-            run = item.config.stash[REGISTRY].runs.get(declaration)
-            text = "" if run is None else run.logs_of(name)
-            if text:
-                report.sections.append(("trialkit logs", text))
+    found = test_of(item)
+    if report.skipped and found is not None:
+        declaration, name = found
+        if report.when == "setup":
+            item.config.stash[REGISTRY].skip(declaration, name, item.nodeid)
+        if isinstance(report.longrepr, tuple):
+            path, line = item_location(item)
+            report.longrepr = (path, line, report.longrepr[2])
+    if report.when == "call" and report.failed and found is not None:
+        declaration, name = found
+        run = item.config.stash[REGISTRY].runs.get(declaration)
+        text = "" if run is None else run.logs_of(name)
+        if text:
+            report.sections.append(("trialkit logs", text))
     return report
 
 
@@ -326,15 +331,24 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     worker_output = getattr(session.config, "workeroutput", None)
     if worker_output is not None:
         worker_output[_WORKER_PROBLEMS] = list(registry.problems)
+        worker_output[_WORKER_SKIPPED] = list(registry.skipped_nodes)
+        worker_output[_WORKER_PARTIALS] = registry.partials
+    else:
+        registry.resolve_partials()
     if registry.problems and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.hookimpl(optionalhook=True)
 def pytest_testnodedown(node: Any, error: object) -> None:
-    """A hook of pytest-xdist, for its controller: a worker is done. Takes its problems."""
-    lines = getattr(node, "workeroutput", {}).get(_WORKER_PROBLEMS, [])
-    node.config.stash[REGISTRY].problems.extend(f"[{node.gateway.id}] {line}" for line in lines)
+    output = getattr(node, "workeroutput", {})
+    registry = node.config.stash[REGISTRY]
+    registry.problems.extend(
+        f"[{node.gateway.id}] {line}" for line in output.get(_WORKER_PROBLEMS, [])
+    )
+    registry.receive_worker(
+        node.gateway.id, output.get(_WORKER_SKIPPED, []), output.get(_WORKER_PARTIALS, [])
+    )
 
 
 def pytest_terminal_summary(

@@ -7,12 +7,17 @@ import {
   isInfrastructureError,
   type Reporter,
   type RunStarted,
-  rate,
   type Scorer,
   type TrialContext,
   type TrialkitEvent,
 } from '@trialkit/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  exact,
+  outcomesOf,
+  type Step,
+  task as sharedTask,
+} from '../../../fixtures/contract/adapter-test-support.js';
 import { describeEval, evalMatchers, evalSuite } from '../src/index.js';
 
 // A fake @jest/globals. It records what the adapter declares, and the tests below run the
@@ -20,8 +25,8 @@ import { describeEval, evalMatchers, evalSuite } from '../src/index.js';
 // the contract suite (fixtures/contract) runs the real Jest. These tests cover the glue.
 interface Declared {
   suites: string[];
-  tests: { name: string; fn: () => Promise<void>; timeout: number | undefined; mode?: string }[];
-  hooks: { fn: () => Promise<void>; timeout: number | undefined }[];
+  tests: { name: string; fn: () => Promise<void>; mode?: string }[];
+  hooks: { fn: () => Promise<void> }[];
   state: {
     expectedAssertionsNumber: number | null;
     isExpectingAssertions: boolean;
@@ -36,8 +41,8 @@ const declared = vi.hoisted<Declared>(() => ({
 }));
 
 vi.mock('@jest/globals', () => {
-  const declare = (mode?: string) => (name: string, fn: () => Promise<void>, timeout?: number) => {
-    declared.tests.push({ name, fn, timeout, ...(mode && { mode }) });
+  const declare = (mode?: string) => (name: string, fn: () => Promise<void>) => {
+    declared.tests.push({ name, fn, ...(mode && { mode }) });
   };
   return {
     describe: (name: string, body: () => void) => {
@@ -45,8 +50,8 @@ vi.mock('@jest/globals', () => {
       body();
     },
     test: Object.assign(declare(), { only: declare('only'), skip: declare('skip') }),
-    afterAll: (fn: () => Promise<void>, timeout?: number) => {
-      declared.hooks.push({ fn, timeout });
+    afterAll: (fn: () => Promise<void>) => {
+      declared.hooks.push({ fn });
     },
     expect: {
       getState: () => declared.state,
@@ -111,46 +116,12 @@ function aborted(signal: AbortSignal): Promise<void> {
   return promise;
 }
 
-type Step = 'right' | 'wrong' | 'throw' | 'skip';
-
-const exact: Scorer<Step, string> = {
-  name: 'exact',
-  version: '1',
-  score: ({ output }) => ({
-    value: Number(output === 'right'),
-    pass: output === 'right',
-    reason: `got ${output}`,
-  }),
-};
-
 async function task(input: Step, ctx: TrialContext): Promise<string> {
   taskCalls.push(input);
-  // An HTTP error is about infrastructure, so the case ends in `error`. A plain `Error` would be a `fail`.
-  if (input === 'throw') throw Object.assign(new Error('boom'), { status: 503 });
-  if (input === 'skip') ctx.skip('no account');
-  ctx.addUsage({ inputTokens: 10 });
-  return input;
+  return sharedTask(input, ctx);
 }
 
-const outcomes = defineEval({
-  name: 'outcomes',
-  dataset: {
-    id: 'outcomes',
-    cases: [
-      { id: 'passes', input: 'right' as Step },
-      { id: 'fails', input: 'wrong' as Step },
-      { id: 'errors', input: 'throw' as Step },
-      { id: 'known-bug', input: 'wrong' as Step, xfail: 'bug 7' },
-      { id: 'fixed-bug', input: 'right' as Step, xfail: 'bug 8' },
-      { id: 'no-account', input: 'skip' as Step },
-    ],
-  },
-  task,
-  scorers: [exact],
-  checks: [rate({ name: 'all pass' }).atLeast(1)],
-});
-
-const NO_TIMEOUT = 2 ** 31 - 1;
+const outcomes = outcomesOf(task);
 
 describe('declaration', () => {
   it('declares one suite: a test for each case in order, set checks, and the closing hook', () => {
@@ -161,13 +132,6 @@ describe('declaration', () => {
       'set checks',
     ]);
     expect(declared.hooks).toHaveLength(1);
-  });
-
-  it('turns off the Jest timeout of each test and of the closing hook', () => {
-    evalSuite(outcomes);
-    for (const { timeout } of [...declared.tests, ...declared.hooks]) {
-      expect(timeout).toBe(NO_TIMEOUT);
-    }
   });
 
   it('throws when it is called, and declares nothing, for an option or a dataset that is not valid', () => {
@@ -615,9 +579,7 @@ describe('describeEval', () => {
     });
     const error = await execute('a');
     expect(error).toBeInstanceOf(TypeError);
-    expect((error as Error).message).toBe(
-      '0/0 trials passed, 1 error, needs 1; TypeError: snapshots do not work in an eval test: each trial asserts on a new output, and the first one that the runner writes becomes the truth; assert on the parts of the output that must hold',
-    );
+    expect((error as Error).message).toMatch(/snapshots do not work/);
   });
 });
 

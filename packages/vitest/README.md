@@ -78,6 +78,8 @@ Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions
 | `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                              |
 | `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                         |
 
+In `describeEval`, `filter` receives a case with its id and marks, but its input is `undefined`.
+
 Invalid options, unknown keys, duplicate eval name and value-equal labels in one file, no tests, `it.for([])`, and async declaration callbacks throw at declaration. Label key order, display name, and config do not distinguish duplicates; load data before declaring.
 
 ### One trial policy for each block
@@ -130,7 +132,37 @@ Jest uses its own `expect` module augmentation; see the [Jest matcher declaratio
 
 ### How a trial ends
 
-A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error or your own `infrastructureError(message)`), which ends the trial in `error`; the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules have the details. A task throw may be caught by the body, but infrastructure errors still end the trial in `error`. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
+A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error or your own `infrastructureError(message)`), which ends the trial in `error`; the shared [outcome](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) and [error](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) rules have the details. A body can catch a task error, for example to assert a refusal. Rethrow infrastructure errors: a body that swallows one owns the verdict and can pass. A scorer's infrastructure error and misuse end the trial in `error` even when caught. `ctx.skip(reason)` skips unless a verdict is already decided. Each pass or fail records `assert@1`; each case records its input hash for comparison. Misuse wins over a body error: a refused runner feature first, then an unawaited call, then a rejected core call, then the error that the body threw.
+
+```ts
+import { isInfrastructureError } from '@trialkit/core';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+
+describeEval(
+  'refusal',
+  {
+    task: (input: string) => {
+      if (!input.trim()) throw new Error('empty input');
+      return input;
+    },
+    reporters: [],
+  },
+  (it) => {
+    it('refuses empty input', async ({ run }) => {
+      let refusal: unknown;
+      try {
+        await run('');
+      } catch (error) {
+        if (isInfrastructureError(error)) throw error;
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(Error);
+      expect((refusal as Error).message).toMatch(/empty input/);
+    });
+  },
+);
+```
 
 ## Results in the Vitest output
 

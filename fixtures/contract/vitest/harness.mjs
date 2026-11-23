@@ -27,6 +27,18 @@ export default {
   version: (dir) => version(dir, 'vitest'),
   command,
   nameFilter: (pattern) => ['-t', pattern],
+  parallelFiles: {
+    files: ['lifecycle.eval.ts', 'concurrency.eval.ts'],
+    args: [
+      '--fileParallelism',
+      '--pool=forks',
+      '--config',
+      join(import.meta.dirname, 'parallel.config.mjs'),
+      '--maxWorkers=2',
+      join(import.meta.dirname, 'lifecycle.eval.ts'),
+      join(import.meta.dirname, 'concurrency.eval.ts'),
+    ],
+  },
   // Vitest shards by test file, so each eval runs in one shard, and each test in exactly one.
   shard,
   // Shuffled, concurrent and with runner retries, which the adapter turns off for its tests. And in

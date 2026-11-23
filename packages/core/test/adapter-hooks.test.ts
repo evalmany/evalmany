@@ -4,26 +4,26 @@ import { createTrialHooks } from '../src/adapter.js';
 describe('createTrialHooks', () => {
   it('ignores an absent assertion count and refuses a count or hasAssertions once', () => {
     const state: { expectedAssertionsNumber?: number | null; isExpectingAssertions?: boolean } = {};
-    const resetAssertions = vi.fn(() => {
-      state.expectedAssertionsNumber = null;
-      state.isExpectingAssertions = false;
-    });
-    const hooks = createTrialHooks({ getState: () => state, resetAssertions });
+    const setState = vi.fn((changes: Partial<typeof state>) => Object.assign(state, changes));
+    const hooks = createTrialHooks({ expect: { getState: () => state, setState } });
     expect(hooks.afterTrial?.()).toBeUndefined();
     state.expectedAssertionsNumber = 2;
     expect(hooks.afterTrial?.()).toBe('expect.assertions');
     expect(hooks.afterTrial?.()).toBeUndefined();
     state.isExpectingAssertions = true;
     expect(hooks.afterTrial?.()).toBe('expect.assertions');
-    expect(resetAssertions).toHaveBeenCalledTimes(2);
+    expect(setState).toHaveBeenCalledTimes(2);
+    expect(setState).toHaveBeenCalledWith({
+      expectedAssertionsNumber: null,
+      isExpectingAssertions: false,
+    });
   });
 
   it('detects snapshot counter changes and gives runner-specific refusals priority', () => {
     const state = { snapshotState: { added: 0, matched: 1, unmatched: 0, updated: 0 } };
     let soft = false;
     const hooks = createTrialHooks({
-      getState: () => state,
-      resetAssertions: () => {},
+      expect: { getState: () => state, setState: () => {} },
       refused: () => (soft ? 'expect.soft' : undefined),
     });
     expect(hooks.afterTrial?.()).toBeUndefined();

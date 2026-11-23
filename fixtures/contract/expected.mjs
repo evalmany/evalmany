@@ -445,6 +445,11 @@ const refusals = {
     reason:
       'expect.assertions and expect.hasAssertions do not work in an eval test: the runner counts the assertions of all the trials of the test',
   },
+  'expect.hasAssertions': {
+    test: 'has assertions',
+    reason:
+      'expect.assertions and expect.hasAssertions do not work in an eval test: the runner counts the assertions of all the trials of the test',
+  },
   snapshot: {
     test: 'snapshot',
     reason:
@@ -999,6 +1004,7 @@ export const nameFilters = [
  * - `only`: the harness can run a test file with a focused test (`it.only`) apart from the other
  *   files, and the contract suite has a run for it (`focused`): the runner runs the focused test
  *   and leaves out the other tests of that file (`filteredTests` tells how it reports them).
+ * - `matchers`: the runner supports the opt-in `toPass` matcher.
  * - `legacyTimers`: the runner has the legacy fake timers whose detection limit is tested.
  * - `refusals`: the runner features that do not combine with trials, which the runner has and the
  *   adapter refuses (`refusalTables`). `expect.soft` is Vitest's alone. Vitest and Jest have
@@ -1014,7 +1020,14 @@ export const capabilities = {
     abort: true,
     only: true,
     matchers: true,
-    refusals: ['expect.soft', 'expect.assertions', 'snapshot', 'fake timers', 'fake timer spy'],
+    refusals: [
+      'expect.soft',
+      'expect.assertions',
+      'expect.hasAssertions',
+      'snapshot',
+      'fake timers',
+      'fake timer spy',
+    ],
   },
   'node-test': {
     runtimeSkip: true,
@@ -1035,6 +1048,12 @@ export const capabilities = {
     only: true,
     matchers: true,
     legacyTimers: true,
-    refusals: ['expect.assertions', 'snapshot', 'fake timers', 'fake timer spy'],
+    refusals: [
+      'expect.assertions',
+      'expect.hasAssertions',
+      'snapshot',
+      'fake timers',
+      'fake timer spy',
+    ],
   },
 };

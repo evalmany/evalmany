@@ -39,30 +39,32 @@ export type { TestReport };
 
 /**
  * Builds the assertion-count and snapshot checks shared by expect-style runner adapters.
- * `refused` checks runner-specific features first, and `withinTrial` binds matcher calls to a
- * trial. Each case gets its own hooks and snapshot baseline. A key that is not an option throws a
- * `TypeError`.
+ * `expect` supplies the runner's state methods. `refused` checks runner-specific features first,
+ * and `withinTrial` binds matcher calls to a trial. Each case gets its own snapshot baseline.
+ * A key that is not an option throws a `TypeError`.
  */
 export function createTrialHooks(options: {
-  getState(): {
-    expectedAssertionsNumber?: number | null;
-    isExpectingAssertions?: boolean;
-    snapshotState?: unknown;
+  expect: {
+    getState(): {
+      expectedAssertionsNumber?: number | null;
+      isExpectingAssertions?: boolean;
+      snapshotState?: unknown;
+    };
+    setState(state: { expectedAssertionsNumber: null; isExpectingAssertions: false }): void;
   };
-  resetAssertions(): void;
   withinTrial?: NonNullable<TrialHooks['withinTrial']> | undefined;
   refused?: (() => RefusedFeature | undefined) | undefined;
 }): TrialHooks {
   rejectUnknownKeys('createTrialHooks', options, TRIAL_HOOKS_OPTIONS);
-  let snapshots = snapshotCount(options.getState().snapshotState);
+  let snapshots = snapshotCount(options.expect.getState().snapshotState);
   return {
     ...(options.withinTrial && { withinTrial: options.withinTrial }),
     afterTrial() {
       const refused = options.refused?.();
       if (refused !== undefined) return refused;
-      const state = options.getState();
+      const state = options.expect.getState();
       if (state.expectedAssertionsNumber != null || state.isExpectingAssertions) {
-        options.resetAssertions();
+        options.expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
         return 'expect.assertions';
       }
       const count = snapshotCount(state.snapshotState);
@@ -74,8 +76,7 @@ export function createTrialHooks(options: {
 }
 
 const TRIAL_HOOKS_OPTIONS = optionNames<Parameters<typeof createTrialHooks>[0]>({
-  getState: true,
-  resetAssertions: true,
+  expect: true,
   withinTrial: true,
   refused: true,
 });

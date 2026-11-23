@@ -163,7 +163,7 @@ The importer decodes JSON only in the attributes `gen_ai.input.messages`, `gen_a
 
 Plain tasks, scorers and set checks run in daemon worker threads; async tasks and scorers run on the event loop. A timed-out thread can continue, but its result is discarded and it cannot keep the process alive: set SDK timeouts. Do not call a blocking SDK directly in an `async def`: it blocks the trial timer and cannot be interrupted if it never returns. A task, scorer or test body that settles after the deadline ends in `error` with `trial timed out after <n> ms`, even if it blocked the timer. `asyncio.to_thread` uses the loop's default executor, which can delay loop shutdown: use it only for bounded work.
 
-Frozen monotonic clocks, including the default `freezegun` clock, are refused as misuse before a run starts. Keep real timers enabled; otherwise an asyncio trial deadline cannot fire.
+Python-level replacements of `time.monotonic` or `time.perf_counter`, including the default `freezegun` clock, are refused as misuse before a run starts. The guard cannot detect a native-level fake or a frozen underlying system clock. Keep real timers enabled; otherwise an asyncio trial deadline cannot fire.
 
 ## Outcomes and results
 

@@ -27,7 +27,7 @@ function thrownBy(call: () => unknown): Error {
   throw new Error('the call did not throw');
 }
 
-const hooks = { getState: () => ({}), resetAssertions: () => undefined };
+const hooks = { expect: { getState: () => ({}), setState: () => undefined } };
 
 describe('a key that is not an option', () => {
   it.each<[string, () => unknown, string]>([

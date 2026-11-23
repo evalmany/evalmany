@@ -1,14 +1,14 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  defineEval,
-  isInfrastructureError,
-  rate,
-  type Scorer,
-  type TrialContext,
-} from '@trialkit/core';
+import { defineEval, isInfrastructureError } from '@trialkit/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  exact,
+  outcomesOf,
+  type Step,
+  task,
+} from '../../../fixtures/contract/adapter-test-support.js';
 import { describeEval, evalSuite } from '../src/index.js';
 
 // A fake node:test. It records what the adapter declares, and the tests below run the callbacks
@@ -16,9 +16,9 @@ import { describeEval, evalSuite } from '../src/index.js';
 // (packages/core/test/adapter.test.ts), and the contract suite (fixtures/contract) runs the real
 // node:test. These tests cover the glue.
 interface Declared {
-  suites: { name: string; options: unknown }[];
-  tests: { name: string; options: unknown; fn: (t: FakeContext) => Promise<void> }[];
-  hooks: { options: unknown; fn: () => Promise<void> }[];
+  suites: string[];
+  tests: { name: string; fn: (t: FakeContext) => Promise<void> }[];
+  hooks: { fn: () => Promise<void> }[];
 }
 interface FakeContext {
   signal: AbortSignal;
@@ -28,15 +28,15 @@ interface FakeContext {
 const declared = vi.hoisted<Declared>(() => ({ suites: [], tests: [], hooks: [] }));
 
 vi.mock('node:test', () => ({
-  describe: (name: string, options: unknown, body: () => void) => {
-    declared.suites.push({ name, options });
+  describe: (name: string, _options: unknown, body: () => void) => {
+    declared.suites.push(name);
     body();
   },
-  test: (name: string, options: unknown, fn: Declared['tests'][number]['fn']) => {
-    declared.tests.push({ name, options, fn });
+  test: (name: string, _options: unknown, fn: Declared['tests'][number]['fn']) => {
+    declared.tests.push({ name, fn });
   },
-  after: (fn: () => Promise<void>, options: unknown) => {
-    declared.hooks.push({ fn, options });
+  after: (fn: () => Promise<void>) => {
+    declared.hooks.push({ fn });
   },
 }));
 
@@ -81,64 +81,17 @@ async function execute(name: string, signal: AbortSignal = new AbortController()
   return { error, skipped, diagnostics };
 }
 
-type Step = 'right' | 'wrong' | 'throw' | 'skip';
-
-const exact: Scorer<Step, string> = {
-  name: 'exact',
-  version: '1',
-  score: ({ output }) => ({
-    value: Number(output === 'right'),
-    pass: output === 'right',
-    reason: `got ${output}`,
-  }),
-};
-
-async function task(input: Step, ctx: TrialContext): Promise<string> {
-  // An HTTP error is about infrastructure, so the case ends in `error`. A plain `Error` would be a `fail`.
-  if (input === 'throw') throw Object.assign(new Error('boom'), { status: 503 });
-  if (input === 'skip') ctx.skip('no account');
-  ctx.addUsage({ inputTokens: 10 });
-  return input;
-}
-
-const outcomes = defineEval({
-  name: 'outcomes',
-  dataset: {
-    id: 'outcomes',
-    cases: [
-      { id: 'passes', input: 'right' as Step },
-      { id: 'fails', input: 'wrong' as Step },
-      { id: 'errors', input: 'throw' as Step },
-      { id: 'known-bug', input: 'wrong' as Step, xfail: 'bug 7' },
-      { id: 'fixed-bug', input: 'right' as Step, xfail: 'bug 8' },
-      { id: 'no-account', input: 'skip' as Step },
-    ],
-  },
-  task,
-  scorers: [exact],
-  checks: [rate({ name: 'all pass' }).atLeast(1)],
-});
-
-const NO_TIMEOUT = 2 ** 31 - 1;
+const outcomes = outcomesOf(task);
 
 describe('declaration', () => {
   it('declares one suite: a test for each case in order, set checks, and the closing hook', () => {
     evalSuite(outcomes, { name: 'outcomes [model a]' });
-    expect(declared.suites).toEqual([
-      { name: 'outcomes [model a]', options: { concurrency: false } },
-    ]);
+    expect(declared.suites).toEqual(['outcomes [model a]']);
     expect(declared.tests.map(({ name }) => name)).toEqual([
       ...outcomes.dataset.cases.map(({ id }) => id),
       'set checks',
     ]);
     expect(declared.hooks).toHaveLength(1);
-  });
-
-  it('turns off the node:test timeout of each test and of the closing hook', () => {
-    evalSuite(outcomes);
-    for (const { options } of [...declared.tests, ...declared.hooks]) {
-      expect(options).toEqual({ timeout: NO_TIMEOUT });
-    }
   });
 
   it('throws when it is called, and declares nothing, for an option or a dataset that is not valid', () => {
@@ -231,7 +184,7 @@ describe('what a test does', () => {
 });
 
 describe('describeEval', () => {
-  it('declares one test for each it, with only and skip as test options, and shows the trial counts', async () => {
+  it('declares the cases and shows the trial counts', async () => {
     describeEval(
       'classify',
       { task: async (text: string) => text.toUpperCase(), trials: 2 },
@@ -243,11 +196,7 @@ describe('describeEval', () => {
         evalIt.skip('later', () => {});
       },
     );
-    expect(declared.tests.map(({ name, options }) => [name, options])).toEqual([
-      ['upper', { timeout: NO_TIMEOUT }],
-      ['focused', { timeout: NO_TIMEOUT, only: true }],
-      ['later', { timeout: NO_TIMEOUT, skip: true }],
-    ]);
+    expect(declared.tests.map(({ name }) => name)).toEqual(['upper', 'focused', 'later']);
     expect(await execute('upper')).toEqual({
       error: undefined,
       skipped: [],

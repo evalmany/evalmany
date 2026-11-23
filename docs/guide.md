@@ -138,7 +138,7 @@ describeEval(
 - Call the production function. Pass `ctx.signal` to its model call and send its usage to `ctx.addUsage`, so that cancellation, token budgets and reports work.
 - `run(input)` calls `task` for one trial; `score(scorer, output, expected?)` records a score. TypeScript infers both from `task` and the scorer: write no generic argument.
 - `it(name, marks, body)` declares one case, with the marks `tags`, `metadata`, `skip` and `xfail`; `it.for(rows)` declares a table. Mark held-out cases and cases that the prompt quotes in `metadata`.
-- A failed `expect` or score fails the trial. A body can catch a task error when refusal itself is the assertion; an infrastructure error still ends the trial in `error`.
+- A failed `expect` or score fails the trial. A body can catch a task error to assert a refusal, but it owns the verdict and can pass if it swallows an infrastructure error: rethrow it with `if (isInfrastructureError(error)) throw error`. A scorer's infrastructure error and misuse still end the trial in `error` when caught.
 - A task that calls an HTTP API by hand must throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`, and it lowers the pass rate on every outage. See [Errors and failures](#errors-and-failures).
 - `trials`, `verdict` and `earlyStop` decide each case ([Trial policies](#trial-policies)). `labels: { model }` names the series that [reports and `compare`](#history-and-reports) group by.
 

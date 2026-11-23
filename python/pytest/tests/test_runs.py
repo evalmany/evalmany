@@ -344,11 +344,12 @@ class TestPartialChecks:
         # This worker got `a` and `set checks`. `b` and `c` went to another worker.
         run = SuiteRun(declaration, worker=True)
 
-        assert self.closed_after(run, "a", "set checks") == [
-            'set checks are partial: 2 of 3 cases did not run in this pytest-xdist worker: "b", '
-            '"c". Another worker has them. Run pytest with `--dist loadfile`, so that one worker '
-            "runs all the tests of a module."
-        ]
+        (line,) = self.closed_after(run, "a", "set checks")
+        assert "2 of 3 cases" in line
+        assert '"b"' in line
+        assert '"c"' in line
+        assert "`--dist loadfile`" in line
+        assert "`--dist loadscope`" in line
 
     def test_a_session_that_is_no_worker_does_not_blame_a_case_that_never_started(self) -> None:
         declaration = declared("a", "b", checks=True)
@@ -410,6 +411,30 @@ class TestRegistry:
 
         assert registry.problems == ["demo: reporter error: OSError: disk full"]
         assert registry.runs == {}
+
+    def test_worker_skips_match_node_ids_and_preserve_other_missing_cases(self) -> None:
+        registry = Registry(worker=False)
+        registry.receive_worker(
+            "gw0",
+            [],
+            [
+                (
+                    "first",
+                    {"ran": "a.py::ran", "same": "a.py::same", "missing": "a.py::missing"},
+                    ["same", "missing"],
+                ),
+                ("second", {"same": "b.py::same"}, ["same"]),
+            ],
+        )
+        registry.receive_worker("gw1", ["a.py::same", "b.py::same"], [])
+
+        registry.resolve_partials()
+
+        (line,) = registry.problems
+        assert "[gw0] first:" in line
+        assert "1 of 2 cases" in line
+        assert '"missing"' in line
+        assert '"same"' not in line
 
     @pytest.mark.parametrize(
         ("error", "text"),

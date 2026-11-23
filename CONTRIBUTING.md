@@ -23,6 +23,8 @@ Install Node.js 22.23.4 or later with Corepack (`corepack enable pnpm`) and [uv]
 
 CI (`.github/workflows/check.yml`) runs the same gate, `pnpm check`, on Linux and Windows, on the lowest supported runtimes (Node.js 22.23.4, Python 3.11) and the current ones. Tools have exact versions: change one deliberately, and keep uv inside each `uv_build` range. Runner images (`-latest`) float; the log of each job names its image.
 
+On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract driver uses Python to stop workers before it unlocks their workspaces. Linux needs `/proc` and permission to signal those workers. Windows must allow the runner to join a Job Object. Installed adapters do not need Python.
+
 ## Pull-request eval gate
 
 The Linux Node.js 26 job replays the example evals on the base and the head commit, then runs `trialkit compare --fail-on-regression`. The gate fails for a failed baseline preparation, no base run, nothing compared, a regression, or a case that lost its verdict to `error`. A head series without a base is `notCompared`; at least one series must compare. The `comment` job runs the [comment action](action/README.md) from `action/`, in a checkout of the commit under test. The action posts one comment and updates it on each push; a missing comparison replaces the comment with a "Not compared" notice. The job does not run for a pull request from a fork, whose token cannot write.

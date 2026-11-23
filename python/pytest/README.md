@@ -204,7 +204,7 @@ CI runs these two blocks against a local HTTP server (`python/pytest/tests/test_
 
 Verbose output and the JUnit `trials` property show the counted passes and trials, and any errors. The last failing assertion of the test form keeps its traceback. A failed or errored case adds bounded trial logs to a `trialkit logs` section; passing cases keep theirs in the reporters. `set checks` fails if a check fails or errors, skips if every check skips, and passes otherwise; a mix of passed and skipped checks warns.
 
-Select tests with `-k`, node ids, `--deselect` or `--lf`. A deselected case can leave a check partial; that does not fail the session, and `partial_checks="fail"` fails the check. A case that skips while it runs, or that `filter` drops, is no pytest selection: its partial check fails the session when the run closes. A `skip` in `eval_case` or in an `EvalCase` leaves the case out of the checks on purpose. To run only the set checks, use `-k checks` or the node id; `-k "set checks"` is a usage error of pytest.
+Select tests with `-k`, node ids, `--deselect` or `--lf`. A deselected case can leave a check partial; that does not fail the session, and `partial_checks="fail"` fails the check. A case that pytest skips with a mark or a fixture is also a user choice. A case that skips while it runs, or that `filter` drops, is no pytest selection: its partial check fails the session when the run closes. A `skip` in `eval_case` or in an `EvalCase` leaves the case out of the checks on purpose. To run only the set checks, use `-k checks` or the node id; `-k "set checks"` is a usage error of pytest.
 
 The plugin moves `set checks` after the last case of its eval, also with random-order plugins, `--ff` and `--lf`; a case that still runs after it fails. A runner retry reports the first result and does not rerun trials. `unittest.TestCase` tests in a marked module stay ordinary tests.
 
@@ -220,13 +220,13 @@ Each eval has its own asyncio loop, closed at the end of the session. For `eval_
 
 ## pytest-xdist
 
-Each worker has its own run and file. Use `--dist loadfile` so that a module's eval and its set checks stay together and `concurrency` can look ahead. With another distribution, each worker runs its cases one at a time, because it cannot know which cases xdist gave to others; `--dist loadscope` also keeps a class eval together. A split eval with partial set checks fails the session. The controller reports the closing errors of its workers.
+Each worker has its own run and file. Use `--dist loadfile` so that a module's eval and its set checks stay together and `concurrency` can look ahead. With another distribution, each worker runs its cases one at a time, because it cannot know which cases xdist gave to others. `--dist loadscope` keeps a module or class eval together; only `loadfile` also lets `concurrency` look ahead. A split eval with partial set checks fails the session. The controller reports the closing errors of its workers.
 
 ## pytest-timeout
 
 The plugin adds `timeout(0)` to eval tests, so `pytest-timeout` cannot end a case in the middle of a trial; `trial_timeout_ms` still applies. A `timeout` mark that you set stays in force, and it can end the process before the run closes, especially with the thread method on Windows.
 
-Keep real monotonic clocks enabled: frozen clocks (including `freezegun`'s default) are refused as misuse before a run starts.
+Keep real monotonic clocks enabled: Python-level replacements, including `freezegun`'s default, are refused as misuse before a run starts. The guard cannot detect a native-level fake or a frozen underlying system clock.
 
 ## Differences from TypeScript
 

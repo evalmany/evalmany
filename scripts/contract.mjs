@@ -4,9 +4,8 @@
 // filter of expected.mjs (`-t`, whatever the runner calls it); the extra runs of its runner
 // (Vitest: shuffled, concurrent and with runner retries, and in a vm context with `vmThreads`;
 // Jest: with `jest.retryTimes` and without globals); the abort run, when the runner can abort a
-// test; the run of the focused test (`it.only`), when the harness has one; and in two shards, which
-// together must report what one run of all tests reports. Every line of JSON Lines that the runs
-// write must match spec/schemas/events.schema.json.
+// test; the run of the focused test (`it.only`); Jest's worker name-filter run; and two shards.
+// Each line of JSON Lines that the runs write must match spec/schemas/events.schema.json.
 // The fixtures load the built packages: run `pnpm build` first.
 //
 //   node scripts/contract.mjs [runner or workspace ...]    (default: every runner)
@@ -20,6 +19,10 @@
 //                  the arguments of the run mode
 //   nameFilter(pattern), shard(index, count)   the arguments of those run modes
 //   extraRuns      [{ name, args, detail }]: runs that must report the same results as all tests
+//   workerFilter   { command(dir, args) }: run a name filter inside a real Jest worker
+//   parallelFiles  { files, args, command?, statesOnly? }: two files in parallel worker processes
+//   skipFilter     { args, command }: a node:test skip-pattern run
+//   notice         explanation of a check unavailable on the current runtime, when applicable
 //   testOptions    the options that the adapter sets on each test, when the reporter reads them
 //   abort          { command(dir) }, for a runner with the `abort` capability: the arguments for
 //                  Node.js that run the abort run, with its test file alone (see `checkAbort`)
@@ -48,10 +51,17 @@
 // reads that directory too, and deletes it before and after each invocation. Each file must have
 // the name that jsonlFile gives to the file of a run.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { inspect, isDeepStrictEqual } from 'node:util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -72,6 +82,7 @@ import nodeTest from '../fixtures/contract/node-test/harness.mjs';
 import vitest from '../fixtures/contract/vitest/harness.mjs';
 
 const root = join(import.meta.dirname, '..');
+const fixturesRoot = resolve(root, process.env.TRIALKIT_CONTRACT_FIXTURES_ROOT ?? 'fixtures');
 const harnesses = [vitest, nodeTest, jest];
 /**
  * The adapter turns off the runner timeouts, so a hang would last until the CI job times out. A
@@ -100,17 +111,26 @@ async function main(only) {
   const jobs = harnesses.flatMap((harness) =>
     harness.workspaces
       .filter((workspace) => selected(harness.name, workspace))
-      .map((workspace) => ({ harness, workspace, dir: join(root, 'fixtures', workspace) })),
+      .map((workspace) => ({ harness, workspace, dir: join(fixturesRoot, workspace) })),
   );
   const release = acquireWorkspaceLocks(jobs.map(({ dir }) => dir));
   try {
-    console.log(`Contract suite: ${Object.keys(tests).length} tests`);
-    for (const harness of harnesses.filter(({ name }) => selected(name))) {
+    console.log(`Contract suite: ${Object.keys(tests).length} shared tests`);
+    for (const harness of harnesses.filter(({ name, workspaces }) =>
+      workspaces.some((workspace) => selected(name, workspace)),
+    )) {
+      if (harness.notice) console.log(`${harness.name}: ${harness.notice}`);
       for (const { name, detail } of harness.extraRuns) {
         if (detail) console.log(`${harness.name} ${name}: ${detail}`);
       }
     }
     const completed = await runWorkspaces(jobs, WORKSPACE_CONCURRENCY, async (job) => {
+      if (interruptedBy) {
+        return {
+          line: `${job.workspace.padEnd(11)} ${job.harness.name}`,
+          problems: ['interrupted'],
+        };
+      }
       try {
         return await checkWorkspace(job);
       } catch (error) {
@@ -130,12 +150,96 @@ async function main(only) {
   }
 }
 
-/** Takes all selected workspace locks before starting any runner, or releases them on failure. */
+/** Invocations remain active until their supervisor has stopped and reaped its workers. */
+const activeRunners = new Set();
+let interruptedBy = null;
+let interruptExitCode = null;
+let interruptStopQueued = false;
+
+function stopRunner(binding) {
+  const { child } = binding;
+  if (process.platform !== 'darwin') {
+    // EOF is also sent if the driver itself exits.
+    child.stdin?.end();
+    return;
+  }
+  // The macOS supervisor stays alive as group leader until its workers have exited, so its
+  // process ID cannot be recycled while this group kill is needed.
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+}
+
+async function waitForRunnerTree(pid) {
+  if (pid === undefined || process.platform !== 'darwin') return;
+  while (processAlive(-pid)) {
+    await new Promise((done) => {
+      setTimeout(done, 25);
+    });
+  }
+}
+
+function bindRunner(child) {
+  const { promise: quiet, resolve: markQuiet } = Promise.withResolvers();
+  const binding = { child, quiet, markQuiet };
+  child.stdin?.on('error', () => {});
+  activeRunners.add(binding);
+  return binding;
+}
+
+/**
+ * Takes every selected workspace lock before a runner starts, and releases them together.
+ * SIGINT and SIGTERM refuse new runners, kill the active runners and the workers they spawned,
+ * and release the locks only after that tree has exited. With nothing running, the locks are
+ * released before the signal handler returns.
+ */
 export function acquireWorkspaceLocks(dirs) {
   const acquired = [];
+  let released = false;
   const release = () => {
+    if (released || activeRunners.size > 0) return;
+    released = true;
+    process.off('exit', onExit);
+    process.off('SIGINT', onInterrupt);
+    process.off('SIGTERM', onTerminate);
     for (const path of acquired.splice(0)) rmSync(path, { recursive: true, force: true });
   };
+  const onExit = () => {
+    release();
+  };
+  const onSignal = (signal) => {
+    const code = signal === 'SIGTERM' ? 143 : 130;
+    if (interruptExitCode === null) interruptExitCode = code;
+    interruptedBy ??= signal;
+    const pending = [...activeRunners];
+    if (pending.length === 0) {
+      release();
+      process.exit(interruptExitCode);
+    }
+    if (interruptStopQueued) return;
+    interruptStopQueued = true;
+    for (const binding of pending) stopRunner(binding);
+    void (async () => {
+      await Promise.all(pending.map((binding) => binding.quiet));
+      release();
+      process.exit(interruptExitCode);
+    })();
+  };
+  // process.emit('SIGINT') passes no name; a real signal's argument is the same name.
+  const onInterrupt = () => onSignal('SIGINT');
+  const onTerminate = () => onSignal('SIGTERM');
   try {
     for (const dir of dirs) {
       const path = join(dir, '.contract-lock');
@@ -152,9 +256,12 @@ export function acquireWorkspaceLocks(dirs) {
       acquired.push(path);
     }
   } catch (error) {
-    release();
+    for (const path of acquired.splice(0)) rmSync(path, { recursive: true, force: true });
     throw error;
   }
+  process.on('exit', onExit);
+  process.on('SIGINT', onInterrupt);
+  process.on('SIGTERM', onTerminate);
   return release;
 }
 
@@ -183,7 +290,14 @@ async function checkWorkspace({ harness, workspace, dir }) {
   const runner = `${harness.name} ${harness.version(dir)}`;
   const results = [];
   for (const run of runsOf(harness)) {
+    if (interruptedBy) break;
     results.push(await checkRun(dir, harness, run));
+  }
+  if (interruptedBy) {
+    return {
+      line: `${workspace.padEnd(11)} ${harness.name}`,
+      problems: ['interrupted'],
+    };
   }
   const marks = results.map(({ run, problems, sizes }) => {
     const split = sizes.length > 1 ? ` ${sizes.join('+')}` : '';
@@ -212,7 +326,7 @@ function formatFailure(error) {
   return error instanceof Error ? inspect(error, { depth: 10 }) : String(error);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
@@ -250,10 +364,89 @@ function runsOf(harness) {
     ...(harness.workerFilter
       ? [{ name: 'worker -t', check: (dir) => checkWorkerFilter(dir, harness) }]
       : []),
+    ...(harness.parallelFiles ? [parallelFilesRun(harness)] : []),
+    ...(harness.skipFilter ? [skipFilterRun(harness)] : []),
     ...(can.only ? [focusedRun(harness, can)] : []),
     // Each eval is in one test file, so it runs in one shard, and each test in exactly one.
     { name: 'sharded', invocations: [harness.shard(1, 2), harness.shard(2, 2)], ...all },
   ];
+}
+
+/** Two independent files run in workers; the concurrency eval must still look ahead. */
+function parallelFilesRun(harness) {
+  const names = ['form lifecycle', 'concurrency'];
+  const selected = Object.fromEntries(
+    Object.entries(tests).filter(([name]) => names.some((suite) => name.startsWith(`${suite} > `))),
+  );
+  return {
+    name: 'parallel files',
+    invocations: [harness.parallelFiles.args],
+    command: harness.parallelFiles.command,
+    statesOnly: harness.parallelFiles.statesOnly,
+    tests: harness.parallelFiles.statesOnly
+      ? Object.fromEntries(Object.entries(selected).map(([name, { state }]) => [name, { state }]))
+      : selected,
+    suiteErrors: {},
+    events: Object.fromEntries(names.map((name) => [name, events[name]])),
+    expectSuccess: true,
+    resultProblems: ({ printed }) => {
+      const prefix = 'trialkit-contract: parallel worker ';
+      const proofs = printed.filter((line) => line.startsWith(prefix));
+      const expectedFiles = harness.parallelFiles.files;
+      try {
+        const workers = proofs.map((line) => JSON.parse(line.slice(prefix.length)));
+        if (workers.length !== expectedFiles.length)
+          throw new Error('missing or duplicate file proof');
+        for (const file of expectedFiles) {
+          const own = workers.filter((worker) => worker.file === file);
+          if (own.length !== 1) throw new Error(`expected one proof for ${file}`);
+          const [{ pid, peer, peerPid }] = own;
+          const other = workers.find((worker) => worker.file !== file);
+          if (
+            !Number.isSafeInteger(pid) ||
+            pid <= 0 ||
+            pid === peerPid ||
+            peer !== other?.file ||
+            peerPid !== other?.pid
+          ) {
+            throw new Error(`invalid distinct-process rendezvous for ${file}`);
+          }
+        }
+        return [];
+      } catch (error) {
+        return [`parallel worker proof: ${error.message}; got ${json(proofs)}`];
+      }
+    },
+  };
+}
+
+/** A skip pattern must keep node:test from looking ahead into an excluded case. */
+function skipFilterRun(harness) {
+  return {
+    name: 'skip pattern',
+    invocations: [harness.skipFilter.args],
+    command: harness.skipFilter.command,
+    tests: {
+      'concurrency > overlap-first': tests['concurrency > overlap-first'],
+      'concurrency > overlap-third': tests['concurrency > overlap-third'],
+      'concurrency > set checks': {
+        state: 'skipped',
+        note: '- dataset order: skip — partial: 2 of 3 cases ran',
+      },
+    },
+    suiteErrors: {},
+    events: {
+      concurrency: {
+        peak: 1,
+        cases: {
+          'overlap-first': events.concurrency.cases['overlap-first'],
+          'overlap-third': events.concurrency.cases['overlap-third'],
+        },
+        checks: { 'dataset order': 'skip: partial: 2 of 3 cases ran' },
+      },
+    },
+    expectSuccess: true,
+  };
 }
 
 /**
@@ -331,18 +524,30 @@ function nameFilterRun(harness, can, filter) {
 async function check(dir, harness, run) {
   const results = [];
   for (const args of run.invocations) {
+    if (interruptedBy) break;
     results.push(await runSuite(dir, harness, args, run.command));
   }
+  if (interruptedBy) return { problems: ['interrupted'], sizes: [] };
   const failures = results.flatMap((result) => result.failure ?? []);
   if (failures.length > 0) return { problems: failures, sizes: [] };
-  const records = results.flatMap((result) => result.records);
+  const records = results.flatMap((result) =>
+    run.statesOnly
+      ? result.records.map(({ name, state }) => ({ name, state, errors: [], annotations: [] }))
+      : result.records,
+  );
   const errors = mergeLists(results.map((result) => result.errors));
   const can = capabilities[harness.name];
   const problems = [
     ...results.flatMap((result) => result.eventProblems),
+    ...results.flatMap((result) => run.resultProblems?.(result) ?? []),
     ...compareSuiteErrors(errors, run.suiteErrors, can),
     ...compareTests(records, run.tests, can.testOptions && harness.testOptions),
     ...compareEvents(mergeLists(results.map((result) => result.events)), run.events),
+    ...results.flatMap((result) =>
+      run.expectSuccess && (result.exitCode !== 0 || result.signal !== null)
+        ? [`runner exited with ${result.signal ?? `status ${result.exitCode}`}\n${result.output}`]
+        : [],
+    ),
   ];
   return { problems, sizes: results.map((result) => result.records.length) };
 }
@@ -352,6 +557,7 @@ async function check(dir, harness, run) {
  * trialkit runs. `command` builds the arguments of the run, as `harness.command` does.
  */
 async function runSuite(dir, harness, args, command = harness.command) {
+  if (interruptedBy) return { failure: 'contract run interrupted' };
   const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
   const results = join(dir, RESULTS_DIR);
   rmSync(results, { recursive: true, force: true });
@@ -366,6 +572,7 @@ async function runSuite(dir, harness, args, command = harness.command) {
         TRIALKIT_CONTRACT_EVENTS: eventsDir,
       },
     });
+    if (interruptedBy) return { failure: 'contract run interrupted' };
     const output = `${run.stdout}${run.stderr}`;
     if (run.timedOut) {
       const seconds = INVOCATION_TIMEOUT_MS / 1000;
@@ -395,33 +602,126 @@ async function runSuite(dir, harness, args, command = harness.command) {
   }
 }
 
-/** Runs one child with a bounded lifetime and captures its output for failures. */
+function startSupervisor(args, options) {
+  const directory = mkdtempSync(join(tmpdir(), 'trialkit-contract-supervisor-'));
+  const configPath = join(directory, 'config.json');
+  const resultPath = join(directory, 'result.json');
+  const mac = process.platform === 'darwin';
+  let executable = process.execPath;
+  if (!mac) {
+    const localPython = join(
+      root,
+      '.venv',
+      process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+    );
+    if (existsSync(localPython)) executable = localPython;
+    else executable = process.platform === 'win32' ? 'python' : 'python3';
+  }
+  const supervisor = join(
+    import.meta.dirname,
+    mac ? 'contract-supervisor-macos.mjs' : 'contract-supervisor.py',
+  );
+  const supervisorArgs = mac ? [supervisor, configPath] : ['-I', supervisor, configPath];
+  let child;
+  try {
+    writeFileSync(
+      configPath,
+      JSON.stringify({ executable: process.execPath, args, result: resultPath }),
+    );
+    child = spawn(executable, supervisorArgs, {
+      ...options,
+      detached: mac,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true });
+    throw error;
+  }
+  return { directory, resultPath, child };
+}
+
+function runnerResult(resultPath, stopped, supervisorExit, supervisorSignal) {
+  if (!existsSync(resultPath)) {
+    if (stopped) return { signal: 'SIGKILL' };
+    const error = new Error(
+      `contract supervisor exited without a result (${supervisorSignal ?? `status ${supervisorExit}`})`,
+    );
+    error.code = 'ESUPERVISOR';
+    return { error };
+  }
+  try {
+    const result = JSON.parse(readFileSync(resultPath, 'utf8'));
+    if (result.error) {
+      const error = new Error(result.error.message);
+      error.code = result.error.code;
+      return { error };
+    }
+    return result;
+  } catch (cause) {
+    return { error: new Error('contract supervisor wrote an invalid result', { cause }) };
+  }
+}
+
+/** Runs one runner and stops its workers on interrupt or timeout. */
 async function launch(args, options) {
-  const child = spawn(process.execPath, args, options);
+  if (interruptedBy) {
+    const error = new Error('contract run interrupted');
+    error.code = 'EINTR';
+    return {
+      stdout: '',
+      stderr: '',
+      error,
+      timedOut: false,
+      exitCode: null,
+      signal: interruptedBy,
+    };
+  }
+  const { directory, resultPath, child } = startSupervisor(args, options);
+  const binding = bindRunner(child);
   let stdout = '';
   let stderr = '';
   let error;
   let timedOut = false;
-  child.stdout.setEncoding('utf8');
-  child.stderr.setEncoding('utf8');
-  child.stdout.on('data', (data) => {
+  child.stdout.setEncoding('utf8').on('data', (data) => {
     stdout += data;
   });
-  child.stderr.on('data', (data) => {
+  child.stderr.setEncoding('utf8').on('data', (data) => {
     stderr += data;
   });
   const timer = setTimeout(() => {
     timedOut = true;
-    child.kill('SIGKILL');
+    stopRunner(binding);
   }, INVOCATION_TIMEOUT_MS);
-  const [exitCode, signal] = await new Promise((done) => {
+  const closed = new Promise((done) => {
     child.on('error', (failure) => {
       error = failure;
     });
-    child.on('close', (code, stoppedBy) => done([code, stoppedBy]));
+    child.once('close', (code, stoppedBy) => done([code, stoppedBy]));
   });
-  clearTimeout(timer);
-  return { stdout, stderr, error, timedOut, exitCode, signal };
+  try {
+    const [supervisorExit, supervisorSignal] = await closed;
+    await waitForRunnerTree(child.pid);
+    const result = error
+      ? { error }
+      : runnerResult(resultPath, timedOut || interruptedBy, supervisorExit, supervisorSignal);
+    return {
+      stdout,
+      stderr,
+      error: result.error,
+      timedOut,
+      exitCode: result?.exitCode ?? null,
+      signal: result?.signal ?? null,
+    };
+  } finally {
+    clearTimeout(timer);
+    try {
+      rmSync(directory, { recursive: true, force: true });
+    } finally {
+      activeRunners.delete(binding);
+      binding.markQuiet();
+    }
+  }
 }
 
 /** The worker reporter may lose error details, but its test states and exit status still matter. */
@@ -760,6 +1060,7 @@ export {
   expectedTests,
   firstUserFile,
   formatFailure,
+  launch,
   matches,
   parseEvent,
   staleCopies,

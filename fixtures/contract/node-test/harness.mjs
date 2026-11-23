@@ -40,9 +40,17 @@ export default {
   name: 'node-test',
   workspaces: ['node-test'],
   packages: ['core', 'node-test'],
+  notice:
+    major < 24
+      ? 'Node before 24 cannot check that the adapter disables the per-test runner timeout'
+      : undefined,
   version: () => process.versions.node,
   command,
   nameFilter: (pattern) => [`--test-name-pattern=${pattern}`],
+  skipFilter: {
+    args: ['--test-skip-pattern=overlap-second$'],
+    command: (dir, args) => command(dir, args, [join(dir, 'concurrency.test.mjs')]),
+  },
   // node:test shards by test file.
   shard: (index, count) => [`--test-shard=${index}/${count}`],
   // No shuffled run: `--test-randomize` (newer Node.js versions) also shuffles the tests of a suite,

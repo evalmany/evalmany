@@ -46,6 +46,25 @@ export default {
       ...args,
     ],
   },
+  parallelFiles: {
+    files: ['lifecycle.test.cjs', 'concurrency.test.cjs'],
+    args: [
+      '--runTestsByPath',
+      join(import.meta.dirname, 'lifecycle.test.cjs'),
+      join(import.meta.dirname, 'concurrency.test.cjs'),
+    ],
+    command: (dir, args) => [
+      join(dir, 'node_modules/jest/bin/jest.js'),
+      '--maxWorkers=2',
+      // Cached fast timings make Jest 29 and 30 run two files in band despite --maxWorkers.
+      '--no-cache',
+      '--setupFilesAfterEnv',
+      join(import.meta.dirname, 'worker-guard.cjs'),
+      join(import.meta.dirname, 'parallel-workers.cjs'),
+      ...args,
+    ],
+    statesOnly: true,
+  },
   // Jest shards by test file.
   shard,
   // Jest runs a failed test again, which the adapter cannot turn off: it reports the first result

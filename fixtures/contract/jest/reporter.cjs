@@ -13,10 +13,12 @@ const STATES = { passed: 'passed', failed: 'failed' };
 module.exports = class ContractReporter {
   tests = [];
   errors = {};
+  output = [];
 
   // The result of a test file has its console output here. The results of the run do not.
   onTestFileResult(_test, file) {
     const output = file.console ?? [];
+    this.output.push(...output.flatMap(({ message }) => message.split('\n')));
     this.tests.push(...file.testResults.map((result) => record(result, output)));
     if (file.testExecError) {
       this.errors[basename(file.testFilePath)] = [headline(file.testExecError)];
@@ -24,8 +26,8 @@ module.exports = class ContractReporter {
   }
 
   onRunComplete() {
-    const { tests, errors } = this;
-    writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors }));
+    const { tests, errors, output } = this;
+    writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
   }
 };
 

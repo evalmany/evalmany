@@ -83,6 +83,166 @@ def test_xdist_with_one_file_for_each_worker_runs_each_eval_once(pytester: pytes
     assert len(read_runs(pytester)) == 1
 
 
+@pytest.mark.parametrize("distribution", ["loadfile", "loadscope"])
+def test_xdist_treats_pytest_skips_as_a_user_selection(
+    pytester: pytest.Pytester, distribution: str
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
+        )
+
+        @pytest.mark.skip(reason="not now")
+        def test_marked(run):
+            raise AssertionError("not run")
+
+        def test_first(run):
+            assert run("ok") == "ok"
+
+        @pytest.mark.skipif(True, reason="not available")
+        def test_conditional(run):
+            raise AssertionError("not run")
+
+        @pytest.fixture
+        def unavailable():
+            pytest.skip("not available")
+
+        def test_fixture(run, unavailable):
+            raise AssertionError("not run")
+
+        def test_last(run):
+            assert run("ok") == "ok"
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", distribution, timeout=120)
+
+    result.assert_outcomes(passed=2, skipped=4)
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.no_fnmatch_line("*= trialkit =*")
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert check["outcome"] == "skip"
+
+
+def test_xdist_treats_a_skip_on_another_worker_as_a_selection(pytester: pytest.Pytester) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
+        )
+
+        def test_first(run):
+            assert run("ok") == "ok"
+
+        @pytest.mark.skip(reason="not now")
+        def test_second(run):
+            raise AssertionError("not run")
+        """,
+    )
+
+    # With three items, xdist's load scheduler assigns the first and last to one worker and the
+    # skipped second case to the other. The check is partial only because the user skipped it.
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", "load", timeout=120)
+
+    result.assert_outcomes(passed=1, skipped=2)
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.no_fnmatch_line("*= trialkit =*")
+
+
+def test_xdist_still_fails_a_partial_check_when_another_worker_runs_and_skips_a_case(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
+        )
+
+        def test_first(run):
+            assert run("ok") == "ok"
+
+        def test_second(run):
+            run("skip")
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", "load", timeout=120)
+
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(["*= trialkit =*", "*partial*"])
+
+
+def test_xdist_treats_a_definition_case_skipped_by_a_fixture_as_a_selection(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        joined(
+            FOUR_CASES,
+            """
+            @pytest.fixture(autouse=True)
+            def skip_one(request):
+                if request.node.callspec.params["trialkit_test"] == "two":
+                    pytest.skip("not available")
+
+            test_four = eval_suite(definition, reporters=[RECORD])
+            """,
+        ),
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", "loadfile", timeout=120)
+
+    result.assert_outcomes(passed=3, skipped=2)
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.no_fnmatch_line("*= trialkit =*")
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert check["outcome"] == "skip"
+
+
+@pytest.mark.parametrize("clock", ["monotonic", "perf_counter"])
+def test_a_clock_frozen_before_plugin_import_is_refused(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, clock: str
+) -> None:
+    pytester.makeconftest(
+        f"""
+        import time
+
+        time.{clock} = lambda: 1.0
+        pytest_plugins = ["pytest_trialkit"]
+        """
+    )
+    pytester.makepyfile(
+        """
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval("frozen", task=lambda value: value, reporters=[])
+
+        def test_case(eval_run):
+            assert eval_run("ok") == "ok"
+        """
+    )
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+
+    result = pytester.runpytest_subprocess("-q", timeout=30)
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(["*TypeError:*real monotonic clocks*"])
+
+
 @pytest.mark.parametrize("with_checks", [False, True])
 def test_xdist_never_runs_cases_assigned_to_another_worker(
     pytester: pytest.Pytester, *, with_checks: bool

@@ -127,12 +127,7 @@ function settle(report: TestReport, testName: string): void {
 
 /** What the runner gives the trials of one test-form case. */
 function trialHooks(): TrialHooks {
-  return createTrialHooks({
-    getState: () => expect.getState(),
-    resetAssertions: () =>
-      expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false }),
-    withinTrial,
-  });
+  return createTrialHooks({ expect, withinTrial });
 }
 
 function say(level: 'info' | 'warn', testName: string, text: string): void {
