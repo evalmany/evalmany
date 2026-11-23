@@ -10,6 +10,7 @@ from typing import Any, cast
 import pytest
 
 from trialkit.cases import (
+    MISSING,
     TraceContent,
     cases_from_traces,
     read_traces,
@@ -55,6 +56,80 @@ def test_shared_trace(file: str) -> None:
     assert evidence["output"] == row["output"]
     if "score" in row:
         assert evidence["scores"]["quality"] == row["score"]
+    if "scores" in row:
+        assert trace.scores == row["scores"]
+
+
+PROBLEMS: dict[str, dict[str, Any]] = json.loads((FOLDER / "problems.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("file", list(PROBLEMS))
+def test_shared_problems(file: str) -> None:
+    # Each file is one that the readers must not take for a trace: the same lines, ids and reasons.
+    row = PROBLEMS[file]
+    path = FOLDER / file
+    found = read_traces([path])
+    assert len(found.traces) == row["traces"]
+    assert [
+        {
+            key: value
+            for key, value in {
+                "line": problem.line,
+                "traceId": problem.trace_id,
+                "reason": problem.reason,
+            }.items()
+            if value is not None
+        }
+        for problem in found.problems
+    ] == [
+        {**problem, "reason": problem["reason"].replace("{file}", str(path))}
+        for problem in row["problems"]
+    ]
+
+
+def test_a_folder_without_a_jsonl_file_is_a_problem_and_the_other_paths_are_still_read(
+    tmp_path: Path,
+) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+
+    found = read_traces([empty, FOLDER / "phoenix.jsonl"])
+
+    assert len(found.traces) == 1
+    assert [(problem.file, problem.reason, problem.line) for problem in found.problems] == [
+        (str(empty), f"no .jsonl file in {empty}", None)
+    ]
+
+
+def test_a_json_file_is_one_document_and_the_same_lines_in_a_jsonl_file_are_lines(
+    tmp_path: Path,
+) -> None:
+    lines = json.dumps({"data": []}) + "\n" + json.dumps({"data": []}) + "\n"
+    (tmp_path / "rows.json").write_text(lines, "utf-8")
+    (tmp_path / "rows.jsonl").write_text(lines, "utf-8")
+
+    as_document = read_traces([tmp_path / "rows.json"])
+    as_lines = read_traces([tmp_path / "rows.jsonl"])
+
+    assert [(problem.line, problem.reason) for problem in as_document.problems] == [
+        (1, "invalid JSON")
+    ]
+    assert as_lines.problems == []
+
+
+def test_a_picker_function_reports_a_missing_value_with_missing_and_a_value_with_none() -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+
+    missing = cases_from_traces(traces, redact=None, input=lambda _: MISSING)
+    nothing = cases_from_traces(traces, redact=None, input=lambda _: None)
+    no_output = cases_from_traces(traces, redact=None, output=lambda _: MISSING)
+
+    assert missing.cases == []
+    assert [(item.trace_id, item.reason) for item in missing.skipped] == [
+        (traces[0].trace_id, "no input")
+    ]
+    assert nothing.cases[0].input is None
+    assert "output" not in no_output.evidence[0]
 
 
 def test_invalid_lines_and_traces_are_problems() -> None:

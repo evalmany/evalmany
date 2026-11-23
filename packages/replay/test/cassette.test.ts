@@ -279,25 +279,6 @@ describe('the options', () => {
     );
   });
 
-  it.each(['authorization', 'Proxy-Authorization', 'X-API-KEY', 'api-key', 'COOKIE'])(
-    'refuse the header %s in matchHeaders, in any case, in both functions',
-    (name) => {
-      const message = `matchHeaders must not name a header that holds a credential, got "${name}"`;
-
-      expect(() => replayFetch([], { matchHeaders: [name] })).toThrow(`replayFetch: ${message}`);
-      expect(() => recordingFetch(numberedFetch(), [], { matchHeaders: [name] })).toThrow(
-        `recordingFetch: ${message}`,
-      );
-    },
-  );
-
-  it('accept a header whose name only starts with the name of a credential header', () => {
-    const matchHeaders = ['x-api-version', 'authorization-scope', 'cookies', 'x-api-key-id'];
-
-    expect(() => replayFetch([], { matchHeaders })).not.toThrow();
-    expect(() => recordingFetch(numberedFetch(), [], { matchHeaders })).not.toThrow();
-  });
-
   it.each([
     ['an empty text', '', 'hint must be a non-empty string, got ""'],
     ['a blank text', '  ', 'hint must be a non-empty string, got "  "'],

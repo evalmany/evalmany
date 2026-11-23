@@ -36,12 +36,12 @@ function recorded(origin: string, save: boolean) {
   });
 }
 
-function isReplayMiss(missing: unknown): boolean {
+function isNotFound(error: unknown, text: string): boolean {
   return (
-    missing instanceof OpenAI.NotFoundError &&
-    missing.status === 404 &&
-    missing.message.includes('No recording matches') &&
-    missing.message.includes(HINT)
+    error instanceof OpenAI.NotFoundError &&
+    error.status === 404 &&
+    error.message.includes(text) &&
+    error.message.includes(HINT)
   );
 }
 
@@ -51,30 +51,33 @@ function same(expected: readonly string[], actual: readonly string[]): boolean {
   );
 }
 
-function report(cycle: string[], other: string[], missing: unknown, saved: boolean): void {
+function messageOf(error: unknown, call: string): string {
+  return error instanceof Error ? error.message : `The ${call} did not throw.`;
+}
+
+function report(
+  cycle: string[],
+  other: string[],
+  usedUp: unknown,
+  missing: unknown,
+  saved: boolean,
+): void {
   console.log(`cycle: ${cycle.join(' | ')}`);
   console.log(`other: ${other.join(' | ')}`);
-  const message = missing instanceof Error ? missing.message : 'The missing prompt did not throw.';
-  console.log(`missing: ${message}`);
+  console.log(`used up: ${messageOf(usedUp, 'third call')}`);
+  console.log(`missing: ${messageOf(missing, 'missing prompt')}`);
   if (saved) console.log('saved cassettes/chat.json');
-  const cycleOk = same([CYCLE_REPLIES[0], CYCLE_REPLIES[1], CYCLE_REPLIES[0]], cycle);
-  const otherOk = same([OTHER_REPLIES[0], OTHER_REPLIES[1], OTHER_REPLIES[0]], other);
-  if (!(cycleOk && otherOk && isReplayMiss(missing))) process.exitCode = 1;
+  const repliesOk = same(CYCLE_REPLIES, cycle) && same(OTHER_REPLIES, other);
+  const errorsOk = isNotFound(usedUp, 'used up') && isNotFound(missing, 'No recording matches');
+  if (!(repliesOk && errorsOk)) process.exitCode = 1;
 }
 
 const shouldSave = readSave();
 const backend = await startBackend();
 const cassette = await recorded(backend.origin, shouldSave).finally(() => backend.close());
 const client = replayClient(cassette);
-const cycleAnswers = [
-  await ask(client, CYCLE_PROMPT),
-  await ask(client, CYCLE_PROMPT),
-  await ask(client, CYCLE_PROMPT),
-];
-const otherAnswers = [
-  await ask(client, OTHER_PROMPT),
-  await ask(client, OTHER_PROMPT),
-  await ask(client, OTHER_PROMPT),
-];
+const cycleAnswers = [await ask(client, CYCLE_PROMPT), await ask(client, CYCLE_PROMPT)];
+const otherAnswers = [await ask(client, OTHER_PROMPT), await ask(client, OTHER_PROMPT)];
+const usedUpError = await ask(client, CYCLE_PROMPT).catch((thrown: unknown) => thrown);
 const missingError = await ask(client, MISSING_PROMPT).catch((thrown: unknown) => thrown);
-report(cycleAnswers, otherAnswers, missingError, shouldSave);
+report(cycleAnswers, otherAnswers, usedUpError, missingError, shouldSave);

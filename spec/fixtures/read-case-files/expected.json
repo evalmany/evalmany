@@ -613,6 +613,21 @@
     },
     "toml-depth-65.toml": {
       "error": { "line": 1, "reason": "nested deeper than 64 levels" }
+    },
+    "block-scalar-blank-first-line.yaml": {
+      "cases": [{ "id": "a", "input": "\na\nb\n" }]
+    },
+    "quoted-scalar-under-indented.yaml": {
+      "error": { "line": 3, "reason": "invalid YAML document" }
+    },
+    "quoted-scalar-wrapped.yaml": {
+      "cases": [{ "id": "a", "input": "first second" }, { "id": "b", "input": ["one two"] }]
+    },
+    "flow-question-mark.yaml": {
+      "cases": [{ "id": "a", "input": ["?x", "y", { "?k": "v", "z": "?w" }] }]
+    },
+    "marks-take-a-reason.yaml": {
+      "cases": [{ "id": "a", "input": "x", "skip": "no", "xfail": "off" }]
     }
   }
 }

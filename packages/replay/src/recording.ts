@@ -22,25 +22,29 @@ export interface RecordingOptions {
   /**
    * The names of the request headers that make a request different: a recorded response answers
    * only a request that has the same value for each of them. The cassette keeps these values, so
-   * the option refuses a header that holds a credential: `authorization`, `proxy-authorization`,
-   * `x-api-key`, `api-key` and `cookie`. Use the same names when you replay. Default: no header.
-   * Then a header that changes between the recording and the replay (`authorization`, `x-api-key`)
-   * and a header that an SDK adds (`user-agent`, `x-stainless-retry-count`) do not change the
-   * request.
+   * the option refuses a header whose name can hold a credential: a name that holds
+   * `authorization`, `cookie`, `key`, `password`, `secret`, `signature` or `token`, or that is
+   * `auth` or `sig` (`x-goog-api-key`, `x-amz-security-token`; case, `_` and `-` do not count).
+   * Use the same names when you replay. Default: no header. Then a header that changes between the
+   * recording and the replay (`authorization`, `x-api-key`) and a header that an SDK adds
+   * (`user-agent`, `x-stainless-retry-count`) do not change the request.
    */
   matchHeaders?: readonly string[] | undefined;
   /**
    * The names of the query parameters of the URL whose values the cassette must not keep. The
    * cassette keeps `REDACTED` as the value, and a replay with the same names finds the request
-   * whatever the value is. A request whose URL has a parameter that can hold a credential (`key`,
-   * `api_key`, `token`, `access_token` or `sig`; case, `_` and `-` do not count) is refused, unless
-   * this option names the parameter. Use the same names when you replay. Default: no parameter.
+   * whatever the value is. A request whose URL has a parameter whose name can hold a credential
+   * (the rule of `matchHeaders`: `key`, `api_key`, `client_secret`, `password`, `access_token`,
+   * `sig`; case, `_` and `-` do not count) is refused, unless this option names the parameter. Use
+   * the same names when you replay. Default: no parameter.
    */
   redactQuery?: readonly string[] | undefined;
   /**
-   * `record` calls `fetch` and records every recordable response. `auto` replays a response that
-   * the cassette holds, and calls `fetch` only for a request that it does not hold. Default:
-   * `record`.
+   * `record` calls `fetch` and records every recordable response. `auto` replays the responses
+   * that the cassette holds for a request once each, in order, and calls `fetch` for every further
+   * call of that request, also for a request that the cassette does not hold; it records those
+   * responses after the others. A cassette that `auto` made therefore has one response for each
+   * call of the run, and `replayFetch` answers the same calls from it. Default: `record`.
    */
   mode?: 'record' | 'auto' | undefined;
   /**
@@ -64,8 +68,8 @@ const OPTIONS = optionNames<RecordingOptions>({
 /**
  * Wraps `fetch` and adds each response that it gets to `cassette`, with its request. A JSON
  * response is recorded after `fetch` gets it. A response stream reaches its caller while it is
- * recorded, and its last read waits for the recording. In `auto` mode, a cassette hit returns its
- * recorded response and a miss calls `fetch` and records the result.
+ * recorded, and its last read waits for the recording. In `auto` mode, a call that has an unused
+ * recorded response gets it, and any other call goes to `fetch` and is recorded.
  *
  * It records a 2xx JSON response only when its body has no `error` member (an `error` that is
  * `null` does not count). It also records a 2xx SSE or chunked JSON response as text chunks and
@@ -107,6 +111,10 @@ export function recordingFetch(
     if (served !== undefined) {
       const recorded = nextResponse(entries.get(key)?.responses, served, key);
       if (recorded !== undefined) return responseFrom(recorded);
+      // The call goes to the network, and its response becomes the next one of the entry. Count it
+      // as served now: a repeat of this call in the same run is another call, and the cassette
+      // must hold one response for each, as `replayFetch` serves them.
+      served.set(key, (served.get(key) ?? 0) + 1);
     }
     const response = await fetch(input, init);
     return recordResponse(response, request, key, entries, cassette, save);

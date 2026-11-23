@@ -25,6 +25,11 @@ describe('README recipes', () => {
       expect((await scoreOf(whole, 'ABC-12345')).pass).toBe(false);
     });
 
+    // `\d` matches 0-9 only in JavaScript. The Python recipe writes `[0-9]` for the same check.
+    it('rejects digits that are not ASCII', async () => {
+      expect((await scoreOf(whole, 'ABC-\u0661\u0662\u0663\u0664')).pass).toBe(false);
+    });
+
     it('rejects a match on one line of several, because the pattern has no m flag', async () => {
       const text = 'first line\nABC-1234\nlast line';
       expect((await scoreOf(whole, text)).pass).toBe(false);

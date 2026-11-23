@@ -8,12 +8,11 @@ import { ask, entryOf, json, numberedFetch, startServer, tempFolder } from './he
 const dir = tempFolder('trialkit-replay-');
 
 describe('writeCassette and readCassette', () => {
-  it('writes a versioned envelope and reads existing bare arrays', () => {
+  it('writes a versioned envelope', () => {
     const path = join(dir, 'versioned.json');
     const cassette = [entryOf('a', 'a1')];
     writeCassette(path, cassette);
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, entries: cassette });
-    writeFileSync(path, JSON.stringify(cassette));
     expect(readCassette(path)).toEqual(cassette);
   });
 
@@ -93,7 +92,7 @@ describe('writeCassette and readCassette', () => {
 
   it('read a file that starts with a byte order mark', () => {
     const path = join(dir, 'bom.json');
-    writeFileSync(path, `\uFEFF${JSON.stringify([entryOf('a', 'a1')])}`);
+    writeFileSync(path, `\uFEFF${JSON.stringify({ version: 1, entries: [entryOf('a', 'a1')] })}`);
 
     expect(readCassette(path)).toEqual([entryOf('a', 'a1')]);
   });
@@ -139,11 +138,25 @@ describe('writeCassette and readCassette', () => {
   it('throw, with the path and the place in the message, for JSON that is not a cassette', () => {
     const path = join(dir, 'not-a-cassette.json');
     writeFileSync(path, JSON.stringify({ 'sha256:abc': { responses: [] } }));
+    // A bare array is no cassette file: no release wrote one.
+    const bare = join(dir, 'bare-array.json');
+    writeFileSync(bare, JSON.stringify([entryOf('a', 'a1')]));
+    const notAnArray = join(dir, 'entries-not-an-array.json');
+    writeFileSync(notAnArray, JSON.stringify({ version: 1, entries: {} }));
     const wrongEntry = join(dir, 'wrong-entry.json');
-    writeFileSync(wrongEntry, JSON.stringify([entryOf('a', 'a1'), { request: null }]));
+    writeFileSync(
+      wrongEntry,
+      JSON.stringify({ version: 1, entries: [entryOf('a', 'a1'), { request: null }] }),
+    );
 
     expect(() => readCassette(path)).toThrow(
-      `readCassette: ${path}: the cassette must be an array of entries, got {"sha256:abc":{"responses":[]}}`,
+      `readCassette: ${path}: unsupported cassette version undefined`,
+    );
+    expect(() => readCassette(bare)).toThrow(
+      `readCassette: ${bare}: unsupported cassette version undefined`,
+    );
+    expect(() => readCassette(notAnArray)).toThrow(
+      `readCassette: ${notAnArray}: the cassette must be an array of entries, got {}`,
     );
     expect(() => readCassette(wrongEntry)).toThrow(
       `readCassette: ${wrongEntry}: cassette[1].request must be an object, got null`,
@@ -192,7 +205,7 @@ describe('recording to a file', () => {
       // The server is closed. The replay answers from the file.
       const replay = replayFetch(readCassette(path));
       const answers: unknown[] = [];
-      for (const question of ['a', 'a', 'b', 'a']) {
+      for (const question of ['a', 'a', 'b']) {
         const response = await replay(url, { method: 'POST', body: JSON.stringify({ question }) });
         answers.push(await response.json());
       }
@@ -200,7 +213,6 @@ describe('recording to a file', () => {
         { reply: 1, echo: { question: 'a' } },
         { reply: 2, echo: { question: 'a' } },
         { reply: 3, echo: { question: 'b' } },
-        { reply: 1, echo: { question: 'a' } },
       ]);
     } finally {
       await server.close();

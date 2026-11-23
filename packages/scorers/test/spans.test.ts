@@ -1,5 +1,6 @@
 import { defineEval, runEval, type Scorer, type Span, type SpanAttributes } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
+import { isMisuse } from '../../core/src/errors.js';
 import { toolCalls } from '../src/index.js';
 import { caseOf, ctx } from './helpers.js';
 
@@ -108,17 +109,27 @@ describe('toolCalls with recorded spans', () => {
   });
 
   it.each(['equal', 'subset', 'ignore'] as const)(
-    'keeps malformed tool names visible with %s',
-    (args) => {
+    'refuses a malformed recorded tool name as misuse with %s, whatever the output says',
+    async (args) => {
       const scorer = toolCalls({ argsMatch: args, expected: [{ name: 'lookup' }] });
-      expect(() =>
-        scorer.score({
+      let thrown: unknown;
+
+      try {
+        await scorer.score({
           evalCase: caseOf(),
           output: [{ name: 'lookup' }],
           ctx,
           spans: [tool({ 'gen_ai.tool.name': 4 })],
-        }),
-      ).toThrow('tool-calls: output call 1 must have a name that is not empty, got null');
+        });
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toHaveProperty(
+        'message',
+        'tool-calls: call 1 must have a name that is not empty, got null',
+      );
+      expect(isMisuse(thrown)).toBe(true);
     },
   );
 
@@ -174,7 +185,7 @@ describe('toolCalls with recorded spans', () => {
     expect(result.summary.ok).toBe(true);
     expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-calls',
-      version: '3',
+      version: '4',
       pass: true,
       value: 1,
     });

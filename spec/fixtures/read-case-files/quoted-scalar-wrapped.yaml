@@ -1,0 +1,8 @@
+cases:
+  - id: a
+    input: "first
+      second"
+  - id: b
+    input:
+      - 'one
+        two'

@@ -24,6 +24,8 @@ export function readTomlCases<I = unknown, E = unknown>(path: string): EvalCase<
       integersAsBigInt: true,
       // Keep parser nesting above the reader's limit so iterative validation owns the error.
       maxDepth: 4_096,
+      // smol-toml reads a date as a `Temporal` unless this is set, and Node.js 22 has no `Temporal`:
+      // `parse` would throw. The reader refuses the date itself, with its line.
       useLegacyDate: true,
     });
   } catch (error) {

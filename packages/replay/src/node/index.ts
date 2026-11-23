@@ -31,27 +31,20 @@ export function readCassette(path: string): Cassette {
     if (missing) throw new Error(`${who}: ${path} does not exist`, { cause: error });
     throw error;
   }
-  let cassette: unknown;
+  let parsed: unknown;
   try {
     // An editor on Windows can put a byte order mark at the start of a JSON file.
-    cassette = JSON.parse(text.replace(/^\uFEFF/, ''));
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
     throw new Error(`${who}: ${path} is not valid JSON: ${errorMessage(error)}`, { cause: error });
   }
-  if (
-    isPlainObject(cassette) &&
-    (Object.hasOwn(cassette, 'version') || Object.hasOwn(cassette, 'entries'))
-  ) {
-    const { version, entries } = cassette;
-    if (version !== 1) {
-      throw new TypeError(
-        `${who}: ${path}: unsupported cassette version ${describeValue(version)}`,
-      );
-    }
-    cassette = entries;
+  const version = isPlainObject(parsed) ? parsed['version'] : undefined;
+  if (version !== 1) {
+    throw new TypeError(`${who}: ${path}: unsupported cassette version ${describeValue(version)}`);
   }
-  indexCassette(cassette, `${who}: ${path}`);
-  return cassette as Cassette;
+  const { entries } = parsed as Record<string, unknown>;
+  indexCassette(entries, `${who}: ${path}`);
+  return entries as Cassette;
 }
 
 /**

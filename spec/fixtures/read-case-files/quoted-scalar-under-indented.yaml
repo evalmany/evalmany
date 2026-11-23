@@ -1,0 +1,4 @@
+cases:
+  - id: a
+    input: "first
+second"

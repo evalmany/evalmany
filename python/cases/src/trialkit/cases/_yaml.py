@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 import os
 import re
@@ -96,8 +97,9 @@ def _parse_yaml(
     text = _yaml_source(text, file)
     depth_line = 1
     try:
-        depth_line = _inspect_yaml(YAML(typ="safe", pure=True), text, file)
-        loader = YAML(typ="safe", pure=True)
+        new_loader = functools.partial(_new_loader, YAML)
+        depth_line, text = _inspect_yaml(new_loader, text, file)
+        loader = new_loader()
         loader.version = (1, 2)
         _use_core_schema(loader)
         node = loader.compose(text)
@@ -143,18 +145,95 @@ def _yaml_source(raw: str, file: str) -> str:
     return text
 
 
-def _inspect_yaml(inspector: Any, text: str, file: str) -> int:
+# A scanner and a ruamel version differ from the TypeScript parser on a few forms. The corpus pins
+# each of them (`spec/fixtures/read-case-files/`); the rules are in `spec/cases.md`.
+_BLOCK_SCALAR_ERROR = "more indented follow up line than first in a block scalar"
+_SPACE_OR_END = "\0 \t\r\n\x85\u2028\u2029"
+
+
+@functools.cache
+def _scanner_class() -> Any:
+    """ruamel's scanner with the YAML 1.2 rule for `?` in a flow collection.
+
+    ruamel reads `[?x]` as an explicit key, as YAML 1.1 does: `{"x": None}`. In YAML 1.2 a `?`
+    starts a key only before a space, so `?x` is a plain scalar, as the TypeScript parser reads it.
+    """
+    from ruamel.yaml.scanner import Scanner
+
+    def is_plain_question_mark(scanner: Any) -> bool:
+        peek = scanner.reader.peek
+        return bool(scanner.flow_level) and peek() == "?" and peek(1) not in _SPACE_OR_END
+
+    def check_key(scanner: Any) -> bool:
+        return False if is_plain_question_mark(scanner) else bool(Scanner.check_key(scanner))
+
+    def check_plain(scanner: Any) -> bool:
+        return True if is_plain_question_mark(scanner) else bool(Scanner.check_plain(scanner))
+
+    return type("Yaml12Scanner", (Scanner,), {"check_key": check_key, "check_plain": check_plain})
+
+
+def _new_loader(yaml_class: Any) -> Any:
+    loader = yaml_class(typ="safe", pure=True)
+    loader.Scanner = _scanner_class()
+    return loader
+
+
+def _inspect_yaml(new_loader: Callable[[], Any], text: str, file: str) -> tuple[int, str]:
+    """Walk the events of the document and return the line of the first level over the limit.
+
+    It refuses an alias, a tag, a second document and a quoted scalar that wraps to a line that is
+    not indented more than its parent. It also returns the text: a block scalar that starts with a
+    line of spaces is repaired (see `_empty_leading_lines`), so the text can change.
+    """
+    from ruamel.yaml.scanner import ScannerError
+
+    while True:
+        try:
+            return _walk_events(new_loader().parse(text), text.split("\n"), file), text
+        except ScannerError as error:
+            repaired = _empty_leading_lines(text, error)
+            if repaired is None:
+                raise
+            text = repaired
+
+
+def _empty_leading_lines(text: str, error: Any) -> str | None:
+    """The text with the lines of spaces above the first line of content emptied, or None.
+
+    ruamel 0.19 refuses a block scalar whose first line holds only spaces and whose content is
+    indented more (`|`, a line of three spaces, then `      a`). YAML 1.2 reads such a line as an
+    empty line, as ruamel 0.17 and the TypeScript parser do. The error marks the first line of
+    content. Any other error gives None.
+    """
+    mark = error.context_mark
+    if error.context != _BLOCK_SCALAR_ERROR or mark is None:
+        return None
+    lines = text.split("\n")
+    index = min(mark.line, len(lines)) - 1
+    emptied = False
+    while index >= 0 and lines[index] != "" and not lines[index].strip(" "):
+        lines[index] = ""
+        emptied = True
+        index -= 1
+    return "\n".join(lines) if emptied else None
+
+
+def _walk_events(events: Iterator[Any], lines: list[str], file: str) -> int:
     from ruamel.yaml.events import (
         AliasEvent,
         CollectionEndEvent,
         CollectionStartEvent,
         DocumentStartEvent,
+        ScalarEvent,
     )
 
     documents = 0
     depth = 0
     depth_line = None
-    for event in inspector.parse(text):
+    # One entry for each open collection: the column of a block collection, None for a flow one.
+    parents: list[int | None] = []
+    for event in events:
         if isinstance(event, AliasEvent):
             raise _node_error(file, event, "YAML aliases are not supported")
         tag = getattr(event, "tag", None)
@@ -168,9 +247,34 @@ def _inspect_yaml(inspector: Any, text: str, file: str) -> int:
             depth += 1
             if depth > MAX_CASE_FILE_DEPTH and depth_line is None:
                 depth_line = event.start_mark.line + 1
+            parents.append(None if event.flow_style else event.start_mark.column)
         elif isinstance(event, CollectionEndEvent):
             depth -= 1
+            parents.pop()
+        elif isinstance(event, ScalarEvent):
+            _check_wrapped_scalar(event, parents, lines, file)
     return depth_line or 1
+
+
+def _check_wrapped_scalar(
+    event: Any, parents: list[int | None], lines: list[str], file: str
+) -> None:
+    """Refuse a quoted scalar that wraps to a line that is not indented more than its parent.
+
+    YAML 1.2 requires it and the TypeScript parser refuses it; ruamel does not check. The parent is
+    the nearest block collection: a mapping value needs more spaces than its key has before it, a
+    sequence item more than its dash. A scalar with no block parent has no limit. Empty lines are
+    free.
+    """
+    start, end = event.start_mark, event.end_mark
+    if event.style not in ('"', "'") or end.line == start.line:
+        return
+    parent = next((column for column in reversed(parents) if column is not None), None)
+    if parent is None:
+        return
+    for line in lines[start.line + 1 : end.line + 1]:
+        if line.strip(" ") and len(line) - len(line.lstrip(" ")) <= parent:
+            raise _node_error(file, event, "invalid YAML document")
 
 
 def _node_error(file: str, node: Any, reason: str) -> TypeError:

@@ -18,7 +18,9 @@ const OPTIONS = optionNames<RegexOptions<unknown>>({ name: true, pattern: true, 
 export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O, unknown> {
   rejectUnknownKeys('regex', options, OPTIONS);
   const { name = 'regex', pattern: source, output } = options;
-  if (!(source instanceof RegExp)) {
+  // The brand, not `instanceof`: a RegExp from another realm (Jest, Vitest `vmThreads`) is no
+  // instance of this realm's `RegExp`, and `new RegExp` copies it all the same.
+  if (Object.prototype.toString.call(source) !== '[object RegExp]') {
     throw new TypeError(`${name}: pattern must be a RegExp, got ${describeValue(source)}`);
   }
   // A copy has its own lastIndex, so a global or sticky pattern keeps its state here.

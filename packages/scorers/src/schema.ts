@@ -44,7 +44,8 @@ const MAX_ISSUES = 5;
 export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown> {
   rejectUnknownKeys('schema', options, OPTIONS);
   const { name = 'schema', schema: target, output } = options;
-  const validator = target['~standard'];
+  // A JavaScript caller can pass no schema: the message below names the option.
+  const validator = target?.['~standard'];
   if (typeof validator?.validate !== 'function') {
     throw new TypeError(
       `${name}: schema must follow Standard Schema v1 (an object with a '~standard'.validate function)`,

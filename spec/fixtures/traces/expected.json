@@ -180,5 +180,143 @@
     "input": null,
     "output": null,
     "spans": 1
+  },
+  "document.json": {
+    "traceId": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+    "rootId": "00000000000000d1",
+    "inputSpanId": "00000000000000d1",
+    "id": "trace-a4eb95a3b901d770938e411f6f281e089fb1d29cda33f3c6f9f7e3638dbde64b",
+    "start": "2023-11-14T22:15:00.000Z",
+    "normalizedSpans": [
+      {
+        "name": "root",
+        "spanId": "00000000000000d1",
+        "start": 0,
+        "end": 1000,
+        "attributes": {
+          "input.value": "from a document",
+          "output.value": "a document answer"
+        },
+        "status": "ok"
+      }
+    ],
+    "input": "from a document",
+    "output": "a document answer",
+    "spans": 1,
+    "service": "docs"
+  },
+  "array.json": {
+    "traceId": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "rootId": "00000000000000a2",
+    "inputSpanId": "00000000000000a2",
+    "id": "trace-0338bd690c61b13ee4427ca88712c3bdf6cb37bcc026acbe855d8c896d2c8bea",
+    "start": "2023-11-14T22:13:22.000Z",
+    "normalizedSpans": [
+      {
+        "name": "root",
+        "spanId": "00000000000000a2",
+        "start": 0,
+        "end": 2000,
+        "attributes": {
+          "input.value": "from an array",
+          "output.value": "answer"
+        },
+        "status": "ok"
+      },
+      {
+        "name": "child",
+        "spanId": "00000000000000a3",
+        "parentSpanId": "00000000000000a2",
+        "start": 1000,
+        "end": 2000,
+        "attributes": {},
+        "status": "ok"
+      }
+    ],
+    "input": "from an array",
+    "output": "answer",
+    "spans": 2
+  },
+  "legacy-scope.jsonl": {
+    "traceId": "1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e",
+    "rootId": "00000000000000e1",
+    "inputSpanId": "00000000000000e1",
+    "id": "trace-37e426e66c7d8fd2da07df5ed77bfe394878497ba504db9a038c6827a6308b53",
+    "start": "2023-11-14T22:16:40.000Z",
+    "normalizedSpans": [
+      {
+        "name": "root",
+        "spanId": "00000000000000e1",
+        "start": 0,
+        "end": 1000,
+        "attributes": {
+          "input.value": "from an older export",
+          "output.value": "an older answer"
+        },
+        "status": "ok"
+      }
+    ],
+    "input": "from an older export",
+    "output": "an older answer",
+    "spans": 1
+  },
+  "scores.jsonl": {
+    "traceId": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "rootId": "00000000000000c1",
+    "inputSpanId": "00000000000000c1",
+    "id": "trace-b2055b4c3a401ff3380e0fbd02089af8a94c314988a4539a4ca497f74db2b4d9",
+    "start": "2023-11-14T22:18:20.000Z",
+    "normalizedSpans": [
+      {
+        "name": "root",
+        "spanId": "00000000000000c1",
+        "start": 0,
+        "end": 3000,
+        "attributes": {
+          "input.value": "scored",
+          "output.value": "a scored answer"
+        },
+        "status": "ok"
+      },
+      {
+        "name": "child",
+        "spanId": "00000000000000c2",
+        "parentSpanId": "00000000000000c1",
+        "start": 1000,
+        "end": 2000,
+        "attributes": {},
+        "status": "ok"
+      }
+    ],
+    "input": "scored",
+    "output": "a scored answer",
+    "spans": 2,
+    "scores": {
+      "quality": 1,
+      "helpfulness": 0.5
+    }
+  },
+  "start-year-9999.jsonl": {
+    "traceId": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+    "rootId": "00000000000000f9",
+    "inputSpanId": "00000000000000f9",
+    "id": "trace-93d0e80c4553fa0107ca7dfbbacd8db24d2932d1379e608bc1462f21f192a715",
+    "start": "9999-12-31T23:59:59.999Z",
+    "normalizedSpans": [
+      {
+        "name": "root",
+        "spanId": "00000000000000f9",
+        "start": 0,
+        "end": 0,
+        "attributes": {
+          "input.value": "last start",
+          "output.value": "a last answer"
+        },
+        "status": "ok"
+      }
+    ],
+    "input": "last start",
+    "output": "a last answer",
+    "spans": 1
   }
 }

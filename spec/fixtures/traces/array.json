@@ -1,0 +1,19 @@
+[
+  {
+    "traceId": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "id": "00000000000000a2",
+    "name": "root",
+    "startTime": "2023-11-14T22:13:22Z",
+    "endTime": "2023-11-14T22:13:24Z",
+    "input": "from an array",
+    "output": "answer"
+  },
+  {
+    "traceId": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "id": "00000000000000a3",
+    "parentObservationId": "00000000000000a2",
+    "name": "child",
+    "startTime": "2023-11-14T22:13:23Z",
+    "endTime": "2023-11-14T22:13:24Z"
+  }
+]

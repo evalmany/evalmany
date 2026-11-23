@@ -91,25 +91,24 @@ describe('replay', () => {
     expect(saved).not.toContain('127.0.0.1');
   });
 
-  it('replays replies in order, then cycles, and does not call the server', async () => {
+  it('replays replies in order, then answers a used-up prompt with a 404, and does not call the server', async () => {
     await withBackend(async (backend) => {
       const cassette = await recordCalls(backend.origin);
       expect(backend.requests).toBe(4);
       const client = replayClient(cassette);
 
-      const cycle = [
-        await ask(client, CYCLE_PROMPT),
-        await ask(client, CYCLE_PROMPT),
-        await ask(client, CYCLE_PROMPT),
-      ];
-      const other = [
-        await ask(client, OTHER_PROMPT),
-        await ask(client, OTHER_PROMPT),
-        await ask(client, OTHER_PROMPT),
-      ];
+      const cycle = [await ask(client, CYCLE_PROMPT), await ask(client, CYCLE_PROMPT)];
+      const other = [await ask(client, OTHER_PROMPT), await ask(client, OTHER_PROMPT)];
+      const usedUp = await ask(client, CYCLE_PROMPT).catch((thrown: unknown) => thrown);
 
-      expect(cycle).toEqual([CYCLE_REPLIES[0], CYCLE_REPLIES[1], CYCLE_REPLIES[0]]);
-      expect(other).toEqual([OTHER_REPLIES[0], OTHER_REPLIES[1], OTHER_REPLIES[0]]);
+      expect(cycle).toEqual([...CYCLE_REPLIES]);
+      expect(other).toEqual([...OTHER_REPLIES]);
+      expect(usedUp).toBeInstanceOf(OpenAI.NotFoundError);
+      expect(usedUp).toMatchObject({ status: 404 });
+      const message = usedUp instanceof Error ? usedUp.message : '';
+      expect(message).toContain('used up');
+      expect(message).toContain(HINT);
+      expect(isInfrastructureError(usedUp)).toBe(true);
       expect(backend.requests).toBe(4);
     });
   });
@@ -121,7 +120,7 @@ describe('replay', () => {
     await ask(started, CYCLE_PROMPT);
 
     await expect(ask(replayClient(cassette), CYCLE_PROMPT)).resolves.toBe(CYCLE_REPLIES[0]);
-    await expect(ask(started, CYCLE_PROMPT)).resolves.toBe(CYCLE_REPLIES[0]);
+    await expect(ask(started, CYCLE_PROMPT)).rejects.toBeInstanceOf(OpenAI.NotFoundError);
   });
 
   it('returns a 404 from the cassette when the prompt was not recorded', async () => {

@@ -1,5 +1,6 @@
 import { defineEval, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
+import { isMisuse } from '../../core/src/errors.js';
 import { type ToolCallSpec, type ToolCallsOptions, toolCalls } from '../src/index.js';
 import { caseOf, ctx, readFixture, scoreOf } from './helpers.js';
 
@@ -16,10 +17,20 @@ interface ResultCase {
   outcome?: 'error';
 }
 
+/** A recorded tool span that is no valid evidence: the whole trial is at fault, not the answer. */
+interface EvidenceCase {
+  name: string;
+  options: ToolCallsOptions<unknown, unknown>;
+  expected: ToolCallSpec[];
+  spans: Span[];
+  error: string;
+}
+
 const fixture = readFixture<{
   version: string;
   cases: ResultCase[];
   invalidOptions: { resultsMatch: unknown; error: string }[];
+  invalidEvidence: EvidenceCase[];
 }>('tool-results.json');
 
 const lookup: ToolCallSpec = { name: 'lookup', result: 42 };
@@ -82,6 +93,47 @@ describe('toolCalls shared result contract', () => {
       expect(result.cases[0]?.reason).toContain(row.error);
     },
   );
+
+  // The task returns the expected calls, so only the recorded spans are at fault.
+  it.each(fixture.invalidEvidence)(
+    'refuses the recorded evidence as misuse: $name',
+    async (row) => {
+      const scorer = toolCalls(row.options);
+      let thrown: unknown;
+
+      try {
+        await scorer.score({
+          evalCase: caseOf(row.expected),
+          output: row.expected,
+          ctx,
+          spans: row.spans,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as TypeError).message).toContain(`tool-calls: ${row.error}`);
+      expect(isMisuse(thrown)).toBe(true);
+    },
+  );
+
+  it.each(fixture.invalidEvidence)('ends the trial in error under runEval: $name', async (row) => {
+    const result = await runEval(
+      defineEval({
+        name: 'invalid-tool-evidence',
+        dataset: { cases: [{ id: 'evidence', input: 'question', expected: row.expected }] },
+        task: (_input, trial) => {
+          for (const recorded of row.spans) trial.span(recorded);
+          return row.expected;
+        },
+        scorers: [toolCalls(row.options)],
+      }),
+    );
+
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.reason).toContain(row.error);
+  });
 });
 
 describe('toolCalls result options', () => {

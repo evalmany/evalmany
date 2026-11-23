@@ -35,7 +35,7 @@ def test_exact_trim_ignores_whitespace_around_a_string_and_nothing_else() -> Non
     assert not passes(scorer, "billing now", "billing")
 
 
-WHOLE = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-\d{4})\Z"))
+WHOLE = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-[0-9]{4})\Z"))
 
 
 def test_whole_string_pattern_accepts_the_whole_string_and_rejects_text_around_it() -> None:
@@ -45,9 +45,17 @@ def test_whole_string_pattern_accepts_the_whole_string_and_rejects_text_around_i
     assert not passes(WHOLE, "ABC-12345")
 
 
+def test_whole_string_pattern_rejects_digits_that_are_not_ascii() -> None:
+    # The TypeScript check `\d` matches 0-9 only. A `str` pattern needs `[0-9]` for the same check.
+    arabic_indic = "ABC-\u0661\u0662\u0663\u0664"
+    assert not passes(WHOLE, arabic_indic)
+    assert passes(regex(pattern=re.compile(r"\A(?:[A-Z]{3}-\d{4})\Z")), arabic_indic)
+    assert not passes(regex(pattern=re.compile(r"\A(?:[A-Z]{3}-\d{4})\Z", re.ASCII)), arabic_indic)
+
+
 def test_whole_string_pattern_rejects_a_final_newline_that_dollar_accepts() -> None:
     assert not passes(WHOLE, "ABC-1234\n")
-    dollar = regex(pattern=re.compile(r"^(?:[A-Z]{3}-\d{4})$"))
+    dollar = regex(pattern=re.compile(r"^(?:[A-Z]{3}-[0-9]{4})$"))
     assert passes(dollar, "ABC-1234\n")
 
 
@@ -55,16 +63,18 @@ def test_whole_string_pattern_rejects_a_match_on_one_line_of_several() -> None:
     text = "first line\nABC-1234\nlast line"
     assert not passes(WHOLE, text)
     # With re.MULTILINE, ^ and $ match at each line, and the same text passes.
-    per_line = regex(pattern=re.compile(r"^(?:[A-Z]{3}-\d{4})$", re.MULTILINE))
+    per_line = regex(pattern=re.compile(r"^(?:[A-Z]{3}-[0-9]{4})$", re.MULTILINE))
     assert passes(per_line, text)
     # \A and \Z match only at the ends of the string, so the flag changes nothing for them.
-    anchored = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-\d{4})\Z", re.MULTILINE))
+    anchored = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-[0-9]{4})\Z", re.MULTILINE))
     assert not passes(anchored, text)
     assert passes(anchored, "ABC-1234")
 
 
 def test_whole_string_pattern_with_an_output_picker_that_trims() -> None:
-    trimmed = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-\d{4})\Z"), output=lambda text: text.strip())
+    trimmed = regex(
+        pattern=re.compile(r"\A(?:[A-Z]{3}-[0-9]{4})\Z"), output=lambda text: text.strip()
+    )
     assert passes(trimmed, " ABC-1234\n")
     assert not passes(trimmed, " ABC-1234 x\n")
 

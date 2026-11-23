@@ -1,0 +1,3 @@
+cases:
+  - id: a
+    input: [?x, y, {?k: v, z: ?w}]

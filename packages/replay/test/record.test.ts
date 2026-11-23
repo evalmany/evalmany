@@ -117,8 +117,46 @@ describe('recordingFetch', () => {
     expect(await (await ask(fetch, 'new')).json()).toEqual({ reply: 1 });
     expect(real.calls).toHaveLength(1);
     expect(cassette).toEqual([entryOf('known', { reply: 'kept' }), entryOf('new', { reply: 1 })]);
-    expect(await (await ask(fetch, 'new')).json()).toEqual({ reply: 1 });
+    expect(saves).toBe(1);
+  });
+
+  // A run that makes the same call again (a second trial, a retry loop) is another call. If auto
+  // mode answered it with the response of the first, the cassette would hold fewer responses than
+  // the run made calls, and a replay would run out of them.
+  it('records every call of a request in auto mode, so that replayFetch answers the same calls', async () => {
+    const cassette: Cassette = [];
+    const real = numberedFetch();
+    const record = recordingFetch(real, cassette, { mode: 'auto' });
+    const live: unknown[] = [];
+
+    for (let trial = 0; trial < 3; trial++) live.push(await (await ask(record, 'a')).json());
+
+    expect(live).toEqual([{ reply: 1 }, { reply: 2 }, { reply: 3 }]);
+    expect(cassette).toEqual([entryOf('a', { reply: 1 }, { reply: 2 }, { reply: 3 })]);
+    const replay = replayFetch(cassette);
+    for (const reply of live) expect(await (await ask(replay, 'a')).json()).toEqual(reply);
+    expect((await ask(replay, 'a')).status).toBe(404);
+  });
+
+  it('replays the recorded responses of a request once each in auto mode, then calls fetch and records the response', async () => {
+    const cassette = [entryOf('known', { reply: 'first' }, { reply: 'second' })];
+    const real = numberedFetch();
+    let saves = 0;
+    const fetch = recordingFetch(real, cassette, {
+      mode: 'auto',
+      save: () => {
+        saves += 1;
+      },
+    });
+    const answers: unknown[] = [];
+
+    for (let call = 0; call < 3; call++) answers.push(await (await ask(fetch, 'known')).json());
+
+    expect(answers).toEqual([{ reply: 'first' }, { reply: 'second' }, { reply: 1 }]);
     expect(real.calls).toHaveLength(1);
+    expect(cassette).toEqual([
+      entryOf('known', { reply: 'first' }, { reply: 'second' }, { reply: 1 }),
+    ]);
     expect(saves).toBe(1);
   });
 
@@ -136,10 +174,10 @@ describe('recordingFetch', () => {
     expect(await Promise.all(responses.map((response) => response.json()))).toEqual([
       { reply: 'first' },
       { reply: 'second' },
-      { reply: 'first' },
+      { reply: 1 },
       { reply: 'first' },
     ]);
-    expect(real.calls).toEqual([]);
+    expect(real.calls).toHaveLength(1);
   });
 
   it('does not consume an auto reply for an aborted call or a different request', async () => {

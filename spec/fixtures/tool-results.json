@@ -1,5 +1,5 @@
 {
-  "version": "3",
+  "version": "4",
   "cases": [
     {
       "name": "default ignores results",
@@ -428,5 +428,61 @@
     { "resultsMatch": "loose", "error": "resultsMatch must be" },
     { "resultsMatch": null, "error": "resultsMatch must be" },
     { "resultsMatch": 1, "error": "resultsMatch must be" }
+  ],
+  "invalidEvidence": [
+    {
+      "name": "a tool span without a name",
+      "options": {},
+      "expected": [{ "name": "lookup" }],
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "model",
+          "attributes": { "gen_ai.operation.name": "chat" },
+          "status": "ok"
+        },
+        {
+          "name": "unnamed",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool" },
+          "status": "ok"
+        }
+      ],
+      "error": "call 1 must have a name that is not empty"
+    },
+    {
+      "name": "a tool span with an empty name, when arguments are ignored",
+      "options": { "argsMatch": "ignore" },
+      "expected": [{ "name": "lookup" }],
+      "spans": [
+        {
+          "name": "unnamed",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "" },
+          "status": "ok"
+        }
+      ],
+      "error": "call 1 must have a name that is not empty"
+    },
+    {
+      "name": "an unnamed tool span after a named one, with the order inOrder",
+      "options": { "order": "inOrder" },
+      "expected": [{ "name": "lookup" }],
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        },
+        {
+          "name": "unnamed",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool" },
+          "status": "ok"
+        }
+      ],
+      "error": "call 2 must have a name that is not empty"
+    }
   ]
 }

@@ -145,12 +145,18 @@ def test_exact_does_not_recurse_over_user_values() -> None:
         sys.setrecursionlimit(previous)
 
 
-def test_exact_refuses_excess_depth_without_recursing() -> None:
-    value: Any = None
-    for _ in range(501):
-        value = [value]
+def test_exact_accepts_500_levels_and_refuses_one_more_without_recursing() -> None:
+    def nested(levels: int, leaf: Any = None) -> Any:
+        value = leaf
+        for _ in range(levels):
+            value = [value]
+        return value
+
+    ctx = context()
+    assert score_case(exact(), EvalCase("c", "q", nested(500)), nested(500), ctx).passed
+    assert not score_case(exact(), EvalCase("c", "q", nested(500, 1)), nested(500), ctx).passed
     with pytest.raises(ValueError, match="at most 500 levels"):
-        score_case(exact(), EvalCase("c", "q", value), value, context())
+        score_case(exact(), EvalCase("c", "q", nested(501)), nested(501), ctx)
 
 
 def test_exact_reports_the_first_member_that_is_not_json() -> None:

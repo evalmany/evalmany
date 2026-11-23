@@ -53,7 +53,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "a"}, {"name": "b"}, {"name": "c"}],
             2 / 3,
             False,
-            "3",
+            "4",
         ),
         (
             "tool_calls",
@@ -62,7 +62,7 @@ def make(name: str, **options: Any) -> Any:
             [{"name": "f", "args": {"a": 1}}, {"name": "f", "args": {"a": 1, "b": 2}}],
             1,
             True,
-            "3",
+            "4",
         ),
     ],
 )

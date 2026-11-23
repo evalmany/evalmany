@@ -120,7 +120,7 @@ function parseYamlDocuments(
       version: '1.2',
     });
   } catch (error) {
-    throw problem(path, parserLine(error), yamlThrownReason(error));
+    throw problem(path, parserLine(error, text), yamlThrownReason(error));
   }
 }
 
@@ -153,7 +153,7 @@ function assertYamlDocument(
   const parseError = document.errors[0];
   if (parseError !== undefined) {
     if (invalidCodePoint(yaml, text)) throw problem(path, 1, 'invalid YAML document');
-    throw problem(path, parserLine(parseError), yamlParseErrorReason(parseError));
+    throw problem(path, parserLine(parseError, text), yamlParseErrorReason(parseError));
   }
   const warning = document.warnings[0];
   if (warning !== undefined) {
@@ -355,11 +355,21 @@ function inexactInteger(node: { source?: string; value: unknown }): boolean {
   return (negative ? -integer : integer) !== BigInt(node.value);
 }
 
-function parserLine(value: unknown): number {
+function parserLine(value: unknown, text?: string): number {
   if (typeof value !== 'object' || value === null || !('linePos' in value)) return 1;
   const { linePos } = value;
-  if (Array.isArray(linePos) && linePos[0] !== undefined) return linePos[0].line;
-  return 1;
+  if (!Array.isArray(linePos) || linePos[0] === undefined) return 1;
+  const line = linePos[0].line;
+  return missingQuotedScalarBlankLine(value, text, line) ? Math.max(1, line - 1) : line;
+}
+
+function missingQuotedScalarBlankLine(
+  value: object,
+  text: string | undefined,
+  line: number,
+): boolean {
+  if (text === undefined || !('code' in value) || value.code !== 'MISSING_CHAR') return false;
+  return text.split('\n')[line - 1]?.trim() === '';
 }
 
 function nodeLine(node: unknown, lineCounter: YAML.LineCounter): number {

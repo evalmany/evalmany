@@ -1,7 +1,7 @@
-import { toolCallsOf as recordedToolCalls, type Scorer, type Span } from '@trialkit/core';
+import type { Scorer, Span } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import { expectedFrom, pickOutput } from './common.js';
+import { expectedFrom, pickOutput, recordedCalls } from './common.js';
 
 const SPAN_ERROR = Symbol('tool span error');
 
@@ -188,10 +188,10 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '3',
+    version: '4',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
-      const calls = spans?.length ? projectedCalls(spans) : pickOutput(raw, output);
+      const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
       const actual = toCalls(name, 'output', calls, modes, limit);
       const { hits, total, mismatch } = COMPARE[order](want, actual, matcher);
       const tally = `matched ${hits} of ${total} calls`;
@@ -237,9 +237,13 @@ function showCall(call: Call, { args, results }: CallModes): string {
   return `${text} -> ${result}${error}`;
 }
 
-/** Preserve absent fields: missing args default to {}, while a missing result cannot match null. */
-function projectedCalls(spans: readonly Span[]): unknown[] {
-  return recordedToolCalls(spans).map((call) => ({
+/**
+ * The recorded calls, in the form of output calls. A span without a name is invalid evidence and
+ * throws misuse. Absent fields stay absent: missing args default to {}, and a missing result
+ * cannot match null.
+ */
+function projectedCalls(name: string, spans: readonly Span[]): unknown[] {
+  return recordedCalls(name, spans).map((call) => ({
     name: call.name,
     args: call.hasArguments ? call.arguments : undefined,
     ...(call.hasResult && { result: call.result }),

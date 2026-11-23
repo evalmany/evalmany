@@ -7,6 +7,8 @@ import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { validJsonSyntax } from './json-syntax.js';
 
+/** The first nanosecond of the year 10000. A trace starts before it: Python cannot print a later date. */
+const YEAR_10000_NS = 253_402_300_800_000_000_000n;
 const MAX_BYTES = 128 * 1024 * 1024;
 
 type ObjectValue = Record<string, unknown>;
@@ -67,7 +69,7 @@ export async function readTraces(paths: readonly string[]): Promise<ReadTracesRe
   const groups = new Map<string, Group>();
   const problems: TraceProblem[] = [];
   const count = { bytes: 0 };
-  for (const file of await findFiles(paths)) {
+  for (const file of await findFiles(paths, problems)) {
     await collectFile(file, count, groups, problems);
   }
   const traces: Trace[] = [];
@@ -96,7 +98,6 @@ async function collectFile(
     problems.push({ file, reason: `cannot read the file (${errorMessage(error)})` });
     return;
   }
-  if (text.startsWith('\uFEFF')) text = text.slice(1);
   if (file.endsWith('.json')) {
     readLine(text, file, 1, groups, problems);
     return;
@@ -119,11 +120,16 @@ async function readText(file: string, count: { bytes: number }): Promise<string>
   return text + decoder.decode();
 }
 
-async function findFiles(paths: readonly string[]): Promise<string[]> {
+async function findFiles(paths: readonly string[], problems: TraceProblem[]): Promise<string[]> {
   const found: string[] = [];
   for (const path of paths) {
-    if ((await stat(path)).isFile()) found.push(path);
-    else await filesUnder(path, found);
+    if ((await stat(path)).isFile()) {
+      found.push(path);
+      continue;
+    }
+    const before = found.length;
+    await filesUnder(path, found);
+    if (found.length === before) problems.push({ file: path, reason: `no .jsonl file in ${path}` });
   }
   const unique = new Map<string, string>();
   for (const file of found.sort()) {
@@ -402,13 +408,8 @@ function eventScores(events: unknown): Record<string, number> {
     const attrs = attributesOf(item['attributes']);
     const name = attrs['gen_ai.evaluation.name'];
     const value = attrs['gen_ai.evaluation.score.value'];
-    if (
-      typeof name === 'string' &&
-      name !== '' &&
-      typeof value === 'number' &&
-      Number.isFinite(value)
-    )
-      scores[name] = value;
+    // `anyValue` refuses a number that is not finite, so a number here is a finite score.
+    if (typeof name === 'string' && name !== '' && typeof value === 'number') scores[name] = value;
   }
   return scores;
 }
@@ -508,6 +509,9 @@ function finishTrace(traceId: string, group: Group): Trace {
   }
   let first = root.start;
   for (const span of spans) if (span.start < first) first = span.start;
+  if (first >= YEAR_10000_NS) {
+    throw new TypeError('trace start must be before the year 10000');
+  }
   const originMs = first / 1_000_000n;
   const sources: ReadableSpan[] = spans.map((span) => ({
     name: span.name,

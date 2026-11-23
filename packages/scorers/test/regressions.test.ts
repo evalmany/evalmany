@@ -93,10 +93,16 @@ describe('scorer misuse and bounded work', () => {
     expect((await scoreOf(exact({ ignoreCase: true }), a, b)).pass).toBe(true);
   });
 
-  it('refuses exact values deeper than the shared 500-level bound', async () => {
-    let value: unknown = null;
-    for (let index = 0; index < 501; index++) value = [value];
-    await expect(scoreOf(exact(), value, value)).rejects.toThrow('at most 500 levels');
+  it('accepts exact values at the shared 500-level bound, and refuses one level deeper', async () => {
+    const nested = (levels: number, leaf: unknown = null): unknown => {
+      let value = leaf;
+      for (let index = 0; index < levels; index++) value = [value];
+      return value;
+    };
+
+    expect(await scoreOf(exact(), nested(500), nested(500))).toMatchObject({ pass: true });
+    expect(await scoreOf(exact(), nested(500), nested(500, 1))).toMatchObject({ pass: false });
+    await expect(scoreOf(exact(), nested(501), nested(501))).rejects.toThrow('at most 500 levels');
   });
 
   // `exact` and `inOrder` compare each pair of calls once. With `any`, the scorer searches for the

@@ -127,6 +127,17 @@ describe('schema', () => {
       message('mine'),
     );
   });
+
+  it.each([
+    ['no schema option', {}],
+    ['a null schema', { schema: null }],
+    ['an undefined schema', { schema: undefined }],
+    ['a number', { schema: 5 }],
+  ])('throws at creation, with a message that names the option, for %s', (_name, options) => {
+    expect(() => schema(options as never)).toThrow(
+      "schema: schema must follow Standard Schema v1 (an object with a '~standard'.validate function)",
+    );
+  });
 });
 
 /**

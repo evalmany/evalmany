@@ -51,6 +51,8 @@ tags = ["support"]
 
 A case has the fields `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`, with the checks of [`cases_from_rows`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#cases-from-rows). Inputs and expected values must be JSON, and a file nests at most 64 arrays and mappings (the top-level mapping is level 1).
 
+`skip` and `xfail` take a non-empty reason string, not a boolean. `no`, `off` and `N` are strings in YAML 1.2, so `skip: no` skips the case with the reason `no`; `skip: false` is refused.
+
 The readers refuse YAML timestamps, TOML dates and times (quote a date to keep it as text), non-finite numbers, and integers that a double cannot hold exactly. In YAML they also refuse non-string keys, aliases, explicit tags, binary values, sets, repeated keys, more than one document and any `%YAML` directive but 1.2. A bare timestamp is a plain scalar that starts with a date (`YYYY-M-D`) and ends there or continues with `T`, `t` or a space. A lone CR, a raw tab, a raw control character, U+2028, U+2029, U+FFFE and U+FFFF fail in YAML: write them as quoted escapes. TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds are refused. The [case-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#yaml-and-toml-case-files) has the full rules, and the [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) supports YAML language servers and Taplo.
 
 A problem raises `TypeError` with the path, the line when the parser has one, and the reason. A TOML parser gives no line for a case, so its message names the row: `<path>: row <n>: <reason>`. A file that cannot be read raises `OSError` with the operating-system error as `__cause__`. A missing YAML parser raises `ImportError` with the install command.
@@ -94,6 +96,8 @@ if draft.cases:
 
 Review `found.problems` before using the draft. `read_traces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. It converts spans with `spans_of`.
 
+A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values: `file`, `reason`, and `line` or `trace_id` when the problem has one. A path that does not exist raises `FileNotFoundError`. A trace that starts in the year 10000 or later is a problem.
+
 Each `Trace` has `trace_id`, `root_span_id`, `start`, `start_unix_nano`, `file`, `resource`, `scores`, `spans` and `record_order`. Core spans are parent-first; `record_order` gives their IDs in source order. The file is a base name, and the start is UTC.
 
 `redact` is a required keyword. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `None` only to retain the original. A thrown or invalid redactor produces no result. The example opts out; do not commit its output without review.
@@ -102,6 +106,7 @@ For example, `redact=lambda content: {**content, "scores": {}}` drops scores; re
 
 - `where` defaults to all traces. `error`, `attributes` and `score_below` clauses all must match. Scores come from `gen_ai.evaluation.result` events, not the separate Langfuse scores export.
 - `input` and `output` default to the first span in source order with `input.value` and `output.value`. Each accepts an attribute name or a function of the trace. Missing input appears in `skipped`; `None` is a value.
+- A picker function returns `MISSING` (from `trialkit.cases`) for a missing value: the trace is skipped when it is the input, and has no output when it is the output. `None` is JSON null, a value, so a picker such as `lambda trace: trace.resource.get("key")` makes cases with a null input. `redact` is a plain function; an `async def` redactor fails.
 - `existing` defaults to no cases and removes duplicate inputs. `limit` defaults to 50 new cases, newest first. The result has `cases`, `evidence`, `matched`, `discarded`, `skipped` and `stopped_by` (`"limit"` only if the limit excluded a new case).
 
 Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `write_trace_evidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md).

@@ -63,15 +63,20 @@ export interface CassetteEntry {
  */
 export type Cassette = CassetteEntry[];
 
-/** Reserves the next reply synchronously; each wrapper owns its counter map. */
+/**
+ * Reserves the next response of a request, in the order of the recording, and counts it in
+ * `served`. It returns `undefined` when the request has no recording and when every response of
+ * its entry has been used: the caller tells the two apart by the entry. Each wrapper owns its
+ * counter map, and the call is synchronous, so calls that start together get the responses in
+ * the order of the calls.
+ */
 export function nextResponse(
   responses: CassetteResponse[] | undefined,
   served: Map<string, number>,
   key: string,
 ): CassetteResponse | undefined {
-  if (responses === undefined) return undefined;
   const count = served.get(key) ?? 0;
-  const response = responses[count % responses.length];
+  const response = responses?.[count];
   if (response === undefined) return undefined;
   served.set(key, count + 1);
   return response;

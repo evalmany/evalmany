@@ -1,4 +1,4 @@
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import type { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +33,12 @@ const expected = JSON.parse(await readFile(join(folder, 'expected.json'), 'utf8'
     spans: number;
     service?: string;
     score?: number;
+    scores?: Record<string, number>;
   }
+>;
+const unusable = JSON.parse(await readFile(join(folder, 'problems.json'), 'utf8')) as Record<
+  string,
+  { traces: number; problems: { line?: number; traceId?: string; reason: string }[] }
 >;
 const temporary: string[] = [];
 async function scratch(): Promise<string> {
@@ -76,8 +81,65 @@ describe('trace fixtures', () => {
       if (row.service) expect(result.cases[0]?.metadata?.['trace.service']).toBe(row.service);
       expect(result.evidence[0]).toMatchObject({ id, traceId: row.traceId, output: row.output });
       if (row.score !== undefined) expect(result.evidence[0]?.scores['quality']).toBe(row.score);
+      if (row.scores !== undefined) expect(trace?.scores).toEqual(row.scores);
     });
   }
+
+  // Each row is a file that the readers must not take for a trace. Both languages give the same
+  // lines, trace ids and reasons.
+  it.each(Object.entries(unusable))(
+    'reports the problems of %s that problems.json lists',
+    async (file, row) => {
+      const path = join(folder, file);
+      const found = await readTraces([path]);
+
+      expect(found.traces).toHaveLength(row.traces);
+      expect(found.problems.map(({ file: _file, ...rest }) => rest)).toEqual(
+        row.problems.map((problem) => ({
+          ...problem,
+          reason: problem.reason.replace('{file}', path),
+        })),
+      );
+    },
+  );
+
+  it('reports a folder without a .jsonl file as a problem, and still reads the other paths', async () => {
+    const empty = join(await scratch(), 'empty');
+    await mkdir(empty);
+
+    const found = await readTraces([empty, join(folder, 'phoenix.jsonl')]);
+
+    expect(found.traces).toHaveLength(1);
+    expect(found.problems).toEqual([{ file: empty, reason: `no .jsonl file in ${empty}` }]);
+  });
+
+  // The extension decides the format: a `.json` file is one document, and the same lines in a
+  // `.jsonl` file are JSON Lines.
+  it('reads a file that ends in .json as one document, and the same lines in a .jsonl file as lines', async () => {
+    const dir = await scratch();
+    const lines = `${JSON.stringify({ data: [] })}\n${JSON.stringify({ data: [] })}\n`;
+    await writeFile(join(dir, 'rows.json'), lines);
+    await writeFile(join(dir, 'rows.jsonl'), lines);
+
+    const asDocument = await readTraces([join(dir, 'rows.json')]);
+    const asLines = await readTraces([join(dir, 'rows.jsonl')]);
+
+    expect(asDocument.problems).toMatchObject([{ line: 1, reason: 'invalid JSON' }]);
+    expect(asLines.problems).toEqual([]);
+  });
+
+  it('takes undefined from a picker function for a missing value, and null for a value', async () => {
+    const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+
+    const missing = await casesFromTraces(traces, { redact: null, input: () => undefined });
+    const nothing = await casesFromTraces(traces, { redact: null, input: () => null });
+    const noOutput = await casesFromTraces(traces, { redact: null, output: () => undefined });
+
+    expect(missing.cases).toEqual([]);
+    expect(missing.skipped).toEqual([{ traceId: traces[0]?.traceId, reason: 'no input' }]);
+    expect(nothing.cases[0]?.input).toBeNull();
+    expect(Object.hasOwn(noOutput.evidence[0] ?? {}, 'output')).toBe(false);
+  });
 
   it('reports invalid lines and invalid traces without returning them', async () => {
     const result = await readTraces([join(folder, 'invalid.jsonl')]);

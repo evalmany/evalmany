@@ -25,6 +25,8 @@ const cases = readYamlCases('evals/cases.yaml');
 
 A YAML file has exactly one `cases` key. Its value is an array of the same `id`, `input`, `expected`, `tags`, `metadata`, `skip`, and `xfail` case fields that [`@trialkit/core`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md) accepts. YAML uses the 1.2 core schema. Aliases, bare timestamps, tags, binary values, sets, non-string keys, non-finite numbers, duplicate keys, and multiple documents fail.
 
+`skip` and `xfail` take a non-empty reason string, not a boolean. `no`, `off` and `N` are strings in YAML 1.2, so `skip: no` skips the case with the reason `no`; `skip: false` is refused.
+
 Only `%YAML 1.2` is accepted. A plain scalar with a `YYYY-M-D` date prefix followed by its end, `T`, `t` or a space is a bare timestamp; quote it to keep text. LF and CRLF read as LF; lone CR, raw tabs, raw control characters (including DEL/C1), U+2028/U+2029 and U+FFFE/U+FFFF fail. Use quoted escapes for those characters. Paired `\u` surrogate escapes read as one Unicode character.
 
 Use [`cases.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) with YAML Language Server:
@@ -93,6 +95,8 @@ if (draft.cases.length > 0) {
 
 Review `found.problems` before using the draft. `readTraces(paths)` reads OTLP/JSON, Phoenix OTLP pages and Langfuse Observations rows from files and recursive `.jsonl` folders. It groups spans across files, reports malformed lines and traces, and refuses more than 128 MiB of input. Trace spans use core's `spansOf` converter.
 
+A path that ends in `.json` is read as one JSON document (an object, or an array of rows); every other file is read as JSON Lines. A folder gives its `.jsonl` files only, and a folder that has none is a problem (`no .jsonl file in <folder>`): pass `.json` exports as files. `found.problems` holds `TraceProblem` values: `file`, `reason`, and `line` or `traceId` when the problem has one. A path that does not exist throws the file system error (`ENOENT`). A trace that starts in the year 10000 or later is a problem.
+
 Each `Trace` has `traceId`, `rootSpanId`, `start`, `startUnixNano`, `file`, `resource`, `scores`, `spans` and `recordOrder`. Core spans are parent-first; `recordOrder` gives their IDs in source order. The file is a base name, and the start is UTC.
 
 `redact` is required. Its `TraceContent` has `input`, optional `output`, `spans`, `scores`, `traceId`, `spanId`, `start`, `file` and optional `service`. Return those fields with production data removed: redact the provenance and score names as well as the input, output and spans. You may omit `service` or remove score entries, but the other provenance fields must be nonblank strings and `file` must remain a base name. Pass `null` only when retaining the data is intentional. A thrown or invalid redactor produces no result. The example opts out; do not commit its output without review.
@@ -101,6 +105,7 @@ For example, `redact: (content) => ({ ...content, scores: {} })` drops scores; r
 
 - `where` defaults to all traces. Its `error`, `attributes` and `scoreBelow` clauses all must match. Scores come from `gen_ai.evaluation.result` events, not Langfuse's separate scores export.
 - `input` and `output` default to the first span in source order with `input.value` and `output.value`. Each can be an attribute name or a `(trace) => value` picker. Missing input is listed in `skipped`; `null` is a value.
+- A picker function returns `undefined` for a missing value: the trace is skipped when it is the input, and has no output when it is the output. `null` is a value.
 - `existing` defaults to no cases and removes duplicate inputs. `limit` defaults to 50 new cases, newest first. The result has `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
 
 Case IDs hash the redacted input. Flat `trace.*` metadata records its source; the output and redacted spans are evidence, not `expected`. `writeTraceEvidence(path, evidence)` writes canonical JSON Lines to a new file and never overwrites it. The [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) defines formats and limits.

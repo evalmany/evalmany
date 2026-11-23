@@ -1,0 +1,5 @@
+cases:
+  - id: a
+    input: x
+    skip: no
+    xfail: off

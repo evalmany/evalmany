@@ -49,7 +49,7 @@ definition = EvalDefinition(
 
 ## Scorers
 
-Every factory returns version `2`, except `tool_calls` and `tool_policy` at `3`. All except `tool_policy` take `output`; all except `regex`, `schema` and `tool_policy` take `expected`.
+Every factory returns version `2`, except `tool_calls` at `4` and `tool_policy` at `3`. All except `tool_policy` take `output`; all except `regex`, `schema` and `tool_policy` take `expected`.
 
 Python accepts tuples as array sequences only where the TypeScript scorer accepts arrays. `exact` compares a tuple with a list element by element, including nested sequences.
 
@@ -113,7 +113,7 @@ from trialkit.scorers import exact, regex, schema
 same = exact(trim=True)
 
 # Whole-string pattern: the pattern must cover all of the output.
-code = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-\d{4})\Z"))
+code = regex(pattern=re.compile(r"\A(?:[A-Z]{3}-[0-9]{4})\Z"))
 
 
 # JSON correctness: pass your validator function, and parse the output text first.
@@ -127,4 +127,5 @@ json_person = schema(schema=validate_person, output=json.loads)
 ```
 
 - `regex` matches anywhere in the output. For a whole-string match write `\A(?:p)\Z`, not `^(?:p)$`: `$` also matches before a final newline (`"ABC-1234\n"` would pass), and with `re.MULTILINE` `^` and `$` match at every line. The group keeps `|` inside the anchors. `regex` does not trim: add `output=lambda text: text.strip()` to trim first.
+- In a `str` pattern, `\d`, `\w` and `\s` match Unicode characters too: `\d{4}` accepts `"١٢٣٤"` (Arabic-Indic digits), where the TypeScript `\d` matches `0-9` only. Write `[0-9]`, or compile with `re.ASCII`, for the same check in both languages.
 - `validate_person` is your own validator function. A `json.loads` error is a `fail` with its message as the reason, not an `error`. JSON that breaks the schema is a `fail` too. A validator exception is a `fail` unless it describes infrastructure: the [error rule](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md) is shared with TypeScript.

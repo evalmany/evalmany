@@ -2,7 +2,7 @@
 // for the first request.
 import { rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
-import { CREDENTIAL_HEADERS, queryKey } from './credentials.js';
+import { isCredentialName, queryKey } from './credentials.js';
 
 /** A header name, as RFC 9110 writes a token. */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -54,13 +54,12 @@ export function headerNames(value: unknown, who: string): string[] {
         `${who}: matchHeaders must hold header names such as "x-tenant", got ${describeValue(name)}`,
       );
     }
-    const lower = name.toLowerCase();
-    if (CREDENTIAL_HEADERS.has(lower)) {
+    if (isCredentialName(name)) {
       throw new TypeError(
         `${who}: matchHeaders must not name a header that holds a credential, got ${describeValue(name)}. The cassette keeps the value of each header that it names.`,
       );
     }
-    names.add(lower);
+    names.add(name.toLowerCase());
   }
   return [...names];
 }

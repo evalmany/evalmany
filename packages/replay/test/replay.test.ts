@@ -29,16 +29,15 @@ describe('replayFetch', () => {
     expect(await response.json()).toEqual({ answer: 'hi' });
   });
 
-  it('gives a request its responses in the order of the recording, and starts again after the last', async () => {
+  it('gives a request its responses in the order of the recording', async () => {
     const fetch = replayFetch([entryOf('a', 'a1', 'a2', 'a3'), entryOf('b', 'b1')]);
     const answers: unknown[] = [];
 
-    for (const question of ['a', 'a', 'a', 'b', 'a', 'b', 'a']) {
+    for (const question of ['a', 'a', 'b', 'a']) {
       answers.push(await (await ask(fetch, question)).json());
     }
 
-    // The fourth call of `a` gets the first response again; `b` has one response, so it repeats.
-    expect(answers).toEqual(['a1', 'a2', 'a3', 'b1', 'a1', 'b1', 'a2']);
+    expect(answers).toEqual(['a1', 'a2', 'b1', 'a3']);
   });
 
   it('counts the calls of each replayFetch on its own, and leaves the cassette as it is', async () => {
@@ -158,6 +157,41 @@ describe('replayFetch', () => {
 
       expect(message).toContain(`GET ${CHAT}?key=REDACTED&q=1.`);
       expect(message).not.toContain('s3cr3t');
+    });
+  });
+
+  describe('a request whose recorded responses are used up', () => {
+    it('gets a 404 answer that says so, in the shape of a miss, and keeps getting it', async () => {
+      const hint = 'Run `pnpm record` to record again.';
+      const fetch = replayFetch([entryOf('a', 'a1', 'a2')], { hint });
+      expect(await (await ask(fetch, 'a')).json()).toBe('a1');
+      expect(await (await ask(fetch, 'a')).json()).toBe('a2');
+
+      const message = await missMessage(await ask(fetch, 'a'));
+
+      expect(message).toContain(`POST ${CHAT} with the body {"question":"a"}`);
+      expect(message).toContain('used up');
+      expect(message).not.toContain('No recording matches');
+      expect(message.endsWith(` ${hint}`)).toBe(true);
+      expect((await ask(fetch, 'a')).status).toBe(404);
+    });
+
+    it('is counted for each request, also for a request with one response', async () => {
+      const fetch = replayFetch([entryOf('a', 'a1'), entryOf('b', 'b1', 'b2')]);
+
+      expect((await ask(fetch, 'a')).status).toBe(200);
+      expect((await ask(fetch, 'a')).status).toBe(404);
+      expect(await (await ask(fetch, 'b')).json()).toBe('b1');
+      expect(await (await ask(fetch, 'b')).json()).toBe('b2');
+      expect((await ask(fetch, 'b')).status).toBe(404);
+    });
+
+    it('goes to the calls that start last when the calls start together', async () => {
+      const fetch = replayFetch([entryOf('a', 'a1', 'a2')]);
+
+      const responses = await Promise.all([1, 2, 3].map(() => ask(fetch, 'a')));
+
+      expect(responses.map(({ status }) => status)).toEqual([200, 200, 404]);
     });
   });
 

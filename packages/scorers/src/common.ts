@@ -1,5 +1,22 @@
-import type { EvalCase } from '@trialkit/core';
+import { type EvalCase, type Span, type ToolCall, toolCallsOf } from '@trialkit/core';
 import { describeValue, errorMessage, misuseError } from '@trialkit/core/util';
+
+/**
+ * The tool calls that the spans record. A tool operation without a name is invalid evidence, not a
+ * wrong answer, so it throws `misuseError`: the trial ends in `error`, not in `fail`. Calls that a
+ * task returns are checked by the scorer, and a bad one fails.
+ */
+export function recordedCalls(name: string, spans: readonly Span[]): ToolCall[] {
+  const calls = toolCallsOf(spans);
+  for (const [index, call] of calls.entries()) {
+    if (call.name === null || call.name === '') {
+      throw misuseError(
+        `${name}: call ${index + 1} must have a name that is not empty, got ${describeValue(call.name)}`,
+      );
+    }
+  }
+  return calls;
+}
 
 /** Returns the output, or the field that `pick` selects from it. */
 export function pickOutput<O>(output: O, pick: ((output: O) => unknown) | undefined): unknown {

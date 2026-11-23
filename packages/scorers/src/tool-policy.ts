@@ -1,6 +1,7 @@
-import { type Scorer, type Span, type ToolCall, toolCallsOf } from '@trialkit/core';
+import type { Scorer, ToolCall } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
+import { recordedCalls } from './common.js';
 
 export interface ToolPolicyOptions {
   /** Name of the scorer. Default: `tool-policy`. */
@@ -78,7 +79,7 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);
       }
-      const calls = policyCalls(name, spans);
+      const calls = recordedCalls(name, spans);
       const reason =
         allowlistViolation(calls, permitted, blocked) ??
         violation(calls, blocked, maxCalls, allowRepeated, maxConsecutive);
@@ -120,19 +121,6 @@ function allowlistViolation(
     }
   }
   return undefined;
-}
-
-/** Validate every name before deciding a policy verdict: malformed evidence is never a fail. */
-function policyCalls(name: string, spans: readonly Span[]): ToolCall[] {
-  const calls = toolCallsOf(spans);
-  for (const [index, call] of calls.entries()) {
-    if (call.name === null || call.name === '') {
-      throw misuseError(
-        `${name}: call ${index + 1} must have a name that is not empty, got ${describeValue(call.name)}`,
-      );
-    }
-  }
-  return calls;
 }
 
 function violation(

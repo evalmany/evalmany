@@ -6,11 +6,10 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, Span, ToolCall, TrialContext, scorer
-from trialkit.core import tool_calls_of as recorded_tool_calls
 from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value
 
-from ._common import finite
+from ._common import finite, recorded_calls
 
 
 def _integer(name: str, option: str, value: int | float | None, minimum: int) -> int | None:
@@ -38,17 +37,7 @@ def _names(name: str, option: str, values: Sequence[str]) -> frozenset[str]:
 def _policy_calls(name: str, spans: Sequence[Span]) -> list[ToolCall]:
     if not spans:
         raise misuse(TypeError(f"{name}: recorded spans are required"))
-    calls = recorded_tool_calls(spans)
-    for index, call in enumerate(calls, 1):
-        tool_name = call["name"]
-        if tool_name is None or tool_name == "":
-            raise misuse(
-                TypeError(
-                    f"{name}: call {index} must have a name that is not empty, "
-                    f"got {describe_value(tool_name)}"
-                )
-            )
-    return calls
+    return recorded_calls(name, spans)
 
 
 def _allowlist_violation(

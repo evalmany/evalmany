@@ -8,16 +8,18 @@ import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple, NoReturn, cast
 
-from trialkit.cases._json_syntax import valid_json_syntax
 from trialkit.core import Span
-from trialkit.core.internal import check_paths, nests_too_deep, utf16_order
+from trialkit.core.internal import check_paths, nests_too_deep, utf16_order, valid_json_syntax
 from trialkit.core.otel import spans_of
 from trialkit.core.util import describe_value, error_message
 
 _MAX_BYTES = 128 * 1024 * 1024
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+# The first nanosecond of the year 10000. A trace starts before it, as in TypeScript.
+_YEAR_10000_NS = 253_402_300_800_000_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +103,7 @@ def read_traces(paths: Sequence[str | os.PathLike[str]]) -> ReadTracesResult:
     groups: dict[str, _Group] = {}
     problems: list[TraceProblem] = []
     consumed = 0
-    for file in _find_files(paths):
+    for file in _find_files(paths, problems):
         try:
             with open(file, "rb") as stream:
                 data = stream.read(_MAX_BYTES - consumed + 1)
@@ -131,18 +133,19 @@ def read_traces(paths: Sequence[str | os.PathLike[str]]) -> ReadTracesResult:
     return ReadTracesResult(traces, problems)
 
 
-def _find_files(paths: Sequence[str | os.PathLike[str]]) -> list[str]:
+def _find_files(paths: Sequence[str | os.PathLike[str]], problems: list[TraceProblem]) -> list[str]:
     found: list[str] = []
     for path in paths:
         text = os.fspath(path)
         if os.path.isfile(text):
             found.append(text)
-        else:
-            os.stat(text)
-            for directory, _, names in os.walk(text, onerror=_raise):
-                found.extend(
-                    os.path.join(directory, name) for name in names if name.endswith(".jsonl")
-                )
+            continue
+        os.stat(text)
+        before = len(found)
+        for directory, _, names in os.walk(text, onerror=_raise):
+            found.extend(os.path.join(directory, name) for name in names if name.endswith(".jsonl"))
+        if len(found) == before:
+            problems.append(TraceProblem(text, f"no .jsonl file in {text}"))
     unique: dict[str, str] = {}
     for file in sorted(found, key=utf16_order):
         unique.setdefault(os.path.realpath(file), file)
@@ -200,33 +203,45 @@ def _read_line(
 
 
 def _records(value: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    if isinstance(value, list):
-        return [record for item in value for record in _records(item)]
-    document = _object(value, "trace document")
-    resources = _field(document, "resourceSpans", "resource_spans")
-    if resources is not None:
-        return [
-            record
-            for item in _list(resources, "resourceSpans")
-            for record in _resource_records(item)
-        ]
-    if isinstance(document.get("data"), list):
-        return [record for item in document["data"] for record in _records(item)]
-    if _field(document, "traceId", "trace_id") is not None:
-        return [(document, {})]
-    raise TypeError("not an OTLP trace document or observation")
+    """The spans of a parsed line, each with its resource attributes, in document order.
+
+    A stack, not recursion: a line of 499 nested arrays is valid, and Python 3.11 runs out of
+    frames for it when each level calls this function.
+    """
+    records: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(reversed(item))
+            continue
+        document = _object(item, "trace document")
+        resources = _field(document, "resourceSpans", "resource_spans")
+        if resources is not None:
+            for resource_span in _list(resources, "resourceSpans"):
+                records.extend(_resource_records(resource_span))
+        elif isinstance(document.get("data"), list):
+            pending.extend(reversed(document["data"]))
+        elif _field(document, "traceId", "trace_id") is not None:
+            records.append((document, {}))
+        else:
+            raise TypeError("not an OTLP trace document or observation")
+    return records
 
 
 def _resource_records(value: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     resource_span = _object(value, "resource span")
-    resource = _object(resource_span.get("resource") or {}, "resource")
-    attributes = _attributes(resource.get("attributes"))
+    resource = resource_span.get("resource")
+    attributes = _attributes(
+        None if resource is None else _object(resource, "resource").get("attributes")
+    )
     scopes = _field(resource_span, "scopeSpans", "scope_spans")
     if scopes is None:
-        scopes = (
-            _field(resource_span, "instrumentationLibrarySpans", "instrumentation_library_spans")
-            or []
+        scopes = _field(
+            resource_span, "instrumentationLibrarySpans", "instrumentation_library_spans"
         )
+    if scopes is None:
+        scopes = []
     records: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for scope in _list(scopes, "scope spans"):
         records.extend(
@@ -387,7 +402,7 @@ def _iso_time(value: Any) -> int:
         base = match.group(1).replace("t", "T").replace(" ", "T")
         zone = match.group(3) or "Z"
         parsed = datetime.fromisoformat(base + ("+00:00" if zone.upper() == "Z" else zone))
-        delta = parsed.astimezone(UTC) - datetime(1970, 1, 1, tzinfo=UTC)
+        delta = parsed - _EPOCH
         seconds = delta.days * 86_400 + delta.seconds
         if seconds < 0:
             raise ValueError
@@ -440,12 +455,12 @@ def _event_scores(events: Any) -> dict[str, float]:
         attrs = _attributes(item.get("attributes"))
         name = attrs.get("gen_ai.evaluation.name")
         value = attrs.get("gen_ai.evaluation.score.value")
+        # `_any_value` refuses a number that is not finite, so a number here is a finite score.
         if (
             isinstance(name, str)
             and name
             and isinstance(value, (int, float))
             and not isinstance(value, bool)
-            and math.isfinite(value)
         ):
             scores[name] = value
     return scores
@@ -544,6 +559,8 @@ def _finish_trace(trace_id: str, group: _Group) -> Trace:
         if span.parent_id is not None and span.parent_id not in ids:
             raise TypeError(f"missing parent {span.parent_id}")
     first = min(span.start for span in spans)
+    if first >= _YEAR_10000_NS:
+        raise TypeError("trace start must be before the year 10000")
     context_trace = int(trace_id, 16)
     sources = [
         _Readable(
@@ -562,7 +579,7 @@ def _finish_trace(trace_id: str, group: _Group) -> Trace:
     for span in spans:
         scores.update(span.scores)
     start = (
-        datetime.fromtimestamp(first // 1_000_000 / 1000, tz=UTC)
+        (_EPOCH + timedelta(milliseconds=first // 1_000_000))
         .isoformat(timespec="milliseconds")
         .replace("+00:00", "Z")
     )

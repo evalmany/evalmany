@@ -130,8 +130,13 @@ def test_async_schema_validator() -> None:
 
     scorer = schema(schema=validate)
     case: EvalCase[Any, Any] = EvalCase("c", "q")
-    assert inspect.isawaitable(scorer.score(case, "", context()))
-    result = score_case(scorer, case, "", context())
+
+    async def score_once() -> Any:
+        pending = scorer.score(case, "", context())
+        assert inspect.isawaitable(pending)
+        return await pending
+
+    result = asyncio.run(score_once())
     assert not result.passed
     assert result.reason is not None
     assert "empty" in result.reason

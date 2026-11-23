@@ -335,27 +335,6 @@ describe('the matchHeaders option', () => {
 describe('the query of a request', () => {
   const withQuery = (query: string) => `${CHAT}?${query}`;
 
-  it.each(['key', 'api_key', 'token', 'access_token', 'sig', 'apiKey', 'API-KEY', 'Access_Token'])(
-    'refuses the parameter %s before the call, and names it without its value',
-    async (name) => {
-      const url = withQuery(`a=1&${name}=s3cr3t`);
-      const real = numberedFetch();
-
-      const recorded = recordingFetch(real, [])(url);
-      const replayed = replayFetch([])(url);
-
-      await expect(recorded).rejects.toThrow(
-        `recordingFetch: the request URL has the query parameter "${name}"`,
-      );
-      await expect(replayed).rejects.toThrow(
-        `replayFetch: the request URL has the query parameter "${name}"`,
-      );
-      await expect(recorded).rejects.not.toThrow('s3cr3t');
-      await expect(replayed).rejects.not.toThrow('s3cr3t');
-      expect(real.calls).toEqual([]);
-    },
-  );
-
   it('refuses the parameter in a string, a URL and a Request alike, and reads its percent-encoded name', async () => {
     for (const url of [withQuery('key=s3cr3t'), withQuery('%6Bey=s3cr3t')]) {
       for (const input of [url, new URL(url), new Request(url)]) {
@@ -367,16 +346,14 @@ describe('the query of a request', () => {
     }
   });
 
-  it('does not refuse a parameter that only looks like a credential, or a token in the fragment', async () => {
+  it('does not refuse a parameter whose name holds no credential word, or a token in the fragment', async () => {
     const cassette: Cassette = [];
-    const url = withQuery('monkey=1&keys=2&tokens=3&page_token=4&signature=5&keyword=6&sigma=7');
+    const query = 'api-version=1&author=2&design=3&sigma=4&signal=5';
 
-    await recordingFetch(numberedFetch(), cassette)(`${url}#access_token=s3cr3t`);
+    await recordingFetch(numberedFetch(), cassette)(`${withQuery(query)}#access_token=s3cr3t`);
 
-    expect(cassette[0]?.request.url).toBe(
-      withQuery('keys=2&keyword=6&monkey=1&page_token=4&sigma=7&signature=5&tokens=3'),
-    );
-    expect((await replayFetch(cassette)(url)).status).toBe(200);
+    expect(cassette[0]?.request.url).toBe(withQuery(query));
+    expect((await replayFetch(cassette)(withQuery(query))).status).toBe(200);
   });
 
   it('keeps REDACTED for the value of a parameter that redactQuery names, and sends the real value', async () => {

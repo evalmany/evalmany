@@ -10,6 +10,7 @@ import pytest
 
 from python.scorers.tests.support import context, read_fixture
 from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
+from trialkit.core._errors import is_misuse
 from trialkit.scorers import tool_policy
 
 FIXTURE = read_fixture("trajectory-policy.json")
@@ -61,8 +62,10 @@ def test_shared_policy_verdicts(row: dict[str, Any]) -> None:
     for span in _row_spans(row):
         ctx.span(span)
     if "error" in row:
-        with pytest.raises(TypeError, match=row["error"]):
+        # Missing and malformed evidence is misuse, so the trial ends in `error`, not in `fail`.
+        with pytest.raises(TypeError, match=row["error"]) as caught:
             judge.score(EvalCase("case", "question"), [{"name": "forged"}], ctx)
+        assert is_misuse(caught.value)
     else:
         result = judge.score(EvalCase("case", "question"), [{"name": "forged"}], ctx)
         assert result.value == int(row["pass"])

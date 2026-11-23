@@ -2,6 +2,7 @@
 
 from trialkit.cases._toml import read_toml_cases
 from trialkit.cases._trace_project import (
+    MISSING,
     SkippedTrace,
     TraceCasesResult,
     TraceContent,
@@ -15,6 +16,7 @@ from trialkit.cases._write import write_cases
 from trialkit.cases._yaml import read_yaml_cases, read_yaml_mapping
 
 __all__ = [
+    "MISSING",
     "ReadTracesResult",
     "SkippedTrace",
     "Trace",

@@ -14,21 +14,22 @@ import { responseFrom } from './response.js';
 export interface ReplayOptions {
   /**
    * The names of the request headers that are part of the request. Use the same names as when you
-   * recorded. The option refuses a header that holds a credential, as the option of `recordingFetch`
-   * does. Default: no header.
+   * recorded. The option refuses a header whose name can hold a credential, as the option of
+   * `recordingFetch` does. Default: no header.
    */
   matchHeaders?: readonly string[] | undefined;
   /**
    * The names of the query parameters of the URL whose values are not part of the request: a
    * request is the same whatever value they have. Use the same names as when you recorded. A
-   * request whose URL has a parameter that can hold a credential (`key`, `api_key`, `token`,
-   * `access_token` or `sig`) is refused, unless this option names the parameter. Default: no
-   * parameter.
+   * request whose URL has a parameter whose name can hold a credential (`key`, `api_key`,
+   * `client_secret`, `password`, `access_token`, `sig`; see `matchHeaders` of `recordingFetch`
+   * for the rule) is refused, unless this option names the parameter. Default: no parameter.
    */
   redactQuery?: readonly string[] | undefined;
   /**
-   * Text that ends the message of the 404 answer for a request without a recording. Say which
-   * cassette this is and how to record it again, for example the command. Default: no text.
+   * Text that ends the message of the 404 answer for a request without a recording, and for a
+   * request whose recorded responses are used up. Say which cassette this is and how to record it
+   * again, for example the command. Default: no text.
    */
   hint?: string | undefined;
 }
@@ -40,8 +41,10 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
 /**
  * Returns a `fetch` that answers from `cassette` and never calls the network. A request gets the
  * first response that the cassette holds for it, and the next call of the same request gets the
- * next response, in the order of the recording. When the calls pass the number of recorded
- * responses, the answers start again from the first one. Each `replayFetch` counts its own calls.
+ * next response, in the order of the recording. A call after the last recorded response gets a
+ * 404 answer that says the recorded responses are used up: the run made more identical calls than
+ * the recording, and answers that start again would hide that. Each `replayFetch` counts its own
+ * calls.
  *
  * A whole-body response has its recorded status and JSON body. A streamed response has its
  * recorded status, headers and text chunks, in order and with no timing delay. A request that the
@@ -63,9 +66,11 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   return async (input, init) => {
     (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
     const { request, key } = await readRequest(input, init, names, redacted, who);
-    const response = nextResponse(index.entries.get(key)?.responses, served, key);
-    if (response === undefined) return notRecorded(request, index, names.length > 0, hint);
-    return responseFrom(response);
+    const entry = index.entries.get(key);
+    const response = nextResponse(entry?.responses, served, key);
+    if (response !== undefined) return responseFrom(response);
+    if (entry !== undefined) return usedUp(request, entry.responses.length, hint);
+    return notRecorded(request, index, names.length > 0, hint);
   };
 }
 
@@ -77,6 +82,15 @@ function checkHint(hint: unknown, who: string): string | undefined {
   return hint;
 }
 
+/** A 404 answer with the body `{ "error": { "message": … } }`, the shape that SDKs read. */
+function notFound(parts: (string | undefined)[]): Response {
+  const message = parts.filter((part) => part !== undefined).join(' ');
+  return new Response(JSON.stringify({ error: { message } }), {
+    status: 404,
+    headers: JSON_HEADERS,
+  });
+}
+
 /** The 404 answer for a request that the cassette does not hold. The message says what to do. */
 function notRecorded(
   request: CassetteRequest,
@@ -84,17 +98,20 @@ function notRecorded(
   comparesHeaders: boolean,
   hint: string | undefined,
 ): Response {
-  const message = [
+  return notFound([
     `No recording matches ${request.method} ${request.url}${shown(request)}.`,
     advice(request, index, comparesHeaders),
     hint,
-  ]
-    .filter((part) => part !== undefined)
-    .join(' ');
-  return new Response(JSON.stringify({ error: { message } }), {
-    status: 404,
-    headers: JSON_HEADERS,
-  });
+  ]);
+}
+
+/** The 404 answer for a request whose `recorded` responses are all used. */
+function usedUp(request: CassetteRequest, recorded: number, hint: string | undefined): Response {
+  return notFound([
+    `No recorded response is left for ${request.method} ${request.url}${shown(request)}.`,
+    `The recorded responses are used up: the cassette has ${recorded}, and the run made more identical calls than that. If that is on purpose, record the cassette again.`,
+    hint,
+  ]);
 }
 
 /** The start of the body of the request, for the message. */

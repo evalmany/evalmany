@@ -7,10 +7,9 @@ from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, ToolCall, TrialContext, scorer
-from trialkit.core import tool_calls_of as recorded_tool_calls
 from trialkit.core.util import canonical_json, describe_value
 
-from ._common import UNSET, expected_from, pick
+from ._common import UNSET, expected_from, pick, recorded_calls
 
 _SPAN_ERROR = object()
 # The most calls in each list. With `any`, the scorer searches for the best assignment of the calls
@@ -297,12 +296,12 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="4")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans
         if spans:
-            values = [_recorded_call(call) for call in recorded_tool_calls(spans)]
+            values = [_recorded_call(call) for call in recorded_calls(name, spans)]
         else:
             values = pick(raw, output)
         actual = _calls(name, "output", values, modes, limit)

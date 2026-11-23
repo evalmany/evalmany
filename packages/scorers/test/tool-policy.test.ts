@@ -1,5 +1,6 @@
 import { defineEval, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
+import { isMisuse } from '../../core/src/errors.js';
 import { type ToolPolicyOptions, toolPolicy } from '../src/index.js';
 import { caseOf, ctx, readFixture } from './helpers.js';
 
@@ -68,7 +69,16 @@ describe('toolPolicy shared contract', () => {
       }),
     };
     if (row.error !== undefined) {
-      expect(() => scorer.score(args)).toThrow(row.error);
+      // Missing and malformed evidence is misuse, so the trial ends in `error`, not in `fail`.
+      let thrown: unknown;
+      try {
+        await scorer.score(args);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).message).toContain(row.error);
+      expect(isMisuse(thrown)).toBe(true);
     } else {
       expect(await scorer.score(args)).toEqual({
         value: Number(row.pass),

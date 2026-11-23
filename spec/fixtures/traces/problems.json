@@ -1,0 +1,41 @@
+{
+  "start-year-10000.jsonl": {
+    "traces": 0,
+    "problems": [
+      {
+        "traceId": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+        "reason": "trace start must be before the year 10000"
+      }
+    ]
+  },
+  "start-offset-year-10000.jsonl": {
+    "traces": 0,
+    "problems": [
+      {
+        "traceId": "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+        "reason": "trace start must be before the year 10000"
+      }
+    ]
+  },
+  "bom-twice.jsonl": {
+    "traces": 0,
+    "problems": [
+      {
+        "line": 1,
+        "reason": "invalid JSON"
+      }
+    ]
+  },
+  "deep-arrays.jsonl": {
+    "traces": 0,
+    "problems": []
+  },
+  "json-only": {
+    "traces": 0,
+    "problems": [
+      {
+        "reason": "no .jsonl file in {file}"
+      }
+    ]
+  }
+}

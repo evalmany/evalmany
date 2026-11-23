@@ -87,6 +87,39 @@ def test_invalid_results_fail_at_creation(row: dict[str, Any]) -> None:
         tool_calls(results_match=row["resultsMatch"])
 
 
+# The task returns the expected calls, so only the recorded spans are at fault.
+@pytest.mark.parametrize("row", FIXTURE["invalidEvidence"], ids=lambda row: row["name"])
+def test_invalid_recorded_evidence_is_misuse(row: dict[str, Any]) -> None:
+    judge: Any = tool_calls(**_options(row["options"]))
+    ctx = context("case")
+    for recorded in row["spans"]:
+        ctx.span(recorded)
+    with pytest.raises(TypeError, match=re.escape(f"tool-calls: {row['error']}")) as caught:
+        judge.score(EvalCase("case", "question", row["expected"]), row["expected"], ctx)
+    assert is_misuse(caught.value)
+
+
+@pytest.mark.parametrize("row", FIXTURE["invalidEvidence"], ids=lambda row: row["name"])
+def test_invalid_recorded_evidence_ends_the_trial_in_error(row: dict[str, Any]) -> None:
+    def task(_: Any, ctx: TrialContext) -> Any:
+        for recorded in row["spans"]:
+            ctx.span(recorded)
+        return row["expected"]
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="invalid-tool-evidence",
+                dataset=Dataset(cases=[EvalCase("evidence", "question", row["expected"])]),
+                task=task,
+                scorers=[tool_calls(**_options(row["options"]))],
+            )
+        )
+    )
+    assert result.cases[0].outcome == "error"
+    assert row["error"] in (result.cases[0].reason or "")
+
+
 @pytest.mark.parametrize("value", [None, False, 0, "", [], {}])
 def test_all_json_result_types(value: Any) -> None:
     call = {"name": "lookup", "result": value}

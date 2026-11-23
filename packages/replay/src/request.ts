@@ -2,7 +2,7 @@
 // caller passes the same arguments to the real `fetch` afterwards.
 import { canonicalJson, describeValue } from '@trialkit/core/util';
 import { type CassetteRequest, canonicalUrl, normalize } from './cassette.js';
-import { isCredentialParam, queryKey } from './credentials.js';
+import { isCredentialName, queryKey } from './credentials.js';
 
 /** The request of one call, in the form that the key uses, and its key. */
 export interface ReadRequest {
@@ -51,7 +51,7 @@ export async function readRequest(
  */
 function refuseCredentials(url: string, redacted: ReadonlySet<string>, who: string): void {
   for (const name of new URL(url).searchParams.keys()) {
-    if (isCredentialParam(name) && !redacted.has(queryKey(name))) {
+    if (isCredentialName(name) && !redacted.has(queryKey(name))) {
       throw new TypeError(
         `${who}: the request URL has the query parameter ${describeValue(name)}, which can hold a credential. A cassette would keep its value. Send it in a header, or name it in the redactQuery option.`,
       );

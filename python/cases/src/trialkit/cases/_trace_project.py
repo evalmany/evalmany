@@ -63,7 +63,18 @@ class TraceCasesResult:
 
 Picker = str | Callable[[Trace], Any]
 Redactor = Callable[[TraceContent], TraceContent]
-_MISSING = object()
+
+
+class _Missing:
+    """The value that a picker function returns for a trace that has no such value."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "MISSING"
+
+
+MISSING: Any = _Missing()
 
 
 def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
@@ -93,7 +104,7 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
             continue
         result.matched += 1
         selected, span_id = _pick(trace, input)
-        if selected is _MISSING:
+        if selected is MISSING:
             name = input if isinstance(input, str) else "input"
             result.skipped.append(SkippedTrace(trace.trace_id, f"no {name}"))
             continue
@@ -110,7 +121,7 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
         service = trace.resource.get("service.name")
         if isinstance(service, str):
             content["service"] = service
-        if output_value is not _MISSING:
+        if output_value is not MISSING:
             content["output"] = output_value
         checked = _check_content(content if redact is None else redact(content))
         canonical = canonical_json(checked["input"])
@@ -260,7 +271,7 @@ def _pick(trace: Trace, picker: Picker) -> tuple[Any, str]:
         span = by_id.get(span_id)
         if span is not None and picker in span["attributes"]:
             return span["attributes"][picker], span_id
-    return _MISSING, trace.root_span_id
+    return MISSING, trace.root_span_id
 
 
 def _check_content(value: object) -> TraceContent:

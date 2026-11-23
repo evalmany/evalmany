@@ -3,14 +3,35 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
-from trialkit.core import EvalCase
+from trialkit.core import EvalCase, Span, ToolCall
+from trialkit.core import tool_calls_of as recorded_tool_calls
 from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value
 
 T = TypeVar("T")
+
+
+def recorded_calls(name: str, spans: Sequence[Span]) -> list[ToolCall]:
+    """The tool calls that the spans record.
+
+    A tool operation without a name is invalid evidence, not a wrong answer, so it is misuse: the
+    trial ends in `error`, not in `fail`. Calls that a task returns are checked by the scorer, and
+    a bad one fails.
+    """
+    calls = recorded_tool_calls(spans)
+    for index, call in enumerate(calls, 1):
+        tool_name = call["name"]
+        if tool_name is None or tool_name == "":
+            raise misuse(
+                TypeError(
+                    f"{name}: call {index} must have a name that is not empty, "
+                    f"got {describe_value(tool_name)}"
+                )
+            )
+    return calls
 
 
 class _Unset:
