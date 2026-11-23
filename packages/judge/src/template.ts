@@ -1,4 +1,5 @@
 import { canonicalJson, describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import { checkWellFormed } from './options.js';
 
 /** What the model replies. `verdict`: `{ reason, pass }`. `choice`: `{ reason, label }`. */
 export type TemplateOutput = 'verdict' | 'choice';
@@ -226,6 +227,7 @@ function promptPart(where: string, prompt: object, part: (typeof PROMPT_PARTS)[n
   if (typeof value !== 'string' || trimText(value) === '') {
     throw new TypeError(`${where}.${part} must be a nonblank string, got ${describeValue(value)}`);
   }
+  checkWellFormed(`${where}.${part}`, value);
   return value;
 }
 
@@ -261,6 +263,7 @@ function stringField(data: Record<string, unknown>, key: string, pattern?: RegEx
   if (typeof value !== 'string') {
     throw new TypeError(`judge template "${key}" must be a string, got ${describeValue(value)}`);
   }
+  checkWellFormed(`judge template "${key}"`, value);
   if (pattern && !pattern.test(value)) {
     throw new TypeError(
       `judge template "${key}" must match ${pattern}, got ${describeValue(value)}`,

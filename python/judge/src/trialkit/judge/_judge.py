@@ -25,6 +25,7 @@ from ._judge_options import (
     Options,
     check_contract,
     check_options,
+    check_template_kind,
     choices_text,
     read_choices,
     resolve_pass_by_label,
@@ -41,6 +42,7 @@ from ._templates import (
     rubric_v2,
     trajectory_v1,
 )
+from ._text import text_encoder_text
 from ._trajectory import trajectory_text
 
 # How the text of a non-string input or output comes about when the judge has no picker for it. The
@@ -274,7 +276,7 @@ def recorder(setup: Setup) -> Callable[[str, str], dict[str, Any]]:
     def record(reply_model: str, system: str) -> dict[str, Any]:
         nonlocal last_system, last_hash
         if system != last_system:
-            last_hash = "sha256:" + sha256_hex(system)
+            last_hash = "sha256:" + sha256_hex(text_encoder_text(system))
             last_system = system
         return {
             "model": setup.model.id,
@@ -348,6 +350,7 @@ def judge_scorer(
 
 def _make(options: Options) -> Scorer[Any, Any, Any]:
     template = load_template(options.template)
+    check_template_kind(options, template)
     check_options(options)
     check_contract(options, template)
     return judge_scorer(

@@ -26,6 +26,9 @@ from typing import IO, Any
 
 from trialkit.core import InfrastructureError
 from trialkit.core.internal import call_in_thread
+from trialkit.core.util import describe_value, error_message
+
+from ._text import escape_surrogates
 
 # The reason of an HTTP error is at the start of its body, so the transport reads no more than this.
 _MAX_ERROR_BODY = 64 * 1024
@@ -59,21 +62,35 @@ class Transport:
     async def post(self, body: Mapping[str, Any]) -> Any:
         """Sends `body` as JSON and returns the JSON of the reply."""
         cancelled = threading.Event()
+        failures: list[OSError] = []
         try:
-            return await asyncio.wait_for(self._request(body, cancelled), timeout=self.timeout)
+            return await asyncio.wait_for(
+                self._request(body, cancelled, failures), timeout=self.timeout
+            )
+        except TimeoutError as error:
+            cause = failures[-1] if failures else error
+            raise InfrastructureError(
+                f"{self.id}: no reply in {describe_value(self.timeout * 1000)} ms"
+            ) from cause
         finally:
             cancelled.set()
 
-    async def _request(self, body: Mapping[str, Any], cancelled: threading.Event) -> Any:
+    async def _request(
+        self, body: Mapping[str, Any], cancelled: threading.Event, failures: list[OSError]
+    ) -> Any:
         attempt = 0
         while True:
             try:
                 return await call_in_thread(lambda: self._post(body, cancelled))
             except OSError as error:
+                if not isinstance(error, urllib.error.HTTPError):
+                    failures.append(error)
                 if attempt >= 2 or cancelled.is_set() or not _retryable(error):
                     if isinstance(error, urllib.error.HTTPError):
                         raise await _rejection(self.id, error) from error
-                    raise
+                    if isinstance(error, TimeoutError):
+                        raise
+                    raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
                 delay = _retry_delay(error, attempt)
                 if isinstance(error, urllib.error.HTTPError):
                     error.close()
@@ -83,7 +100,7 @@ class Transport:
     def _post(self, body: Mapping[str, Any], cancelled: threading.Event) -> Any:
         request = urllib.request.Request(
             self.url,
-            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            data=escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8"),
             headers=dict(self.headers),
             method="POST",
         )

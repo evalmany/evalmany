@@ -25,14 +25,8 @@ import {
   sha256Hex,
 } from '@trialkit/core/util';
 import { casesV1 } from './generation-templates.js';
-import {
-  fieldsProblem,
-  isModelClient,
-  modelCallFailed,
-  readObject,
-  replyUnreadable,
-  temperatureOption,
-} from './reply.js';
+import { isModelClient, temperatureOption } from './options.js';
+import { fieldsProblem, modelCallFailed, readObject, replyUnreadable } from './reply.js';
 import { renderTemplate } from './template.js';
 
 // `generateCases` takes and returns these types of core, which is a peer. The re-export lets an app
@@ -201,7 +195,6 @@ function checkOptions(options: unknown): Settings {
   const { existing = [], seed = 0, maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS } = options;
   const { requestTimeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const { signal } = options;
-  validateSignal(signal);
   if (!isModelClient(model)) {
     throw new TypeError(
       `${WHO}: model must be a ModelClient (an id and a generate function), got ${describeValue(model)}`,
@@ -218,8 +211,18 @@ function checkOptions(options: unknown): Settings {
     maxOutputTokens: integerOption('maxOutputTokens', maxOutputTokens, 1, MAX_OUTPUT_TOKENS),
     temperature: temperatureOption(WHO, temperature),
     requestTimeoutMs: timeoutOption(requestTimeoutMs),
-    signal: signal == null ? undefined : (signal as AbortSignal),
+    signal: checkedSignal(signal),
   };
+}
+
+/** The signal is the last option checked, after the request deadline. */
+function checkedSignal(signal: unknown): AbortSignal | undefined {
+  try {
+    validateSignal(signal);
+  } catch (cause) {
+    throw new TypeError(`${WHO}: ${errorMessage(cause)}`, { cause });
+  }
+  return signal == null ? undefined : (signal as AbortSignal);
 }
 
 /** The exactly one of `cases`, `documents` and `description`, as the model sees it. */

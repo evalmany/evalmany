@@ -6,7 +6,33 @@
 // test suites read the rows and check them against their own judge. The pairwise template has a row
 // of the kind `pairwise`, with the user prompt of each of its two calls.
 import { createHash } from 'node:crypto';
+import { canonicalJson } from '@trialkit/core/util';
 import { metricJudge } from '@trialkit/judge';
+
+/** Generic prompt rows keep input columns; their bytes and hashes come only from the template. */
+export function genericPromptRows(current, templates) {
+  return current.map(({ system: _system, user: _user, promptHash: _hash, ...row }) => {
+    const template = templates.find(
+      ({ id, version }) => id === row.kind && version === row.version,
+    );
+    if (!template) throw new Error(`the row for ${row.kind}@${row.version} has no template`);
+    const vars = {
+      rubric: row.rubric,
+      input: typeof row.input === 'string' ? row.input : canonicalJson(row.input),
+      output: row.output,
+      expected: typeof row.expected === 'string' ? row.expected : '(none)',
+      context: row.context,
+      choices: Object.keys(row.choices ?? {})
+        .map((label) => `- ${canonicalJson(label)}`)
+        .join('\n'),
+    };
+    const fill = (text) => text.replace(/\{\{([^{}]*)\}\}/g, (_, name) => vars[name]);
+    const system = fill(template.system);
+    const user = fill(template.user);
+    const promptHash = `sha256:${createHash('sha256').update(system, 'utf8').digest('hex')}`;
+    return { ...row, system, user, promptHash };
+  });
+}
 
 /** A template that compares two responses (it names `responseA`): the template of the pairwise judge. */
 export const isPairwise = (template) => template.evidence?.includes('responseA') ?? false;

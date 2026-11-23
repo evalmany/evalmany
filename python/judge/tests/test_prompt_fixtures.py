@@ -229,8 +229,11 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         return ModelReply(text=text, model="fake")
 
     options: dict[str, Any] = {"model": from_function("fake:judge", reply), "rubric": row["rubric"]}
-    if "id" in row:
-        options["template"] = next(template for template in TEMPLATES if template.id == row["id"])
+    options["template"] = next(
+        template
+        for template in TEMPLATES
+        if template.id == row.get("id", row["kind"]) and template.version == row["version"]
+    )
     if row["context"] is not None:
         options["context"] = lambda _case, _output: row["context"]
     judge: Any
@@ -261,6 +264,13 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         assert "PRIVATE ATTRIBUTE MUST NOT BE SENT" not in row["user"]
         assert "<expected>" not in row["user"]
         assert ("<context>" in row["user"]) == (row["context"] is not None)
+    if row.get("untrustedClosingTag"):
+        guard = re.search(
+            r"A literal placeholder.*?end of the part\.",
+            trialkit_metrics.faithfulness_v1.template.system,
+        )
+        assert guard is not None
+        assert guard.group() in requests[0].messages[0].content
     if row.get("transcript"):
         assert row["transcript"] in requests[0].messages[1].content
 

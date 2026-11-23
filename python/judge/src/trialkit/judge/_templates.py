@@ -14,6 +14,7 @@ from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._evidence import EVIDENCE_FIELDS
 from ._frozen import freeze
+from ._text import check_well_formed
 
 if TYPE_CHECKING:
     # A type checker reads the default of this type variable, so `Metric(template)` in an app needs
@@ -133,6 +134,7 @@ def prompt_texts(where: str, prompt: Mapping[Any, Any]) -> dict[str, str]:
         if not isinstance(value, str) or not trim_text(value):
             shown = "undefined" if value is _MISSING else describe_value(value)
             raise TypeError(f"{where}.{part} must be a nonblank string, got {shown}")
+        check_well_formed(f"{where}.{part}", value)
         texts[part] = value
     return texts
 
@@ -143,23 +145,27 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
     if not isinstance(data, Mapping):
         raise TypeError(f"judge template must be an object, got {describe_value(data)}")
     _check_keys(data)
-    output = data.get("output")
+    output = data.get("output", _MISSING)
     if output not in ("verdict", "choice"):
-        raise TypeError('judge template "output" must be "verdict" or "choice"')
-    schema = data.get("schema")
+        raise TypeError(
+            f'judge template "output" must be "verdict" or "choice", got {_shown(output)}'
+        )
+    schema = data.get("schema", _MISSING)
     if not isinstance(schema, Mapping):
-        raise TypeError('judge template "schema" must be an object')
+        raise TypeError(f'judge template "schema" must be an object, got {_shown(schema)}')
     fields: dict[str, str] = {}
     _check_schema(schema, output)
     for key in ("id", "version", "description", "system", "user"):
-        value = data.get(key)
+        value = data.get(key, _MISSING)
         if not isinstance(value, str):
-            raise TypeError(f'judge template "{key}" must be a string, got {describe_value(value)}')
+            raise TypeError(f'judge template "{key}" must be a string, got {_shown(value)}')
+        check_well_formed(f'judge template "{key}"', value)
         fields[key] = value
     for key, pattern in (("id", r"[A-Za-z0-9_-]+"), ("version", r"[A-Za-z0-9._-]+")):
         if re.fullmatch(pattern, fields[key]) is None:
             raise TypeError(
-                f'judge template "{key}" must match {pattern}, got {describe_value(fields[key])}'
+                f'judge template "{key}" must match /^{pattern}$/, '
+                f"got {describe_value(fields[key])}"
             )
     evidence = _evidence(data) if "evidence" in data else None
     for part in ("system", "user"):

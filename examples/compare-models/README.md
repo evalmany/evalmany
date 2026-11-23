@@ -16,14 +16,20 @@ Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the ke
 
 ```text
 $ pnpm compare
-compare-classify [model=replay:z-ai/glm-5.3-flash, env=local]: 11 pass, 1 fail (run bfcaa22b-3310-404f-8a07-3a8015c37781)
-  ✗ invite-greyed  fail  1 of 3 trials passed, needs 2; category: expected "account", got "bug"
-compare-classify [model=replay:inclusionai/ling-3.0-flash, env=local]: 12 pass (run db9b6ffa-a92a-464a-8618-d4b54500b443)
+compare-classify [model=replay:z-ai/glm-5.3-flash, env=local]: 12 pass (run e40ab427-8156-409d-9ec5-b3f96b4896c1)
+compare-classify [model=replay:inclusionai/ling-3.0-flash, env=local]: 12 pass (run 1c192cf4-611f-4b12-9158-a7c51ae91519)
 ```
 
 The run ids change in each run. The label `replay:` keeps a replayed run apart from a real one.
 
 ## The result
+
+The `replay:` rows track only judge usage. “100%” is the judge's share of **recorded** usage, not of all model calls. Each cassette includes 36 task replies and 36 judge replies:
+
+| Model | Task cost (USD) | Judge cost (USD) | Total recorded cost (USD) |
+| ----- | --------------: | ---------------: | ------------------------: |
+| Ling  |     0.001569972 |      0.004828300 |               0.006398272 |
+| GLM   |     0.004006839 |      0.004607300 |               0.008614139 |
 
 <!-- report:start compare-models -->
 
@@ -33,27 +39,31 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 
 ### trialkit report
 
-1 eval, 4 runs, from 2026-11-02 03:28 to 2026-11-02 03:29 UTC. Series by model.
+1 eval, 6 runs, from 2026-11-02 03:28 to 2026-11-23 10:48 UTC. Series by model.
 
 #### compare-classify
 
-| Series                     | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
-| :------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
-| inclusionai/ling-3.0-flash | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
-| z-ai/glm-5.3-flash         | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
+| Series                            | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| inclusionai/ling-3.0-flash        | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
+| replay:inclusionai/ling-3.0-flash | -      |    1 | 12 pass         |    100.0% (75.8–100.0%) |     100.0% (90.4–100.0%) | `█`   |            0 |       2 ms | 2026-11-23 10:48 |
+| replay:z-ai/glm-5.3-flash         | -      |    1 | 12 pass         |    100.0% (75.8–100.0%) |     100.0% (90.4–100.0%) | `█`   |            0 |       3 ms | 2026-11-23 10:48 |
+| z-ai/glm-5.3-flash                | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
-| Series                     | Tokens in | Tokens out |
-| :------------------------- | --------: | ---------: |
-| inclusionai/ling-3.0-flash |     54563 |       8185 |
-| z-ai/glm-5.3-flash         |     54673 |       8415 |
+| Series                            | Tokens in | Tokens out |  Cached | Reasoning | Cost (USD) |            Judge share |
+| :-------------------------------- | --------: | ---------: | ------: | --------: | ---------: | ---------------------: |
+| inclusionai/ling-3.0-flash        |     54563 |       8185 | unknown |   unknown |    unknown |                unknown |
+| replay:inclusionai/ling-3.0-flash |     29143 |       3828 |       0 |       301 |  0.0048283 | 100% tokens, 100% cost |
+| replay:z-ai/glm-5.3-flash         |     29193 |       3376 |       0 |       242 |  0.0046073 | 100% tokens, 100% cost |
+| z-ai/glm-5.3-flash                |     54673 |       8415 | unknown |   unknown |    unknown |                unknown |
 
 No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-The report has no cost. This table adds it, from `usage.cost` in the cassette of the second run (36 task replies and 36 judge replies for each model), and lists the cases that did not pass.
+The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/lzehrung/trialkit/tree/239ddc8/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
 
 | Model                        | Cost of the run | Task calls | Judge calls | Cases that failed            | Cases with trials that disagreed              |
 | ---------------------------- | --------------- | ---------- | ----------- | ---------------------------- | --------------------------------------------- |

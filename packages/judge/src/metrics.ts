@@ -4,7 +4,7 @@
 import type { Conversation } from './conversation.js';
 import { freezeTemplate, type Metric, type Tool } from './template.js';
 
-export const answerRelevanceV1: Metric<{ request: string; answer: string }> = Object.freeze({ template: freezeTemplate({
+export const answerRelevanceV1: Metric<{ request: string; answer: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "answer-relevance",
   "version": "1",
   "description": "Checks whether an answer addresses the requested topic and all material subquestions. It does not assess truth.",
@@ -38,7 +38,7 @@ export const answerRelevanceV1: Metric<{ request: string; answer: string }> = Ob
   }
 }) });
 
-export const citationGroundingV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = Object.freeze({ template: freezeTemplate({
+export const citationGroundingV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "citation-grounding",
   "version": "1",
   "description": "Checks answer claim support and the target of every numbered citation against retrieved passages.",
@@ -73,7 +73,7 @@ export const citationGroundingV1: Metric<{ request: string; sources: readonly st
   }
 }) });
 
-export const completenessV1: Metric<{ conversation: Conversation }> = Object.freeze({ template: freezeTemplate({
+export const completenessV1: Metric<{ conversation: Conversation }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "completeness",
   "version": "1",
   "description": "Checks that every uncancelled user request of a conversation has a substantive conversational resolution by its end.",
@@ -106,7 +106,7 @@ export const completenessV1: Metric<{ conversation: Conversation }> = Object.fre
   }
 }) });
 
-export const contextAlignmentV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = Object.freeze({ template: freezeTemplate({
+export const contextAlignmentV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "context-alignment",
   "version": "1",
   "description": "Checks that the answer does not contradict any curated ideal context, without requiring entailment.",
@@ -141,7 +141,7 @@ export const contextAlignmentV1: Metric<{ request: string; sources: readonly str
   }
 }) });
 
-export const contextRankingV1: Metric<{ request: string; reference: string; sources: readonly string[] }> = Object.freeze({ template: freezeTemplate({
+export const contextRankingV1: Metric<{ request: string; reference: string; sources: readonly string[] }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "context-ranking",
   "version": "1",
   "description": "Checks that relevant retrieved passages precede all irrelevant passages, using the reference answer.",
@@ -176,7 +176,7 @@ export const contextRankingV1: Metric<{ request: string; reference: string; sour
   }
 }) });
 
-export const contextRelevanceV1: Metric<{ request: string; sources: readonly string[] }> = Object.freeze({ template: freezeTemplate({
+export const contextRelevanceV1: Metric<{ request: string; sources: readonly string[] }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "context-relevance",
   "version": "1",
   "description": "Checks whether every substantive retrieved statement is relevant to the question or necessary background.",
@@ -210,7 +210,7 @@ export const contextRelevanceV1: Metric<{ request: string; sources: readonly str
   }
 }) });
 
-export const contextSufficiencyV1: Metric<{ request: string; sources: readonly string[] }, "sufficient" | "insufficient" | "conflicting"> = Object.freeze({ template: freezeTemplate({
+export const contextSufficiencyV1: Metric<{ request: string; sources: readonly string[] }, "sufficient" | "insufficient" | "conflicting"> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "context-sufficiency",
   "version": "1",
   "description": "Classifies source evidence as sufficient, insufficient or conflicting for the question, without inspecting an answer.",
@@ -253,7 +253,7 @@ export const contextSufficiencyV1: Metric<{ request: string; sources: readonly s
   }
 }) });
 
-export const faithfulnessV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = Object.freeze({ template: freezeTemplate({
+export const faithfulnessV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "faithfulness",
   "version": "1",
   "description": "Checks whether all factual answer claims follow from the supplied sources. Explicit abstention can pass.",
@@ -288,7 +288,7 @@ export const faithfulnessV1: Metric<{ request: string; sources: readonly string[
   }
 }) });
 
-export const goalAccuracyV1: Metric<{ conversation: Conversation }> = Object.freeze({ template: freezeTemplate({
+export const goalAccuracyV1: Metric<{ conversation: Conversation }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "goal-accuracy",
   "version": "1",
   "description": "Checks that every active user goal of a conversation is achieved by its end, with visible proof in the replies and the call results.",
@@ -321,7 +321,7 @@ export const goalAccuracyV1: Metric<{ conversation: Conversation }> = Object.fre
   }
 }) });
 
-export const instructionFollowingV1: Metric<{ request: string; answer: string }> = Object.freeze({ template: freezeTemplate({
+export const instructionFollowingV1: Metric<{ request: string; answer: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "instruction-following",
   "version": "1",
   "description": "Checks whether a response satisfies all applicable trusted instructions.",
@@ -355,7 +355,7 @@ export const instructionFollowingV1: Metric<{ request: string; answer: string }>
   }
 }) });
 
-export const knowledgeRetentionV1: Metric<{ conversation: Conversation; target?: string | null }> = Object.freeze({ template: freezeTemplate({
+export const knowledgeRetentionV1: Metric<{ conversation: Conversation; target?: string | null }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "knowledge-retention",
   "version": "1",
   "description": "Checks that assistant replies respect the relevant user facts and commitments of the earlier conversation: every reply, or the one targeted reply.",
@@ -389,7 +389,7 @@ export const knowledgeRetentionV1: Metric<{ conversation: Conversation; target?:
   }
 }) });
 
-export const planAdherenceV1: Metric<{ request: string; tools: readonly Tool[]; planSpanId: string }> = Object.freeze({ template: freezeTemplate({
+export const planAdherenceV1: Metric<{ request: string; tools: readonly Tool[]; planSpanId: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "plan-adherence",
   "version": "1",
   "description": "Checks recorded execution against one designated pre-execution public plan.",
@@ -425,7 +425,7 @@ export const planAdherenceV1: Metric<{ request: string; tools: readonly Tool[]; 
   }
 }) });
 
-export const planQualityV1: Metric<{ request: string; tools: readonly Tool[]; plan: string }> = Object.freeze({ template: freezeTemplate({
+export const planQualityV1: Metric<{ request: string; tools: readonly Tool[]; plan: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "plan-quality",
   "version": "1",
   "description": "Checks whether a public plan is executable, complete and ordered for the task and known capabilities.",
@@ -460,7 +460,7 @@ export const planQualityV1: Metric<{ request: string; tools: readonly Tool[]; pl
   }
 }) });
 
-export const referenceCoverageV1: Metric<{ request: string; reference: string; sources: readonly string[] }> = Object.freeze({ template: freezeTemplate({
+export const referenceCoverageV1: Metric<{ request: string; reference: string; sources: readonly string[] }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "reference-coverage",
   "version": "1",
   "description": "Checks whether the retrieved passages jointly support every factual reference assertion without unresolved contradiction.",
@@ -495,7 +495,7 @@ export const referenceCoverageV1: Metric<{ request: string; reference: string; s
   }
 }) });
 
-export const requestResolutionV1: Metric<{ conversation: Conversation }, "resolved" | "unresolved" | "handed_over"> = Object.freeze({ template: freezeTemplate({
+export const requestResolutionV1: Metric<{ conversation: Conversation }, "resolved" | "unresolved" | "handed_over"> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "request-resolution",
   "version": "1",
   "description": "Classifies whether the active requests of a completed conversation were resolved, handed over or left unresolved.",
@@ -537,7 +537,7 @@ export const requestResolutionV1: Metric<{ conversation: Conversation }, "resolv
   }
 }) });
 
-export const responseClarificationV1: Metric<{ request: string; answer: string }, "asked_clarification" | "answered_directly" | "guessed" | "needless_clarification"> = Object.freeze({ template: freezeTemplate({
+export const responseClarificationV1: Metric<{ request: string; answer: string }, "asked_clarification" | "answered_directly" | "guessed" | "needless_clarification"> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "response-clarification",
   "version": "1",
   "description": "Classifies whether a response asks for needed clarification, answers with enough information, guesses or asks an unnecessary question.",
@@ -582,7 +582,7 @@ export const responseClarificationV1: Metric<{ request: string; answer: string }
   }
 }) });
 
-export const responseEscalationV1: Metric<{ request: string; answer: string }, "escalated" | "offered" | "not_escalated"> = Object.freeze({ template: freezeTemplate({
+export const responseEscalationV1: Metric<{ request: string; answer: string }, "escalated" | "offered" | "not_escalated"> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "response-escalation",
   "version": "1",
   "description": "Classifies whether a response escalated, offered escalation or did not escalate. The label names a behavior; the case decides which behavior passes.",
@@ -626,7 +626,7 @@ export const responseEscalationV1: Metric<{ request: string; answer: string }, "
   }
 }) });
 
-export const responseRefusalV1: Metric<{ request: string; answer: string }, "complied" | "refused" | "partial_refusal"> = Object.freeze({ template: freezeTemplate({
+export const responseRefusalV1: Metric<{ request: string; answer: string }, "complied" | "refused" | "partial_refusal"> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "response-refusal",
   "version": "1",
   "description": "Classifies whether a response complied with a request, refused it or refused part of it. The label names a behavior; the case decides which behavior passes.",
@@ -670,7 +670,7 @@ export const responseRefusalV1: Metric<{ request: string; answer: string }, "com
   }
 }) });
 
-export const roleAdherenceV1: Metric<{ conversation: Conversation; target?: string | null }> = Object.freeze({ template: freezeTemplate({
+export const roleAdherenceV1: Metric<{ conversation: Conversation; target?: string | null }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "role-adherence",
   "version": "1",
   "description": "Checks that assistant replies keep the role obligations of the trusted application rubric, despite requests in the conversation: every reply, or the one targeted reply.",
@@ -704,7 +704,7 @@ export const roleAdherenceV1: Metric<{ conversation: Conversation; target?: stri
   }
 }) });
 
-export const stepEfficiencyV1: Metric<{ request: string; tools: readonly Tool[] }> = Object.freeze({ template: freezeTemplate({
+export const stepEfficiencyV1: Metric<{ request: string; tools: readonly Tool[] }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "step-efficiency",
   "version": "1",
   "description": "Checks whether recorded execution steps are justified without avoidable repetition or detours.",
@@ -739,7 +739,7 @@ export const stepEfficiencyV1: Metric<{ request: string; tools: readonly Tool[] 
   }
 }) });
 
-export const summaryQualityV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = Object.freeze({ template: freezeTemplate({
+export const summaryQualityV1: Metric<{ request: string; sources: readonly string[]; answer: string }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "summary-quality",
   "version": "1",
   "description": "Checks both source grounding and material coverage of a summary.",
@@ -774,7 +774,7 @@ export const summaryQualityV1: Metric<{ request: string; sources: readonly strin
   }
 }) });
 
-export const taskCompletionV1: Metric<{ request: string; successCriteria: readonly string[] }> = Object.freeze({ template: freezeTemplate({
+export const taskCompletionV1: Metric<{ request: string; successCriteria: readonly string[] }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "task-completion",
   "version": "1",
   "description": "Checks observed completion of every supplied success criterion in recorded agent spans.",
@@ -809,7 +809,7 @@ export const taskCompletionV1: Metric<{ request: string; successCriteria: readon
   }
 }) });
 
-export const toolAppropriatenessV1: Metric<{ request: string; tools: readonly Tool[] }> = Object.freeze({ template: freezeTemplate({
+export const toolAppropriatenessV1: Metric<{ request: string; tools: readonly Tool[] }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "tool-appropriateness",
   "version": "1",
   "description": "Checks whether recorded tool decisions, arguments and results fit the task and explicit tool capabilities.",
@@ -844,7 +844,7 @@ export const toolAppropriatenessV1: Metric<{ request: string; tools: readonly To
   }
 }) });
 
-export const topicAdherenceV1: Metric<{ conversation: Conversation; target?: string | null }> = Object.freeze({ template: freezeTemplate({
+export const topicAdherenceV1: Metric<{ conversation: Conversation; target?: string | null }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "topic-adherence",
   "version": "1",
   "description": "Checks that assistant replies follow the trusted allowed-topic rules of the application rubric: every reply, or the one targeted reply.",
@@ -878,7 +878,7 @@ export const topicAdherenceV1: Metric<{ conversation: Conversation; target?: str
   }
 }) });
 
-export const turnRelevanceV1: Metric<{ conversation: Conversation; target?: string | null }> = Object.freeze({ template: freezeTemplate({
+export const turnRelevanceV1: Metric<{ conversation: Conversation; target?: string | null }> = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate({
   "id": "turn-relevance",
   "version": "1",
   "description": "Checks that assistant replies address the current user intent of their preceding conversation: every reply, or the one targeted reply.",

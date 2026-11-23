@@ -18,7 +18,8 @@ import {
   sha256Hex,
   trimText,
 } from '@trialkit/core/util';
-import { isModelClient, modelCallFailed, parseChoice, parseVerdict } from './reply.js';
+import { checkWellFormed, isModelClient } from './options.js';
+import { modelCallFailed, parseChoice, parseVerdict } from './reply.js';
 import type { JudgeTemplate } from './template.js';
 
 const PASS_THRESHOLD = 0.5;
@@ -213,7 +214,7 @@ export function judgeRecorder(
   let lastHash: Promise<string> | undefined;
   const hashOf = (system: string): Promise<string> => {
     if (system === lastSystem && lastHash !== undefined) return lastHash;
-    const hash = sha256Hex(system).then((hex) => `sha256:${hex}`);
+    const hash = sha256Hex(system.toWellFormed()).then((hex) => `sha256:${hex}`);
     lastSystem = system;
     lastHash = hash;
     return hash;
@@ -294,6 +295,7 @@ export function checkName(judge: string, name: unknown): void {
   if (name !== undefined && (typeof name !== 'string' || name === '')) {
     throw new TypeError(`${judge}: name must be a non-empty string, got ${describeValue(name)}`);
   }
+  if (typeof name === 'string') checkWellFormed(`${judge}: name`, name);
 }
 
 export function checkModel(judge: string, model: unknown): void {
@@ -322,6 +324,7 @@ export function rubricText(judge: string, rubric: unknown): string {
       `${judge}: rubric must be a non-empty string, got ${describeValue(rubric)}`,
     );
   }
+  checkWellFormed(`${judge}: rubric`, rubric);
   return rubric;
 }
 

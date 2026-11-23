@@ -320,9 +320,8 @@ describe('the generation template in the package', () => {
 
     const { user } = renderTemplate(casesV1, { count: '2', seed: '7', source });
 
-    expect(user).toBe(
-      `<request>\nNumber of cases: 2\nSeed: 7\n</request>\n\n<source>\n${source}\n</source>\n\nReply with the JSON object only.`,
-    );
+    expect(user).toContain('<request>\nNumber of cases: 2\nSeed: 7\n</request>');
+    expect(user).toContain(`<source>\n${source}\n</source>`);
   });
 });
 

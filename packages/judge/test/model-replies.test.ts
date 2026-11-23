@@ -18,8 +18,10 @@ import OpenAI6Min from 'openai6-min';
 import OpenAI7Min from 'openai7-min';
 import { describe, expect, it } from 'vitest';
 import { type AnthropicClient, anthropicModel } from '../src/anthropic.js';
+import { rubricJudge } from '../src/index.js';
 import { type OpenaiChatClient, type OpenaiModelOptions, openaiModel } from '../src/openai.js';
 import { fakeFetch, onlyRequest } from './fake-fetch.js';
+import { aCase, fakeContext } from './helpers.js';
 
 interface Row {
   id: string;
@@ -210,7 +212,7 @@ describe('Responses request', () => {
 });
 
 describe('Anthropic request', () => {
-  it('joins leading system messages and maps the rest with JSON and temperature', async () => {
+  it('joins leading system messages and maps the rest with JSON', async () => {
     const { fetch, requests } = fakeFetch(
       () =>
         new Response(JSON.stringify(rows.anthropic[0]?.body), {
@@ -224,17 +226,35 @@ describe('Anthropic request', () => {
       { role: 'user', content: 'Hi' },
       { role: 'assistant', content: 'Hello' },
     ] as const;
-    await model.generate({ messages, jsonSchema, maxOutputTokens: 20, temperature: 0 });
+    await model.generate({ messages, jsonSchema, maxOutputTokens: 20 });
     expect(onlyRequest(requests).url).toBe('https://api.anthropic.com/v1/messages');
+    expect(onlyRequest(requests).headers.get('anthropic-version')).toBe('2026-10-21');
     expect(onlyRequest(requests).body).toStrictEqual({
       model: 'm',
       system: 'One\n\nTwo',
       messages: messages.slice(2),
       max_tokens: 20,
-      temperature: 0,
       output_config: { format: { type: 'json_schema', schema: jsonSchema.schema } },
     });
     expect(model.id).toBe('anthropic:m');
+  });
+  it.each(anthropicSdks)('refuses temperature before calling SDK %s', async (_name, connect) => {
+    const { fetch, requests } = fakeFetch();
+    const model = anthropicModel({ client: connect(fetch), model: 'm' });
+    for (const temperature of [0, 0.7]) {
+      const error = await model
+        .generate({ messages: [], temperature })
+        .catch((cause: unknown) => cause);
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toContain(`refuses temperature, got ${temperature}`);
+      const judge = rubricJudge({ model, rubric: 'r', temperature });
+      const wrapped = await Promise.resolve(
+        judge.score({ evalCase: aCase('c', 'q'), output: 'a', ctx: fakeContext() }),
+      ).catch((cause: unknown) => cause);
+      expect(isInfrastructureError(wrapped)).toBe(true);
+      expect((wrapped as Error).cause).toBeInstanceOf(TypeError);
+    }
+    expect(requests).toEqual([]);
   });
   it('defaults the token limit, leaves optional settings out and rejects a late system message', async () => {
     const { fetch, requests } = fakeFetch(

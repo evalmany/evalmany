@@ -15,7 +15,7 @@ import {
   NoOutputGeneratedError,
   Output,
 } from 'ai';
-import { tokenCount } from './model-reply.js';
+import { tokenCount, tokenUsage } from './model-reply.js';
 
 /**
  * An AI SDK language model, or the id of a model that the AI SDK's default provider serves.
@@ -195,23 +195,12 @@ function toReply(
 }
 
 function toUsage(usage: Generated['usage']): TokenUsage | undefined {
-  const inputTokens = tokenCount(usage?.inputTokens);
-  const outputTokens = tokenCount(usage?.outputTokens);
-  const cached =
-    tokenCount(usage?.cachedInputTokens) ?? tokenCount(usage?.inputTokenDetails?.cacheReadTokens);
-  const reasoning =
-    tokenCount(usage?.reasoningTokens) ?? tokenCount(usage?.outputTokenDetails?.reasoningTokens);
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    cached === undefined &&
-    reasoning === undefined
-  )
-    return undefined;
-  const result: TokenUsage = {};
-  if (inputTokens !== undefined) result.inputTokens = inputTokens;
-  if (outputTokens !== undefined) result.outputTokens = outputTokens;
-  if (cached !== undefined) result.cachedInputTokens = cached;
-  if (reasoning !== undefined) result.reasoningTokens = reasoning;
-  return result;
+  return tokenUsage({
+    inputTokens: usage?.inputTokens,
+    outputTokens: usage?.outputTokens,
+    cachedInputTokens:
+      tokenCount(usage?.cachedInputTokens) ?? usage?.inputTokenDetails?.cacheReadTokens,
+    reasoningTokens:
+      tokenCount(usage?.reasoningTokens) ?? usage?.outputTokenDetails?.reasoningTokens,
+  });
 }

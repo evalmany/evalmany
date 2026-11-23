@@ -498,6 +498,143 @@
       "error": "safety refusal"
     },
     {
+      "id": "refusal-diagnostic-0",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Refusal diagnostics include the quoted provider reason, or \"refused\" for an empty or non-string reason.",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          {
+            "type": "message",
+            "content": [
+              {
+                "type": "refusal",
+                "refusal": ""
+              }
+            ]
+          }
+        ]
+      },
+      "error": "refusal: \"refused\""
+    },
+    {
+      "id": "refusal-diagnostic-1",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Refusal diagnostics include the quoted provider reason, or \"refused\" for an empty or non-string reason.",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          {
+            "type": "message",
+            "content": [
+              {
+                "type": "refusal",
+                "refusal": null
+              }
+            ]
+          }
+        ]
+      },
+      "error": "refusal: \"refused\""
+    },
+    {
+      "id": "refusal-diagnostic-2",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Refusal diagnostics include the quoted provider reason, or \"refused\" for an empty or non-string reason.",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          {
+            "type": "message",
+            "content": [
+              {
+                "type": "refusal",
+                "refusal": {
+                  "reason": "no"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "error": "refusal: \"refused\""
+    },
+    {
+      "id": "refusal-diagnostic-3",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Refusal diagnostics include the quoted provider reason, or \"refused\" for an empty or non-string reason.",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          {
+            "type": "message",
+            "content": [
+              {
+                "type": "refusal",
+                "refusal": 7
+              }
+            ]
+          }
+        ]
+      },
+      "error": "refusal: \"refused\""
+    },
+    {
+      "id": "refusal-diagnostic-4",
+      "source": "docs",
+      "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+      "adapted": "Refusal diagnostics include the quoted provider reason, or \"refused\" for an empty or non-string reason.",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "object": "response",
+        "status": "completed",
+        "model": "m",
+        "output": [
+          {
+            "type": "message",
+            "content": [
+              {
+                "type": "refusal",
+                "refusal": "safety refusal"
+              }
+            ]
+          }
+        ]
+      },
+      "error": "refusal: \"safety refusal\""
+    },
+    {
       "id": "refusal-with-text",
       "source": "docs",
       "sourceUrl": "https://developers.openai.com/api/reference/resources/responses/methods/create",

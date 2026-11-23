@@ -9,14 +9,16 @@ import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from dataclasses import replace
 from email.message import Message
 from functools import partial
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from python.judge.tests.support import answering, server
+from python.judge.tests.support import answering, score_judge, server
 from trialkit.core import InfrastructureError, TokenUsage
 from trialkit.judge import (
     JsonSchema,
@@ -33,6 +35,42 @@ MAKERS: list[Callable[..., ModelClient]] = [
     partial(openai_model, api="responses"),
     anthropic_model,
 ]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        row
+        for row in json.loads(
+            (Path(__file__).resolve().parents[3] / "spec/fixtures/judge-options.json").read_text(
+                encoding="utf-8"
+            )
+        )["defaultText"]
+        if "hashText" in row
+    ],
+    ids=lambda row: row["id"],
+)
+def test_lone_surrogate_evidence_reaches_the_http_server(row: dict[str, Any]) -> None:
+    from trialkit.core.util import sha256_hex
+    from trialkit.judge import rubric_judge, rubric_v1
+
+    answer = {
+        "model": "m",
+        "choices": [
+            {"message": {"content": '{"reason":"r","pass":true}'}, "finish_reason": "stop"}
+        ],
+    }
+    handler, seen = answering(200, answer)
+    with server(handler) as host:
+        model = openai_model(base_url=host, api_key="fake", model="m")
+        judge = rubric_judge(
+            model=model, rubric="r", template=replace(rubric_v1, system="{{input}}")
+        )
+        result = score_judge(judge, input=row["value"], output=row["value"])
+    assert result.passed
+    assert seen[0].body["messages"][0]["content"] == row["value"]
+    assert row["value"] in seen[0].body["messages"][1]["content"]
+    assert result.data["judge"]["promptHash"] == "sha256:" + sha256_hex(row["hashText"])
 
 
 def test_chat_request_and_usage() -> None:
@@ -188,8 +226,9 @@ def test_request_deadline_bounds_a_blocked_transport(monkeypatch: pytest.MonkeyP
         base_url="http://localhost", api_key="fake", model="m", request_timeout_ms=1000
     )
     try:
-        with pytest.raises(TimeoutError):
+        with pytest.raises(InfrastructureError, match="localhost:m: no reply in 1000 ms") as caught:
             asyncio.run(model.generate(ModelRequest(messages=[])))
+        assert isinstance(caught.value.__cause__, TimeoutError)
         assert entered.is_set()
     finally:
         release.set()
@@ -330,6 +369,48 @@ def test_connection_resets_retry_twice_with_bounded_backoff(
     assert len(delays) == 2
     assert 0.375 <= delays[0] <= 0.5
     assert 0.75 <= delays[1] <= 1
+
+
+def test_exhausted_connection_errors_name_the_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[Any] = []
+    failure = ConnectionRefusedError("refused")
+
+    class Down:
+        def open(self, request: Any, timeout: float) -> Any:
+            calls.append(request)
+            raise failure
+
+    async def sleep(_delay: float) -> None:
+        return None
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Down())
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    model = openai_model(base_url="http://localhost", api_key="fake", model="m")
+    with pytest.raises(InfrastructureError, match="localhost:m: refused") as caught:
+        asyncio.run(model.generate(ModelRequest(messages=[])))
+    assert caught.value.__cause__ is failure
+    assert len(calls) == 3
+
+
+def test_deadline_keeps_the_last_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    failure = ConnectionRefusedError("refused")
+
+    class Down:
+        def open(self, request: Any, timeout: float) -> Any:
+            raise failure
+
+    async def sleep(_delay: float) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Down())
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    # This test exercises the real request deadline, not a bound on machine speed.
+    model = openai_model(
+        base_url="http://localhost", api_key="fake", model="m", request_timeout_ms=100
+    )
+    with pytest.raises(InfrastructureError, match="localhost:m: no reply in 100 ms") as caught:
+        asyncio.run(model.generate(ModelRequest(messages=[])))
+    assert caught.value.__cause__ is failure
 
 
 @pytest.mark.parametrize("body", [b"not JSON", b"{}"])

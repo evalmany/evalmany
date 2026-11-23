@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import Seen, answering, server
-from trialkit.core import ModelReply
+from python.judge.tests.support import Seen, answering, score_judge, server
+from trialkit.core import InfrastructureError, ModelReply
 from trialkit.core._errors import error_class, is_misuse
-from trialkit.judge import JsonSchema, ModelMessage, ModelRequest, anthropic_model
+from trialkit.judge import JsonSchema, ModelMessage, ModelRequest, anthropic_model, rubric_judge
 
 ANSWER = {
     "model": "claude-test",
@@ -78,6 +78,11 @@ def test_temperature_is_refused_before_the_call(temperature: float) -> None:
     assert f"got {temperature}." in str(caught.value)
     assert is_misuse(caught.value)
     assert error_class(caught.value) == "error"
+    judge = rubric_judge(model=model, rubric="r", temperature=temperature)
+    with pytest.raises(InfrastructureError) as wrapped:
+        score_judge(judge)
+    assert isinstance(wrapped.value.__cause__, TypeError)
+    assert "refuses temperature" in str(wrapped.value)
     assert seen == []
 
 

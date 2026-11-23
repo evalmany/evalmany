@@ -8,7 +8,7 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
-import { addJson, tokenCost, tokenCount } from './model-reply.js';
+import { addJson, tokenUsage } from './model-reply.js';
 
 /**
  * The request body that `openaiModel` sends. It is a local type, so the declarations of this module
@@ -256,7 +256,9 @@ function responseMessageText(
   for (const part of content) {
     if (!part) continue;
     if (part.type === 'refusal') {
-      throw infrastructureError(`${id}: refusal: ${part.refusal ?? 'refused'}`);
+      const refusal =
+        typeof part.refusal === 'string' && part.refusal !== '' ? part.refusal : 'refused';
+      throw infrastructureError(`${id}: refusal: ${describeValue(refusal)}`);
     }
     if (part.type === 'output_text' && typeof part.text === 'string') text += part.text;
   }
@@ -292,23 +294,12 @@ function responsesReply(id: string, response: ResponsesReply, wantsJson: boolean
 }
 
 function responsesUsage(usage: ResponsesReply['usage']): TokenUsage | undefined {
-  const inputTokens = tokenCount(usage?.input_tokens);
-  const outputTokens = tokenCount(usage?.output_tokens);
-  const cached = tokenCount(usage?.input_tokens_details?.cached_tokens);
-  const reasoning = tokenCount(usage?.output_tokens_details?.reasoning_tokens);
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    cached === undefined &&
-    reasoning === undefined
-  )
-    return undefined;
-  const result: TokenUsage = {};
-  if (inputTokens !== undefined) result.inputTokens = inputTokens;
-  if (outputTokens !== undefined) result.outputTokens = outputTokens;
-  if (cached !== undefined) result.cachedInputTokens = cached;
-  if (reasoning !== undefined) result.reasoningTokens = reasoning;
-  return result;
+  return tokenUsage({
+    inputTokens: usage?.input_tokens,
+    outputTokens: usage?.output_tokens,
+    cachedInputTokens: usage?.input_tokens_details?.cached_tokens,
+    reasoningTokens: usage?.output_tokens_details?.reasoning_tokens,
+  });
 }
 
 function toReply(id: string, completion: OpenaiChatReply, wantsJson: boolean): ModelReply {
@@ -345,24 +336,11 @@ function replyText(id: string, message: Record<string, unknown>, finishReason: u
 }
 
 function toUsage(usage: OpenaiChatReply['usage']): TokenUsage | undefined {
-  const inputTokens = tokenCount(usage?.prompt_tokens);
-  const outputTokens = tokenCount(usage?.completion_tokens);
-  const cached = tokenCount(usage?.prompt_tokens_details?.cached_tokens);
-  const reasoning = tokenCount(usage?.completion_tokens_details?.reasoning_tokens);
-  const cost = tokenCost(usage?.cost);
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    cached === undefined &&
-    reasoning === undefined &&
-    cost === undefined
-  )
-    return undefined;
-  const result: TokenUsage = {};
-  if (inputTokens !== undefined) result.inputTokens = inputTokens;
-  if (outputTokens !== undefined) result.outputTokens = outputTokens;
-  if (cached !== undefined) result.cachedInputTokens = cached;
-  if (reasoning !== undefined) result.reasoningTokens = reasoning;
-  if (cost !== undefined) result.cost = cost;
-  return result;
+  return tokenUsage({
+    inputTokens: usage?.prompt_tokens,
+    outputTokens: usage?.completion_tokens,
+    cachedInputTokens: usage?.prompt_tokens_details?.cached_tokens,
+    reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens,
+    cost: usage?.cost,
+  });
 }

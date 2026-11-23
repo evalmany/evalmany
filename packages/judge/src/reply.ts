@@ -1,4 +1,4 @@
-import { infrastructureError, type ModelClient, type ModelReply } from '@trialkit/core';
+import { infrastructureError, type ModelReply } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
 
 export interface Verdict {
@@ -108,25 +108,4 @@ export function replyUnreadable(subject: string, detail: string, cause?: unknown
 export function modelCallFailed(subject: string, cause: unknown): Error {
   const message = `${subject} model call failed: ${errorMessage(cause)}`;
   return infrastructureError(message, cause === undefined ? undefined : { cause });
-}
-
-/** True for an object with a string `id` and a `generate` function: what a caller of the model needs. */
-export function isModelClient(value: unknown): value is ModelClient {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    typeof value.id === 'string' &&
-    'generate' in value &&
-    typeof value.generate === 'function'
-  );
-}
-
-/** Shared judge/generation temperature rule; unset means no request field. */
-export function temperatureOption(subject: string, value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === 'number' && value >= 0 && value <= 2) return value;
-  throw new RangeError(
-    `${subject}: temperature must be a number from 0 to 2, got ${describeValue(value)}`,
-  );
 }

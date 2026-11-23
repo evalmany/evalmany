@@ -8,18 +8,19 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
+from python.judge.tests.support import score_judge as _score
 from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
     InfrastructureError,
     Scorer,
-    ScoreValue,
     TrialContext,
     run_eval,
 )
@@ -34,11 +35,14 @@ from trialkit.judge import (
     classifier_v1,
     from_function,
     load_template,
+    metric_judge,
+    pairwise_judge,
     rubric_judge,
     rubric_v1,
     trajectory_judge,
 )
 from trialkit.judge._judge import _read
+from trialkit.judge.metrics import faithfulness_v1
 
 ROOT = Path(__file__).resolve().parents[3]
 REPLIES = json.loads((ROOT / "spec/fixtures/judge-replies.json").read_text(encoding="utf-8"))
@@ -71,24 +75,6 @@ def _model(*, label: str | None = None) -> tuple[ModelClient, list[ModelRequest]
     return from_function("fake:judge", reply), requests
 
 
-def _score(
-    judge: Any,
-    *,
-    expected: Any = None,
-    output: Any = "a",
-    input: Any = "q",
-    ctx: TrialContext | None = None,
-) -> ScoreValue:
-    return cast(
-        "ScoreValue",
-        asyncio.run(
-            judge.score(
-                EvalCase("c", input, expected), output, ctx or TrialContext("c", 1, lambda *_: None)
-            )
-        ),
-    )
-
-
 @pytest.mark.parametrize("kind", ["verdict", "choice"])
 def test_shared_replies(kind: str) -> None:
     for row in REPLIES[kind]:
@@ -113,12 +99,20 @@ def test_shared_scalar_options(key: str) -> None:
         model, requests = _model()
         options: dict[str, Any] = {"model": model, "rubric": "r"}
         options["rubric" if key == "rubrics" else "temperature"] = row["value"]
-        if "error" in row:
-            with pytest.raises((TypeError, ValueError)) as caught:
-                rubric_judge(**options)
-            assert row["error"] in str(caught.value), row["id"]
-        else:
-            rubric_judge(**options)
+        makers: tuple[Callable[..., Scorer[Any, Any, Any]], ...] = (
+            rubric_judge,
+            partial(classifier_judge, choices={"yes": 1}),
+            trajectory_judge,
+            partial(metric_judge, faithfulness_v1),
+            pairwise_judge,
+        )
+        for make in makers:
+            if "error" in row:
+                with pytest.raises((TypeError, ValueError)) as caught:
+                    make(**options)
+                assert row["error"] in str(caught.value), row["id"]
+            else:
+                make(**options)
         assert not requests
 
 
@@ -173,6 +167,13 @@ def test_shared_default_text(row: dict[str, Any]) -> None:
     else:
         _score(judge, output=row["value"])
         assert f"<output>\n{row['text']}\n</output>" in requests[0].messages[1].content
+        if "hashText" in row:
+            hashed = rubric_judge(
+                model=model, rubric="r", template=replace(rubric_v1, system="{{input}}")
+            )
+            result = _score(hashed, input=row["value"])
+            assert result.data["judge"]["promptHash"] == "sha256:" + sha256_hex(row["hashText"])
+            assert requests[-1].messages[0].content == row["value"]
 
 
 @pytest.mark.parametrize("row", OPTIONS["contracts"], ids=lambda row: row["id"])
@@ -403,6 +404,65 @@ def test_ip_literal_server_ids(url: str, id: str) -> None:
     assert openai_model(base_url=url, api_key="fake", model="m").id == id
 
 
+@pytest.mark.parametrize("row", OPTIONS["creationOrder"], ids=lambda row: row["id"])
+def test_shared_creation_check_order(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    from trialkit.judge import metrics
+
+    templates = {
+        "preferenceV1": _templates.preference_v1,
+        "faithfulnessV1": metrics.faithfulness_v1.template,
+        "rubricV1": _templates.rubric_v1,
+        "rubricV2": _templates.rubric_v2,
+    }
+    options: dict[str, Any] = {
+        "model": model,
+        "rubric": "r",
+        "template": templates[row["template"]],
+        **row.get("options", {}),
+    }
+    if row.get("context"):
+        options["context"] = lambda *_: "context"
+    make: Callable[..., Scorer[Any, Any, Any]] = rubric_judge
+    if row["judge"] == "classifier":
+        make = classifier_judge
+        options["choices"] = {"yes": 1}
+    with pytest.raises((TypeError, ValueError)) as caught:
+        make(**options)
+    expected = row["error"]
+    for camel, snake in (
+        ("pairwiseJudge", "pairwise_judge"),
+        ("metricJudge", "metric_judge"),
+        ("classifierJudge", "classifier_judge"),
+        ("rubricV2", "rubric_v2"),
+        ("classifierV2", "classifier_v2"),
+    ):
+        expected = expected.replace(camel, snake)
+    assert expected in str(caught.value)
+    assert not requests
+
+
+@pytest.mark.parametrize("row", OPTIONS["ownText"], ids=lambda row: row["id"])
+def test_shared_judge_owned_text(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    if row.get("metric"):
+        with pytest.raises(TypeError) as caught:
+            metric_judge(faithfulness_v1, model=model, **row["options"])
+        assert row["error"] in str(caught.value)
+        assert error_class(caught.value) == "error"
+        assert not requests
+        return
+    for make in (rubric_judge, classifier_judge, trajectory_judge):
+        options = {"model": model, "rubric": "r", **row["options"]}
+        if make is classifier_judge:
+            options["choices"] = {"yes": 1}
+        with pytest.raises(TypeError) as caught:
+            make(**options)
+        assert row["error"] in str(caught.value)
+        assert error_class(caught.value) == "error"
+    assert not requests
+
+
 @pytest.mark.parametrize("row", OPTIONS["templates"], ids=lambda row: row["id"])
 def test_shared_template_metadata(row: dict[str, Any]) -> None:
     base = _templates.rubric_v1 if row["base"] == "verdict" else _templates.classifier_v1
@@ -411,8 +471,10 @@ def test_shared_template_metadata(row: dict[str, Any]) -> None:
         for name in ("id", "version", "description", "system", "user", "output", "schema")
     }
     data.update(row["patch"])
-    if "schema" in row["patch"]:
+    if isinstance(row["patch"].get("schema"), dict):
         data["schema"] = {**base.schema, **row["patch"]["schema"]}
+    if "omit" in row:
+        del data[row["omit"]]
     with pytest.raises(TypeError) as caught:
         load_template(data)
     assert str(caught.value) == row["error"]

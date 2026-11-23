@@ -318,7 +318,7 @@ export const preference = pairwiseJudge({
 ```
 
 - Score it with `await score(preference, { request, baseline, candidate })`. The judge asks twice, with each response first once; when the two answers disagree, the result is a `tie`, and `data.orderConsistent` is `false`.
-- The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes, including an order-flip tie; `pass` changes the rule. A judge that always prefers one position gives only passing ties, inflating trial pass rates. Calibrate it on labeled pairs and read `orderConsistent`. The CLI's separate not-worse rate excludes recorded order flips.
+- The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes, including an order-flip tie; `passLabel` (`pass_label` in Python) changes the rule. A judge that always prefers one position gives only passing ties, inflating trial pass rates. Calibrate it on labeled pairs and read `orderConsistent`. The CLI's separate not-worse rate excludes recorded order flips.
 
 ### Calibrate before you trust a judge
 
@@ -463,6 +463,8 @@ npx trialkit compare history history --by config --base-config sha256:<12-hex> -
 
 The report below is generated from the committed history of [`examples/compare-models`](../examples/compare-models). The example READMEs show the other reports: [`support-triage`](../examples/support-triage/README.md), [`config-from-db`](../examples/config-from-db/README.md) and the [routing report](../examples/compare-models/README.md#routing) of `compare-models`.
 
+The `replay:` rows track judge tokens and cost only. Their 100% judge share excludes task calls. Including task calls, the recorded costs were $0.006398272 for Ling and $0.008614139 for GLM. Replaying these replies makes no paid calls.
+
 <!-- report:start compare-models -->
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/compare-classify. Do not edit it: change the history. -->
@@ -471,21 +473,25 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 
 #### trialkit report
 
-1 eval, 4 runs, from 2026-11-02 03:28 to 2026-11-02 03:29 UTC. Series by model.
+1 eval, 6 runs, from 2026-11-02 03:28 to 2026-11-23 10:48 UTC. Series by model.
 
 ##### compare-classify
 
-| Series                     | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
-| :------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
-| inclusionai/ling-3.0-flash | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
-| z-ai/glm-5.3-flash         | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
+| Series                            | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| inclusionai/ling-3.0-flash        | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
+| replay:inclusionai/ling-3.0-flash | -      |    1 | 12 pass         |    100.0% (75.8–100.0%) |     100.0% (90.4–100.0%) | `█`   |            0 |       2 ms | 2026-11-23 10:48 |
+| replay:z-ai/glm-5.3-flash         | -      |    1 | 12 pass         |    100.0% (75.8–100.0%) |     100.0% (90.4–100.0%) | `█`   |            0 |       3 ms | 2026-11-23 10:48 |
+| z-ai/glm-5.3-flash                | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
-| Series                     | Tokens in | Tokens out |
-| :------------------------- | --------: | ---------: |
-| inclusionai/ling-3.0-flash |     54563 |       8185 |
-| z-ai/glm-5.3-flash         |     54673 |       8415 |
+| Series                            | Tokens in | Tokens out |  Cached | Reasoning | Cost (USD) |            Judge share |
+| :-------------------------------- | --------: | ---------: | ------: | --------: | ---------: | ---------------------: |
+| inclusionai/ling-3.0-flash        |     54563 |       8185 | unknown |   unknown |    unknown |                unknown |
+| replay:inclusionai/ling-3.0-flash |     29143 |       3828 |       0 |       301 |  0.0048283 | 100% tokens, 100% cost |
+| replay:z-ai/glm-5.3-flash         |     29193 |       3376 |       0 |       242 |  0.0046073 | 100% tokens, 100% cost |
+| z-ai/glm-5.3-flash                |     54673 |       8415 | unknown |   unknown |    unknown |                unknown |
 
 No flips since the previous completed run of each series.
 

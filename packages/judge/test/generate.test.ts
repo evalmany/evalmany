@@ -204,6 +204,20 @@ describe('options', () => {
     expect(error).toBeInstanceOf(TypeError);
     expect(error.message).toMatch(/^generateCases: model must be a ModelClient \(an id and a /);
   });
+  it('checks a non-signal last and names generateCases in the refusal', async () => {
+    const model = fakeModel([]);
+    const signal = 'nope' as never;
+    await expect(generateCases({ model, source: SOURCE, count: 1, signal })).rejects.toThrow(
+      'generateCases: signal must be an AbortSignal, got "nope"',
+    );
+    await expect(
+      generateCases({ model: null as never, source: SOURCE, count: 1, signal }),
+    ).rejects.toThrow(/^generateCases: model must be a ModelClient/);
+    await expect(generateCases({ model, source: SOURCE, count: 0, signal })).rejects.toThrow(
+      /^generateCases: count/,
+    );
+    expect(model.requests).toEqual([]);
+  });
 
   it('does not treat an option error as infrastructure', async () => {
     const model = fakeModel([replyOf(1)]);

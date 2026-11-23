@@ -18,7 +18,7 @@ import {
   rubricText,
   runJudge,
 } from './engine.js';
-import { temperatureOption } from './reply.js';
+import { checkWellFormed, temperatureOption } from './options.js';
 import {
   checkLabel,
   hasPlaceholder,
@@ -322,6 +322,7 @@ function checkOptions<I, O, E>(
       `${judge}: expected must be a string or a function, got ${describeValue(expected)}`,
     );
   }
+  if (typeof expected === 'string') checkWellFormed(`${judge}: expected`, expected);
 }
 
 function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup<E>): Scorer<I, O, E> {

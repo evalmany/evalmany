@@ -271,7 +271,7 @@ Use this when a prompt, a model call and `JSON.parse` decide a score. Replace th
 | `JSON.parse` / boolean coercion | Strict template reply parsing                          |
 | Retry loop                      | `errorRetries`; SDK `maxRetries` for transport retries |
 | Hand-counted tokens             | Usage attached to the trial and token budget           |
-| Numeric scale or labels         | `classifierJudge({ choices, pass })`                   |
+| Numeric scale or labels         | `classifierJudge({ choices, passLabel })`              |
 
 Before:
 

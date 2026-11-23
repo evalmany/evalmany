@@ -7,7 +7,7 @@ import {
 } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError, trimText } from '@trialkit/core/util';
-import { addJson, tokenCount } from './model-reply.js';
+import { addJson, tokenCount, tokenUsage } from './model-reply.js';
 
 // A consumer can export an inferred model client without importing the core peer directly.
 export type { ModelClient } from '@trialkit/core';
@@ -17,7 +17,6 @@ interface AnthropicBody {
   max_tokens: number;
   messages: { role: 'user' | 'assistant'; content: string }[];
   system?: string;
-  temperature?: number;
   output_config?: { format: { type: 'json_schema'; schema: Record<string, unknown> } };
 }
 
@@ -100,7 +99,11 @@ function toBody(model: string, request: ModelRequest): AnthropicBody {
   }
   const body: AnthropicBody = { model, messages, max_tokens: request.maxOutputTokens ?? 4096 };
   if (systems.length > 0) body.system = systems.join('\n\n');
-  if (request.temperature !== undefined) body.temperature = request.temperature;
+  if (request.temperature !== undefined) {
+    throw misuseError(
+      `anthropicModel: the API version 2026-10-21 refuses temperature, got ${describeValue(request.temperature)}. Leave temperature unset`,
+    );
+  }
   if (request.jsonSchema) {
     body.output_config = { format: { type: 'json_schema', schema: request.jsonSchema.schema } };
   }
@@ -134,10 +137,5 @@ function toUsage(usage: AnthropicReply['usage']): TokenUsage | undefined {
   if (input !== undefined || created !== undefined || cached !== undefined) {
     total = tokenCount((input ?? 0) + (created ?? 0) + (cached ?? 0));
   }
-  if (total === undefined && cached === undefined && output === undefined) return undefined;
-  const result: TokenUsage = {};
-  if (total !== undefined) result.inputTokens = total;
-  if (cached !== undefined) result.cachedInputTokens = cached;
-  if (output !== undefined) result.outputTokens = output;
-  return result;
+  return tokenUsage({ inputTokens: total, cachedInputTokens: cached, outputTokens: output });
 }

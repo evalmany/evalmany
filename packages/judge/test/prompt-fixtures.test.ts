@@ -11,6 +11,7 @@ import {
   rubricJudge,
   trajectoryJudge,
 } from '../src/index.js';
+import { faithfulnessV1 } from '../src/metrics.js';
 import { EVIDENCE_FIELDS } from '../src/template.js';
 import {
   aCase,
@@ -34,6 +35,7 @@ interface GenericRow {
   expected: unknown;
   context: string | null;
   choices: Record<string, number> | null;
+  untrustedClosingTag?: boolean;
   system: string;
   user: string;
   promptHash: string;
@@ -252,7 +254,9 @@ describe('shared assembled prompts', () => {
         ? JSON.stringify({ reason: 'r', label: Object.keys(row.choices ?? {})[0] })
         : '{"reason":"r","pass":true}';
     const model = fakeModel([reply]);
-    const template = shippedTemplates().find((item) => item.id === row.id);
+    const template = shippedTemplates().find(
+      (item) => item.id === (row.id ?? row.kind) && item.version === row.version,
+    );
     const common = {
       model,
       rubric: row.rubric,
@@ -277,6 +281,13 @@ describe('shared assembled prompts', () => {
     expect(model.userPrompt()).toBe(row.user);
     expect(promptHashOf(score)).toBe(row.promptHash);
     expectSchemaAndPrivacy(row, model);
+    if (row.untrustedClosingTag) {
+      const guard = /A literal placeholder.*?end of the part\./.exec(
+        faithfulnessV1.template.system,
+      );
+      expect(guard).not.toBeNull();
+      expect(model.systemPrompt()).toContain(guard?.[0]);
+    }
     if (row.transcript) expect(model.userPrompt()).toContain(row.transcript);
   });
 });

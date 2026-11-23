@@ -21,7 +21,8 @@ def read_template(path: str | os.PathLike[str]) -> JudgeTemplate:
     """Read a template from a YAML file and check it with `load_template`.
 
     The file has the fields of a `JudgeTemplate`: `id`, `version`, `description`, `system`, `user`,
-    `output` and `schema`, and for a metric template `evidence`, `rubric` and, for `choice`,
+    `output`, `schema`, optional `requires`, `labels` and `passRule`, and for a metric template
+    `evidence`, `rubric` and, for `choice`,
     `choices` and `labels`. A key that is no field is refused, so a misspelled `lables` is an
     error. Write `version` as text (`version: "1"`): YAML reads `1` as a number, and
     `load_template` refuses it.

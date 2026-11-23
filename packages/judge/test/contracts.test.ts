@@ -6,6 +6,8 @@ import {
   classifierJudge,
   classifierV1,
   loadTemplate,
+  metricJudge,
+  pairwiseJudge,
   rubricJudge,
   rubricV1,
   trajectoryJudge,
@@ -76,8 +78,17 @@ const options = fixture<{
   temperatures: Row[];
   choices: (Row & { labels?: string[]; cause?: string })[];
   references: (Row & { picked?: boolean; fixed?: string; text: string; calls: number })[];
-  defaultText: (Row & { text?: string })[];
+  defaultText: (Row & { text?: string; hashText?: string })[];
   contracts: ContractRow[];
+  creationOrder: {
+    id: string;
+    judge: string;
+    template: string;
+    options?: Record<string, unknown>;
+    context?: boolean;
+    error: string;
+  }[];
+  ownText: { id: string; metric?: boolean; options: Record<string, unknown>; error: string }[];
   passRuleLast: {
     id: string;
     options?: Record<string, unknown>;
@@ -87,6 +98,7 @@ const options = fixture<{
   templates: (Row & {
     base: 'verdict' | 'choice';
     patch: Record<string, unknown>;
+    omit?: string;
     error: string;
   })[];
   settings: SettingsRow[];
@@ -154,7 +166,16 @@ describe('shared judge replies', () => {
 
 describe('shared judge options', () => {
   it.each(options.rubrics)('rubric: $id', ({ value, error }) => {
-    acceptedOrError(() => rubricJudge({ model: fakeModel([]), rubric: value as string }), error);
+    const model = fakeModel([]);
+    for (const make of [
+      () => rubricJudge({ model, rubric: value as string }),
+      () => classifierJudge({ model, rubric: value as string, choices: { yes: 1 } }),
+      () => trajectoryJudge({ model, rubric: value as string }),
+      () => metricJudge(metrics.faithfulnessV1, { model, rubric: value as string }),
+      () => pairwiseJudge({ model, rubric: value as string }),
+    ])
+      acceptedOrError(make, error);
+    expect(model.requests).toEqual([]);
   });
   it.each(options.temperatures)('temperature: $id', ({ value, error }) => {
     acceptedOrError(
@@ -204,7 +225,7 @@ describe('shared judge options', () => {
     expect(pick).toHaveBeenCalledTimes(row.calls);
     expect(model.userPrompt()).toContain(`<expected>\n${row.text}\n</expected>`);
   });
-  it.each(options.defaultText)('default text: $id', async ({ value, text, error }) => {
+  it.each(options.defaultText)('default text: $id', async ({ value, text, error, hashText }) => {
     const model = fakeModel([verdictText(true)]);
     const judge = rubricJudge({ model, rubric: 'r' });
     const result = judge.score({ evalCase: aCase('c', 'q'), output: value, ctx: fakeContext() });
@@ -214,6 +235,23 @@ describe('shared judge options', () => {
     } else {
       await result;
       expect(model.userPrompt()).toContain(`<output>\n${text}\n</output>`);
+      if (hashText !== undefined) {
+        const hashedModel = fakeModel([verdictText(true)]);
+        const hashed = rubricJudge({
+          model: hashedModel,
+          rubric: 'r',
+          template: { ...rubricV1, system: '{{input}}' },
+        });
+        const recorded = await hashed.score({
+          evalCase: aCase('c', value),
+          output: 'a',
+          ctx: fakeContext(),
+        });
+        expect(recorded.data).toMatchObject({
+          judge: { promptHash: `sha256:${await sha256Hex(hashText)}` },
+        });
+        expect(hashedModel.systemPrompt()).toBe(value);
+      }
     }
   });
   it.each(options.contracts)('template contract: $id', async (row) => {
@@ -272,11 +310,50 @@ describe('shared judge options', () => {
       expect(model.requests).toEqual([]);
     },
   );
+  it.each(options.creationOrder)('creation check order: $id', (row) => {
+    const model = fakeModel([]);
+    const selected = Reflect.get({ ...templates, ...metrics }, row.template);
+    const template = selected?.template ?? selected;
+    const make = row.judge === 'classifier' ? classifierJudge : rubricJudge;
+    const common = {
+      model,
+      rubric: 'r',
+      template,
+      ...(row.context && { context: () => 'context' }),
+      ...row.options,
+    };
+    const thrown = thrownBy(() =>
+      row.judge === 'classifier'
+        ? make({ ...common, choices: { yes: 1 } } as never)
+        : make(common as never),
+    );
+    expect(thrown.message).toContain(row.error);
+    expect(model.requests).toEqual([]);
+  });
+  it.each(options.ownText)('judge-owned text: $id', (row) => {
+    const model = fakeModel([]);
+    if (row.metric) {
+      expect(
+        thrownBy(() => metricJudge(metrics.faithfulnessV1, { model, ...row.options })).message,
+      ).toContain(row.error);
+      expect(model.requests).toEqual([]);
+      return;
+    }
+    for (const make of [
+      () => rubricJudge({ model, rubric: 'r', ...row.options }),
+      () => classifierJudge({ model, rubric: 'r', choices: { yes: 1 }, ...row.options }),
+      () => trajectoryJudge({ model, rubric: 'r', ...row.options }),
+    ])
+      expect(thrownBy(make).message).toContain(row.error);
+    expect(model.requests).toEqual([]);
+  });
   it.each(options.templates)('template metadata: $id', (row) => {
     const base = row.base === 'verdict' ? rubricV1 : classifierV1;
     const { schema: patch } = row.patch;
-    const schema = isPlainObject(patch) ? { ...base.schema, ...patch } : base.schema;
-    const thrown = thrownBy(() => loadTemplate({ ...base, ...row.patch, schema }));
+    const schema = isPlainObject(patch) ? { ...base.schema, ...patch } : patch;
+    const data = { ...base, ...row.patch, ...(Object.hasOwn(row.patch, 'schema') && { schema }) };
+    if (row.omit) Reflect.deleteProperty(data, row.omit);
+    const thrown = thrownBy(() => loadTemplate(data));
     expect(thrown).toBeInstanceOf(TypeError);
     expect(thrown.message).toBe(row.error);
   });
@@ -315,6 +392,24 @@ it('refuses unsatisfiable reply schemas at template load', () => {
   expect(() =>
     loadTemplate({ ...rubricV1, schema: { ...rubricV1.schema, required: ['score'] } }),
   ).toThrow('schema');
+});
+
+it('classifies a judge-owned surrogate as misuse before any model call', async () => {
+  const model = fakeModel([]);
+  const result = await runEval(
+    {
+      name: 'unicode',
+      dataset: { cases: [aCase('c', 'q')] },
+      scorers: [rubricJudge({ model, rubric: 'r' })],
+      task() {
+        rubricJudge({ model, rubric: 'bad \ud800' });
+        return 'a';
+      },
+    },
+    { reporters: [] },
+  );
+  expect(result.cases[0]?.outcome).toBe('error');
+  expect(model.requests).toEqual([]);
 });
 
 it('rejects empty names at judge creation', () => {

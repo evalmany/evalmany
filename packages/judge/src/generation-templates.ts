@@ -3,7 +3,7 @@
 // After you change a template there, run: pnpm generate:templates
 import { freezeTemplate, type GenerationTemplate } from './template.js';
 
-export const casesV1: GenerationTemplate = freezeTemplate({
+export const casesV1: GenerationTemplate = /* @__PURE__ */ freezeTemplate({
   "id": "cases",
   "version": "1",
   "description": "Drafts new eval cases from seed cases, documents or a description. The model replies with a list of cases, each with an input and an expected value. A person reviews the cases before they join a dataset.",

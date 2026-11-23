@@ -2,6 +2,8 @@
 // copies and metrics module, the template hashes and the prompt rows of the metrics. The first test
 // is the check of `pnpm test`: nothing is out of date. The others run the generator on a copy of
 // the files that it reads and writes.
+
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -9,9 +11,12 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { generateTemplates, repoRoot } from '../generate-templates.mjs';
@@ -41,6 +46,7 @@ function copyOfRepository() {
   }
   copyFile('spec/fixtures/judge-template-hashes.json');
   copyFile(ROWS);
+  copyFile('spec/fixtures/judge-prompts/cases.json');
   return root;
 }
 
@@ -71,6 +77,96 @@ describe('the generated files', () => {
 });
 
 describe('generateTemplates', () => {
+  it('does not read CLI arguments when imported through a junction or symlink', () => {
+    const folder = scratch('generator-link-');
+    const link = join(folder, 'repo');
+    symlinkSync(repoRoot, link, process.platform === 'win32' ? 'junction' : 'dir');
+    const stdout = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        'const entry = process.argv[1]; Object.defineProperty(process, "argv", { get() { throw new Error("import read argv"); } }); await import(entry);',
+        pathToFileURL(join(link, 'scripts/generate-templates.mjs')).href,
+      ],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    // Importing it through a link must not inspect CLI arguments or run generation.
+    expect(stdout).toBe('');
+  });
+
+  it('runs generation when the CLI path traverses a junction or symlink', () => {
+    const root = copyOfRepository();
+    mkdirSync(join(root, 'scripts'));
+    for (const file of ['generate-templates.mjs', 'assemble-templates.mjs', 'prompt-rows.mjs']) {
+      cpSync(join(repoRoot, 'scripts', file), join(root, 'scripts', file));
+    }
+    // Run Node by file only: no package manager may write through these dependency links.
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const requireScript = createRequire(import.meta.url);
+    mkdirSync(join(root, 'node_modules', '@trialkit'), { recursive: true });
+    for (const name of ['@trialkit/core', '@trialkit/judge', 'yaml']) {
+      symlinkSync(
+        dirname(requireScript.resolve(`${name}/package.json`)),
+        join(root, 'node_modules', name),
+        linkType,
+      );
+    }
+    const hashes = 'spec/fixtures/judge-template-hashes.json';
+    const current = JSON.parse(read(root, hashes));
+    write(root, hashes, JSON.stringify({ ...current, hashes: {} }));
+    const folder = scratch('generator-cli-link-');
+    const link = join(folder, 'repo');
+    symlinkSync(root, link, linkType);
+    const result = spawnSync(
+      process.execPath,
+      [join(link, 'scripts/generate-templates.mjs'), '--check'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(1);
+    expect(result.stdout, result.stderr).toContain(
+      'Out of date spec/fixtures/judge-template-hashes.json',
+    );
+    expect(JSON.parse(read(root, hashes))).toEqual({ ...current, hashes: {} });
+  });
+
+  it('tree-shakes every unused metric and generic template', async () => {
+    const requireVitest = createRequire(import.meta.resolve('vitest'));
+    const { build } = await import(pathToFileURL(requireVitest.resolve('vite')).href);
+    const folder = scratch('judge-bundle-');
+    const bundle = async (exports) => {
+      const entry = join(folder, 'entry.mjs');
+      writeFileSync(entry, exports);
+      const result = await build({
+        configFile: false,
+        logLevel: 'silent',
+        build: {
+          write: false,
+          minify: true,
+          lib: { entry, formats: ['es'] },
+          rolldownOptions: { external: (id) => id.startsWith('@trialkit/') },
+        },
+      });
+      return (Array.isArray(result) ? result[0] : result).output
+        .filter((item) => item.type === 'chunk')
+        .map((item) => item.code)
+        .join('');
+    };
+    const source = pathToFileURL(join(repoRoot, 'packages/judge/src/metrics.ts')).href;
+    const single = await bundle(`export { faithfulnessV1 } from ${JSON.stringify(source)}`);
+    const all = await bundle(`export * from ${JSON.stringify(source)}`);
+    expect(single).toContain('faithfulness');
+    expect(single).not.toContain('answer-relevance');
+    expect(Buffer.byteLength(single)).toBeLessThan(Buffer.byteLength(all) / 4);
+    const templates = pathToFileURL(join(repoRoot, 'packages/judge/src/templates.ts')).href;
+    const generic = await bundle(`export { rubricV1 } from ${JSON.stringify(templates)}`);
+    expect(generic).toContain('impartial grader');
+    expect(generic).not.toContain('impartial classifier');
+  });
   it('leaves formatted templates and prompt hashes unchanged when nothing is stale', async () => {
     const root = copyOfRepository();
     const before = snapshot(root);
@@ -212,6 +308,18 @@ describe('generateTemplates', () => {
     ]);
   });
 
+  it('refuses a placeholder in a generation system prompt even when it is listed', async () => {
+    const root = copyOfRepository();
+    const file = 'spec/generation-templates/cases.v1.json';
+    const template = JSON.parse(read(root, file));
+    write(root, file, JSON.stringify({ ...template, system: `${template.system} {{count}}` }));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      'spec/generation-templates/cases.v1.json: "system" must have no placeholder, got {{count}}',
+    ]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
   it('finds a Python copy that spec no longer has, and removes it', async () => {
     const root = copyOfRepository();
     write(root, `${PYTHON}/gone.v1.json`, '{}');
@@ -243,6 +351,27 @@ describe('generateTemplates', () => {
     );
     expect(problems[1]).toBe('the row for faithfulness@9 has no metric template');
     rmSync(join(root, ROWS));
+  });
+
+  it('regenerates generic prompt bytes and hashes without changing their inputs', async () => {
+    const root = copyOfRepository();
+    const path = 'spec/fixtures/judge-prompts/cases.json';
+    const rows = JSON.parse(read(root, path));
+    write(
+      root,
+      path,
+      JSON.stringify(
+        rows.map((row) => ({
+          ...row,
+          system: 'stale',
+          user: 'stale',
+          promptHash: 'sha256:0',
+        })),
+      ),
+    );
+    expect(await generateTemplates({ root, check: true })).toEqual([path]);
+    await generateTemplates({ root });
+    expect(JSON.parse(read(root, path))).toEqual(rows);
   });
 
   it('keeps the input columns of a prompt row and makes the others', async () => {

@@ -19,8 +19,9 @@ import {
   type Loose,
   nonblankText,
   type Problem,
-} from './metric.js';
-import { parseChoice, temperatureOption } from './reply.js';
+} from './evidence.js';
+import { temperatureOption } from './options.js';
+import { parseChoice } from './reply.js';
 import { renderTemplate } from './template.js';
 import { preferenceV1 } from './templates.js';
 

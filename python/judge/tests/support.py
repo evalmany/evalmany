@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 from collections.abc import Iterator, Mapping
@@ -10,6 +11,25 @@ from dataclasses import dataclass
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+
+from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext
+
+
+def score_judge(
+    judge: Scorer[Any, Any, Any],
+    *,
+    expected: Any = None,
+    output: Any = "a",
+    input: Any = "q",
+    ctx: TrialContext | None = None,
+) -> ScoreValue:
+    async def score() -> ScoreValue:
+        result = judge.score(
+            EvalCase("c", input, expected), output, ctx or TrialContext("c", 1, lambda *_: None)
+        )
+        return result if isinstance(result, ScoreValue) else await result
+
+    return asyncio.run(score())
 
 
 @contextmanager

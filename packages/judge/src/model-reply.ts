@@ -1,4 +1,4 @@
-import type { ModelReply } from '@trialkit/core';
+import type { ModelReply, TokenUsage } from '@trialkit/core';
 
 /** Keep non-JSON text for the judge to interpret. */
 export function addJson(reply: ModelReply, wantsJson: boolean): ModelReply {
@@ -17,7 +17,34 @@ export function tokenCount(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
+const TOKEN_FIELDS = [
+  'inputTokens',
+  'outputTokens',
+  'cachedInputTokens',
+  'reasoningTokens',
+] as const;
+
+/** Only valid reported fields are present; no report is different from zero usage. */
+export function tokenUsage(
+  reported: { [K in keyof TokenUsage]?: unknown },
+): TokenUsage | undefined {
+  let result: TokenUsage | undefined;
+  for (const key of TOKEN_FIELDS) {
+    const value = tokenCount(reported[key]);
+    if (value !== undefined) {
+      result ??= {};
+      result[key] = value;
+    }
+  }
+  const cost = tokenCost(reported.cost);
+  if (cost !== undefined) {
+    result ??= {};
+    result.cost = cost;
+  }
+  return result;
+}
+
 /** Costs may be fractional; unlike token counts they need not be whole numbers. */
-export function tokenCost(value: unknown): number | undefined {
+function tokenCost(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }

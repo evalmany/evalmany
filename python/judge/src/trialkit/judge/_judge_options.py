@@ -18,6 +18,7 @@ from ._templates import (
     has_placeholder,
     use_pairwise,
 )
+from ._text import check_well_formed
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -40,11 +41,13 @@ class Options:
 def check_rubric(judge: str, rubric: object) -> None:
     if not isinstance(rubric, str) or not trim_text(rubric):
         raise TypeError(f"{judge}: rubric must be a non-empty string, got {describe_value(rubric)}")
+    check_well_formed(f"{judge}: rubric", rubric)
 
 
 def check_name(judge: str, name: object) -> None:
     if not isinstance(name, str) or not name:
         raise TypeError(f"{judge}: name must be a non-empty string, got {describe_value(name)}")
+    check_well_formed(f"{judge}: name", name)
 
 
 def check_model(judge: str, model: object) -> None:
@@ -76,10 +79,12 @@ def check_options(options: Options) -> None:
         and not callable(options.expected)
     ):
         raise TypeError(f"{name}: expected must be a string or a function")
+    if isinstance(options.expected, str):
+        check_well_formed(f"{name}: expected", options.expected)
     check_temperature(name, options.temperature)
 
 
-def check_contract(options: Options, template: JudgeTemplate) -> None:
+def check_template_kind(options: Options, template: JudgeTemplate) -> None:
     name = options.judge
     version = f"{template.id}@{template.version}"
     if compares_two_responses(template):
@@ -91,6 +96,11 @@ def check_contract(options: Options, template: JudgeTemplate) -> None:
         raise TypeError(
             f'{name}: template {version} has output "{template.output}", but {name} needs "{kind}"'
         )
+
+
+def check_contract(options: Options, template: JudgeTemplate) -> None:
+    name = options.judge
+    version = f"{template.id}@{template.version}"
     context = has_placeholder(template, "context")
     if name == "trajectory_judge" and context:
         raise TypeError(
@@ -98,9 +108,15 @@ def check_contract(options: Options, template: JudgeTemplate) -> None:
             "but this judge does not accept a context option. "
             "Use a verdict template without {{context}}, for example trajectory_v1"
         )
-    if context != (options.context is not None):
+    if options.context is not None and not context:
         raise TypeError(
-            f"{name}: template {version} and context option must both have {{{{context}}}}"
+            f"{name}: template {version} has no {{{{context}}}} placeholder, "
+            "so the context option has no effect. Use a template with {{context}}, "
+            "for example rubric_v2 or classifier_v2"
+        )
+    if options.context is None and context:
+        raise TypeError(
+            f"{name}: template {version} has {{{{context}}}}, so set the context option"
         )
     if options.expected is not None and not has_placeholder(template, "expected"):
         raise TypeError(

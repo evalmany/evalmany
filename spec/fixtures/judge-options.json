@@ -5,6 +5,11 @@
     { "id": "bom", "value": "\ufeff", "error": "rubric must be a non-empty string" },
     { "id": "nel", "value": "\u0085" },
     { "id": "unit-separator", "value": "\u001f" },
+    {
+      "id": "lone-surrogate",
+      "value": "strict \ud800",
+      "error": "rubric must be a string without a lone surrogate, got \"strict \\ud800\""
+    },
     { "id": "number", "value": 1, "error": "rubric must be a non-empty string" }
   ],
   "temperatures": [
@@ -70,7 +75,19 @@
     { "id": "string", "value": "plain", "text": "plain" },
     { "id": "object", "value": { "z": 1, "a": true }, "text": "{\"a\":true,\"z\":1}" },
     { "id": "array", "value": [1, null, "text"], "text": "[1,null,\"text\"]" },
-    { "id": "null", "value": null, "error": "add an explicit" }
+    { "id": "null", "value": null, "error": "add an explicit" },
+    {
+      "id": "lone-surrogate",
+      "value": "answer \ud800",
+      "text": "answer \ud800",
+      "hashText": "answer \ufffd"
+    },
+    {
+      "id": "low-surrogate",
+      "value": "answer \udfff",
+      "text": "answer \udfff",
+      "hashText": "answer \ufffd"
+    }
   ],
   "contracts": [
     {
@@ -198,7 +215,162 @@
     },
     { "id": "fixed-labels", "template": "fixed-labels", "error": "requires labels" }
   ],
+  "creationOrder": [
+    {
+      "id": "pairwise-before-name",
+      "judge": "rubric",
+      "template": "preferenceV1",
+      "options": { "name": "" },
+      "error": "template preference@1 compares two responses, so use pairwiseJudge"
+    },
+    {
+      "id": "metric-before-rubric",
+      "judge": "rubric",
+      "template": "faithfulnessV1",
+      "options": { "rubric": "" },
+      "error": "template faithfulness@1 is a metric template, so use metricJudge"
+    },
+    {
+      "id": "output-before-temperature",
+      "judge": "classifier",
+      "template": "rubricV1",
+      "options": { "temperature": 3 },
+      "error": "template rubric@1 has output \"verdict\", but classifierJudge needs \"choice\""
+    },
+    {
+      "id": "context-without-placeholder",
+      "judge": "rubric",
+      "template": "rubricV1",
+      "context": true,
+      "error": "template rubric@1 has no {{context}} placeholder, so the context option has no effect. Use a template with {{context}}, for example rubricV2 or classifierV2"
+    },
+    {
+      "id": "placeholder-without-context",
+      "judge": "rubric",
+      "template": "rubricV2",
+      "error": "template rubric@2 has {{context}}, so set the context option"
+    }
+  ],
+  "ownText": [
+    {
+      "id": "prompt-system",
+      "metric": true,
+      "options": {
+        "prompt": { "system": "{{rubric}} \ud800", "user": "{{request}} {{sources}} {{answer}}" }
+      },
+      "error": "prompt.system must be a string without a lone surrogate, got \"{{rubric}} \\ud800\""
+    },
+    {
+      "id": "prompt-user",
+      "metric": true,
+      "options": {
+        "prompt": { "system": "{{rubric}}", "user": "{{request}} {{sources}} {{answer}} \udfff" }
+      },
+      "error": "prompt.user must be a string without a lone surrogate, got \"{{request}} {{sources}} {{answer}} \\udfff\""
+    },
+    {
+      "id": "name",
+      "options": { "name": "judge \udfff" },
+      "error": "name must be a string without a lone surrogate, got \"judge \\udfff\""
+    },
+    {
+      "id": "expected",
+      "options": { "expected": "reference \ud800" },
+      "error": "expected must be a string without a lone surrogate, got \"reference \\ud800\""
+    }
+  ],
   "templates": [
+    {
+      "id": "missing-id",
+      "base": "verdict",
+      "omit": "id",
+      "patch": {},
+      "error": "judge template \"id\" must be a string, got undefined"
+    },
+    {
+      "id": "missing-version",
+      "base": "verdict",
+      "omit": "version",
+      "patch": {},
+      "error": "judge template \"version\" must be a string, got undefined"
+    },
+    {
+      "id": "missing-description",
+      "base": "verdict",
+      "omit": "description",
+      "patch": {},
+      "error": "judge template \"description\" must be a string, got undefined"
+    },
+    {
+      "id": "missing-system",
+      "base": "verdict",
+      "omit": "system",
+      "patch": {},
+      "error": "judge template \"system\" must be a string, got undefined"
+    },
+    {
+      "id": "missing-user",
+      "base": "verdict",
+      "omit": "user",
+      "patch": {},
+      "error": "judge template \"user\" must be a string, got undefined"
+    },
+    {
+      "id": "bad-output",
+      "base": "verdict",
+      "patch": { "output": "bad!" },
+      "error": "judge template \"output\" must be \"verdict\" or \"choice\", got \"bad!\""
+    },
+    {
+      "id": "missing-output",
+      "base": "verdict",
+      "omit": "output",
+      "patch": {},
+      "error": "judge template \"output\" must be \"verdict\" or \"choice\", got undefined"
+    },
+    {
+      "id": "bad-schema",
+      "base": "verdict",
+      "patch": { "schema": null },
+      "error": "judge template \"schema\" must be an object, got null"
+    },
+    {
+      "id": "missing-schema",
+      "base": "verdict",
+      "omit": "schema",
+      "patch": {},
+      "error": "judge template \"schema\" must be an object, got undefined"
+    },
+    {
+      "id": "bad-id",
+      "base": "verdict",
+      "patch": { "id": "bad!" },
+      "error": "judge template \"id\" must match /^[A-Za-z0-9_-]+$/, got \"bad!\""
+    },
+    {
+      "id": "bad-version",
+      "base": "verdict",
+      "patch": { "version": "bad!" },
+      "error": "judge template \"version\" must match /^[A-Za-z0-9._-]+$/, got \"bad!\""
+    },
+    {
+      "id": "surrogate-description",
+      "base": "verdict",
+      "patch": { "description": "text \ud800" },
+      "error": "judge template \"description\" must be a string without a lone surrogate, got \"text \\ud800\""
+    },
+    {
+      "id": "surrogate-system",
+      "base": "verdict",
+      "patch": { "system": "{{rubric}} \ud800" },
+      "error": "judge template \"system\" must be a string without a lone surrogate, got \"{{rubric}} \\ud800\""
+    },
+    {
+      "id": "surrogate-user",
+      "base": "verdict",
+      "patch": { "user": "text \udfff" },
+      "error": "judge template \"user\" must be a string without a lone surrogate, got \"text \\udfff\""
+    },
     {
       "id": "pass-rule-needs-metric",
       "base": "choice",

@@ -32,7 +32,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonicalJson } from '@trialkit/core/util';
 import { loadTemplate } from '@trialkit/judge';
 import { jsonText, planAssembly, writeFileAtomic } from './assemble-templates.mjs';
-import { isPairwise, metricPromptRows, nameOf } from './prompt-rows.mjs';
+import { genericPromptRows, isPairwise, metricPromptRows, nameOf } from './prompt-rows.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
 
@@ -43,6 +43,7 @@ function layout(root) {
     generationSpec: join(root, 'spec', 'generation-templates'),
     hashes: join(root, 'spec', 'fixtures', 'judge-template-hashes.json'),
     promptRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'metric-recipes.json'),
+    genericRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'cases.json'),
     source: join(root, 'packages', 'judge', 'src'),
     python: join(root, 'python', 'judge', 'src', 'trialkit', 'judge'),
   };
@@ -110,6 +111,7 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
     ...sourceOutputs(where, judge, generation),
     ...pythonOutputs(where, judge, generation),
     hashesOutput(where, judge),
+    genericRowsOutput(where, judge),
     await promptRowsOutput(where, judge),
     ...orphans(where.python, [...judge, ...generation]).map((path) => ({ path, remove: true })),
   ];
@@ -185,6 +187,8 @@ function generationProblem(data) {
   if (unknown !== undefined) return `unknown field ${JSON.stringify(unknown)}`;
   const missing = GENERATION_KEYS.find((key) => !Object.hasOwn(data, key));
   if (missing !== undefined) return `missing field ${JSON.stringify(missing)}`;
+  const systemPlaceholder = /\{\{([^{}]*)\}\}/.exec(String(data.system));
+  if (systemPlaceholder) return `"system" must have no placeholder, got ${systemPlaceholder[0]}`;
   const used = [data.system, data.user].flatMap((text) =>
     Array.from(String(text).matchAll(/\{\{([^{}]*)\}\}/g), (match) => match[1]),
   );
@@ -247,9 +251,9 @@ function declaration(type, template) {
   const name = exportName(template);
   const data = JSON.stringify(template, null, 2);
   if (type !== 'Metric') {
-    return `export const ${name}: ${type} = freezeTemplate(${data});\n`;
+    return `export const ${name}: ${type} = /* @__PURE__ */ freezeTemplate(${data});\n`;
   }
-  return `export const ${name}: ${metricType(template)} = Object.freeze({ template: freezeTemplate(${data}) });\n`;
+  return `export const ${name}: ${metricType(template)} = /* @__PURE__ */ Object.freeze({ template: /* @__PURE__ */ freezeTemplate(${data}) });\n`;
 }
 
 /** `Metric<{ request: string; sources: readonly string[] }, 'sufficient' | 'insufficient'>`. */
@@ -375,13 +379,24 @@ function hashesOutput({ hashes }, judge) {
 
 const sha256 = (text) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
 
+function genericRowsOutput({ genericRows }, judge) {
+  const rows = JSON.parse(readFileSync(genericRows, 'utf8'));
+  return {
+    path: genericRows,
+    json: genericPromptRows(
+      rows,
+      judge.map(({ data }) => data),
+    ),
+  };
+}
+
 async function promptRowsOutput({ promptRows }, judge) {
   const rows = JSON.parse(readFileSync(promptRows, 'utf8'));
   const metrics = judge.map(({ data }) => data).filter(({ evidence }) => evidence !== undefined);
   return { path: promptRows, json: await metricPromptRows(rows, metrics) };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const check = process.argv.includes('--check');
   const files = await generateTemplates({ check });
   for (const file of files) process.stdout.write(`${check ? 'Out of date' : 'Wrote'} ${file}\n`);

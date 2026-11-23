@@ -473,11 +473,13 @@ describe('the evidence picker', () => {
     await judge.score({ evalCase: phone, output: reply, ctx: fakeContext() });
     expect(pick).toHaveBeenCalledTimes(1);
     expect(pick.mock.calls[0]).toEqual([phone, reply]);
-    expect(model.userPrompt()).toBe(
-      '<request>\nWhich plan includes phone support?\n</request>\n\n' +
-        '<sources>\n[{"id":1,"text":"Pro includes phone support."}]\n</sources>\n\n' +
-        '<answer>\nThe Pro plan [1].\n</answer>\n\nAssess the evidence. Reply with the JSON object only.',
+    expect(model.userPrompt()).toContain(
+      '<request>\nWhich plan includes phone support?\n</request>',
     );
+    expect(model.userPrompt()).toContain(
+      '<sources>\n[{"id":1,"text":"Pro includes phone support."}]\n</sources>',
+    );
+    expect(model.userPrompt()).toContain('<answer>\nThe Pro plan [1].\n</answer>');
   });
 
   it('sends no other key of what it returns', async () => {

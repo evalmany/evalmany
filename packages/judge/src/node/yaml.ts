@@ -4,7 +4,8 @@ import { requireFromModule } from './parser.cjs';
 
 /**
  * Reads a template from a YAML file and checks it with `loadTemplate`. The file has the fields of a
- * `JudgeTemplate`: `id`, `version`, `description`, `system`, `user`, `output` and `schema`, and for
+ * `JudgeTemplate`: `id`, `version`, `description`, `system`, `user`, `output`, `schema`, optional
+ * `requires`, `labels` and `passRule`, and for
  * a metric template `evidence`, `rubric` and, for `choice`, `choices` and `labels`. A key that is
  * no field is refused, so a misspelled `lables` is an error. Write `version` as text
  * (`version: "1"`): YAML reads `1` as a number, and `loadTemplate` refuses it.
