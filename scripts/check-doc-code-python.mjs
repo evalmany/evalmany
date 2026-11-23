@@ -18,9 +18,9 @@
 // `test/check-doc-code-python.test.mjs` feeds each rule a bad doc.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { basename, delimiter, join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { execFile } from './child-process.mjs';
-import { clip, keptBlocks, listDocs, placeOf, slashes, writeBlocks } from './doc-code-blocks.mjs';
+import { describeToolFailure, toolExit } from './compilers.mjs';
+import { keptBlocks, listDocs, placeOf, slashes, writeBlocks } from './doc-code-blocks.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 
@@ -63,9 +63,6 @@ const FLAGS = [
 /** The codes for a name or a module that nothing provides: the app of the reader may define it. */
 const NEEDS_PRELUDE = new Set(['name-defined', 'import-not-found', 'import']);
 
-/** The exit codes with which mypy ends when it finds errors, and when a blocking error (syntax) stops it. */
-const MYPY_ERROR_EXITS = [1, 2];
-
 /** The command that runs mypy in the environment that `uv sync` made, without installing anything. */
 const MYPY = { label: 'mypy', command: 'uv', args: ['run', '--no-sync', 'mypy'] };
 
@@ -93,9 +90,7 @@ function runMypy({ mypy, root, scratch, prelude, files, timeoutMs }) {
   // UTF-8, so that a message with a quote or a name outside ASCII reads the same on every system.
   const env = { ...process.env, MYPYPATH: path, PYTHONUTF8: '1' };
   const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
-  let text = '';
-  let failure;
-  let crashed = false;
+  let result = { text: '', failure: undefined, crashed: false };
   try {
     execFile(mypy.command, [...mypy.args, ...FLAGS, ...files], {
       cwd: root,
@@ -105,30 +100,25 @@ function runMypy({ mypy, root, scratch, prelude, files, timeoutMs }) {
       ...limit,
     });
   } catch (error) {
-    text = `${error.stdout ?? ''}${error.stderr ?? ''}`;
-    // No exit code (a number) means that a signal or the time limit ended mypy.
-    const exited = typeof error.status === 'number';
-    failure = exited
-      ? `exited with ${error.status}`
-      : `was stopped (${error.code ?? error.signal})`;
-    crashed = !(exited && MYPY_ERROR_EXITS.includes(error.status));
+    result = toolExit(error);
   }
   const errors = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of result.text.split(/\r?\n/)) {
     // `file:line:column: error: text  [code]`; a note after it is left out.
     const match = /^(.+?):(\d+):\d+: error: (.*?)(?: {2}\[([\w-]+)\])?$/.exec(line);
     if (match)
       errors.push({ at: match[1], line: Number(match[2]), text: match[3], code: match[4] });
   }
-  return { errors, failure, crashed, text };
+  return { errors, ...result };
 }
 
-/** Why mypy checked nothing, or `undefined`. The rule of `compilerFailure` in `check-doc-code.mjs`. */
-function mypyFailure(mypy, { errors, failure, crashed, text }) {
-  if (!crashed && (failure === undefined || errors.length > 0)) return undefined;
-  const named = errors.length === 0 ? ' and named no error' : ', so its errors do not count';
-  const hint = errors.length === 0 ? ' (`uv sync` installs mypy)' : '';
-  return `${mypy.label} ${failure}${named}${hint}: ${clip(text.trim()) || '(no output)'}`;
+function mypyFailure(mypy, result) {
+  return describeToolFailure({
+    ...result,
+    found: result.errors.length,
+    label: mypy.label,
+    hint: ' (`uv sync` installs mypy)',
+  });
 }
 
 /**
@@ -224,7 +214,7 @@ export function pythonDocCodeProblems({
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const problems = pythonDocCodeProblems();
   for (const text of problems) console.log(`✗ ${text}`);
   if (problems.length === 0) console.log('✓ every Python block of the docs type-checks');

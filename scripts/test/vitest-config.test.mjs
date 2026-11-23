@@ -1,17 +1,40 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = join(import.meta.dirname, '..', '..');
 
+/** The pytest safety net, read only from its own TOML section. */
+function pytestTimeout(text) {
+  const section = text.split(/^\[tool\.pytest\.ini_options\][^\S\r\n]*$/m)[1]?.split(/^\[/m)[0];
+  return Number(/^timeout\s*=\s*(\d+)\s*$/m.exec(section ?? '')?.[1]);
+}
+
+describe('the pytest safety net', () => {
+  it('limits a hung test and detects a removed limit', () => {
+    const text = readFileSync(join(root, 'pyproject.toml'), 'utf8');
+    expect(pytestTimeout(text)).toBe(300);
+    expect(pytestTimeout(text.replace(/^timeout\s*=\s*300\s*$/m, ''))).toBeNaN();
+  });
+});
+
+describe('the lint gate', () => {
+  it('makes Biome warnings fail instead of passing the check', () => {
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const rejectsWarnings = /\bbiome check\b[^&]*--error-on-warnings\b/;
+    expect(manifest.scripts.lint).toMatch(rejectsWarnings);
+    expect(manifest.scripts.lint.replace('--error-on-warnings', '')).not.toMatch(rejectsWarnings);
+  });
+});
+
 /** The Vitest configs of the repository that Git tracks or would track, relative to the root. */
 function configFiles() {
   const listed = execFileSync(
     'git',
     ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*vitest.config.*'],
-    { cwd: root, encoding: 'utf8' },
+    { cwd: root, encoding: 'utf8', timeout: 120_000 },
   );
   return listed
     .split('\n')

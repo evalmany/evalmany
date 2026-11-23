@@ -80,11 +80,6 @@ function peerLiterals(text, peers) {
   return found;
 }
 
-/**
- * Peers that the smoke file, or a file it reaches through a relative import, actually names.
- * A peer that no checked subpath imports is left out: copying it would pull in the runner and
- * the model SDKs on every run.
- */
 /** Relative imports of one reached file, and the peers that file names. */
 function followFile(file, peers, used, seenFiles) {
   let real;
@@ -129,6 +124,7 @@ function resolvedWorkspaceSpecs(entryFile) {
   return pending;
 }
 
+/** Peers the smoke file and its relative imports name; unused SDK and runner peers stay out. */
 function peersUsedBy(entryFile, peers) {
   const used = peerLiterals(readFileSync(entryFile, 'utf8'), peers);
   const pending = resolvedWorkspaceSpecs(entryFile);
@@ -260,6 +256,24 @@ function removeScratch(folders, remove) {
   }
 }
 
+function runtimePassed(command, { error, status, stderr }, env, log) {
+  if (stderr) process.stderr.write(stderr);
+  if (error?.code === 'ENOENT') {
+    const required = inCi(env);
+    log(
+      required
+        ? `\u2717 ${command}: not installed, and the check in CI must run in it`
+        : `- ${command}: not installed, skipped`,
+    );
+    return !required;
+  }
+  if (error?.code === 'ETIMEDOUT') {
+    log(`\u2717 ${command}: did not finish in ${CHILD_TIMEOUT_MS / 1000} s`);
+    return false;
+  }
+  return !error && status === 0 && !stderr?.includes('directory mismatch');
+}
+
 /**
  * Runs `file` in Bun and in Deno, each as a plain script with no test runner that keeps the process
  * alive. Returns true when it passed in both. A runtime that is not installed is skipped on a
@@ -279,9 +293,10 @@ export function runInOtherRuntimes(
     remove = (dir) => rmSync(dir, { recursive: true, force: true }),
     mkdtemp = mkdtempSync,
     realpath = realpathSync.native,
+    install = bunInstallOutsideRepo,
   } = {},
 ) {
-  const installed = bunInstallOutsideRepo(join(dirname(file), '..'), file);
+  const installed = install(join(dirname(file), '..'), file);
   const bun = bunBinary(env);
   // Deno caches the export analysis of CommonJS files by path. A cache shared between runs
   // would read a rebuilt `dist` with the export names of an older build, so each run gets one.
@@ -293,29 +308,20 @@ export function runInOtherRuntimes(
     denoDir = realpath(denoDir);
     let ok = true;
     const runs = [
-      [bun, [installed.script], { cwd: installed.dir }],
+      [
+        bun,
+        [installed.script],
+        { cwd: installed.dir, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' },
+      ],
       ['deno', ['run', '-A', file], { env: { ...process.env, DENO_DIR: denoDir } }],
     ];
     for (const [command, args, options] of runs) {
-      const { error, status } = spawn(command, args, {
+      const result = spawn(command, args, {
         stdio: 'inherit',
         timeout: CHILD_TIMEOUT_MS,
         ...options,
       });
-      if (error?.code === 'ENOENT') {
-        const ci = inCi(env);
-        log(
-          ci
-            ? `\u2717 ${command}: not installed, and the check in CI must run in it`
-            : `- ${command}: not installed, skipped`,
-        );
-        ok &&= !ci;
-      } else if (error?.code === 'ETIMEDOUT') {
-        log(`\u2717 ${command}: did not finish in ${CHILD_TIMEOUT_MS / 1000} s`);
-        ok = false;
-      } else if (error || status !== 0) {
-        ok = false;
-      }
+      if (!runtimePassed(command, result, env, log)) ok = false;
     }
     return ok;
   } finally {

@@ -5,6 +5,7 @@ import {
   loadsMlflow,
   readsFiles,
   replaysCalls,
+  runsAdditionalEntries,
   runsModelAdapter,
   runsScorersAndJudges,
   runsSuite,
@@ -80,6 +81,35 @@ describe('the checks of the smoke test', () => {
 
     await expect(runsModelAdapter({ openai }, LABEL)).rejects.toThrow(
       /^node import: openaiModel gave /,
+    );
+  });
+
+  it('rejects broken testing, AI SDK span and Anthropic entries', async () => {
+    const testing = {
+      trialContext: () => {
+        const metrics = {};
+        return {
+          metrics,
+          metric: (name, value) => {
+            metrics[name] = value;
+          },
+        };
+      },
+    };
+    const coreAiSdk = { spansOfAiSdk: async () => [{}, { name: 'execute_tool lookup' }] };
+    const anthropic = { anthropicModel: () => ({ id: 'wrong', generate: async () => ({}) }) };
+    const brokenTesting = { trialContext: () => ({ metric: () => {}, metrics: {} }) };
+    await expect(
+      runsAdditionalEntries({ testing: brokenTesting, coreAiSdk, anthropic }, LABEL),
+    ).rejects.toThrow('trialContext');
+    await expect(
+      runsAdditionalEntries(
+        { testing, coreAiSdk: { spansOfAiSdk: async () => [] }, anthropic },
+        LABEL,
+      ),
+    ).rejects.toThrow('spansOfAiSdk');
+    await expect(runsAdditionalEntries({ testing, coreAiSdk, anthropic }, LABEL)).rejects.toThrow(
+      'anthropicModel',
     );
   });
 

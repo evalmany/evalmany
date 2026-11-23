@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   relativeLinks,
   rules,
   scanImports,
+  typecheckWorkspaceProblems,
 } from '../verify-packages.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
@@ -18,8 +19,27 @@ import { scratchFolders, writeFiles } from './helpers.mjs';
 // would otherwise show only when a real violation landed.
 
 const REPOSITORY = 'https://github.com/lzehrung/trialkit';
+const NODE_FLOOR = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+  .engines.node;
 
 const scratch = scratchFolders();
+
+describe('workspace typecheck coverage', () => {
+  it('requires each package, example and site to declare a typecheck script', () => {
+    const root = scratch('workspace-typechecks-');
+    const manifest = JSON.stringify({ scripts: { typecheck: 'tsc --noEmit' } });
+    writeFiles(root, {
+      'packages/a/package.json': manifest,
+      'examples/b/package.json': manifest,
+      'site/package.json': manifest,
+    });
+    expect(typecheckWorkspaceProblems(root)).toEqual([]);
+    writeFiles(root, { 'examples/b/package.json': JSON.stringify({ scripts: {} }) });
+    expect(typecheckWorkspaceProblems(root)).toEqual([
+      expect.stringContaining('missing typecheck'),
+    ]);
+  });
+});
 
 /** A package that passes every rule, in a new `packages/thing`. Returns its folder and manifest. */
 function validPackage() {
@@ -41,7 +61,7 @@ function validPackage() {
     license: 'MIT',
     publishConfig: { access: 'public' },
     keywords: ['trialkit'],
-    engines: { node: '>=22.23.4' },
+    engines: { node: NODE_FLOOR },
     types: './dist/cjs/index.d.ts',
     exports: {
       '.': {
@@ -75,6 +95,7 @@ describe('the package rules', () => {
     ['bundled dependencies', { bundleDependencies: true }, 'has bundleDependencies'],
     ['an install script', { scripts: { postinstall: 'node x.js' } }, 'has a "postinstall" script'],
     ['no engines', { engines: undefined }, 'has no engines.node'],
+    ['another Node.js floor', { engines: { node: '>=20' } }, 'engines.node is'],
     [
       'a repository of another place',
       { repository: { type: 'git', url: 'git+https://example.com/x.git', directory: 'x' } },
@@ -223,6 +244,24 @@ describe('the package rules', () => {
     },
   );
 
+  it('applies the Node.js type rule to every package in the Biome neutral override', () => {
+    const config = JSON.parse(readFileSync(new URL('../../biome.json', import.meta.url), 'utf8'));
+    const override = config.overrides.find(
+      (entry) => entry.linter?.rules?.correctness?.noNodejsModules === 'error',
+    );
+    const names = /\{([^}]+)\}/.exec(override.includes[0])[1].split(',');
+    expect(names.length).toBeGreaterThan(0);
+    const { pkg, dir } = validPackage();
+    writeFiles(dir, { 'dist/esm/index.d.ts': 'export declare const timer: NodeJS.Timeout;\n' });
+    for (const name of names) {
+      const problems = problemsOf({ ...pkg, name: `@trialkit/${name}` }, dir);
+      expect(
+        problems.some((problem) => problem.includes('refers to Node.js')),
+        name,
+      ).toBe(true);
+    }
+  });
+
   it('does not find the text NodeJS.Timeout in a comment or a string literal', () => {
     const { pkg, dir } = validPackage();
     writeFiles(dir, {
@@ -360,7 +399,7 @@ describe('the files of a tarball', () => {
   it('names each file that the package must hold and the tarball lacks', () => {
     const root = scratch('verify-packed-');
     writeFiles(root, { 'package/dist/esm/child.js': '', 'package/package.json': '{}' });
-    execFileSync('tar', ['-czf', 'studio.tgz', 'package'], { cwd: root });
+    execFileSync('tar', ['-czf', 'studio.tgz', 'package'], { cwd: root, timeout: 120_000 });
 
     const problems = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'studio.tgz'));
 
@@ -373,7 +412,7 @@ describe('the files of a tarball', () => {
   it('requires the Anthropic ESM and CommonJS files in the judge tarball', () => {
     const root = scratch('verify-packed-');
     writeFiles(root, { 'package/package.json': '{}' });
-    execFileSync('tar', ['-czf', 'judge.tgz', 'package'], { cwd: root });
+    execFileSync('tar', ['-czf', 'judge.tgz', 'package'], { cwd: root, timeout: 120_000 });
     const problems = packedFilesProblems({ name: '@trialkit/judge' }, join(root, 'judge.tgz'));
     expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.js');
     expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.d.ts');
@@ -394,7 +433,7 @@ describe('the packed CLI action pin', () => {
   it('accepts a commit with the action and rejects bad or absent pins', () => {
     const root = scratch('verify-action-pin-');
     const git = (...args) =>
-      execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+      execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 120_000 });
     git('init');
     writeFiles(root, { 'action/action.yml': 'name: test\n' });
     git('add', 'action/action.yml');
@@ -404,7 +443,7 @@ describe('the packed CLI action pin', () => {
     const tarball = join(root, 'cli.tgz');
     const pack = (value) => {
       writeFiles(root, { [pin]: `export const ACTION_COMMIT = '${value}';\n` });
-      execFileSync('tar', ['-czf', 'cli.tgz', pin], { cwd: root, stdio: 'pipe' });
+      execFileSync('tar', ['-czf', 'cli.tgz', pin], { cwd: root, stdio: 'pipe', timeout: 120_000 });
     };
     pack(sha);
     expect(actionPinProblems(tarball, root)).toEqual([]);

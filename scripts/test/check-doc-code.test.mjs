@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { docCodeProblems, typeScriptDocs } from '../check-doc-code.mjs';
-import { findCompilers } from '../install-test.mjs';
+import { findCompilers } from '../compilers.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each rule of `check-doc-code.mjs` gets a doc that breaks it. A rule that stops matching would

@@ -5,8 +5,10 @@ import {
   pinnedActionProblems,
   readWorkflows,
   scriptInjectionProblems,
+  secretProblems,
   stepsOf,
   topLevelPermissionProblems,
+  triggerProblems,
   writePermissionProblems,
 } from './workflows.mjs';
 
@@ -49,6 +51,84 @@ describe('the workflows of the repository', () => {
 
   it('pass no expression of a workflow into a script', () => {
     expect(workflows.flatMap(scriptInjectionProblems)).toEqual([]);
+  });
+
+  it('limits paid secrets to the eval step', () => {
+    expect(workflows.flatMap(secretProblems)).toEqual([]);
+    const evalFile = workflows.find(({ name }) => name === 'evals.yml');
+    const steps = evalFile.workflow.jobs.eval.steps.filter(({ name }) => name === 'Run the eval');
+    expect(steps).toHaveLength(1);
+    const [step] = steps;
+    expect(step.env.OPENROUTER_API_KEY).toBe(`\${{ secrets.OPENROUTER_API_KEY }}`);
+  });
+
+  it('never uses privileged pull-request or workflow-run triggers', () => {
+    expect(workflows.flatMap(triggerProblems)).toEqual([]);
+  });
+
+  it('runs the paid eval and its dependent jobs on main only', () => {
+    const { jobs } = workflows.find(({ name }) => name === 'evals.yml').workflow;
+    expect(jobs.eval.if).toBe("github.ref == 'refs/heads/main'");
+    expect(jobs.publish.needs).toBe('eval');
+    expect(jobs.publish.if).toBe(`\${{ !cancelled() && github.ref == 'refs/heads/main' }}`);
+    expect(jobs.report.needs).toBe('publish');
+    expect(jobs.report.if).toBe(
+      `\${{ !cancelled() && github.ref == 'refs/heads/main' && needs.publish.result == 'success' }}`,
+    );
+  });
+});
+
+describe('the secret and trigger boundary', () => {
+  it('rejects a paid secret added to a copy of check.yml', () => {
+    const copy = structuredClone(workflows.find(({ name }) => name === 'check.yml'));
+    copy.workflow.jobs.check.env.LEAKED = `\${{ secrets.OPENROUTER_API_KEY }}`;
+    expect(secretProblems(copy)).toHaveLength(1);
+  });
+
+  it('rejects a paid secret moved from the eval step to its job', () => {
+    const copy = structuredClone(workflows.find(({ name }) => name === 'evals.yml'));
+    const job = copy.workflow.jobs.eval;
+    const step = job.steps.find(({ name }) => name === 'Run the eval');
+    job.env = { OPENROUTER_API_KEY: step.env.OPENROUTER_API_KEY };
+    delete step.env.OPENROUTER_API_KEY;
+    expect(secretProblems(copy)).toHaveLength(1);
+  });
+
+  it.each(['check.yml', 'evals.yml'])('rejects job-level access to all secrets in %s', (name) => {
+    const copy = structuredClone(workflows.find((file) => file.name === name));
+    const job = name === 'check.yml' ? copy.workflow.jobs.check : copy.workflow.jobs.eval;
+    job.env = { CONTEXT: `\${{ toJSON(secrets) }}` };
+    expect(secretProblems(copy)).toEqual([expect.stringContaining('env.CONTEXT')]);
+  });
+
+  it('recognizes context names but ignores quoted text and unrelated properties', () => {
+    const copy = structuredClone(workflows.find(({ name }) => name === 'check.yml'));
+    const job = copy.workflow.jobs.check;
+    job.if = "contains(github.event.head_commit.message, 'secrets')";
+    job.env = { LABEL: `\${{ 'secrets' }} \${{ github.event.client_payload.secrets }}` };
+    expect(secretProblems(copy)).toEqual([]);
+    job.env.LABEL = `\${{ format('it''s }}', secrets.FIRST_KEY, secrets['SECOND_KEY']) }}`;
+    expect(secretProblems(copy)).toEqual([
+      expect.stringContaining('env.LABEL: secrets.FIRST_KEY'),
+      expect.stringContaining("env.LABEL: secrets['SECOND_KEY']"),
+    ]);
+  });
+
+  it('rejects other secrets, including bracket access, outside the eval step', () => {
+    const copy = structuredClone(workflows.find(({ name }) => name === 'evals.yml'));
+    copy.workflow.jobs.publish.env = { SECRET: `\${{ secrets['OTHER_KEY'] }}` };
+    expect(secretProblems(copy)).toHaveLength(1);
+    copy.workflow.jobs.publish.env.SECRET = `\${{ secrets.GITHUB_TOKEN }}`;
+    expect(secretProblems(copy)).toEqual([]);
+    copy.workflow.jobs.publish.secrets = 'inherit';
+    expect(secretProblems(copy)).toHaveLength(1);
+  });
+
+  it.each(['pull_request_target', 'workflow_run'])('rejects %s on a copy of check.yml', (event) => {
+    const copy = structuredClone(workflows.find(({ name }) => name === 'check.yml'));
+    copy.workflow.on[event] = copy.workflow.on.pull_request;
+    delete copy.workflow.on.pull_request;
+    expect(triggerProblems(copy)).toHaveLength(1);
   });
 });
 

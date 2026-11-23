@@ -34,6 +34,7 @@ env:
 
 jobs:
   eval:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: evals
@@ -73,7 +74,7 @@ jobs:
   # download below fails, and so does this job.
   publish:
     needs: eval
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -104,7 +105,7 @@ jobs:
 
   report:
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

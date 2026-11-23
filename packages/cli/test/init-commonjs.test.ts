@@ -60,6 +60,7 @@ it.each(['cjs', 'cts'])(
     const result = spawnSync(process.execPath, [cli, 'run', 'evals'], {
       cwd: root,
       encoding: 'utf8',
+      timeout: 120_000,
     });
     expect(result.status, result.stderr + result.stdout).toBe(0);
     const results = join(root, 'eval-results');

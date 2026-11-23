@@ -5,8 +5,7 @@
 // gives the same paths to Vitest (`vitest.config.ts`), so that a test imports the source that `tsc`
 // checks, not an older build.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, relative, resolve } from 'node:path';
 // TypeScript 7 has no JavaScript API; the 5.4 compiler (a devDependency) parses tsconfig files,
 // which may have comments.
 import ts from 'typescript-5.4';
@@ -16,10 +15,10 @@ const IMPORT = /(?:from|import)\s*\(?\s*['"](@trialkit\/[^'"]+)['"]/g;
 const SKIPPED = new Set(['node_modules', 'dist', '.astro', 'eval-results']);
 
 /** The `@trialkit/*` modules in the TypeScript files of `files`, less those under a skipped folder. */
-function importsIn(files) {
+function importsIn(files, base) {
   const found = new Set();
   for (const file of files) {
-    const parts = file.split(/[\\/]/);
+    const parts = relative(base, file).split(/[\\/]/);
     if (!SOURCE.test(file) || parts.some((part) => SKIPPED.has(part))) continue;
     for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) found.add(match[1]);
   }
@@ -89,8 +88,8 @@ function packageOf(file) {
 }
 
 /** The `@trialkit/*` modules of `files` that are not the package `name` itself. */
-function foreignImports(files, name) {
-  return [...importsIn(files)].filter((id) => id !== name && !id.startsWith(`${name}/`));
+function foreignImports(files, name, base) {
+  return [...importsIn(files, base)].filter((id) => id !== name && !id.startsWith(`${name}/`));
 }
 
 /**
@@ -104,7 +103,7 @@ function neededModules(dir, config) {
   const own = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
   const needed = new Set();
   const scanned = new Set([dir]);
-  const pending = foreignImports(filesOf(config), own);
+  const pending = foreignImports(filesOf(config), own, dir);
   for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
     if (needed.has(id)) continue;
     needed.add(id);
@@ -113,7 +112,7 @@ function neededModules(dir, config) {
     if (source === undefined || scanned.has(source)) continue;
     scanned.add(source);
     const name = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')).name;
-    pending.push(...foreignImports(filesUnder(join(source, 'src')), name));
+    pending.push(...foreignImports(filesUnder(join(source, 'src')), name, source));
   }
   return needed;
 }
@@ -135,7 +134,7 @@ export function missingPaths(root) {
   return problems;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const problems = missingPaths(process.cwd());
   for (const problem of problems) console.error(`✗ ${problem}`);
   if (problems.length > 0) process.exitCode = 1;

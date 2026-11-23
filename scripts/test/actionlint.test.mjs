@@ -113,7 +113,7 @@ describe('lintWorkflows', () => {
 
 /** True when the real actionlint is installed. Where it is not, CI fails and a developer is told. */
 function actionlintIsInstalled() {
-  const probe = spawnSync('actionlint', ['-version'], { encoding: 'utf8' });
+  const probe = spawnSync('actionlint', ['-version'], { encoding: 'utf8', timeout: 120_000 });
   if (probe.error?.code !== 'ENOENT') return true;
   expect(inCi(), 'actionlint is not installed, and the check in CI must run it').toBe(false);
   console.log('- actionlint: not installed, skipped');

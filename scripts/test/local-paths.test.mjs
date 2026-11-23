@@ -70,13 +70,13 @@ describe('dataFiles', () => {
 
   it('lists the tracked and the new JSON and JSON Lines files of examples/ and spec/ only', () => {
     const root = scratch('data-files-');
-    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    execFileSync('git', ['init', '--quiet'], { cwd: root, timeout: 120_000 });
     write(root, '.gitignore', 'ignored.json\n');
     write(root, 'spec/kept.json');
     write(root, 'spec/gone.json');
     write(root, 'spec/notes.md');
     write(root, 'packages/outside.json');
-    execFileSync('git', ['add', '.'], { cwd: root });
+    execFileSync('git', ['add', '.'], { cwd: root, timeout: 120_000 });
     rmSync(join(root, 'spec/gone.json'));
     write(root, 'examples/new/history.jsonl');
     write(root, 'examples/new/ignored.json');
@@ -85,7 +85,7 @@ describe('dataFiles', () => {
 
   it('throws when Git lists no such file, so that a check never passes on nothing', () => {
     const root = scratch('data-files-');
-    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    execFileSync('git', ['init', '--quiet'], { cwd: root, timeout: 120_000 });
     expect(() => dataFiles(root)).toThrow(/lists no JSON file/);
   });
 });

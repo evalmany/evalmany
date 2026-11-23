@@ -7,7 +7,7 @@
 // block that cannot compile (the API of another tool, a fragment) has the line
 // `<!-- not type-checked: reason -->` above it. The check reads `dist`: run `pnpm build` first. It
 // runs the lowest TypeScript that trialkit supports and the one that the repository builds with
-// (`findCompilers` of `install-test.mjs`). `doc-code-blocks.mjs` has what this check shares with the
+// (`findCompilers` of `compilers.mjs`). `doc-code-blocks.mjs` has what this check shares with the
 // check of the Python blocks, and `test/check-doc-code.test.mjs` feeds each rule a bad doc.
 import {
   existsSync,
@@ -20,9 +20,8 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { clip, keptBlocks, listDocs, placeOf, slashes, writeBlocks } from './doc-code-blocks.mjs';
-import { compile, findCompilers } from './install-test.mjs';
+import { compile, describeToolFailure, findCompilers } from './compilers.mjs';
+import { keptBlocks, listDocs, placeOf, slashes, writeBlocks } from './doc-code-blocks.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 
@@ -144,17 +143,6 @@ function locate({ at, code, text }, blocks, docs) {
 }
 
 /**
- * Why a compiler checked nothing, or `undefined`. A compiler that ended in another way than with the
- * exit code for errors checked nothing, whatever it printed before. A compiler that failed and
- * named no error checked nothing either.
- */
-function compilerFailure(compiler, { diagnostics, failure, crashed, text }) {
-  if (!crashed && (failure === undefined || diagnostics.length > 0)) return undefined;
-  const named = diagnostics.length === 0 ? ' and named no error' : ', so its errors do not count';
-  return `${compiler.label}: tsc ${failure}${named}: ${clip(text.trim()) || '(no output)'}`;
-}
-
-/**
  * What the compilers find in the project of `scratch`, one text for each place and code (the
  * compilers word some messages in their own way). An error that every compiler reports needs no
  * label; one that only some report has theirs.
@@ -164,7 +152,11 @@ function compileProblems({ compilers, scratch, blocks, docs, timeoutMs }) {
   const found = new Map();
   for (const compiler of compilers) {
     const result = compile(compiler, scratch, timeoutMs);
-    const failure = compilerFailure(compiler, result);
+    const failure = describeToolFailure({
+      ...result,
+      found: result.diagnostics.length,
+      label: `${compiler.label}: tsc`,
+    });
     if (failure !== undefined) {
       problems.push(failure);
       continue;
@@ -228,7 +220,7 @@ export function docCodeProblems({
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const problems = docCodeProblems();
   for (const text of problems) console.log(`✗ ${text}`);
   if (problems.length === 0) console.log('✓ every TypeScript block of the docs type-checks');

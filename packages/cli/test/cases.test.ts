@@ -161,7 +161,7 @@ it('keeps other commands usable when the optional peer is missing', async () => 
   );
   const bin = join(cli, 'dist', 'esm', 'bin.js');
   const invoke = (...args: string[]) =>
-    spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' });
+    spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8', timeout: 120_000 });
   expect(invoke('--version').status).toBe(0);
   expect(invoke('init', '--help').status).toBe(0);
   const missing = invoke(

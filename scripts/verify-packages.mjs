@@ -1,11 +1,12 @@
 // Checks each built TypeScript package against the dependency policy (docs/design.md, section 5):
-// its metadata, its `exports` and `typesVersions`, the modules that its `dist` imports, and the
-// links of its README. Then it runs publint and @arethetypeswrong/cli on the tarball that
-// `pnpm pack` makes, and checks that all packages have one version. It also checks each Python
-// distribution (python/*/pyproject.toml and its README) against the same policy. Last, it installs
-// all the tarballs into scratch projects, and compiles and loads an app against them
+// its metadata (including the root Node.js floor), its `exports` and `typesVersions`, the modules
+// that its `dist` imports, and the links of its README. It checks that each package, example and
+// the site has a typecheck script. It runs publint and @arethetypeswrong/cli on each tarball,
+// checks the Anthropic peer matrix and the packed CLI action pin, and checks each Python
+// distribution against the same policy. All packages have one version. Last, it installs the
+// tarballs into scratch projects and compiles and loads an app against them
 // (scripts/install-test.mjs). Run after `pnpm build`. Each child process has a time limit
-// (`child-process.mjs`), and `test/verify-packages.test.mjs` feeds each rule a bad package.
+// (`child-process.mjs`); tests feed each rule a bad package.
 import {
   existsSync,
   mkdirSync,
@@ -18,7 +19,6 @@ import {
 import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { publint } from 'publint';
 import { formatMessage } from 'publint/utils';
@@ -31,6 +31,8 @@ const REPOSITORY = 'https://github.com/lzehrung/trialkit';
 const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 const TRIALKIT_PACKAGE = /^(?:@trialkit\/|trialkit$)/;
+const NODE_FLOOR = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  .engines.node;
 // What a Python distribution may require besides the trialkit distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
 const PYTHON_INTEGRATIONS = {
@@ -49,14 +51,18 @@ const REQUIRED_SUBPATHS = {
 };
 // The packages that run in every JavaScript runtime (AGENTS.md). Their declarations name no Node.js
 // module, so an app that has no `@types/node` compiles them. A `node/` folder of `dist` may.
-const RUNTIME_NEUTRAL = [
-  '@trialkit/core',
-  '@trialkit/scorers',
-  '@trialkit/judge',
-  '@trialkit/replay',
-  '@trialkit/report-mlflow',
-  '@trialkit/report-otel',
-];
+const neutralOverride = JSON.parse(
+  readFileSync(new URL('../biome.json', import.meta.url), 'utf8'),
+).overrides.find((override) => override.linter?.rules?.correctness?.noNodejsModules === 'error');
+const neutralPattern = neutralOverride?.includes.find((pattern) =>
+  /^packages\/\{[^}]+\}\/src\/\*\*$/.test(pattern),
+);
+if (neutralPattern === undefined)
+  throw new Error('biome.json: missing runtime-neutral package list');
+const RUNTIME_NEUTRAL = neutralPattern
+  .match(/^packages\/\{([^}]+)\}/)[1]
+  .split(',')
+  .map((name) => `@trialkit/${name}`);
 
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
@@ -155,7 +161,12 @@ export const rules = [
       .map((key) => `has ${key}: bundle nothing`),
   peerRangeProblems,
   (pkg) => FORBIDDEN_SCRIPTS.filter((s) => pkg.scripts?.[s]).map((s) => `has a "${s}" script`),
-  (pkg) => (pkg.engines?.node ? [] : ['has no engines.node']),
+  (pkg) => {
+    if (!pkg.engines?.node) return ['has no engines.node'];
+    return pkg.engines.node === NODE_FLOOR
+      ? []
+      : [`engines.node is ${JSON.stringify(pkg.engines.node)}; expected ${NODE_FLOOR}`];
+  },
   metadataProblems,
   studioProblems,
   requiredSubpathProblems,
@@ -234,9 +245,27 @@ export const pythonRules = [
   },
 ];
 
+/** Each package, example and the site must participate in `pnpm -r typecheck`. */
+export function typecheckWorkspaceProblems(root) {
+  const dirs = ['site'];
+  for (const group of ['packages', 'examples']) {
+    for (const entry of readdirSync(join(root, group), { withFileTypes: true })) {
+      if (entry.isDirectory()) dirs.push(join(group, entry.name));
+    }
+  }
+  return dirs.flatMap((dir) => {
+    const manifest = join(root, dir, 'package.json');
+    if (!existsSync(manifest)) return [];
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    return typeof pkg.scripts?.typecheck === 'string' && pkg.scripts.typecheck.trim() !== ''
+      ? []
+      : [`${dir}: missing typecheck script`];
+  });
+}
+
 let failed = false;
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
+if (import.meta.main) await main();
 
 async function main() {
   failed = false;
@@ -251,6 +280,7 @@ async function main() {
 }
 
 async function verify(scratchDir) {
+  report('workspaces', 'typecheck scripts', typecheckWorkspaceProblems(process.cwd()));
   const packages = readdirSync('packages', { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)

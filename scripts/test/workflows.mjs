@@ -120,3 +120,89 @@ export function scriptInjectionProblems({ name, workflow }) {
       ),
   );
 }
+
+// Actions strings use single quotes and escape a quote by doubling it. Consume the
+// whole string before looking for a property name or an expression delimiter.
+function* expressionTokens(text, implicit) {
+  const tokens = /'(?:[^']|'')*'|[\w-]+|\}\}|\s+|./gsy;
+  let index = 0;
+  while (index < text.length) {
+    if (!implicit) {
+      const start = text.indexOf('${{', index);
+      if (start < 0) return;
+      index = start + 3;
+    }
+    const expression = [];
+    tokens.lastIndex = index;
+    while (tokens.lastIndex < text.length) {
+      const [token] = tokens.exec(text);
+      index = tokens.lastIndex;
+      if (!implicit && token === '}}') break;
+      if (token.trim()) expression.push(token);
+    }
+    yield expression;
+  }
+}
+
+/** Show a static key by name, but do not copy a dynamic index expression into the log. */
+function secretReference(tokens, index) {
+  const [context, access, key, end] = tokens.slice(index, index + 4);
+  if (access === '.' && key) return `${context}.${key}`;
+  if (access === '[' && end === ']' && /^'[\w-]+'$/.test(key)) return `${context}[${key}]`;
+  return context;
+}
+
+function paidSecrets(text, implicit) {
+  const found = [];
+  for (const tokens of expressionTokens(text, implicit)) {
+    for (const [index, token] of tokens.entries()) {
+      if (token.toLowerCase() !== 'secrets' || tokens[index - 1] === '.') continue;
+      const reference = secretReference(tokens, index);
+      if (!/^secrets(?:\.GITHUB_TOKEN|\['GITHUB_TOKEN'\])$/i.test(reference)) found.push(reference);
+    }
+  }
+  return found;
+}
+
+function isPaidEvalStep(name, workflow, path) {
+  return (
+    name === 'evals.yml' &&
+    path[0] === 'jobs' &&
+    path[1] === 'eval' &&
+    path[2] === 'steps' &&
+    workflow.jobs.eval.steps.findIndex((step) => step.name === 'Run the eval') === Number(path[3])
+  );
+}
+
+/** Secrets other than the default token belong only to the paid eval step. */
+export function secretProblems({ name, workflow }) {
+  const problems = [];
+  function visit(value, path) {
+    if (typeof value === 'string') {
+      if (!isPaidEvalStep(name, workflow, path)) {
+        for (const reference of paidSecrets(value, path.at(-1) === 'if')) {
+          problems.push(`${name} ${path.join('.')}: ${reference}`);
+        }
+      }
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) visit(child, [...path, key]);
+  }
+  visit(workflow, []);
+  for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+    if (job.secrets === 'inherit') problems.push(`${name} job ${jobId}: inherits all secrets`);
+  }
+  return problems;
+}
+
+/** Privileged PR and workflow-run events must not run repository code. */
+export function triggerProblems({ name, workflow }) {
+  const trigger = workflow.on;
+  let events = Object.keys(trigger ?? {});
+  if (typeof trigger === 'string') events = [trigger];
+  else if (Array.isArray(trigger)) events = trigger;
+  return events
+    .filter((event) => ['pull_request_target', 'workflow_run'].includes(event))
+    .map((event) => `${name}: forbidden trigger ${event}`);
+}

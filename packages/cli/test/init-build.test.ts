@@ -34,7 +34,12 @@ describe('the CLI build pin', () => {
     mkdirSync(join(root, 'scripts'));
     const copy = join(root, 'scripts/build.mjs');
     cpSync(fileURLToPath(new URL('../scripts/build.mjs', import.meta.url)), copy);
-    const result = spawnSync(process.execPath, [copy], { cwd: root, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [copy], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
+    expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
     expect(existsSync(join(root, 'dist'))).toBe(false);
   });

@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { missingPaths, workspaceAliases } from '../typecheck-paths.mjs';
@@ -7,8 +8,8 @@ import { scratchFolders } from './helpers.mjs';
 const scratch = scratchFolders();
 
 /** A repository with one package that imports `imports` and maps `paths`. */
-function repo({ imports, paths, name = '@trialkit/thing' }) {
-  const root = scratch('typecheck-paths-');
+function repo({ imports, paths, name = '@trialkit/thing', parent = '' }) {
+  const root = join(scratch('typecheck-paths-'), parent, 'repo');
   const dir = join(root, 'packages', 'thing');
   mkdirSync(join(dir, 'src'), { recursive: true });
   mkdirSync(join(root, 'examples'));
@@ -29,6 +30,27 @@ describe('typecheck paths', () => {
     expect(missingPaths(root)).toEqual([
       'packages/thing/tsconfig.json: no path for @trialkit/core/util',
     ]);
+  });
+
+  it.each(['dist', 'node_modules'])('checks a repository below a %s folder', (parent) => {
+    const root = repo({ imports: ['@trialkit/core/util'], paths: {}, parent });
+    expect(missingPaths(root)).toEqual([
+      'packages/thing/tsconfig.json: no path for @trialkit/core/util',
+    ]);
+  });
+
+  it('runs the entrypoint through a junction to the scripts folder', () => {
+    const root = repo({ imports: ['@trialkit/core/util'], paths: {} });
+    const scripts = join(root, 'linked-scripts');
+    symlinkSync(join(import.meta.dirname, '..'), scripts, 'junction');
+    const child = spawnSync(process.execPath, [join(scripts, 'typecheck-paths.mjs')], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    expect(child.error).toBeUndefined();
+    expect(child.status).toBe(1);
+    expect(child.stderr).toContain('@trialkit/core/util');
   });
 
   it('passes when every import is mapped, and ignores the package itself', () => {

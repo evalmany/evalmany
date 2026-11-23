@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import jestHarness from '../../fixtures/contract/jest/harness.mjs';
+import vitestHarness from '../../fixtures/contract/vitest/harness.mjs';
 import { readWorkflows, stepsOf, stepsUsing } from './workflows.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -15,6 +17,14 @@ const checkSteps = stepsOf(checkFile ? [checkFile] : []).map(({ step }) => step)
 const inputsOf = (action) => stepsUsing([checkFile], action).map(({ step }) => step.with ?? {});
 
 const EXACT = /^\d+\.\d+\.\d+$/;
+
+/** The declared lower bound of one Python dependency. */
+function pythonFloor(file, dependency) {
+  const name = dependency.replaceAll('.', '\\.');
+  const floor = new RegExp(`"${name}>=(\\d+\\.\\d+\\.\\d+)`).exec(read(file))?.[1];
+  expect(floor, `${file}: no lower bound for ${dependency}`).toMatch(EXACT);
+  return floor;
+}
 
 describe('the tools of CI', () => {
   it('are read: check.yml has the job and the steps that the tests below look at', () => {
@@ -56,10 +66,24 @@ describe('the tools of CI', () => {
     for (const entry of runtime) expect(String(entry[key])).toMatch(EXACT);
   });
 
+  it('runs the lowest Node.js leg at the root engines floor', () => {
+    const pkg = JSON.parse(read('package.json'));
+    const floor = /^>=(\d+\.\d+\.\d+)$/.exec(pkg.engines.node)?.[1];
+    expect(floor).toMatch(EXACT);
+    expect(
+      checkJob.strategy.matrix.runtime.filter((entry) => entry.lowest).map((entry) => entry.node),
+    ).toEqual([floor]);
+  });
+
   it('run the tests of the plugin on the oldest pytest in exactly one leg of the matrix', () => {
     const { runtime } = checkJob.strategy.matrix;
+    expect(pythonFloor('pyproject.toml', 'pytest')).toBe(
+      pythonFloor('python/pytest/pyproject.toml', 'pytest'),
+    );
     const floor = checkSteps.filter(
-      (step) => step.run === "uv run --with 'pytest==9.0.3' pytest python/pytest",
+      (step) =>
+        step.run ===
+        `uv run --with 'pytest==${pythonFloor('python/pytest/pyproject.toml', 'pytest')}' pytest python/pytest`,
     );
 
     expect(runtime.filter((entry) => entry.lowest === true)).toHaveLength(1);
@@ -69,12 +93,75 @@ describe('the tools of CI', () => {
   it('tests the Python floors of the parser and of VCR.py', () => {
     const lowest = (run) => checkSteps.filter((step) => step.run === run).map((step) => step.if);
 
-    expect(lowest("uv run --with 'ruamel.yaml==0.17.11' pytest python/cases")).toEqual([
+    const yaml = pythonFloor('python/cases/pyproject.toml', 'ruamel.yaml');
+    expect(pythonFloor('pyproject.toml', 'ruamel.yaml')).toBe(yaml);
+    const vcr = pythonFloor('pyproject.toml', 'vcrpy');
+    expect(lowest(`uv run --with 'ruamel.yaml==${yaml}' pytest python/cases`)).toEqual([
       'matrix.runtime.lowest',
     ]);
     expect(
-      lowest("uv run --with 'vcrpy==8.2.1' pytest python/pytest/tests/test_replay.py"),
+      lowest(`uv run --with 'vcrpy==${vcr}' pytest python/pytest/tests/test_replay.py`),
     ).toEqual(['matrix.runtime.lowest']);
+  });
+});
+
+describe.each([
+  ['vitest', vitestHarness],
+  ['jest', jestHarness],
+])('the %s adapter peer floors', (name, harness) => {
+  it('runs the contract in a fixture at each declared major floor', () => {
+    const pkg = JSON.parse(read('packages', name, 'package.json'));
+    const range = pkg.peerDependencies[name];
+    const floors = range.split('||').map((part) => {
+      const floor = /^\s*\^(\d+\.\d+\.\d+)\s*$/.exec(part)?.[1];
+      expect(floor, `${name}: unsupported peer range ${part}`).toMatch(EXACT);
+      return floor;
+    });
+    for (const floor of floors) {
+      const fixture = `${name}-${floor}`;
+      expect(harness.workspaces).toContain(fixture);
+      const manifest = JSON.parse(read('fixtures', fixture, 'package.json'));
+      expect(manifest.devDependencies[name]).toBe(floor);
+    }
+  });
+});
+
+/** The PR gate must select one Linux leg and guard checkout, comparison and upload. */
+function assertEvalGate(file) {
+  const job = file.workflow.jobs.check;
+  const { os, runtime } = job.strategy.matrix;
+  expect(job.env.EVAL_GATE).toBe(
+    `\${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.runtime.gate }}`,
+  );
+  expect(runtime.filter((entry) => entry.gate === true)).toHaveLength(1);
+  const legs = os.flatMap((system) =>
+    runtime.filter((entry) => entry.gate === true && system === 'ubuntu-latest').map(() => system),
+  );
+  expect(legs).toEqual(['ubuntu-latest']);
+  const gated = job.steps.filter((step) => step.if?.includes('env.EVAL_GATE'));
+  expect(gated.map((step) => step.name)).toEqual([
+    'Check out the base commit',
+    'Compare the evals with those of the base commit',
+    'Keep the comparison for the comment job',
+  ]);
+  for (const step of gated) {
+    expect(step.if).toBe(`\${{ !cancelled() && env.EVAL_GATE == 'true' }}`);
+  }
+  expect(gated[0].id).toBe('base');
+  expect(gated[0].uses).toMatch(/^actions\/checkout@/);
+  expect(gated[1].run).toContain('trialkit compare');
+  expect(gated[2].uses).toMatch(/^actions\/upload-artifact@/);
+}
+
+describe('the pull-request eval gate', () => {
+  it('runs checkout, comparison and upload on exactly one Linux leg', () => {
+    assertEvalGate(checkFile);
+  });
+
+  it('rejects a copy with the gate flag removed', () => {
+    const copy = structuredClone(checkFile);
+    delete copy.workflow.jobs.check.strategy.matrix.runtime.find((entry) => entry.gate).gate;
+    expect(() => assertEvalGate(copy)).toThrow();
   });
 });
 

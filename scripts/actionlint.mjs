@@ -8,7 +8,6 @@
 //   node scripts/actionlint.mjs [workflow file...]   (no file: the workflows of this repository)
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { inCi } from './smoke-runtimes.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
@@ -54,6 +53,6 @@ export function lintWorkflows(
   return passed(lint);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   process.exitCode = lintWorkflows(process.argv.slice(2)) ? 0 : 1;
 }

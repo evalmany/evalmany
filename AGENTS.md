@@ -9,12 +9,13 @@ Run `pnpm check` before you commit.
 ```sh
 pnpm install && uv sync
 pnpm check              # the gate; CONTRIBUTING.md lists its steps
-pnpm check:docs         # the docs step alone; run pnpm build and uv sync first
-pnpm format             # Biome (TypeScript, JSON, Markdown, YAML) and ruff fixes; run it after doc edits
-node scripts/parity.mjs # properties that both cores must share, with fixed seeds; run pnpm build and uv sync first. Part of a property name runs some (`reading`); a failure prints the seed and the smallest case
-node scripts/contract.mjs jest   # the contract suite of one runner (vitest, jest, node-test) or one fixture workspace (jest-30); run pnpm build first
-node scripts/changed-check.mjs   # the test files that `vitest run --changed` selects in examples/support-triage for each kind of change; run it after you add a test file or an import there
-pnpm docs:reports       # write the report blocks of the docs from the histories of the examples; run it after pnpm build and after a history changes
+pnpm lint               # warnings fail; info is advice
+pnpm check:docs         # build and uv sync first
+pnpm format             # run after doc edits
+node scripts/parity.mjs # build and uv sync first; filter by name, e.g. reading. Failures print seed and smallest case.
+node scripts/contract.mjs jest   # runner or workspace, e.g. jest-30; build first
+node scripts/changed-check.mjs   # run after adding a support-triage test or import
+pnpm docs:reports       # rebuild report blocks after a history changes; build first
 pnpm docs:comparison    # write the README comparison block from docs/comparison.json; refreshing the evidence is manual, with no network
 pnpm test:comparison    # tests of the comparison generator and pages (also in pnpm test)
 pnpm generate:templates # write what the templates of spec/ determine; run pnpm build first and pnpm format after (--check lists stale files)

@@ -15,7 +15,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { formatMarkdown } from './format-markdown.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
@@ -250,7 +249,7 @@ export function reportProblems() {
   return [...problems, ...stale.map((block) => `${block} is out of date: run pnpm docs:reports`)];
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const check = process.argv.includes('--check');
   const { stale, problems } = refreshReports({ write: !check });
   for (const block of stale) console.log(`${check ? '✗' : '↻'} ${block}`);

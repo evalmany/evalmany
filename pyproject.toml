@@ -40,6 +40,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["python"]
+timeout = 300
 # pytest-asyncio is a development dependency of the tests of the plugin only: they run it in a
 # session of their own (`-p asyncio`). The session that runs them does not need it.
 addopts = ["--import-mode=importlib", "-p", "no:asyncio"]

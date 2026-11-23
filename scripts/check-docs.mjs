@@ -12,7 +12,6 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { docCodeProblems } from './check-doc-code.mjs';
 import { pythonDocCodeProblems } from './check-doc-code-python.mjs';
 import { comparisonProblems } from './comparison.mjs';
@@ -293,4 +292,4 @@ async function main() {
   process.exitCode = problems.length > 0 ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
+if (import.meta.main) await main();

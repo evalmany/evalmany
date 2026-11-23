@@ -131,7 +131,7 @@ function runAt(
       join(directory, reportName),
       ...args,
     ],
-    { cwd: root, encoding: 'utf8' },
+    { cwd: root, encoding: 'utf8', timeout: 120_000 },
   );
   expect(result.error).toBeUndefined();
   return result;

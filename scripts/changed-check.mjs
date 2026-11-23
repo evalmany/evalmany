@@ -31,7 +31,6 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const root = join(import.meta.dirname, '..');
 const EXAMPLE = 'examples/support-triage';
@@ -191,7 +190,7 @@ function main() {
   process.exitCode = problems.length > 0 ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (import.meta.main) main();
 
 /** Copies the example into a new Git repository, links its dependencies and commits. */
 function createRepository() {

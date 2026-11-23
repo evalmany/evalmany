@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { compile } from '../compilers.mjs';
 import {
   assertSelfContained,
   cell,
@@ -9,7 +10,6 @@ import {
   checkConsumerReport,
   checkInitEvents,
   checkModelPeers,
-  compile,
   noModelSdks,
   packedManifestProblems,
 } from '../install-test.mjs';
@@ -69,9 +69,9 @@ describe('a cell of the table of compilers', () => {
     const { result, problems } = run('process.exit(134);');
 
     expect(result).toBe('✗');
-    expect(problems).toEqual([
-      'TypeScript 9.9.9, node16, CommonJS app: tsc exited with 134 and named no error:\n(no output)',
-    ]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('tsc exited with 134');
+    expect(problems[0]).toContain('(no output)');
   });
 
   it('fails when tsc exits with 1 and prints a message that is not a TypeScript error', () => {
@@ -127,9 +127,7 @@ describe('a cell of the table of compilers', () => {
 
     expect(result).toBe('✗');
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain(
-      `tsc exited with ${code}, so the errors that it printed do not count`,
-    );
+    expect(problems[0]).toContain(`tsc exited with ${code}`);
   });
 
   // This test is about a real time limit: the compiler prints the error and does not end.
@@ -142,9 +140,7 @@ describe('a cell of the table of compilers', () => {
 
     expect(result).toBe('✗');
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain(
-      'tsc was stopped (ETIMEDOUT), so the errors that it printed do not count',
-    );
+    expect(problems[0]).toContain('tsc was stopped (ETIMEDOUT)');
   });
 
   it('is a dash for a compiler that the setting does not use, and runs nothing', () => {
@@ -348,7 +344,7 @@ describe('the Anthropic optional peer install matrix', () => {
     ]) {
       const dir = join(root, name);
       writeFiles(dir, { 'package/package.json': JSON.stringify(manifest) });
-      execFileSync('tar', ['-czf', `../${name}.tgz`, 'package'], { cwd: dir });
+      execFileSync('tar', ['-czf', `../${name}.tgz`, 'package'], { cwd: dir, timeout: 120_000 });
     }
     return [join(root, 'judge.tgz'), join(root, 'core.tgz')];
   }

@@ -41,7 +41,11 @@ describe('init golden matrix', () => {
     const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-check-')));
     folders.push(cwd);
     const script = fileURLToPath(new URL('../../../scripts/generate-init.mjs', import.meta.url));
-    const result = spawnSync(process.execPath, [script, '--check'], { cwd, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [script, '--check'], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('Init goldens are current.');
@@ -113,7 +117,10 @@ describe('init golden matrix', () => {
       fileURLToPath(new URL(`${name}/expected/.github/workflows/trialkit.yml`, ROOT)),
     );
     const script = fileURLToPath(new URL('../../../scripts/actionlint.mjs', import.meta.url));
-    const lint = spawnSync(process.execPath, [script, ...files], { encoding: 'utf8' });
+    const lint = spawnSync(process.execPath, [script, ...files], {
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
     if (lint.stdout !== '') console.log(lint.stdout.trimEnd());
     expect(lint.stderr).toBe('');
     expect(lint.status, lint.stdout).toBe(0);

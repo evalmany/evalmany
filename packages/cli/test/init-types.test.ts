@@ -77,7 +77,7 @@ it('typechecks every generated TypeScript runner and model without paid calls', 
   const result = spawnSync(
     process.execPath,
     [tsc, '-p', join(root, 'tsconfig.json'), '--pretty', 'false'],
-    { cwd: root, encoding: 'utf8' },
+    { cwd: root, encoding: 'utf8', timeout: 120_000 },
   );
   expect(result.stdout + result.stderr).toBe('');
   expect(result.status).toBe(0);

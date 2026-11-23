@@ -1,10 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { bunInstallOutsideRepo, inCi, runInOtherRuntimes } from '../smoke-runtimes.mjs';
+import { inCi, runInOtherRuntimes } from '../smoke-runtimes.mjs';
 
 // The real smoke script, so a fake spawn records the arguments of a real run.
 const FILE = join(dirname(dirname(fileURLToPath(import.meta.url))), 'smoke.mjs');
@@ -28,11 +27,22 @@ function fakeSpawn(results = {}) {
   return { spawn, calls, options };
 }
 
+/** The launcher tests need a scratch path, not a copy of every built package. */
+function fakeInstall(_root, file) {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-bun-'));
+  return { dir, script: join(dir, file.split(/[\\/]/).at(-1)) };
+}
+
 /** What `runInOtherRuntimes` returns: the result, the lines it logged and each spawn's call. */
 function run(env, results) {
   const { spawn, calls, options } = fakeSpawn(results);
   const lines = [];
-  const ok = runInOtherRuntimes(FILE, { env, spawn, log: (line) => lines.push(line) });
+  const ok = runInOtherRuntimes(FILE, {
+    env,
+    spawn,
+    install: fakeInstall,
+    log: (line) => lines.push(line),
+  });
   return { ok, lines, calls, options };
 }
 
@@ -52,12 +62,23 @@ function runWith(options) {
   return runInOtherRuntimes(FILE, {
     env: {},
     spawn: fakeSpawn().spawn,
+    install: fakeInstall,
     log: () => {},
     ...options,
   });
 }
 
 describe('runInOtherRuntimes', () => {
+  it('uses the supplied installer for a launcher test', () => {
+    const calls = [];
+    const install = (root, file) => {
+      calls.push([root, file]);
+      return fakeInstall(root, file);
+    };
+    expect(runWith({ install })).toBe(true);
+    expect(calls).toEqual([[join(dirname(FILE), '..'), FILE]]);
+  });
+
   it('gives Deno a fresh DENO_DIR in the temp folder and removes it after the run', () => {
     const { calls, options } = run({});
     const denoDir = options[1]?.env?.DENO_DIR;
@@ -164,51 +185,6 @@ describe('runInOtherRuntimes', () => {
     expect(calls[1]).toEqual(['deno', 'run', '-A', FILE]);
     expect(ok).toBe(true);
     expect(lines).toEqual([]);
-  });
-
-  it('loads the build from a scratch install and writes nothing into dist', () => {
-    const repo = dirname(dirname(FILE));
-    const installed = bunInstallOutsideRepo(repo, FILE);
-    const probe = join(installed.dir, 'probe.mjs');
-    writeFileSync(
-      probe,
-      [
-        "import { realpathSync } from 'node:fs';",
-        'const canon = (path) => realpathSync.native(path);',
-        'const root = canon(process.cwd());',
-        'const prefix = root + (root.includes("\\\\") ? "\\\\" : "/");',
-        "const parent = Bun.fileURLToPath(import.meta.resolve('@trialkit/cases/toml'));",
-        "for (const spec of ['@trialkit/core', 'yaml', 'smol-toml']) {",
-        '  const resolved = canon(Bun.resolveSync(spec, parent));',
-        '  const inside = resolved.toLowerCase().startsWith(prefix.toLowerCase());',
-        '  console.log(inside ? "INSIDE" : "OUTSIDE", spec, resolved);',
-        '  if (!inside) process.exitCode = 1;',
-        '}',
-      ].join('\n'),
-    );
-    try {
-      for (const name of readdirSync(join(repo, 'packages'))) {
-        expect(existsSync(join(repo, 'packages', name, 'dist', 'tsconfig.json'))).toBe(false);
-      }
-      const bunBin = process.env.BUN_BIN || 'bun';
-      const bun = spawnSync(bunBin, [probe], { cwd: installed.dir, encoding: 'utf8' });
-      if (bun.error?.code === 'ENOENT') {
-        if (inCi()) throw new Error('bun is not installed');
-        return;
-      }
-      const bunOutput = `stdout:\n${bun.stdout ?? ''}\nstderr:\n${bun.stderr ?? ''}`;
-      expect(bun.status, bunOutput).toBe(0);
-      expect(bun.stderr ?? '').not.toContain('directory mismatch');
-      expect(bun.stdout).not.toContain('OUTSIDE');
-      for (const spec of ['@trialkit/core', 'yaml', 'smol-toml']) {
-        const line = bun.stdout.split('\n').find((item) => item.startsWith(`INSIDE ${spec} `));
-        expect(line).toContain(`${sep}trialkit-bun-`);
-      }
-      expect(bun.stdout).toContain(`${sep}dist${sep}`);
-      expect(bun.stdout).not.toContain(`${sep}src${sep}`);
-    } finally {
-      rmSync(installed.dir, { recursive: true, force: true });
-    }
   });
 
   it('uses BUN_BIN for the Bun command', () => {

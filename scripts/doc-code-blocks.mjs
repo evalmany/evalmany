@@ -14,9 +14,6 @@ const NOT_CHECKED = /^<!--\s*not type-checked:\s*(\S.*?)\s*-->$/;
 
 export const slashes = (path) => path.replaceAll('\\', '/');
 
-/** A diagnostic or an output that is too long to show whole. */
-export const clip = (text) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
-
 /**
  * The blocks of a Markdown text whose fence names one of `languages`, as `{ line, code, reason }`:
  * the line of the opening fence, the code, and the reason why the checks leave the block out

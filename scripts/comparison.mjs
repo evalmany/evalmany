@@ -4,7 +4,6 @@
 // No network calls: retrieve and review evidence separately, then run pnpm docs:comparison.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { SITE_URL, siteUrl } from '../site/scripts/repo.mjs';
 import { formatMarkdown } from './format-markdown.mjs';
 
@@ -331,7 +330,7 @@ export function comparisonProblems({ data = loadData(), readme = join(root, 'REA
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const data = loadData();
   if (process.argv.includes('--check')) {
     const problems = comparisonProblems({ data });

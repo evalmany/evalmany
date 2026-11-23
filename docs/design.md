@@ -94,7 +94,7 @@ ESM is built for every package and CommonJS where `tsconfig.cjs.json` exists; `@
 
 Runtime-neutral packages (`core`, `scorers`, `judge`, `replay`, `report-mlflow`, `report-otel`) use only ECMAScript and shared web APIs (Node.js, Bun, Deno, browsers, edge workers); Node.js code lives in `src/node/` subpaths. No package reads an environment variable, patches a global or registers a tracer provider: the app passes settings and supplies its own provider.
 
-Every package has the same Node.js floor, `>=22.23.4` ([requirements](../README.md#requirements-and-install)), in the root manifest and on the lowest CI leg. **Why:** releases below it have known security advisories. The package verifier checks that `engines.node` exists, not its value.
+Every package has the same Node.js floor, `>=22.23.4` ([requirements](../README.md#requirements-and-install)), in the root manifest and on the lowest CI leg. **Why:** releases below it have known security advisories. The package verifier checks that each `engines.node` equals the root floor.
 
 ### Versions and metadata
 

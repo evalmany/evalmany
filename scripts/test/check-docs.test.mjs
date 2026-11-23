@@ -16,7 +16,7 @@ const scratch = scratchFolders();
 /** A new folder that is a Git repository with these files. Nothing is committed or added. */
 function repository(files) {
   const root = scratch('check-docs-');
-  execFileSync('git', ['init', '--quiet'], { cwd: root });
+  execFileSync('git', ['init', '--quiet'], { cwd: root, timeout: 120_000 });
   writeFiles(root, files);
   return root;
 }

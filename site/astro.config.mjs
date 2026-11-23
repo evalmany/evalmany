@@ -14,6 +14,7 @@ const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 // A draft post is not built, and a blog with no post is a blank page. So the header links to the
 // blog, and the blog has a feed, only when a post is public: remove `draft: true` from the post.
 const posts = new URL('./src/content/docs/blog/', import.meta.url);
+/** @param {string} name */
 const isPublic = (name) => {
   if (!/\.mdx?$/.test(name)) return false;
   const text = readFileSync(new URL(name, posts), 'utf8');

@@ -12,10 +12,18 @@
 // file in Node.js, and also in Bun and Deno, each as a plain script with no test runner that keeps
 // the process alive. A runtime that is not installed is skipped, except in CI (the variable `CI`),
 // where it fails the check.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInOtherRuntimes } from './smoke-runtimes.mjs';
 
@@ -46,6 +54,9 @@ const packageLoaders = {
     judge: await import('@trialkit/judge'),
     metrics: await import('@trialkit/judge/metrics'),
     openai: await import('@trialkit/judge/openai'),
+    anthropic: await import('@trialkit/judge/anthropic'),
+    coreAiSdk: await import('@trialkit/core/ai-sdk'),
+    testing: await import('@trialkit/core/testing'),
     generate: await import('@trialkit/judge/generate'),
     replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
     mlflow: {
@@ -63,6 +74,9 @@ const packageLoaders = {
     judge: requireModule('@trialkit/judge'),
     metrics: requireModule('@trialkit/judge/metrics'),
     openai: requireModule('@trialkit/judge/openai'),
+    anthropic: requireModule('@trialkit/judge/anthropic'),
+    coreAiSdk: requireModule('@trialkit/core/ai-sdk'),
+    testing: requireModule('@trialkit/core/testing'),
     generate: requireModule('@trialkit/judge/generate'),
     replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
     mlflow: {
@@ -125,6 +139,22 @@ function runningRuntime() {
   return { runtime: 'node', version: process.versions.node };
 }
 
+// Check resolution in the actual Bun install, not in a second copy built just for a test.
+function checkBunInstall() {
+  const root = realpathSync.native(process.cwd());
+  const parent = fileURLToPath(import.meta.resolve('@trialkit/cases/toml'));
+  for (const spec of ['@trialkit/core', 'yaml', 'smol-toml']) {
+    const resolved = realpathSync.native(globalThis.Bun.resolveSync(spec, parent));
+    const path = relative(root, resolved);
+    if (isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`)) {
+      throw new Error(`Bun resolved ${spec} outside the scratch install: ${resolved}`);
+    }
+    if (spec === '@trialkit/core' && !path.split(sep).includes('dist')) {
+      throw new Error(`Bun did not resolve the built core: ${resolved}`);
+    }
+  }
+}
+
 /**
  * Runs every check through `import` and through `require`, and from Node.js in Bun and Deno.
  * When a trial timer does not keep the process alive, Node.js exits while an eval waits for it.
@@ -137,6 +167,7 @@ async function main() {
   process.on('exit', () => {
     if (running) console.log(`✗ ${running}: the process exited before the check ended`);
   });
+  if (runtime === 'bun') checkBunInstall();
   for (const [how, load] of Object.entries(loaders)) {
     const trialkit = await load();
     const packages = await packageLoaders[how]();
@@ -148,16 +179,17 @@ async function main() {
     await timesOutHungTask(trialkit, running);
     await runsScorersAndJudges(trialkit, packages, running);
     await runsModelAdapter(packages, running);
+    await runsAdditionalEntries(packages, running);
     await generatesCases(packages, running);
     await replaysCalls(packages, running);
     await loadsMlflow(packages, running);
     await readsFiles(trialkit, packages, running);
     running = undefined;
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
+      `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter, /otel, /ai-sdk and /testing through ${how}`,
     );
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
+      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/generate, replay and report-mlflow through ${how}`,
     );
     console.log(
       `✓ ${runtime} ${version}: @trialkit/cases/yaml, /toml and @trialkit/judge/yaml through ${how}`,
@@ -166,8 +198,13 @@ async function main() {
   process.exitCode = 0;
 
   // From Node.js, run the same file in the other runtimes.
-  if (runtime === 'node' && !runInOtherRuntimes(fileURLToPath(import.meta.url))) {
-    process.exitCode = 1;
+  if (runtime === 'node') {
+    if (!runInOtherRuntimes(fileURLToPath(import.meta.url))) process.exitCode = 1;
+    const packages = fileURLToPath(new URL('../packages/', import.meta.url));
+    for (const name of readdirSync(packages)) {
+      const config = join(packages, name, 'dist', 'tsconfig.json');
+      if (existsSync(config)) throw new Error(`The smoke left a config in the build: ${config}`);
+    }
   }
 }
 
@@ -462,6 +499,48 @@ export async function runsModelAdapter({ openai }, label) {
     throw new Error(
       `${label}: openaiModel gave ${JSON.stringify({ id: model.id, reply, bodies })}`,
     );
+  }
+}
+
+/** Exercise the peer-free testing, AI SDK span and Anthropic adapter entries. */
+export async function runsAdditionalEntries({ testing, coreAiSdk, anthropic }, label) {
+  const ctx = testing.trialContext({ caseId: 'smoke' });
+  ctx.metric('steps', 1);
+  if (ctx.metrics.steps !== 1) throw new Error(`${label}: trialContext lost the metric`);
+
+  const spans = await coreAiSdk.spansOfAiSdk({
+    steps: [{ model: { modelId: 'smoke' }, toolCalls: [{ toolName: 'lookup', toolCallId: '1' }] }],
+  });
+  if (spans.length !== 2 || spans[1]?.name !== 'execute_tool lookup') {
+    throw new Error(`${label}: spansOfAiSdk gave ${JSON.stringify(spans)}`);
+  }
+
+  const bodies = [];
+  const client = {
+    messages: {
+      create: async (body) => {
+        bodies.push(body);
+        return {
+          model: 'smoke-1',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: '{"ok":true}' }],
+          usage: { input_tokens: 3, output_tokens: 2 },
+        };
+      },
+    },
+  };
+  const model = anthropic.anthropicModel({ client, model: 'smoke' });
+  const reply = await model.generate({
+    messages: [{ role: 'user', content: 'hi' }],
+    jsonSchema: { name: 'smoke', schema: { type: 'object' } },
+  });
+  if (
+    model.id !== 'anthropic:smoke' ||
+    reply.json?.ok !== true ||
+    reply.usage?.inputTokens !== 3 ||
+    bodies[0]?.output_config?.format?.type !== 'json_schema'
+  ) {
+    throw new Error(`${label}: anthropicModel gave ${JSON.stringify({ reply, bodies })}`);
   }
 }
 

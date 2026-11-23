@@ -35,16 +35,13 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exec, execFile } from './child-process.mjs';
+import { clip, compile, describeToolFailure, findCompilers } from './compilers.mjs';
 
 const requireHere = createRequire(import.meta.url);
 
 // The CLI is the one package without the scope: `npm install trialkit` puts `trialkit` in
 // node_modules, beside the folder @trialkit.
 const CLI = 'trialkit';
-
-// The lowest TypeScript that trialkit supports (`NoInfer` needs 5.4), and the one that this
-// repository builds with. Both are devDependencies of the root package.
-const COMPILERS = ['typescript-5.4', 'typescript'];
 
 /**
  * The settings of an app: the `type` of its package.json, then `module` and `moduleResolution`.
@@ -266,20 +263,6 @@ export function installTest(root, tarballs, needsPeer) {
   } finally {
     for (const link of links) unlinkSync(link);
   }
-}
-
-/** The compilers: devDependencies of the root package. */
-export function findCompilers() {
-  return COMPILERS.map((name) => {
-    let manifest;
-    try {
-      manifest = requireHere.resolve(`${name}/package.json`);
-    } catch {
-      throw new Error(`${name} is not installed: run pnpm install`);
-    }
-    const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
-    return { name, label: `TypeScript ${version}`, bin: join(dirname(manifest), 'bin', 'tsc') };
-  });
 }
 
 /** Prove that an optional, installed Anthropic peer must satisfy the packed judge's range. */
@@ -889,9 +872,6 @@ function linkStrict(strict, flat, manifests, links) {
   }
 }
 
-/** A diagnostic or an output that is too long to show whole. */
-const clip = (text) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
-
 /**
  * One cell of the table: the app in `dir`, checked with `compiler`. `timeoutMs` is the time limit
  * of the compiler; a test gives a short one.
@@ -899,16 +879,15 @@ const clip = (text) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
 export function cell(compiler, setting, dir, esmOnly, problems, timeoutMs) {
   if (setting.compilers && !setting.compilers.includes(compiler.name)) return '-';
   const { diagnostics, failure, crashed, text } = compile(compiler, dir, timeoutMs);
-  // A compiler that ended as tsc does not end when it finds errors (a crash, an out-of-memory kill,
-  // a signal, the time limit, an exit code other than 1 and 2) checked nothing, whatever it printed
-  // before. A compiler that failed and named no error checked nothing either.
-  if (crashed || (failure !== undefined && diagnostics.length === 0)) {
-    const shown = clip(text.trim()) || '(no output)';
-    const named =
-      diagnostics.length === 0
-        ? ' and named no error'
-        : ', so the errors that it printed do not count';
-    problems.push(`${compiler.label}, ${setting.name}: tsc ${failure}${named}:\n${shown}`);
+  const stopped = describeToolFailure({
+    failure,
+    crashed,
+    found: diagnostics.length,
+    text,
+    label: `${compiler.label}, ${setting.name}: tsc`,
+  });
+  if (stopped !== undefined) {
+    problems.push(stopped);
     return '✗';
   }
   const expected = diagnostics.filter((diagnostic) => isEsmFromCommonJs(diagnostic, esmOnly));
@@ -931,45 +910,6 @@ function isEsmFromCommonJs(diagnostic, esmOnly) {
   return (
     diagnostic.code === 'TS1479' && esmOnly.some((specifier) => diagnostic.text.includes(specifier))
   );
-}
-
-/** The exit codes with which tsc ends when it finds errors: outputs skipped, outputs generated. */
-const TSC_ERROR_EXITS = [1, 2];
-
-/**
- * Runs `tsc` on the app in `dir`. It returns the diagnostics (the `error TSnnnn` lines), how the
- * compiler failed (`undefined` when it exited with 0), whether it `crashed` (it ended in another
- * way than with the exit code 1 or 2 that tsc has for errors: a crash, a kill, a signal, the time
- * limit), and what it printed. A compiler can fail with no diagnostic at all, and it can print
- * diagnostics and then crash: neither has checked the app.
- */
-export function compile(compiler, dir, timeoutMs) {
-  const args = [compiler.bin, '-p', join(dir, 'tsconfig.json'), '--pretty', 'false'];
-  args.push('--outDir', join(dir, `out-${compiler.name}`));
-  const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
-  let text = '';
-  let failure;
-  let crashed = false;
-  try {
-    execFile(process.execPath, args, { cwd: dir, encoding: 'utf8', stdio: 'pipe', ...limit });
-  } catch (error) {
-    text = `${error.stdout ?? ''}${error.stderr ?? ''}`;
-    // No exit code (a number) means that a signal or the time limit ended the compiler.
-    const exited = typeof error.status === 'number';
-    failure = exited
-      ? `exited with ${error.status}`
-      : `was stopped (${error.code ?? error.signal})`;
-    crashed = !(exited && TSC_ERROR_EXITS.includes(error.status));
-  }
-  const diagnostics = [];
-  for (const line of text.split(/\r?\n/)) {
-    // `file(line,column): error TS1234: text`; the lines that follow continue the text.
-    const match = /^(?:(.+?\(\d+,\d+\)): )?error (TS\d+): (.*)$/.exec(line);
-    if (match) diagnostics.push({ at: match[1], code: match[2], text: match[3] });
-    else if (line.trim() !== '' && diagnostics.length > 0)
-      diagnostics.at(-1).text += ` ${line.trim()}`;
-  }
-  return { diagnostics, failure, crashed, text };
 }
 
 /**

@@ -67,7 +67,11 @@ async function writeRealFolder(directory: string): Promise<string> {
 }
 
 function run(args: string[]) {
-  const result = spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 120_000,
+  });
   expect(result.error).toBeUndefined();
   return result;
 }

@@ -284,11 +284,14 @@ describe('trialkit', () => {
     const result = spawnSync(process.execPath, [bin, 'report', join(dir, 'history')], {
       cwd: dir,
       encoding: 'utf8',
+      timeout: 120_000,
     });
     expect(result.status).toBe(0);
     expect(result.stderr).toContain('trialkit: wrote trialkit-report.html');
     expect(existsSync(join(dir, 'trialkit-report.html'))).toBe(true);
-    expect(spawnSync(process.execPath, [bin, 'report', '--last', 'x', 'h']).status).toBe(2);
+    expect(
+      spawnSync(process.execPath, [bin, 'report', '--last', 'x', 'h'], { timeout: 120_000 }).status,
+    ).toBe(2);
   });
 
   // The zone is a property of the process, so the test runs the built bin with `TZ`. A zone that is
@@ -319,7 +322,7 @@ describe('trialkit', () => {
     const result = spawnSync(
       process.execPath,
       [bin, 'report', join(dir, 'history'), '--format=json', '--since', since],
-      { encoding: 'utf8', env: { ...process.env, TZ: zone } },
+      { encoding: 'utf8', env: { ...process.env, TZ: zone }, timeout: 120_000 },
     );
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).since).toBe(expected);
@@ -667,6 +670,7 @@ describe('trialkit compare', () => {
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [bin, 'compare', scenario.base, scenario.head, ...args], {
         encoding: 'utf8',
+        timeout: 120_000,
       });
     const regression = run('--eval', 'classify', '--fail-on-regression');
     expect(regression.status).toBe(1);
@@ -922,7 +926,10 @@ describe('trialkit --version', () => {
 
   it('runs as the built bin', async () => {
     const bin = builtBin();
-    const result = spawnSync(process.execPath, [bin, '--version'], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [bin, '--version'], {
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(`${await versionOfPackage()}\n`);
   });
