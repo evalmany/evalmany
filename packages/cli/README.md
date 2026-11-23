@@ -8,9 +8,9 @@
 npm install --save-dev trialkit @trialkit/core
 ```
 
-Node.js 22.23.4 or later; ESM only. `npx trialkit --version` writes the version and exits 0.
+Requires Node.js 22.23.4 or later. You do not need TypeScript to run the CLI. `@trialkit/core` is a peer; `@trialkit/cases` is an optional peer for `cases from-traces`. ESM only. `npx trialkit --version` writes the version and exits 0.
 
-A Python project has no `package.json`, and without one npm installs into the nearest parent folder that has one, which can be an unrelated project. Run `npm init -y` in the project folder first, and check that `npm prefix` prints that folder. To install nothing, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`.
+Before installing the npm CLI in a folder without `package.json`, run `npm init -y` there and check that `npm prefix` prints that folder. Otherwise, npm can install into an unrelated parent project. Without a local install, run `npx --package trialkit --package @trialkit/core trialkit report eval-results`. Python projects can use the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) without Node.js; HTML reports need this npm CLI.
 
 ## Init
 

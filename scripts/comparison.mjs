@@ -181,7 +181,7 @@ const updatingTheEvidence = [
   '',
   'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
   '',
-  'For install counts, create a new directory under the OS temporary directory and run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>`. npm prints one `add` line for each package before the JSON object; read `added` from the object. Record the added count, npm/Node versions, platform and flags in the fact. Do not run the measurement in this repository. Remove the temporary directory afterwards. This is a snapshot, not a lockfile or a claim about the smallest possible install.',
+  'For install counts, use npm 11. Create a fresh project in an OS temporary directory. Run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>` there. For unpublished packages, use their packed tarballs. Leave the runner uninstalled so npm resolves peers. Record `added`, the npm and Node.js versions, the platform and the flags. Remove the temporary project afterwards.',
   '',
   'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
   '',

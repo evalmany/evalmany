@@ -118,6 +118,29 @@ test('the README is the home page, and its sections are on GitHub', () => {
   assert.equal(resolve('README.md', '#python'), `${GITHUB_URL}/blob/main/README.md#python`);
 });
 
+test('a README heading that has a page stays on the site', () => {
+  const readme = new Map(pages);
+  readme.set('README.md', {
+    file: 'README.md',
+    route: '',
+    anchors: new Map([
+      ['requirements-and-install', { route: 'requirements-and-install', hash: '' }],
+      ['python', { github: true }],
+    ]),
+  });
+  const local = createResolver({
+    pages: readme,
+    exists: (path) => files.has(path) || directories.has(path),
+    isDirectory: (path) => directories.has(path),
+  });
+  assert.equal(
+    local('docs/guide.md', '../README.md#requirements-and-install'),
+    siteUrl('requirements-and-install'),
+  );
+  assert.equal(local('README.md', '#python'), `${GITHUB_URL}/blob/main/README.md#python`);
+  assert.throws(() => local('README.md', '#missing'), /has no heading "#missing"/);
+});
+
 test('an address of this repository on GitHub becomes a link of the site when it has a page', () => {
   assert.equal(
     resolve('packages/core/README.md', `${GITHUB_URL}/blob/main/docs/design.md`),

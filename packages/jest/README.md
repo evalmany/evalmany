@@ -8,7 +8,7 @@ Run trialkit evals as Jest tests. The [shared test form](https://github.com/lzeh
 npm install --save-dev @trialkit/jest @trialkit/core jest
 ```
 
-Peers: `@trialkit/core`, Jest `^29.0.0 || ^30.0.0`. No other dependencies: your installed Jest is used. Node.js 22.23.4+, TypeScript 5.4+; ESM and CommonJS builds. Jest needs your usual TypeScript transformer; the adapter needs no transformer settings.
+Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and Jest `^29.0.0 || ^30.0.0`. No other dependencies: your installed Jest is used. ESM and CommonJS builds. Jest needs your usual TypeScript transformer; the adapter needs no transformer settings.
 
 ## Example
 

@@ -10,7 +10,7 @@ A local page to edit an eval's config and cases, run trials, compare with the sa
 npm install --save-dev @trialkit/studio @trialkit/core trialkit
 ```
 
-Peers: `@trialkit/core` and `trialkit`. Node.js 22.23.4+. ESM, with a CommonJS build of `@trialkit/studio/draft`.
+Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and `trialkit`. ESM, with a CommonJS build of `@trialkit/studio/draft`.
 
 ## Example
 

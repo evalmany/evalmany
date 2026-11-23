@@ -21,31 +21,33 @@ The build fails for a link to a page or a heading that does not exist (`starligh
 
 The pages of the docs are not written in `site/`. `scripts/` makes them from the Markdown of the repository and from `docs/comparison.json` each time `astro dev` or `astro build` starts, and `astro dev` makes them again when you save a source. The copies are in `src/content/docs/` and `src/generated/`, and git ignores them: change the source, never the copy.
 
-| Source                                | Page                                                 |
-| ------------------------------------- | ---------------------------------------------------- |
-| `docs/guide.md`                       | `/guide/`, and one page for each `##` section        |
-| `docs/design.md`                      | `/design/`, and one page for each `##` section       |
-| `docs/migrating.md`                   | `/migrating/`                                        |
-| `docs/comparison.json`                | `/comparison/` and `/comparison/deepeval-checklist/` |
-| `CONTRIBUTING.md`                     | `/contributing/`                                     |
-| `packages/*/README.md`                | `/reference/typescript/<name>/`                      |
-| `python/*/README.md`                  | `/reference/python/<name>/`                          |
-| `examples/*/README.md`                | `/examples/<name>/`                                  |
-| `README.md`, the `## Packages` tables | `/reference/`, grouped by language in README order   |
-| `README.md`, its top                  | the home page (`src/pages/index.astro`), see below   |
+| Source                                | Page                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| `docs/guide.md`                       | `/guide/`, and one page for each `##` section                                |
+| `docs/design.md`                      | `/design/`, and one page for each `##` section                               |
+| `docs/migrating.md`                   | `/migrating/`                                                                |
+| `docs/comparison.json`                | `/comparison/` and `/comparison/deepeval-checklist/`                         |
+| `CONTRIBUTING.md`                     | `/contributing/`                                                             |
+| `packages/*/README.md`                | `/reference/typescript/<name>/`                                              |
+| `python/*/README.md`                  | `/reference/python/<name>/`                                                  |
+| `examples/*/README.md`                | `/examples/<name>/`                                                          |
+| `README.md`, the `## Packages` tables | `/reference/`, grouped by language in README order                           |
+| `README.md`, four `##` sections       | requirements, the pre-release build, reports, and when to use something else |
+| `README.md`, its top                  | the home page (`src/pages/index.astro`), see below                           |
 
 A page is its source, except that the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, each link gets the address that it needs on the site, and a report block gets a box and a frame (see [The reports](#the-reports)).
 
 - A link to a source that has a page goes to that page. A link to a heading goes to the page that has the heading, with its id there. An address of this repository on GitHub (`https://github.com/lzehrung/trialkit/blob/main/docs/design.md`, as the package READMEs write it) follows the same rule.
 - A page that no repository file holds, such as `/comparison/`, is linked by its public address (`https://lzehrung.github.io/trialkit/comparison/`), so the link also works on GitHub. On the site it becomes a link of the site, and a page or a heading that does not exist fails the build.
 - The comparison pages have no Markdown file. `scripts/comparison.mjs` at the root renders their Markdown from `docs/comparison.json` each time the pages are made, and the edit link of both pages goes to the JSON. `pnpm docs:comparison` writes only the comparison block of the root `README.md`.
+- A link to a heading of the root README stays on the site when that heading has a page: `Why trialkit` and `Start here` on the home page, `Packages` (and `TypeScript` and `Python`) on `/reference/`, and `Requirements and install`, `Before the first release`, `Reports and CI` and `Use something else when` on their own pages. Any other README heading goes to GitHub.
 - A link to any other file or folder of the repository goes to that file or folder on GitHub.
 - A link whose file or heading does not exist fails the build, with the file and the line. A relative image fails it too: use an absolute address.
 - A source starts with one `# Title` heading and has no other one.
 
 ### The home page
 
-The words of the home page come from the top of the root `README.md`, so the copy lives in one place: the tagline (the bold line under the title), the first paragraph, the block quote that starts with `Pre-release`, the first `sh` code block (the install command), the first `ts` code block (the example; a first line `// file.ts` names the file), the paragraph before the `text` block (the output), and the lists under `## Why trialkit` and `## Start here`. `scripts/landing.mjs` finds each part by its shape, and the build fails with a message that names the part when the README no longer has it.
+The words of the home page come from the top of the root `README.md`, so the copy lives in one place: the tagline (the bold line under the title), the first paragraph, the block quote that starts with `Pre-release`, the first `sh` code block (the install command), the first `ts` code block (the example; a first line `// file.ts` names the file), the paragraph before the `text` block (the output; its first code span is the title of that block), and the lists under `## Why trialkit` and `## Start here`. `scripts/landing.mjs` finds each part by its shape, and the build fails with a message that names the part when the README no longer has it. The "See the examples" button goes to the minimal example page.
 
 ## The reports
 
@@ -59,15 +61,17 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 ## Pages written in `site/`
 
 - `src/pages/index.astro` is the home page. It is a page of its own, not a page of the docs, and it uses the layout of Starlight.
-- `src/content/docs/blog/` is the blog (`starlight-blog`). It has no post now. A post with `draft: true` is in the dev server and not in the build, so nothing checks its links until you publish it: the build then checks them (`starlight-links-validator`). While no post is public, the header has no link to the blog, and the blog has no feed. The first post without `draft: true` makes the link and the feed appear.
+- `src/content/docs/blog/` is the blog (`starlight-blog`). It has no post now, and the plugin is not loaded, so the build has no `/blog/` page, header link or feed. A Markdown file in a subfolder counts as a post (`blog/2026/first.md`, `blog/second/index.md`). `blog/index.mdx` is the index, not a post. A post with `draft: true` does not turn the blog on. The first post without `draft: true` loads the plugin, the header link and the feed, and the build then checks the post's links.
+  Restart `astro dev` after adding the first public post or removing the last one. Astro selects the blog plugin and its routes at startup. Production builds always read the current posts.
 - `src/styles/custom.css` has the accent colour, `src/components/SiteTitle.astro` the text wordmark, and `astro.config.mjs` the sidebar and the plugins. The site loads no font and no script of its own, and it has no analytics. The search is Pagefind, which the build makes (the dev server has no search).
 
 ## Publish the site
 
-`.github/workflows/site.yml` builds the site on each pull request and each push to main. Its deploy job runs only when the repository is public, because GitHub Pages is not available for a private repository on a free plan (the API answers HTTP 422). To publish:
+The hosted `site.yml` workflow is disabled to avoid runner charges. Use the local build for verification. To publish with GitHub Pages:
 
 1. Make the repository public.
 2. Turn on Pages with Actions as the source: `gh api -X POST repos/lzehrung/trialkit/pages -f build_type=workflow`.
-3. Push to `main`, or start the `site` workflow by hand. The site is at <https://lzehrung.github.io/trialkit/>.
+3. Enable `site.yml` only when hosted builds are intended. While enabled, it builds each pull request and each push to `main`.
+4. Start the `site` workflow on `main`. The deploy job requires a public repository. The site is at <https://lzehrung.github.io/trialkit/>.
 
 For another address, change `SITE_URL` and `BASE` in `scripts/repo.mjs`: every link of the site follows them.

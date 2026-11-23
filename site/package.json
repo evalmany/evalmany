@@ -23,6 +23,7 @@
     "satteri": "^0.10.5",
     "starlight-blog": "^0.30.2",
     "starlight-links-validator": "^0.27.0",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "yaml": "^2.9.1"
   }
 }

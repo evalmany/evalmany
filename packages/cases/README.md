@@ -11,7 +11,7 @@ npm install --save-dev @trialkit/cases @trialkit/core yaml
 npm install --save-dev @trialkit/cases @trialkit/core smol-toml
 ```
 
-`@trialkit/core` is a peer. `yaml` `^2.8.3` and `smol-toml` `^1.9.0` are optional peers; your installed parser is used. `readYamlCases` names `npm i yaml` when YAML is absent; `readTomlCases` names `npm i smol-toml` when TOML is absent. Node.js 22.23.4+ is required.
+Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. `@trialkit/core` is a peer; `yaml` `^2.8.3` and `smol-toml` `^1.9.0` are optional peers. Your installed parser is used. `readYamlCases` names `npm i yaml` when YAML is absent; `readTomlCases` names `npm i smol-toml` when TOML is absent.
 
 Case files allow at most 64 nested arrays and mappings. The top-level mapping is level 1.
 

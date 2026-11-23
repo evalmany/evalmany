@@ -57,6 +57,7 @@ test('the landing page reads each part of the README by its shape', () => {
     'A caption with <a href="RESOLVED(README.md,examples/minimal)">a folder</a>:',
   );
   assert.equal(page.output, ' ✓ passed');
+  assert.equal(page.outputTitle, '');
   assert.deepEqual(page.why, [
     { title: 'First reason', text: 'The <code>first</code> text.' },
     {
@@ -69,6 +70,14 @@ test('the landing page reads each part of the README by its shape', () => {
     page.start[1],
     /^<a href="RESOLVED\(README\.md,examples\/minimal\)"><code>examples\/minimal<\/code><\/a>: run it\.$/,
   );
+});
+
+test('the output title is the first code span of the caption', () => {
+  const page = readLanding(
+    readme.replace('A caption with [a folder](examples/minimal):', 'Run with `npx vitest run`.'),
+    resolve,
+  );
+  assert.equal(page.outputTitle, 'npx vitest run');
 });
 
 test('the site description is the tagline', () => {

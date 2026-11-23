@@ -1,9 +1,11 @@
 // @ts-check
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import starlightBlog from 'starlight-blog';
 import starlightLinksValidator from 'starlight-links-validator';
+import { hasPublicPost } from './scripts/blog.mjs';
 import { repoContent } from './scripts/integration.mjs';
 import { taglineOf } from './scripts/landing.mjs';
 import { BASE, BRANCH, GITHUB_URL, SITE_URL, siteUrl } from './scripts/repo.mjs';
@@ -11,17 +13,11 @@ import { BASE, BRANCH, GITHUB_URL, SITE_URL, siteUrl } from './scripts/repo.mjs'
 // The description of the site is the tagline of the README, so the words live in one place.
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
-// A draft post is not built, and a blog with no post is a blank page. So the header links to the
-// blog, and the blog has a feed, only when a post is public: remove `draft: true` from the post.
-const posts = new URL('./src/content/docs/blog/', import.meta.url);
-/** @param {string} name */
-const isPublic = (name) => {
-  if (!/\.mdx?$/.test(name)) return false;
-  const text = readFileSync(new URL(name, posts), 'utf8');
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
-  return !/^draft:\s*true\s*$/m.test(frontmatter);
-};
-const hasPublicPost = existsSync(posts) && readdirSync(posts).some(isPublic);
+// The blog plugin emits `/blog/` even when it has no posts. Load it only for a public post,
+// so an empty blog has no page, header link or feed. A post in a subfolder counts;
+// `blog/index.mdx` does not.
+const posts = fileURLToPath(new URL('./src/content/docs/blog/', import.meta.url));
+const blog = hasPublicPost(posts);
 
 export default defineConfig({
   site: SITE_URL,
@@ -45,6 +41,8 @@ export default defineConfig({
       customCss: ['./src/styles/custom.css'],
       components: { SiteTitle: './src/components/SiteTitle.astro' },
       sidebar: [
+        { slug: 'requirements-and-install', label: 'Requirements and install' },
+        { slug: 'before-the-first-release', label: 'Before the first release' },
         { label: 'Guide', collapsed: true, items: [{ autogenerate: { directory: 'guide' } }] },
         {
           label: 'Examples',
@@ -67,14 +65,16 @@ export default defineConfig({
           ],
         },
         { label: 'Design', collapsed: true, items: [{ autogenerate: { directory: 'design' } }] },
+        { slug: 'reports-and-ci', label: 'Reports and CI' },
+        { slug: 'use-something-else-when', label: 'When to use something else' },
         { slug: 'contributing', label: 'Contributing' },
       ],
       plugins: [
-        // Fails the build for a link to a page or a heading that does not exist, and for a link to
-        // a file that the build did not make (the HTML reports). It cannot check a link to the home
-        // page (a page of its own, not a page of the docs), so it skips those.
-        starlightLinksValidator({ exclude: [siteUrl('')] }),
-        starlightBlog({ navigation: hasPublicPost ? 'header-end' : 'none', rss: hasPublicPost }),
+        // Starlight cannot inspect the custom home page. Exclude only its known link targets.
+        starlightLinksValidator({
+          exclude: [siteUrl(''), siteUrl('', 'why'), siteUrl('', 'start')],
+        }),
+        ...(blog ? [starlightBlog({ navigation: 'header-end', rss: true })] : []),
       ],
     }),
   ],

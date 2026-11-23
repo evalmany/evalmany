@@ -8,7 +8,7 @@ Deterministic scorers check outputs without a model call. They return named, ver
 pip install trialkit-scorers
 ```
 
-Depends on `trialkit-core` only; `Scorer` is re-exported from `trialkit.core`.
+Requires Python 3.11 or later and `trialkit-core` only. `Scorer` is re-exported from `trialkit.core`.
 
 ## Example
 

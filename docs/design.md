@@ -42,6 +42,7 @@ trialkit keeps ideas from other tools and avoids their couplings; the [compariso
 - A hosted store, accounts or a service: reporters write to tools that already have one.
 - A web UI beyond the opt-in local [studio](#15-studio-alpha-parked), an annotation tool, and storage for prompts and datasets.
 - Red-team input generators (a possible plugin later).
+- Conversation simulation and generation pipelines beyond one reviewed draft (evolutions, critic loops, embeddings, chunking and PDF parsing).
 - Choosing which evals to run for a change: the runner does that, and evals import the production code so that its change selection finds them.
 
 ## 4. Concepts
@@ -67,7 +68,7 @@ Each integration covers one technology and all of its supported majors. Every ot
 | @trialkit/report-junit  | JUnit XML reporter                                                               |
 | @trialkit/report-otel   | OpenTelemetry reporter                                                           |
 | @trialkit/report-mlflow | MLflow reporter and uploader                                                     |
-| trialkit                | CLI: `report` and `compare`                                                      |
+| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                            |
 | @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                 |
 | trialkit-core           | Python engine, readers and reporters                                             |
 | trialkit (Python)       | Python CLI: init, Markdown/JSON reports and comparisons                          |
@@ -92,7 +93,7 @@ ESM is built for every package and CommonJS where `tsconfig.cjs.json` exists; `@
 
 ### Runtimes and state
 
-Runtime-neutral packages (`core`, `scorers`, `judge`, `replay`, `report-mlflow`, `report-otel`) use only ECMAScript and shared web APIs (Node.js, Bun, Deno, browsers, edge workers); Node.js code lives in `src/node/` subpaths. No package reads an environment variable, patches a global or registers a tracer provider: the app passes settings and supplies its own provider.
+Runtime-neutral packages (`core`, `scorers`, `judge`, `replay`, `report-mlflow`, `report-otel`) use only ECMAScript and shared web APIs (Node.js, Bun, Deno, browsers, edge workers); Node.js code lives in `src/node/` subpaths. Library packages do not read environment variables, patch globals or register tracer providers: the app passes settings and supplies its own provider. CLI entry points read the package-manager launcher variables `npm_config_user_agent` (TypeScript) and `UV` (Python).
 
 Every package has the same Node.js floor, `>=22.23.4` ([requirements](../README.md#requirements-and-install)), in the root manifest and on the lowest CI leg. **Why:** releases below it have known security advisories. The package verifier checks that each `engines.node` equals the root floor.
 
@@ -145,17 +146,18 @@ One bounded classifier keeps unavailable infrastructure out of quality rates. An
 
 Both languages give a function the same name, in `camelCase` or `snake_case`. A few names exist in one language only, because of the language: Python has `call_in_thread` (JavaScript has no threads) and `whole_number` (JavaScript has one kind of number); TypeScript has `fromStream` and the AI SDK converter `spansOfAiSdk`. Both provide an OpenTelemetry span converter.
 
-| Topic                       | TypeScript                                                                               | Python                                                                                                                                   |
-| --------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Score verdict               | `pass`                                                                                   | `passed`                                                                                                                                 |
-| Misuse and infrastructure   | `misuseError`, `infrastructureError`                                                     | `misuse`, `InfrastructureError`                                                                                                          |
-| Events                      | `TrialkitEvent`                                                                          | `Event`; `ErrorEvent` and `ScoreEvent` are explicit types                                                                                |
-| Model port                  | `@trialkit/core`, also re-exported by `@trialkit/judge`                                  | `trialkit.core`, also re-exported by `trialkit.judge`                                                                                    |
-| Reporters and readers       | `jsonlSink`, `LineSink`; `readRuns` has a `check` callback                               | `jsonl_file`; no sink or reader callback. A reporter may implement `close`, though the `Reporter` protocol declares `on_event` only.     |
-| Statistics and declarations | `passRates` returns the two rates                                                        | `PassRates`, `AtLeast`, `PartialChecks` and the `scorer` decorator have no TypeScript type or value twin. `dataset_hash` is Python-only. |
-| Judge typing                | `Scorer`, `Span`, `Interval`, and case-generation option types are exported by the judge | The judge re-exports `Scorer`; it does not export the generation option types or re-export `Span` and `Interval`.                        |
-| Cancellation                | `TrialContext`, `calibrate` and `generateCases` expose `signal`                          | asyncio task cancellation is authoritative; these APIs have no `signal`.                                                                 |
-| MLflow                      | Inject a `fetch`; upload results contain arrays of objects                               | Inject a `transport`; upload results contain tuples of dataclasses.                                                                      |
+| Topic                       | TypeScript                                                                               | Python                                                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Score verdict               | `pass`                                                                                   | `passed`                                                                                                                                     |
+| Misuse and infrastructure   | `misuseError`, `infrastructureError`                                                     | `misuse`, `InfrastructureError`                                                                                                              |
+| Events                      | `TrialkitEvent`                                                                          | `Event`; `ErrorEvent` and `ScoreEvent` are explicit types                                                                                    |
+| Model port                  | `@trialkit/core`; `@trialkit/judge/anthropic` re-exports the `ModelClient` type          | `trialkit.core`, also re-exported by `trialkit.judge`                                                                                        |
+| Reporters and readers       | `jsonlSink`, `LineSink`; `readRuns` has a `check` callback                               | `jsonl_file`; no sink or reader callback. A reporter may implement `close`, though the `Reporter` protocol declares `on_event` only.         |
+| Statistics and declarations | `passRates` returns the two rates                                                        | `PassRates`, `AtLeast`, `PartialChecks` and the `scorer` decorator have no TypeScript type or value twin. `dataset_hash` is Python-only.     |
+| Judge typing                | `Scorer`, `Span`, `Interval`, and case-generation option types are exported by the judge | The judge re-exports `Scorer`; it does not export the generation option types or re-export `Span` and `Interval`.                            |
+| Cancellation                | `TrialContext`, `calibrate` and `generateCases` expose `signal`                          | asyncio task cancellation is authoritative; these APIs have no `signal`.                                                                     |
+| Model transport retries     | The app's SDK owns retries; the adapters add none                                        | Standard-library clients retry connection errors and HTTP 408, 409, 429 and 5xx twice, subject to `x-should-retry` and the request deadline. |
+| MLflow                      | Inject a `fetch`; upload results contain arrays of objects                               | Inject a `transport`; upload results contain tuples of dataclasses.                                                                          |
 
 The MLflow and case-generation request deadlines use `requestTimeoutMs`; calibration bounds a trial with `trialTimeoutMs`. Python uses `request_timeout_ms` and `trial_timeout_ms`. Python MLflow accepts an integer or `None` for its request timeout, while its OpenAI client accepts a float. Add the missing parity APIs when a caller needs them.
 
@@ -165,7 +167,7 @@ Each case runs up to `trials` counted trials, and a verdict rule turns their pas
 
 ### Outcomes
 
-Only `pass` and `fail` count in pass rates: an `error` says nothing about quality. A case also ends in `error` when its counted trials did not decide the verdict and no more trial starts. A known-failure mark turns a decided `fail` into `xfail` and a decided `pass` into `xpass`, which says to remove the mark.
+Only `pass` and `fail` count in pass rates: an `error` says nothing about quality. An undecided case ends in `error` when error trials exhaust `errorRetries`, or when an abort or `finish()` keeps a wanted trial from starting. A run guard or the token budget makes it `skip` instead, unless error retries are already exhausted. A known-failure mark turns a decided `fail` into `xfail` and a decided `pass` into `xpass`, which says to remove the mark.
 
 ### Trial policy
 
@@ -198,7 +200,7 @@ A judge is a scorer that asks a `ModelClient` ([§9](#9-model-port)) to grade an
 
 ### Judge scorers
 
-A judge is a core `Scorer` that calls the model once and takes `reason` from the reply. `metricJudge` asks one fixed, built-in question about typed evidence, and its `prompt` option replaces the text of that question; the other judges take your rubric. A judge decides `pass` itself, so it has no threshold argument. Judges are optional and for free text only: expected values and reference-based scorers come first, because a reference-free metric cannot see a wrong total that the context supports.
+A judge is a core `Scorer` that takes `reason` from the reply. Each judge except `pairwiseJudge` calls the model once; the pairwise judge asks in both orders. `metricJudge` asks one fixed, built-in question about typed evidence, and its `prompt` option replaces the text of that question; the other judges take your rubric. A judge decides `pass` itself, so it has no threshold argument. Judges are optional and for free text only: expected values and reference-based scorers come first, because a reference-free metric cannot see a wrong total that the context supports.
 
 ### Prompt templates
 
@@ -248,7 +250,7 @@ Behavior classifiers separate what the response did from whether that behavior w
 - OpenAI defaults to Chat Completions. `api: 'responses'` needs `openai` 4.87.0 and always sends `store: false`: Responses otherwise stores replies by default. Anthropic Messages uses native strict JSON output and joins leading system messages. The port maps cached and reasoning tokens as stated in [model clients](../spec/model-clients.md).
 - Each client rejects a cut, refused, filtered, failed or empty reply as infrastructure, even when it contains partial text. **Why:** a model-based scorer must not treat half an answer as an answer.
 - Databricks Unity Gateway needs no package. It is OpenAI-compatible, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway ([setup](../packages/judge/README.md#databricks-unity-gateway)). The app gives the token to the client, and the adapter reads no `DATABRICKS_TOKEN`. CI runs this path against a fake `fetch`; a person checks a live workspace before a release.
-- Python's OpenAI and Anthropic clients live in `trialkit-judge` and use the standard library. Python pins Anthropic API version `2026-10-21` and refuses a temperature; the TypeScript adapter passes it to the app's SDK.
+- Python's OpenAI and Anthropic clients live in `trialkit-judge` and use the standard library. They retry connection errors and transient HTTP errors twice, subject to the server's retry hint and the request deadline ([transport rules](../python/judge/README.md#model-clients)). Python pins Anthropic API version `2026-10-21` and refuses a temperature; the TypeScript adapter passes it to the app's SDK.
 - Not built: media inputs, streaming, batches, provider reasoning settings, and one `trialkit-model-*` distribution for each provider.
 
 ## 10. Runner adapters
@@ -335,7 +337,7 @@ The live reporter and the uploader use one mapping for open-source MLflow and Da
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 
-The [guide](guide.md) has the practice with code, and [migrating.md](migrating.md) the move from other tools. Two rules shape the design. Evals import the production code, so the runner's change selection finds them: a test-only route, or a debug field in a production response, to reach a step is wrong, so import the step. A task throws only for infrastructure problems: a wrong answer is a failed assertion (test form) or a return value that a scorer fails (definition form).
+The [guide](guide.md) has the practice with code, and [migrating.md](migrating.md) the move from other tools. Evals import the production code, so the runner's change selection finds them: a test-only route, or a debug field in a production response, to reach a step is wrong, so import the step. A task throws only for infrastructure problems: a wrong answer is a failed assertion (test form) or a return value that a scorer fails (definition form).
 
 ## 13. Testing the library
 
@@ -343,7 +345,7 @@ No library or CI test calls a model or another paid API, and live checks are a r
 
 ### Exhaustive and generated tests
 
-Property tests pin properties of trial verdicts and comparisons, not selected examples: early stop gives the full-run verdict, an error never becomes a pass or a fail, and a history compared with itself shows no difference ([fast-check](../packages/core/test/properties.test.ts), [Hypothesis](../python/core/tests/test_properties.py)). Exhaustive tests run every pass and fail sequence up to five trials.
+Property tests pin properties of trial verdicts and comparisons, not selected examples: early stop gives the full-run verdict, an error never becomes a pass or a fail, and independent runs with identical results and distinct run ids have no result differences. A stopped or partial run still regresses ([comparison properties](../packages/cli/test/properties.test.ts), [fast-check](../packages/core/test/properties.test.ts), [Hypothesis](../python/core/tests/test_properties.py)). Exhaustive tests run every pass and fail sequence up to five trials.
 
 ### Shared language contracts
 

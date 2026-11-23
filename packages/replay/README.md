@@ -8,7 +8,7 @@ Record real HTTP replies once, then replay them without network calls or model f
 npm install --save-dev @trialkit/replay @trialkit/core
 ```
 
-Peer: `@trialkit/core`; no other dependencies. Node.js 22.23.4+; ESM and CommonJS. The root uses web APIs; `@trialkit/replay/node` provides file access. The package never patches globals or reads the environment.
+Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peer: `@trialkit/core`; no other dependencies. ESM and CommonJS. The root uses web APIs; `@trialkit/replay/node` provides file access. The package never patches globals or reads the environment.
 
 ## Example
 

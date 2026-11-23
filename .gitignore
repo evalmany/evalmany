@@ -39,7 +39,3 @@ site/src/content/docs/contributing.md
 site/src/content/docs/comparison.md
 site/src/content/docs/comparison/
 site/public/reports/
-
-# The comparison page is no file: the site renders it from docs/comparison.json when it builds. An
-# old copy of the page that an earlier version of `pnpm docs:comparison` wrote stays out of Git.
-docs/comparison.md

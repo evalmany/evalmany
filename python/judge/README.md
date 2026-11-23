@@ -8,6 +8,8 @@ Model-graded scorers with versioned prompts. An unreadable reply or a failed mod
 pip install trialkit-judge
 ```
 
+Requires Python 3.11 or later and `trialkit-core`. The optional `yaml` extra adds `trialkit-cases[yaml]` for template and prompt files.
+
 ```sh
 pip install 'trialkit-judge[yaml]'  # also install trialkit-cases and its YAML parser, for read_template and read_prompt
 ```

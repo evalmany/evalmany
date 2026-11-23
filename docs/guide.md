@@ -238,7 +238,7 @@ describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 
 
 - The adapter turns off the runner's own timeout for the eval's tests and closing hook only; other tests keep theirs. A `timeout` mark that you put on a pytest eval stays in force. Each adapter README gives its mechanism.
 - `trialTimeoutMs` limits each trial; a trial that runs over ends in `error`, not `fail`. `runTimeoutMs` limits the whole eval. `errorRetries` and `maxErrors` limit retries and outage loops. Python uses `trial_timeout_ms` and `run_timeout_ms`. The defaults are in the [run options](../packages/core/README.md#running-and-options).
-- `node --test` has its own `--test-timeout` for each whole file, and the adapter cannot change it. Leave the flag out, or run eval files in their own command ([node:test adapter](../packages/node-test/README.md)).
+- On Node.js 22, `--test-timeout` also applies to each test file, and the adapter cannot change that. Leave the flag out or use a large value ([node:test adapter](../packages/node-test/README.md)).
 
 ## Scorers: deterministic first
 
@@ -385,14 +385,6 @@ export const checks = [
 - A check over cases that did not run is `skip`, not a pass: a name filter such as `-t` leaves it `skip` with `partial: <k> of <n> cases ran`, and `partialChecks: 'fail'` makes it fail. A check that covers no case is `error`, and a covered case in `error` makes the check `error`.
 - A passing check prints no numbers in the runner output; a failing one prints its reason (the counts, the interval and the bar). Read the numbers of a passing check in its `CheckCompleted` event in the run file.
 
-For example, an exact simulation used a majority of 5 fixed trials per case, with per-trial pass probability falling from 90% to 80%. A check failed below the lower Wilson bound of an independently sampled baseline. It detected the fall at these rates; this illustrates the choice of unit, not the power of `notWorseThan`:
-
-| Cases | Case-rate check | Trial-rate check |
-| ----- | --------------- | ---------------- |
-| 20    | 2.2%            | 62.5%            |
-| 50    | 12.5%           | 93.5%            |
-| 100   | 44.8%           | 99.7%            |
-
 Give `checks` to `describeEval` or the definition. The [core reference](../packages/core/README.md#set-checks) has predicates and result rules.
 
 ## CI layout
@@ -502,10 +494,10 @@ No flips since the previous completed run of each series.
 Use pytest when your app is Python and you want the same trial policies, JSON Lines records and CLI reports. The example at the top of this guide is the whole setup, after `pip install pytest-trialkit`.
 
 - Scorers and judges are separate installs: `pip install trialkit-scorers trialkit-judge` gives `from trialkit.scorers import exact` and `from trialkit.judge import from_function, rubric_judge`.
-- The CLI that reports and compares runs is the npm package `trialkit`. A Python project has no `package.json`: run `npm init -y` before you install it, or use `npx --package trialkit --package @trialkit/core trialkit report eval-results` ([Install](../packages/cli/README.md#install)).
+- Run `uvx trialkit report eval-results --format markdown` for a report without Node.js. The [Python CLI](../python/cli/README.md) also compares runs and writes JSON reports. HTML reports need the [npm CLI](../packages/cli/README.md#install).
 - `eval_suite(definition)` is the shared-definition form. Python and TypeScript write the same JSON Lines events, hashes and run order; the default file is under `eval-results/`.
 - Use `--dist loadfile` for a module eval (`--dist loadscope` for a class), so that xdist does not split one run.
-- Do not call a blocking SDK or `time.sleep` in an `async def` task. Use a plain `def` for unbounded synchronous work: core runs it in a daemon thread. A cancelled coroutine gets one loop turn, then core closes it.
+- Do not call a blocking SDK or `time.sleep` in an `async def` task. Use a plain `def` for blocking work: core runs it in a daemon thread. When core cancels async trial work, it waits up to 0.25 seconds for cleanup.
 
 See [`pytest-trialkit`](../python/pytest/README.md), [`trialkit-core`](../python/core/README.md), [`trialkit-scorers`](../python/scorers/README.md) and [`trialkit-judge`](../python/judge/README.md) for options, defaults and fake-model tests.
 
@@ -523,7 +515,7 @@ import { readCases } from '@trialkit/core/node';
 const dataset = { id: 'support-tickets-v1', cases: readCases('tickets.jsonl') };
 ```
 
-JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `metadata`, `skip` and `xfail`; `input` and `expected` are `unknown`, so narrow them in `task`. CSV uses `id,input,expected,tags`. A bad row is named by path and physical line. See the [core reader](../packages/core/README.md#cases-from-a-file).
+JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `metadata`, `skip` and `xfail`; `input` and `expected` are `unknown`, so narrow them in `task`. CSV requires `id` and `input`; `expected` and `tags` are optional, and other columns become metadata. A bad row is named by path and physical line. See the [core reader](../packages/core/README.md#cases-from-a-file).
 
 For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases`](../packages/cases/README.md) (Python: [`trialkit-cases`](../python/cases/README.md)): one `cases` list with the same fields. The readers are synchronous, so a test file can declare cases without top-level `await`:
 
@@ -568,7 +560,7 @@ The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../pyt
 
 ### Draft cases from production traces
 
-Use `trialkit cases from-traces` to select error traces from an OTLP/JSON, Phoenix or Langfuse export. For exports with GenAI evaluation events, `--score-below` also selects low scores. Langfuse scores are a separate export and are not read by this option. Supply a redaction module, or explicitly opt out with `--no-redact`. The command writes a draft and a separate evidence file with the observed output and spans; it does not turn a potentially wrong answer into `expected`. Review both before committing.
+Use `trialkit cases from-traces --error` to select traces that have an error span from an OTLP/JSON, Phoenix or Langfuse export. Without a filter, every trace matches, up to the default limit of 50. For exports with GenAI evaluation events, `--score-below` also selects low scores. Langfuse scores are a separate export and are not read by this option. Supply a redaction module, or explicitly opt out with `--no-redact`. The command writes a draft and a separate evidence file with the observed output and spans; it does not turn a potentially wrong answer into `expected`. Review both before committing.
 
 The [CLI reference](../packages/cli/README.md#cases-from-trace-exports) lists the flags. The [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs also accept custom pickers and redactors.
 

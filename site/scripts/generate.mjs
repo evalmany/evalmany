@@ -12,6 +12,7 @@
 //   python/*/README.md             ->  reference/python/<name>
 //   examples/*/README.md           ->  examples/<name>
 //   README.md, `## Packages`       ->  reference (the grouped package tables)
+//   README sections                ->  requirements, pre-release, reports, other tools
 //   README.md, its top             ->  the landing page (see `landing.mjs`)
 import {
   existsSync,
@@ -24,10 +25,11 @@ import {
 } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import GithubSlugger from 'github-slugger';
 import { renderComparisonPages } from '../../scripts/comparison.mjs';
 import { readLanding } from './landing.mjs';
 import { createResolver, linkEdits } from './links.mjs';
-import { applyEdits, parse, span, toText } from './markdown.mjs';
+import { applyEdits, describe, parse, span, toText } from './markdown.mjs';
 import { document, planSource, renderPlan } from './pages.mjs';
 import { BRANCH, GITHUB_URL } from './repo.mjs';
 
@@ -52,6 +54,10 @@ const generatedPaths = [
   'contributing.md',
   'comparison.md',
   'comparison',
+  'requirements-and-install.md',
+  'before-the-first-release.md',
+  'reports-and-ci.md',
+  'use-something-else-when.md',
 ];
 
 /** The grouped tables of `## Packages`, and the files that their links name. */
@@ -141,7 +147,7 @@ export function sourceFiles(root = repoRoot) {
  * The route of every page of the site, each with the ids of its headings, for the links that name a
  * page by its public address. The home page and the packages page (`reference`) have no known ids.
  */
-function routesOf(plans) {
+function routesOf(plans, sections = []) {
   const routes = new Map([
     ['', null],
     ['reference', null],
@@ -154,6 +160,7 @@ function routesOf(plans) {
       if (hash) routes.get(route).add(hash);
     }
   }
+  for (const section of sections) routes.set(section.slug, section.ids);
   return routes;
 }
 
@@ -165,8 +172,10 @@ function planSite(root) {
   const plans = sourcesOf(root, table.files).map((source) =>
     planSource(source, source.markdown ?? read(source.file)),
   );
-  // The README is the home page. Its sections are not pages, so a link to one goes to GitHub.
-  const pages = new Map([['README.md', { file: 'README.md', route: '', anchors: null }]]);
+  const sections = readmeSections(readme);
+  const pages = new Map([
+    ['README.md', { file: 'README.md', route: '', anchors: readmeAnchors(readme, sections) }],
+  ]);
   for (const { spec, anchors } of plans) {
     // A page that is made from data is not its data file: a link to the file goes to GitHub.
     if (spec.markdown === undefined) {
@@ -175,11 +184,11 @@ function planSite(root) {
   }
   const resolve = createResolver({
     pages,
-    routes: routesOf(plans),
+    routes: routesOf(plans, sections),
     exists: (path) => existsSync(join(root, path)),
     isDirectory: (path) => existsSync(join(root, path)) && statSync(join(root, path)).isDirectory(),
   });
-  return { plans, resolve, readme, table };
+  return { plans, resolve, readme, table, sections };
 }
 
 /** The grouped package tables of the README, with links to pages of the site. */
@@ -211,7 +220,7 @@ function packagesPage({ readme, table, resolve, problems }) {
  * heading that does not exist) makes it throw, and the message lists all of them.
  */
 export function generate({ root = repoRoot, out = docsDir, landing = landingFile } = {}) {
-  const { plans, resolve, readme, table } = planSite(root);
+  const { plans, resolve, readme, table, sections } = planSite(root);
   const problems = [];
   const files = new Map();
   for (const plan of plans) {
@@ -219,6 +228,10 @@ export function generate({ root = repoRoot, out = docsDir, landing = landingFile
   }
   const hub = packagesPage({ readme, table, resolve, problems });
   files.set(hub.path, hub.content);
+  for (const section of sections) {
+    const page = readmeSectionPage({ readme, section, resolve, problems });
+    files.set(page.path, page.content);
+  }
   const copy = readLanding(readme, (from, url) => {
     try {
       return resolve(from, url);
@@ -236,6 +249,126 @@ export function generate({ root = repoRoot, out = docsDir, landing = landingFile
   write(out, files);
   writeIfChanged(landing, `${JSON.stringify(copy, null, 2)}\n`);
   return [...files.keys()];
+}
+
+/** README sections that are their own pages. The slug is the GitHub id of the heading. */
+const README_PAGES = new Set([
+  'requirements-and-install',
+  'before-the-first-release',
+  'reports-and-ci',
+  'use-something-else-when',
+]);
+
+/** README headings that already have a page, so a link to them stays on the site. */
+const README_ALIASES = new Map([
+  ['why-trialkit', { route: '', hash: 'why' }],
+  ['start-here', { route: '', hash: 'start' }],
+  ['packages', { route: 'reference', hash: '' }],
+  ['typescript', { route: 'reference', hash: 'typescript' }],
+  ['python', { route: 'reference', hash: 'python' }],
+]);
+
+function headingSlugs(readme) {
+  const tree = parse(readme);
+  const slugger = new GithubSlugger();
+  const headings = tree.children
+    .filter((node) => node.type === 'heading')
+    .map((heading) => ({
+      heading,
+      slug: slugger.slug(toText(heading)),
+      at: span(heading).start,
+    }));
+  return { tree, headings };
+}
+
+/** The `##` sections of the README that the site publishes, excluding the comparison block. */
+function readmeSections(readme) {
+  const { tree, headings } = headingSlugs(readme);
+  const marker = readme.indexOf('<!-- comparison:start -->');
+  const sections = [];
+  for (const [index, item] of headings.entries()) {
+    if (item.heading.depth !== 2 || !README_PAGES.has(item.slug)) continue;
+    const start = span(item.heading).end;
+    const next = headings.slice(index + 1).find((candidate) => candidate.heading.depth <= 2);
+    let end = next ? next.at : readme.length;
+    if (marker >= start && marker < end) end = marker;
+    sections.push({
+      slug: item.slug,
+      title: toText(item.heading),
+      start,
+      end,
+      ids: new Set(),
+      tree,
+    });
+  }
+  return sections;
+}
+
+function readmeAnchors(readme, sections) {
+  const { headings } = headingSlugs(readme);
+  const anchors = new Map();
+  for (const item of headings) {
+    const section = sections.find(
+      (candidate) => item.at >= candidate.start && item.at < candidate.end,
+    );
+    if (item.heading.depth === 2 && README_PAGES.has(item.slug)) {
+      anchors.set(item.slug, { route: item.slug, hash: '' });
+    } else if (section && item.heading.depth > 2) {
+      const hash = sectionHash(headings, section, item.slug);
+      section.ids.add(hash);
+      anchors.set(item.slug, { route: section.slug, hash });
+    } else {
+      anchors.set(item.slug, README_ALIASES.get(item.slug) ?? { github: true });
+    }
+  }
+  return anchors;
+}
+
+/** The id of a heading on its section page. The page does not repeat the `##` title. */
+function sectionHash(headings, section, slug) {
+  const slugger = new GithubSlugger();
+  let hash = '';
+  for (const item of headings) {
+    if (item.at < section.start || item.at >= section.end || item.heading.depth <= 2) continue;
+    hash = slugger.slug(toText(item.heading));
+    if (item.slug === slug) return hash;
+  }
+  return hash;
+}
+
+function readmeSectionPage({ readme, section, resolve, problems }) {
+  const children = section.tree.children.filter((node) => {
+    const range = span(node);
+    return range.start >= section.start && range.end <= section.end;
+  });
+  const root = {
+    type: 'root',
+    children,
+    position: children[0]?.position,
+  };
+  const edits = linkEdits({
+    file: 'README.md',
+    source: readme,
+    root,
+    resolve,
+    problems,
+  }).map((edit) => ({
+    ...edit,
+    start: edit.start - section.start,
+    end: edit.end - section.start,
+  }));
+  const paragraph = children.find((node) => node.type === 'paragraph');
+  return {
+    path: `${section.slug}.md`,
+    content: document({
+      title: section.title,
+      description: paragraph ? describe(paragraph) : '',
+      editUrl: `${GITHUB_URL}/edit/${BRANCH}/README.md`,
+      order: 0,
+      generatedFrom: 'README.md',
+      body: applyEdits(readme.slice(section.start, section.end), edits).trim(),
+    }),
+  };
 }
 
 function writeIfChanged(file, content) {

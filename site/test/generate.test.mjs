@@ -141,6 +141,25 @@ test('the home page has the words of the README', () => {
   assert.ok(landing.example.code.includes('describeEval'));
 });
 
+test('install, reports and the example stay on the site', () => {
+  const { pages, landing } = generateHere();
+  assert.equal(landing.outputTitle, 'npx vitest run --reporter=verbose');
+  assert.ok(landing.prerelease.includes(siteUrl('before-the-first-release')));
+  assert.equal(landing.prerelease.includes('github.com'), false);
+  const guide = pages.get('guide/index.md');
+  assert.ok(guide.includes(`](${siteUrl('requirements-and-install')})`));
+  assert.match(
+    pages.get('requirements-and-install.md'),
+    /`npm install --save-dev @trialkit\/core @trialkit\/vitest vitest`/,
+  );
+  assert.ok(pages.has('before-the-first-release.md'));
+  assert.match(
+    pages.get('reports-and-ci.md'),
+    /^npx trialkit report eval-results --out eval-results\/report\.html$/m,
+  );
+  assert.ok(landing.start.some((item) => item.includes(siteUrl('examples/minimal'))));
+});
+
 test('a page that no source makes any more is removed, and other files stay', () => {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
   try {

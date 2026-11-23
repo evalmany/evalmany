@@ -8,7 +8,7 @@ Export run, case, trial and recorded agent spans through an OpenTelemetry tracer
 pip install trialkit-report-otel
 ```
 
-Depends on `trialkit-core` and `opentelemetry-api>=1.45.2,<2` only; your installed API is used. Python 3.11 or later. 1.45.2 is the first release that no advisory affects: `opentelemetry-api` 1.45.1 and earlier have [GHSA-mf5v-w3w3-f6cg](https://github.com/advisories/GHSA-mf5v-w3w3-f6cg), and 1.45.0 and earlier also [GHSA-xcq7-p3pf-p88h](https://github.com/advisories/GHSA-xcq7-p3pf-p88h). CI tests that release. Register a tracer provider (`opentelemetry-sdk` and an exporter) in your app, or no span is exported.
+Requires Python 3.11 or later, `trialkit-core` and `opentelemetry-api>=1.45.2,<2`; your installed API is used. 1.45.2 is the first release that no advisory affects: `opentelemetry-api` 1.45.1 and earlier have [GHSA-mf5v-w3w3-f6cg](https://github.com/advisories/GHSA-mf5v-w3w3-f6cg), and 1.45.0 and earlier also [GHSA-xcq7-p3pf-p88h](https://github.com/advisories/GHSA-xcq7-p3pf-p88h). CI tests that release. Register a tracer provider (`opentelemetry-sdk` and an exporter) in your app, or no span is exported.
 
 ## Example
 

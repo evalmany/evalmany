@@ -8,6 +8,8 @@ uvx trialkit report eval-results --format markdown
 uvx trialkit compare base-results eval-results --format markdown --fail-on-regression
 ```
 
+Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is needed.
+
 ## Init
 
 `trialkit init` sets up evals in a pytest project: an example eval, the development dependencies in `pyproject.toml`, an `eval-results/` ignore rule and a GitHub pull-request workflow. The default fake model runs offline, with no key.

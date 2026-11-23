@@ -4,9 +4,7 @@ Move the eval into the test runner that already tests your app: the task calls t
 
 ## From OpenAI Evals
 
-<!-- Date-bound: after 2026-11-30, put the shutdown sentence in the past tense or cut it, and cut Export before the shutdown. This is the one doc that states the date; the others link here. -->
-
-Use this when your evals run on OpenAI Evals. Its dashboard, its API and its eval graders have been [read-only since 2026-10-31](https://developers.openai.com/api/docs/guides/evals) and will [shut down on 2026-11-30](https://developers.openai.com/api/docs/deprecations). [Export what you need](#export-before-the-shutdown) first.
+Use this when your evals run on OpenAI Evals. OpenAI lists [2026-10-31 as the read-only date](https://developers.openai.com/api/docs/guides/evals) for its dashboard, API and eval graders, and [2026-11-30 as the shutdown date](https://developers.openai.com/api/docs/deprecations). If access is still available, [export what you need](#export-before-the-shutdown) before the shutdown.
 
 OpenAI defines the left column in its [graders guide](https://developers.openai.com/api/docs/guides/graders) and [Evals API reference](https://developers.openai.com/api/reference/resources/evals). The right column is in the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
 
@@ -66,7 +64,7 @@ A trial ends in `error` for an outage or an unreadable judge reply; a wrong answ
 
 ### Export before the shutdown
 
-OpenAI's [guide to promptfoo](https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo) recreates each eval by hand and needs no export. The read endpoints of the [Evals API](https://developers.openai.com/api/reference/resources/evals) return what you can keep. Save their JSON:
+OpenAI's [guide to promptfoo](https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo) recreates each eval by hand and needs no export. Before the shutdown, save the JSON from the read endpoints of the [Evals API](https://developers.openai.com/api/reference/resources/evals):
 
 - `GET /v1/evals` and `GET /v1/evals/{eval_id}`: each eval's data schema and `testing_criteria`, which are your graders.
 - `GET /v1/evals/{eval_id}/runs` and `GET /v1/evals/{eval_id}/runs/{run_id}`: the prompt template, the model, the sampling parameters, the usage and the counts of each run.
@@ -101,7 +99,7 @@ A hash keeps the id of a case when you insert or reorder rows, and an edit of th
 
 ## From Evalite
 
-Use this when your evals are `*.eval.ts` files that the `evalite` command runs. The maintainer [deprecated Evalite on 2026-11-09](https://github.com/mattpocock/evalite#evalite-is-deprecated). The repository is archived, and the README names Langfuse as the replacement. npm tags 0.19.0 as `latest` and 1.0.0-beta.16 as `beta`, and [marks both deprecated](https://registry.npmjs.org/evalite/latest). The table names the release when they differ.
+Use this when your evals are `*.eval.ts` files that the `evalite` command runs. The maintainer [deprecated Evalite on 2026-11-09](https://github.com/mattpocock/evalite/commit/4129d73f). The repository is archived, and the [README names Langfuse as the replacement](https://github.com/mattpocock/evalite#evalite-is-deprecated). npm tags 0.19.0 as `latest` and 1.0.0-beta.16 as `beta`, and [marks both deprecated](https://registry.npmjs.org/evalite/latest). The table names the release when they differ.
 
 Evalite runs on Vitest, so you keep the runner. `@trialkit/vitest` needs Vitest ^4.1.12 or ^5.0.3 ([Requirements](../README.md#requirements-and-install)). Move the prompt and the model call out of the `task` into the function that production runs, then let the task call it.
 
@@ -197,7 +195,7 @@ const result = await runEval(evaluation, {
 if (!result.summary.ok || result.reporterErrors.length > 0) process.exitCode = 1;
 ```
 
-Four differences change how you read the first run:
+Differences that change how you read the first run:
 
 - **Pass or fail.** Each Evalite scorer returns a number from 0 to 1, and Evalite averages every score of the run ([source](https://github.com/mattpocock/evalite/blob/4129d73f/packages/evalite/src/reporter.ts#L226-L229)). A trial passes only when every score passes, so give each scorer that you write a pass rule: `{ value, pass }`.
 - **Error or fail.** Evalite records every throw as a failed result with no scores ([source](https://github.com/mattpocock/evalite/blob/4129d73f/packages/evalite/src/evalite.ts#L391-L413)). trialkit ends a trial in `error` for an outage and in `fail` for a wrong answer ([Errors and failures](guide.md#errors-and-failures)).

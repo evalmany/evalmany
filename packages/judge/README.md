@@ -8,7 +8,9 @@ Model-graded scorers for rubrics, fixed labels, built-in metrics and recorded ag
 npm install --save-dev @trialkit/judge @trialkit/core @trialkit/vitest vitest
 ```
 
-The example below runs in Vitest; any runner adapter works. `@trialkit/core` is a peer, and the package has no dependencies. `@trialkit/judge/openai` accepts the app's OpenAI-compatible client by shape and declares no SDK peer. Chat works with `openai` 4.55.0 or later; Responses needs 4.87.0 or later. `@trialkit/judge/anthropic` accepts the app's Anthropic SDK client and has the optional peer `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`. `@trialkit/judge/ai-sdk` needs the optional peer `ai` `^6.0.214 || ^7.0.4`. `@trialkit/judge/yaml` reads files (Node.js, Bun and Deno) and needs the optional peer `@trialkit/cases` with its parser: `npm install --save-dev @trialkit/cases yaml`. The package needs Node.js 22.23.4 or later, or another runtime that has `crypto.subtle`.
+Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. The runtime-neutral subpaths also work in other runtimes with `crypto.subtle`. `@trialkit/core` is a peer; optional peers are `@anthropic-ai/sdk` `>=0.91.1 <1.0.0 || ^1.0.0`, `ai` `^6.0.214 || ^7.0.4` and `@trialkit/cases`. The package has no runtime dependencies.
+
+The example below runs in Vitest; any runner adapter works. `@trialkit/judge/openai` accepts the app's OpenAI-compatible client by shape and declares no SDK peer. Chat works with `openai` 4.55.0 or later; Responses needs 4.87.0 or later. `@trialkit/judge/anthropic` accepts the app's Anthropic SDK client. `@trialkit/judge/ai-sdk` uses your installed `ai` peer. `@trialkit/judge/yaml` reads files (Node.js, Bun and Deno) and needs `@trialkit/cases` with its parser: `npm install --save-dev @trialkit/cases yaml`.
 
 ## Example
 

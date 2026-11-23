@@ -4,7 +4,7 @@
 import { getEntry } from 'astro:content';
 import { Badge, Code, LinkButton } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import { BRANCH, GITHUB_URL, siteUrl } from '../../scripts/repo.mjs';
+import { siteUrl } from '../../scripts/repo.mjs';
 import landing from '../generated/landing.json';
 
 // The home page. It is a page of its own, not a page of the docs, and its words come from the
@@ -12,8 +12,11 @@ import landing from '../generated/landing.json';
 
 // A page that this one links to must exist: the build fails when it does not.
 if (!(await getEntry('docs', 'guide'))) throw new Error('The home page links to a missing guide.');
+if (!(await getEntry('docs', 'examples/minimal'))) {
+  throw new Error('The home page links to a missing example.');
+}
 
-const examples = `${GITHUB_URL}/tree/${BRANCH}/examples/minimal`;
+const examples = siteUrl('examples/minimal');
 
 // What search engines and link previews show: the tagline as the title, the first paragraph as text.
 const title = `trialkit: ${landing.tagline}`;
@@ -60,7 +63,12 @@ const description = landing.intro
       <h2 id="example">Example</h2>
       <Code code={landing.example.code} lang="ts" title={landing.example.title} />
       {landing.caption && <p class="note" set:html={landing.caption} />}
-      <Code code={landing.output} lang="text" frame="terminal" title="pnpm test" />
+      <Code
+        code={landing.output}
+        lang="text"
+        frame="terminal"
+        title={landing.outputTitle || undefined}
+      />
     </section>
 
     <section aria-labelledby="why">

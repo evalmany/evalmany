@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-11-12",
+  "snapshot": "2026-11-23",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
@@ -975,11 +975,11 @@
           "verified": true
         },
         "installPackages": {
-          "value": "2 (@trialkit/core and one runner adapter; the runner is a peer you already have)",
-          "short": "2",
+          "value": "37 packages, including @trialkit/core, @trialkit/vitest and Vitest 5.1.1",
+          "short": "37",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
-          "retrieved": "2026-11-07",
-          "method": "Counted from the manifests, not a registry dry run (unpublished): core and each adapter declare no dependencies; the adapter peers on @trialkit/core and its runner",
+          "retrieved": "2026-11-23",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh project> <core tarball> <vitest adapter tarball>; added count for the packed 0.1.0 packages on Windows x64, Node 24.22.2, npm 11.19.1; default peer and optional resolution, no installed runner or lockfile",
           "verified": true
         },
         "runner": {
@@ -3268,11 +3268,11 @@
           "verified": true
         },
         "trialkit": {
-          "value": "@trialkit/core has no dependencies. An adapter peers on core and your runner, so 2 packages install (0.1.0, unpublished)",
+          "value": "@trialkit/core and @trialkit/vitest declare no dependencies. Installing both tarballs in a fresh project adds 37 packages, including the Vitest peer.",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json",
           "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json"],
-          "retrieved": "2026-11-09",
-          "method": "Counted from the manifests, not a registry dry run (unpublished): core and each adapter declare no dependencies; the adapter peers on @trialkit/core and its runner",
+          "retrieved": "2026-11-23",
+          "method": "Read dependencies in both manifests. Measured the packed 0.1.0 packages with npm 11.19.1, as described in trialkit's installPackages fact.",
           "verified": true
         }
       },

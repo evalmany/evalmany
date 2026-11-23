@@ -31,8 +31,9 @@ const decode = (text) => {
  *
  * `pages` maps the repository path of each source that has a page on the site to
  * `{ file, route, anchors }`. `anchors` maps each heading id of the source to the page and the id
- * that the heading has on the site, or it is `null` when only the page (not its headings) is
- * known: the README is the home page, and its sections are not pages.
+ * that the heading has on the site, or it is `null` when the ids are not known. A README heading
+ * with `github: true` stays on GitHub; any other anchor is a page of the site. A hash that is not
+ * in `anchors` is an error.
  *
  * `routes` maps the route of every page of the site, also a page that no repository file has, to
  * the set of its heading ids, or to `null` when the ids are not known (the home page). A link by
@@ -54,6 +55,7 @@ export function createResolver({ pages, exists, isDirectory, routes = new Map() 
     if (page.anchors === null) return githubUrl(page.file, rawHash);
     const anchor = page.anchors.get(hash) ?? page.anchors.get(hash.toLowerCase());
     if (!anchor) throw new Error(`${page.file} has no heading "#${hash}"`);
+    if (anchor.github) return githubUrl(page.file, rawHash);
     return siteUrl(anchor.route, anchor.hash);
   }
 
