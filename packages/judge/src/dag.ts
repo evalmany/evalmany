@@ -1,5 +1,9 @@
 import type {
+  DecisionAnswer,
+  DecisionClient,
+  DecisionQuestion,
   EvalCase,
+  JsonValue,
   ModelClient,
   ModelReply,
   ScoreArgs,
@@ -19,6 +23,7 @@ import {
   graphText,
   unitOption,
 } from './dag-graph.js';
+import { askDecisions, confidenceOf, decisionClientOf } from './decision-run.js';
 import { checkFunction, checkModel, checkName, choicesText } from './engine.js';
 import { dagTaskV1 } from './generation-templates.js';
 import { checkWellFormed, temperatureOption } from './options.js';
@@ -37,7 +42,8 @@ export type { DagJudgmentNode, DagNode, DagTaskNode, DagVerdictNode } from './da
 
 /** Options for a decision graph. No model or provider is selected by the package. */
 export interface DagJudgeOptions<I = unknown, O = unknown, E = unknown> {
-  model: ModelClient;
+  model?: ModelClient | undefined;
+  decisions?: DecisionClient | undefined;
   graph: readonly DagNode<I, O, E>[];
   name?: string | undefined;
   input?: ((input: I) => string | undefined) | undefined;
@@ -67,10 +73,13 @@ export interface DagPathEntry {
   question: string;
   answer: string | boolean | number;
   reason: string;
+  probabilities?: Readonly<Record<string, number>> | undefined;
+  confidence?: number | undefined;
 }
 
 const OPTIONS = optionNames<DagJudgeOptions>({
   model: true,
+  decisions: true,
   graph: true,
   name: true,
   input: true,
@@ -81,6 +90,7 @@ const OPTIONS = optionNames<DagJudgeOptions>({
 });
 const CONVERSATION_OPTIONS = optionNames<ConversationDagJudgeOptions>({
   model: true,
+  decisions: true,
   graph: true,
   name: true,
   input: true,
@@ -118,7 +128,9 @@ function reference<I, O, E>(options: DagJudgeOptions<I, O, E>, evalCase: EvalCas
 }
 
 function checkOptions<I, O, E>(options: DagJudgeOptions<I, O, E>): CheckedGraph<I, O, E> {
-  checkModel('dagJudge', options.model);
+  if (options.decisions !== undefined) decisionClientOf(options.decisions, 'dagJudge: decisions');
+  if (options.model !== undefined || options.decisions === undefined)
+    checkModel('dagJudge', options.model);
   checkName('dagJudge', options.name);
   if (options.name !== undefined) graphText('name', options.name);
   for (const key of ['input', 'output'] as const) checkFunction('dagJudge', key, options[key]);
@@ -127,10 +139,16 @@ function checkOptions<I, O, E>(options: DagJudgeOptions<I, O, E>): CheckedGraph<
   if (typeof options.expected === 'string') checkWellFormed('dagJudge: expected', options.expected);
   temperatureOption('dagJudge', options.temperature);
   unitOption('threshold', options.threshold === undefined ? 0.5 : options.threshold);
-  return checkGraph(options.graph);
+  const graph = checkGraph(options.graph);
+  if (options.model === undefined) {
+    for (const node of graph.nodes.values()) {
+      if (node.kind === 'task') throw new TypeError('dagJudge: model is required for task nodes');
+    }
+  }
+  return graph;
 }
 
-/** Executes one selected path, with a strict model call at each task and judgment. */
+/** Executes one selected path, with model tasks and model or decision judgments. */
 export function dagJudge<I = unknown, O = unknown, E = unknown>(
   options: DagJudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
@@ -248,12 +266,70 @@ function taskReply(reply: ModelReply): { answer: string; reason: string } {
   return { answer, reason };
 }
 
-async function visit(
-  node: DagTaskNode | DagJudgmentNode,
-  options: Pick<DagJudgeOptions, 'model' | 'temperature'>,
+async function visitDecision(
+  node: DagJudgmentNode,
+  client: DecisionClient,
   context: string,
   ctx: TrialContext,
 ) {
+  const question: DecisionQuestion =
+    node.labels === undefined
+      ? { kind: 'yesNo', name: node.id, text: node.question }
+      : { kind: 'choice', name: node.id, text: node.question, options: [...node.labels] };
+  const { answers, model } = await askDecisions({
+    client,
+    state: JSON.parse(context) as JsonValue,
+    questions: [question],
+    signal: ctx.signal,
+    addUsage: (usage) => ctx.addUsage(usage),
+  });
+  checkActive(ctx);
+  const reply = answers.get(node.id) as Exclude<DecisionAnswer, { kind: 'score' }>;
+  let answer: string | boolean;
+  let probabilities: Readonly<Record<string, number>>;
+  if (reply.kind === 'yesNo') {
+    answer = reply.probability >= 0.5;
+    probabilities = { yes: reply.probability, no: 1 - reply.probability };
+  } else {
+    const labels = node.labels as readonly string[];
+    let best = -1;
+    answer = labels[0] as string;
+    for (const label of labels) {
+      const p = reply.probabilities[label] as number;
+      if (p > best) {
+        best = p;
+        answer = label;
+      }
+    }
+    probabilities = Object.fromEntries(
+      labels.map((option) => [option, reply.probabilities[option] as number]),
+    );
+  }
+  const label = String(answer);
+  return {
+    entry: {
+      id: node.id,
+      kind: node.kind,
+      question: node.question,
+      answer,
+      reason: 'Decision answer.',
+      probabilities,
+      confidence: confidenceOf(reply),
+    },
+    next: node.edges[label] as string,
+    model,
+    label,
+  };
+}
+
+async function visit(
+  node: DagTaskNode | DagJudgmentNode,
+  options: Pick<DagJudgeOptions, 'model' | 'decisions' | 'temperature'>,
+  context: string,
+  ctx: TrialContext,
+) {
+  if (node.kind === 'judgment' && options.decisions !== undefined)
+    return visitDecision(node, options.decisions, context, ctx);
   let template: JudgeTemplate | GenerationTemplate = dagTaskV1;
   if (node.kind === 'judgment') template = node.labels === undefined ? dagVerdictV1 : dagChoiceV1;
   const labels = node.kind === 'judgment' ? (node.labels ?? []) : [];
@@ -265,7 +341,7 @@ async function visit(
     context,
     choices: choicesText(choices),
   });
-  const reply = await ask(options.model, template, prompt, options.temperature, ctx);
+  const reply = await ask(options.model as ModelClient, template, prompt, options.temperature, ctx);
   if (node.kind === 'task') {
     return {
       entry: { id: node.id, kind: node.kind, question: node.question, ...taskReply(reply) },
@@ -331,7 +407,7 @@ function createDag<I, O, E>(
   window?: DagTurnWindow,
 ): Scorer<I, O, E> {
   const graph = checkOptions(options);
-  const { model, temperature } = options;
+  const { model, decisions, temperature } = options;
   const threshold = options.threshold === undefined ? 0.5 : options.threshold;
   let identity: Promise<Record<string, unknown>> | undefined;
   async function record() {
@@ -349,10 +425,11 @@ function createDag<I, O, E>(
       threshold,
       evidence: window === undefined ? 'canonical-json' : 'conversation-window@2',
       window: window ?? null,
+      ...(decisions !== undefined && { decisions: decisions.id }),
     };
     return {
       template: 'dag@1',
-      model: model.id,
+      model: model?.id ?? decisions?.id,
       promptSource: 'built-in',
       promptHash: await hash({ graphHash, templates: TEMPLATES }),
       ...settings,
@@ -395,7 +472,7 @@ function createDag<I, O, E>(
           });
         }
         const context = canonicalJson({ ...evidence, path });
-        const step = await visit(node, { model, temperature }, context, args.ctx);
+        const step = await visit(node, { model, decisions, temperature }, context, args.ctx);
         path.push(step.entry);
         id = step.next;
         label = step.label ?? label;

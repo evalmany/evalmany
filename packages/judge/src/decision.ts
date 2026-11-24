@@ -1,14 +1,11 @@
-import {
-  type DecisionClient,
-  type DecisionQuestion,
-  type DecisionReply,
-  type EvalCase,
-  infrastructureError,
-  type JsonValue,
-  type Scorer,
-  type Span,
-  type TokenUsage,
-  type TrialContext,
+import type {
+  DecisionAnswer,
+  DecisionClient,
+  DecisionQuestion,
+  EvalCase,
+  JsonValue,
+  Scorer,
+  Span,
 } from '@trialkit/core';
 import { configText, rejectUnknownKeys } from '@trialkit/core/internal';
 import {
@@ -18,8 +15,7 @@ import {
   misuseError,
   sha256Hex,
 } from '@trialkit/core/util';
-import { DecisionResponseError } from './decision-error.js';
-import { modelCallFailed } from './reply.js';
+import { askDecisions, confidenceOf, decisionClientOf, probability } from './decision-run.js';
 
 /** A question and its local scoring rule. */
 export type DecisionJudgeQuestion =
@@ -55,17 +51,12 @@ interface Breakdown {
   passed?: boolean | null;
 }
 const OPTIONS = ['client', 'questions', 'name', 'version', 'state', 'threshold', 'strict'];
-const TOLERANCE = 0.000001;
 
 function nonblank(value: unknown, option: string): asserts value is string {
   if (typeof value !== 'string' || value.trim() === '')
     throw new TypeError(
       `decisionJudge: ${option} must be a nonblank string, got ${describeValue(value)}`,
     );
-}
-
-function probability(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 function checkedLevels(levels: unknown, where: string): string[] {
@@ -141,104 +132,10 @@ function requestQuestions(questions: readonly Question[]): DecisionQuestion[] {
   });
 }
 
-function unreadable(problem: string): never {
-  throw infrastructureError(`decision judge reply unreadable: ${problem}`);
-}
-
-/** Check a client's usage before the trial can classify it as caller misuse. */
-function recordUsage(ctx: Pick<TrialContext, 'addUsage'>, raw: unknown): void {
-  if (raw === undefined) return;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) unreadable('invalid usage');
-  const usage = raw as Record<string, unknown>;
-  const fields = [
-    'inputTokens',
-    'outputTokens',
-    'cachedInputTokens',
-    'reasoningTokens',
-    'cost',
-  ] as const;
-  if (Object.keys(usage).length && !fields.some((field) => field in usage))
-    unreadable('invalid usage');
-  const snapshot: TokenUsage = {};
-  for (const field of fields) {
-    const value = usage[field];
-    if (value == null) continue;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-      unreadable(`invalid usage ${field}`);
-    snapshot[field] = value;
-  }
-  if (!Number.isFinite((snapshot.inputTokens ?? 0) + (snapshot.outputTokens ?? 0)))
-    unreadable('invalid usage token counts');
-  ctx.addUsage(snapshot);
-}
-
-/** The single validation of the provider-neutral reply, before scoring. */
-function distributionValues(
-  q: Exclude<Question, { kind: 'yesNo' }>,
-  probabilities: unknown,
-): unknown[] {
-  if (q.kind === 'score') {
-    if (!Array.isArray(probabilities) || probabilities.length !== q.levels.length)
-      unreadable(`answer ${q.name} has wrong levels`);
-    return probabilities;
-  }
-  if (!isPlainObject(probabilities)) unreadable(`answer ${q.name} has wrong options`);
-  const labels = Object.keys(q.options).sort();
-  if (
-    Object.keys(probabilities).length !== labels.length ||
-    labels.some((label) => !Object.hasOwn(probabilities, label))
-  )
-    unreadable(`answer ${q.name} has wrong options`);
-  return labels.map((label) => probabilities[label]);
-}
-
-function validateAnswer(q: Question, answer: Record<string, unknown> | undefined): void {
-  if (!answer) unreadable(`answer ${q.name} has a missing or wrong kind`);
-  const { kind, probability: yes, confidence, probabilities } = answer;
-  if (kind !== q.kind) unreadable(`answer ${q.name} has a missing or wrong kind`);
-  if (confidence !== undefined && !probability(confidence))
-    unreadable(`answer ${q.name} has an invalid confidence`);
-  if (q.kind === 'yesNo') {
-    if (!probability(yes)) unreadable(`answer ${q.name} has an invalid probability`);
-    return;
-  }
-  const values = distributionValues(q, probabilities);
-  if (
-    !values.every(probability) ||
-    Math.abs((values as number[]).reduce((sum, p) => sum + p, 0) - 1) > TOLERANCE
-  )
-    unreadable(`answer ${q.name} has an invalid distribution`);
-}
-
-function validateReply(
-  reply: DecisionReply,
-  questions: readonly Question[],
-): Map<string, Record<string, unknown>> {
-  if (
-    !isPlainObject(reply) ||
-    typeof reply.model !== 'string' ||
-    reply.model === '' ||
-    !Array.isArray(reply.answers)
-  )
-    unreadable('model and answers are required');
-  const answers = new Map<string, Record<string, unknown>>();
-  for (const raw of reply.answers) {
-    if (!isPlainObject(raw)) unreadable('answers must have distinct question names');
-    const { name } = raw;
-    if (typeof name !== 'string' || answers.has(name))
-      unreadable('answers must have distinct question names');
-    answers.set(name, raw);
-  }
-  if (answers.size !== questions.length) unreadable('every question must be answered exactly once');
-  for (const q of questions) validateAnswer(q, answers.get(q.name));
-  return answers;
-}
-
 function choiceBreakdown(
   q: Extract<Question, { kind: 'choice' }>,
   ps: Record<string, number>,
-  reportedConfidence: unknown,
-): Pick<Breakdown, 'value' | 'probabilities' | 'confidence' | 'passed'> {
+): Pick<Breakdown, 'value' | 'probabilities' | 'passed'> {
   const labels = Object.keys(q.options).sort();
   const probabilities = Object.fromEntries(labels.map((label) => [label, ps[label] as number]));
   let excluded = 0;
@@ -246,11 +143,9 @@ function choiceBreakdown(
   let credited = 0;
   let best = -1;
   let bestCredit = 0;
-  let top = 0;
   for (const label of labels) {
     const credit = q.options[label] as number | null;
     const p = ps[label] as number;
-    top = Math.max(top, p);
     if (credit === null) excluded += p;
     else {
       mass += p;
@@ -265,33 +160,30 @@ function choiceBreakdown(
   return {
     value,
     probabilities,
-    confidence: (reportedConfidence as number | undefined) ?? Math.abs(2 * top - 1),
     passed: value === null ? null : bestCredit === 1,
   };
 }
 
 function breakdown(q: Question, answer: Record<string, unknown>, strict: boolean): Breakdown {
-  const { probability: yes, probabilities: distribution, confidence: reportedConfidence } = answer;
+  const { probability: yes, probabilities: distribution } = answer;
   let value: number | null;
   let probabilities: Record<string, number> | readonly number[];
-  let confidence: number;
+  const confidence = confidenceOf(answer as unknown as DecisionAnswer);
   let passed: boolean | null;
   if (q.kind === 'yesNo') {
     const p = yes as number;
     value = p;
     probabilities = { yes: p, no: 1 - p };
-    confidence = Math.abs(2 * p - 1);
     passed = p >= 0.5;
   } else if (q.kind === 'score') {
     const ps = distribution as number[];
     probabilities = [...ps];
     value = Math.min(1, ps.reduce((sum, p, index) => sum + index * p, 0) / (ps.length - 1));
     const top = Math.max(...ps);
-    confidence = (reportedConfidence as number | undefined) ?? Math.abs(2 * top - 1);
     passed = ps.indexOf(top) === ps.length - 1;
   } else {
-    const choice = choiceBreakdown(q, distribution as Record<string, number>, reportedConfidence);
-    ({ value, probabilities, confidence } = choice);
+    const choice = choiceBreakdown(q, distribution as Record<string, number>);
+    ({ value, probabilities } = choice);
     passed = choice.passed ?? null;
   }
   return {
@@ -341,16 +233,8 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
   options: DecisionJudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
   rejectUnknownKeys('decisionJudge', options, OPTIONS);
-  const { client, state } = options;
-  if (
-    !client ||
-    typeof client.id !== 'string' ||
-    client.id === '' ||
-    typeof client.decide !== 'function'
-  )
-    throw new TypeError(
-      `decisionJudge: client must be a DecisionClient, got ${describeValue(client)}`,
-    );
+  const client = decisionClientOf(options.client, 'decisionJudge: client');
+  const { state } = options;
   const name = options.name === undefined ? 'decision' : options.name;
   const version = options.version === undefined ? '1' : options.version;
   nonblank(name, 'name');
@@ -387,15 +271,13 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
       } catch {
         throw misuseError(`decisionJudge: state must be JSON for case ${evalCase.id}`);
       }
-      let reply: DecisionReply;
-      try {
-        reply = await client.decide({ state: json, questions: request }, ctx.signal);
-      } catch (error) {
-        if (error instanceof DecisionResponseError) recordUsage(ctx, error.usage);
-        throw modelCallFailed('judge', error);
-      }
-      recordUsage(ctx, reply?.usage);
-      const answers = validateReply(reply, questions);
+      const { answers, model } = await askDecisions({
+        client,
+        state: json,
+        questions: request,
+        signal: ctx.signal,
+        addUsage: (usage) => ctx.addUsage(usage),
+      });
       const rows = questions.map((q) =>
         breakdown(q, answers.get(q.name) as Record<string, unknown>, strict),
       );
@@ -415,7 +297,7 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
           judge: {
             template: `decision@${version}`,
             model: client.id,
-            replyModel: reply.model,
+            replyModel: model,
             promptHash: `sha256:${questionsHash}`,
             questionsHash: `sha256:${questionsHash}`,
             settingsHash: `sha256:${settingsHash}`,

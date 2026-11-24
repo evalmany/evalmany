@@ -2,31 +2,32 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
-import math
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, Literal, NotRequired, TypedDict, TypeGuard, cast
+from typing import Any, Literal, NotRequired, TypedDict, cast
 
 from trialkit.core import (
+    DecisionAnswer,
     DecisionClient,
     DecisionQuestion,
-    DecisionReply,
-    DecisionRequest,
     EvalCase,
-    InfrastructureError,
     Scorer,
     ScoreValue,
     Span,
-    TokenUsage,
     TrialContext,
     scorer,
 )
 from trialkit.core.adapter import misuse
 from trialkit.core.internal import utf16_order
-from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
+from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
-from ._decision_error import DecisionResponseError
+from ._decision_run import (
+    _finite,
+    _probability,
+    ask_decisions,
+    confidence_of,
+    decision_client_of,
+)
 
 
 class YesNoDecision(TypedDict):
@@ -50,19 +51,6 @@ class ChoiceDecision(TypedDict):
 
 
 DecisionJudgeQuestion = YesNoDecision | ScoreDecision | ChoiceDecision
-
-
-def _finite(value: object) -> TypeGuard[int | float]:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return False
-    try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
-
-
-def _probability(value: object) -> bool:
-    return _finite(value) and 0 <= cast(float, value) <= 1
 
 
 def _nonblank(value: object, option: str) -> None:
@@ -158,94 +146,13 @@ def _request_questions(questions: list[dict[str, Any]]) -> list[DecisionQuestion
     return result
 
 
-def _unreadable(message: str) -> InfrastructureError:
-    return InfrastructureError(f"decision judge reply unreadable: {message}")
-
-
-def _record_usage(ctx: TrialContext, usage: object) -> None:
-    if usage is None:
-        return
-    if not isinstance(usage, TokenUsage):
-        raise _unreadable("invalid usage")
-    values = (
-        usage.input_tokens,
-        usage.output_tokens,
-        usage.cached_input_tokens,
-        usage.reasoning_tokens,
-        usage.cost,
-    )
-    if any(value is not None and (not _finite(value) or value < 0) for value in values):
-        raise _unreadable("invalid usage")
-    if not _finite((usage.input_tokens or 0) + (usage.output_tokens or 0)):
-        raise _unreadable("invalid usage token counts")
-    ctx.add_usage(
-        usage.input_tokens,
-        usage.output_tokens,
-        cached_input_tokens=usage.cached_input_tokens,
-        reasoning_tokens=usage.reasoning_tokens,
-        cost=usage.cost,
-    )
-
-
-def _validate_answer(q: dict[str, Any], answer: dict[str, Any] | None) -> None:
-    name = q["name"]
-    if answer is None or answer.get("kind") != q["kind"]:
-        raise _unreadable(f"answer {name} has a missing or wrong kind")
-    if "confidence" in answer and not _probability(answer["confidence"]):
-        raise _unreadable(f"answer {name} has an invalid confidence")
-    if q["kind"] == "yesNo":
-        if not _probability(answer.get("probability")):
-            raise _unreadable(f"answer {name} has an invalid probability")
-        return
-    ps = answer.get("probabilities")
-    if q["kind"] == "score":
-        if not isinstance(ps, list | tuple) or len(ps) != len(q["levels"]):
-            raise _unreadable(f"answer {name} has wrong levels")
-        values = list(ps)
-    else:
-        if not isinstance(ps, dict) or set(ps) != set(q["options"]):
-            raise _unreadable(f"answer {name} has wrong options")
-        values = [ps[label] for label in q["options"]]
-    if not all(_probability(p) for p in values):
-        raise _unreadable(f"answer {name} has an invalid distribution")
-    total = 0.0
-    for p in values:
-        total += p
-    if abs(total - 1) > 0.000001:
-        raise _unreadable(f"answer {name} has an invalid distribution")
-
-
-def _validate(reply: DecisionReply, questions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    if (
-        not isinstance(reply, DecisionReply)
-        or not isinstance(reply.model, str)
-        or not reply.model
-        or not isinstance(reply.answers, list | tuple)
-    ):
-        raise _unreadable("model and answers are required")
-    answers: dict[str, dict[str, Any]] = {}
-    for raw in reply.answers:
-        if (
-            not isinstance(raw, dict)
-            or not isinstance(raw.get("name"), str)
-            or raw["name"] in answers
-        ):
-            raise _unreadable("answers must have distinct question names")
-        answers[raw["name"]] = raw
-    if len(answers) != len(questions):
-        raise _unreadable("every question must be answered exactly once")
-    for q in questions:
-        _validate_answer(q, answers.get(q["name"]))
-    return answers
-
-
 def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> dict[str, Any]:
     kind = q["kind"]
+    confidence = confidence_of(cast("DecisionAnswer", answer))
     if kind == "yesNo":
         p = answer["probability"]
         value: float | None = p
         probabilities: Any = {"yes": p, "no": 1 - p}
-        confidence = abs(2 * p - 1)
         passed: bool | None = p >= 0.5
     elif kind == "score":
         ps = list(answer["probabilities"])
@@ -255,7 +162,6 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
             total += index * p
         value = min(1.0, total / (len(ps) - 1))
         top = max(ps)
-        confidence = answer.get("confidence", abs(2 * top - 1))
         passed = ps.index(top) == len(ps) - 1
     else:
         ps = answer["probabilities"]
@@ -273,7 +179,6 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
                 if p > best:
                     best, best_credit = p, credit
         value = None if excluded >= 0.5 else credited / mass
-        confidence = answer.get("confidence", abs(2 * max(ps.values()) - 1))
         passed = None if value is None else best_credit == 1
     result = {
         "name": q["name"],
@@ -301,14 +206,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     strict: bool = False,
 ) -> Scorer[Any, Any, Any]:
     """Score one decision request per trial."""
-    if (
-        not isinstance(getattr(client, "id", None), str)
-        or not client.id
-        or not callable(getattr(client, "decide", None))
-    ):
-        raise TypeError(
-            f"decision_judge: client must be a DecisionClient, got {describe_value(client)}"
-        )
+    client = decision_client_of(client, "decision_judge: client")
     _nonblank(name, "name")
     _nonblank(version, "version")
     if state is not None and not callable(state):
@@ -338,18 +236,13 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
             raise misuse(
                 TypeError(f"decision_judge: state must be JSON for case {case.id}")
             ) from error
-        try:
-            reply = await client.decide(DecisionRequest(selected, _request_questions(normalized)))
-        except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
-            raise
-        except BaseException as error:
-            if isinstance(error, DecisionResponseError):
-                _record_usage(ctx, error.usage)
-            raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
-        if isinstance(reply, DecisionReply):
-            _record_usage(ctx, reply.usage)
-        answers = _validate(reply, normalized)
-        rows = [_breakdown(q, answers[q["name"]], strict=strict) for q in normalized]
+        answers, model = await ask_decisions(
+            client=client, state=selected, questions=_request_questions(normalized), ctx=ctx
+        )
+        rows = [
+            _breakdown(q, cast("dict[str, Any]", answers[q["name"]]), strict=strict)
+            for q in normalized
+        ]
         applicable = [row for row in rows if row["applicable"]]
         total = weights = 0.0
         scale = max((row["weight"] for row in applicable), default=1.0)
@@ -373,7 +266,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
         judge = {
             "template": f"decision@{version}",
             "model": client.id,
-            "replyModel": reply.model,
+            "replyModel": model,
             "promptHash": questions_hash,
             "questionsHash": questions_hash,
             "settingsHash": settings_hash,

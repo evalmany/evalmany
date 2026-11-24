@@ -1166,14 +1166,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`dagJudge` (`dag_judge`) runs a validated graph of task, binary or closed-label judgment, and fixed-score or delegated-scorer verdict nodes. It records the selected path and stable graph/template/settings identity for calibration. `conversationDagJudge` (`conversation_dag_judge`) selects inclusive turn windows after validating the whole conversation",
+          "value": "`dagJudge` (`dag_judge`) and the conversational form run validated task, binary or closed-label judgment, and fixed-score or delegated-scorer verdict nodes. Optional injected `decisions` answers judgment nodes with yes/no or choice probabilities; task nodes still require `model`. Selected paths record probabilities and confidence. Label ties use declared label order. Conversation windows and stable graph/template/settings/decision-client identity work in both languages",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#decision-graph-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/dag.md",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#decision-graph-judges"
           ],
           "retrieved": "2026-11-23",
-          "method": "Read the decision-graph contract and both package READMEs; fake-model tests cover execution, strict parsing, delegation, graph validation, conversation windows and calibration; no live calls",
+          "method": "Read the decision-graph contract and both package READMEs; shared-fixture fake-client tests cover both decision question kinds, ties, task evidence, probabilities, confidence, usage, errors, abort, creation validation, conversation windows and calibration; no live calls",
           "verified": true
         }
       },

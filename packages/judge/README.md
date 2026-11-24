@@ -449,10 +449,10 @@ export default defineEval({
 
 `dagJudge` runs task, judgment and verdict nodes along one selected path. Use it for conditional rules with explicit terminal scores, rather than one holistic rubric.
 
-The frozen templates `dagVerdictV1` and `dagChoiceV1` define the binary and label calls. Task calls use `dag-task@1`. Their versions and full-template hashes are part of the judge identity.
+The frozen templates `dagVerdictV1` and `dagChoiceV1` define text-model judgments. Task calls use `dag-task@1`. Their versions and full-template hashes are part of the judge identity. Pass `decisions` to use probability-based judgments instead; task nodes still use `model`.
 
 ```ts
-import { fromFunction } from '@trialkit/core';
+import { fromFunction, fromDecisionFunction } from '@trialkit/core';
 import { dagJudge, conversationDagJudge } from '@trialkit/judge';
 
 const dagModel = fromFunction('fake:dag', () => ({
@@ -475,11 +475,18 @@ const lastExchange = conversationDagJudge({
   graph,
   window: { start: 3, end: 4 },
 });
+const dagDecisions = fromDecisionFunction('fake:dag-decisions', () => ({
+  model: 'fake-decision-1',
+  answers: [{ kind: 'yesNo', name: 'heading', probability: 0.9 }],
+}));
+const decisionHeadings = dagJudge({ decisions: dagDecisions, graph });
 ```
 
 | Option            | Default                                                               | Meaning                                                                                                                                                                 |
 | ----------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`, `graph`  | Required                                                              | Injected `ModelClient` and a nonempty array of `DagNode` values.                                                                                                        |
+| `graph`           | Required                                                              | A nonempty array of `DagNode` values.                                                                                                                                   |
+| `model`           | Required without `decisions`, or when any node is a task              | Injected `ModelClient`; task nodes always use it. Creation checks all branches.                                                                                         |
+| `decisions`       | Unset                                                                 | Injected `DecisionClient` for judgment nodes. A graph without task nodes needs no model.                                                                                |
 | `name`            | `dag`                                                                 | Scorer name; version is `dag@1`.                                                                                                                                        |
 | `input`, `output` | Case input and task output; selected window for the conversation form | Text pickers; non-string defaults become canonical JSON. Missing or unrenderable evidence is misuse.                                                                    |
 | `expected`        | String case reference, otherwise `(none)`                             | Fixed text or reference picker. Other expected values are not sent unless selected.                                                                                     |
@@ -488,11 +495,11 @@ const lastExchange = conversationDagJudge({
 | `conversation`    | Task output                                                           | `conversationDagJudge` only, instead of `output`: a picker returning a `Conversation`.                                                                                  |
 | `window`          | All turns                                                             | Conversation only: `DagTurnWindow` with optional 1-based inclusive `start` and `end`. Both must exist. The whole conversation is validated, including unselected turns. |
 
-- **Nodes and limits.** `DagTaskNode` has `id`, `kind: 'task'`, a nonblank `question` and `next`. It makes one strict `{ reason, text }` call. `DagJudgmentNode` has `id`, `kind: 'judgment'`, `question` and `edges`. Without `labels`, it reads `{ reason, pass }` and needs `true` and `false` edges. With at least two distinct nonblank ordered labels, it reads `{ reason, label }` and needs exactly those edges. `DagVerdictNode` has `id`, `kind: 'verdict'` and exactly one of `score` (0 to 1) or `scorer` (receives the original case, output, context and spans). Creation rejects unknown keys, dangling edges, cycles, unreachable nodes, anything but one root, more than 128 nodes or a path deeper than 32 nodes. Shared children are valid. The graph and delegate identity are snapshotted.
-- **Evidence and errors.** Each call sees the selected evidence and preceding node answers. It never calls an unselected node. Conversation windows preserve original turn IDs and numbers. By default both input and output contain only that window, not the raw case input. An explicit `input` picker and the expected reference add evidence; exclude outside-turn text from them when you need window isolation. Model errors, malformed replies and reply strings with a lone surrogate are infrastructure errors; usage counts even for an unreadable reply. Abort prevents the next node or delegate from starting. No calls are cached.
-- **Results and identity.** `data.path` contains `DagPathEntry` values (`id`, `kind`, `question`, `answer`, `reason`) for the selected path; `data.label` is the last judgment answer, and `data.window` records selected bounds and turn IDs. Delegates preserve value, pass and reason, with their data under `data.delegated`. `data.judge` hashes the entire graph, delegated scorer names and versions, all versioned templates, and settings. Different branches therefore calibrate together; graph or setting changes do not. Change a delegate's version when its logic changes. `DagJudgeOptions` and `ConversationDagJudgeOptions` type the two factories. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/dag.md).
+- **Nodes and limits.** `DagTaskNode` has `id`, `kind: 'task'`, a nonblank `question` and `next`. It makes one strict `{ reason, text }` model call. `DagJudgmentNode` has `id`, `kind: 'judgment'`, `question` and `edges`. Without `decisions`, it reads `{ reason, pass }` without `labels`, or `{ reason, label }` with at least two distinct nonblank ordered labels. Binary edges are `true` and `false`; label edges are exactly the declared labels. `DagVerdictNode` has `id`, `kind: 'verdict'` and exactly one of `score` (0 to 1) or `scorer` (receives the original case, output, context and spans). Creation rejects unknown keys, dangling edges, cycles, unreachable nodes, anything but one root, more than 128 nodes or a path deeper than 32 nodes. Shared children are valid. The graph and delegate identity are snapshotted.
+- **Evidence and errors.** Each call sees the selected evidence and preceding node answers. It never calls an unselected node. Conversation windows preserve original turn IDs and numbers. By default both input and output contain only that window, not the raw case input. An explicit `input` picker and the expected reference add evidence; exclude outside-turn text from them when you need window isolation. Model and decision errors, malformed replies and reply strings with a lone surrogate are infrastructure errors. Valid usage counts even for an unreadable reply or provider refusal; invalid decision usage is an infrastructure error. Abort prevents the next node or delegate from starting. No calls are cached.
+- **Results and identity.** `data.path` contains `DagPathEntry` values (`id`, `kind`, `question`, `answer`, `reason`) for the selected path. Decision judgments add `probabilities` and `confidence`. `data.label` is the last judgment answer, and `data.window` records selected bounds and turn IDs. Delegates preserve value, pass and reason, with their data under `data.delegated`. `data.judge` hashes the entire graph, delegated scorer names and versions, all versioned templates, and settings, including the decision client ID when supplied. Omitting `decisions` preserves existing identity hashes. Different branches therefore calibrate together; graph or setting changes do not. Change a delegate's version when its logic changes. `DagJudgeOptions` and `ConversationDagJudgeOptions` type the factories. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/dag.md).
 
-Judgment nodes use explicit questions, ordered `labels` and answer-keyed `edges`. A later optional `decisions?: DecisionClient` can answer those nodes through the provider-neutral decision port without changing the graph shape. This release uses the injected text model and does not accept that option.
+With `decisions`, a binary node asks `yesNo` and follows `true` at P(yes) >= 0.5. A label node asks `choice` and follows the most probable label; ties use the first declared label. The question name is the node ID. State is a JSON snapshot of `{ input, output, expected, path }`, including prior task outputs. Binary confidence is `abs(2*p - 1)`; label confidence uses the provider value if supplied, else `abs(2*max(probabilities) - 1)`. These nodes record `"Decision answer."` as their reason, not generated reasoning.
 
 
 ## Templates

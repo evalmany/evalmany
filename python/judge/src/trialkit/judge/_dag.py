@@ -9,13 +9,23 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, NotRequired, TypedDict, cast
 
-from trialkit.core import EvalCase, InfrastructureError, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core import (
+    DecisionClient,
+    DecisionQuestion,
+    EvalCase,
+    InfrastructureError,
+    Scorer,
+    ScoreValue,
+    TrialContext,
+    scorer,
+)
 from trialkit.core.adapter import misuse
 from trialkit.core.internal import call_in_thread
 from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex
 
 from ._conversation import Conversation, ConversationProblem, read_conversation
 from ._dag_graph import CheckedGraph, DagNode, check_graph, graph_text, only_keys, unit_option
+from ._decision_run import ask_decisions, confidence_of, decision_client_of
 from ._judge import read_choice
 from ._judge_options import check_function, check_model, check_name, choices_text
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
@@ -54,11 +64,14 @@ class DagPathEntry(TypedDict):
     question: str
     answer: str | bool | float
     reason: str
+    probabilities: NotRequired[dict[str, float]]
+    confidence: NotRequired[float]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Options:
-    model: ModelClient
+    model: ModelClient | None = None
+    decisions: DecisionClient | None = None
     graph: Sequence[DagNode]
     name: str = "dag"
     input: Callable[[Any], str | None] | None = None
@@ -107,7 +120,10 @@ def _reference(options: _Options, case: EvalCase[Any, Any]) -> str:
 
 
 def _check_options(options: _Options) -> CheckedGraph:
-    check_model("dag_judge", options.model)
+    if options.decisions is not None:
+        decision_client_of(options.decisions, "dag_judge: decisions")
+    if options.model is not None or options.decisions is None:
+        check_model("dag_judge", options.model)
     check_name("dag_judge", options.name)
     graph_text("name", options.name)
     for key in ("input", "output"):
@@ -118,7 +134,10 @@ def _check_options(options: _Options) -> CheckedGraph:
         check_well_formed("dag_judge: expected", options.expected)
     check_temperature("dag_judge", options.temperature)
     unit_option("threshold", options.threshold)
-    return check_graph(options.graph)
+    graph = check_graph(options.graph)
+    if options.model is None and any(node["kind"] == "task" for node in graph.nodes.values()):
+        raise TypeError("dag_judge: model is required for task nodes")
+    return graph
 
 
 def _identity(
@@ -137,9 +156,15 @@ def _identity(
         "evidence": "canonical-json" if window is None else "conversation-window@2",
         "window": window,
     }
+    if options.decisions is not None:
+        settings["decisions"] = options.decisions.id
     return {
         "template": "dag@1",
-        "model": options.model.id,
+        "model": (
+            options.model.id
+            if options.model is not None
+            else cast("DecisionClient", options.decisions).id
+        ),
         "promptSource": "built-in",
         "promptHash": _hash({"graphHash": graph_hash, "templates": _TEMPLATES}),
         **settings,
@@ -156,7 +181,7 @@ async def _ask(
     system, user = prompt
     try:
         _cancelled()
-        reply = await options.model.generate(
+        reply = await cast("ModelClient", options.model).generate(
             ModelRequest(
                 messages=(ModelMessage("system", system), ModelMessage("user", user)),
                 json_schema={"name": template.id, "schema": template.schema},
@@ -280,6 +305,71 @@ def _finish(
     return ScoreValue(result.value, result.passed, reason, data)
 
 
+async def _decide(
+    node: Mapping[str, Any], client: DecisionClient, context: str, ctx: TrialContext
+) -> tuple[DagPathEntry, str]:
+    question: DecisionQuestion = (
+        {"kind": "yesNo", "name": node["id"], "text": node["question"]}
+        if "labels" not in node
+        else {
+            "kind": "choice",
+            "name": node["id"],
+            "text": node["question"],
+            "options": list(node["labels"]),
+        }
+    )
+    answers, model = await ask_decisions(
+        client=client, state=json.loads(context), questions=[question], ctx=ctx
+    )
+    _cancelled()
+    reply = answers[node["id"]]
+    answer: str | bool
+    if reply["kind"] == "yesNo":
+        answer = reply["probability"] >= 0.5
+        probabilities = {"yes": reply["probability"], "no": 1 - reply["probability"]}
+    else:
+        choice = cast("Mapping[str, float]", reply["probabilities"])
+        labels: Sequence[str] = node["labels"]
+        answer = max(labels, key=lambda label: choice[label])
+        probabilities = {label: choice[label] for label in labels}
+    return {
+        "id": node["id"],
+        "kind": node["kind"],
+        "question": node["question"],
+        "answer": answer,
+        "reason": "Decision answer.",
+        "probabilities": probabilities,
+        "confidence": confidence_of(reply),
+    }, model
+
+
+async def _visit(
+    node: Mapping[str, Any], options: _Options, context: str, ctx: TrialContext
+) -> tuple[DagPathEntry, str]:
+    if node["kind"] == "judgment" and options.decisions is not None:
+        return await _decide(node, options.decisions, context, ctx)
+    template = _TASK if node["kind"] == "task" else _CHOICE if "labels" in node else _VERDICT
+    prompt = render(
+        template,
+        {
+            "question": node["question"],
+            "evidence": context,
+            "rubric": node["question"],
+            "context": context,
+            "choices": choices_text(node.get("labels", [])),
+        },
+    )
+    reply = await _ask(options, template, prompt, ctx)
+    answer, reason = _answer(node, reply)
+    return {
+        "id": node["id"],
+        "kind": node["kind"],
+        "question": node["question"],
+        "answer": answer,
+        "reason": reason,
+    }, reply.model
+
+
 def _create(
     options: _Options,
     select: Callable[[Any], dict[str, Any]],
@@ -326,32 +416,11 @@ def _create(
                     },
                 )
             context = canonical_json({**evidence, "path": path})
-            template = (
-                _TASK if node["kind"] == "task" else _CHOICE if "labels" in node else _VERDICT
-            )
-            prompt = render(
-                template,
-                {
-                    "question": node["question"],
-                    "evidence": context,
-                    "rubric": node["question"],
-                    "context": context,
-                    "choices": choices_text(node.get("labels", [])),
-                },
-            )
-            reply = await _ask(options, template, prompt, ctx)
+            entry, model = await _visit(node, options, context, ctx)
             if reply_model is None:
-                reply_model = reply.model
-            answer, reason = _answer(node, reply)
-            path.append(
-                {
-                    "id": node["id"],
-                    "kind": node["kind"],
-                    "question": node["question"],
-                    "answer": answer,
-                    "reason": reason,
-                }
-            )
+                reply_model = model
+            path.append(entry)
+            answer = entry["answer"]
             if node["kind"] == "task":
                 node_id = node["next"]
             else:
@@ -363,7 +432,8 @@ def _create(
 
 def dag_judge(  # noqa: PLR0913 - one keyword per documented judge option
     *,
-    model: ModelClient,
+    model: ModelClient | None = None,
+    decisions: DecisionClient | None = None,
     graph: Sequence[DagNode],
     name: str = "dag",
     input: Callable[[Any], str | None] | None = None,
@@ -372,9 +442,10 @@ def dag_judge(  # noqa: PLR0913 - one keyword per documented judge option
     temperature: float | None = None,
     threshold: float = 0.5,
 ) -> Scorer[Any, Any, Any]:
-    """Execute a validated decision graph. Future decision clients can keep the same node shape."""
+    """Execute a validated graph with model tasks and model or decision judgments."""
     options = _Options(
         model=model,
+        decisions=decisions,
         graph=graph,
         name=name,
         input=input,
@@ -438,7 +509,8 @@ def _select_conversation(value: Any, window: Mapping[str, int]) -> dict[str, Any
 
 def conversation_dag_judge(  # noqa: PLR0913 - one keyword per documented judge option
     *,
-    model: ModelClient,
+    model: ModelClient | None = None,
+    decisions: DecisionClient | None = None,
     graph: Sequence[DagNode],
     name: str = "dag",
     input: Callable[[Any], str | None] | None = None,
@@ -453,6 +525,7 @@ def conversation_dag_judge(  # noqa: PLR0913 - one keyword per documented judge 
     selected = _check_window(window)
     options = _Options(
         model=model,
+        decisions=decisions,
         graph=graph,
         name=name,
         input=input,

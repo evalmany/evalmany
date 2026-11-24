@@ -290,5 +290,222 @@
     ]
   },
   "window": { "start": 3, "end": 4 },
-  "turnIds": ["u2", "a2"]
+  "turnIds": ["u2", "a2"],
+  "legacyIdentity": {
+    "graphHash": "sha256:6b83a3db897f855ac372ce81c0a4279630b0b77576ded390e7f18d5f2ab0ac59",
+    "promptHash": "sha256:47ed92f355be8b8a012d40592cc99125f63d07fe878f2f1f64b42b5ae57db649",
+    "settingsHash": "sha256:e620ec77b3dc4bc73b3980ebf36fd5708115908693f200aff97619570a7afce9"
+  },
+  "decisionPaths": [
+    {
+      "id": "binary-no",
+      "output": "Introduction",
+      "answers": [{ "kind": "yesNo", "name": "present", "probability": 0.25 }],
+      "nodes": ["extract", "present", "zero"],
+      "selected": [false],
+      "probabilities": [{ "yes": 0.25, "no": 0.75 }],
+      "confidence": [0.5],
+      "value": 0
+    },
+    {
+      "id": "binary-and-label-ties",
+      "output": "Introduction\nBody\nConclusion",
+      "answers": [
+        { "kind": "yesNo", "name": "present", "probability": 0.5 },
+        {
+          "kind": "choice",
+          "name": "order",
+          "probabilities": { "broken": 0.5, "partial": 0, "complete": 0.5 }
+        }
+      ],
+      "nodes": ["extract", "present", "order", "one"],
+      "selected": [true, "complete"],
+      "probabilities": [
+        { "yes": 0.5, "no": 0.5 },
+        { "complete": 0.5, "partial": 0, "broken": 0.5 }
+      ],
+      "confidence": [0, 0],
+      "value": 1
+    },
+    {
+      "id": "label-reported-confidence-zero",
+      "output": "Body\nIntroduction\nConclusion",
+      "answers": [
+        { "kind": "yesNo", "name": "present", "probability": 1 },
+        {
+          "kind": "choice",
+          "name": "order",
+          "probabilities": { "complete": 0.125, "partial": 0.75, "broken": 0.125 },
+          "confidence": 0
+        }
+      ],
+      "nodes": ["extract", "present", "order", "half"],
+      "selected": [true, "partial"],
+      "probabilities": [
+        { "yes": 1, "no": 0 },
+        { "complete": 0.125, "partial": 0.75, "broken": 0.125 }
+      ],
+      "confidence": [1, 0],
+      "value": 0.5
+    },
+    {
+      "id": "label-computed-confidence",
+      "output": "Conclusion\nBody\nIntroduction",
+      "answers": [
+        { "kind": "yesNo", "name": "present", "probability": 0.75 },
+        {
+          "kind": "choice",
+          "name": "order",
+          "probabilities": { "complete": 0.125, "partial": 0.125, "broken": 0.75 }
+        }
+      ],
+      "nodes": ["extract", "present", "order", "zero"],
+      "selected": [true, "broken"],
+      "probabilities": [
+        { "yes": 0.75, "no": 0.25 },
+        { "complete": 0.125, "partial": 0.125, "broken": 0.75 }
+      ],
+      "confidence": [0.5, 0.5],
+      "value": 0
+    },
+    {
+      "id": "first-declared-label-not-first-reply-key",
+      "output": "Body\nConclusion\nIntroduction",
+      "answers": [
+        { "kind": "yesNo", "name": "present", "probability": 0.75 },
+        {
+          "kind": "choice",
+          "name": "order",
+          "probabilities": { "broken": 0.375, "complete": 0.25, "partial": 0.375 }
+        }
+      ],
+      "nodes": ["extract", "present", "order", "half"],
+      "selected": [true, "partial"],
+      "probabilities": [
+        { "yes": 0.75, "no": 0.25 },
+        { "complete": 0.25, "partial": 0.375, "broken": 0.375 }
+      ],
+      "confidence": [0.5, 0.25],
+      "value": 0.5
+    }
+  ],
+  "badDecisionReplies": [
+    { "node": "present", "reply": null },
+    { "node": "present", "reply": { "model": "", "answers": [] } },
+    { "node": "present", "reply": { "model": "fake", "answers": [] } },
+    {
+      "node": "present",
+      "reply": {
+        "model": "fake",
+        "answers": [{ "kind": "yesNo", "name": "wrong", "probability": 1 }]
+      }
+    },
+    {
+      "node": "present",
+      "reply": {
+        "model": "fake",
+        "answers": [{ "kind": "yesNo", "name": "present", "probability": 1.1 }]
+      }
+    },
+    {
+      "node": "present",
+      "reply": {
+        "model": "fake",
+        "answers": [{ "kind": "yesNo", "name": "present", "probability": "1" }]
+      }
+    },
+    {
+      "node": "present",
+      "reply": {
+        "model": "fake",
+        "answers": [{ "kind": "choice", "name": "present", "probabilities": { "yes": 1, "no": 0 } }]
+      }
+    },
+    {
+      "node": "present",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          { "kind": "yesNo", "name": "present", "probability": 1 },
+          { "kind": "yesNo", "name": "present", "probability": 0 }
+        ]
+      }
+    },
+    {
+      "node": "order",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          { "kind": "choice", "name": "order", "probabilities": { "complete": 1, "partial": 0 } }
+        ]
+      }
+    },
+    {
+      "node": "order",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          {
+            "kind": "choice",
+            "name": "order",
+            "probabilities": { "complete": 1, "partial": 0, "broken": 0, "extra": 0 }
+          }
+        ]
+      }
+    },
+    {
+      "node": "order",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          {
+            "kind": "choice",
+            "name": "order",
+            "probabilities": { "complete": 0.5, "partial": 0, "broken": 0 }
+          }
+        ]
+      }
+    },
+    {
+      "node": "order",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          {
+            "kind": "choice",
+            "name": "order",
+            "probabilities": { "complete": 1.25, "partial": 0, "broken": -0.25 }
+          }
+        ]
+      }
+    },
+    {
+      "node": "order",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          {
+            "kind": "choice",
+            "name": "order",
+            "probabilities": { "complete": 1, "partial": 0, "broken": 0 },
+            "confidence": null
+          }
+        ]
+      }
+    },
+    {
+      "node": "order",
+      "reply": {
+        "model": "fake",
+        "answers": [
+          {
+            "kind": "choice",
+            "name": "order",
+            "probabilities": { "complete": 1, "partial": 0, "broken": 0 },
+            "confidence": 1.1
+          }
+        ]
+      }
+    }
+  ]
 }
