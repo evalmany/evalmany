@@ -30,9 +30,9 @@ const evaluation = defineEval({
 
 ## Reference
 
-Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `editDistance`, `schema`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`.
+Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `editDistance`, `schema`, `rouge`, `bleu`, `membership`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`, `RougeOptions`, `RougeVariant`, `BleuOptions`, `MembershipOptions`.
 
-Each factory returns version `'2'`, except `toolCalls` at `'4'` and `toolPolicy` at `'3'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
+Each factory returns version `'2'`, except `toolCalls` at `'4'`, `toolPolicy` at `'3'`, and `rouge`, `bleu`, `membership` at `'1'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
 
 An unannotated picker parameter is `unknown`, including inside `defineEval`. Annotate the picker's parameter to infer its input and output types.
 
@@ -90,6 +90,26 @@ const requiredResult = toolCalls({
 `maxConsecutive` finds a loop: a block of one or more tool calls (a call is the same by name and canonical JSON arguments, whatever its status, so failed retries count) that occurs more than that many times in a row, whatever the block length. Model spans between calls do not break a run, but another call does: `maxConsecutive: 2` passes `A, x1, A, x2, A` and `A, B, A, B, A`, and fails `A, A, A` with `calls 1-3 repeat tool "A" with identical arguments 3 times in a row (maximum 2)`. A longer block is named by the calls of its first occurrence. Check order is the allowlist, `maxCalls`, then call by call a forbidden name, a repeat (`allowRepeated: false`) and a loop; the first violation is the reason. The option is unset by default; for polling, leave it unset or raise it. Version `'3'` added it; stored scores of version `'2'` have no loop rule.
 
 When a scorer uses the case expectation, a missing or null value, or one rejected by its expected-value check, ends the trial in `error`. A fixed `expected` does not require a case expectation. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters. Numeric inputs follow ECMAScript doubles in both languages; similarity reasons use ECMAScript `toFixed(3)` rounding.
+
+## Lexical similarity and membership
+
+```ts
+import { bleu, membership, rouge } from '@trialkit/scorers';
+
+const overlap = rouge({ variant: 'rougeL', stem: true, threshold: 0.5 });
+const translation = bleu({ weights: [0.25, 0.25, 0.25, 0.25], threshold: 0.5 });
+const category = membership({ expected: ['billing', 'technical support'] });
+```
+
+| Scorer       | Options and defaults                                                  | Rule                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rouge`      | `name: 'rouge'`, `variant: 'rouge1'`, `stem: true`, `threshold: 0.5`  | ROUGE-1, ROUGE-2 or ROUGE-L F-measure, from 0 to 1. `RougeVariant` is `'rouge1'`, `'rouge2'` or `'rougeL'`. Lowercase ASCII-alphanumeric tokens; optional NLTK-default Porter stemming of tokens longer than three characters. An empty token list scores 0.                                                                                                                  |
+| `bleu`       | `name: 'bleu'`, `weights: [0.25, 0.25, 0.25, 0.25]`, `threshold: 0.5` | Sentence BLEU from 0 to 1, clipped n-gram counts, closest-reference brevity penalty (shorter wins ties), Chen and Cherry method 1 smoothing with epsilon 0.1. No unigram match scores 0. Weights cover orders 1 through their length: one to four finite non-negative numbers, sum within 1e-9 of 1. Case and punctuation remain in tokens.                                   |
+| `membership` | `name: 'membership'`                                                  | Binary normalized equality against any reference, not a substring check. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty article-only or punctuation-only output can match an empty normalization. |
+
+All three take `output` (default: output itself) and `expected` (default: the case reference), as a fixed value or a picker. ROUGE takes one reference string; BLEU and membership also take arrays of 1 to 100 strings, copied at creation. Thresholds must be finite numbers from 0 through 1; passing includes equality. Unknown options are rejected.
+
+BLEU and membership share an ECMAScript-whitespace tokenizer: BOM separates tokens, but NEXT LINE (U+0085) and U+001C–001F do not. There is no Unicode normalization. Each string has at most 10,000 code points and 1,000 tokens; more throws `RangeError`. ROUGE-L uses at most 1,000,000 cell updates and two rows. Computation blocks timers. See the shared [lexical contract and reference implementations](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers). BLEU pins whitespace tokenization and smoothing, not DeepEval's `word_tokenize` and unsmoothed default.
 
 ## Whole-string and JSON checks
 

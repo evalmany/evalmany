@@ -49,7 +49,7 @@ definition = EvalDefinition(
 
 ## Scorers
 
-Every factory returns version `2`, except `tool_calls` at `4` and `tool_policy` at `3`. All except `tool_policy` take `output`; all except `regex`, `schema` and `tool_policy` take `expected`.
+Every factory returns version `2`, except `tool_calls` at `4`, `tool_policy` at `3`, and `rouge`, `bleu`, `membership` at `1`. All except `tool_policy` take `output`; all except `regex`, `schema` and `tool_policy` take `expected`.
 
 Python accepts tuples as array sequences only where the TypeScript scorer accepts arrays. `exact` compares a tuple with a list element by element, including nested sequences.
 
@@ -66,6 +66,26 @@ Python accepts tuples as array sequences only where the TypeScript scorer accept
 | `schema`        | `schema` (required validator), `name="schema"`                                                                        | `schema` is a plain or async function of the output. Its result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                                                                                                                                                                 |
 
 Numbers follow ECMAScript doubles, Python integers included.
+
+## Lexical similarity and membership
+
+```python
+from trialkit.scorers import bleu, membership, rouge
+
+overlap = rouge(variant="rougeL", stem=True, threshold=0.5)
+translation = bleu(weights=[0.25, 0.25, 0.25, 0.25], threshold=0.5)
+category = membership(expected=["billing", "technical support"])
+```
+
+| Scorer       | Options and defaults                                                | Rule                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rouge`      | `name="rouge"`, `variant="rouge1"`, `stem=True`, `threshold=0.5`    | ROUGE-1, ROUGE-2 or ROUGE-L F-measure from 0 to 1. `variant` is `"rouge1"`, `"rouge2"` or `"rougeL"`. Lowercase ASCII-alphanumeric tokens, with optional NLTK-default Porter stemming of tokens longer than three characters. Either side without tokens scores 0.                                                                                                                              |
+| `bleu`       | `name="bleu"`, `weights=None` (uniform orders 1–4), `threshold=0.5` | Sentence BLEU from 0 to 1, clipped counts, closest-reference brevity penalty (shorter wins ties), Chen and Cherry method 1 smoothing, epsilon 0.1. No unigram match scores 0. Weights are a list or tuple of one to four finite non-negative numbers, sum within 1e-9 of 1. Copy at most four entries from built-in storage; reject other sequence protocols. Tokens keep case and punctuation. |
+| `membership` | `name="membership"`                                                 | Binary normalized equality against any reference, not substring search. Fold ASCII `A`–`Z` to `a`–`z`; preserve non-ASCII code points. Delete ASCII punctuation, remove articles `a`, `an`, `the` using only `a-z0-9_` as word characters, then collapse whitespace. Empty output fails; non-empty punctuation-only or article-only output can match an empty normalization.                    |
+
+All three take `output=None` (the output itself) and `expected` (the case reference), as a fixed value or picker. ROUGE takes one string reference; BLEU and membership also take lists or tuples of 1 to 100 strings, copied at creation. Thresholds must be finite numbers from 0 through 1; equality passes. Unknown keyword options are rejected.
+
+BLEU and membership split only on ECMAScript whitespace: U+FEFF separates tokens, but U+0085 and U+001C–001F do not. Do not substitute `str.strip()` or `str.split()`. There is no Unicode normalization. Each string has at most 10,000 code points and 1,000 tokens; more raises `ValueError`. ROUGE-L uses two rows and at most 1,000,000 cell updates. Computation blocks timers. The [shared lexical contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers) cites the reference implementations and pins the whitespace and smoothing differences from DeepEval.
 
 ## Tool call results
 

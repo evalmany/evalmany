@@ -1,0 +1,655 @@
+{
+  "tokens": [
+    {
+      "why": "article words use fixed ASCII boundaries before whitespace collapse",
+      "text": "the—cat a\u0301",
+      "stem": false,
+      "rouge": ["the", "cat", "a"],
+      "bleu": ["the—cat", "a\u0301"],
+      "normalized": "—cat \u0301"
+    },
+    {
+      "why": "Porter suffix steps and NLTK irregular forms",
+      "text": "caresses ponies ties caress cats feed agreed plastered bled motoring sing conflated troubled sized hopping tanned falling hissing fizzed failing filing happy sky dying lying tying",
+      "stem": true,
+      "rouge": [
+        "caress",
+        "poni",
+        "tie",
+        "caress",
+        "cat",
+        "feed",
+        "agre",
+        "plaster",
+        "bled",
+        "motor",
+        "sing",
+        "conflat",
+        "troubl",
+        "size",
+        "hop",
+        "tan",
+        "fall",
+        "hiss",
+        "fizz",
+        "fail",
+        "file",
+        "happi",
+        "sky",
+        "die",
+        "lie",
+        "tie"
+      ],
+      "bleu": [
+        "caresses",
+        "ponies",
+        "ties",
+        "caress",
+        "cats",
+        "feed",
+        "agreed",
+        "plastered",
+        "bled",
+        "motoring",
+        "sing",
+        "conflated",
+        "troubled",
+        "sized",
+        "hopping",
+        "tanned",
+        "falling",
+        "hissing",
+        "fizzed",
+        "failing",
+        "filing",
+        "happy",
+        "sky",
+        "dying",
+        "lying",
+        "tying"
+      ],
+      "normalized": "caresses ponies ties caress cats feed agreed plastered bled motoring sing conflated troubled sized hopping tanned falling hissing fizzed failing filing happy sky dying lying tying"
+    },
+    {
+      "why": "membership preserves non-ASCII case while ROUGE uses Unicode lowercase",
+      "text": "İ K ΣΟΣ 𐐀 １２３",
+      "stem": false,
+      "rouge": ["i", "k"],
+      "bleu": ["İ", "K", "ΣΟΣ", "𐐀", "１２３"],
+      "normalized": "İ K ΣΟΣ 𐐀 １２３"
+    },
+    {
+      "why": "every ECMAScript separator and excluded Python separators",
+      "text": "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeffcat\u0085\u001c\u001d\u001e\u001f",
+      "stem": false,
+      "rouge": ["cat"],
+      "bleu": ["cat\u0085\u001c\u001d\u001e\u001f"],
+      "normalized": "cat\u0085\u001c\u001d\u001e\u001f"
+    },
+    {
+      "why": "empty string",
+      "text": "",
+      "stem": false,
+      "rouge": [],
+      "bleu": [],
+      "normalized": ""
+    },
+    {
+      "why": "punctuation is not a ROUGE token and stays on a BLEU token",
+      "text": "Hello, world!",
+      "stem": false,
+      "rouge": ["hello", "world"],
+      "bleu": ["Hello,", "world!"],
+      "normalized": "hello world"
+    },
+    {
+      "why": "a Unicode letter is not a ROUGE token",
+      "text": "café latte",
+      "stem": false,
+      "rouge": ["caf", "latte"],
+      "bleu": ["café", "latte"],
+      "normalized": "café latte"
+    },
+    {
+      "why": "NEXT LINE is not ECMAScript whitespace",
+      "text": "a\u0085b",
+      "stem": false,
+      "rouge": ["a", "b"],
+      "bleu": ["a\u0085b"],
+      "normalized": "\u0085b"
+    },
+    {
+      "why": "file separator is not ECMAScript whitespace",
+      "text": "a\u001cb",
+      "stem": false,
+      "rouge": ["a", "b"],
+      "bleu": ["a\u001cb"],
+      "normalized": "\u001cb"
+    },
+    {
+      "why": "BOM is ECMAScript whitespace",
+      "text": "a﻿b",
+      "stem": false,
+      "rouge": ["a", "b"],
+      "bleu": ["a", "b"],
+      "normalized": "b"
+    },
+    {
+      "why": "em space separates tokens",
+      "text": "a b",
+      "stem": false,
+      "rouge": ["a", "b"],
+      "bleu": ["a", "b"],
+      "normalized": "b"
+    },
+    {
+      "why": "Porter stem of skies is the irregular form sky",
+      "text": "skies",
+      "stem": true,
+      "rouge": ["sky"],
+      "bleu": ["skies"],
+      "normalized": "skies"
+    },
+    {
+      "why": "a token of three characters is not stemmed",
+      "text": "spy",
+      "stem": true,
+      "rouge": ["spy"],
+      "bleu": ["spy"],
+      "normalized": "spy"
+    },
+    {
+      "why": "cats stems to cat; cat is already short",
+      "text": "cats",
+      "stem": true,
+      "rouge": ["cat"],
+      "bleu": ["cats"],
+      "normalized": "cats"
+    },
+    {
+      "why": "relational stems to relat",
+      "text": "relational",
+      "stem": true,
+      "rouge": ["relat"],
+      "bleu": ["relational"],
+      "normalized": "relational"
+    },
+    {
+      "why": "controlling stems to control",
+      "text": "controlling",
+      "stem": true,
+      "rouge": ["control"],
+      "bleu": ["controlling"],
+      "normalized": "controlling"
+    },
+    {
+      "why": "dies uses the NLTK four-letter ies rule",
+      "text": "dies",
+      "stem": true,
+      "rouge": ["die"],
+      "bleu": ["dies"],
+      "normalized": "dies"
+    },
+    {
+      "why": "flies stems to fli",
+      "text": "flies",
+      "stem": true,
+      "rouge": ["fli"],
+      "bleu": ["flies"],
+      "normalized": "flies"
+    },
+    {
+      "why": "news is an irregular form and stays news",
+      "text": "news",
+      "stem": true,
+      "rouge": ["news"],
+      "bleu": ["news"],
+      "normalized": "news"
+    },
+    {
+      "why": "digits are tokens and do not stem",
+      "text": "1234",
+      "stem": true,
+      "rouge": ["1234"],
+      "bleu": ["1234"],
+      "normalized": "1234"
+    },
+    {
+      "why": "articles and ASCII punctuation drop out of the normalizer",
+      "text": "The Cat.",
+      "stem": false,
+      "rouge": ["the", "cat"],
+      "bleu": ["The", "Cat."],
+      "normalized": "cat"
+    },
+    {
+      "why": "punctuation alone normalizes to nothing",
+      "text": "...",
+      "stem": false,
+      "rouge": [],
+      "bleu": ["..."],
+      "normalized": ""
+    }
+  ],
+  "rouge": [
+    {
+      "why": "unigram repetition is clipped to the reference count",
+      "output": "cat cat cat",
+      "expected": "cat",
+      "variant": "rouge1",
+      "stem": false,
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "why": "bigram repetition is clipped to the reference count",
+      "output": "a b a b",
+      "expected": "a b",
+      "variant": "rouge2",
+      "stem": false,
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "why": "ROUGE-L is order-sensitive, not bag overlap",
+      "output": "a b c",
+      "expected": "c b a",
+      "variant": "rougeL",
+      "stem": false,
+      "value": 0.3333333333333333,
+      "pass": false
+    },
+    {
+      "why": "google rouge-score 0.1.2 sample, no stem",
+      "output": "The quick brown dog jumps on the log.",
+      "expected": "The quick brown fox jumps over the lazy dog",
+      "variant": "rouge1",
+      "stem": false,
+      "value": 0.7058823529411765,
+      "pass": true,
+      "source": "rouge-score 0.1.2 RougeScorer fmeasure"
+    },
+    {
+      "why": "same sample, ROUGE-2",
+      "output": "The quick brown dog jumps on the log.",
+      "expected": "The quick brown fox jumps over the lazy dog",
+      "variant": "rouge2",
+      "stem": false,
+      "value": 0.26666666666666666,
+      "pass": false
+    },
+    {
+      "why": "same sample, ROUGE-L",
+      "output": "The quick brown dog jumps on the log.",
+      "expected": "The quick brown fox jumps over the lazy dog",
+      "variant": "rougeL",
+      "stem": false,
+      "value": 0.5882352941176471,
+      "pass": true
+    },
+    {
+      "why": "stemming does not change that sample",
+      "output": "The quick brown dog jumps on the log.",
+      "expected": "The quick brown fox jumps over the lazy dog",
+      "variant": "rouge1",
+      "stem": true,
+      "value": 0.7058823529411765,
+      "pass": true
+    },
+    {
+      "why": "identical text scores 1",
+      "output": "the cat sat on the mat",
+      "expected": "the cat sat on the mat",
+      "variant": "rougeL",
+      "stem": false,
+      "value": 1.0,
+      "pass": true
+    },
+    {
+      "why": "two empty strings score 0",
+      "output": "",
+      "expected": "",
+      "variant": "rouge1",
+      "stem": false,
+      "value": 0.0,
+      "pass": false
+    },
+    {
+      "why": "an empty prediction scores 0",
+      "output": "",
+      "expected": "cat",
+      "variant": "rouge1",
+      "stem": true,
+      "value": 0.0,
+      "pass": false
+    },
+    {
+      "why": "relational matches relate only when stemmed",
+      "output": "relate",
+      "expected": "relational",
+      "variant": "rouge1",
+      "stem": true,
+      "value": 1.0,
+      "pass": true
+    },
+    {
+      "why": "relational does not match relate without a stem",
+      "output": "relate",
+      "expected": "relational",
+      "variant": "rouge1",
+      "stem": false,
+      "value": 0.0,
+      "pass": false
+    },
+    {
+      "why": "skies matches sky when stemmed",
+      "output": "sky",
+      "expected": "skies",
+      "variant": "rougeL",
+      "stem": true,
+      "value": 1.0,
+      "pass": true
+    },
+    {
+      "why": "cats and dogs matches cat and dog when stemmed",
+      "output": "cat and dog",
+      "expected": "cats and dogs",
+      "variant": "rouge2",
+      "stem": true,
+      "value": 1.0,
+      "pass": true
+    },
+    {
+      "why": "one shared word without stemming",
+      "output": "cat and dog",
+      "expected": "cats and dogs",
+      "variant": "rouge1",
+      "stem": false,
+      "value": 0.3333333333333333,
+      "pass": false
+    },
+    {
+      "why": "cafe matches caf because e-acute is not a token",
+      "output": "caf",
+      "expected": "café",
+      "variant": "rouge1",
+      "stem": false,
+      "value": 1.0,
+      "pass": true
+    },
+    {
+      "why": "one shared token has no bigram",
+      "output": "caf",
+      "expected": "café",
+      "variant": "rouge2",
+      "stem": false,
+      "value": 0.0,
+      "pass": false
+    }
+  ],
+  "bleu": [
+    {
+      "why": "clipped precision does not count extra repetitions",
+      "output": "a a a b",
+      "expected": "a b",
+      "weights": [1],
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "why": "clipping uses the largest count from each reference",
+      "output": "a b",
+      "expected": ["a x", "y b"],
+      "weights": [1],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "equal-distance references choose the shorter length",
+      "output": "a b",
+      "expected": ["a b c", "a"],
+      "weights": [1],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "an empty reference against non-empty output has no overlap",
+      "output": "cat",
+      "expected": "",
+      "weights": [1],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "NLTK 3.9.1 doctest hypothesis 1, method 1",
+      "output": "It is a guide to action which ensures that the military always obeys the commands of the party",
+      "expected": [
+        "It is a guide to action that ensures that the military will forever heed Party commands",
+        "It is the guiding principle which guarantees the military forces always being under the command of the Party",
+        "It is the practical guide for the army always to heed the directions of the party"
+      ],
+      "value": 0.5045666840058485,
+      "pass": true,
+      "source": "nltk 3.9.1 sentence_bleu SmoothingFunction.method1"
+    },
+    {
+      "why": "NLTK doctest hypothesis 2 needs method 1",
+      "output": "It is to insure the troops forever hearing the activity guidebook that party direct",
+      "expected": [
+        "It is a guide to action that ensures that the military will forever heed Party commands",
+        "It is the guiding principle which guarantees the military forces always being under the command of the Party",
+        "It is the practical guide for the army always to heed the directions of the party"
+      ],
+      "value": 0.03703131191121491,
+      "pass": false
+    },
+    {
+      "why": "unigram weight only",
+      "output": "It is a guide to action which ensures that the military always obeys the commands of the party",
+      "expected": [
+        "It is a guide to action that ensures that the military will forever heed Party commands",
+        "It is the guiding principle which guarantees the military forces always being under the command of the Party",
+        "It is the practical guide for the army always to heed the directions of the party"
+      ],
+      "weights": [1, 0, 0, 0],
+      "value": 0.9444444444444444,
+      "pass": true
+    },
+    {
+      "why": "two weights on hypothesis 2",
+      "output": "It is to insure the troops forever hearing the activity guidebook that party direct",
+      "expected": [
+        "It is a guide to action that ensures that the military will forever heed Party commands",
+        "It is the guiding principle which guarantees the military forces always being under the command of the Party",
+        "It is the practical guide for the army always to heed the directions of the party"
+      ],
+      "weights": [0.5, 0.5],
+      "value": 0.18174699151949172,
+      "pass": false
+    },
+    {
+      "why": "brevity penalty on a short hypothesis",
+      "output": "the cat",
+      "expected": "the cat sat on the mat",
+      "value": 0.04279677428117006,
+      "pass": false
+    },
+    {
+      "why": "an identical sentence scores 1",
+      "output": "the cat sat on the mat",
+      "expected": "the cat sat on the mat",
+      "value": 1.0,
+      "pass": true
+    },
+    {
+      "why": "no shared unigram scores 0",
+      "output": "gamma delta",
+      "expected": "alpha beta",
+      "value": 0.0,
+      "pass": false
+    },
+    {
+      "why": "two empty strings score 0",
+      "output": "",
+      "expected": "",
+      "value": 0.0,
+      "pass": false
+    },
+    {
+      "why": "one token smooths the missing higher orders",
+      "output": "cat",
+      "expected": "cat",
+      "value": 0.1778279410038923,
+      "pass": false
+    },
+    {
+      "why": "case is part of a BLEU token",
+      "output": "the",
+      "expected": "The",
+      "value": 0.0,
+      "pass": false
+    },
+    {
+      "why": "BOM splits like a space",
+      "output": "a﻿b",
+      "expected": "a b",
+      "value": 0.316227766016838,
+      "pass": false
+    },
+    {
+      "why": "NEXT LINE does not split",
+      "output": "a\u0085b",
+      "expected": "a b",
+      "value": 0.0,
+      "pass": false
+    }
+  ],
+  "membership": [
+    {
+      "why": "U+088F is always an article boundary, independent of Unicode database version",
+      "output": "the\u088fa",
+      "expected": ["\u088f"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "non-ASCII case is preserved rather than folded by the runtime",
+      "output": "\u1c89",
+      "expected": ["\u1c8a"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "only ASCII uppercase letters fold in membership",
+      "output": "CAFÉ",
+      "expected": ["café"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "non-empty punctuation can normalize to an empty reference",
+      "output": "...",
+      "expected": [""],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "fixed ASCII boundaries remove an article before an em dash",
+      "output": "the—cat",
+      "expected": ["—cat"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "articles, case and a period normalize away",
+      "output": "The Cat.",
+      "expected": ["cat"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "an em dash is not ASCII punctuation",
+      "output": "cat—",
+      "expected": ["cat"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "articles alone normalize to the same empty string",
+      "output": "the",
+      "expected": ["a"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "NEXT LINE stays in the token",
+      "output": "\u0085billing",
+      "expected": ["billing"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "BOM is whitespace",
+      "output": "﻿billing",
+      "expected": ["billing"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "theater is not the article plus ater",
+      "output": "theater",
+      "expected": ["the ater"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "a leading article is removed",
+      "output": "a cat",
+      "expected": "cat",
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "empty output fails even against an empty normalization",
+      "output": "",
+      "expected": [""],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "an empty output does not match a word",
+      "output": "",
+      "expected": ["cat"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "case folds",
+      "output": "BILLING",
+      "expected": ["billing"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "the second reference matches",
+      "output": "Paris",
+      "expected": ["london", "paris"],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "normalized equality is not a substring",
+      "output": "the cat sat",
+      "expected": ["cat"],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "a hyphen is punctuation",
+      "output": "well-known",
+      "expected": ["wellknown"],
+      "value": 1,
+      "pass": true
+    }
+  ]
+}

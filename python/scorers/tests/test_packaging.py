@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
             {
                 "__init__.py",
                 "_common.py",
+                "_lexical.py",
                 "_numeric_set.py",
                 "_schema.py",
                 "_text.py",

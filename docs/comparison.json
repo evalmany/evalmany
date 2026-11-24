@@ -2685,8 +2685,7 @@
       "lexicalHelpers": {
         "feature": "Legacy lexical helpers (ROUGE, BLEU, membership, pass@k)",
         "group": "RAGAS adapters and legacy helpers",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/60",
+        "status": "parity",
         "tool": {
           "value": "Python: four helper functions of `deepeval.scorer`: `rouge_score` (stemmed ROUGE-1, ROUGE-2 and ROUGE-L F-measure), `sentence_bleu_score` (BLEU with chosen n-gram weights and a brevity penalty), `quasi_contains_score` (the normalized output equals one of the candidate references, not a substring) and `pass_at_k` (1 minus C(n-c, k) over C(n, k), from counts)",
           "source": "https://deepeval.com/docs/metrics-custom",
@@ -2698,14 +2697,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "pass@k and pass^k: `passAtK` and `passHatK` of `@trialkit/core` (`pass_at_k`, `pass_hat_k` in Python) estimate them from a case's trials, and `trialkit report` and `compare` show them with `--k` for fixed-trial runs. No ROUGE, BLEU or normalized-membership scorer: `includes` is a substring check",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md",
+          "value": "`rouge` (ROUGE-1, ROUGE-2, ROUGE-L with optional Porter stemming), `bleu` (sentence BLEU with n-gram weights, brevity penalty and pinned Chen–Cherry method 1 smoothing), and `membership` (normalized equality against alternative references) in both languages, without runtime dependencies. BLEU uses ECMAScript-whitespace tokens, not DeepEval's word_tokenize, and membership uses ECMAScript whitespace. Core `passAtK` / `pass_at_k` and `passHatK` / `pass_hat_k` already estimate pass@k and pass^k; CLI report and compare show them with --k",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#lexical-similarity-and-membership",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#lexical-similarity-and-membership",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#lexical-scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md"
           ],
-          "retrieved": "2026-11-17",
-          "method": "Read the cited sections of packages/cli/README.md, spec/usage-and-rates.md and packages/scorers/README.md; documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Shared lexical.json fixtures run in TypeScript and Python; ROUGE and BLEU values checked against rouge-score 0.1.2 and NLTK 3.9.1 method1. Existing core pass@k contract remains unchanged",
           "verified": true
         }
       },
