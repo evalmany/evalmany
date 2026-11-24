@@ -1,4 +1,5 @@
 import type {
+  DecisionClient as CoreDecisionClient,
   EvalCase as CoreEvalCase,
   Interval as CoreInterval,
   Scorer as CoreScorer,
@@ -11,6 +12,8 @@ import type {
   TokenUsage as GeneratedTokenUsage,
 } from '../src/generate.js';
 import type { Interval, Scorer, Span } from '../src/index.js';
+import type { DecisionClient as OpenaiDecisionClient } from '../src/openai.js';
+import type { DecisionClient as TypesafeDecisionClient } from '../src/typesafe.js';
 
 // @trialkit/core is a peer, so pnpm does not link it into an app that does not list it. `tsc` then
 // writes the declaration of a judge that the app exports only if it can name `Scorer` through this
@@ -40,4 +43,9 @@ it('exports the type Interval of @trialkit/core', () => {
 it('exports the types EvalCase and TokenUsage of @trialkit/core from the generate subpath', () => {
   expectTypeOf<GeneratedEvalCase<string, number>>().toEqualTypeOf<CoreEvalCase<string, number>>();
   expectTypeOf<GeneratedTokenUsage>().toEqualTypeOf<CoreTokenUsage>();
+});
+
+it('exports the decision port type from both client subpaths', () => {
+  expectTypeOf<OpenaiDecisionClient>().toEqualTypeOf<CoreDecisionClient>();
+  expectTypeOf<TypesafeDecisionClient>().toEqualTypeOf<CoreDecisionClient>();
 });

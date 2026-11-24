@@ -151,9 +151,10 @@ studio({
 
 /** What a scorer or a judge returns, exported: its declaration has to name the type Scorer. */
 const EMIT_SOURCE = `
-import { classifierJudge, rubricJudge } from '@trialkit/judge';
+import { classifierJudge, decisionJudge, rubricJudge } from '@trialkit/judge';
 import { anthropicModel } from '@trialkit/judge/anthropic';
-import { openaiModel } from '@trialkit/judge/openai';
+import { openaiDecisions, openaiModel } from '@trialkit/judge/openai';
+import { typesafeDecisions } from '@trialkit/judge/typesafe';
 import { generateCases } from '@trialkit/judge/generate';
 import { writeCases } from '@trialkit/cases/write';
 import { readTraces, casesFromTraces, writeTraceEvidence } from '@trialkit/cases/traces';
@@ -178,6 +179,12 @@ export const anthropic = anthropicModel({
     model: 'double', stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }],
   }) } },
   model: 'double',
+});
+export const typesafe = typesafeDecisions({ apiKey: 'fake', model: 'double' });
+export const decisions = openaiDecisions({ apiKey: 'fake', model: 'double' });
+export const decisionScorer = decisionJudge({
+  client: typesafe,
+  questions: [{ kind: 'yesNo', text: 'Is it useful?' }],
 });
 const aNumber: StandardSchemaV1 = {
   '~standard': {

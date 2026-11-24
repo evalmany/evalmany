@@ -305,6 +305,13 @@ describe('the package rules', () => {
     );
   });
 
+  it('requires the TypeSafe dual subpath', () => {
+    const { pkg, dir } = validPackage();
+    expect(problemsOf({ ...pkg, name: '@trialkit/judge' }, dir)).toContain(
+      '@trialkit/judge must expose ./typesafe with ESM and CommonJS types and code',
+    );
+  });
+
   it('requires the trace dual subpath', () => {
     const { pkg, dir } = validPackage();
     expect(problemsOf({ ...pkg, name: '@trialkit/cases' }, dir)).toContain(

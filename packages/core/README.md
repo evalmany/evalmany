@@ -237,6 +237,8 @@ A reporter runs beside the trials, on the same thread: an `onEvent` that blocks 
 | `ModelReply`                 | `text`, the provider-reported `model`, optional parsed `json`, and optional `TokenUsage`.                                                                                    |
 | `fromFunction(id, generate)` | Makes a `ModelClient` from an application or test function. The id must be non-empty and `generate` must be a function.                                                      |
 
+The decision port is separate from text generation. `DecisionClient` has an `id` and `decide(request, signal?)`. `DecisionRequest` has JSON `state` (`JsonValue`) and named `DecisionQuestion` entries: `yesNo`, `score` with ordered `levels`, or `choice` with `options`. `DecisionReply` has the reply `model`, named `DecisionAnswer` entries and optional `usage`. Answers carry a yes probability or a probability distribution, with optional confidence for score and choice. `fromDecisionFunction(id, decide)` adapts a function. See [Decision models](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md).
+
 ### Streaming
 
 `fromStream(stream, collect)` makes a `Task` from `(input, ctx) => AsyncIterable<chunk>`. Both arguments must be functions. It reads the chunks in order, records `firstChunkMs` after the first chunk, stops reading on `ctx.signal`, tells the source to return without waiting for its answer (a stuck source may never give one), and calls `collect(chunks)` once at the end. A synchronous iterable, an invalid iterator or a `next()` result that is not an object ends the trial in `error`.

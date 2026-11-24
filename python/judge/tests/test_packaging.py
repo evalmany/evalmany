@@ -50,6 +50,11 @@ def test_judge_wheel_contents_and_requirements(tmp_path: Path) -> None:
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         assert {
+            "trialkit/judge/_decision.py",
+            "trialkit/judge/_decision_clients.py",
+            "trialkit/judge/_decision_error.py",
+        }.issubset(names)
+        assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name
         } == expected
         assert "trialkit/__init__.py" not in names

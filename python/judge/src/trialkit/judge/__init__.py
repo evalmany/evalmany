@@ -17,6 +17,8 @@ from ._calibrate import (
 from ._conversation import Conversation, ConversationTurn
 from ._dag import DagPathEntry, DagTurnWindow, conversation_dag_judge, dag_judge
 from ._dag_graph import DagJudgmentNode, DagNode, DagTaskNode, DagVerdictNode
+from ._decision import DecisionJudgeQuestion, decision_judge
+from ._decision_clients import openai_decisions, typesafe_decisions
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._mcp import (
     McpCall,
@@ -72,6 +74,7 @@ __all__ = [
     "DagTaskNode",
     "DagTurnWindow",
     "DagVerdictNode",
+    "DecisionJudgeQuestion",
     "Disagreement",
     "JsonSchema",
     "JudgeIdentity",
@@ -110,12 +113,14 @@ __all__ = [
     "dag_choice_v1",
     "dag_judge",
     "dag_verdict_v1",
+    "decision_judge",
     "from_function",
     "generate_steps",
     "load_template",
     "mcp_evidence",
     "mcp_evidence_of",
     "metric_judge",
+    "openai_decisions",
     "openai_model",
     "pairwise_judge",
     "preference_v1",
@@ -128,4 +133,5 @@ __all__ = [
     "tool_decisions",
     "trajectory_judge",
     "trajectory_v1",
+    "typesafe_decisions",
 ]

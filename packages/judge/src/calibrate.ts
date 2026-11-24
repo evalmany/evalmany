@@ -142,6 +142,9 @@ export interface JudgeIdentity {
    * `prompt` option of `metricJudge`). A score that records none has `built-in`.
    */
   promptSource: PromptSource;
+  /** For decision judges, the reply model and hash of the normalized questions. */
+  replyModel?: string;
+  questionsHash?: string;
 }
 
 export interface CalibrationReport {
@@ -447,16 +450,30 @@ function recordedJudge({ data }: Score): JudgeIdentity | undefined {
   if (!isPlainObject(data)) return undefined;
   const { judge: record } = data;
   if (!isPlainObject(record)) return undefined;
-  const { template, model, promptHash, settingsHash, promptSource: recorded } = record;
-  // A record without a source is one of a judge that has no override: `null` is not given too.
+  const {
+    template,
+    model,
+    promptHash,
+    settingsHash,
+    promptSource: recorded,
+    questionsHash,
+    replyModel,
+  } = record;
+  // Older records have the built-in source. Decision records also identify the reply model.
   const promptSource = recorded ?? 'built-in';
-  return typeof template === 'string' &&
-    typeof model === 'string' &&
-    typeof promptHash === 'string' &&
-    typeof settingsHash === 'string' &&
-    isPromptSource(promptSource)
-    ? { template, model, promptHash, settingsHash, promptSource }
-    : undefined;
+  if (
+    typeof template !== 'string' ||
+    typeof model !== 'string' ||
+    typeof promptHash !== 'string' ||
+    typeof settingsHash !== 'string' ||
+    !isPromptSource(promptSource)
+  )
+    return undefined;
+  if (questionsHash !== undefined) {
+    if (typeof questionsHash !== 'string' || typeof replyModel !== 'string') return undefined;
+    return { template, model, promptHash, settingsHash, promptSource, questionsHash, replyModel };
+  }
+  return { template, model, promptHash, settingsHash, promptSource };
 }
 
 /**
@@ -482,7 +499,15 @@ function sharedJudge(scored: readonly Scored[]): JudgeIdentity | null {
   return first.identity ?? null;
 }
 
-const IDENTITY_KEYS = ['template', 'model', 'promptHash', 'settingsHash', 'promptSource'] as const;
+const IDENTITY_KEYS = [
+  'template',
+  'model',
+  'promptHash',
+  'settingsHash',
+  'promptSource',
+  'questionsHash',
+  'replyModel',
+] as const;
 
 /** A verdict with the case and the call that gave it. */
 type Located = Verdict & { caseId: string; call: number };

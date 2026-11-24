@@ -56,6 +56,8 @@ describeEval('refund-answer', { task: answer }, (it) => {
 - `@trialkit/judge/anthropic`: `anthropicModel`, the types `AnthropicModelOptions` and `AnthropicClient`, and `ModelClient` re-exported from core.
 - `@trialkit/judge/ai-sdk`: `aiSdkModel` and the types `AiSdkModelOptions` and `AiSdkLanguageModel`.
 - `@trialkit/judge/generate`: `generateCases` and the types `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, `EvalCase` and `TokenUsage`.
+- `@trialkit/judge/typesafe`: `typesafeDecisions`, `TypesafeDecisionsOptions` and `DecisionClient`.
+- `@trialkit/judge/openai` also exports `openaiDecisions`, `OpenaiDecisionsOptions` and `DecisionClient`.
 - MCP evidence: `mcpEvidence`, `mcpEvidenceOf` and the types `McpEvidence`, `McpServer`, `McpCall`, `McpResource`, `McpPrompt`, `McpPromptArgument` and `McpSpanValues`. See [MCP metrics](#mcp-metrics).
 - `@trialkit/judge/yaml` (reads files): `readTemplate` and `readPrompt`.
 - The root also exports `generateSteps`, `stepsJudge`, `conversationStepsJudge`, `stepsV1`, `conversationStepsV1` and the types `GenerateStepsOptions`, `StepsOptions`, `StepsJudgeOptions`, `ConversationStepsJudgeOptions` and `ScoreBand`. See [Frozen evaluation steps](#frozen-evaluation-steps).
@@ -698,6 +700,39 @@ await writeCases('draft.yaml', result.rows);
 The result has `rows`, `discarded` and `usage`. Each row is a core `EvalCase` with the id `generated-<sha256 of the canonical JSON of its input>`, the tag `generated`, and metadata that records its origin: `generated`, `generation.model`, `generation.replyModel`, `generation.template` (`cases@1`), `generation.seed`, `generation.sourceHash` and `generation.promptHash`. Keep the metadata after the review: it records the origin, not an approval. `count` asks for candidates. A candidate that repeats an existing case, a seed case or an earlier candidate (the same id or the same canonical input, with no trimming or case folding) is dropped and counted in `discarded`, and nothing refills it. `usage` is the usage of the reply, and absent when the reply has none.
 
 The model is called once, with no retry and no cache. A bad option throws a `TypeError` or a `RangeError` before the call, and so does a prompt of more than 64 KiB. A failed call, a reply that is not exactly `{ "cases": [{ "input", "expected" }] }` with `count` valid cases (one invalid candidate rejects all), and a reply with no new case throw an infrastructure error, and no row returns. A failed call can cost money: the limits are not a cost cap. [Generated cases](https://github.com/lzehrung/trialkit/blob/main/spec/generated-cases.md) has every rule and error, and [Generation templates](https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/README.md) has the prompt and the provenance.
+
+## Decision judge
+
+`decisionJudge` returns a scorer that makes one bounded decision request per trial. `DecisionJudgeOptions` describes its options. It uses a `DecisionClient`, not a text model.
+
+```ts
+import { fromDecisionFunction } from '@trialkit/core';
+import { decisionJudge } from '@trialkit/judge';
+
+const client = fromDecisionFunction('fake:decision', () => ({
+  model: 'fake-1',
+  answers: [{ kind: 'yesNo', name: 'q1', probability: 0.8 }],
+}));
+const judge = decisionJudge({
+  client,
+  questions: [{ kind: 'yesNo', text: 'Is the answer useful?' }],
+});
+```
+
+| Option            | Default             | Meaning                                                                                                                                                                                                                                                                                 |
+| ----------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client`          | Required            | A `DecisionClient`.                                                                                                                                                                                                                                                                     |
+| `questions`       | Required            | A nonempty array of `DecisionJudgeQuestion`. Each has nonblank `text` and optional positive finite `weight` (default 1). `yesNo` returns P(yes); `score` needs 2–10 distinct `levels`, worst first; `choice` maps at least two labels to credit in [0, 1] or `null` for not applicable. |
+| `name`, `version` | `decision`, `1`     | Scorer name and version. Change version when the state picker changes.                                                                                                                                                                                                                  |
+| `state`           | `{ input, output }` | `(evalCase, output, spans) =>` a JSON-compatible value. It can select a conversation, spans or expected data explicitly. The default never sends expected data.                                                                                                                         |
+| `threshold`       | `0.5`               | Minimum weighted score to pass, from 0 to 1.                                                                                                                                                                                                                                            |
+| `strict`          | `false`             | Require the best answer on every applicable question; output 1 or 0.                                                                                                                                                                                                                    |
+
+Choice mass on `null` options of at least 0.5 excludes that question. Otherwise its credit-weighted probabilities are renormalized over the applicable options. A score is the weighted mean; no applicable questions gives 1. Score data includes each question, its probabilities, confidence and value, plus the minimum confidence and calibration identity. Yes/no confidence is `abs(2p - 1)`; other questions use provider confidence, or `abs(2 * topProbability - 1)` when absent. Invalid replies, refusals and failed calls are infrastructure errors. [Decision models](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md) specifies the scoring, ties and tolerance.
+
+`typesafeDecisions({ apiKey, model, baseUrl?, fetch? })` from `@trialkit/judge/typesafe` and `openaiDecisions({ apiKey, model, baseUrl?, fetch? })` from `@trialkit/judge/openai` use web `fetch`, with no SDK dependency or environment reads. The key and model are required. `baseUrl` defaults to `https://api.typesafe.ai` or `https://api.openai.com`, and `fetch` defaults to the global function. IDs are `typesafe:<model>` and `openai:<model>`. They pass the trial signal and retain valid token usage even for unreadable or refused answers. OpenAI sends strings as text, objects and arrays of objects as JSON, and other JSON values as canonical JSON text.
+
+Reported token counts must be nonnegative finite whole numbers; invalid usage is an infrastructure error. Missing or null counts are unknown.
 
 ## Model clients
 

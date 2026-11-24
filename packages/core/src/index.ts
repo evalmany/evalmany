@@ -1,5 +1,14 @@
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type RateOptions, rate, tag } from './checks.js';
+export {
+  type DecisionAnswer,
+  type DecisionClient,
+  type DecisionQuestion,
+  type DecisionReply,
+  type DecisionRequest,
+  fromDecisionFunction,
+  type JsonValue,
+} from './decision.js';
 export { infrastructureError, isInfrastructureError } from './errors.js';
 export {
   type AttachmentAdded,

@@ -1201,11 +1201,11 @@
         }
       },
       "jev": {
-        "feature": "Jev metrics and modes (JevEval, hybrid, system_one)",
+        "feature": "JevEval and ConversationalJevEval",
         "group": "Judge types and custom metrics",
-        "status": "out of scope",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: `JevEval` and `ConversationalJevEval` score bounded questions with Jev, a System One model that returns probabilities, not an LLM. Many built-in metrics also have `hybrid` and `system_one` modes that replace the decisions of the LLM with Jev's probabilities",
+          "value": "Python and TypeScript: `JevEval` and `ConversationalJevEval` score bounded questions with Jev, a System One model that returns probabilities, not an LLM",
           "source": "https://deepeval.com/docs/metrics-jev-eval",
           "also": [
             "https://deepeval.com/docs/evaluation-eval-modes",
@@ -1216,13 +1216,34 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No Jev integration. The model port returns text and no probabilities, and no package bundles or depends on a scoring model. A classifier label score is a value that you set, not a probability. You can run an external scorer inside a core `Scorer`",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port",
+          "value": "Provider-neutral decision judge in TypeScript and Python scores weighted yes/no, ordered score and choice questions through TypeSafe Jev or OpenAI Decisions. A state picker can supply conversation evidence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#dependency-policy"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#decision-judge"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/core/README.md and docs/design.md; documented design, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the decision contract and judge documentation; fake-provider tests, not a live model run",
+          "verified": true
+        }
+      },
+      "jevModes": {
+        "feature": "Jev hybrid and system_one modes for built-in metrics",
+        "group": "Judge types and custom metrics",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/129",
+        "tool": {
+          "value": "Many built-in metrics offer hybrid and system_one modes that replace LLM decisions with Jev probabilities",
+          "source": "https://deepeval.com/docs/evaluation-eval-modes",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited evaluation modes documentation; feature description, not a live model run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Built-in metrics do not have these modes. Versioned decision question sets for built-in metrics are planned. Hybrid extract-then-decide is not offered because metric templates are single-call verdicts, not extract/decide pipelines",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#9-model-port",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md"],
+          "retrieved": "2026-11-23",
+          "method": "Read the decision contract and model-port design; documented behavior, not a live model run",
           "verified": true
         }
       },

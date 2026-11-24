@@ -33,6 +33,9 @@
       "anthropic": [
         "./dist/cjs/anthropic.d.ts"
       ],
+      "typesafe": [
+        "./dist/cjs/typesafe.d.ts"
+      ],
       "openai": [
         "./dist/cjs/openai.d.ts"
       ],
@@ -79,6 +82,16 @@
       "require": {
         "types": "./dist/cjs/anthropic.d.ts",
         "default": "./dist/cjs/anthropic.js"
+      }
+    },
+    "./typesafe": {
+      "import": {
+        "types": "./dist/esm/typesafe.d.ts",
+        "default": "./dist/esm/typesafe.js"
+      },
+      "require": {
+        "types": "./dist/cjs/typesafe.d.ts",
+        "default": "./dist/cjs/typesafe.js"
       }
     },
     "./openai": {

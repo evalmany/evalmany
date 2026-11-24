@@ -46,7 +46,7 @@ const PYTHON_INTEGRATIONS = {
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
 /** Required dual entries, with ESM and CommonJS types and code. */
 const REQUIRED_SUBPATHS = {
-  '@trialkit/judge': ['./generate', './anthropic'],
+  '@trialkit/judge': ['./generate', './anthropic', './typesafe'],
   '@trialkit/cases': ['./write', './traces'],
 };
 // The packages that run in every JavaScript runtime (AGENTS.md). Their declarations name no Node.js
@@ -83,6 +83,10 @@ const PACKED_FILES = {
     'dist/esm/anthropic.d.ts',
     'dist/cjs/anthropic.js',
     'dist/cjs/anthropic.d.ts',
+    'dist/esm/typesafe.js',
+    'dist/esm/typesafe.d.ts',
+    'dist/cjs/typesafe.js',
+    'dist/cjs/typesafe.d.ts',
     'dist/esm/generate.js',
     'dist/esm/generate.d.ts',
     'dist/esm/generation-templates.js',

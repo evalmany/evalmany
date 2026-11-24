@@ -122,6 +122,8 @@ class JudgeIdentity:
     prompt_hash: str
     settings_hash: str
     prompt_source: PromptSource
+    questions_hash: str | None = None
+    reply_model: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -370,7 +372,15 @@ def _judge_label(score: Score | ScoreValue, human: Label) -> Label | None:
     return label if isinstance(label, str) else None
 
 
-_JUDGE_KEYS = ("template", "model", "promptHash", "settingsHash", "promptSource")
+_JUDGE_KEYS = (
+    "template",
+    "model",
+    "promptHash",
+    "settingsHash",
+    "promptSource",
+    "questionsHash",
+    "replyModel",
+)
 
 
 def _recorded_judge(score: Score) -> JudgeIdentity | None:
@@ -391,7 +401,15 @@ def _recorded_judge(score: Score) -> JudgeIdentity | None:
         and isinstance(settings_hash, str)
         and is_prompt_source(prompt_source)
     ):
-        return JudgeIdentity(template, model, prompt_hash, settings_hash, prompt_source)
+        questions_hash = record.get("questionsHash")
+        reply_model = record.get("replyModel") if questions_hash is not None else None
+        if questions_hash is not None and (
+            not isinstance(questions_hash, str) or not isinstance(reply_model, str)
+        ):
+            return None
+        return JudgeIdentity(
+            template, model, prompt_hash, settings_hash, prompt_source, questions_hash, reply_model
+        )
     return None
 
 

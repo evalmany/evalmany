@@ -601,6 +601,31 @@ It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id
 - `InfrastructureError` (with the cause) is the error for a failed call, an unreadable reply, an invalid candidate and a reply with no new case. A reply text or a structured output of more than 64 KiB is unreadable; each is checked on its own. So is a case nested more than a case file allows (64 levels).
 - Cancellation of the task, `KeyboardInterrupt` and `SystemExit` pass through. The model is called once, with no reply repair and no cache; the HTTP client owns transient transport retries. The limits are not a cost cap: a failed call can cost money.
 
+## Decision judge
+
+`decision_judge` scores one bounded request per trial, through a `DecisionClient`.
+
+```python
+from trialkit.core import DecisionReply, DecisionRequest, from_decision_function
+from trialkit.judge import decision_judge
+
+
+def decide(request: DecisionRequest) -> DecisionReply:
+    return DecisionReply("fake-1", [{"kind": "yesNo", "name": "q1", "probability": 0.8}])
+
+
+client = from_decision_function("fake:decision", decide)
+judge = decision_judge(client=client, questions=[{"kind": "yesNo", "text": "Is it useful?"}])
+```
+
+`client` and `questions` are required. Each `DecisionJudgeQuestion` has nonblank `text`, a `kind`, and optional positive finite `weight` (default 1). A `score` question has 2–10 distinct `levels`, worst first. A `choice` maps at least two labels to credit in [0, 1] or `None` for not applicable. `name` defaults to `"decision"` and `version` to `"1"`. `state(case, output, spans)` defaults to `{"input": case.input, "output": output}`; expected data goes only when the picker selects it. `threshold` defaults to 0.5 and `strict` to `False`. Change version when the state picker changes.
+
+Choice mass on `None` options of at least 0.5 excludes the question; otherwise applicable mass is renormalized. The value is the weighted mean, or 1 when none apply. Strict mode returns 1 only when each applicable question has its best answer. The score records each question, probabilities, confidence, value and the calibration identity. Yes/no confidence is `abs(2*p - 1)`; other questions use provider confidence or `abs(2*top_probability - 1)`. Invalid replies, refusals and client errors are infrastructure errors. [Decision models](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md) specifies ties and tolerance.
+
+`typesafe_decisions(*, api_key, model, base_url="https://api.typesafe.ai")` and `openai_decisions(*, api_key, model, base_url="https://api.openai.com")` use the standard-library HTTP transport and read no environment variables. Their IDs are `typesafe:<model>` and `openai:<model>`. They retain valid usage even for unreadable or refused answers. OpenAI sends strings as text, objects and arrays of objects as JSON, and other JSON values as canonical JSON text.
+
+Reported token counts must be nonnegative finite whole numbers; invalid usage is an infrastructure error. Missing or null counts are unknown.
+
 ## Model clients
 
 The model port is in `trialkit.core`, and `trialkit.judge` re-exports it. `ModelRequest.json_schema` is a `JsonSchema`: a dict with a `name` and a `schema`. TypeScript has the same port in `@trialkit/core`.

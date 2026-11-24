@@ -1,0 +1,680 @@
+"""Shared decision scoring and provider fixtures, with fake clients and HTTP."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Awaitable, Coroutine
+from email.message import Message
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, cast
+
+import pytest
+
+import trialkit.judge as trialkit_judge
+from trialkit.core import (
+    Dataset,
+    DecisionAnswer,
+    DecisionReply,
+    DecisionRequest,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    Scorer,
+    ScoreValue,
+    TokenUsage,
+    from_decision_function,
+    run_eval,
+)
+from trialkit.core.testing import trial_context
+from trialkit.judge import (
+    LabeledOutput,
+    calibrate,
+    decision_judge,
+    openai_decisions,
+    typesafe_decisions,
+)
+from trialkit.judge._http import Transport
+
+FIXTURE = json.loads(
+    (Path(__file__).resolve().parents[3] / "spec/fixtures/decisions/cases.json").read_text(
+        encoding="utf-8"
+    )
+)
+ONE: list[Any] = [{"kind": "yesNo", "text": "Useful?"}]
+ANSWER: DecisionAnswer = {"kind": "yesNo", "name": "q1", "probability": 0.8}
+
+
+def client(answers: list[Any], requests: list[DecisionRequest] | None = None) -> Any:
+    def decide(request: DecisionRequest) -> DecisionReply:
+        if requests is not None:
+            requests.append(request)
+        return DecisionReply("snapshot", answers)
+
+    return from_decision_function("fake:model", decide)
+
+
+async def score_async(judge: Scorer[Any, Any, Any]) -> ScoreValue:
+    result = judge.score(EvalCase("case", "hello", "secret"), "world", trial_context())
+    return await cast(Awaitable[ScoreValue], result)
+
+
+def score(judge: Scorer[Any, Any, Any]) -> ScoreValue:
+    return asyncio.run(score_async(judge))
+
+
+@pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["id"])
+def test_shared_scoring(row: dict[str, Any]) -> None:
+    requests: list[DecisionRequest] = []
+    judge = decision_judge(
+        client=client(row["answers"], requests),
+        questions=FIXTURE["questions"],
+        strict=row.get("strict", False),
+    )
+    result = score(judge)
+    assert result.value == pytest.approx(row["value"])
+    assert result.passed is row["pass"]
+    assert result.reason == row["reason"]
+    assert result.data["confidence"] == pytest.approx(row["confidence"])
+    assert len(result.data["questions"]) == 3
+    assert result.data["questions"][2]["applicable"] is (row["id"] != "not-applicable")
+    if row.get("strict"):
+        assert [item["passed"] for item in result.data["questions"]] == (
+            [True, True, True] if row["pass"] else [True, False, True]
+        )
+    assert result.data["judge"]["replyModel"] == "snapshot"
+    assert result.data["judge"]["questionsHash"] == FIXTURE["questionsHash"]
+    assert len(requests) == 1
+    assert requests[0].state == {"input": "hello", "output": "world"}
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_no_applicable_question(strict: bool) -> None:  # noqa: FBT001 - pytest parameter
+    row = FIXTURE["emptyApplicable"]
+    result = score(
+        decision_judge(client=client(row["answers"]), questions=row["questions"], strict=strict)
+    )
+    assert result.value == 1
+    assert result.passed
+    assert result.reason == row["reason"]
+    assert result.data["questions"][0]["value"] is None
+
+
+def test_threshold_picker_and_large_weights() -> None:
+    requests: list[DecisionRequest] = []
+    result = score(
+        decision_judge(
+            client=client([ANSWER], requests),
+            questions=ONE,
+            threshold=0.9,
+            state=lambda case, output, spans: {
+                "expected": case.expected,
+                "output": output,
+                "count": len(spans),
+            },
+        )
+    )
+    assert not result.passed
+    assert requests[0].state == {"expected": "secret", "output": "world", "count": 0}
+    questions: list[Any] = [
+        {"kind": "yesNo", "text": "a", "weight": 1e308},
+        {"kind": "yesNo", "text": "b", "weight": 1e308},
+    ]
+    answers = [ANSWER, {"kind": "yesNo", "name": "q2", "probability": 0.2}]
+    assert score(
+        decision_judge(client=client(answers), questions=questions)
+    ).value == pytest.approx(0.5)
+
+
+def test_state_picker_receives_conversation_and_recorded_spans() -> None:
+    requests: list[DecisionRequest] = []
+    judge = decision_judge(
+        client=client([ANSWER], requests),
+        questions=ONE,
+        state=lambda _case, output, spans: {"conversation": output, "spans": spans},
+    )
+    ctx = trial_context()
+    ctx.span({"name": "tool", "spanId": "s1", "status": "ok", "attributes": {}})
+    conversation = [{"role": "user", "text": "hello"}]
+    result = judge.score(EvalCase("a", "input"), conversation, ctx)
+    asyncio.run(cast(Coroutine[Any, Any, ScoreValue], result))
+    assert requests[0].state == {
+        "conversation": conversation,
+        "spans": [{"name": "tool", "spanId": "s1", "status": "ok", "attributes": {}}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("client", None),
+        ("questions", []),
+        ("name", ""),
+        ("version", ""),
+        ("state", 3),
+        ("threshold", -1),
+        ("threshold", float("nan")),
+        ("strict", "true"),
+    ],
+)
+def test_bad_options(key: str, value: Any) -> None:
+    args = {"client": client([ANSWER]), "questions": ONE, key: value}
+    with pytest.raises(TypeError, match=key):
+        decision_judge(**args)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        {},
+        {"kind": "yesNo", "text": ""},
+        {"kind": "yesNo", "text": "x", "weight": 0},
+        {"kind": "yesNo", "text": "x", "weight": float("inf")},
+        {"kind": "yesNo", "text": "x", "typo": 1},
+        {"kind": "score", "text": "x", "levels": ["a"]},
+        {"kind": "score", "text": "x", "levels": ["a", "a"]},
+        {"kind": "score", "text": "x", "levels": [str(i) for i in range(11)]},
+        {"kind": "choice", "text": "x", "options": {"a": 2, "b": 0}},
+        {"kind": "choice", "text": "x", "options": {"a": 1}},
+        {"kind": "choice", "text": "x", "options": {"": 1, "b": 0}},
+    ],
+)
+def test_bad_question(question: Any) -> None:
+    with pytest.raises(TypeError, match=r"questions\[0\]"):
+        decision_judge(client=client([ANSWER]), questions=[question])
+
+
+def test_unknown_option() -> None:
+    with pytest.raises(TypeError, match="typo"):
+        cast(Any, decision_judge)(client=client([ANSWER]), questions=ONE, typo=1)
+
+
+def test_shared_invalid_answers() -> None:
+    for index, answers in enumerate(FIXTURE["invalidAnswers"]):
+        questions = FIXTURE["questions"] if index == 1 else ONE
+        with pytest.raises(InfrastructureError):
+            score(decision_judge(client=client(answers), questions=questions))
+    for row in FIXTURE["invalidDistributions"]:
+        with pytest.raises(InfrastructureError):
+            score(decision_judge(client=client(row["answers"]), questions=row["questions"]))
+
+
+@pytest.mark.parametrize(
+    ("questions", "answers"),
+    [
+        (ONE, [ANSWER, ANSWER]),
+        (
+            [{"kind": "score", "text": "x", "levels": ["a", "b"]}],
+            [{"kind": "score", "name": "q1", "probabilities": [0.1, 0.2]}],
+        ),
+        (
+            [{"kind": "score", "text": "x", "levels": ["a", "b"]}],
+            [{"kind": "score", "name": "q1", "probabilities": [0.5, float("nan")]}],
+        ),
+        (
+            [{"kind": "choice", "text": "x", "options": {"a": 1, "b": 0}}],
+            [{"kind": "choice", "name": "q1", "probabilities": {"a": 1, "c": 0}}],
+        ),
+        (
+            [{"kind": "choice", "text": "x", "options": {"a": 1, "b": 0}}],
+            [{"kind": "choice", "name": "q1", "probabilities": {"a": 1, "b": 0}, "confidence": 2}],
+        ),
+    ],
+)
+def test_bad_distributions(questions: list[Any], answers: list[Any]) -> None:
+    with pytest.raises(InfrastructureError):
+        score(decision_judge(client=client(answers), questions=questions))
+
+
+def test_call_error_and_cancellation() -> None:
+    def fail(_request: DecisionRequest) -> DecisionReply:
+        raise RuntimeError("offline")
+
+    with pytest.raises(InfrastructureError, match="offline"):
+        score(decision_judge(client=from_decision_function("fake:model", fail), questions=ONE))
+
+    async def check_cancel() -> None:
+        started = asyncio.Event()
+
+        async def pending(_request: DecisionRequest) -> DecisionReply:
+            started.set()
+            await asyncio.Event().wait()
+            raise AssertionError("cancel must interrupt")
+
+        task = asyncio.create_task(
+            score_async(
+                decision_judge(client=from_decision_function("fake:model", pending), questions=ONE)
+            )
+        )
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(check_cancel())
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+def test_wire_fixture(provider: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    wire = FIXTURE["wire"]
+    calls: list[tuple[Transport, Any]] = []
+
+    async def post(self: Transport, body: Any) -> Any:
+        calls.append((self, body))
+        return wire[provider + "Reply"]
+
+    monkeypatch.setattr(Transport, "post", post)
+    make = typesafe_decisions if provider == "typesafe" else openai_decisions
+    model = make(api_key="test-key", model="demo")
+    request = DecisionRequest(wire["request"]["state"], wire["request"]["questions"])
+    reply = asyncio.run(model.decide(request))
+    transport, body = calls[0]
+    assert body == wire[provider + "Request"]
+    assert transport.url == (
+        "https://api.typesafe.ai/v1/systemone"
+        if provider == "typesafe"
+        else "https://api.openai.com/v1/decisions"
+    )
+    assert transport.headers["Authorization"] == "Bearer test-key"
+    assert "test-key" not in repr(transport)
+    assert model.id == f"{provider}:demo"
+    assert reply.model == wire["reply"]["model"]
+    assert reply.answers == wire["reply"]["answers"]
+    assert reply.usage is not None
+    assert reply.usage.input_tokens == 10
+    assert reply.usage.output_tokens == 2
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+def test_http_error_details(provider: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Rejecting:
+        def open(self, request: Any, timeout: float) -> Any:
+            body = io.BytesIO(
+                b'{"error":{"type":"invalid_request_error","message":"Unknown model"}}'
+            )
+            raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", Message(), body)
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Rejecting())
+    make = typesafe_decisions if provider == "typesafe" else openai_decisions
+    model = make(api_key="test-key", model="m")
+    request = DecisionRequest({}, FIXTURE["wire"]["request"]["questions"])
+    with pytest.raises(InfrastructureError) as caught:
+        asyncio.run(model.decide(request))
+    assert str(caught.value) == f"{provider}:m: HTTP 400 invalid_request_error: Unknown model"
+
+
+def test_wire_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def post(_self: Transport, _body: Any) -> Any:
+        return {"model": "m", "answers": [{"type": "refusal", "name": "q1"}]}
+
+    monkeypatch.setattr(Transport, "post", post)
+    model = openai_decisions(api_key="test-key", model="m")
+    with pytest.raises(InfrastructureError, match="refused"):
+        asyncio.run(model.decide(DecisionRequest({}, FIXTURE["wire"]["request"]["questions"])))
+
+
+@pytest.mark.parametrize(
+    ("answers", "outcome"),
+    [([{"kind": "yesNo", "name": "q1", "probability": 0.2}], "fail"), ([], "error")],
+)
+def test_run_records_usage_and_separates_failure_from_error(
+    answers: list[Any], outcome: str
+) -> None:
+    model = from_decision_function(
+        "fake:model",
+        lambda _request: DecisionReply(
+            "snapshot", answers, usage=TokenUsage(input_tokens=3, output_tokens=1)
+        ),
+    )
+    definition = EvalDefinition(
+        name="decision-outcome",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    result = asyncio.run(run_eval(definition))
+    assert result.cases[0].outcome == outcome
+    assert result.summary.usage.input_tokens == 3
+
+
+def test_calibration_identity() -> None:
+    judge = decision_judge(client=client([ANSWER]), questions=ONE)
+    report = asyncio.run(
+        calibrate(judge, [LabeledOutput(EvalCase("a", "hello"), "world", label=True)])
+    )
+    assert report.judge is not None
+    assert report.judge.model == "fake:model"
+    assert report.judge.reply_model == "snapshot"
+    assert cast(str, report.judge.questions_hash).startswith("sha256:")
+
+
+def test_calibration_refuses_a_changed_reply_model() -> None:
+    calls = 0
+
+    def decide(_request: DecisionRequest) -> DecisionReply:
+        nonlocal calls
+        calls += 1
+        return DecisionReply(f"snapshot-{calls}", [ANSWER])
+
+    judge = decision_judge(client=from_decision_function("fake:model", decide), questions=ONE)
+    labeled = [LabeledOutput(EvalCase(id, "x"), "y", label=True) for id in ("a", "b")]
+    with pytest.raises(TypeError, match="replyModel"):
+        asyncio.run(calibrate(judge, labeled, concurrency=1))
+
+
+@pytest.mark.parametrize("state", [{"x": float("nan")}, {"x": {1, 2}}, [object()]])
+def test_non_json_picker_state_is_rejected_without_a_call(state: Any) -> None:
+    calls: list[DecisionRequest] = []
+    judge = decision_judge(client=client([ANSWER], calls), questions=ONE, state=lambda *_: state)
+    with pytest.raises(TypeError, match="state must be JSON"):
+        score(judge)
+    assert calls == []
+
+
+def test_choice_options_accept_a_mapping_and_snapshot_it() -> None:
+    options: dict[str, float | None] = {"yes": 1, "no": 0}
+    judge = decision_judge(
+        client=client([{"kind": "choice", "name": "q1", "probabilities": {"yes": 1, "no": 0}}]),
+        questions=[{"kind": "choice", "text": "Quality?", "options": MappingProxyType(options)}],
+    )
+    options["yes"] = 0
+    assert score(judge).value == 1
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        False,
+        {},
+        TokenUsage(input_tokens=-1),
+        TokenUsage(output_tokens=cast(Any, "1")),
+        TokenUsage(cached_input_tokens=cast(Any, float("inf"))),
+        TokenUsage(reasoning_tokens=cast(Any, float("nan"))),
+        TokenUsage(cost=-1),
+        TokenUsage(input_tokens=cast(Any, 1e308), output_tokens=cast(Any, 1e308)),
+    ],
+)
+def test_bad_client_usage_is_infrastructure(usage: Any) -> None:
+    model = from_decision_function(
+        "fake:model", lambda _request: DecisionReply("snapshot", [ANSWER], usage=usage)
+    )
+    definition = EvalDefinition(
+        name="bad-usage",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    result = asyncio.run(run_eval(definition))
+    trial = result.cases[0].trials[0]
+    assert result.cases[0].outcome == "error"
+    assert trial.error is not None
+    assert trial.error.name == "InfrastructureError"
+    assert "invalid usage" in trial.error.message
+    assert result.summary.usage.input_tokens == 0
+
+
+def test_openai_state_mappings(monkeypatch: pytest.MonkeyPatch) -> None:
+    bodies: list[Any] = []
+
+    async def post(_self: Transport, body: Any) -> Any:
+        bodies.append(body)
+        return FIXTURE["wire"]["openaiReply"]
+
+    monkeypatch.setattr(Transport, "post", post)
+    model = openai_decisions(api_key="test-key", model="demo")
+    for row in FIXTURE["openaiStates"]:
+        request = DecisionRequest(row["state"], FIXTURE["wire"]["request"]["questions"])
+        asyncio.run(model.decide(request))
+        assert bodies[-1]["input"][0]["content"] == [row["part"]]
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+@pytest.mark.parametrize("kind", ["score", "choice"])
+def test_invalid_wire_confidence_reaches_validator(
+    provider: str, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for confidence in FIXTURE["invalidConfidences"]:
+        if kind == "score":
+            questions: list[dict[str, Any]] = [
+                {"kind": kind, "text": "Quality?", "levels": ["low", "high"]}
+            ]
+            wire_question = {
+                "kind": kind,
+                "name": "q1",
+                "text": "Quality?",
+                "levels": ["low", "high"],
+            }
+            probabilities: Any = (
+                {"0": 0.3, "1": 0.7}
+                if provider == "typesafe"
+                else [{"value": 0, "probability": 0.3}, {"value": 1, "probability": 0.7}]
+            )
+        else:
+            questions = [{"kind": kind, "text": "Category?", "options": {"a": 0, "b": 1}}]
+            wire_question = {"kind": kind, "name": "q1", "text": "Category?", "options": ["a", "b"]}
+            probabilities = (
+                {"a": 0.3, "b": 0.7}
+                if provider == "typesafe"
+                else [{"value": "a", "probability": 0.3}, {"value": "b", "probability": 0.7}]
+            )
+        answer = {"type": kind, "probabilities": probabilities, "confidence": confidence}
+        payload = {
+            "model": "snapshot",
+            "answers": {"q1": answer} if provider == "typesafe" else [{"name": "q1", **answer}],
+            "usage": {"input_tokens": 10, "output_tokens": 2},
+        }
+
+        async def post(_self: Transport, _body: Any, reply: Any = payload) -> Any:
+            return reply
+
+        monkeypatch.setattr(Transport, "post", post)
+        make = typesafe_decisions if provider == "typesafe" else openai_decisions
+        model = make(api_key="test-key", model="demo")
+        reply = asyncio.run(model.decide(DecisionRequest({}, cast(Any, [wire_question]))))
+        assert cast(Any, reply.answers[0])["confidence"] == confidence
+        with pytest.raises(InfrastructureError, match="invalid confidence"):
+            score(decision_judge(client=model, questions=cast(Any, questions)))
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+@pytest.mark.parametrize(
+    "failure", ["refusal", "wrong-type", "invalid-probability", "missing-model"]
+)
+def test_provider_usage_survives_bad_answers(
+    provider: str, failure: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if failure == "refusal":
+        answer: dict[str, Any] = {"type": "refusal"}
+    elif failure == "wrong-type":
+        answer = {"type": "choice"}
+    else:
+        answer = {
+            "type": "noul" if provider == "typesafe" else "predicate",
+            "noul": 2,
+            "probability": 2,
+        }
+    payload = {
+        "model": None if failure == "missing-model" else "snapshot",
+        "answers": {"q1": answer} if provider == "typesafe" else [{"name": "q1", **answer}],
+        "usage": {"input_tokens": 11, "output_tokens": 3},
+    }
+
+    async def post(_self: Transport, _body: Any) -> Any:
+        return payload
+
+    monkeypatch.setattr(Transport, "post", post)
+    make = typesafe_decisions if provider == "typesafe" else openai_decisions
+    model = make(api_key="test-key", model="demo")
+    definition = EvalDefinition(
+        name="bad-decision-response",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    result = asyncio.run(run_eval(definition))
+    trial = result.cases[0].trials[0]
+    assert result.cases[0].outcome == "error"
+    assert trial.error is not None
+    assert trial.error.name == "InfrastructureError"
+    assert result.summary.usage.input_tokens == 11
+    assert result.summary.usage.output_tokens == 3
+    assert trial.usage_by is not None
+    assert trial.usage_by.scorers is not None
+    assert trial.usage_by.scorers.input_tokens == 11
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+def test_invalid_yes_no_confidence_reaches_validator(
+    provider: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for confidence in FIXTURE["invalidConfidences"]:
+        answer = {
+            "type": "noul" if provider == "typesafe" else "predicate",
+            "noul": 0.8,
+            "probability": 0.8,
+            "confidence": confidence,
+        }
+        payload = {
+            "model": "snapshot",
+            "answers": {"q1": answer} if provider == "typesafe" else [{"name": "q1", **answer}],
+        }
+
+        async def post(_self: Transport, _body: Any, reply: Any = payload) -> Any:
+            return reply
+
+        monkeypatch.setattr(Transport, "post", post)
+        make = typesafe_decisions if provider == "typesafe" else openai_decisions
+        model = make(api_key="test-key", model="demo")
+        with pytest.raises(InfrastructureError, match="invalid confidence"):
+            score(decision_judge(client=model, questions=ONE))
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+@pytest.mark.parametrize("usage", FIXTURE["invalidProviderUsages"])
+def test_invalid_provider_usage_is_infrastructure(
+    provider: str, usage: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {
+        "type": "noul" if provider == "typesafe" else "predicate",
+        "noul": 0.8,
+        "probability": 0.8,
+    }
+    payload = {
+        "model": "snapshot",
+        "answers": {"q1": answer} if provider == "typesafe" else [{"name": "q1", **answer}],
+        "usage": usage,
+    }
+
+    async def post(_self: Transport, _body: Any) -> Any:
+        return payload
+
+    monkeypatch.setattr(Transport, "post", post)
+    make = typesafe_decisions if provider == "typesafe" else openai_decisions
+    model = make(api_key="test-key", model="demo")
+    definition = EvalDefinition(
+        name="invalid-provider-usage",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    result = asyncio.run(run_eval(definition))
+    trial = result.cases[0].trials[0]
+    assert result.cases[0].outcome == "error"
+    assert trial.error is not None
+    assert trial.error.name == "InfrastructureError"
+    assert "invalid usage" in trial.error.message
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+@pytest.mark.parametrize("usage", FIXTURE["validProviderUsages"])
+def test_valid_provider_usage_is_recorded(
+    provider: str, usage: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {
+        "type": "noul" if provider == "typesafe" else "predicate",
+        "noul": 0.8,
+        "probability": 0.8,
+    }
+    payload = {
+        "model": "snapshot",
+        "answers": {"q1": answer} if provider == "typesafe" else [{"name": "q1", **answer}],
+        "usage": usage,
+    }
+
+    async def post(_self: Transport, _body: Any) -> Any:
+        return payload
+
+    monkeypatch.setattr(Transport, "post", post)
+    make = typesafe_decisions if provider == "typesafe" else openai_decisions
+    model = make(api_key="test-key", model="demo")
+    definition = EvalDefinition(
+        name="valid-provider-usage",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    result = asyncio.run(run_eval(definition))
+    assert result.cases[0].outcome == "pass"
+    reported = usage if isinstance(usage, dict) else {}
+    assert result.summary.usage.input_tokens == (reported.get("input_tokens") or 0)
+    assert result.summary.usage.output_tokens == (reported.get("output_tokens") or 0)
+    if reported.get("input_tokens") == 12:
+        assert result.summary.usage.cached_input_tokens == 2
+        assert result.summary.usage.reasoning_tokens == 1
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+@pytest.mark.parametrize("usage_json", FIXTURE["invalidProviderUsageJson"])
+def test_non_finite_provider_usage_is_infrastructure(
+    provider: str, usage_json: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {
+        "type": "noul" if provider == "typesafe" else "predicate",
+        "noul": 0.8,
+        "probability": 0.8,
+    }
+    payload = {
+        "model": "snapshot",
+        "answers": {"q1": answer} if provider == "typesafe" else [{"name": "q1", **answer}],
+        "usage": json.loads(usage_json),
+    }
+
+    async def post(_self: Transport, _body: Any) -> Any:
+        return payload
+
+    monkeypatch.setattr(Transport, "post", post)
+    make = typesafe_decisions if provider == "typesafe" else openai_decisions
+    model = make(api_key="test-key", model="demo")
+    definition = EvalDefinition(
+        name="non-finite-provider-usage",
+        dataset=Dataset(cases=[EvalCase("a", "x")]),
+        task=lambda value: value,
+        scorers=[decision_judge(client=model, questions=ONE)],
+    )
+    result = asyncio.run(run_eval(definition))
+    trial = result.cases[0].trials[0]
+    assert result.cases[0].outcome == "error"
+    assert trial.error is not None
+    assert trial.error.name == "InfrastructureError"
+    assert "invalid usage" in trial.error.message
+
+
+def test_decision_graph_and_conversation_steps_remain_public() -> None:
+    names = {
+        "decision_judge",
+        "openai_decisions",
+        "typesafe_decisions",
+        "conversation_steps_judge",
+        "conversation_steps_v1",
+        "conversation_dag_judge",
+        "dag_judge",
+        "DagNode",
+        "dag_choice_v1",
+        "dag_verdict_v1",
+    }
+    assert names <= set(trialkit_judge.__all__)
+    assert all(hasattr(trialkit_judge, name) for name in names)

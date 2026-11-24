@@ -10,6 +10,9 @@ import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 import { addJson, tokenUsage } from './model-reply.js';
 
+export type { DecisionClient } from '@trialkit/core';
+export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
+
 /**
  * The request body that `openaiModel` sends. It is a local type, so the declarations of this module
  * do not import `openai`.

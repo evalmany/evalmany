@@ -1,0 +1,255 @@
+{
+  "questions": [
+    { "kind": "yesNo", "text": "Is it useful?", "weight": 2 },
+    { "kind": "score", "text": "How complete?", "levels": ["poor", "fair", "good"] },
+    {
+      "kind": "choice",
+      "text": "Which outcome?",
+      "options": { "good": 1, "partial": 0.5, "none": null }
+    }
+  ],
+  "questionsHash": "sha256:e11f00b59d981f33aaf6b1f11936cb8fdd03976783bcd3b21985db70e4f35aa2",
+  "cases": [
+    {
+      "id": "weighted",
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.75 },
+        { "kind": "score", "name": "q2", "probabilities": [0.2, 0.3, 0.5], "confidence": 0.8 },
+        {
+          "kind": "choice",
+          "name": "q3",
+          "probabilities": { "good": 0.4, "partial": 0.4, "none": 0.2 }
+        }
+      ],
+      "value": 0.725,
+      "pass": true,
+      "confidence": 0.19999999999999996,
+      "reason": "q1: applicable. q2: applicable. q3: applicable. Decision score: pass."
+    },
+    {
+      "id": "not-applicable",
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.2 },
+        { "kind": "score", "name": "q2", "probabilities": [1, 0, 0] },
+        {
+          "kind": "choice",
+          "name": "q3",
+          "probabilities": { "good": 0.25, "partial": 0.25, "none": 0.5 }
+        }
+      ],
+      "value": 0.13333333333333333,
+      "pass": false,
+      "confidence": 0,
+      "reason": "q1: applicable. q2: applicable. q3: not applicable. Decision score: fail."
+    },
+    {
+      "id": "strict-pass",
+      "strict": true,
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.5 },
+        { "kind": "score", "name": "q2", "probabilities": [0.1, 0.2, 0.7] },
+        {
+          "kind": "choice",
+          "name": "q3",
+          "probabilities": { "good": 0.5, "partial": 0.2, "none": 0.3 }
+        }
+      ],
+      "value": 1,
+      "pass": true,
+      "confidence": 0,
+      "reason": "q1: applicable. q2: applicable. q3: applicable. Decision score: pass."
+    },
+    {
+      "id": "strict-fail",
+      "strict": true,
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.8 },
+        { "kind": "score", "name": "q2", "probabilities": [0.1, 0.45, 0.45] },
+        {
+          "kind": "choice",
+          "name": "q3",
+          "probabilities": { "good": 0.4, "partial": 0.4, "none": 0.2 }
+        }
+      ],
+      "value": 0,
+      "pass": false,
+      "confidence": 0.10000000000000009,
+      "reason": "q1: applicable. q2: applicable. q3: applicable. Decision score: fail."
+    }
+  ],
+  "emptyApplicable": {
+    "questions": [{ "kind": "choice", "text": "Relevant?", "options": { "yes": 1, "no": null } }],
+    "answers": [{ "kind": "choice", "name": "q1", "probabilities": { "yes": 0.1, "no": 0.9 } }],
+    "value": 1,
+    "reason": "q1: not applicable. Decision score: pass."
+  },
+  "invalidAnswers": [
+    [],
+    [{ "kind": "yesNo", "name": "q1", "probability": 1 }],
+    [{ "kind": "yesNo", "name": "other", "probability": 0.5 }],
+    [{ "kind": "yesNo", "name": "q1", "probability": 2 }],
+    [{ "kind": "score", "name": "q1", "probabilities": [0.5, 0.5] }]
+  ],
+  "invalidDistributions": [
+    {
+      "questions": [{ "kind": "score", "text": "Score?", "levels": ["low", "high"] }],
+      "answers": [{ "kind": "score", "name": "q1", "probabilities": [1] }]
+    },
+    {
+      "questions": [{ "kind": "score", "text": "Score?", "levels": ["low", "high"] }],
+      "answers": [{ "kind": "score", "name": "q1", "probabilities": [0.1, 0.2] }]
+    },
+    {
+      "questions": [{ "kind": "score", "text": "Score?", "levels": ["low", "high"] }],
+      "answers": [{ "kind": "score", "name": "q1", "probabilities": [-0.1, 1] }]
+    },
+    {
+      "questions": [{ "kind": "choice", "text": "Choice?", "options": { "a": 1, "b": 0 } }],
+      "answers": [{ "kind": "choice", "name": "q1", "probabilities": { "a": 1, "c": 0 } }]
+    },
+    {
+      "questions": [{ "kind": "choice", "text": "Choice?", "options": { "a": 1, "b": 0 } }],
+      "answers": [
+        { "kind": "choice", "name": "q1", "probabilities": { "a": 1, "b": 0 }, "confidence": 2 }
+      ]
+    },
+    {
+      "questions": [{ "kind": "yesNo", "text": "Useful?" }],
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.5 },
+        { "kind": "yesNo", "name": "q1", "probability": 0.5 }
+      ]
+    }
+  ],
+  "invalidConfidences": [null, -0.1, 1.1, "0.8", false],
+  "invalidProviderUsages": [
+    "bad",
+    [],
+    { "input_tokens": -1 },
+    { "input_tokens": "10" },
+    { "input_tokens": true },
+    { "input_tokens": 1.5 },
+    { "output_tokens": -1 },
+    { "total_tokens": -1 },
+    { "input_tokens_details": [] },
+    { "input_tokens_details": { "cached_tokens": -1 } },
+    { "input_tokens_details": { "cache_write_tokens": -1 } },
+    { "output_tokens_details": "bad" },
+    { "output_tokens_details": { "reasoning_tokens": -1 } }
+  ],
+  "invalidProviderUsageJson": ["{\"input_tokens\":1e999}", "{\"output_tokens\":-1e999}"],
+  "validProviderUsages": [
+    null,
+    {},
+    { "input_tokens": null, "output_tokens": null, "input_tokens_details": null },
+    { "input_tokens": 0, "output_tokens": 0 },
+    {
+      "input_tokens": 12,
+      "output_tokens": 3,
+      "total_tokens": 15,
+      "input_tokens_details": { "cached_tokens": 2, "cache_write_tokens": 1 },
+      "output_tokens_details": { "reasoning_tokens": 1 }
+    }
+  ],
+  "openaiStates": [
+    { "state": "raw text", "part": { "type": "input_text", "text": "raw text" } },
+    { "state": 4.5, "part": { "type": "input_text", "text": "4.5" } },
+    { "state": true, "part": { "type": "input_text", "text": "true" } },
+    { "state": null, "part": { "type": "input_text", "text": "null" } },
+    { "state": [1, "two"], "part": { "type": "input_text", "text": "[1,\"two\"]" } },
+    { "state": [{ "b": 2 }, null], "part": { "type": "input_text", "text": "[{\"b\":2},null]" } },
+    { "state": { "x": [1, null] }, "part": { "type": "input_json", "data": { "x": [1, null] } } },
+    {
+      "state": [{ "x": 1 }, { "y": 2 }],
+      "part": { "type": "input_json", "data": [{ "x": 1 }, { "y": 2 }] }
+    },
+    { "state": [], "part": { "type": "input_json", "data": [] } }
+  ],
+  "wire": {
+    "request": {
+      "state": { "input": "hello", "output": "world" },
+      "questions": [
+        { "kind": "yesNo", "name": "q1", "text": "Useful?" },
+        { "kind": "score", "name": "q2", "text": "Quality?", "levels": ["low", "high"] },
+        { "kind": "choice", "name": "q3", "text": "Category?", "options": ["a", "b"] }
+      ]
+    },
+    "typesafeRequest": {
+      "model": "demo",
+      "state": { "input": "hello", "output": "world" },
+      "questions": {
+        "q1": { "type": "noul", "instructions": "Useful?" },
+        "q2": { "type": "score", "instructions": "Quality?", "criteria": ["low", "high"] },
+        "q3": { "type": "choice", "instructions": "Category?", "criteria": { "a": "a", "b": "b" } }
+      }
+    },
+    "typesafeReply": {
+      "model": "snapshot",
+      "answers": {
+        "q1": { "type": "noul", "noul": 0.8 },
+        "q2": { "type": "score", "probabilities": { "0": 0.1, "1": 0.9 }, "confidence": 0.8 },
+        "q3": { "type": "choice", "probabilities": { "a": 0.3, "b": 0.7 }, "confidence": 0.4 }
+      },
+      "usage": { "input_tokens": 10, "output_tokens": 2 }
+    },
+    "openaiRequest": {
+      "model": "demo",
+      "input": [
+        {
+          "role": "user",
+          "content": [{ "type": "input_json", "data": { "input": "hello", "output": "world" } }]
+        }
+      ],
+      "questions": [
+        { "type": "predicate", "name": "q1", "instructions": "Useful?" },
+        {
+          "type": "score",
+          "name": "q2",
+          "instructions": "Quality?",
+          "levels": [{ "label": "low" }, { "label": "high" }]
+        },
+        {
+          "type": "choice",
+          "name": "q3",
+          "instructions": "Category?",
+          "choices": [{ "value": "a" }, { "value": "b" }]
+        }
+      ]
+    },
+    "openaiReply": {
+      "model": "snapshot",
+      "answers": [
+        { "type": "predicate", "name": "q1", "probability": 0.8 },
+        {
+          "type": "score",
+          "name": "q2",
+          "probabilities": [{ "value": 0, "probability": 0.1 }, { "value": 1, "probability": 0.9 }],
+          "confidence": 0.8
+        },
+        {
+          "type": "choice",
+          "name": "q3",
+          "probabilities": [
+            { "value": "a", "probability": 0.3 },
+            { "value": "b", "probability": 0.7 }
+          ],
+          "confidence": 0.4
+        }
+      ],
+      "usage": { "input_tokens": 10, "output_tokens": 2 }
+    },
+    "reply": {
+      "model": "snapshot",
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.8 },
+        { "kind": "score", "name": "q2", "probabilities": [0.1, 0.9], "confidence": 0.8 },
+        {
+          "kind": "choice",
+          "name": "q3",
+          "probabilities": { "a": 0.3, "b": 0.7 },
+          "confidence": 0.4
+        }
+      ]
+    }
+  }
+}

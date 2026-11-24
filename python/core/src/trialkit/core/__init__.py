@@ -1,6 +1,14 @@
 from trialkit.core._cases import cases_from_rows, read_cases
 from trialkit.core._checks import rate, tag
 from trialkit.core._context import TrialContext
+from trialkit.core._decision import (
+    DecisionAnswer,
+    DecisionClient,
+    DecisionQuestion,
+    DecisionReply,
+    DecisionRequest,
+    from_decision_function,
+)
 from trialkit.core._definitions import (
     AtLeast,
     CasePredicate,
@@ -95,6 +103,11 @@ __all__ = [
     "CheckOutcome",
     "CheckResult",
     "Dataset",
+    "DecisionAnswer",
+    "DecisionClient",
+    "DecisionQuestion",
+    "DecisionReply",
+    "DecisionRequest",
     "ErrorEvent",
     "ErrorInfo",
     "EvalCase",
@@ -142,6 +155,7 @@ __all__ = [
     "cases_from_rows",
     "console_reporter",
     "dataset_hash",
+    "from_decision_function",
     "from_function",
     "is_infrastructure_error",
     "jsonl_file",

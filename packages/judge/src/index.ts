@@ -29,6 +29,11 @@ export {
   dagJudge,
 } from './dag.js';
 export {
+  type DecisionJudgeOptions,
+  type DecisionJudgeQuestion,
+  decisionJudge,
+} from './decision.js';
+export {
   type ClassifierJudgeOptions,
   classifierJudge,
   type JudgeOptions,
