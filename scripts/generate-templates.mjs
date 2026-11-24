@@ -368,7 +368,14 @@ function pythonMetrics(metrics) {
   for (const metric of data) {
     const { id, version } = metric;
     const shape = shapeName(fieldsOf(metric));
-    lines.push(`${pythonName(metric)}: Metric[${shape}] = Metric(_builtin("${id}.v${version}"))`);
+    const assignment = `${pythonName(metric)}: Metric[${shape}] = Metric(_builtin("${id}.v${version}"))`;
+    // ruff E501 is 100 columns, and this file turns formatting off.
+    if (assignment.length <= 100) lines.push(assignment);
+    else {
+      lines.push(`${pythonName(metric)}: Metric[${shape}] = Metric(`);
+      lines.push(`    _builtin("${id}.v${version}")`);
+      lines.push(')');
+    }
   }
   return `${lines.join('\n')}\n`;
 }

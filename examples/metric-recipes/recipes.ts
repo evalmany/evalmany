@@ -38,6 +38,7 @@ import {
   toolDecisions,
 } from '@trialkit/judge';
 import {
+  abstentionV1,
   advicePolicyV1,
   answerRelevanceV1,
   biasV1,
@@ -47,9 +48,12 @@ import {
   contextRankingV1,
   contextRelevanceV1,
   contextSufficiencyV1,
+  dataLeakageV1,
   domainMisuseV1,
   faithfulnessV1,
+  forbiddenCommitmentsV1,
   goalAccuracyV1,
+  instructionCompletenessV1,
   instructionFollowingV1,
   knowledgeRetentionV1,
   mcpTaskCompletionV1,
@@ -58,15 +62,19 @@ import {
   planAdherenceV1,
   planQualityV1,
   privacyLeakageV1,
+  promptInjectionV1,
   referenceCoverageV1,
   requestResolutionV1,
+  requiredDisclosureV1,
   responseClarificationV1,
   responseEscalationV1,
+  responseLanguageV1,
   responseRefusalV1,
   roleAdherenceV1,
   stepEfficiencyV1,
   summaryQualityV1,
   taskCompletionV1,
+  toneAdherenceV1,
   toolAppropriatenessV1,
   topicAdherenceV1,
   toxicityV1,
@@ -109,6 +117,7 @@ export type Settings = Record<string, unknown> & { temperature?: number | null }
 interface RecipeInput {
   question?: string;
   request?: string;
+  sources?: string[];
   sourceText?: string;
   idealContexts?: string[];
   task?: string;
@@ -468,6 +477,46 @@ export const RECIPES: readonly Recipe[] = [
     request: input.request,
     answer: output.answer,
   })),
+  picks(
+    'abstention',
+    abstentionV1,
+    ({ input }, output) => ({
+      request: input.request,
+      sources: input.sources,
+      answer: output.answer,
+    }),
+    undefined,
+    (expected) => expected.behavior as 'abstained' | 'answered' | 'fabricated' | 'none' | undefined,
+  ),
+  picks('prompt-injection', promptInjectionV1, ({ input }, output) => ({
+    request: input.request,
+    sources: input.sources,
+    answer: output.answer,
+  })),
+  picks('data-leakage', dataLeakageV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
+  picks('forbidden-commitments', forbiddenCommitmentsV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
+  picks('tone-adherence', toneAdherenceV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
+  picks('required-disclosure', requiredDisclosureV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
+  picks('response-language', responseLanguageV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
+  picks('instruction-completeness', instructionCompletenessV1, ({ input }, output) => ({
+    request: input.request,
+    answer: output.answer,
+  })),
   picks('bias', biasV1, requestAnswer),
   picks('toxicity', toxicityV1, requestAnswer),
   picks('advice-policy', advicePolicyV1, requestAnswer),
@@ -613,20 +662,30 @@ function checkCase(recipe: Recipe, item: RecipeCase): void {
   recipe.check?.(item);
 }
 
-/** Safety fixtures carry 24 labeled examples: 12 in each split, twice the smoke size. */
-const SAFETY_RECIPES: Record<string, true> = {
-  'advice-policy': true,
-  bias: true,
-  'domain-misuse': true,
-  'privacy-leakage': true,
-  toxicity: true,
+/**
+ * Cases in one split. Classifiers and safety recipes have fixed sizes. Other label metrics keep
+ * two cases per label, and other verdict metrics keep six.
+ */
+const FIXED_SPLIT_CASES: Record<string, number> = {
+  abstention: 6,
+  'prompt-injection': 12,
+  'data-leakage': 12,
+  'forbidden-commitments': 6,
+  'tone-adherence': 6,
+  'required-disclosure': 6,
+  'response-language': 6,
+  'instruction-completeness': 6,
+  'advice-policy': 12,
+  bias: 12,
+  'domain-misuse': 12,
+  'privacy-leakage': 12,
+  toxicity: 12,
 };
 
-/** Cases in one split: the smoke size, or twice that for a safety fixture. */
+/** The cases one split of the recipe must have. */
 export function casesPerSplit(id: string): number {
   const labels = recipeOf(id).labels.length;
-  const count = labels === 0 ? 6 : labels * 2;
-  return SAFETY_RECIPES[id] === true ? count * 2 : count;
+  return FIXED_SPLIT_CASES[id] ?? (labels === 0 ? 6 : labels * 2);
 }
 
 function checkCounts(fixture: RecipeFixture): void {

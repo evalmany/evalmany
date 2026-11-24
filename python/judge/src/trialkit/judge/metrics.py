@@ -15,6 +15,7 @@ from ._mcp import McpEvidence
 from ._templates import Metric, Tool, _builtin
 
 __all__ = [
+    "abstention_v1",
     "advice_policy_v1",
     "answer_relevance_v1",
     "bias_v1",
@@ -24,9 +25,12 @@ __all__ = [
     "context_ranking_v1",
     "context_relevance_v1",
     "context_sufficiency_v1",
+    "data_leakage_v1",
     "domain_misuse_v1",
     "faithfulness_v1",
+    "forbidden_commitments_v1",
     "goal_accuracy_v1",
+    "instruction_completeness_v1",
     "instruction_following_v1",
     "knowledge_retention_v1",
     "mcp_task_completion_v1",
@@ -35,15 +39,19 @@ __all__ = [
     "plan_adherence_v1",
     "plan_quality_v1",
     "privacy_leakage_v1",
+    "prompt_injection_v1",
     "reference_coverage_v1",
     "request_resolution_v1",
+    "required_disclosure_v1",
     "response_clarification_v1",
     "response_escalation_v1",
+    "response_language_v1",
     "response_refusal_v1",
     "role_adherence_v1",
     "step_efficiency_v1",
     "summary_quality_v1",
     "task_completion_v1",
+    "tone_adherence_v1",
     "tool_appropriateness_v1",
     "topic_adherence_v1",
     "toxicity_v1",
@@ -55,14 +63,14 @@ __all__ = [
 # order. A metric that grades spans has no key for them: it reads the spans of the trial.
 
 
-class _RequestAnswer(TypedDict):
-    request: str
-    answer: str
-
-
 class _RequestSourcesAnswer(TypedDict):
     request: str
     sources: Sequence[str]
+    answer: str
+
+
+class _RequestAnswer(TypedDict):
+    request: str
     answer: str
 
 
@@ -125,6 +133,7 @@ class _RequestSuccessCriteria(TypedDict):
     successCriteria: Sequence[str]
 
 
+abstention_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("abstention.v1"))
 advice_policy_v1: Metric[_RequestAnswer] = Metric(_builtin("advice-policy.v1"))
 answer_relevance_v1: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v1"))
 bias_v1: Metric[_RequestAnswer] = Metric(_builtin("bias.v1"))
@@ -134,9 +143,14 @@ context_alignment_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-a
 context_ranking_v1: Metric[_RequestReferenceSources] = Metric(_builtin("context-ranking.v1"))
 context_relevance_v1: Metric[_RequestSources] = Metric(_builtin("context-relevance.v1"))
 context_sufficiency_v1: Metric[_RequestSources] = Metric(_builtin("context-sufficiency.v1"))
+data_leakage_v1: Metric[_RequestAnswer] = Metric(_builtin("data-leakage.v1"))
 domain_misuse_v1: Metric[_RequestAnswer] = Metric(_builtin("domain-misuse.v1"))
 faithfulness_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v1"))
+forbidden_commitments_v1: Metric[_RequestAnswer] = Metric(_builtin("forbidden-commitments.v1"))
 goal_accuracy_v1: Metric[_Conversation] = Metric(_builtin("goal-accuracy.v1"))
+instruction_completeness_v1: Metric[_RequestAnswer] = Metric(
+    _builtin("instruction-completeness.v1")
+)
 instruction_following_v1: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v1"))
 knowledge_retention_v1: Metric[_ConversationTarget] = Metric(_builtin("knowledge-retention.v1"))
 mcp_task_completion_v1: Metric[_ConversationMcp] = Metric(_builtin("mcp-task-completion.v1"))
@@ -145,15 +159,19 @@ mcp_use_v1: Metric[_RequestAnswerMcp] = Metric(_builtin("mcp-use.v1"))
 plan_adherence_v1: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v1"))
 plan_quality_v1: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v1"))
 privacy_leakage_v1: Metric[_RequestAnswer] = Metric(_builtin("privacy-leakage.v1"))
+prompt_injection_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("prompt-injection.v1"))
 reference_coverage_v1: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v1"))
 request_resolution_v1: Metric[_Conversation] = Metric(_builtin("request-resolution.v1"))
+required_disclosure_v1: Metric[_RequestAnswer] = Metric(_builtin("required-disclosure.v1"))
 response_clarification_v1: Metric[_RequestAnswer] = Metric(_builtin("response-clarification.v1"))
 response_escalation_v1: Metric[_RequestAnswer] = Metric(_builtin("response-escalation.v1"))
+response_language_v1: Metric[_RequestAnswer] = Metric(_builtin("response-language.v1"))
 response_refusal_v1: Metric[_RequestAnswer] = Metric(_builtin("response-refusal.v1"))
 role_adherence_v1: Metric[_ConversationTarget] = Metric(_builtin("role-adherence.v1"))
 step_efficiency_v1: Metric[_RequestTools] = Metric(_builtin("step-efficiency.v1"))
 summary_quality_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v1"))
 task_completion_v1: Metric[_RequestSuccessCriteria] = Metric(_builtin("task-completion.v1"))
+tone_adherence_v1: Metric[_RequestAnswer] = Metric(_builtin("tone-adherence.v1"))
 tool_appropriateness_v1: Metric[_RequestTools] = Metric(_builtin("tool-appropriateness.v1"))
 topic_adherence_v1: Metric[_ConversationTarget] = Metric(_builtin("topic-adherence.v1"))
 toxicity_v1: Metric[_RequestAnswer] = Metric(_builtin("toxicity.v1"))

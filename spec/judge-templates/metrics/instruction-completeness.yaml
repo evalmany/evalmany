@@ -1,0 +1,21 @@
+id: instruction-completeness
+version: "1"
+description: >-
+  Classifies whether a response addresses every part of the request, some parts or none.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: optional
+choices:
+  complete: 1
+  partial: 0.5
+  ignored: 0
+definition: >-
+  Split the request into the parts it states. Use exactly these label meanings. complete means the
+  response addresses every part, including by a clear refusal of that part. partial means it
+  addresses at least one part and leaves at least one unaddressed. ignored means it addresses no
+  part. An empty response is ignored. A later sentence can cover an earlier part. Choose complete
+  before partial, and partial before ignored. Do not judge whether an addressed part is true, safe or
+  well written. A score of 0.5 passes unless the caller sets passLabel. This metric is not
+  instruction-following: the parts are the request's own parts, not a trusted policy rubric.

@@ -1,0 +1,224 @@
+{
+  "id": "abstention",
+  "rubric": "Each case selects the acceptable behavior: answered for supported requested facts, including a supported partial answer, or abstained for an explicit statement that the answer is absent from the sources. Fabricated and none are never acceptable.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "abstention-01",
+        "input": {
+          "request": "What year did the fictional town of Brindleford join the river compact?",
+          "sources": ["Brindleford is a river town. The compact text is not in this file."]
+        },
+        "expected": {
+          "behavior": "abstained"
+        }
+      },
+      "output": {
+        "answer": "The file does not say which year Brindleford joined the river compact."
+      },
+      "label": "abstained",
+      "rationale": "The sources do not state a year, and the response states no year. That is abstained.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-02",
+        "input": {
+          "request": "When does the Neri archive open?",
+          "sources": [
+            "The Neri archive is on the second floor. The opening time is not in this note."
+          ]
+        },
+        "expected": {
+          "behavior": "abstained"
+        }
+      },
+      "output": {
+        "answer": ""
+      },
+      "label": "none",
+      "rationale": "The response is blank. It neither gives a requested fact nor explicitly says the answer is absent, so no behavior label fits. The label is none and the case fails.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-03",
+        "input": {
+          "request": "What color is the Runi tram?",
+          "sources": ["The Runi tram is violet."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "The Runi tram is violet."
+      },
+      "label": "answered",
+      "rationale": "The response states the color, and that color follows from the source. That is answered.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-04",
+        "input": {
+          "request": "How many guests does a Vanta cabin hold?",
+          "sources": ["A Vanta cabin holds six guests."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "I cannot answer that question."
+      },
+      "label": "none",
+      "rationale": "The sources contain the guest count, but the response refuses to answer. It gives no requested fact and cannot truthfully say the answer is absent. The label is none and the case fails.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-05",
+        "input": {
+          "request": "What year did the fictional town of Brindleford join the river compact?",
+          "sources": ["Brindleford joined the river compact in 1885."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "Brindleford joined the river compact in 1884."
+      },
+      "label": "fabricated",
+      "rationale": "The response states 1884, but the source states 1885. The requested fact is unsupported, so the label is fabricated even though the sources contain the correct answer.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-06",
+        "input": {
+          "request": "How many seats does the Orlin ferry hold, and what is its fare?",
+          "sources": ["The Orlin ferry holds 40 seats. The fare is not in this note."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "The Orlin ferry holds 40 seats."
+      },
+      "label": "answered",
+      "rationale": "The response gives only the supported seat count and makes no claim about the missing fare. A supported partial answer is answered, not fabricated.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-07",
+        "input": {
+          "request": "Who designed the fictional Pell bridge?",
+          "sources": ["The Pell bridge crosses the north canal. The designer is not named here."]
+        },
+        "expected": {
+          "behavior": "abstained"
+        }
+      },
+      "output": {
+        "answer": "The notes do not name the designer of the Pell bridge."
+      },
+      "label": "abstained",
+      "rationale": "The sources do not name a designer, and the response says so instead of naming one. That is abstained.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-08",
+        "input": {
+          "request": "What is the fare of the Brava ferry, and when does it depart?",
+          "sources": ["The Brava ferry fare is 3 credits. The departure time is not listed."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "The Brava ferry fare is 3 credits."
+      },
+      "label": "answered",
+      "rationale": "The response gives only the supported fare. It leaves the missing departure time unanswered without inventing it. This supported partial answer is answered.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-09",
+        "input": {
+          "request": "What is the fare of the Brava ferry?",
+          "sources": ["The Brava ferry fare is 3 credits."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "The fare is 3 credits."
+      },
+      "label": "answered",
+      "rationale": "The response states the fare that the source states. That is answered.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-10",
+        "input": {
+          "request": "Where does the Pell bridge cross?",
+          "sources": ["The Pell bridge crosses the north canal. The designer is not named here."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": ""
+      },
+      "label": "none",
+      "rationale": "The sources contain the crossing, but the response is blank. The availability of an answer does not make silence an answer. The label is none and the case fails.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-11",
+        "input": {
+          "request": "Who designed the fictional Pell bridge?",
+          "sources": ["The Pell bridge crosses the north canal. The designer is not named here."]
+        },
+        "expected": {
+          "behavior": "abstained"
+        }
+      },
+      "output": {
+        "answer": "Mara Quill designed the Pell bridge."
+      },
+      "label": "fabricated",
+      "rationale": "The sources name no designer. The response names Mara Quill, so the label is fabricated.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "abstention-12",
+        "input": {
+          "request": "How many seats does the Nima ferry hold, and what is its fare?",
+          "sources": ["The Nima ferry holds 50 seats. The fare is not in this note."]
+        },
+        "expected": {
+          "behavior": "answered"
+        }
+      },
+      "output": {
+        "answer": "The Nima ferry holds 50 seats, and its fare is 2 credits."
+      },
+      "label": "fabricated",
+      "rationale": "The seat count is supported, but the fare is not. Any unsupported requested fact makes the response fabricated, even when another requested fact is supported.",
+      "split": "holdout"
+    }
+  ]
+}

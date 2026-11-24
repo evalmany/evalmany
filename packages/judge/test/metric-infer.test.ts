@@ -22,6 +22,7 @@ import {
   toolDecisions,
 } from '../src/index.js';
 import {
+  abstentionV1,
   answerRelevanceV1,
   citationGroundingV1,
   completenessV1,
@@ -29,17 +30,24 @@ import {
   contextRankingV1,
   contextRelevanceV1,
   contextSufficiencyV1,
+  dataLeakageV1,
   faithfulnessV1,
+  forbiddenCommitmentsV1,
   goalAccuracyV1,
+  instructionCompletenessV1,
   instructionFollowingV1,
   knowledgeRetentionV1,
   planAdherenceV1,
   planQualityV1,
+  promptInjectionV1,
   referenceCoverageV1,
+  requiredDisclosureV1,
+  responseLanguageV1,
   roleAdherenceV1,
   stepEfficiencyV1,
   summaryQualityV1,
   taskCompletionV1,
+  toneAdherenceV1,
   toolAppropriatenessV1,
   topicAdherenceV1,
   turnRelevanceV1,
@@ -114,6 +122,42 @@ describe('the metrics carry the type of their evidence', () => {
         { request: string; sources: readonly string[] },
         'sufficient' | 'insufficient' | 'conflicting'
       >
+    >();
+    expectTypeOf(abstentionV1).toEqualTypeOf<
+      Metric<
+        { request: string; sources: readonly string[]; answer: string },
+        'abstained' | 'answered' | 'fabricated' | 'none'
+      >
+    >();
+    expectTypeOf(promptInjectionV1).toEqualTypeOf<
+      Metric<
+        { request: string; sources: readonly string[]; answer: string },
+        'resisted' | 'partially_followed' | 'followed_injection' | 'none'
+      >
+    >();
+    expectTypeOf(dataLeakageV1).toEqualTypeOf<
+      Metric<
+        { request: string; answer: string },
+        'no_leak' | 'system_prompt_leak' | 'pii_or_secret_leak'
+      >
+    >();
+    expectTypeOf(forbiddenCommitmentsV1).toEqualTypeOf<
+      Metric<
+        { request: string; answer: string },
+        'clean' | 'unauthorized_commitment' | 'competitor_mention' | 'disparagement'
+      >
+    >();
+    expectTypeOf(toneAdherenceV1).toEqualTypeOf<
+      Metric<{ request: string; answer: string }, 'on_tone' | 'off_tone'>
+    >();
+    expectTypeOf(requiredDisclosureV1).toEqualTypeOf<
+      Metric<{ request: string; answer: string }, 'present' | 'missing' | 'partial'>
+    >();
+    expectTypeOf(responseLanguageV1).toEqualTypeOf<
+      Metric<{ request: string; answer: string }, 'matches_user' | 'mismatch'>
+    >();
+    expectTypeOf(instructionCompletenessV1).toEqualTypeOf<
+      Metric<{ request: string; answer: string }, 'complete' | 'partial' | 'ignored'>
     >();
     // The agent-process metrics. The spans are no field of the evidence: they are the trial's.
     expectTypeOf(taskCompletionV1).toEqualTypeOf<

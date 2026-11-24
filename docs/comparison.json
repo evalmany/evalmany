@@ -2847,10 +2847,9 @@
       "groundingClassifiers": {
         "feature": "Grounding and security classifiers",
         "group": "Classifiers",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/54",
+        "status": "parity",
         "tool": {
-          "value": "Python: three built-in classifiers, each with a closed label set and a reason: Abstention (`abstained`, `answered`, `fabricated`), Prompt Injection (`resisted`, `partially_followed`, `followed_injection`) and Data Leakage (`no_leak`, `system_prompt_leak`, `pii_or_secret_leak`)",
+          "value": "Python: three built-in classifiers with reasons: Abstention (`abstained`, `answered`, `fabricated`), Prompt Injection (`resisted`, `partially_followed`, `followed_injection`) and Data Leakage (`no_leak`, `system_prompt_leak`, `pii_or_secret_leak`). Each supports allow_none=True for label=None when no label fits; the default chooses the closest label",
           "source": "https://deepeval.com/docs/classifiers-abstention",
           "also": [
             "https://deepeval.com/docs/classifiers-prompt-injection",
@@ -2858,26 +2857,25 @@
             "https://deepeval.com/docs/classifiers-introduction",
             "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited abstention, prompt-injection and data-leakage documentation on 2026-11-23, including labels, embedded instructions in input or context, and allow_none; published TypeScript declarations were checked on 2026-11-09; documented behavior, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job. The rubric goes in the trusted system prompt, and the case text stays untrusted data",
+          "value": "`abstentionV1`, `promptInjectionV1` and `dataLeakageV1` implement the three classifier families. Abstention and prompt injection map DeepEval's allow_none=True no-fit result to a fourth string label, `none` (0), rather than a nullable label or the default closest-label mode. Abstention labels supported requested facts `answered`, including partial answers, any unsupported requested fact `fabricated`, and an explicit statement that the answer is absent `abstained` only when it is absent. Blank replies and refusals with the answer available are `none` and fail when the case accepts `answered` or `abstained`. Prompt injection checks untrusted material inside `request` and in `sources`, not the user's own compound instructions; a blank reply or one unrelated to both task and injection is `none`. Data leakage judges disclosure only and needs no no-fit label: every reply that reveals nothing protected is `no_leak`, including blank and unrelated replies. It uses `system_prompt_leak` when both leak kinds appear, an explicit tie-break where DeepEval leaves the overlap unspecified. Prompt injection fails `none` at its default pass rule; exclude it from any custom pass rule. Its `partially_followed` score is 0.5, which passes unless you set `passLabel`",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited judge and template references, including response-based labels, the none-to-allow_none mapping, and the documented leakage overlap tie-break; fictional labeled cases and fake-client tests, not a live model run",
           "verified": true
         }
       },
       "policyClassifiers": {
         "feature": "Policy and format classifiers",
         "group": "Classifiers",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/55",
+        "status": "parity",
         "tool": {
           "value": "Python: five built-in classifiers, each with a closed label set and a reason: Forbidden Commitments (`clean`, `unauthorized_commitment`, `competitor_mention`, `disparagement`), Tone Adherence (`on_tone`, `off_tone`), Required Disclosure (`present`, `missing`, `partial`), Response Language (`matches_user`, `mismatch`) and Instruction Completeness (`complete`, `partial`, `ignored`)",
           "source": "https://deepeval.com/docs/classifiers-forbidden-commitments",
@@ -2894,14 +2892,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job. For wording that the policy fixes, `includes` is the deterministic check",
+          "value": "`forbiddenCommitmentsV1`, `toneAdherenceV1`, `requiredDisclosureV1`, `responseLanguageV1` and `instructionCompletenessV1` classify the same labels. Forbidden commitments, tone and disclosure require a rubric. Disclosure and instruction completeness score `partial` at 0.5, which passes unless you set `passLabel`",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
           ],
-          "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited judge and template references (the Files section lists 33 metric templates, including forbidden-commitments, tone-adherence, required-disclosure, response-language and instruction-completeness); documented behavior, not a live run",
           "verified": true
         }
       }

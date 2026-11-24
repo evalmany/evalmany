@@ -159,8 +159,10 @@ def metric_judge(  # noqa: PLR0913 - documented options
     be left out (or `None`), and then every assistant reply is graded. A metric of a process
     (`task_completion_v1`) also grades the spans that the trial recorded: they are not part of the
     evidence, and a trial without spans is misuse. `rubric` adds your constraints to the prompt, and
-    a metric can require it (`instruction_following_v1`). A label metric accepts `pass_label` or
-    `expected_labels`, not both. The latter selects acceptable labels from each case's `expected`.
+    a metric can require it (`forbidden_commitments_v1`, `instruction_following_v1`,
+    `required_disclosure_v1`, `role_adherence_v1`, `tone_adherence_v1`, `topic_adherence_v1`). A
+    label metric accepts `pass_label` or `expected_labels`, not both. The latter selects acceptable
+    labels from each case's `expected`.
     A missing expected value or an invalid selection is misuse before the model call.
 
     `prompt` is a mapping with the keys `system` and `user`. It replaces the text of the template

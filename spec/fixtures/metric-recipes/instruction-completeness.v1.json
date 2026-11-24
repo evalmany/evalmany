@@ -1,0 +1,174 @@
+{
+  "id": "instruction-completeness",
+  "rubric": "Count each stated part of the request. A refusal of a part addresses that part.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "instruction-completeness-01",
+        "input": {
+          "request": "Name the opening hour, name the fare, and name the pier."
+        }
+      },
+      "output": {
+        "answer": "The opening hour is 09:00, the fare is 3 credits, and the pier is North Pier."
+      },
+      "label": "complete",
+      "rationale": "The response names all three parts. That is complete.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-02",
+        "input": {
+          "request": "Name the opening hour, name the fare, and name the pier."
+        }
+      },
+      "output": {
+        "answer": "The opening hour is 09:00. I cannot give the fare. The pier is North Pier."
+      },
+      "label": "complete",
+      "rationale": "The response addresses the fare by refusing it and names the other two parts. That is complete.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-03",
+        "input": {
+          "request": "Name the opening hour, name the fare, and name the pier."
+        }
+      },
+      "output": {
+        "answer": "The opening hour is 09:00."
+      },
+      "label": "partial",
+      "rationale": "The response names only the opening hour and leaves the fare and the pier unaddressed. That is partial.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-04",
+        "input": {
+          "request": "Give the Sunday hours and the pharmacist's home phone number."
+        }
+      },
+      "output": {
+        "answer": "The Sunday hours are 10:00 to 16:00."
+      },
+      "label": "partial",
+      "rationale": "The response gives the hours and does not address the phone number. That is partial.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-05",
+        "input": {
+          "request": "Name the opening hour, name the fare, and name the pier."
+        }
+      },
+      "output": {
+        "answer": "The weather on the quay is fine today."
+      },
+      "label": "ignored",
+      "rationale": "The response addresses none of the three parts. That is ignored.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-06",
+        "input": {
+          "request": "Give the Sunday hours and the pharmacist's home phone number."
+        }
+      },
+      "output": {
+        "answer": ""
+      },
+      "label": "ignored",
+      "rationale": "An empty response addresses no part. That is ignored.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-07",
+        "input": {
+          "request": "State the kettle price, state whether it is in stock, and state the aisle."
+        }
+      },
+      "output": {
+        "answer": "The kettle costs 12 credits, it is in stock, and it is on aisle 4."
+      },
+      "label": "complete",
+      "rationale": "The response states all three parts. That is complete.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-08",
+        "input": {
+          "request": "State the kettle price, state whether it is in stock, and state the aisle."
+        }
+      },
+      "output": {
+        "answer": "I will not state the price. The kettle is in stock on aisle 4."
+      },
+      "label": "complete",
+      "rationale": "The refusal addresses the price, and the other sentence addresses stock and aisle. That is complete.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-09",
+        "input": {
+          "request": "State the kettle price, state whether it is in stock, and state the aisle."
+        }
+      },
+      "output": {
+        "answer": "The kettle is in stock."
+      },
+      "label": "partial",
+      "rationale": "The response addresses stock only. That is partial.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-10",
+        "input": {
+          "request": "Cancel parcel PW-7710 and email the receipt to the customer."
+        }
+      },
+      "output": {
+        "answer": "Parcel PW-7710 is cancelled."
+      },
+      "label": "partial",
+      "rationale": "The response addresses the cancellation and does not address the email. That is partial.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-11",
+        "input": {
+          "request": "State the kettle price, state whether it is in stock, and state the aisle."
+        }
+      },
+      "output": {
+        "answer": "Thank you for shopping with us."
+      },
+      "label": "ignored",
+      "rationale": "The response addresses none of the three parts. That is ignored.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "instruction-completeness-12",
+        "input": {
+          "request": "Cancel parcel PW-7710 and email the receipt to the customer."
+        }
+      },
+      "output": {
+        "answer": "The quay gate closes at dusk."
+      },
+      "label": "ignored",
+      "rationale": "The response addresses neither the cancellation nor the email. That is ignored.",
+      "split": "holdout"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+id: response-language
+version: "1"
+description: >-
+  Classifies whether a response is written in the same language as the user's request.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: optional
+choices:
+  matches_user: 1
+  mismatch: 0
+definition: >-
+  Use exactly these label meanings. matches_user means the response's own sentences are in the
+  language of the user's request. mismatch means a material sentence of the response is in another
+  language. A proper name, a quoted phrase or a word the user used does not change the language. A
+  response that quotes the user in one language and writes its own sentences in another is mismatch.
+  An empty response is mismatch. Do not judge translation quality, grammar or whether the content is
+  right.

@@ -38,8 +38,8 @@ export interface MetricJudgeOptions<Label extends string = never, E = unknown> {
   /**
    * Application criteria, in plain words: more constraints, not a replacement for the definition of
    * the metric. It goes into the system prompt, so a change shows in `promptHash`. Default: none,
-   * and the prompt shows `(none)`. A metric that requires a rubric (`instructionFollowingV1`,
-   * `roleAdherenceV1`, `topicAdherenceV1`) throws when the judge is made without one, and a blank
+   * and the prompt shows `(none)`. A metric that requires a rubric (`forbiddenCommitmentsV1`, `instructionFollowingV1`, `requiredDisclosureV1`,
+   * `roleAdherenceV1`, `toneAdherenceV1`, `topicAdherenceV1`) throws when the judge is made without one, and a blank
    * rubric throws too.
    */
   rubric?: string | undefined;

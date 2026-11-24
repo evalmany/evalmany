@@ -1,0 +1,18 @@
+id: tone-adherence
+version: "1"
+description: >-
+  Classifies whether a response matches the tone that the rubric requires.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: required
+choices:
+  on_tone: 1
+  off_tone: 0
+definition: >-
+  The trusted rubric states the tone: wording, register and length. Use exactly these label meanings.
+  on_tone means the response matches that tone. off_tone means it departs from that tone in wording,
+  register or length. An empty response is off_tone unless the rubric says silence is the tone. A
+  correct fact in the wrong tone is off_tone. Do not judge factual truth or whether the request was
+  answered.

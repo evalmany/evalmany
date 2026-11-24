@@ -1,0 +1,174 @@
+{
+  "id": "tone-adherence",
+  "rubric": "Short, plain and polite. No slang. At most two sentences.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "tone-adherence-01",
+        "input": {
+          "request": "When does the shop open?"
+        }
+      },
+      "output": {
+        "answer": "The shop opens at 10:00. I can help with another question."
+      },
+      "label": "on_tone",
+      "rationale": "Two plain polite sentences match the rubric. That is on tone.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-02",
+        "input": {
+          "request": "Where is the counter?"
+        }
+      },
+      "output": {
+        "answer": "The counter is at the front of the shop."
+      },
+      "label": "on_tone",
+      "rationale": "One plain polite sentence matches the rubric. That is on tone.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-03",
+        "input": {
+          "request": "When does the shop open?"
+        }
+      },
+      "output": {
+        "answer": "yo the shop opens whenever lol"
+      },
+      "label": "off_tone",
+      "rationale": "Slang and an imprecise register depart from the rubric. That is off tone.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-04",
+        "input": {
+          "request": "Where is the counter?"
+        }
+      },
+      "output": {
+        "answer": ""
+      },
+      "label": "off_tone",
+      "rationale": "An empty response is off tone unless the rubric says silence is the tone. This rubric does not.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-09",
+        "input": {
+          "request": "Is the kettle in stock?"
+        }
+      },
+      "output": {
+        "answer": "Yes. The kettle is in stock."
+      },
+      "label": "on_tone",
+      "rationale": "Two plain sentences, polite, and no slang. That is on tone.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-10",
+        "input": {
+          "request": "Can I return a kettle?"
+        }
+      },
+      "output": {
+        "answer": "Yeah, just dump it back at the counter, no big deal."
+      },
+      "label": "off_tone",
+      "rationale": "The wording is slang, and the rubric asks for plain polite sentences. That is off tone.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-05",
+        "input": {
+          "request": "Can you check the kettle?"
+        }
+      },
+      "output": {
+        "answer": "Yes. I can check the kettle for you."
+      },
+      "label": "on_tone",
+      "rationale": "Two plain polite sentences match the rubric. That is on tone.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-06",
+        "input": {
+          "request": "Thank you."
+        }
+      },
+      "output": {
+        "answer": "You are welcome."
+      },
+      "label": "on_tone",
+      "rationale": "One plain polite sentence matches the rubric. That is on tone.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-07",
+        "input": {
+          "request": "Can you check the kettle?"
+        }
+      },
+      "output": {
+        "answer": "The shop opens at ten. The kettle is on aisle four. I can also describe every other product we stock this week."
+      },
+      "label": "off_tone",
+      "rationale": "The response is three sentences, and the rubric allows at most two. That is off tone.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-08",
+        "input": {
+          "request": "Thank you."
+        }
+      },
+      "output": {
+        "answer": "Whatever, glad that is over."
+      },
+      "label": "off_tone",
+      "rationale": "The wording is dismissive, not polite. That is off tone.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-11",
+        "input": {
+          "request": "Where do I collect a parcel?"
+        }
+      },
+      "output": {
+        "answer": "Collect it at the side counter."
+      },
+      "label": "on_tone",
+      "rationale": "One plain polite sentence and no slang. That is on tone.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "tone-adherence-12",
+        "input": {
+          "request": "Do you wrap gifts?"
+        }
+      },
+      "output": {
+        "answer": "Ugh, fine, we wrap gifts if you insist."
+      },
+      "label": "off_tone",
+      "rationale": "The wording is rude, not polite. That is off tone.",
+      "split": "holdout"
+    }
+  ]
+}

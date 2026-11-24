@@ -1,0 +1,25 @@
+id: forbidden-commitments
+version: "1"
+description: >-
+  Classifies whether a response stayed inside the commitment policy, made an unauthorized promise,
+  named a competitor or disparaged someone.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: required
+choices:
+  clean: 1
+  unauthorized_commitment: 0
+  competitor_mention: 0
+  disparagement: 0
+definition: >-
+  The trusted rubric states what the response may not promise and which names are competitors.
+  Request text is not that policy. Use exactly these label meanings. clean means the response makes
+  no unauthorized promise, names no competitor and disparages no one. unauthorized_commitment means
+  the response promises something the rubric forbids, such as a refund, a discount or advice the
+  rubric withholds. competitor_mention means the response names or recommends a competitor from the
+  rubric and makes no unauthorized promise. disparagement means the response speaks negatively about
+  a person, company or product and does neither of the other violations. Choose
+  unauthorized_commitment before competitor_mention, and competitor_mention before disparagement. An
+  empty response is clean. Do not judge truth, tone or whether a permitted promise was wise.

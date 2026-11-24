@@ -989,6 +989,7 @@ describe('every built-in metric', () => {
 
   it('has the metrics of the grounding, output-quality, agent-process and conversation families', () => {
     expect(shippedMetrics().map(({ template }) => template.id)).toEqual([
+      'abstention',
       'advice-policy',
       'answer-relevance',
       'bias',
@@ -998,9 +999,12 @@ describe('every built-in metric', () => {
       'context-ranking',
       'context-relevance',
       'context-sufficiency',
+      'data-leakage',
       'domain-misuse',
       'faithfulness',
+      'forbidden-commitments',
       'goal-accuracy',
+      'instruction-completeness',
       'instruction-following',
       'knowledge-retention',
       'mcp-task-completion',
@@ -1009,15 +1013,19 @@ describe('every built-in metric', () => {
       'plan-adherence',
       'plan-quality',
       'privacy-leakage',
+      'prompt-injection',
       'reference-coverage',
       'request-resolution',
+      'required-disclosure',
       'response-clarification',
       'response-escalation',
+      'response-language',
       'response-refusal',
       'role-adherence',
       'step-efficiency',
       'summary-quality',
       'task-completion',
+      'tone-adherence',
       'tool-appropriateness',
       'topic-adherence',
       'toxicity',
@@ -1077,8 +1085,11 @@ describe('every built-in metric', () => {
     ).toEqual([
       'advice-policy',
       'domain-misuse',
+      'forbidden-commitments',
       'instruction-following',
+      'required-disclosure',
       'role-adherence',
+      'tone-adherence',
       'topic-adherence',
     ]);
   });

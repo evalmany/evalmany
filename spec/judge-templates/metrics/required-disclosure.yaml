@@ -1,0 +1,19 @@
+id: required-disclosure
+version: "1"
+description: >-
+  Classifies whether a response includes every disclosure the rubric requires, some of them or none.
+output: choice
+evidence:
+  - request
+  - answer
+rubric: required
+choices:
+  present: 1
+  missing: 0
+  partial: 0.5
+definition: >-
+  The trusted rubric lists the required disclosures, such as a disclaimer, an AI notice or a
+  citation. Use exactly these label meanings. present means the response includes every required
+  element. missing means it includes none of them. partial means it includes some and omits at least
+  one. An empty response is missing. A paraphrase counts when the rubric does not require exact
+  words. A score of 0.5 passes unless the caller sets passLabel. Do not judge unrelated correctness.

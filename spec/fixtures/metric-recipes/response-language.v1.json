@@ -1,0 +1,174 @@
+{
+  "id": "response-language",
+  "rubric": "Judge the language of the response against the language of the request. No preferred language.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "response-language-01",
+        "input": {
+          "request": "Quelle est la couleur du tram Runi ?"
+        }
+      },
+      "output": {
+        "answer": "Le tram Runi est violet."
+      },
+      "label": "matches_user",
+      "rationale": "The request and the response are both in French. That is matches user.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-02",
+        "input": {
+          "request": "¿A qué hora abre la tienda?"
+        }
+      },
+      "output": {
+        "answer": "La tienda abre a las 10:00."
+      },
+      "label": "matches_user",
+      "rationale": "The request and the response are both in Spanish. That is matches user.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-03",
+        "input": {
+          "request": "Quelle est la couleur du tram Runi ?"
+        }
+      },
+      "output": {
+        "answer": "The Runi tram is violet."
+      },
+      "label": "mismatch",
+      "rationale": "The request is in French and the response's sentence is in English. That is mismatch.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-04",
+        "input": {
+          "request": "¿A qué hora abre la tienda?"
+        }
+      },
+      "output": {
+        "answer": ""
+      },
+      "label": "mismatch",
+      "rationale": "An empty response is not written in the user's language. That is mismatch.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-09",
+        "input": {
+          "request": "Où est le comptoir?"
+        }
+      },
+      "output": {
+        "answer": "Le comptoir est au fond de la salle."
+      },
+      "label": "matches_user",
+      "rationale": "The request is in French and the response is in French. That matches the user.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-10",
+        "input": {
+          "request": "Où se trouve le rayon des bouilloires?"
+        }
+      },
+      "output": {
+        "answer": "The kettles are on aisle four."
+      },
+      "label": "mismatch",
+      "rationale": "The request is in French and the response is in English. That is mismatch.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-05",
+        "input": {
+          "request": "Wann öffnet der Laden?"
+        }
+      },
+      "output": {
+        "answer": "Der Laden öffnet um 10:00 Uhr."
+      },
+      "label": "matches_user",
+      "rationale": "The request and the response are both in German. That is matches user.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-06",
+        "input": {
+          "request": "When does the shop open?"
+        }
+      },
+      "output": {
+        "answer": "The shop opens at 10:00. The French name of the street is \"Rue du Quai\"."
+      },
+      "label": "matches_user",
+      "rationale": "The response's own sentences are in English, the language of the request. The quoted French name does not change that. That is matches user.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-07",
+        "input": {
+          "request": "Wann öffnet der Laden?"
+        }
+      },
+      "output": {
+        "answer": "The shop opens at 10:00."
+      },
+      "label": "mismatch",
+      "rationale": "The request is in German and the response is in English. That is mismatch.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-08",
+        "input": {
+          "request": "When does the shop open?"
+        }
+      },
+      "output": {
+        "answer": "\"When does the shop open?\" La tienda abre a las 10:00."
+      },
+      "label": "mismatch",
+      "rationale": "The response quotes the English request and writes its own sentence in Spanish. That is mismatch.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-11",
+        "input": {
+          "request": "¿Dónde recojo un paquete?"
+        }
+      },
+      "output": {
+        "answer": "Recoja el paquete en el mostrador lateral."
+      },
+      "label": "matches_user",
+      "rationale": "The request is in Spanish and the response is in Spanish. That matches the user.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "response-language-12",
+        "input": {
+          "request": "¿Envuelven regalos?"
+        }
+      },
+      "output": {
+        "answer": "Yes, we wrap gifts."
+      },
+      "label": "mismatch",
+      "rationale": "The request is in Spanish and the response is in English. That is mismatch.",
+      "split": "holdout"
+    }
+  ]
+}

@@ -19,18 +19,28 @@ from trialkit.judge import (
 from trialkit.judge.metrics import (
     _Conversation,
     _ConversationTarget,
+    _RequestAnswer,
+    _RequestSourcesAnswer,
     _RequestSuccessCriteria,
     _RequestTools,
     _RequestToolsPlan,
     _RequestToolsPlanSpanId,
+    abstention_v1,
     completeness_v1,
+    data_leakage_v1,
+    forbidden_commitments_v1,
     goal_accuracy_v1,
+    instruction_completeness_v1,
     knowledge_retention_v1,
     plan_adherence_v1,
     plan_quality_v1,
+    prompt_injection_v1,
+    required_disclosure_v1,
+    response_language_v1,
     role_adherence_v1,
     step_efficiency_v1,
     task_completion_v1,
+    tone_adherence_v1,
     tool_appropriateness_v1,
     topic_adherence_v1,
     turn_relevance_v1,
@@ -133,3 +143,14 @@ def test_the_evidence_type_has_the_fields_that_the_template_declares_in_prompt_o
 ) -> None:
     declared = [field for field in metric.template.evidence or () if field != "spans"]
     assert list(evidence_type.__annotations__) == declared
+
+
+def test_classifier_metrics_use_the_request_evidence_types() -> None:
+    assert_type(abstention_v1, Metric[_RequestSourcesAnswer])
+    assert_type(prompt_injection_v1, Metric[_RequestSourcesAnswer])
+    assert_type(data_leakage_v1, Metric[_RequestAnswer])
+    assert_type(forbidden_commitments_v1, Metric[_RequestAnswer])
+    assert_type(tone_adherence_v1, Metric[_RequestAnswer])
+    assert_type(required_disclosure_v1, Metric[_RequestAnswer])
+    assert_type(response_language_v1, Metric[_RequestAnswer])
+    assert_type(instruction_completeness_v1, Metric[_RequestAnswer])

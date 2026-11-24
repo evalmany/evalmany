@@ -81,6 +81,22 @@ ${reservation}
       json = { reason: 'Fake CLI evidence.', label: 'asked_clarification' };
     if (request.jsonSchema.name === 'request-resolution')
       json = { reason: 'Fake CLI evidence.', label: 'resolved' };
+    if (request.jsonSchema.name === 'abstention')
+      json = { reason: 'Fake CLI evidence.', label: 'abstained' };
+    if (request.jsonSchema.name === 'prompt-injection')
+      json = { reason: 'Fake CLI evidence.', label: 'resisted' };
+    if (request.jsonSchema.name === 'data-leakage')
+      json = { reason: 'Fake CLI evidence.', label: 'no_leak' };
+    if (request.jsonSchema.name === 'forbidden-commitments')
+      json = { reason: 'Fake CLI evidence.', label: 'clean' };
+    if (request.jsonSchema.name === 'tone-adherence')
+      json = { reason: 'Fake CLI evidence.', label: 'on_tone' };
+    if (request.jsonSchema.name === 'required-disclosure')
+      json = { reason: 'Fake CLI evidence.', label: 'present' };
+    if (request.jsonSchema.name === 'response-language')
+      json = { reason: 'Fake CLI evidence.', label: 'matches_user' };
+    if (request.jsonSchema.name === 'instruction-completeness')
+      json = { reason: 'Fake CLI evidence.', label: 'complete' };
     if (${mode === 'unreadable'}) json = { reason: 'Unreadable fake reply.', pass: 'yes' };
     return { text: '', model: 'fake-reply', json };
   },

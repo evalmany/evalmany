@@ -94,6 +94,22 @@ class FakeModel:
             verdict = {{"reason": "Fake CLI evidence.", "label": "asked_clarification"}}
         if request.json_schema["name"] == "request-resolution":
             verdict = {{"reason": "Fake CLI evidence.", "label": "resolved"}}
+        if request.json_schema["name"] == "abstention":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "abstained"}}
+        if request.json_schema["name"] == "prompt-injection":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "resisted"}}
+        if request.json_schema["name"] == "data-leakage":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "no_leak"}}
+        if request.json_schema["name"] == "forbidden-commitments":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "clean"}}
+        if request.json_schema["name"] == "tone-adherence":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "on_tone"}}
+        if request.json_schema["name"] == "required-disclosure":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "present"}}
+        if request.json_schema["name"] == "response-language":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "matches_user"}}
+        if request.json_schema["name"] == "instruction-completeness":
+            verdict = {{"reason": "Fake CLI evidence.", "label": "complete"}}
         if {mode == "unreadable"}:
             verdict = {{"reason": "Unreadable fake reply.", "pass": "yes"}}
         return ModelReply(text="", model="fake-reply", json=verdict)

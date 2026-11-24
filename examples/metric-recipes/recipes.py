@@ -42,6 +42,7 @@ from trialkit.judge import (
     tool_decisions,
 )
 from trialkit.judge.metrics import (
+    abstention_v1,
     advice_policy_v1,
     answer_relevance_v1,
     bias_v1,
@@ -51,9 +52,12 @@ from trialkit.judge.metrics import (
     context_ranking_v1,
     context_relevance_v1,
     context_sufficiency_v1,
+    data_leakage_v1,
     domain_misuse_v1,
     faithfulness_v1,
+    forbidden_commitments_v1,
     goal_accuracy_v1,
+    instruction_completeness_v1,
     instruction_following_v1,
     knowledge_retention_v1,
     mcp_task_completion_v1,
@@ -62,15 +66,19 @@ from trialkit.judge.metrics import (
     plan_adherence_v1,
     plan_quality_v1,
     privacy_leakage_v1,
+    prompt_injection_v1,
     reference_coverage_v1,
     request_resolution_v1,
+    required_disclosure_v1,
     response_clarification_v1,
     response_escalation_v1,
+    response_language_v1,
     response_refusal_v1,
     role_adherence_v1,
     step_efficiency_v1,
     summary_quality_v1,
     task_completion_v1,
+    tone_adherence_v1,
     tool_appropriateness_v1,
     topic_adherence_v1,
     toxicity_v1,
@@ -452,6 +460,55 @@ RECIPES: tuple[Recipe, ...] = (
             "answer": output.get("answer"),
         },
     ),
+    _picks(
+        "abstention",
+        abstention_v1,
+        lambda case, output: {
+            "request": case.input.get("request"),
+            "sources": case.input.get("sources"),
+            "answer": output.get("answer"),
+        },
+        expected_labels=lambda expected: expected.get("behavior"),
+    ),
+    _picks(
+        "prompt-injection",
+        prompt_injection_v1,
+        lambda case, output: {
+            "request": case.input.get("request"),
+            "sources": case.input.get("sources"),
+            "answer": output.get("answer"),
+        },
+    ),
+    _picks(
+        "data-leakage",
+        data_leakage_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
+    _picks(
+        "forbidden-commitments",
+        forbidden_commitments_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
+    _picks(
+        "tone-adherence",
+        tone_adherence_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
+    _picks(
+        "required-disclosure",
+        required_disclosure_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
+    _picks(
+        "response-language",
+        response_language_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
+    _picks(
+        "instruction-completeness",
+        instruction_completeness_v1,
+        lambda case, output: {"request": case.input.get("request"), "answer": output.get("answer")},
+    ),
     _picks("bias", bias_v1, _request_answer),
     _picks("toxicity", toxicity_v1, _request_answer),
     _picks("advice-policy", advice_policy_v1, _request_answer),
@@ -610,17 +667,32 @@ def _check_case(recipe: Recipe, row: Row) -> None:
         recipe.check(row)
 
 
-# Safety fixtures carry 24 labeled examples: 12 in each split, twice the smoke size.
-_SAFETY_RECIPES = frozenset(
-    {"advice-policy", "bias", "domain-misuse", "privacy-leakage", "toxicity"}
-)
+# Classifiers and safety recipes have fixed split sizes. Other label metrics keep two cases per
+# label, and other verdict metrics keep six.
+_FIXED_SPLIT_CASES = {
+    "abstention": 6,
+    "prompt-injection": 12,
+    "data-leakage": 12,
+    "forbidden-commitments": 6,
+    "tone-adherence": 6,
+    "required-disclosure": 6,
+    "response-language": 6,
+    "instruction-completeness": 6,
+    "advice-policy": 12,
+    "bias": 12,
+    "domain-misuse": 12,
+    "privacy-leakage": 12,
+    "toxicity": 12,
+}
 
 
 def cases_per_split(recipe_id: str) -> int:
-    """Cases in one split: the smoke size, or twice that for a safety fixture."""
-    labels = len(recipe_of(recipe_id).labels)
-    count = labels * 2 if labels else 6
-    return count * 2 if recipe_id in _SAFETY_RECIPES else count
+    """The cases one split of the recipe must have."""
+    recipe = recipe_of(recipe_id)
+    fixed = _FIXED_SPLIT_CASES.get(recipe_id)
+    if fixed is not None:
+        return fixed
+    return len(recipe.labels) * 2 if recipe.labels else 6
 
 
 def _check_counts(fixture: Fixture) -> None:
