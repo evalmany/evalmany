@@ -139,7 +139,7 @@ EVIDENCE_FIELDS: tuple[str, ...] = (*_READERS, "conversation", "target", "mcp", 
 
 def _dialogue(
     evidence: Mapping[Any, Any], refuse: _Refuse, *, with_target: bool
-) -> tuple[dict[str, str], list[dict[str, Any]]]:
+) -> tuple[dict[str, str], list[dict[str, Any]], str | None]:
     """The text of `conversation` and, when the metric reads a `target`, of `target`.
 
     The conversation ends at the target turn; without a target it has every turn. The target is a
@@ -152,18 +152,22 @@ def _dialogue(
     except ConversationProblem as problem:
         raise refuse("evidence.conversation", f"a valid conversation: {problem}", value) from None
     if not with_target:
-        return {"conversation": read.text}, read.turns
+        return {"conversation": read.text}, read.turns, None
     target = evidence.get("target")
     if target is None:
-        return {"conversation": read.text, "target": "null"}, read.turns
+        return {"conversation": read.text, "target": "null"}, read.turns, None
     index = next((i for i, turn in enumerate(read.turns) if turn["id"] == target), None)
     if index is None or read.turns[index]["role"] != "assistant":
         rule = "the ID of an assistant turn of evidence.conversation"
         raise refuse("evidence.target", rule, target)
-    return {
-        "conversation": conversation_text(read.turns[: index + 1]),
-        "target": canonical_json(target),
-    }, read.turns
+    return (
+        {
+            "conversation": conversation_text(read.turns[: index + 1]),
+            "target": canonical_json(target),
+        },
+        read.turns,
+        target,
+    )
 
 
 def _refusal(prefix: str, case_id: str) -> _Refuse:
@@ -195,19 +199,18 @@ def read_evidence(
     if not isinstance(evidence, Mapping):
         raise refuse("the evidence", "an object", evidence)
     turns: list[dict[str, Any]] | None = None
+    target: str | None = None
     texts: dict[str, str] = {}
     for field in fields:
         if field == "spans":
             texts[field] = trajectory_text(f"{_JUDGE}: {version}", spans)
         elif field == "conversation":
-            dialogue, turns = _dialogue(evidence, refuse, with_target="target" in fields)
+            dialogue, turns, target = _dialogue(evidence, refuse, with_target="target" in fields)
             texts.update(dialogue)
         elif field == "mcp":
             value = evidence.get(field, _MISSING)
             try:
-                texts[field] = mcp_text(
-                    value, turns, evidence.get("target") if "target" in fields else None
-                )
+                texts[field] = mcp_text(value, turns, target)
             except McpProblem as problem:
                 raise refuse("evidence.mcp", f"valid MCP evidence: {problem}", value) from None
         elif field != "target":

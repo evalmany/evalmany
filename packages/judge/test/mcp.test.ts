@@ -308,6 +308,27 @@ describe('MCP metrics', () => {
     }
   });
 
+  it('reads a stateful target once for both conversation and MCP selection', async () => {
+    let targetReads = 0;
+    const evidence = {
+      conversation: fixture.conversation,
+      get target() {
+        targetReads++;
+        return targetReads === 1 ? 'a1' : 'a2';
+      },
+      mcp: base(),
+    };
+    const { model } = await score(evidence, mcpTurnUseV1);
+    const prompt = model.userPrompt();
+    expect(prompt).toContain('I will check stock.');
+    expect(prompt).not.toContain('I will reserve one P7.');
+    expect(prompt).toContain(
+      `<mcp>\n${canonicalJson({ servers: fixture.servers, calls: fixture.calls.slice(0, 1) })}\n</mcp>`,
+    );
+    expect(prompt).not.toContain('"reservation":"R7"');
+    expect(targetReads).toBe(1);
+  });
+
   it('validates future placement and the whole conversation before selecting a target', async () => {
     for (const turnId of ['missing', 'u1', undefined]) {
       const calls = fixture.calls.map((call) => ({ ...call }));

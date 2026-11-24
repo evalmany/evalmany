@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+from collections import UserDict
 from pathlib import Path
 from typing import Any, assert_type, cast
 
@@ -319,6 +320,27 @@ def test_target_orders_calls_and_removes_future_evidence_and_null_means_all() ->
             del all_evidence["target"]
         _, requests = _score(all_evidence, mcp_turn_use_v1)
         assert canonical_json(_base()) in requests[0].messages[1].content
+
+
+def test_stateful_target_is_read_once_for_conversation_and_mcp_selection() -> None:
+    class StatefulEvidence(UserDict[str, object]):
+        target_reads = 0
+
+        def __getitem__(self, key: str) -> object:
+            if key == "target":
+                self.target_reads += 1
+                return "a1" if self.target_reads == 1 else "a2"
+            return super().__getitem__(key)
+
+    evidence = StatefulEvidence(conversation=FIXTURE["conversation"], target="a1", mcp=_base())
+    _, requests = _score(evidence, mcp_turn_use_v1)
+    prompt = requests[0].messages[1].content
+    assert "I will check stock." in prompt
+    assert "I will reserve one P7." not in prompt
+    expected_mcp = canonical_json({"servers": FIXTURE["servers"], "calls": FIXTURE["calls"][:1]})
+    assert f"<mcp>\n{expected_mcp}\n</mcp>" in prompt
+    assert '"reservation":"R7"' not in prompt
+    assert evidence.target_reads == 1
 
 
 def test_future_placement_and_the_whole_conversation_are_validated() -> None:

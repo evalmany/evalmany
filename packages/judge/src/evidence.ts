@@ -56,6 +56,7 @@ export function readEvidence(
   }
   const vars: Record<string, string> = {};
   let turns: readonly ConversationTurn[] | undefined;
+  let target: string | undefined;
   for (const field of fields) {
     if (field === 'target') continue;
     if (field === 'conversation') {
@@ -63,9 +64,10 @@ export function readEvidence(
       if ('problem' in read) return read;
       Object.assign(vars, read.vars);
       turns = read.turns;
+      target = read.target;
       continue;
     }
-    const text = readValue(field, evidence, spans, prefix, turns, fields.includes('target'));
+    const text = readValue(field, evidence, spans, prefix, turns, target);
     if (typeof text !== 'string') return { problem: text };
     vars[field] = text;
   }
@@ -79,13 +81,12 @@ function readValue(
   spans: readonly Span[] | undefined,
   prefix: string,
   turns: readonly ConversationTurn[] | undefined,
-  withTarget: boolean,
+  target: string | undefined,
 ): string | Problem {
   if (field === 'spans') return trajectoryText(prefix, spans);
   const value: unknown = Reflect.get(evidence, field);
   if (field !== 'mcp') return readField(field, value);
-  const target = withTarget ? Reflect.get(evidence, 'target') : undefined;
-  const read = readMcp(value, turns, target as string | null | undefined);
+  const read = readMcp(value, turns, target);
   return 'reason' in read
     ? { place: 'evidence.mcp', rule: `valid MCP evidence: ${read.reason}`, value }
     : read.text;
@@ -99,7 +100,9 @@ function readValue(
 function readDialogue(
   evidence: object,
   withTarget: boolean,
-): { vars: Record<string, string>; turns: readonly ConversationTurn[] } | { problem: Problem } {
+):
+  | { vars: Record<string, string>; turns: readonly ConversationTurn[]; target?: string }
+  | { problem: Problem } {
   const value: unknown = Reflect.get(evidence, 'conversation');
   const read = readConversation(value);
   if ('reason' in read) {
@@ -112,12 +115,17 @@ function readDialogue(
     return { vars: { conversation: read.text, target: 'null' }, turns: read.turns };
   }
   const index = read.turns.findIndex(({ id }) => id === target);
-  if (read.turns[index]?.role !== 'assistant') {
+  const turn = read.turns[index];
+  if (turn?.role !== 'assistant') {
     const rule = 'the ID of an assistant turn of evidence.conversation';
     return { problem: { place: 'evidence.target', rule, value: target } };
   }
   const shown = conversationText(read.turns.slice(0, index + 1));
-  return { vars: { conversation: shown, target: canonicalJson(target) }, turns: read.turns };
+  return {
+    vars: { conversation: shown, target: canonicalJson(target) },
+    turns: read.turns,
+    target: turn.id,
+  };
 }
 
 /** An object that is not an array, also an instance of a class. */
