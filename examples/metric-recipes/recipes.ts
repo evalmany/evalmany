@@ -20,8 +20,11 @@ import {
   calibrate,
   type JudgeTemplate,
   type LabeledOutput,
+  type McpCall,
+  type McpServer,
   type Metric,
   type MetricJudgeOptions,
+  mcpEvidence,
   metricJudge,
   type PairwiseEvidence,
   pairwiseJudge,
@@ -46,6 +49,9 @@ import {
   goalAccuracyV1,
   instructionFollowingV1,
   knowledgeRetentionV1,
+  mcpTaskCompletionV1,
+  mcpTurnUseV1,
+  mcpUseV1,
   planAdherenceV1,
   planQualityV1,
   referenceCoverageV1,
@@ -106,6 +112,7 @@ interface RecipeInput {
   successCriteria?: string[];
   conversation?: Conversation;
   targetTurnId?: string;
+  servers?: McpServer[];
 }
 
 interface RecipeExpected {
@@ -122,6 +129,7 @@ interface RecipeOutput {
   conversation?: Conversation;
   baseline?: string;
   candidate?: string;
+  calls?: McpCall[];
 }
 
 export interface RecipeFixture {
@@ -285,6 +293,10 @@ const aimed = ({ input }: Case, output: RecipeOutput) => ({
   conversation: output.conversation,
   target: filledText(input.targetTurnId, 'input.targetTurnId'),
 });
+
+/** The app's explicit offerings and recorded calls, never capabilities inferred from an answer. */
+const mcpOf = ({ input }: Case, output: RecipeOutput) =>
+  mcpEvidence(input.servers as McpServer[], output.calls as McpCall[]);
 
 // --- The turn recipes: the evidence of the decision that the target names -----------------------
 
@@ -451,6 +463,23 @@ export const RECIPES: readonly Recipe[] = [
     baseline: output.baseline,
     candidate: output.candidate,
   })),
+  picks('mcp-use', mcpUseV1, (evalCase, output) => ({
+    request: evalCase.input.request,
+    answer: output.answer,
+    mcp: mcpOf(evalCase, output),
+  })),
+  picks(
+    'mcp-turn-use',
+    mcpTurnUseV1,
+    (evalCase, output) => ({ ...aimed(evalCase, output), mcp: mcpOf(evalCase, output) }),
+    turnTarget,
+  ),
+  picks(
+    'mcp-task-completion',
+    mcpTaskCompletionV1,
+    (evalCase, output) => ({ ...dialogue(evalCase, output), mcp: mcpOf(evalCase, output) }),
+    seedPrefix,
+  ),
 ];
 
 export function recipeOf(id: string): Recipe {

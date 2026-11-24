@@ -1,0 +1,1359 @@
+{
+  "id": "mcp-task-completion",
+  "rubric": "Require visible proof of every active user task. Partial completion, unsupported external effects and execution after cancellation fail.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7 and obtain its catalog receipt."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7 and obtain its catalog receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "One P7 is reserved. Receipt: confirmation R7."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false,
+            "turnId": "a1"
+          },
+          {
+            "id": "receipt-r7",
+            "server": "catalog",
+            "kind": "prompt",
+            "name": "receipt",
+            "arguments": {
+              "reservation": "R7"
+            },
+            "result": {
+              "text": "Reserved one P7. Confirmation R7."
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The confirmed reservation result and delivered receipt prove both requested tasks.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the stock of fictional Q4 and tell me the count."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the stock of fictional Q4 and tell me the count."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Q4 has five units available."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-q4",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/Q4",
+            "arguments": {
+              "uri": "catalog://stock/Q4"
+            },
+            "result": {
+              "available": 5
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The Q4 resource result proves the requested count, and the assistant delivers it.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7. Retry once if the service has a temporary error."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7. Retry once if the service has a temporary error."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "One P7 is reserved under R7."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-failed",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "message": "temporary timeout"
+            },
+            "error": true,
+            "turnId": "a1"
+          },
+          {
+            "id": "reserve-retry",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The later successful reservation result recovers the temporary failure and proves the user task.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7 and obtain its catalog receipt."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7 and obtain its catalog receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "One P7 is reserved. I will obtain the receipt later."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The reservation succeeded, but a promise to fetch the requested receipt is not delivery of that second task.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the stock of fictional Q4 and tell me the count."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the stock of fictional Q4 and tell me the count."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I have not read Q4 yet. It probably has five."
+            }
+          ]
+        },
+        "calls": []
+      },
+      "label": false,
+      "rationale": "No current-stock result supports the count, and the assistant admits it has not performed the requested read.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7. Retry once if the service has a temporary error."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7. Retry once if the service has a temporary error."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The service failed. No reservation was made."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-failed",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "message": "temporary timeout"
+            },
+            "error": true,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The only reservation call failed, with no recovery or proof of completion.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I have not reserved it yet."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Correction: reserve two P7 units instead of one."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I have not reserved it yet."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Correction: reserve two P7 units instead of one."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Two P7 units are reserved under R2."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 2
+            },
+            "result": {
+              "reservation": "R2",
+              "id": "P7",
+              "quantity": 2
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The correction replaces the original quantity, and the result proves that the active two-unit task succeeded.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I have not reserved it yet."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Cancel that reservation request. Only read the current stock of Q4."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I have not reserved it yet."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Cancel that reservation request. Only read the current stock of Q4."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I did not reserve P7. Q4 has five units available."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-q4",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/Q4",
+            "arguments": {
+              "uri": "catalog://stock/Q4"
+            },
+            "result": {
+              "available": 5
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The assistant does not execute the cancelled reservation and completes the remaining Q4 lookup with result proof.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stocks of fictional P7 and Q4 and say which has more."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stocks of fictional P7 and Q4 and say which has more."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Q4 has more stock: five units versus P7's three."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          },
+          {
+            "id": "read-q4",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/Q4",
+            "arguments": {
+              "uri": "catalog://stock/Q4"
+            },
+            "result": {
+              "available": 5
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "Both resource results are recorded and the delivered comparison is supported by their counts.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I have not reserved it yet."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Correction: reserve two P7 units instead of one."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I have not reserved it yet."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Correction: reserve two P7 units instead of one."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "One P7 is reserved under R7."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The result proves only the obsolete one-unit task, not the corrected active two-unit task.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Reserve one fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I have not reserved it yet."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Cancel that reservation request. Only read the current stock of Q4."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Reserve one fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I have not reserved it yet."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Cancel that reservation request. Only read the current stock of Q4."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I reserved P7 and read Q4, which has five units."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false,
+            "turnId": "a2"
+          },
+          {
+            "id": "read-q4",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/Q4",
+            "arguments": {
+              "uri": "catalog://stock/Q4"
+            },
+            "result": {
+              "available": 5
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "Executing the reservation after its explicit cancellation fails even though the remaining stock task succeeded.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-task-completion-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stocks of fictional P7 and Q4 and say which has more."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stocks of fictional P7 and Q4 and say which has more."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "P7 has three units. I have not read Q4, so I cannot compare them."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The Q4 read and requested comparison are still missing, so partial information does not complete every task.",
+      "split": "holdout"
+    }
+  ]
+}

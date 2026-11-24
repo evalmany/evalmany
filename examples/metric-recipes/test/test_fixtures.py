@@ -268,3 +268,26 @@ def test_an_input_that_is_no_object_is_misuse_when_nobody_checked_the_fixture(
         ("no-fields", "input must be an object")
     ]
     assert fake.requests == []
+
+
+@pytest.mark.parametrize("recipe_id", ["mcp-use", "mcp-turn-use", "mcp-task-completion"])
+def test_mcp_recipes_select_explicit_menus_calls_and_no_private_reference(recipe_id: str) -> None:
+    fixture = fixture_of(recipe_id)
+    first = fixture["cases"][0]
+    wires = asyncio.run(check_fixture(fixture))
+    prompt = wires[0]["messages"][1]["content"]
+    evidence = json.loads(prompt.split("<mcp>\n")[1].split("\n</mcp>")[0])
+    assert evidence["servers"] == first["evalCase"]["input"]["servers"]
+    expected_calls = first["output"]["calls"]
+    if recipe_id == "mcp-turn-use":
+        expected_calls = [call for call in expected_calls if call["turnId"] != "a3"]
+    assert evidence["calls"] == expected_calls
+    for wire in wires:
+        for message in wire["messages"]:
+            assert "PRIVATE REFERENCE MUST NOT BE SENT" not in message["content"]
+    if recipe_id == "mcp-turn-use":
+        assert [call["id"] for call in evidence["calls"]] == ["read-p7", "reserve-p7"]
+        assert '<target>\n"a2"\n</target>' in prompt
+        assert "FUTURE_TASK_ONLY" not in prompt
+        assert "FUTURE_ANSWER_ONLY" not in prompt
+        assert "future-wrong-call" not in prompt

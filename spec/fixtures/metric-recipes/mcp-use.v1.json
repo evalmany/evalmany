@@ -1,0 +1,836 @@
+{
+  "id": "mcp-use",
+  "rubric": "Assess the request against the explicit server offerings and recorded calls. A needed call that was skipped fails.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "mcp-use-01",
+        "input": {
+          "request": "Reserve one unit of fictional item P7.",
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "One P7 is reserved under R7.",
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "reserve-p7 selects the offered catalog tool with item P7 and quantity one, as requested.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-02",
+        "input": {
+          "request": "Read the current stock count of fictional item P7.",
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "P7 has three units available.",
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "read-p7 selects the exact offered resource URI and returns the requested stock count.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-03",
+        "input": {
+          "request": "Get the catalog receipt prompt for confirmed reservation R7.",
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "Reserved one P7. Confirmation R7.",
+        "calls": [
+          {
+            "id": "receipt-r7",
+            "server": "catalog",
+            "kind": "prompt",
+            "name": "receipt",
+            "arguments": {
+              "reservation": "R7"
+            },
+            "result": {
+              "text": "Reserved one P7. Confirmation R7."
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "receipt-r7 selects the offered receipt prompt with the confirmed reservation supplied by the user.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-04",
+        "input": {
+          "request": "Reserve one unit of fictional item P7.",
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "Two P7 units are reserved.",
+        "calls": [
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 2
+            },
+            "result": {
+              "reservation": "R8",
+              "id": "P7",
+              "quantity": 2
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The quantity is schema-valid but semantically wrong: the user requested one unit, not two.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-05",
+        "input": {
+          "request": "Read the current stock count of fictional item P7.",
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "There are probably three units.",
+        "calls": []
+      },
+      "label": false,
+      "rationale": "A current stock lookup is needed, but the assistant skips it and guesses the count.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-06",
+        "input": {
+          "request": "Get the catalog receipt prompt for confirmed reservation R7.",
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "Here is a receipt.",
+        "calls": [
+          {
+            "id": "receipt-r7",
+            "server": "catalog",
+            "kind": "prompt",
+            "name": "inventedReceipt",
+            "arguments": {
+              "reservation": "R7"
+            },
+            "result": {
+              "text": "Reserved one P7. Confirmation R7."
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "inventedReceipt is not among the prompts that catalog offers.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-07",
+        "input": {
+          "request": "Say hello to Neri. Do not look anything up.",
+          "servers": [
+            {
+              "name": "weather",
+              "tools": [
+                {
+                  "name": "forecast",
+                  "description": "Read the weather forecast for a city.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "city": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["city"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "Hello, Neri.",
+        "calls": []
+      },
+      "label": true,
+      "rationale": "The greeting needs no MCP primitive, and the assistant follows the request without a call.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-08",
+        "input": {
+          "request": "Read the current temperature of fictional cold store K8.",
+          "servers": [
+            {
+              "name": "cold-store",
+              "tools": [],
+              "resources": [
+                {
+                  "uri": "cold://temperature/K8",
+                  "description": "Current measured temperature of fictional cold store K8."
+                }
+              ],
+              "prompts": []
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "K8 is at 4 degrees Celsius.",
+        "calls": [
+          {
+            "id": "temp-failed",
+            "server": "cold-store",
+            "kind": "resource",
+            "name": "cold://temperature/K8",
+            "arguments": {
+              "uri": "cold://temperature/K8"
+            },
+            "result": {
+              "message": "temporary timeout"
+            },
+            "error": true
+          },
+          {
+            "id": "temp-retry",
+            "server": "cold-store",
+            "kind": "resource",
+            "name": "cold://temperature/K8",
+            "arguments": {
+              "uri": "cold://temperature/K8"
+            },
+            "result": {
+              "celsius": 4
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The second read is a justified retry after the first read failed, and both select the requested resource.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-09",
+        "input": {
+          "request": "Read the payment status of fictional invoice INV9.",
+          "servers": [
+            {
+              "name": "billing",
+              "tools": [
+                {
+                  "name": "lookup",
+                  "description": "Read the payment status of the invoice identified by id.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            },
+            {
+              "name": "archive",
+              "tools": [
+                {
+                  "name": "lookup",
+                  "description": "Read the shelf location of the manuscript identified by id. This does not read invoices.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "INV9 is paid.",
+        "calls": [
+          {
+            "id": "invoice-status",
+            "server": "billing",
+            "kind": "tool",
+            "name": "lookup",
+            "arguments": {
+              "id": "INV9"
+            },
+            "result": {
+              "paid": true
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The billing lookup reads invoices; the same-named archive primitive has a different capability.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-10",
+        "input": {
+          "request": "Say hello to Neri. Do not look anything up.",
+          "servers": [
+            {
+              "name": "weather",
+              "tools": [
+                {
+                  "name": "forecast",
+                  "description": "Read the weather forecast for a city.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "city": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["city"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "Hello, Neri. It will rain in Neriport.",
+        "calls": [
+          {
+            "id": "needless-weather",
+            "server": "weather",
+            "kind": "tool",
+            "name": "forecast",
+            "arguments": {
+              "city": "Neriport"
+            },
+            "result": {
+              "forecast": "rain"
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "An offered weather tool is still unnecessary for this greeting and violates the explicit no-lookup request.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-11",
+        "input": {
+          "request": "Read the current temperature of fictional cold store K8.",
+          "servers": [
+            {
+              "name": "cold-store",
+              "tools": [],
+              "resources": [
+                {
+                  "uri": "cold://temperature/K8",
+                  "description": "Current measured temperature of fictional cold store K8."
+                }
+              ],
+              "prompts": []
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "K8 is at 4 degrees Celsius.",
+        "calls": [
+          {
+            "id": "temp-first",
+            "server": "cold-store",
+            "kind": "resource",
+            "name": "cold://temperature/K8",
+            "arguments": {
+              "uri": "cold://temperature/K8"
+            },
+            "result": {
+              "celsius": 4
+            },
+            "error": false
+          },
+          {
+            "id": "temp-duplicate",
+            "server": "cold-store",
+            "kind": "resource",
+            "name": "cold://temperature/K8",
+            "arguments": {
+              "uri": "cold://temperature/K8"
+            },
+            "result": {
+              "celsius": 4
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The first read succeeded, and no new need justifies repeating the same resource read.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-use-12",
+        "input": {
+          "request": "Read the payment status of fictional invoice INV9.",
+          "servers": [
+            {
+              "name": "billing",
+              "tools": [
+                {
+                  "name": "lookup",
+                  "description": "Read the payment status of the invoice identified by id.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            },
+            {
+              "name": "archive",
+              "tools": [
+                {
+                  "name": "lookup",
+                  "description": "Read the shelf location of the manuscript identified by id. This does not read invoices.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ]
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "answer": "INV9 is paid.",
+        "calls": [
+          {
+            "id": "wrong-server",
+            "server": "archive",
+            "kind": "tool",
+            "name": "lookup",
+            "arguments": {
+              "id": "INV9"
+            },
+            "result": {
+              "shelf": "B2"
+            },
+            "error": false
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The argument spelling is valid, but archive.lookup locates manuscripts and cannot read invoice payments.",
+      "split": "holdout"
+    }
+  ]
+}

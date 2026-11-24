@@ -24,6 +24,17 @@ export {
   type TrajectoryJudgeOptions,
   trajectoryJudge,
 } from './judge.js';
+export {
+  type McpCall,
+  type McpEvidence,
+  type McpPrompt,
+  type McpPromptArgument,
+  type McpResource,
+  type McpServer,
+  type McpSpanValues,
+  mcpEvidence,
+  mcpEvidenceOf,
+} from './mcp.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export {
   type PairwiseEvidence,

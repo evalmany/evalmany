@@ -1549,6 +1549,42 @@
           "error": "{fn}: knowledge-retention@1: evidence.target must be the ID of an assistant turn of evidence.conversation for case case-1, got \"c1\""
         }
       ]
+    },
+    {
+      "field": "mcp",
+      "metric": "mcp-use@1",
+      "evidence": {
+        "request": "Say hello.",
+        "answer": "Hello.",
+        "mcp": {
+          "servers": [],
+          "calls": []
+        }
+      },
+      "valid": [
+        {
+          "why": "empty offerings and calls are valid evidence",
+          "value": {
+            "servers": [],
+            "calls": []
+          },
+          "text": "{\"calls\":[],\"servers\":[]}"
+        }
+      ],
+      "invalid": [
+        {
+          "why": "null is not evidence",
+          "value": null,
+          "error": "{fn}: mcp-use@1: evidence.mcp must be valid MCP evidence: mcp must be an object for case case-1, got null"
+        },
+        {
+          "why": "a missing menu is not an empty menu",
+          "value": {
+            "calls": []
+          },
+          "error": "{fn}: mcp-use@1: evidence.mcp must be valid MCP evidence: servers must be an array for case case-1, got {\"calls\":[]}"
+        }
+      ]
     }
   ],
   "metrics": [

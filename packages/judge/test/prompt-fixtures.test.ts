@@ -141,6 +141,8 @@ function textOf(field: string, row: MetricRow, declared: readonly string[]): str
           })),
       });
     }
+    case 'mcp':
+      return canonicalJson(value);
     case 'target':
       return value === undefined ? 'null' : canonicalJson(value);
     case 'spans':

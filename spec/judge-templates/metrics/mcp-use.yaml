@@ -1,0 +1,19 @@
+id: mcp-use
+version: "1"
+description: >-
+  Checks whether MCP primitive choices and argument meanings fit the request and offered capabilities.
+output: verdict
+evidence:
+  - request
+  - answer
+  - mcp
+rubric: optional
+definition: >-
+  Assess the calls and the answer against the request and the explicit server offerings in mcp. A
+  call must select the right server and an offered tool, resource or prompt, with arguments whose
+  meanings fit the task, not merely their schema. A needed call that was skipped fails. An
+  unavailable primitive, unnecessary action or repetition of an earlier successful call without a
+  new need fails. Justified execution without calls and a justified retry after an error or
+  incomplete result can pass. A call error alone does not make the decision inappropriate. Do not
+  infer capabilities, decisions or results that are not supplied. An empty answer fails unless the
+  recorded calls themselves deliver the requested result.

@@ -82,6 +82,8 @@ def _field_text(field: str, value: Any) -> str:
         return canonical_json(
             [{key: tool[key] for key in ("name", "description", "inputSchema")} for tool in value]
         )
+    if field == "mcp":
+        return canonical_json(value)
     return str(value)
 
 

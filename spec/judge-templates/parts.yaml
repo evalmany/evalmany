@@ -35,6 +35,9 @@ evidence:
   target: >-
     the ID of the one assistant turn to assess, as a JSON string, or null when every assistant turn
     is assessed. The conversation ends at the target turn.
+  mcp: >-
+    the explicit MCP server offerings and ordered primitive calls, with arguments, results, error
+    flags and, for conversations, assistant turnId placement. No capability is inferred from a call.
   spans: >-
     the spans that the trial recorded, as a JSON array in record order, with selected messages
     (including the captured final assistant message), calls, arguments, results, span IDs and

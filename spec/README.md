@@ -23,6 +23,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [scorers.md](scorers.md)                 | Scorer strings and values, tool-call checks and trajectory scoring                                                    |
 | [conversation.md](conversation.md)       | The conversation value, and the evidence that its helpers make for one decision                                       |
 | [metric-evidence.md](metric-evidence.md) | How a metric judge reads evidence, and the text of each misuse message                                                |
+| [mcp.md](mcp.md)                         | SDK-free MCP offerings, calls, turn placement, limits, projection helpers and metric recipes                          |
 | [calibration.md](calibration.md)         | The calibration report, the fixtures of the metric recipes and of real data, and the run options                      |
 | [reporters.md](reporters.md)             | The events and XML of the JUnit reporters, and the events and spans of the OpenTelemetry reporters, in both languages |
 | [mlflow.md](mlflow.md)                   | What the MLflow reporter and the prompt loader send                                                                   |

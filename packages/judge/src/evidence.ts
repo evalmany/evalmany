@@ -7,7 +7,8 @@ import {
   misuseError,
   trimText,
 } from '@trialkit/core/util';
-import { conversationText, readConversation } from './conversation.js';
+import { type ConversationTurn, conversationText, readConversation } from './conversation.js';
+import { readMcp } from './mcp.js';
 import type { EvidenceField } from './template.js';
 import { trajectoryText } from './trajectory.js';
 
@@ -54,22 +55,40 @@ export function readEvidence(
     return { problem: { place: 'the evidence', rule: 'an object', value: evidence } };
   }
   const vars: Record<string, string> = {};
+  let turns: readonly ConversationTurn[] | undefined;
   for (const field of fields) {
     if (field === 'target') continue;
     if (field === 'conversation') {
       const read = readDialogue(evidence, fields.includes('target'));
       if ('problem' in read) return read;
       Object.assign(vars, read.vars);
+      turns = read.turns;
       continue;
     }
-    const text =
-      field === 'spans'
-        ? trajectoryText(prefix, spans)
-        : readField(field, Reflect.get(evidence, field));
+    const text = readValue(field, evidence, spans, prefix, turns, fields.includes('target'));
     if (typeof text !== 'string') return { problem: text };
     vars[field] = text;
   }
   return { vars };
+}
+
+/** A non-dialogue field, with conversation context only for MCP placement and target selection. */
+function readValue(
+  field: Exclude<EvidenceField, 'conversation' | 'target'>,
+  evidence: object,
+  spans: readonly Span[] | undefined,
+  prefix: string,
+  turns: readonly ConversationTurn[] | undefined,
+  withTarget: boolean,
+): string | Problem {
+  if (field === 'spans') return trajectoryText(prefix, spans);
+  const value: unknown = Reflect.get(evidence, field);
+  if (field !== 'mcp') return readField(field, value);
+  const target = withTarget ? Reflect.get(evidence, 'target') : undefined;
+  const read = readMcp(value, turns, target as string | null | undefined);
+  return 'reason' in read
+    ? { place: 'evidence.mcp', rule: `valid MCP evidence: ${read.reason}`, value }
+    : read.text;
 }
 
 /**
@@ -80,17 +99,17 @@ export function readEvidence(
 function readDialogue(
   evidence: object,
   withTarget: boolean,
-): { vars: Record<string, string> } | { problem: Problem } {
+): { vars: Record<string, string>; turns: readonly ConversationTurn[] } | { problem: Problem } {
   const value: unknown = Reflect.get(evidence, 'conversation');
   const read = readConversation(value);
   if ('reason' in read) {
     const rule = `a valid conversation: ${read.reason}`;
     return { problem: { place: 'evidence.conversation', rule, value } };
   }
-  if (!withTarget) return { vars: { conversation: read.text } };
+  if (!withTarget) return { vars: { conversation: read.text }, turns: read.turns };
   const target: unknown = Reflect.get(evidence, 'target');
   if (target === undefined || target === null) {
-    return { vars: { conversation: read.text, target: 'null' } };
+    return { vars: { conversation: read.text, target: 'null' }, turns: read.turns };
   }
   const index = read.turns.findIndex(({ id }) => id === target);
   if (read.turns[index]?.role !== 'assistant') {
@@ -98,7 +117,7 @@ function readDialogue(
     return { problem: { place: 'evidence.target', rule, value: target } };
   }
   const shown = conversationText(read.turns.slice(0, index + 1));
-  return { vars: { conversation: shown, target: canonicalJson(target) } };
+  return { vars: { conversation: shown, target: canonicalJson(target) }, turns: read.turns };
 }
 
 /** An object that is not an array, also an instance of a class. */
@@ -120,7 +139,7 @@ export function anyText(place: string, value: unknown): string | Problem {
 
 /** The text of a valid field value, or its problem. */
 function readField(
-  field: Exclude<EvidenceField, 'spans' | 'conversation' | 'target'>,
+  field: Exclude<EvidenceField, 'spans' | 'conversation' | 'target' | 'mcp'>,
   value: unknown,
 ): string | Problem {
   switch (field) {

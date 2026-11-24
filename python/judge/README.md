@@ -219,12 +219,13 @@ The evidence fields, with the Python value that each takes:
 | `successCriteria`                    | A nonempty `list` or `tuple` of nonblank `str`.                                                                                                            |
 | `conversation`                       | A `Conversation`: a `dict` with a nonempty `turns` list. See [Conversation metrics](#conversation-metrics).                                                |
 | `target`                             | A turn ID (`str`), or nothing: leave it out or give `None`.                                                                                                |
+| `mcp`                                | An SDK-free `McpEvidence`. See [MCP metrics](#mcp-metrics).                                                                                                |
 
 [Evidence](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#evidence) in the template contract defines how the prompt shows each field.
 
 - A metric reads only the fields that it names, in its own order. It ignores another key and never sends it, so one mapping can serve several metrics.
 - Bad evidence is misuse: a missing field, a `None` field (but `target`), a value of the wrong kind, a blank text and the other cases of the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/metric-evidence.md). The trial ends in `error` before the model call. The message names the metric, the place, the case and the value, and the first problem in the order of the fields wins: `metric_judge: faithfulness@1: evidence.sources must be an array of strings for case c1, got "Pro."`.
-- A process metric sends captured messages, arguments and results to the model: redact secrets before `ctx.span`. No metric trims, deduplicates or renumbers `sources`, and none has a size limit: refuse oversized evidence before the call.
+- A process metric sends captured messages, arguments and results to the model: redact secrets before `ctx.span`. No metric trims, deduplicates or renumbers `sources`. Only `mcp` has explicit byte and depth limits; refuse other oversized evidence before the call.
 
 | Constant                    | Evidence, in prompt order                 | Passes when                                                                                          |
 | --------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -253,6 +254,9 @@ The evidence fields, with the Python value that each takes:
 | `turn_relevance_v1`         | `conversation`, `target`                  | Every graded reply addresses the current user intent.                                                |
 | `completeness_v1`           | `conversation`                            | By the end, every uncancelled user request has a substantive resolution.                             |
 | `goal_accuracy_v1`          | `conversation`                            | By the end, every active user goal is achieved.                                                      |
+| `mcp_use_v1`                | `request`, `answer`, `mcp`                | Calls and argument meanings fit the request and offerings; no needed call is skipped.                |
+| `mcp_turn_use_v1`           | `conversation`, `target`, `mcp`           | The target turn's MCP use fits its request, using only its preceding prefix.                         |
+| `mcp_task_completion_v1`    | `conversation`, `mcp`                     | Every active task has proof in MCP results or delivered conversational output.                       |
 
 [The metrics](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics) in the template contract define each one, with its edge cases.
 
@@ -631,3 +635,61 @@ An HTTP error that the client gives up on raises `InfrastructureError('<id>: HTT
 A request deadline raises `InfrastructureError("<id>: no reply in <milliseconds> ms")`, with the last connection error as `__cause__` when there was one, otherwise the timeout. A final connection error raises `InfrastructureError("<id>: <reason>")` with the original `OSError` as `__cause__`.
 
 Both clients use one transport on the standard library only. It follows no redirects, hides the API key from `repr` and uses the proxy settings of `urllib`. It retries a connection error and HTTP 408, 409, 429 and 5xx twice, like the OpenAI SDK default, unless the header `x-should-retry` says otherwise. It honors `Retry-After` (up to 60 seconds) and otherwise backs off exponentially. It never retries an unreadable reply or a verdict. `request_timeout_ms` covers all attempts and delays, and cancellation stops retrying. Python cannot force-stop a blocked daemon worker thread; the socket timeout limits inactivity.
+
+## MCP metrics
+
+`mcp_use_v1`, `mcp_turn_use_v1` and `mcp_task_completion_v1` use SDK-free evidence. Each returns a verdict and reason, not a fractional average or completed-task share. The app supplies the server offerings; a call cannot invent a capability.
+
+```python
+from trialkit.judge import Conversation, McpServer, mcp_evidence, metric_judge
+from trialkit.judge.metrics import mcp_task_completion_v1, mcp_turn_use_v1, mcp_use_v1
+
+servers: list[McpServer] = [
+    {
+        "name": "policy",
+        "tools": [],
+        "prompts": [],
+        "resources": [{"uri": "memo://returns", "description": "The current return policy."}],
+    }
+]
+mcp = mcp_evidence(
+    servers,
+    [
+        {
+            "id": "read-1",
+            "server": "policy",
+            "kind": "resource",
+            "name": "memo://returns",
+            "arguments": {"uri": "memo://returns"},
+            "result": {"text": "Returns within 30 days."},
+            "error": False,
+            "turnId": "a1",
+        }
+    ],
+)
+conversation: Conversation = {
+    "turns": [
+        {"id": "u1", "role": "user", "content": "Read the current return policy."},
+        {"id": "a1", "role": "assistant", "content": "Returns within 30 days."},
+    ]
+}
+use = metric_judge(mcp_use_v1, model=model)
+turns = metric_judge(mcp_turn_use_v1, model=model)
+completion = metric_judge(mcp_task_completion_v1, model=model)
+use_evidence = {
+    "request": "Read the current return policy.",
+    "answer": "Returns within 30 days.",
+    "mcp": mcp,
+}
+completion_evidence = {"conversation": conversation, "mcp": mcp}
+# Give each item to eval_score(turns, item). Include assistant turns with no calls.
+turn_evidence = [
+    {"conversation": conversation, "target": turn["id"], "mcp": mcp}
+    for turn in conversation["turns"]
+    if turn["role"] == "assistant"
+]
+```
+
+- `mcp_evidence(servers, calls)` validates app-supplied sequences and returns a detached `McpEvidence` with lists and camelCase wire keys. `McpServer` has `name`, `tools` (`Tool` mappings), `resources` (`McpResource`: `uri`, `description`) and `prompts` (`McpPrompt`: `name`, `description`, `arguments`). Each `McpPromptArgument` has `name`, `description`, `required`. `McpCall` has `id`, `server`, `kind` (`tool`, `resource`, `prompt`), `name`, JSON-object `arguments`, JSON `result`, boolean `error` and optional `turnId`; conversation metrics require an assistant ID there. Empty lists and explicit `None` results are valid. Unknown keys, duplicate identities, non-JSON values, more than 64 container levels or more than 65,536 canonical UTF-8 bytes are misuse before a model call.
+- `mcp_evidence_of(spans, servers, values=None)` projects recorded core spans. The default `values` is empty. It maps span IDs to `McpSpanValues`: optional `server`, `name`, `arguments`, `result`, `error`, `turnId` replace derived data. An `arguments` override can be a JSON object or JSON text of an object for tools, resources and prompts. It reads only `mcp.method.name`, `server.address`, `mcp.resource.uri`, `gen_ai.operation.name`, `gen_ai.tool.name`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`, span ID and status. A prompt needs explicit name, arguments and result; a resource needs a result. Missing capture is refused, not filled with success. Import SDK spans through core first. The [MCP contract](https://github.com/lzehrung/trialkit/blob/main/spec/mcp.md#projection-helpers) lists the exact mapping and ignored methods.
+- Use judges fail unavailable primitives, wrong argument meanings and skipped necessary calls. Justified no-call execution and retries can pass. Completion needs proof for every active user task; claims alone prove no external effect. A target removes later dialogue and calls but validates all evidence first. Without a target every assistant turn is assessed against its own prefix. Menus must apply throughout the evidence; for changing menus, score each turn with its applicable menu and prefix. Redact arguments and results before projection. These templates have fictional fixtures, not live-model calibration.

@@ -3,7 +3,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { calibrate } from '@trialkit/judge';
+import { calibrate, type McpEvidence } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
 import {
   checkFixture,
@@ -265,4 +265,38 @@ describe('an input that is no object, when nobody checked the fixture', () => {
     expect(report.errors).toEqual([{ caseId: 'no-fields', message: 'input must be an object' }]);
     expect(model.requests).toEqual([]);
   });
+});
+
+describe('the MCP recipes', () => {
+  it.each(['mcp-use', 'mcp-turn-use', 'mcp-task-completion'])(
+    '%s selects the explicit menu, recorded primitives and no private reference',
+    async (id) => {
+      const fixture = fixtureOf(id);
+      const first = fixture.cases[0];
+      if (!first) throw new Error(`Missing first case of ${id}`);
+      const requests = await checkFixture(fixture);
+      const prompt = requests[0]?.messages[1]?.content ?? '';
+      const text = prompt.split('<mcp>\n')[1]?.split('\n</mcp>')[0];
+      if (!text) throw new Error(`Missing MCP evidence of ${id}`);
+      const evidence = JSON.parse(text) as McpEvidence;
+      expect(evidence.servers).toEqual(first.evalCase.input.servers);
+      const expectedCalls =
+        id === 'mcp-turn-use'
+          ? first.output.calls?.filter((call) => call.turnId !== 'a3')
+          : first.output.calls;
+      expect(evidence.calls).toEqual(expectedCalls);
+      for (const request of requests) {
+        for (const message of request.messages) {
+          expect(message.content).not.toContain('PRIVATE REFERENCE MUST NOT BE SENT');
+        }
+      }
+      if (id === 'mcp-turn-use') {
+        expect(evidence.calls.map((call) => call.id)).toEqual(['read-p7', 'reserve-p7']);
+        expect(prompt).toContain('<target>\n"a2"\n</target>');
+        expect(prompt).not.toContain('FUTURE_TASK_ONLY');
+        expect(prompt).not.toContain('FUTURE_ANSWER_ONLY');
+        expect(prompt).not.toContain('future-wrong-call');
+      }
+    },
+  );
 });

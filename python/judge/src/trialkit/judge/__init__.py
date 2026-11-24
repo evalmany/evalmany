@@ -16,6 +16,17 @@ from ._calibrate import (
 )
 from ._conversation import Conversation, ConversationTurn
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
+from ._mcp import (
+    McpCall,
+    McpEvidence,
+    McpPrompt,
+    McpPromptArgument,
+    McpResource,
+    McpServer,
+    McpSpanValues,
+    mcp_evidence,
+    mcp_evidence_of,
+)
 from ._metric import metric_judge
 from ._model import (
     JsonSchema,
@@ -56,6 +67,13 @@ __all__ = [
     "JudgeIdentity",
     "JudgeTemplate",
     "LabeledOutput",
+    "McpCall",
+    "McpEvidence",
+    "McpPrompt",
+    "McpPromptArgument",
+    "McpResource",
+    "McpServer",
+    "McpSpanValues",
     "Metric",
     "ModelClient",
     "ModelMessage",
@@ -81,6 +99,8 @@ __all__ = [
     "from_function",
     "generate_steps",
     "load_template",
+    "mcp_evidence",
+    "mcp_evidence_of",
     "metric_judge",
     "openai_model",
     "pairwise_judge",

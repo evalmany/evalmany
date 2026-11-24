@@ -15,14 +15,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from recipes import RECIPES, recipe_of
+from recipes import RECIPES, read_fixtures, recipe_of
 
 from trialkit.core import wilson
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
-# Each split has two cases per label, or six for a verdict; pairwise asks twice.
-CALLS = sum((len(recipe.labels) * 2 if recipe.labels else 6) * recipe.calls for recipe in RECIPES)
+# One development run: each case of that split, and twice for a recipe that asks twice.
+CALLS = sum(
+    sum(row["split"] == "development" for row in loaded["fixture"]["cases"])
+    * recipe_of(loaded["fixture"]["id"]).calls
+    for loaded in read_fixtures()
+)
 
 
 def write_fake_model(directory: Path, mode: str = "normal") -> Path:

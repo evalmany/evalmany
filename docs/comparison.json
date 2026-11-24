@@ -2475,8 +2475,7 @@
       "mcpUse": {
         "feature": "MCP use",
         "group": "MCP",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/61",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: judges whether the MCP tools, resources and prompts that the app called, and their arguments, fit the task and the primitives that the servers offer. It can also judge whether a skipped call was needed. Needs the input, the output, the server capabilities and the calls",
           "source": "https://deepeval.com/docs/metrics-mcp-use",
@@ -2486,24 +2485,22 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. The judges keep only the supported GenAI span attributes, so raw MCP spans do not carry the evidence on their own. `toolAppropriatenessV1` takes the tools that you list, not MCP resources or prompts. The packages take no MCP SDK dependency",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "TypeScript mcpUseV1 and Python mcp_use_v1 return a verdict and reason for MCP tools, resources and prompts, their argument meanings and skipped necessary calls. The app supplies explicit server offerings and normalized call evidence, or projects recorded MCP/GenAI spans. No MCP SDK dependency. Evidence is limited to 65,536 canonical UTF-8 bytes and 64 container levels; missing span capture must be supplied, never inferred",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#mcp-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/tool-appropriateness.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#mcp-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/mcp.md",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/mcp-use.v1.json"
           ],
-          "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited contracts and templates; both language suites use shared fictional fixtures and fake models to check projection, validation, prompt evidence and strict verdict/error handling. No live-model quality calibration",
           "verified": true
         }
       },
       "multiTurnMcpUse": {
         "feature": "Multi-turn MCP use",
         "group": "MCP",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/61",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: scores how well the primitives called in each MCP interaction of a conversation fit the task, and averages the scores. Needs the turns, the servers and the primitive calls of each turn",
           "source": "https://deepeval.com/docs/metrics-multi-turn-mcp-use",
@@ -2513,22 +2510,22 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. No check reads MCP primitive calls from the turns of a conversation, and the packages take no MCP SDK dependency",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "TypeScript mcpTurnUseV1 and Python mcp_turn_use_v1 judge one assistant target against its preceding conversation and MCP calls. Apply once per assistant ID, including no-call turns, to retain separate verdicts; the app can average them. No target grades every turn with one verdict, not DeepEval's fractional average. Later turns and calls are excluded for a target; all evidence is validated first. The explicit menu must apply throughout the evidence; changing menus need separate per-turn prefixes",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#mcp-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#mcp-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/mcp.md",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/mcp-turn-use.v1.json"
           ],
-          "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited contracts and template; shared fixtures and fake-model tests in both languages check assistant placement, target filtering, earlier context and no-call turns. No live-model quality calibration",
           "verified": true
         }
       },
       "mcpTaskCompletion": {
         "feature": "MCP task completion",
         "group": "MCP",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/61",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: scores the share of user tasks that the interactions of a conversation satisfied. Needs the turns, the servers, and the primitive calls and results of each turn",
           "source": "https://deepeval.com/docs/metrics-mcp-task-completion",
@@ -2538,16 +2535,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `taskCompletionV1` checks success criteria in the spans of one trial, not MCP results over a conversation",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "TypeScript mcpTaskCompletionV1 and Python mcp_task_completion_v1 require visible proof for every active user task from conversation output, MCP calls and their results. Partial completion and unsupported external-effect claims fail; a later successful result can recover an error. Returns an all-tasks verdict and reason, not DeepEval's completed-task share. Uses explicit SDK-free menus and per-turn calls within the MCP evidence byte/depth limits",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#mcp-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/task-completion.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#mcp-metrics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/mcp.md",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/mcp-task-completion.v1.json"
           ],
-          "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited contracts and template; shared fictional fixtures with fake judge models in both languages cover complete, partial, failed and recovered interactions and strict reply/error handling. No live-model quality calibration",
           "verified": true
         }
       },

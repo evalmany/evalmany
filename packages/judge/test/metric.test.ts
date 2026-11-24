@@ -976,6 +976,7 @@ describe('every built-in metric', () => {
       ],
     },
     target: 'a1',
+    mcp: { servers: [], calls: [] },
   };
   const spans: Span[] = [
     {
@@ -999,6 +1000,9 @@ describe('every built-in metric', () => {
       'goal-accuracy',
       'instruction-following',
       'knowledge-retention',
+      'mcp-task-completion',
+      'mcp-turn-use',
+      'mcp-use',
       'plan-adherence',
       'plan-quality',
       'reference-coverage',

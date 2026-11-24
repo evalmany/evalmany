@@ -58,6 +58,7 @@ export const EVIDENCE_FIELDS = [
   'planSpanId',
   'conversation',
   'target',
+  'mcp',
   'spans',
 ] as const;
 export type EvidenceField = (typeof EVIDENCE_FIELDS)[number];
@@ -368,6 +369,11 @@ function checkEvidence(value: unknown): readonly EvidenceField[] {
   if (target !== -1 && fields[target - 1] !== 'conversation') {
     throw new TypeError(
       `judge template "evidence" must name conversation right before target, got ${describeValue(fields)}`,
+    );
+  }
+  if (fields.includes('mcp') && fields.indexOf('conversation') > fields.indexOf('mcp')) {
+    throw new TypeError(
+      `judge template "evidence" must name conversation before mcp, got ${describeValue(fields)}`,
     );
   }
   // The two responses of a pairwise template go together: one without the other leaves a hole.

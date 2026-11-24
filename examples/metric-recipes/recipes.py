@@ -27,12 +27,14 @@ from trialkit.judge import (
     CalibrationReport,
     JudgeTemplate,
     LabeledOutput,
+    McpEvidence,
     Metric,
     ModelClient,
     ModelReply,
     ModelRequest,
     calibrate,
     from_function,
+    mcp_evidence,
     metric_judge,
     pairwise_judge,
     preference_v1,
@@ -51,6 +53,9 @@ from trialkit.judge.metrics import (
     goal_accuracy_v1,
     instruction_following_v1,
     knowledge_retention_v1,
+    mcp_task_completion_v1,
+    mcp_turn_use_v1,
+    mcp_use_v1,
     plan_adherence_v1,
     plan_quality_v1,
     reference_coverage_v1,
@@ -242,6 +247,11 @@ def _aimed(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
     """
     target = _filled_text(case.input.get("targetTurnId"), "input.targetTurnId")
     return {"conversation": output.get("conversation"), "target": target}
+
+
+def _mcp_of(case: EvalCase[Any, Any], output: Any) -> McpEvidence:
+    """The app's offerings and calls, never capabilities inferred from an answer."""
+    return mcp_evidence(case.input.get("servers"), output.get("calls"))
 
 
 # --- The turn recipes: the evidence of the decision that the target names -----------------------
@@ -440,6 +450,27 @@ RECIPES: tuple[Recipe, ...] = (
             "baseline": output.get("baseline"),
             "candidate": output.get("candidate"),
         },
+    ),
+    _picks(
+        "mcp-use",
+        mcp_use_v1,
+        lambda case, output: {
+            "request": case.input.get("request"),
+            "answer": output.get("answer"),
+            "mcp": _mcp_of(case, output),
+        },
+    ),
+    _picks(
+        "mcp-turn-use",
+        mcp_turn_use_v1,
+        lambda case, output: {**_aimed(case, output), "mcp": _mcp_of(case, output)},
+        _turn_target,
+    ),
+    _picks(
+        "mcp-task-completion",
+        mcp_task_completion_v1,
+        lambda case, output: {**_dialogue(case, output), "mcp": _mcp_of(case, output)},
+        _seed_prefix,
     ),
 )
 

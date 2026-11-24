@@ -8,16 +8,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { RECIPES, recipeOf } from '../recipes.ts';
+import { RECIPES, readFixtures, recipeOf } from '../recipes.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = fileURLToPath(new URL('../calibrate.ts', import.meta.url));
-// Each split has two cases per label, or six for a verdict; pairwise asks twice.
-const CALLS = RECIPES.reduce(
-  (total, recipe) =>
-    total + (recipe.labels.length === 0 ? 6 : recipe.labels.length * 2) * recipe.calls,
-  0,
-);
+// One development run: each case of that split, and twice for a recipe that asks twice.
+const CALLS = (await readFixtures()).reduce((total, { fixture }) => {
+  const cases = fixture.cases.filter((item) => item.split === 'development').length;
+  return total + cases * recipeOf(fixture.id).calls;
+}, 0);
 
 type Mode = 'normal' | 'reserved' | 'unreadable' | 'later-error';
 

@@ -1660,6 +1660,121 @@
         }
       ],
       "error": "needs a label from [\"candidate\",\"baseline\",\"tie\"], got \"A\""
+    },
+    {
+      "why": "MCP offerings must be an explicit server array",
+      "recipes": ["mcp-use", "mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["evalCase", "input", "servers"],
+          "set": "not an array"
+        }
+      ],
+      "error": "servers must be an array"
+    },
+    {
+      "why": "MCP calls must be a recorded call array",
+      "recipes": ["mcp-use", "mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["output", "calls"],
+          "set": "not an array"
+        }
+      ],
+      "error": "calls must be an array"
+    },
+    {
+      "why": "MCP recorded results cannot be omitted",
+      "recipes": ["mcp-use", "mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["output", "calls", 0, "result"],
+          "delete": true
+        }
+      ],
+      "error": "call result is required"
+    },
+    {
+      "why": "MCP call error flags must be booleans",
+      "recipes": ["mcp-use", "mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["output", "calls", 0, "error"],
+          "set": "false"
+        }
+      ],
+      "error": "call error must be a boolean"
+    },
+    {
+      "why": "MCP offerings do not accept unknown server fields",
+      "recipes": ["mcp-use", "mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["evalCase", "input", "servers", 0, "private"],
+          "set": "PRIVATE_OFFERING"
+        }
+      ],
+      "error": "server has unknown fields"
+    },
+    {
+      "why": "an output menu cannot replace the explicit MCP offerings",
+      "recipes": ["mcp-use", "mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["output", "servers"],
+          "set": [
+            {
+              "private": "PRIVATE_INVENTED_OFFERING"
+            }
+          ]
+        }
+      ],
+      "error": null,
+      "notSent": "PRIVATE_INVENTED_OFFERING"
+    },
+    {
+      "why": "MCP conversation recipes preserve the seed prefix",
+      "recipes": ["mcp-turn-use", "mcp-task-completion"],
+      "edits": [
+        {
+          "path": ["output", "conversation", "turns", 0, "content"],
+          "set": "changed seed"
+        }
+      ],
+      "error": "must preserve the seed conversation prefix"
+    },
+    {
+      "why": "MCP turn use requires a nonblank explicit target",
+      "recipes": ["mcp-turn-use"],
+      "edits": [
+        {
+          "path": ["evalCase", "input", "targetTurnId"],
+          "delete": true
+        }
+      ],
+      "error": "input.targetTurnId must be a nonblank string"
+    },
+    {
+      "why": "MCP turn use does not accept a user turn as its target",
+      "recipes": ["mcp-turn-use"],
+      "edits": [
+        {
+          "path": ["evalCase", "input", "targetTurnId"],
+          "set": "u1"
+        }
+      ],
+      "error": "evidence.target must be the ID of an assistant turn"
+    },
+    {
+      "why": "MCP turn use validates call placement after its target too",
+      "recipes": ["mcp-turn-use"],
+      "edits": [
+        {
+          "path": ["output", "calls", 2, "turnId"],
+          "set": "no-such-turn"
+        }
+      ],
+      "error": "each call turnId must name an assistant turn"
     }
   ]
 }

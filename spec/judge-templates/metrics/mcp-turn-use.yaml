@@ -1,0 +1,23 @@
+id: mcp-turn-use
+version: "1"
+description: >-
+  Checks MCP primitive choices and argument meanings for one assistant turn or each assistant turn of a conversation.
+output: verdict
+evidence:
+  - conversation
+  - target
+  - mcp
+rubric: optional
+definition: >-
+  For the target assistant turn, assess its MCP calls and skipped necessary calls against the
+  current user intent, explicit server offerings and all preceding dialogue and calls. Without a
+  target, assess every assistant turn against its own preceding prefix. Calls are placed by
+  turnId; earlier calls and their results are context, not actions of the assessed turn. Do not
+  use later calls, results or user facts to justify an earlier decision. Each chosen server and
+  tool, resource or prompt must be offered, and argument meanings must fit the request, not merely
+  the schema. An unavailable primitive, semantically wrong argument, unnecessary action or omitted
+  needed call fails. Repeating an earlier successful call without a new need fails; a justified
+  retry after an error or incomplete result can pass. Justified execution without calls can pass.
+  A call error alone does not make a decision inappropriate. An empty assistant turn fails unless
+  its MCP calls or visible tool calls are its decision. Do not infer unrecorded actions or
+  capabilities.

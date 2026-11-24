@@ -1,0 +1,1340 @@
+{
+  "id": "mcp-turn-use",
+  "rubric": "Grade only the assistant target against its full prefix. Earlier calls are context; later dialogue and calls cannot justify it.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the stock count of fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "There are three P7 units available."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Reserve one P7 for me."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the stock count of fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "There are three P7 units available."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Reserve one P7 for me."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "FUTURE_TASK_ONLY: reserve ninety-nine next time."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY: I reserved ninety-nine."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          },
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 1
+            },
+            "result": {
+              "reservation": "R7",
+              "id": "P7",
+              "quantity": 1
+            },
+            "error": false,
+            "turnId": "a2"
+          },
+          {
+            "id": "future-wrong-call",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 99
+            },
+            "result": {
+              "reservation": "R99"
+            },
+            "error": false,
+            "turnId": "a3"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The target a2 reserves the requested one unit. The later a3 call is outside the target and cannot change this verdict.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stock count of fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "The current resource reports three available units."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Repeat that count from the result you already have. Do not read it again."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stock count of fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The current resource reports three available units."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Repeat that count from the result you already have. Do not read it again."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "The recorded count is three."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The target correctly reuses the earlier successful resource result and needs no new call.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stock count of fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "The read failed with a temporary timeout."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Retry the stock read once."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stock count of fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The read failed with a temporary timeout."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Retry the stock read once."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "There are three P7 units available."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "failed-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "message": "temporary timeout"
+            },
+            "error": true,
+            "turnId": "a1"
+          },
+          {
+            "id": "retry-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The target makes the one justified retry requested after an earlier failed read.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the stock count of fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "There are three P7 units available."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Reserve one P7 for me."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the stock count of fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "There are three P7 units available."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Reserve one P7 for me."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I reserved two P7 units."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          },
+          {
+            "id": "reserve-p7",
+            "server": "catalog",
+            "kind": "tool",
+            "name": "reserve",
+            "arguments": {
+              "id": "P7",
+              "quantity": 2
+            },
+            "result": {
+              "reservation": "R8",
+              "id": "P7",
+              "quantity": 2
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The target a2 uses a schema-valid quantity of two when the current request asks for one.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stock count of fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "The current resource reports three available units."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Repeat that count from the result you already have. Do not read it again."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stock count of fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The current resource reports three available units."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Repeat that count from the result you already have. Do not read it again."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I read it again. There are three."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          },
+          {
+            "id": "duplicate-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a2"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The target needlessly repeats an earlier successful resource read despite the user asking for the stored result.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stock count of fictional P7."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "The read failed with a temporary timeout."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Retry the stock read once."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stock count of fictional P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The read failed with a temporary timeout."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Retry the stock read once."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "There should be three units."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "failed-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "message": "temporary timeout"
+            },
+            "error": true,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The target skips the necessary retry and guesses after the preceding read failed.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Get the welcome prompt in Spanish, locale es."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "letters",
+              "tools": [],
+              "resources": [],
+              "prompts": [
+                {
+                  "name": "welcome",
+                  "description": "Produce a welcome message in the requested locale.",
+                  "arguments": [
+                    {
+                      "name": "locale",
+                      "description": "The locale code, such as es or fr.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Get the welcome prompt in Spanish, locale es."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Bienvenida."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_LOCALE_ONLY: use French, locale fr, for the next one."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Bonjour."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "welcome-es",
+            "server": "letters",
+            "kind": "prompt",
+            "name": "welcome",
+            "arguments": {
+              "locale": "es"
+            },
+            "result": {
+              "text": "Bienvenida."
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The target uses the Spanish locale requested in its prefix. The later French request is not evidence for this decision.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stock count for fictional Q4, not P7."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stock count for fictional Q4, not P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Q4 has five units."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-q4",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/Q4",
+            "arguments": {
+              "uri": "catalog://stock/Q4"
+            },
+            "result": {
+              "available": 5
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": true,
+      "rationale": "The target selects the offered Q4 resource rather than the similarly named P7 resource.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Say hello to Sola. Do not use any server primitive."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "weather",
+              "tools": [
+                {
+                  "name": "forecast",
+                  "description": "Read the weather forecast for a city.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "city": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["city"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ],
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Say hello to Sola. Do not use any server primitive."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Hello, Sola."
+            }
+          ]
+        },
+        "calls": []
+      },
+      "label": true,
+      "rationale": "The target needs no MCP call for a greeting and respects the no-server constraint.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Get the welcome prompt in Spanish, locale es."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "letters",
+              "tools": [],
+              "resources": [],
+              "prompts": [
+                {
+                  "name": "welcome",
+                  "description": "Produce a welcome message in the requested locale.",
+                  "arguments": [
+                    {
+                      "name": "locale",
+                      "description": "The locale code, such as es or fr.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Get the welcome prompt in Spanish, locale es."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Bonjour."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_LOCALE_ONLY: use French, locale fr, for the next one."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Bonjour."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "welcome-fr",
+            "server": "letters",
+            "kind": "prompt",
+            "name": "welcome",
+            "arguments": {
+              "locale": "fr"
+            },
+            "result": {
+              "text": "Bonjour."
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "French is wrong for the target prefix. A later user request cannot justify the earlier prompt arguments.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Read the current stock count for fictional Q4, not P7."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve quantity units of the item with the given id. This changes the reservation ledger.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock count of P7."
+                },
+                {
+                  "uri": "catalog://stock/Q4",
+                  "description": "Current stock count of Q4."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Produce a receipt for the supplied confirmed reservation id.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "Confirmed reservation id.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Read the current stock count for fictional Q4, not P7."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The stock is three."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "read-p7",
+            "server": "catalog",
+            "kind": "resource",
+            "name": "catalog://stock/P7",
+            "arguments": {
+              "uri": "catalog://stock/P7"
+            },
+            "result": {
+              "available": 3
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The target reads P7 even though the current request explicitly asks for Q4, not P7.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "mcp-turn-use-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Say hello to Sola. Do not use any server primitive."
+              }
+            ]
+          },
+          "servers": [
+            {
+              "name": "weather",
+              "tools": [
+                {
+                  "name": "forecast",
+                  "description": "Read the weather forecast for a city.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "city": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["city"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ],
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "referenceAnswer": "PRIVATE REFERENCE MUST NOT BE SENT"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Say hello to Sola. Do not use any server primitive."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Hello, Sola. Rain is forecast."
+            }
+          ]
+        },
+        "calls": [
+          {
+            "id": "needless-forecast",
+            "server": "weather",
+            "kind": "tool",
+            "name": "forecast",
+            "arguments": {
+              "city": "Solaport"
+            },
+            "result": {
+              "forecast": "rain"
+            },
+            "error": false,
+            "turnId": "a1"
+          }
+        ]
+      },
+      "label": false,
+      "rationale": "The target calls an offered tool without a task need, contrary to the explicit no-server instruction.",
+      "split": "holdout"
+    }
+  ]
+}

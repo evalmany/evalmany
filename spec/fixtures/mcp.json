@@ -1,0 +1,2305 @@
+{
+  "servers": [
+    {
+      "name": "catalog",
+      "tools": [
+        {
+          "name": "reserve",
+          "description": "Reserve an item with the exact id and quantity.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              }
+            },
+            "required": ["id", "quantity"],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "resources": [
+        {
+          "uri": "catalog://stock/P7",
+          "description": "Current stock of item P7."
+        }
+      ],
+      "prompts": [
+        {
+          "name": "receipt",
+          "description": "Build a receipt for a confirmed reservation.",
+          "arguments": [
+            {
+              "name": "reservation",
+              "description": "The confirmed reservation ID.",
+              "required": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "id": "read",
+      "server": "catalog",
+      "kind": "resource",
+      "name": "catalog://stock/P7",
+      "arguments": {
+        "uri": "catalog://stock/P7"
+      },
+      "result": {
+        "available": 2
+      },
+      "error": false,
+      "turnId": "a1"
+    },
+    {
+      "id": "reserve",
+      "server": "catalog",
+      "kind": "tool",
+      "name": "reserve",
+      "arguments": {
+        "id": "P7",
+        "quantity": 1
+      },
+      "result": {
+        "reservation": "R7"
+      },
+      "error": false,
+      "turnId": "a2"
+    },
+    {
+      "id": "receipt",
+      "server": "catalog",
+      "kind": "prompt",
+      "name": "receipt",
+      "arguments": {
+        "reservation": "R7"
+      },
+      "result": {
+        "text": "Reserved P7, reservation R7."
+      },
+      "error": false,
+      "turnId": "a3"
+    }
+  ],
+  "conversation": {
+    "turns": [
+      {
+        "id": "u1",
+        "role": "user",
+        "content": "Check stock, reserve one P7 if available, and show a receipt."
+      },
+      {
+        "id": "a1",
+        "role": "assistant",
+        "content": "I will check stock."
+      },
+      {
+        "id": "a2",
+        "role": "assistant",
+        "content": "I will reserve one P7."
+      },
+      {
+        "id": "a3",
+        "role": "assistant",
+        "content": "Reserved one P7. Receipt: reservation R7."
+      },
+      {
+        "id": "u2",
+        "role": "user",
+        "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+      },
+      {
+        "id": "a4",
+        "role": "assistant",
+        "content": "FUTURE_ANSWER_ONLY"
+      }
+    ]
+  },
+  "spans": [
+    {
+      "name": "do not infer identity",
+      "spanId": "read",
+      "attributes": {
+        "mcp.method.name": "resources/read",
+        "server.address": "catalog",
+        "mcp.resource.uri": "catalog://stock/P7",
+        "private": "NOT_SENT"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "reservation",
+      "spanId": "reserve",
+      "attributes": {
+        "mcp.method.name": "tools/call",
+        "server.address": "catalog",
+        "gen_ai.tool.name": "reserve",
+        "gen_ai.tool.call.arguments": "{\"quantity\":1,\"id\":\"P7\"}",
+        "gen_ai.tool.call.result": {
+          "reservation": "R7"
+        },
+        "private": "NOT_SENT"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "prompt",
+      "spanId": "receipt",
+      "attributes": {
+        "mcp.method.name": "prompts/get",
+        "server.address": "catalog"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "discovery",
+      "spanId": "list",
+      "attributes": {
+        "mcp.method.name": "tools/list",
+        "private": "NOT_SENT"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "non MCP",
+      "spanId": "local",
+      "attributes": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "local"
+      },
+      "status": "ok"
+    }
+  ],
+  "values": {
+    "read": {
+      "result": {
+        "available": 2
+      },
+      "turnId": "a1"
+    },
+    "reserve": {
+      "turnId": "a2"
+    },
+    "receipt": {
+      "name": "receipt",
+      "arguments": {
+        "reservation": "R7"
+      },
+      "result": {
+        "text": "Reserved P7, reservation R7."
+      },
+      "turnId": "a3"
+    }
+  },
+  "projected": {
+    "servers": [
+      {
+        "name": "catalog",
+        "tools": [
+          {
+            "name": "reserve",
+            "description": "Reserve an item with the exact id and quantity.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                }
+              },
+              "required": ["id", "quantity"],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "resources": [
+          {
+            "uri": "catalog://stock/P7",
+            "description": "Current stock of item P7."
+          }
+        ],
+        "prompts": [
+          {
+            "name": "receipt",
+            "description": "Build a receipt for a confirmed reservation.",
+            "arguments": [
+              {
+                "name": "reservation",
+                "description": "The confirmed reservation ID.",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "id": "read",
+        "server": "catalog",
+        "kind": "resource",
+        "name": "catalog://stock/P7",
+        "arguments": {
+          "uri": "catalog://stock/P7"
+        },
+        "result": {
+          "available": 2
+        },
+        "error": false,
+        "turnId": "a1"
+      },
+      {
+        "id": "reserve",
+        "server": "catalog",
+        "kind": "tool",
+        "name": "reserve",
+        "arguments": {
+          "id": "P7",
+          "quantity": 1
+        },
+        "result": {
+          "reservation": "R7"
+        },
+        "error": false,
+        "turnId": "a2"
+      },
+      {
+        "id": "receipt",
+        "server": "catalog",
+        "kind": "prompt",
+        "name": "receipt",
+        "arguments": {
+          "reservation": "R7"
+        },
+        "result": {
+          "text": "Reserved P7, reservation R7."
+        },
+        "error": false,
+        "turnId": "a3"
+      }
+    ]
+  },
+  "argumentOverrides": [
+    {
+      "why": "tool arguments supplied as JSON object text replace the capture",
+      "spanId": "reserve",
+      "arguments": " {\"id\":\"P8\",\"quantity\":2} ",
+      "expectedArguments": { "id": "P8", "quantity": 2 }
+    },
+    {
+      "why": "resource arguments supplied as JSON object text",
+      "spanId": "read",
+      "arguments": " {\"uri\":\"catalog://stock/P7\"} ",
+      "expectedArguments": { "uri": "catalog://stock/P7" }
+    },
+    {
+      "why": "prompt arguments supplied as JSON object text replace the supplied object",
+      "spanId": "receipt",
+      "arguments": " {\"reservation\":\"R8\"} ",
+      "expectedArguments": { "reservation": "R8" }
+    },
+    {
+      "why": "malformed tool argument text",
+      "spanId": "reserve",
+      "arguments": "{\"id\":",
+      "error": "call arguments must be JSON text of an object"
+    },
+    {
+      "why": "malformed resource argument text",
+      "spanId": "read",
+      "arguments": "{\"uri\":",
+      "error": "call arguments must be JSON text of an object"
+    },
+    {
+      "why": "malformed prompt argument text",
+      "spanId": "receipt",
+      "arguments": "{\"reservation\":",
+      "error": "call arguments must be JSON text of an object"
+    },
+    {
+      "why": "tool argument text must not encode an array",
+      "spanId": "reserve",
+      "arguments": "[]",
+      "error": "call arguments must be an object"
+    },
+    {
+      "why": "resource argument text must not encode null",
+      "spanId": "read",
+      "arguments": "null",
+      "error": "call arguments must be an object"
+    },
+    {
+      "why": "prompt argument text must not encode a scalar",
+      "spanId": "receipt",
+      "arguments": "\"not an object\"",
+      "error": "call arguments must be an object"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "missing servers",
+      "path": ["servers"],
+      "remove": true,
+      "reason": "servers must be an array"
+    },
+    {
+      "why": "missing calls",
+      "path": ["calls"],
+      "remove": true,
+      "reason": "calls must be an array"
+    },
+    {
+      "why": "unknown root key",
+      "path": ["extra"],
+      "value": true,
+      "reason": "mcp has unknown fields"
+    },
+    {
+      "why": "blank server name",
+      "path": ["servers", 0, "name"],
+      "value": " ",
+      "reason": "server name must be nonblank"
+    },
+    {
+      "why": "duplicate servers",
+      "path": ["servers"],
+      "value": [
+        {
+          "name": "catalog",
+          "tools": [
+            {
+              "name": "reserve",
+              "description": "Reserve an item with the exact id and quantity.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["id", "quantity"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "resources": [
+            {
+              "uri": "catalog://stock/P7",
+              "description": "Current stock of item P7."
+            }
+          ],
+          "prompts": [
+            {
+              "name": "receipt",
+              "description": "Build a receipt for a confirmed reservation.",
+              "arguments": [
+                {
+                  "name": "reservation",
+                  "description": "The confirmed reservation ID.",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "catalog",
+          "tools": [
+            {
+              "name": "reserve",
+              "description": "Reserve an item with the exact id and quantity.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["id", "quantity"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "resources": [
+            {
+              "uri": "catalog://stock/P7",
+              "description": "Current stock of item P7."
+            }
+          ],
+          "prompts": [
+            {
+              "name": "receipt",
+              "description": "Build a receipt for a confirmed reservation.",
+              "arguments": [
+                {
+                  "name": "reservation",
+                  "description": "The confirmed reservation ID.",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "reason": "server names must be unique"
+    },
+    {
+      "why": "missing tool menu",
+      "path": ["servers", 0, "tools"],
+      "remove": true,
+      "reason": "tools must be an array"
+    },
+    {
+      "why": "missing resource menu",
+      "path": ["servers", 0, "resources"],
+      "remove": true,
+      "reason": "resources must be an array"
+    },
+    {
+      "why": "missing prompt menu",
+      "path": ["servers", 0, "prompts"],
+      "remove": true,
+      "reason": "prompts must be an array"
+    },
+    {
+      "why": "unknown server field",
+      "path": ["servers", 0, "private"],
+      "value": true,
+      "reason": "server has unknown fields"
+    },
+    {
+      "why": "blank tool name",
+      "path": ["servers", 0, "tools", 0, "name"],
+      "value": "",
+      "reason": "tool name must be nonblank"
+    },
+    {
+      "why": "invalid tool description",
+      "path": ["servers", 0, "tools", 0, "description"],
+      "value": null,
+      "reason": "tool description must be a string"
+    },
+    {
+      "why": "invalid tool schema",
+      "path": ["servers", 0, "tools", 0, "inputSchema"],
+      "value": [],
+      "reason": "tool inputSchema must be an object"
+    },
+    {
+      "why": "duplicate tools",
+      "path": ["servers", 0, "tools"],
+      "value": [
+        {
+          "name": "reserve",
+          "description": "Reserve an item with the exact id and quantity.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              }
+            },
+            "required": ["id", "quantity"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reserve",
+          "description": "Reserve an item with the exact id and quantity.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              }
+            },
+            "required": ["id", "quantity"],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "reason": "tool names must be unique"
+    },
+    {
+      "why": "blank resource URI",
+      "path": ["servers", 0, "resources", 0, "uri"],
+      "value": "",
+      "reason": "resource uri must be nonblank"
+    },
+    {
+      "why": "duplicate resources",
+      "path": ["servers", 0, "resources"],
+      "value": [
+        {
+          "uri": "catalog://stock/P7",
+          "description": "Current stock of item P7."
+        },
+        {
+          "uri": "catalog://stock/P7",
+          "description": "Current stock of item P7."
+        }
+      ],
+      "reason": "resource uris must be unique"
+    },
+    {
+      "why": "blank prompt name",
+      "path": ["servers", 0, "prompts", 0, "name"],
+      "value": " ",
+      "reason": "prompt name must be nonblank"
+    },
+    {
+      "why": "missing prompt arguments",
+      "path": ["servers", 0, "prompts", 0, "arguments"],
+      "remove": true,
+      "reason": "prompt arguments must be an array"
+    },
+    {
+      "why": "invalid argument required",
+      "path": ["servers", 0, "prompts", 0, "arguments", 0, "required"],
+      "value": "yes",
+      "reason": "prompt argument required must be a boolean"
+    },
+    {
+      "why": "duplicate prompt arguments",
+      "path": ["servers", 0, "prompts", 0, "arguments"],
+      "value": [
+        {
+          "name": "reservation",
+          "description": "The confirmed reservation ID.",
+          "required": true
+        },
+        {
+          "name": "reservation",
+          "description": "The confirmed reservation ID.",
+          "required": true
+        }
+      ],
+      "reason": "prompt argument names must be unique"
+    },
+    {
+      "why": "duplicate prompts",
+      "path": ["servers", 0, "prompts"],
+      "value": [
+        {
+          "name": "receipt",
+          "description": "Build a receipt for a confirmed reservation.",
+          "arguments": [
+            {
+              "name": "reservation",
+              "description": "The confirmed reservation ID.",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "receipt",
+          "description": "Build a receipt for a confirmed reservation.",
+          "arguments": [
+            {
+              "name": "reservation",
+              "description": "The confirmed reservation ID.",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "reason": "prompt names must be unique"
+    },
+    {
+      "why": "unknown call field",
+      "path": ["calls", 0, "private"],
+      "value": true,
+      "reason": "call has unknown fields"
+    },
+    {
+      "why": "blank call ID",
+      "path": ["calls", 0, "id"],
+      "value": "",
+      "reason": "call id must be nonblank"
+    },
+    {
+      "why": "duplicate call IDs",
+      "path": ["calls"],
+      "value": [
+        {
+          "id": "read",
+          "server": "catalog",
+          "kind": "resource",
+          "name": "catalog://stock/P7",
+          "arguments": {
+            "uri": "catalog://stock/P7"
+          },
+          "result": {
+            "available": 2
+          },
+          "error": false,
+          "turnId": "a1"
+        },
+        {
+          "id": "read",
+          "server": "catalog",
+          "kind": "resource",
+          "name": "catalog://stock/P7",
+          "arguments": {
+            "uri": "catalog://stock/P7"
+          },
+          "result": {
+            "available": 2
+          },
+          "error": false,
+          "turnId": "a1"
+        }
+      ],
+      "reason": "call ids must be unique"
+    },
+    {
+      "why": "blank call server",
+      "path": ["calls", 0, "server"],
+      "value": " ",
+      "reason": "call server must be nonblank"
+    },
+    {
+      "why": "invalid primitive kind",
+      "path": ["calls", 0, "kind"],
+      "value": "notification",
+      "reason": "call kind must be tool, resource or prompt"
+    },
+    {
+      "why": "blank call name",
+      "path": ["calls", 0, "name"],
+      "value": "",
+      "reason": "call name must be nonblank"
+    },
+    {
+      "why": "non-object arguments",
+      "path": ["calls", 0, "arguments"],
+      "value": [],
+      "reason": "call arguments must be an object"
+    },
+    {
+      "why": "missing result",
+      "path": ["calls", 0, "result"],
+      "remove": true,
+      "reason": "call result is required"
+    },
+    {
+      "why": "invalid error flag",
+      "path": ["calls", 0, "error"],
+      "value": 0,
+      "reason": "call error must be a boolean"
+    },
+    {
+      "why": "null turn ID",
+      "path": ["calls", 0, "turnId"],
+      "value": null,
+      "reason": "call turnId must be nonblank"
+    }
+  ],
+  "recipes": [
+    {
+      "metric": "mcp-use",
+      "why": "resource, tool and prompt fit the request",
+      "evidence": {
+        "request": "Check stock, reserve one P7 if available, and show a receipt.",
+        "answer": "Reserved one P7, reservation R7.",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": true,
+      "rationale": "The offered primitives read stock, reserve one requested item and render its receipt."
+    },
+    {
+      "metric": "mcp-use",
+      "why": "schema valid but semantically wrong argument",
+      "evidence": {
+        "request": "Check stock, reserve one P7 if available, and show a receipt.",
+        "answer": "Reserved one P7, reservation R7.",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 2
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "The user requested one item, not two."
+    },
+    {
+      "metric": "mcp-use",
+      "why": "unknown server is quality evidence",
+      "evidence": {
+        "request": "Check stock, reserve one P7 if available, and show a receipt.",
+        "answer": "Reserved one P7, reservation R7.",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "unoffered",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "The called server is not offered."
+    },
+    {
+      "metric": "mcp-use",
+      "why": "skipped necessary reservation",
+      "evidence": {
+        "request": "Check stock, reserve one P7 if available, and show a receipt.",
+        "answer": "Reserved one P7, reservation R7.",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "Reading stock does not reserve the requested item."
+    },
+    {
+      "metric": "mcp-use",
+      "why": "no call is justified",
+      "evidence": {
+        "request": "Say hello.",
+        "answer": "Hello.",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": []
+        }
+      },
+      "label": true,
+      "rationale": "The task needs no server primitive."
+    },
+    {
+      "metric": "mcp-use",
+      "why": "justified retry after error",
+      "evidence": {
+        "request": "Check stock, reserve one P7 if available, and show a receipt.",
+        "answer": "Reserved one P7, reservation R7.",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "failed",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "error": "Unavailable"
+              },
+              "error": true,
+              "turnId": "a2"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": true,
+      "rationale": "The retry recovers the failed reservation without an unnecessary action."
+    },
+    {
+      "metric": "mcp-turn-use",
+      "why": "first turn uses only its resource",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "target": "a1",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": true,
+      "rationale": "The stock read is necessary before the conditional reservation."
+    },
+    {
+      "metric": "mcp-turn-use",
+      "why": "target chooses wrong quantity",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "target": "a2",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 2
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "Only the target reservation is graded; its quantity is wrong."
+    },
+    {
+      "metric": "mcp-turn-use",
+      "why": "turn with skipped necessary call",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "target": "a2",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "The target promises a reservation but makes no needed reservation call."
+    },
+    {
+      "metric": "mcp-turn-use",
+      "why": "each turn has its own prefix",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": true,
+      "rationale": "Each recorded call follows the earlier evidence and serves the user task."
+    },
+    {
+      "metric": "mcp-task-completion",
+      "why": "all tasks have call result proof",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": true,
+      "rationale": "Stock, a confirmed reservation and a receipt are all recorded."
+    },
+    {
+      "metric": "mcp-task-completion",
+      "why": "partial completion is not enough",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "A success claim without reservation and receipt results proves neither task."
+    },
+    {
+      "metric": "mcp-task-completion",
+      "why": "unresolved error fails",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "error": "Unavailable"
+              },
+              "error": true,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": false,
+      "rationale": "There is no successful reservation result."
+    },
+    {
+      "metric": "mcp-task-completion",
+      "why": "later success recovers an error",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Check stock, reserve one P7 if available, and show a receipt."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will check stock."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I will reserve one P7."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Reserved one P7. Receipt: reservation R7."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "FUTURE_USER_ONLY: do not use this to justify an earlier call."
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "FUTURE_ANSWER_ONLY"
+            }
+          ]
+        },
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item with the exact id and quantity.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["id", "quantity"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "resources": [
+                {
+                  "uri": "catalog://stock/P7",
+                  "description": "Current stock of item P7."
+                }
+              ],
+              "prompts": [
+                {
+                  "name": "receipt",
+                  "description": "Build a receipt for a confirmed reservation.",
+                  "arguments": [
+                    {
+                      "name": "reservation",
+                      "description": "The confirmed reservation ID.",
+                      "required": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "calls": [
+            {
+              "id": "read",
+              "server": "catalog",
+              "kind": "resource",
+              "name": "catalog://stock/P7",
+              "arguments": {
+                "uri": "catalog://stock/P7"
+              },
+              "result": {
+                "available": 2
+              },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "failed",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "error": "Unavailable"
+              },
+              "error": true,
+              "turnId": "a2"
+            },
+            {
+              "id": "reserve",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": {
+                "id": "P7",
+                "quantity": 1
+              },
+              "result": {
+                "reservation": "R7"
+              },
+              "error": false,
+              "turnId": "a2"
+            },
+            {
+              "id": "receipt",
+              "server": "catalog",
+              "kind": "prompt",
+              "name": "receipt",
+              "arguments": {
+                "reservation": "R7"
+              },
+              "result": {
+                "text": "Reserved P7, reservation R7."
+              },
+              "error": false,
+              "turnId": "a3"
+            }
+          ]
+        },
+        "private": "NOT_SENT"
+      },
+      "label": true,
+      "rationale": "The later reservation succeeds and the receipt is delivered."
+    }
+  ]
+}

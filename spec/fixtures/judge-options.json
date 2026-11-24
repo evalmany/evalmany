@@ -568,13 +568,19 @@
       "id": "evidence-unknown-before-rubric",
       "base": "verdict",
       "patch": { "evidence": ["input"], "user": "{{input}}" },
-      "error": "judge template \"evidence\" can only name request, answer, responseA, responseB, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
+      "error": "judge template \"evidence\" can only name request, answer, responseA, responseB, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target, mcp or spans, got \"input\""
     },
     {
       "id": "evidence-unknown-before-target",
       "base": "verdict",
       "patch": { "evidence": ["target", "input"], "user": "{{target}} {{input}}" },
-      "error": "judge template \"evidence\" can only name request, answer, responseA, responseB, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target or spans, got \"input\""
+      "error": "judge template \"evidence\" can only name request, answer, responseA, responseB, sources, reference, tools, successCriteria, plan, planSpanId, conversation, target, mcp or spans, got \"input\""
+    },
+    {
+      "id": "evidence-mcp-before-conversation",
+      "base": "verdict",
+      "patch": { "evidence": ["mcp", "conversation"], "user": "{{mcp}} {{conversation}}" },
+      "error": "judge template \"evidence\" must name conversation before mcp, got [\"mcp\",\"conversation\"]"
     },
     {
       "id": "evidence-target-without-conversation",

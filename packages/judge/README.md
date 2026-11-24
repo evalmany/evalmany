@@ -51,11 +51,12 @@ describeEval('refund-answer', { task: answer }, (it) => {
 ## API
 
 - `@trialkit/judge`: `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `metricJudge`, `pairwiseJudge`, `calibrate`, `loadTemplate`, `retrievalTurns`, `toolDecisions`, the templates `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1` and `preferenceV1`, and the types `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `MetricJudgeOptions`, `PairwiseJudgeOptions`, `PairwiseEvidence`, `PairwiseLabel`, `CalibrateOptions`, `CalibrationReport`, `CalibrationResult`, `CalibrationError`, `JudgeIdentity`, `Disagreement`, `LabeledOutput`, `Stability`, `StabilityError`, `UnstableCase`, `JudgeTemplate`, `TemplateOutput`, `Metric`, `PromptText`, `Tool`, `Conversation`, `ConversationTurn`, `RetrievalTurn`, `ReferencedRetrievalTurn`, `References`, `ToolDecision`, and `Scorer`, `Span` and `Interval` re-exported from core.
-- `@trialkit/judge/metrics`: the 25 [metric constants](#metric-judges), the first argument of `metricJudge`.
+- `@trialkit/judge/metrics`: the 28 [metric constants](#metric-judges), the first argument of `metricJudge`.
 - `@trialkit/judge/openai`: `openaiModel` and the types `OpenaiModelOptions`, `OpenaiChatClient`, `OpenaiChatBody`, `OpenaiChatReply`, `OpenaiRequestOptions` and `MaxOutputTokensParam`.
 - `@trialkit/judge/anthropic`: `anthropicModel`, the types `AnthropicModelOptions` and `AnthropicClient`, and `ModelClient` re-exported from core.
 - `@trialkit/judge/ai-sdk`: `aiSdkModel` and the types `AiSdkModelOptions` and `AiSdkLanguageModel`.
 - `@trialkit/judge/generate`: `generateCases` and the types `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, `EvalCase` and `TokenUsage`.
+- MCP evidence: `mcpEvidence`, `mcpEvidenceOf` and the types `McpEvidence`, `McpServer`, `McpCall`, `McpResource`, `McpPrompt`, `McpPromptArgument` and `McpSpanValues`. See [MCP metrics](#mcp-metrics).
 - `@trialkit/judge/yaml` (reads files): `readTemplate` and `readPrompt`.
 - The root also exports `generateSteps`, `stepsJudge`, `conversationStepsJudge`, `stepsV1`, `conversationStepsV1` and the types `GenerateStepsOptions`, `StepsOptions`, `StepsJudgeOptions`, `ConversationStepsJudgeOptions` and `ScoreBand`. See [Frozen evaluation steps](#frozen-evaluation-steps).
 
@@ -218,8 +219,9 @@ The evidence fields, with the valid value of each:
 | `planSpanId`      | A nonblank string: the ID of the span that holds the public plan. The judge does not look for the span. |
 | `conversation`    | A `Conversation` ([Conversation metrics](#conversation-metrics)).                                       |
 | `target`          | Optional: the ID of an assistant turn of `conversation`. `undefined`, `null` and absent mean none.      |
+| `mcp`             | An SDK-free `McpEvidence`: explicit server offerings and calls. See [MCP metrics](#mcp-metrics).        |
 
-The judge checks each field before the model call, in the order of the template. A bad field is misuse: the trial ends in `error`, never `fail`, with a message that names the metric, the field, the case and the value: `metricJudge: faithfulness@1: evidence.sources must be an array of strings for case phone, got "Pro."`. A key that the metric does not read is never sent. The judge does not trim, deduplicate or limit the evidence: refuse oversized evidence before the call. A picker that throws is a quality `fail`. [Evidence](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#evidence) has the rules and the prompt text of each field.
+The judge checks each field before the model call, in the order of the template. A bad field is misuse: the trial ends in `error`, never `fail`, with a message that names the metric, the field, the case and the value: `metricJudge: faithfulness@1: evidence.sources must be an array of strings for case phone, got "Pro."`. A key that the metric does not read is never sent. The judge does not trim or deduplicate evidence. Only `mcp` has explicit byte and depth limits; refuse other oversized evidence before the call. A picker that throws is a quality `fail`. [Evidence](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#evidence) has the rules and prompt text.
 
 A score records the judge as the other judges do, with `data.judge.evidence` `fields@1`. `data.judge.promptSource` is `built-in`, or `override` when the judge has a `prompt`.
 
@@ -250,6 +252,9 @@ A score records the judge as the other judges do, with `data.judge.evidence` `fi
 | `turnRelevanceV1`         | `conversation`, `target`                | Every graded reply addresses the current user intent of its prefix.                                        |
 | `completenessV1`          | `conversation`                          | Every uncancelled user request has a substantive resolution by the end.                                    |
 | `goalAccuracyV1`          | `conversation`                          | Every active user goal has visible proof of achievement by the end.                                        |
+| `mcpUseV1`                | `request`, `answer`, `mcp`              | Calls and argument meanings fit the request and offerings; no needed call is skipped.                      |
+| `mcpTurnUseV1`            | `conversation`, `target`, `mcp`         | The target turn's MCP use fits its request, using only its preceding prefix.                               |
+| `mcpTaskCompletionV1`     | `conversation`, `mcp`                   | Every active task has proof in MCP results or delivered conversational output.                             |
 
 Each constant is a `Metric`: a frozen `{ template }` carrying its evidence and label types. A label metric returns its label's score, including fractional scores. The [definitions](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics) include edge cases.
 
@@ -673,3 +678,56 @@ const judgeModel = openaiModel({
 - Your app gives the token to the `openai` client. The adapter reads no `DATABRICKS_TOKEN` and no Databricks config file.
 - Databricks documents `max_tokens` for this API, so the example sets `maxOutputTokensParam: 'max_tokens'`.
 - The usage records of the gateway (`system.ai_gateway.usage`) and the trial usage events are separate. A reporter can join them on the request time and the model service.
+
+## MCP metrics
+
+`mcpUseV1`, `mcpTurnUseV1` and `mcpTaskCompletionV1` use SDK-free `mcp` evidence. They return one verdict and reason, not a fractional average or completed-task share. Server offerings are explicit: no name or result can invent a capability.
+
+```ts
+import { type Conversation, type McpServer, mcpEvidence, metricJudge } from '@trialkit/judge';
+import { mcpTaskCompletionV1, mcpTurnUseV1, mcpUseV1 } from '@trialkit/judge/metrics';
+
+const servers: McpServer[] = [
+  {
+    name: 'policy',
+    tools: [],
+    prompts: [],
+    resources: [{ uri: 'memo://returns', description: 'The current return policy.' }],
+  },
+];
+const mcp = mcpEvidence(servers, [
+  {
+    id: 'read-1',
+    server: 'policy',
+    kind: 'resource',
+    name: 'memo://returns',
+    arguments: { uri: 'memo://returns' },
+    result: { text: 'Returns within 30 days.' },
+    error: false,
+    turnId: 'a1',
+  },
+]);
+const conversation: Conversation = {
+  turns: [
+    { id: 'u1', role: 'user', content: 'Read the current return policy.' },
+    { id: 'a1', role: 'assistant', content: 'Returns are accepted within 30 days.' },
+  ],
+};
+const use = metricJudge(mcpUseV1, { model });
+const turns = metricJudge(mcpTurnUseV1, { model });
+const completion = metricJudge(mcpTaskCompletionV1, { model });
+const useEvidence = {
+  request: 'Read the current return policy.',
+  answer: 'Returns within 30 days.',
+  mcp,
+};
+const completionEvidence = { conversation, mcp };
+// Give each item to score(turns, item). Include assistant turns with no calls.
+const turnEvidence = conversation.turns
+  .filter((turn) => turn.role === 'assistant')
+  .map((turn) => ({ conversation, target: turn.id, mcp }));
+```
+
+- `mcpEvidence(servers, calls)` validates app-supplied arrays and returns a detached snapshot. `McpServer` has `name`, `tools` (`Tool` objects), `resources` (`uri`, `description`) and `prompts` (`name`, `description`, `arguments`). `McpPromptArgument` has `name`, `description`, `required`. `McpCall` has `id`, `server`, `kind` (`tool`, `resource`, `prompt`), `name`, JSON-object `arguments`, JSON `result`, boolean `error`, and optional `turnId`; conversation metrics require an assistant ID there. Empty arrays and explicit null results are valid. Unknown keys, duplicate identities, non-JSON values, more than 64 container levels or more than 65,536 canonical UTF-8 bytes are misuse before a model call.
+- `mcpEvidenceOf(spans, servers, values = {})` projects recorded core `Span` values. `values` maps span IDs to `McpSpanValues`: optional `server`, `name`, `arguments`, `result`, `error`, `turnId` replace derived data. An `arguments` override can be a JSON object or JSON text of an object for tools, resources and prompts. It reads only `mcp.method.name`, `server.address`, `mcp.resource.uri`, `gen_ai.operation.name`, `gen_ai.tool.name`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`, span ID and status. A prompt needs explicit name, arguments and result; a resource needs a result. Missing capture is refused, not filled with success. Import SDK spans through core first. The [MCP contract](https://github.com/lzehrung/trialkit/blob/main/spec/mcp.md#projection-helpers) lists the mapping and ignored methods exactly.
+- Use judges fail unavailable primitives, wrong argument meanings and skipped necessary calls; justified no-call execution and retries can pass. Completion requires every active user task, with proof of external effects. A `target` excludes future dialogue and calls, but validates all evidence first. No target assesses every assistant turn against its own prefix. Menus must apply throughout the evidence; for changing menus, score each turn with its applicable menu and prefix. Redact arguments and results before projection. These templates have fictional fixtures, not live-model calibration.

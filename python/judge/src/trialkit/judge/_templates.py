@@ -300,6 +300,15 @@ def _evidence(data: Mapping[str, Any]) -> tuple[str, ...]:
                 'judge template "evidence" must name conversation right before target, '
                 f"got {describe_value(list(fields))}"
             )
+    if (
+        "mcp" in fields
+        and "conversation" in fields
+        and fields.index("conversation") > fields.index("mcp")
+    ):
+        raise TypeError(
+            'judge template "evidence" must name conversation before mcp, '
+            f"got {describe_value(list(fields))}"
+        )
     # A pairwise template shows both responses: it names responseA and responseB, or neither.
     if ("responseA" in fields) != ("responseB" in fields):
         raise TypeError(

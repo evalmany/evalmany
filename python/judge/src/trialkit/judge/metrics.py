@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from typing import NotRequired, TypedDict
 
 from ._conversation import Conversation
+from ._mcp import McpEvidence
 from ._templates import Metric, Tool, _builtin
 
 __all__ = [
@@ -25,6 +26,9 @@ __all__ = [
     "goal_accuracy_v1",
     "instruction_following_v1",
     "knowledge_retention_v1",
+    "mcp_task_completion_v1",
+    "mcp_turn_use_v1",
+    "mcp_use_v1",
     "plan_adherence_v1",
     "plan_quality_v1",
     "reference_coverage_v1",
@@ -77,6 +81,23 @@ class _ConversationTarget(TypedDict):
     target: NotRequired[str | None]
 
 
+class _ConversationMcp(TypedDict):
+    conversation: Conversation
+    mcp: McpEvidence
+
+
+class _ConversationTargetMcp(TypedDict):
+    conversation: Conversation
+    target: NotRequired[str | None]
+    mcp: McpEvidence
+
+
+class _RequestAnswerMcp(TypedDict):
+    request: str
+    answer: str
+    mcp: McpEvidence
+
+
 class _RequestToolsPlanSpanId(TypedDict):
     request: str
     tools: Sequence[Tool]
@@ -110,6 +131,9 @@ faithfulness_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v
 goal_accuracy_v1: Metric[_Conversation] = Metric(_builtin("goal-accuracy.v1"))
 instruction_following_v1: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v1"))
 knowledge_retention_v1: Metric[_ConversationTarget] = Metric(_builtin("knowledge-retention.v1"))
+mcp_task_completion_v1: Metric[_ConversationMcp] = Metric(_builtin("mcp-task-completion.v1"))
+mcp_turn_use_v1: Metric[_ConversationTargetMcp] = Metric(_builtin("mcp-turn-use.v1"))
+mcp_use_v1: Metric[_RequestAnswerMcp] = Metric(_builtin("mcp-use.v1"))
 plan_adherence_v1: Metric[_RequestToolsPlanSpanId] = Metric(_builtin("plan-adherence.v1"))
 plan_quality_v1: Metric[_RequestToolsPlan] = Metric(_builtin("plan-quality.v1"))
 reference_coverage_v1: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v1"))
