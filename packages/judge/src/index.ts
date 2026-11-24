@@ -17,6 +17,18 @@ export {
 } from './calibrate.js';
 export type { Conversation, ConversationTurn } from './conversation.js';
 export {
+  type ConversationDagJudgeOptions,
+  conversationDagJudge,
+  type DagJudgeOptions,
+  type DagJudgmentNode,
+  type DagNode,
+  type DagPathEntry,
+  type DagTaskNode,
+  type DagTurnWindow,
+  type DagVerdictNode,
+  dagJudge,
+} from './dag.js';
+export {
   type ClassifierJudgeOptions,
   classifierJudge,
   type JudgeOptions,
@@ -71,6 +83,8 @@ export {
   classifierV1,
   classifierV2,
   conversationStepsV1,
+  dagChoiceV1,
+  dagVerdictV1,
   preferenceV1,
   rubricV1,
   rubricV2,

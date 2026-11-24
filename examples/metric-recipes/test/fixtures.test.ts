@@ -38,7 +38,15 @@ function recipeCase(id: string, suffix: string): RecipeCase {
 describe('the recipe table', () => {
   it('has a recipe of its own for each metric template of spec, and applies others to a turn or a target', () => {
     const files = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url));
-    const generic = ['rubric', 'classifier', 'trajectory', 'steps', 'conversation-steps'];
+    const generic = [
+      'rubric',
+      'classifier',
+      'trajectory',
+      'dag-choice',
+      'dag-verdict',
+      'steps',
+      'conversation-steps',
+    ];
     const templates = files
       .filter((file) => file.endsWith('.json'))
       .map((file) => file.replace(/\.v\d+\.json$/, ''))

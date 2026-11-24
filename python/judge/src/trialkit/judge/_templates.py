@@ -564,6 +564,8 @@ classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
 # The template of `pairwise_judge`. It reads two responses, so it is no constant of `metrics`.
 preference_v1 = _builtin("preference.v1")
+dag_choice_v1 = _builtin("dag-choice.v1")
+dag_verdict_v1 = _builtin("dag-verdict.v1")
 steps_v1 = _builtin("steps.v1")
 conversation_steps_v1 = _builtin("conversation-steps.v1")
 evaluation_steps_v1 = _generation("evaluation-steps.v1")

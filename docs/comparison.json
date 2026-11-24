@@ -1153,8 +1153,7 @@
       "dag": {
         "feature": "DAG execution (decision-graph judge)",
         "group": "Judge types and custom metrics",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/58",
+        "status": "parity",
         "tool": {
           "value": "Python and TypeScript: `DAGMetric` and `ConversationalDAGMetric` run a graph of task, judgment and verdict nodes. Each node asks the model one narrow question, the answers choose a branch, and a verdict node gives the score or hands the case to another metric. The conversational form selects turn windows",
           "source": "https://deepeval.com/docs/metrics-dag",
@@ -1167,11 +1166,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No graph judge. A judge asks the model once and returns one verdict or label, so a branching decision procedure is your own scorer code",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#judge-scorers"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md; documented behavior, not a live run",
+          "value": "`dagJudge` (`dag_judge`) runs a validated graph of task, binary or closed-label judgment, and fixed-score or delegated-scorer verdict nodes. It records the selected path and stable graph/template/settings identity for calibration. `conversationDagJudge` (`conversation_dag_judge`) selects inclusive turn windows after validating the whole conversation",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#decision-graph-judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/dag.md",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#decision-graph-judges"
+          ],
+          "retrieved": "2026-11-23",
+          "method": "Read the decision-graph contract and both package READMEs; fake-model tests cover execution, strict parsing, delegation, graph validation, conversation windows and calibration; no live calls",
           "verified": true
         }
       },

@@ -15,6 +15,8 @@ from ._calibrate import (
     calibrate,
 )
 from ._conversation import Conversation, ConversationTurn
+from ._dag import DagPathEntry, DagTurnWindow, conversation_dag_judge, dag_judge
+from ._dag_graph import DagJudgmentNode, DagNode, DagTaskNode, DagVerdictNode
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._mcp import (
     McpCall,
@@ -48,6 +50,8 @@ from ._templates import (
     classifier_v1,
     classifier_v2,
     conversation_steps_v1,
+    dag_choice_v1,
+    dag_verdict_v1,
     load_template,
     preference_v1,
     rubric_v1,
@@ -62,6 +66,12 @@ __all__ = [
     "CalibrationResult",
     "Conversation",
     "ConversationTurn",
+    "DagJudgmentNode",
+    "DagNode",
+    "DagPathEntry",
+    "DagTaskNode",
+    "DagTurnWindow",
+    "DagVerdictNode",
     "Disagreement",
     "JsonSchema",
     "JudgeIdentity",
@@ -94,8 +104,12 @@ __all__ = [
     "classifier_judge",
     "classifier_v1",
     "classifier_v2",
+    "conversation_dag_judge",
     "conversation_steps_judge",
     "conversation_steps_v1",
+    "dag_choice_v1",
+    "dag_judge",
+    "dag_verdict_v1",
     "from_function",
     "generate_steps",
     "load_template",

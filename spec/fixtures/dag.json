@@ -1,0 +1,294 @@
+{
+  "graph": [
+    {
+      "id": "extract",
+      "kind": "task",
+      "question": "Extract the headings in order.",
+      "next": "present"
+    },
+    {
+      "id": "present",
+      "kind": "judgment",
+      "question": "Are all required headings present?",
+      "edges": { "true": "order", "false": "zero" }
+    },
+    {
+      "id": "order",
+      "kind": "judgment",
+      "question": "Classify the heading order.",
+      "labels": ["complete", "partial", "broken"],
+      "edges": { "complete": "one", "partial": "half", "broken": "zero" }
+    },
+    { "id": "zero", "kind": "verdict", "score": 0 },
+    { "id": "half", "kind": "verdict", "score": 0.5 },
+    { "id": "one", "kind": "verdict", "score": 1 }
+  ],
+  "input": "Require Introduction, Body, Conclusion in that order.",
+  "output": "Introduction\nBody\nConclusion",
+  "taskText": "Introduction, Body, Conclusion",
+  "paths": [
+    {
+      "id": "missing",
+      "output": "Introduction",
+      "replies": [
+        { "reason": "Read the output.", "text": "Introduction" },
+        { "reason": "Body and Conclusion are absent.", "pass": false }
+      ],
+      "nodes": ["extract", "present", "zero"],
+      "label": "false",
+      "value": 0,
+      "pass": false,
+      "calls": ["dag-task", "dag-verdict"]
+    },
+    {
+      "id": "complete",
+      "output": "Introduction\nBody\nConclusion",
+      "replies": [
+        { "reason": "Read the output.", "text": "Introduction, Body, Conclusion" },
+        { "reason": "All headings are present.", "pass": true },
+        { "reason": "The required order is exact.", "label": "complete" }
+      ],
+      "nodes": ["extract", "present", "order", "one"],
+      "label": "complete",
+      "value": 1,
+      "pass": true,
+      "calls": ["dag-task", "dag-verdict", "dag-choice"]
+    },
+    {
+      "id": "partial",
+      "output": "Body\nIntroduction\nConclusion",
+      "replies": [
+        { "reason": "Read the output.", "text": "Body, Introduction, Conclusion" },
+        { "reason": "All headings are present.", "pass": true },
+        { "reason": "Only the last heading is in place.", "label": "partial" }
+      ],
+      "nodes": ["extract", "present", "order", "half"],
+      "label": "partial",
+      "value": 0.5,
+      "pass": true,
+      "calls": ["dag-task", "dag-verdict", "dag-choice"]
+    },
+    {
+      "id": "broken",
+      "output": "Conclusion\nBody\nIntroduction",
+      "replies": [
+        { "reason": "Read the output.", "text": "Conclusion, Body, Introduction" },
+        { "reason": "All headings are present.", "pass": true },
+        { "reason": "The required order is reversed.", "label": "broken" }
+      ],
+      "nodes": ["extract", "present", "order", "zero"],
+      "label": "broken",
+      "value": 0,
+      "pass": false,
+      "calls": ["dag-task", "dag-verdict", "dag-choice"]
+    }
+  ],
+  "badReplies": [
+    { "node": "task", "reply": { "text": "x" } },
+    { "node": "task", "reply": { "reason": "r", "text": "x", "extra": true } },
+    { "node": "task", "reply": { "reason": false, "text": "x" } },
+    { "node": "task", "reply": { "reason": "r", "text": 1 } },
+    { "node": "task", "reply": { "reason": "r", "text": "\ud800" } },
+    { "node": "task", "reply": { "reason": "\udfff", "text": "Introduction" } },
+    { "node": "judgment", "reply": { "reason": "r", "pass": "true" } },
+    { "node": "judgment", "reply": { "pass": true } },
+    { "node": "judgment", "reply": { "reason": "r", "pass": true, "extra": 0 } },
+    { "node": "judgment", "reply": { "reason": "\ud800", "pass": true } },
+    { "node": "choice", "reply": { "reason": "r", "label": "outside" } },
+    { "node": "choice", "reply": { "reason": "r", "label": true } },
+    { "node": "choice", "reply": { "label": "complete" } },
+    { "node": "choice", "reply": { "reason": "\udfff", "label": "complete" } },
+    { "node": "choice", "reply": { "reason": "r", "label": "complete", "extra": null } }
+  ],
+  "badGraphs": [
+    { "id": "empty", "graph": [], "error": "graph must contain" },
+    {
+      "id": "two-roots",
+      "graph": [
+        { "id": "a", "kind": "verdict", "score": 0 },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "one root"
+    },
+    {
+      "id": "duplicate",
+      "graph": [
+        { "id": "a", "kind": "verdict", "score": 0 },
+        { "id": "a", "kind": "verdict", "score": 1 }
+      ],
+      "error": "duplicate node.id"
+    },
+    {
+      "id": "dangling",
+      "graph": [{ "id": "a", "kind": "task", "question": "Q?", "next": "absent" }],
+      "error": "unknown node"
+    },
+    {
+      "id": "cycle",
+      "graph": [{ "id": "a", "kind": "task", "question": "Q?", "next": "a" }],
+      "error": "one root"
+    },
+    {
+      "id": "reachable-cycle",
+      "graph": [
+        { "id": "a", "kind": "task", "question": "Q?", "next": "b" },
+        { "id": "b", "kind": "task", "question": "Q?", "next": "b" }
+      ],
+      "error": "acyclic"
+    },
+    {
+      "id": "unreachable-cycle",
+      "graph": [
+        { "id": "a", "kind": "verdict", "score": 0 },
+        { "id": "b", "kind": "task", "question": "Q?", "next": "b" }
+      ],
+      "error": "reachable"
+    },
+    {
+      "id": "missing-boolean-edge",
+      "graph": [
+        { "id": "a", "kind": "judgment", "question": "Q?", "edges": { "true": "b" } },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "every answer"
+    },
+    {
+      "id": "extra-boolean-edge",
+      "graph": [
+        {
+          "id": "a",
+          "kind": "judgment",
+          "question": "Q?",
+          "edges": { "true": "b", "false": "b", "other": "b" }
+        },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "every answer"
+    },
+    {
+      "id": "missing-label-edge",
+      "graph": [
+        {
+          "id": "a",
+          "kind": "judgment",
+          "question": "Q?",
+          "labels": ["yes", "no"],
+          "edges": { "yes": "b" }
+        },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "every answer"
+    },
+    {
+      "id": "duplicate-labels",
+      "graph": [
+        {
+          "id": "a",
+          "kind": "judgment",
+          "question": "Q?",
+          "labels": ["yes", "yes"],
+          "edges": { "yes": "b" }
+        },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "distinct"
+    },
+    {
+      "id": "one-label",
+      "graph": [
+        {
+          "id": "a",
+          "kind": "judgment",
+          "question": "Q?",
+          "labels": ["yes"],
+          "edges": { "yes": "b" }
+        },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "distinct"
+    },
+    {
+      "id": "blank-question",
+      "graph": [
+        { "id": "a", "kind": "task", "question": "\ufeff ", "next": "b" },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "node.question"
+    },
+    {
+      "id": "blank-id",
+      "graph": [{ "id": " ", "kind": "verdict", "score": 1 }],
+      "error": "node.id"
+    },
+    {
+      "id": "bad-score",
+      "graph": [{ "id": "a", "kind": "verdict", "score": 1.1 }],
+      "error": "node.score"
+    },
+    { "id": "no-score", "graph": [{ "id": "a", "kind": "verdict" }], "error": "exactly one" },
+    {
+      "id": "null-labels",
+      "graph": [
+        {
+          "id": "a",
+          "kind": "judgment",
+          "question": "Q?",
+          "labels": null,
+          "edges": { "true": "b", "false": "b" }
+        },
+        { "id": "b", "kind": "verdict", "score": 1 }
+      ],
+      "error": "labels"
+    },
+    {
+      "id": "score-with-null-scorer",
+      "graph": [{ "id": "a", "kind": "verdict", "score": 1, "scorer": null }],
+      "error": "exactly one"
+    },
+    {
+      "id": "scorer-with-null-score",
+      "graph": [
+        {
+          "id": "a",
+          "kind": "verdict",
+          "score": null,
+          "scorer": { "name": "delegate", "version": "1" }
+        }
+      ],
+      "error": "exactly one"
+    },
+    {
+      "id": "both-null",
+      "graph": [{ "id": "a", "kind": "verdict", "score": null, "scorer": null }],
+      "error": "exactly one"
+    },
+    {
+      "id": "null-score",
+      "graph": [{ "id": "a", "kind": "verdict", "score": null }],
+      "error": "node.score"
+    },
+    {
+      "id": "null-scorer",
+      "graph": [{ "id": "a", "kind": "verdict", "scorer": null }],
+      "error": "scorer.name"
+    },
+    {
+      "id": "unknown-key",
+      "graph": [{ "id": "a", "kind": "verdict", "score": 1, "typo": true }],
+      "error": "typo"
+    },
+    { "id": "unknown-kind", "graph": [{ "id": "a", "kind": "other" }], "error": "kind" }
+  ],
+  "conversation": {
+    "turns": [
+      { "id": "u1", "role": "user", "content": "Earlier private turn" },
+      { "id": "a1", "role": "assistant", "content": "Earlier answer" },
+      { "id": "u2", "role": "user", "content": "Selected question" },
+      { "id": "a2", "role": "assistant", "content": "Selected answer" },
+      { "id": "u3", "role": "user", "content": "Future private turn" },
+      { "id": "a3", "role": "assistant", "content": "Future answer" }
+    ]
+  },
+  "window": { "start": 3, "end": 4 },
+  "turnIds": ["u2", "a2"]
+}

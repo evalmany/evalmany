@@ -1,0 +1,415 @@
+import type {
+  EvalCase,
+  ModelClient,
+  ModelReply,
+  ScoreArgs,
+  Scorer,
+  ScoreValue,
+  TrialContext,
+} from '@trialkit/core';
+import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { canonicalJson, describeValue, misuseError, sha256Hex } from '@trialkit/core/util';
+import { type Conversation, readConversation } from './conversation.js';
+import {
+  type CheckedGraph,
+  checkGraph,
+  type DagJudgmentNode,
+  type DagNode,
+  type DagTaskNode,
+  graphText,
+  unitOption,
+} from './dag-graph.js';
+import { checkFunction, checkModel, checkName, choicesText } from './engine.js';
+import { dagTaskV1 } from './generation-templates.js';
+import { checkWellFormed, temperatureOption } from './options.js';
+import {
+  fieldsProblem,
+  modelCallFailed,
+  parseChoice,
+  parseVerdict,
+  readObject,
+  replyUnreadable,
+} from './reply.js';
+import { type GenerationTemplate, type JudgeTemplate, renderTemplate } from './template.js';
+import { dagChoiceV1, dagVerdictV1 } from './templates.js';
+
+export type { DagJudgmentNode, DagNode, DagTaskNode, DagVerdictNode } from './dag-graph.js';
+
+/** Options for a decision graph. No model or provider is selected by the package. */
+export interface DagJudgeOptions<I = unknown, O = unknown, E = unknown> {
+  model: ModelClient;
+  graph: readonly DagNode<I, O, E>[];
+  name?: string | undefined;
+  input?: ((input: I) => string | undefined) | undefined;
+  output?: ((output: O) => string | undefined) | undefined;
+  expected?: string | ((expected: E) => string | undefined) | undefined;
+  temperature?: number | undefined;
+  threshold?: number | undefined;
+}
+
+/** A 1-based inclusive turn window. Omitted bounds select the conversation's first and last turns. */
+export interface DagTurnWindow {
+  start?: number | undefined;
+  end?: number | undefined;
+}
+
+/** A graph on a validated conversation window; delegates still receive the original output. */
+export interface ConversationDagJudgeOptions<I = unknown, O = unknown, E = unknown>
+  extends Omit<DagJudgeOptions<I, O, E>, 'output'> {
+  conversation?: ((output: O) => Conversation | undefined) | undefined;
+  window?: DagTurnWindow | undefined;
+}
+
+/** One visited node. Reasons are concise evidence summaries, not hidden reasoning. */
+export interface DagPathEntry {
+  id: string;
+  kind: 'task' | 'judgment' | 'verdict';
+  question: string;
+  answer: string | boolean | number;
+  reason: string;
+}
+
+const OPTIONS = optionNames<DagJudgeOptions>({
+  model: true,
+  graph: true,
+  name: true,
+  input: true,
+  output: true,
+  expected: true,
+  temperature: true,
+  threshold: true,
+});
+const CONVERSATION_OPTIONS = optionNames<ConversationDagJudgeOptions>({
+  model: true,
+  graph: true,
+  name: true,
+  input: true,
+  expected: true,
+  temperature: true,
+  threshold: true,
+  conversation: true,
+  window: true,
+});
+const TEMPLATES = [dagTaskV1, dagVerdictV1, dagChoiceV1];
+const hash = async (value: unknown) => `sha256:${await sha256Hex(canonicalJson(value))}`;
+
+type WindowData = { start: number; end: number; turnIds: string[] };
+type Selected = { text: string; window?: WindowData };
+
+function text(option: string, value: unknown, picked: boolean): string {
+  if (typeof value === 'string') return value;
+  if (picked || value == null)
+    throw misuseError(`dagJudge: ${option} must resolve to text, got ${describeValue(value)}`);
+  try {
+    return canonicalJson(value);
+  } catch (cause) {
+    throw misuseError(`dagJudge: cannot render ${option}; add an explicit ${option} picker`, {
+      cause,
+    });
+  }
+}
+
+function reference<I, O, E>(options: DagJudgeOptions<I, O, E>, evalCase: EvalCase<I, E>): string {
+  const expected = options.expected;
+  if (typeof expected === 'string') return expected;
+  if (expected === undefined)
+    return typeof evalCase.expected === 'string' ? evalCase.expected : '(none)';
+  return evalCase.expected == null ? '(none)' : text('expected', expected(evalCase.expected), true);
+}
+
+function checkOptions<I, O, E>(options: DagJudgeOptions<I, O, E>): CheckedGraph<I, O, E> {
+  checkModel('dagJudge', options.model);
+  checkName('dagJudge', options.name);
+  if (options.name !== undefined) graphText('name', options.name);
+  for (const key of ['input', 'output'] as const) checkFunction('dagJudge', key, options[key]);
+  if (options.expected !== undefined && typeof options.expected !== 'string')
+    checkFunction('dagJudge', 'expected', options.expected);
+  if (typeof options.expected === 'string') checkWellFormed('dagJudge: expected', options.expected);
+  temperatureOption('dagJudge', options.temperature);
+  unitOption('threshold', options.threshold === undefined ? 0.5 : options.threshold);
+  return checkGraph(options.graph);
+}
+
+/** Executes one selected path, with a strict model call at each task and judgment. */
+export function dagJudge<I = unknown, O = unknown, E = unknown>(
+  options: DagJudgeOptions<I, O, E>,
+): Scorer<I, O, E> {
+  rejectUnknownKeys('dagJudge', options, OPTIONS);
+  return createDag(options, (output) => ({
+    text: text(
+      'output',
+      options.output === undefined ? output : options.output(output),
+      options.output !== undefined,
+    ),
+  }));
+}
+
+function checkWindow(window: DagTurnWindow | undefined): DagTurnWindow {
+  if (window === undefined) return {};
+  rejectUnknownKeys('conversationDagJudge: window', window, ['start', 'end']);
+  for (const key of ['start', 'end'] as const) {
+    const value = window[key];
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 1))
+      throw new RangeError(
+        `conversationDagJudge: window.${key} must be a positive safe integer, got ${describeValue(value)}`,
+      );
+  }
+  if ((window.start ?? 1) > (window.end ?? Number.MAX_SAFE_INTEGER))
+    throw new RangeError('conversationDagJudge: window.start must not exceed window.end');
+  return { ...window };
+}
+
+function selectConversation(value: unknown, window: DagTurnWindow): Selected {
+  const read = readConversation(value);
+  if ('reason' in read) throw misuseError(`conversationDagJudge: ${read.reason}`);
+  const start = window.start ?? 1;
+  const end = window.end ?? read.turns.length;
+  if (start > read.turns.length || end > read.turns.length)
+    throw misuseError(
+      `conversationDagJudge: window ${start}..${end} exceeds ${read.turns.length} turns`,
+    );
+  // The full renderer omits private fields. Select from it to keep original turn numbers.
+  const shown = JSON.parse(read.text) as { turns: { id: string }[] };
+  const turns = shown.turns.slice(start - 1, end);
+  return {
+    text: canonicalJson({ turns }),
+    window: { start, end, turnIds: turns.map((turn) => turn.id) },
+  };
+}
+
+/** Runs the graph on a turn window, after validating the complete conversation. */
+export function conversationDagJudge<I = unknown, O = unknown, E = unknown>(
+  options: ConversationDagJudgeOptions<I, O, E>,
+): Scorer<I, O, E> {
+  rejectUnknownKeys('conversationDagJudge', options, CONVERSATION_OPTIONS);
+  checkFunction('conversationDagJudge', 'conversation', options.conversation);
+  const window = checkWindow(options.window);
+  return createDag(
+    options,
+    (output) =>
+      selectConversation(
+        options.conversation === undefined ? output : options.conversation(output),
+        window,
+      ),
+    window,
+  );
+}
+
+function checkActive(ctx: TrialContext): void {
+  if (ctx.signal.aborted) throw modelCallFailed('dagJudge', ctx.signal.reason);
+}
+
+async function ask(
+  model: ModelClient,
+  template: JudgeTemplate | GenerationTemplate,
+  prompt: { system: string; user: string },
+  temperature: number | undefined,
+  ctx: TrialContext,
+): Promise<ModelReply> {
+  let reply: ModelReply;
+  try {
+    checkActive(ctx);
+    reply = await model.generate(
+      {
+        messages: [
+          { role: 'system', content: prompt.system },
+          { role: 'user', content: prompt.user },
+        ],
+        jsonSchema: { name: template.id, schema: template.schema },
+        ...(temperature !== undefined && { temperature }),
+      },
+      ctx.signal,
+    );
+  } catch (cause) {
+    throw modelCallFailed('dagJudge', cause);
+  }
+  if (reply.usage) ctx.addUsage(reply.usage);
+  checkActive(ctx);
+  return reply;
+}
+
+function checkReplyText(answer: string | boolean, reason: string): void {
+  try {
+    if (typeof answer === 'string') checkWellFormed('dagJudge reply answer', answer);
+    checkWellFormed('dagJudge reply reason', reason);
+  } catch (cause) {
+    throw replyUnreadable('dagJudge', 'answer and reason must not contain a lone surrogate', cause);
+  }
+}
+
+function taskReply(reply: ModelReply): { answer: string; reason: string } {
+  const data = readObject(reply, 'dagJudge');
+  const problem = fieldsProblem(data, ['reason', 'text']);
+  if (problem !== undefined) throw replyUnreadable('dagJudge', problem);
+  const { reason, text: answer } = data;
+  if (typeof reason !== 'string' || typeof answer !== 'string')
+    throw replyUnreadable('dagJudge', 'reason and text must be strings');
+  checkReplyText(answer, reason);
+  return { answer, reason };
+}
+
+async function visit(
+  node: DagTaskNode | DagJudgmentNode,
+  options: Pick<DagJudgeOptions, 'model' | 'temperature'>,
+  context: string,
+  ctx: TrialContext,
+) {
+  let template: JudgeTemplate | GenerationTemplate = dagTaskV1;
+  if (node.kind === 'judgment') template = node.labels === undefined ? dagVerdictV1 : dagChoiceV1;
+  const labels = node.kind === 'judgment' ? (node.labels ?? []) : [];
+  const choices = new Map(labels.map((key) => [key, 0]));
+  const prompt = renderTemplate(template, {
+    question: node.question,
+    evidence: context,
+    rubric: node.question,
+    context,
+    choices: choicesText(choices),
+  });
+  const reply = await ask(options.model, template, prompt, options.temperature, ctx);
+  if (node.kind === 'task') {
+    return {
+      entry: { id: node.id, kind: node.kind, question: node.question, ...taskReply(reply) },
+      next: node.next,
+      model: reply.model,
+      label: undefined,
+    };
+  }
+  const parsed = node.labels === undefined ? parseVerdict(reply) : parseChoice(reply, choices);
+  const answer = 'pass' in parsed ? parsed.pass : parsed.label;
+  checkReplyText(answer, parsed.reason);
+  const label = String(answer);
+  return {
+    entry: { id: node.id, kind: node.kind, question: node.question, answer, reason: parsed.reason },
+    next: node.edges[label] as string,
+    model: reply.model,
+    label,
+  };
+}
+
+function finish<I, O, E>(
+  node: Extract<DagNode<I, O, E>, { kind: 'verdict' }>,
+  result: ScoreValue,
+  path: DagPathEntry[],
+  record: { selected: Selected; label: string | undefined; judge: Record<string, unknown> },
+): ScoreValue {
+  // Invalid delegated results go through core's one result validator unchanged.
+  if (typeof result !== 'object' || result === null) return result;
+  path.push({
+    id: node.id,
+    kind: node.kind,
+    question: node.id,
+    answer: result.value,
+    reason: result.reason ?? '',
+  });
+  const { selected, label, judge } = record;
+  const reason =
+    node.scorer === undefined
+      ? path.map((entry) => `${entry.question}: ${String(entry.answer)}. ${entry.reason}`).join(' ')
+      : result.reason;
+  return {
+    ...result,
+    ...(reason !== undefined && { reason }),
+    data: {
+      path,
+      ...(label !== undefined && { label }),
+      ...(selected.window !== undefined && { window: selected.window }),
+      ...(node.scorer !== undefined && {
+        delegated: {
+          name: node.scorer.name,
+          version: node.scorer.version,
+          data: result.data ?? null,
+        },
+      }),
+      judge,
+    },
+  };
+}
+
+function createDag<I, O, E>(
+  options: DagJudgeOptions<I, O, E>,
+  select: (output: O) => Selected,
+  window?: DagTurnWindow,
+): Scorer<I, O, E> {
+  const graph = checkOptions(options);
+  const { model, temperature } = options;
+  const threshold = options.threshold === undefined ? 0.5 : options.threshold;
+  let identity: Promise<Record<string, unknown>> | undefined;
+  async function record() {
+    const graphHash = await hash(graph.description);
+    const templates = await Promise.all(
+      TEMPLATES.map(async (template) => ({
+        template: `${template.id}@${template.version}`,
+        hash: await hash(template),
+      })),
+    );
+    const settings = {
+      graphHash,
+      templates,
+      temperature: temperature ?? null,
+      threshold,
+      evidence: window === undefined ? 'canonical-json' : 'conversation-window@2',
+      window: window ?? null,
+    };
+    return {
+      template: 'dag@1',
+      model: model.id,
+      promptSource: 'built-in',
+      promptHash: await hash({ graphHash, templates: TEMPLATES }),
+      ...settings,
+      settingsHash: await hash(settings),
+    };
+  }
+  return {
+    name: options.name ?? 'dag',
+    version: 'dag@1',
+    async score(args) {
+      const selected = select(args.output);
+      let input = selected.text;
+      if (window === undefined || options.input !== undefined) {
+        input = text(
+          'input',
+          options.input === undefined ? args.evalCase.input : options.input(args.evalCase.input),
+          options.input !== undefined,
+        );
+      }
+      const evidence = {
+        input,
+        output: selected.text,
+        expected: reference(options, args.evalCase),
+      };
+      const path: DagPathEntry[] = [];
+      let id = graph.root;
+      let label: string | undefined;
+      let replyModel: string | undefined;
+      for (;;) {
+        checkActive(args.ctx);
+        const node = graph.nodes.get(id) as DagNode<I, O, E>;
+        if (node.kind === 'verdict') {
+          const result = await verdict(node, args, threshold);
+          checkActive(args.ctx);
+          identity ??= record();
+          return finish(node, result, path, {
+            selected,
+            label,
+            judge: { ...(await identity), ...(replyModel !== undefined && { replyModel }) },
+          });
+        }
+        const context = canonicalJson({ ...evidence, path });
+        const step = await visit(node, { model, temperature }, context, args.ctx);
+        path.push(step.entry);
+        id = step.next;
+        label = step.label ?? label;
+        replyModel ??= step.model;
+      }
+    },
+  };
+}
+
+async function verdict<I, O, E>(
+  node: Extract<DagNode<I, O, E>, { kind: 'verdict' }>,
+  args: ScoreArgs<I, O, E>,
+  threshold: number,
+): Promise<ScoreValue> {
+  if (node.scorer !== undefined) return node.scorer.score(args);
+  return { value: node.score, pass: node.score >= threshold, reason: `Fixed score ${node.score}.` };
+}

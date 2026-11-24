@@ -11,6 +11,8 @@
     "context-relevance@1": "sha256:3c97dd73510da5205e77e012a6e90aace45039d69b45a5555af5df626207224b",
     "context-sufficiency@1": "sha256:563743078e3f4904de1255765e997ff92ce4319f2f7cd0d42c682140f6468bc5",
     "conversation-steps@1": "sha256:973b43e248812aabfbc094e54e8a2b21ed4f2653d47b76534ef41d08b108f0a9",
+    "dag-choice@1": "sha256:09a8dbcc946e7f99552f2facb8abf1fd4cfe7130cbdee206af0cf5627078ff5c",
+    "dag-verdict@1": "sha256:e3c0e983075a63a9db2bdc4871d0bef29eae3283a0ec5a1de0b5374e58df48ea",
     "faithfulness@1": "sha256:310e95a7dccb24163483cfb6320ec9f3581452be8508b522653701845b5eec74",
     "goal-accuracy@1": "sha256:7eb278d2ccc8736425c3ac06c7d7687810784a9ae07ced3e283033681b555990",
     "instruction-following@1": "sha256:646c56f352ec708611bbc73b5a2bd5f39ab2c1dbbf07093664e8c9d4ab0eb418",
