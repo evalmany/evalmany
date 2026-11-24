@@ -284,7 +284,7 @@ export function textFrom(
  */
 export function referenceFrom<I, O, E>(
   judge: string,
-  options: JudgeOptions<I, O, E>,
+  options: Pick<JudgeOptions<I, O, E>, 'expected'>,
   suppressDefault: boolean,
 ): (evalCase: EvalCase<I, E>) => string | undefined {
   const { expected } = options;
@@ -309,9 +309,19 @@ export function checkOptions<I, O, E>(
   passLabel: unknown,
   expectedLabels: unknown,
 ): void {
-  const { name, model, input, output, expected, context } = options;
-  checkName(judge, name);
-  checkModel(judge, model);
+  checkName(judge, options.name);
+  checkModel(judge, options.model);
+  checkPickers(judge, options, passLabel, expectedLabels);
+}
+
+/** Checks evidence pickers independently of the grading client. */
+export function checkPickers<I, O, E>(
+  judge: string,
+  options: Pick<JudgeOptions<I, O, E>, 'input' | 'output' | 'expected' | 'context'>,
+  passLabel?: unknown,
+  expectedLabels?: unknown,
+): void {
+  const { input, output, expected, context } = options;
   checkFunction(judge, 'input', input);
   checkFunction(judge, 'output', output);
   checkFunction(judge, 'context', context);

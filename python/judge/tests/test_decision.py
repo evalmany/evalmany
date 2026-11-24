@@ -230,6 +230,37 @@ def test_bad_distributions(questions: list[Any], answers: list[Any]) -> None:
         score(decision_judge(client=client(answers), questions=questions))
 
 
+@pytest.mark.parametrize("kind", ["score", "choice"])
+def test_client_mutations_cannot_change_reply_validation(kind: str) -> None:
+    questions: list[Any] = (
+        [{"kind": "score", "text": "Grade?", "levels": [f"level {index}" for index in range(10)]}]
+        if kind == "score"
+        else [{"kind": "choice", "text": "Pick?", "options": {"a": 0, "b": 1}}]
+    )
+    mutated = False
+
+    def decide(request: DecisionRequest) -> DecisionReply:
+        nonlocal mutated
+        question = request.questions[0]
+        reply: DecisionAnswer
+        if question["kind"] == "score":
+            del cast("list[str]", question["levels"])[2:]
+            reply = {"kind": "score", "name": "q1", "probabilities": [0.5, 0.5]}
+        else:
+            assert question["kind"] == "choice"
+            cast("list[str]", question["options"])[0] = "intruder"
+            reply = {"kind": "choice", "name": "q1", "probabilities": {"intruder": 0.5, "b": 0.5}}
+        mutated = True
+        return DecisionReply("snapshot", [reply], usage=TokenUsage(input_tokens=3))
+
+    decisions = from_decision_function("fake:mutating", decide)
+    with pytest.raises(
+        InfrastructureError, match="wrong levels" if kind == "score" else "wrong options"
+    ):
+        score(decision_judge(client=decisions, questions=questions))
+    assert mutated
+
+
 def test_call_error_and_cancellation() -> None:
     def fail(_request: DecisionRequest) -> DecisionReply:
         raise RuntimeError("offline")

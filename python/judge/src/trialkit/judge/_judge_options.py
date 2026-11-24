@@ -22,20 +22,26 @@ from ._text import check_well_formed
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Options:
+class Pickers:
+    """Evidence selection, independent of the grading client."""
+
     judge: str
-    name: str
-    model: ModelClient
-    rubric: str
-    template: JudgeTemplate
     input: Callable[[Any], str | None] | None = None
     output: Callable[[Any], str | None] | None = None
     context: Callable[[EvalCase[Any, Any], Any], str | None] | None = None
     expected: str | Callable[[Any], str | None] | None = None
-    temperature: float | None = None
-    choices: Mapping[str, float] | None = None
     pass_label: Callable[[str], bool] | None = None
     expected_labels: Callable[[Any], str | Sequence[str]] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Options(Pickers):
+    name: str
+    model: ModelClient
+    rubric: str
+    template: JudgeTemplate
+    temperature: float | None = None
+    choices: Mapping[str, float] | None = None
 
 
 def check_rubric(judge: str, rubric: object) -> None:
@@ -71,6 +77,12 @@ def check_options(options: Options) -> None:
     check_rubric(name, options.rubric)
     check_name(name, options.name)
     check_model(name, options.model)
+    check_pickers(options)
+    check_temperature(name, options.temperature)
+
+
+def check_pickers(options: Pickers) -> None:
+    name = options.judge
     for key in ("input", "output", "context", "pass_label", "expected_labels"):
         check_function(name, key, getattr(options, key))
     if (
@@ -81,7 +93,6 @@ def check_options(options: Options) -> None:
         raise TypeError(f"{name}: expected must be a string or a function")
     if isinstance(options.expected, str):
         check_well_formed(f"{name}: expected", options.expected)
-    check_temperature(name, options.temperature)
 
 
 def check_template_kind(options: Options, template: JudgeTemplate) -> None:

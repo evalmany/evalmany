@@ -23,6 +23,7 @@ from trialkit.core.util import canonical_json, describe_value, error_message, sh
 from ._frozen import freeze
 from ._judge_options import (
     Options,
+    Pickers,
     check_contract,
     check_options,
     check_template_kind,
@@ -135,7 +136,7 @@ def _picked(name: str, key: str, value: Any, case_id: str) -> str:
     return value
 
 
-def _reference(options: Options, template: JudgeTemplate, case: EvalCase[Any, Any]) -> str | None:
+def _reference(options: Pickers, template: JudgeTemplate, case: EvalCase[Any, Any]) -> str | None:
     reference = options.expected
     if callable(reference):
         value = (
@@ -161,14 +162,12 @@ def _reference(options: Options, template: JudgeTemplate, case: EvalCase[Any, An
     return value
 
 
-def _prompt(
-    options: Options, template: JudgeTemplate, case: EvalCase[Any, Any], raw: Any
-) -> tuple[str, str]:
+def evidence(
+    options: Pickers, template: JudgeTemplate, case: EvalCase[Any, Any], raw: Any
+) -> dict[str, str]:
+    """Select the same evidence for text and decision grading."""
     reference = _reference(options, template, case)
-    values = {
-        "rubric": options.rubric,
-        "expected": reference if reference is not None else "(none)",
-    }
+    values = {"expected": reference if reference is not None else "(none)"}
     for key, value, picker in (
         ("input", case.input, options.input),
         ("output", raw, options.output),
@@ -180,6 +179,13 @@ def _prompt(
         )
     if options.context is not None:
         values["context"] = _picked(options.judge, "context", options.context(case, raw), case.id)
+    return values
+
+
+def _prompt(
+    options: Options, template: JudgeTemplate, case: EvalCase[Any, Any], raw: Any
+) -> tuple[str, str]:
+    values = {"rubric": options.rubric, **evidence(options, template, case, raw)}
     if options.choices is not None:
         values["choices"] = choices_text(options.choices)
     return render(template, values)

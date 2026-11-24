@@ -238,6 +238,49 @@ describe('validation and errors', () => {
       expect(isInfrastructureError(error)).toBe(true);
     }
   });
+  it.each(['score', 'choice'] as const)(
+    'validates the original %s question after the client mutates its request',
+    async (kind) => {
+      const questions: DecisionJudgeQuestion[] =
+        kind === 'score'
+          ? [
+              {
+                kind,
+                text: 'Grade?',
+                levels: Array.from({ length: 10 }, (_, index) => `level ${index}`),
+              },
+            ]
+          : [{ kind, text: 'Pick?', options: { a: 0, b: 1 } }];
+      let mutated = false;
+      const mutatingClient = fromDecisionFunction('fake:mutating', (request): DecisionReply => {
+        const question = request.questions[0];
+        let reply: DecisionAnswer;
+        if (question?.kind === 'score') {
+          (question.levels as string[]).splice(2);
+          reply = { kind: 'score', name: 'q1', probabilities: [0.5, 0.5] };
+        } else if (question?.kind === 'choice') {
+          (question.options as string[]).splice(0, 1, 'intruder');
+          reply = { kind: 'choice', name: 'q1', probabilities: { intruder: 0.5, b: 0.5 } };
+        } else {
+          throw new Error('the fixture must ask a score or choice question');
+        }
+        mutated = true;
+        return { model: 'snapshot', answers: [reply], usage: { inputTokens: 3, outputTokens: 1 } };
+      });
+      const ctx = fakeContext();
+      const judge = decisionJudge({ client: mutatingClient, questions });
+      await expect(
+        judge.score({
+          evalCase: { id: 'mutation', input: 'request' },
+          output: 'answer',
+          ctx,
+        }),
+      ).rejects.toThrow(kind === 'score' ? 'wrong levels' : 'wrong options');
+      expect(mutated).toBe(true);
+      expect(ctx.usage).toEqual([{ inputTokens: 3, outputTokens: 1 }]);
+    },
+  );
+
   it('wraps client errors and passes the trial signal', async () => {
     let seen: AbortSignal | undefined;
     const client = fromDecisionFunction('fake:model', (_request, signal) => {

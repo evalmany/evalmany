@@ -1115,14 +1115,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`generateSteps` (`generate_steps`) drafts evaluation steps from criteria in one versioned call, or validates supplied steps (criteria XOR steps). The app reviews and freezes the steps before `stepsJudge` (`steps_judge`) runs. The judge grades 1..10 with value (grade-1)/9, validated inclusive score bands, threshold 0.5, and binary strict mode at threshold 1; only grade 10 is best. `conversationStepsJudge` (`conversation_steps_judge`) grades a whole Conversation. Steps, template, model and score controls are recorded for calibration. These text-model judges use the raw grade. Probability weighting comes through the provider-neutral DecisionClient score primitive with per-level probabilities; it is not implemented by this workflow",
+          "value": "`generateSteps` (`generate_steps`) drafts evaluation steps from criteria in one versioned call, or validates supplied steps (criteria XOR steps). The app reviews and freezes the steps before `stepsJudge` (`steps_judge`) runs. Exactly one of model or decisions grades: a model supplies a raw 1..10 grade; a DecisionClient supplies probabilities for the permitted integer grades in 1..10 in one score question. Bands restrict the offered decision grades; at least two must remain. Their probability-weighted expected grade uses value (grade-1)/9 on the full scale, permits interpolation between bands, and has threshold 0.5. Strict mode uses the most probable actual grade, breaks ties toward the lower grade and passes only grade 10 at threshold 1. `conversationStepsJudge` (`conversation_steps_judge`) grades a whole Conversation. Steps, template, client, reply model, questions and score controls are recorded for calibration",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#frozen-evaluation-steps",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/steps-judge.md",
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#frozen-evaluation-steps"
           ],
           "retrieved": "2026-11-23",
-          "method": "Read both judge implementations, shared spec templates and steps-judge.json fixtures; offline fake-model tests cover generation, raw and strict grades, bands, conversation evidence and calibration identity; no live model calls",
+          "method": "Read both judge implementations and the shared steps contract; offline fake-model and fake-decision tests cover generation, permitted grade levels, weighted grades, strict ties, continuous interpolation, boundary rounding, conversation evidence, usage, cancellation, client mutation rejection and calibration identity; shared steps-decisions.json fixtures pin the grade mapping in both languages; no live model calls",
           "verified": true
         }
       },

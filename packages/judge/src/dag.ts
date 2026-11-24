@@ -49,6 +49,7 @@ export interface DagJudgeOptions<I = unknown, O = unknown, E = unknown> {
   input?: ((input: I) => string | undefined) | undefined;
   output?: ((output: O) => string | undefined) | undefined;
   expected?: string | ((expected: E) => string | undefined) | undefined;
+  /** Model calls only. A specified value, including 0, requires model. Default: unset. */
   temperature?: number | undefined;
   threshold?: number | undefined;
 }
@@ -127,6 +128,12 @@ function reference<I, O, E>(options: DagJudgeOptions<I, O, E>, evalCase: EvalCas
   return evalCase.expected == null ? '(none)' : text('expected', expected(evalCase.expected), true);
 }
 
+function checkModelTemperature(options: Pick<DagJudgeOptions, 'model' | 'temperature'>): void {
+  if (options.model === undefined && options.temperature !== undefined)
+    throw new TypeError('dagJudge: temperature is only valid with model');
+  temperatureOption('dagJudge', options.temperature);
+}
+
 function checkOptions<I, O, E>(options: DagJudgeOptions<I, O, E>): CheckedGraph<I, O, E> {
   if (options.decisions !== undefined) decisionClientOf(options.decisions, 'dagJudge: decisions');
   if (options.model !== undefined || options.decisions === undefined)
@@ -137,7 +144,7 @@ function checkOptions<I, O, E>(options: DagJudgeOptions<I, O, E>): CheckedGraph<
   if (options.expected !== undefined && typeof options.expected !== 'string')
     checkFunction('dagJudge', 'expected', options.expected);
   if (typeof options.expected === 'string') checkWellFormed('dagJudge: expected', options.expected);
-  temperatureOption('dagJudge', options.temperature);
+  checkModelTemperature(options);
   unitOption('threshold', options.threshold === undefined ? 0.5 : options.threshold);
   const graph = checkGraph(options.graph);
   if (options.model === undefined) {

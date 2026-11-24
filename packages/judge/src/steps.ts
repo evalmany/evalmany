@@ -1,7 +1,8 @@
-import type { EvalCase, ModelClient, Scorer, TrialContext } from '@trialkit/core';
+import type { DecisionClient, EvalCase, ModelClient, Scorer, TrialContext } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, misuseError, sha256Hex } from '@trialkit/core/util';
 import { type Conversation, readConversation } from './conversation.js';
+import { decisionClientOf } from './decision-run.js';
 import {
   askJudge,
   checkFunction,
@@ -11,9 +12,10 @@ import {
   type JudgeSetup,
   judgeRecorder,
 } from './engine.js';
-import { checkOptions, defaultText, type JudgeOptions, referenceFrom, textFrom } from './judge.js';
+import { checkPickers, defaultText, type JudgeOptions, referenceFrom, textFrom } from './judge.js';
 import { temperatureOption } from './options.js';
 import { parseGrade, replyUnreadable } from './reply.js';
+import { decisionStepScorer, type StepsPolicy } from './steps-decisions.js';
 import {
   frozenSteps,
   gradeInBands,
@@ -28,14 +30,17 @@ import { conversationStepsV1, stepsV1 } from './templates.js';
 
 /** Score controls shared by output and conversation step judges. */
 export interface StepsOptions {
-  model: ModelClient;
+  /** Exactly one of model or decisions must grade. */
+  model?: ModelClient | undefined;
+  /** Probability-weighted grading through the core decision port. Default: none. */
+  decisions?: DecisionClient | undefined;
   /** Reviewed, frozen steps. Nonempty, ordered, nonblank strings; copied at creation. */
   steps: readonly string[];
   /** Inclusive, disjoint integer ranges from 1 through 10. Default: no restriction. */
   scoreBands?: readonly ScoreBand[] | undefined;
   /** A number from 0 to 1. Default: 0.5. Strict mode overrides it with 1. */
   threshold?: number | undefined;
-  /** Only grade 10 scores 1; all other grades score 0. Default: false. */
+  /** Only grade 10 (the modal level with decisions) scores 1. Default: false. */
   strict?: boolean | undefined;
   /** Default: the grading template id. */
   name?: string | undefined;
@@ -53,6 +58,7 @@ export interface ConversationStepsJudgeOptions<O = Conversation> extends StepsOp
 
 const COMMON = {
   model: true,
+  decisions: true,
   steps: true,
   scoreBands: true,
   threshold: true,
@@ -79,25 +85,19 @@ export function stepsJudge<I = unknown, O = unknown, E = unknown>(
   const who = 'stepsJudge';
   rejectUnknownKeys(who, options, OUTPUT_OPTIONS);
   const fixed = policy(who, options);
-  const picked = { ...options, rubric: fixed.rubric };
-  checkOptions(who, picked, undefined, undefined);
-  const reference = referenceFrom(who, picked, false);
+  checkPickers(who, options);
+  const reference = referenceFrom(who, options, false);
   const { input, output, context } = options;
-  return stepScorer<I, O, E>(options, stepsV1, fixed, (evalCase, result) =>
-    renderTemplate(stepsV1, {
-      rubric: fixed.rubric,
-      input: input
-        ? textFrom(who, 'input', input(evalCase.input), evalCase.id)
-        : defaultText(who, 'input', evalCase.input, evalCase.id),
-      output: output
-        ? textFrom(who, 'output', output(result), evalCase.id)
-        : defaultText(who, 'output', result, evalCase.id),
-      expected: reference(evalCase) ?? '(none)',
-      context: context
-        ? textFrom(who, 'context', context(evalCase, result), evalCase.id)
-        : '(none)',
-    }),
-  );
+  return stepScorer<I, O, E>(options, stepsV1, fixed, (evalCase, result) => ({
+    input: input
+      ? textFrom(who, 'input', input(evalCase.input), evalCase.id)
+      : defaultText(who, 'input', evalCase.input, evalCase.id),
+    output: output
+      ? textFrom(who, 'output', output(result), evalCase.id)
+      : defaultText(who, 'output', result, evalCase.id),
+    expected: reference(evalCase) ?? '(none)',
+    context: context ? textFrom(who, 'context', context(evalCase, result), evalCase.id) : '(none)',
+  }));
 }
 
 /** Grades every assistant decision of a complete Conversation against the same frozen steps. */
@@ -117,23 +117,22 @@ export function conversationStepsJudge<O = Conversation>(
       const read = readConversation(output ? output(result) : result);
       if ('reason' in read)
         throw misuseError(`${who}: invalid conversation for case ${evalCase.id}: ${read.reason}`);
-      return renderTemplate(conversationStepsV1, { rubric: fixed.rubric, output: read.text });
+      return { output: read.text };
     },
   );
 }
 
-interface Policy {
-  rubric: string;
-  stepsJson: string;
-  bands: readonly Readonly<ScoreBand>[];
-  threshold: number;
-  strict: boolean;
-}
-
-function policy(who: string, options: StepsOptions): Policy {
+function policy(who: string, options: StepsOptions): StepsPolicy {
   checkName(who, options.name);
   if (options.name !== undefined) stepsText(who, 'name', options.name);
-  checkModel(who, options.model);
+  if ((options.model === undefined) === (options.decisions === undefined))
+    throw new TypeError(`${who}: supply exactly one of model or decisions`);
+  if (options.decisions === undefined) checkModel(who, options.model);
+  else {
+    decisionClientOf(options.decisions, `${who}: decisions`);
+    if (options.temperature !== undefined)
+      throw new TypeError(`${who}: temperature is only valid with model`);
+  }
   temperatureOption(who, options.temperature);
   const steps = frozenSteps(who, options.steps);
   const bands = scoreBands(who, options.scoreBands);
@@ -141,6 +140,14 @@ function policy(who: string, options: StepsOptions): Policy {
   const strict = stepsStrict(who, options.strict);
   if (strict && !gradeInBands(10, bands))
     throw new RangeError(`${who}: strict requires scoreBands to include grade 10`);
+  if (
+    options.decisions !== undefined &&
+    bands.length > 0 &&
+    bands.reduce((count, band) => count + band.max - band.min + 1, 0) < 2
+  )
+    throw new RangeError(
+      `${who}: scoreBands must permit at least two grades with decisions, got ${canonicalJson(bands)}`,
+    );
   return {
     rubric: canonicalJson({ steps, scoreBands: bands }),
     stepsJson: canonicalJson(steps),
@@ -153,12 +160,16 @@ function policy(who: string, options: StepsOptions): Policy {
 function stepScorer<I, O, E>(
   options: StepsOptions,
   template: JudgeTemplate,
-  fixed: Policy,
-  render: (evalCase: EvalCase<I, E>, output: O) => { system: string; user: string },
+  fixed: StepsPolicy,
+  evidence: (evalCase: EvalCase<I, E>, output: O) => Record<string, string>,
 ): Scorer<I, O, E> {
+  if (options.decisions !== undefined)
+    return decisionStepScorer(options.decisions, template, fixed, options.name, evidence);
+  const model = options.model;
+  if (model === undefined) throw new TypeError('stepsJudge: model is required');
   const { threshold, strict, bands, stepsJson } = fixed;
   const setup: JudgeSetup = {
-    model: options.model,
+    model,
     template,
     temperature: options.temperature,
     promptSource: 'built-in',
@@ -184,7 +195,10 @@ function stepScorer<I, O, E>(
       output: O;
       ctx: TrialContext;
     }) {
-      const prompt = render(evalCase, output);
+      const prompt = renderTemplate(template, {
+        rubric: fixed.rubric,
+        ...evidence(evalCase, output),
+      });
       const reply = await askJudge(setup, prompt, ctx);
       const { grade, reason } = parseGrade(reply);
       if (!gradeInBands(grade, bands))

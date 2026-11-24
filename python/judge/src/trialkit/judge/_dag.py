@@ -132,6 +132,8 @@ def _check_options(options: _Options) -> CheckedGraph:
         check_function("dag_judge", "expected", options.expected)
     if isinstance(options.expected, str):
         check_well_formed("dag_judge: expected", options.expected)
+    if options.model is None and options.temperature is not None:
+        raise TypeError("dag_judge: temperature is only valid with model")
     check_temperature("dag_judge", options.temperature)
     unit_option("threshold", options.threshold)
     graph = check_graph(options.graph)

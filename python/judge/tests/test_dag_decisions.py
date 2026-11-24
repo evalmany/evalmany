@@ -196,6 +196,41 @@ def test_clients_and_model_requirement_are_checked_at_creation_on_every_branch()
     assert requests == []
 
 
+@pytest.mark.parametrize("temperature", [0, 1, 2])
+def test_specified_dag_temperature_requires_a_model(temperature: float) -> None:
+    client, requests = _decisions()
+    graphs: list[list[DagNode]] = [
+        _judgments(),
+        [{"id": "fixed", "kind": "verdict", "score": 1}],
+    ]
+    for create in (dag_judge, conversation_dag_judge):
+        for graph in graphs:
+            with pytest.raises(TypeError, match="dag_judge: temperature is only valid with model"):
+                create(decisions=client, graph=graph, temperature=temperature)
+            create(decisions=client, graph=graph, temperature=None)
+    assert requests == []
+
+
+@pytest.mark.parametrize("temperature", [0, 1, 2])
+def test_mixed_dag_temperature_is_sent_only_to_model_calls(temperature: float) -> None:
+    for conversation in (False, True):
+        client, requests = _decisions()
+        model, model_requests = _task_model("Extracted headings.")
+        options: dict[str, Any] = {
+            "decisions": client,
+            "model": model,
+            "graph": GRAPH,
+            "temperature": temperature,
+        }
+        judge = conversation_dag_judge(**options) if conversation else dag_judge(**options)
+        output = FIXTURE["conversation"] if conversation else FIXTURE["output"]
+        assert _score(judge, output).value == 1
+        assert len(model_requests) == 1
+        assert model_requests[0].temperature == temperature
+        assert len(requests) == 2
+        assert all(not hasattr(request, "temperature") for request in requests)
+
+
 @pytest.mark.parametrize("row", FIXTURE["badDecisionReplies"])
 def test_invalid_reply_stops_before_child_and_records_valid_usage(row: dict[str, Any]) -> None:
     requests: list[DecisionRequest] = []

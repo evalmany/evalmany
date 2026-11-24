@@ -137,7 +137,7 @@ export async function askDecisions(options: {
   const { client, state, questions, signal, addUsage } = options;
   let reply: DecisionReply;
   try {
-    reply = await client.decide({ state, questions }, signal);
+    reply = await client.decide({ state, questions: structuredClone(questions) }, signal);
   } catch (error) {
     if (error instanceof DecisionResponseError) recordUsage(addUsage, error.usage);
     throw modelCallFailed('judge', error);

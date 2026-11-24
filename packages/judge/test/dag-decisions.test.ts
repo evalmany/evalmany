@@ -188,6 +188,35 @@ it('validates clients and requires a model for task nodes on every branch at cre
   expect(fake.requests).toHaveLength(0);
 });
 
+it.each([0, 1, 2])('requires a model for a specified DAG temperature: %s', (temperature) => {
+  const fake = decisions();
+  const graphs: DagNode[][] = [judgments(), [{ id: 'fixed', kind: 'verdict', score: 1 }]];
+  for (const create of [dagJudge, conversationDagJudge]) {
+    for (const graph of graphs) {
+      expect(() => create({ decisions: fake.client, graph, temperature })).toThrow(
+        'dagJudge: temperature is only valid with model',
+      );
+      expect(() => create({ decisions: fake.client, graph, temperature: undefined })).not.toThrow();
+    }
+  }
+  expect(fake.requests).toHaveLength(0);
+});
+
+it.each([0, 1, 2])('sends mixed DAG temperature only to model calls: %s', async (temperature) => {
+  for (const conversation of [false, true]) {
+    const fake = decisions();
+    const model = taskModel('Extracted headings.');
+    const options = { decisions: fake.client, model, graph: fixture.graph, temperature };
+    const judge = conversation ? conversationDagJudge(options) : dagJudge(options);
+    const result = await score(judge, conversation ? fixture.conversation : fixture.output);
+    expect(result.value).toBe(1);
+    expect(model.requests).toHaveLength(1);
+    expect(model.requests[0]?.temperature).toBe(temperature);
+    expect(fake.requests).toHaveLength(2);
+    for (const request of fake.requests) expect(request).not.toHaveProperty('temperature');
+  }
+});
+
 it.each(fixture.badDecisionReplies)(
   'rejects an invalid $node reply before its child and preserves usage',
   async ({ node, reply }) => {

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Sequence
+from copy import deepcopy
 from typing import Any, TypeGuard, cast
 
 from trialkit.core import (
@@ -143,7 +144,7 @@ async def ask_decisions(
 ) -> tuple[dict[str, DecisionAnswer], str]:
     """Send one bounded request, account its usage and validate every answer."""
     try:
-        reply = await client.decide(DecisionRequest(state, questions))
+        reply = await client.decide(DecisionRequest(state, deepcopy(questions)))
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:
