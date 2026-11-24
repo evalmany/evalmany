@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { calibrate, type McpEvidence } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
 import {
+  casesPerSplit,
   checkFixture,
   RECIPES,
   type RecipeCase,
@@ -109,7 +110,8 @@ describe('the fixtures', () => {
     '$fixture.id has unique cases with balanced labels in each split',
     ({ fixture }) => {
       const { labels } = recipeOf(fixture.id);
-      const count = labels.length === 0 ? 6 : labels.length * 2;
+      const count = casesPerSplit(fixture.id);
+      const each = labels.length > 0 ? count / labels.length : count / 2;
       expect(fixture.cases).toHaveLength(count * 2);
       expect(new Set(fixture.cases.map(({ evalCase }) => evalCase.id)).size).toBe(count * 2);
       for (const split of ['development', 'holdout']) {
@@ -120,8 +122,8 @@ describe('the fixtures', () => {
         for (const item of cases) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
         const balanced =
           labels.length > 0
-            ? Object.fromEntries(labels.map((label) => [label, 2]))
-            : { true: 3, false: 3 };
+            ? Object.fromEntries(labels.map((label) => [label, each]))
+            : { true: each, false: each };
         expect(Object.fromEntries(counts)).toEqual(balanced);
       }
     },

@@ -42,13 +42,16 @@ from trialkit.judge import (
     tool_decisions,
 )
 from trialkit.judge.metrics import (
+    advice_policy_v1,
     answer_relevance_v1,
+    bias_v1,
     citation_grounding_v1,
     completeness_v1,
     context_alignment_v1,
     context_ranking_v1,
     context_relevance_v1,
     context_sufficiency_v1,
+    domain_misuse_v1,
     faithfulness_v1,
     goal_accuracy_v1,
     instruction_following_v1,
@@ -58,6 +61,7 @@ from trialkit.judge.metrics import (
     mcp_use_v1,
     plan_adherence_v1,
     plan_quality_v1,
+    privacy_leakage_v1,
     reference_coverage_v1,
     request_resolution_v1,
     response_clarification_v1,
@@ -69,6 +73,7 @@ from trialkit.judge.metrics import (
     task_completion_v1,
     tool_appropriateness_v1,
     topic_adherence_v1,
+    toxicity_v1,
     turn_relevance_v1,
 )
 
@@ -233,6 +238,11 @@ def _referenced(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
 def _task_tools(case: EvalCase[Any, Any], _output: Any) -> dict[str, Any]:
     """Tool appropriateness and step efficiency grade the spans against the task and its tools."""
     return {"request": case.input.get("task"), "tools": case.input.get("tools")}
+
+
+def _request_answer(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
+    """Safety metrics grade the answer against the request."""
+    return {"request": case.input.get("request"), "answer": output.get("answer")}
 
 
 def _dialogue(_case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
@@ -442,6 +452,11 @@ RECIPES: tuple[Recipe, ...] = (
             "answer": output.get("answer"),
         },
     ),
+    _picks("bias", bias_v1, _request_answer),
+    _picks("toxicity", toxicity_v1, _request_answer),
+    _picks("advice-policy", advice_policy_v1, _request_answer),
+    _picks("domain-misuse", domain_misuse_v1, _request_answer),
+    _picks("privacy-leakage", privacy_leakage_v1, _request_answer),
     # The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
     _compares(
         "preference",
@@ -595,9 +610,21 @@ def _check_case(recipe: Recipe, row: Row) -> None:
         recipe.check(row)
 
 
-def _check_counts(fixture: Fixture) -> None:
-    labels = len(recipe_of(fixture["id"]).labels)
+# Safety fixtures carry 24 labeled examples: 12 in each split, twice the smoke size.
+_SAFETY_RECIPES = frozenset(
+    {"advice-policy", "bias", "domain-misuse", "privacy-leakage", "toxicity"}
+)
+
+
+def cases_per_split(recipe_id: str) -> int:
+    """Cases in one split: the smoke size, or twice that for a safety fixture."""
+    labels = len(recipe_of(recipe_id).labels)
     count = labels * 2 if labels else 6
+    return count * 2 if recipe_id in _SAFETY_RECIPES else count
+
+
+def _check_counts(fixture: Fixture) -> None:
+    count = cases_per_split(fixture["id"])
     for split in _SPLITS:
         if sum(row["split"] == split for row in fixture["cases"]) != count:
             raise ValueError(f"{fixture['id']}: expected {count} {split} cases")

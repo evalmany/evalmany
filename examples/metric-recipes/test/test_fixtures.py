@@ -15,6 +15,7 @@ from recipes import (
     FIXTURE_DIRECTORY,
     RECIPES,
     Recipe,
+    cases_per_split,
     check_fixture,
     read_fixtures,
     recipe_judge,
@@ -116,10 +117,11 @@ def test_a_recipe_makes_a_judge_that_grades_with_its_template(recipe: Recipe) ->
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])
 def test_a_fixture_has_unique_cases_with_balanced_labels(fixture: dict[str, Any]) -> None:
     labels = recipe_of(fixture["id"]).labels
-    count = len(labels) * 2 if labels else 6
+    count = cases_per_split(fixture["id"])
+    each = count // len(labels) if labels else count // 2
     assert len(fixture["cases"]) == count * 2
     assert len({row["evalCase"]["id"] for row in fixture["cases"]}) == count * 2
-    balanced = dict.fromkeys(labels, 2) if labels else {True: 3, False: 3}
+    balanced = dict.fromkeys(labels, each) if labels else {True: each, False: each}
     for split in ("development", "holdout"):
         rows = [row for row in fixture["cases"] if row["split"] == split]
         assert len(rows) == count

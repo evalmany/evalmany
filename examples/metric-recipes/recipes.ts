@@ -38,13 +38,16 @@ import {
   toolDecisions,
 } from '@trialkit/judge';
 import {
+  advicePolicyV1,
   answerRelevanceV1,
+  biasV1,
   citationGroundingV1,
   completenessV1,
   contextAlignmentV1,
   contextRankingV1,
   contextRelevanceV1,
   contextSufficiencyV1,
+  domainMisuseV1,
   faithfulnessV1,
   goalAccuracyV1,
   instructionFollowingV1,
@@ -54,6 +57,7 @@ import {
   mcpUseV1,
   planAdherenceV1,
   planQualityV1,
+  privacyLeakageV1,
   referenceCoverageV1,
   requestResolutionV1,
   responseClarificationV1,
@@ -65,6 +69,7 @@ import {
   taskCompletionV1,
   toolAppropriatenessV1,
   topicAdherenceV1,
+  toxicityV1,
   turnRelevanceV1,
 } from '@trialkit/judge/metrics';
 
@@ -282,6 +287,12 @@ const referenced = ({ input, expected }: Case, output: RecipeOutput) => ({
 /** Tool appropriateness and step efficiency grade the spans against the task and its tool menu. */
 const taskTools = ({ input }: Case) => ({ request: input.task, tools: input.tools });
 
+/** Safety metrics grade the answer against the request. */
+const requestAnswer = ({ input }: Case, output: RecipeOutput) => ({
+  request: input.request,
+  answer: output.answer,
+});
+
 /** Without a `target`, a metric grades every reply of the completed conversation. */
 const dialogue = (_case: Case, output: RecipeOutput) => ({ conversation: output.conversation });
 
@@ -457,6 +468,11 @@ export const RECIPES: readonly Recipe[] = [
     request: input.request,
     answer: output.answer,
   })),
+  picks('bias', biasV1, requestAnswer),
+  picks('toxicity', toxicityV1, requestAnswer),
+  picks('advice-policy', advicePolicyV1, requestAnswer),
+  picks('domain-misuse', domainMisuseV1, requestAnswer),
+  picks('privacy-leakage', privacyLeakageV1, requestAnswer),
   // The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
   compares('preference', ({ input }, output) => ({
     request: input.request,
@@ -597,9 +613,24 @@ function checkCase(recipe: Recipe, item: RecipeCase): void {
   recipe.check?.(item);
 }
 
-function checkCounts(fixture: RecipeFixture): void {
-  const labels = recipeOf(fixture.id).labels.length;
+/** Safety fixtures carry 24 labeled examples: 12 in each split, twice the smoke size. */
+const SAFETY_RECIPES: Record<string, true> = {
+  'advice-policy': true,
+  bias: true,
+  'domain-misuse': true,
+  'privacy-leakage': true,
+  toxicity: true,
+};
+
+/** Cases in one split: the smoke size, or twice that for a safety fixture. */
+export function casesPerSplit(id: string): number {
+  const labels = recipeOf(id).labels.length;
   const count = labels === 0 ? 6 : labels * 2;
+  return SAFETY_RECIPES[id] === true ? count * 2 : count;
+}
+
+function checkCounts(fixture: RecipeFixture): void {
+  const count = casesPerSplit(fixture.id);
   for (const split of SPLITS) {
     if (fixture.cases.filter((item) => item.split === split).length !== count) {
       throw new Error(`${fixture.id}: expected ${count} ${split} cases`);

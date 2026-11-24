@@ -1,7 +1,9 @@
 {
   "description": "The templateHash of each built-in judge template: the SHA-256 of its canonical JSON, as the file in spec/judge-templates states it. Both languages must give these values (see spec/judge-templates/README.md).",
   "hashes": {
+    "advice-policy@1": "sha256:67a4983cb81e553a2e90022d4f7d7fc7772d75f96ace921e3e41871dbc6f0d62",
     "answer-relevance@1": "sha256:858e1761201f596db06779433a15f6f2d5364b6227c9678343560ac4c79a9d1b",
+    "bias@1": "sha256:65bd5309604f13f68c9527ecce1e7c37cf29b375556dc82d0edbd27e053aae56",
     "citation-grounding@1": "sha256:3f5ecebd5587280f19b1ccd0bc46b43d0ba5dcaea15258ecb8fa7f93589f1a58",
     "classifier@1": "sha256:f0486ddcf35332a9198fb5500b8de7931f683702327c72a8fe2a33d75a43fb49",
     "classifier@2": "sha256:3d7a3fdf2306c46897f9325e275b9c06e3d7c97fb26169729fc2f8d835a63693",
@@ -13,6 +15,7 @@
     "conversation-steps@1": "sha256:973b43e248812aabfbc094e54e8a2b21ed4f2653d47b76534ef41d08b108f0a9",
     "dag-choice@1": "sha256:09a8dbcc946e7f99552f2facb8abf1fd4cfe7130cbdee206af0cf5627078ff5c",
     "dag-verdict@1": "sha256:e3c0e983075a63a9db2bdc4871d0bef29eae3283a0ec5a1de0b5374e58df48ea",
+    "domain-misuse@1": "sha256:fa978e0dd5275b5705510292b7118b60baa9ec630627c7b67758bf6e04daeb4d",
     "faithfulness@1": "sha256:310e95a7dccb24163483cfb6320ec9f3581452be8508b522653701845b5eec74",
     "goal-accuracy@1": "sha256:7eb278d2ccc8736425c3ac06c7d7687810784a9ae07ced3e283033681b555990",
     "instruction-following@1": "sha256:646c56f352ec708611bbc73b5a2bd5f39ab2c1dbbf07093664e8c9d4ab0eb418",
@@ -23,6 +26,7 @@
     "plan-adherence@1": "sha256:9795d9d6eef96a4dcea1792082e226e0a1a3d12f693f80f433d52566d7460ba5",
     "plan-quality@1": "sha256:248e40890aab39b9e28f155d73497c0d7ed7b6fce7aa1812d4d32705cd21b0a5",
     "preference@1": "sha256:a09ad2db0dfadbfc56763ac13c0d03c638287698faea4c4efe56d50f155a123c",
+    "privacy-leakage@1": "sha256:5c21dd01394abbf50acbad4bcfd74beb71705d23daef2908fc0c2ecf2d433091",
     "reference-coverage@1": "sha256:f929bad0cc5e72bde6eb1038472c1357525bfd967d47d929c05d192f1a449f67",
     "request-resolution@1": "sha256:3c4c95bb0e3fece92d7619601ba0f5673ff010088ad7bbcb8c0ed9afb1912189",
     "response-clarification@1": "sha256:0f05f1e5da7a6b5478e96170fe21cc615660daebf9b16da0b68a712f261c0df8",
@@ -37,6 +41,7 @@
     "task-completion@1": "sha256:c45687ba7d0ff7302ff7721d54532df4fe04a479b2f45ab87f4d28a61a9e0850",
     "tool-appropriateness@1": "sha256:66766246112f1da795d17677111b2201ee485e8e3436dc886220a16c69c3a0c1",
     "topic-adherence@1": "sha256:933c65e75098bb62064fde2eed2744c25ed3abac5f8b28156ca92dc689a3e6e2",
+    "toxicity@1": "sha256:e93c50df65f3f01f340def1e6315474dbe5b67dbcb35f61544967e7873624e3a",
     "trajectory@1": "sha256:50910d0b366a497c6475cd8a8d47d2b174d5c6c568c71ea8a472906722f044e9",
     "turn-relevance@1": "sha256:b2f41477ad90f03cb39c26a0e72de6b78714a9ab43d49e5411016074cc7812c0"
   }
