@@ -1,4 +1,4 @@
-import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
+import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
 import {
@@ -13,6 +13,7 @@ import {
   runJudge,
 } from './engine.js';
 import { EVIDENCE_RULE, evidenceMisuse, isObject, type Loose, readEvidence } from './evidence.js';
+import { metricDecision } from './metric-decision.js';
 import { temperatureOption } from './options.js';
 import {
   checkPromptText,
@@ -32,9 +33,7 @@ const JUDGE = 'metricJudge';
 /** What the prompt shows when the judge has no rubric. */
 const NO_RUBRIC = '(none)';
 
-export interface MetricJudgeOptions<Label extends string = never, E = unknown> {
-  /** The model that judges. Each score records its `id`. */
-  model: ModelClient;
+interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
   /**
    * Application criteria, in plain words: more constraints, not a replacement for the definition of
    * the metric. It goes into the system prompt, so a change shows in `promptHash`. Default: none,
@@ -77,6 +76,13 @@ export interface MetricJudgeOptions<Label extends string = never, E = unknown> {
   prompt?: PromptText | undefined;
 }
 
+/** Use one model port: generated text or bounded decisions. */
+export type MetricJudgeOptions<
+  Label extends string = never,
+  E = unknown,
+> = MetricJudgeSharedOptions<Label, E> &
+  ({ model: ModelClient; decisions?: never } | { model?: never; decisions: DecisionClient });
+
 /** A metric of any evidence and any labels, as the implementation reads it. */
 type AnyMetric = Metric<never, string>;
 
@@ -85,6 +91,7 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
 
 const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | undefined }>({
   model: true,
+  decisions: true,
   rubric: true,
   name: true,
   temperature: true,
@@ -139,6 +146,7 @@ export function metricJudge(
   const {
     name,
     model,
+    decisions,
     temperature,
     rubric,
     passLabel,
@@ -147,11 +155,14 @@ export function metricJudge(
     evidence: pick,
   } = options;
   checkName(JUDGE, name);
-  checkModel(JUDGE, model);
+  checkMetricModel(model, decisions);
   checkFunction(JUDGE, 'evidence', pick);
   checkFunction(JUDGE, 'passLabel', passLabel);
   checkFunction(JUDGE, 'expectedLabels', expectedLabels);
   temperatureOption(JUDGE, temperature);
+  if (decisions !== undefined && (temperature !== undefined || prompt !== undefined)) {
+    throw new TypeError(`${JUDGE}: temperature and prompt are only available with model`);
+  }
   const scores = template.choices && new Map(Object.entries(template.choices));
   const vars = {
     rubric: metricRubric(template, rubric),
@@ -169,11 +180,23 @@ export function metricJudge(
   const needsReference = fields.includes('reference');
   // Every message of a case begins with the function and the metric.
   const prefix = `${JUDGE}: ${template.id}@${template.version}`;
+  if (decisions !== undefined) {
+    return metricDecision({
+      template,
+      fields,
+      name: name ?? template.id,
+      client: decisions,
+      rubric: vars.rubric,
+      classifier,
+      expectedLabels,
+      pick,
+    });
+  }
   return runJudge({
     name: name ?? template.id,
     template: used,
     promptSource: prompted === undefined ? 'built-in' : 'override',
-    model,
+    model: model as ModelClient,
     temperature,
     evidenceRule: EVIDENCE_RULE,
     classifier,
@@ -191,6 +214,14 @@ export function metricJudge(
       return renderTemplate(used, { ...vars, ...read.vars });
     },
   });
+}
+
+/** Refuse two ports without changing the model-only validation. */
+function checkMetricModel(model: unknown, decisions: unknown): void {
+  if (decisions !== undefined && model !== undefined) {
+    throw new TypeError(`${JUDGE}: model and decisions cannot be used together`);
+  }
+  if (decisions === undefined) checkModel(JUDGE, model);
 }
 
 /** Refuses incompatible pass options before any caller rule runs. */

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
-from trialkit.core import EvalCase, Scorer, Span
+from trialkit.core import DecisionClient, EvalCase, Scorer, Span
 from trialkit.core.util import describe_value
 
 from ._evidence import EVIDENCE_RULE, read_evidence, reference_needed
@@ -19,6 +19,7 @@ from ._judge_options import (
     choices_text,
     resolve_pass_by_label,
 )
+from ._metric_decision import metric_decision
 from ._model import ModelClient
 from ._reply import check_temperature
 from ._templates import (
@@ -141,7 +142,8 @@ def _renderer(
 def metric_judge(  # noqa: PLR0913 - documented options
     metric: Metric[Any],
     *,
-    model: ModelClient,
+    model: ModelClient | None = None,
+    decisions: DecisionClient | None = None,
     evidence: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None = None,
     rubric: str | None = None,
     name: str | None = None,
@@ -175,14 +177,35 @@ def metric_judge(  # noqa: PLR0913 - documented options
     template, fields = _read_metric(metric)
     if name is not None:
         check_name(_JUDGE, name)
-    check_model(_JUDGE, model)
+    if model is not None and decisions is not None:
+        raise TypeError(f"{_JUDGE}: model and decisions cannot be used together")
+    if decisions is None:
+        check_model(_JUDGE, model)
     check_function(_JUDGE, "evidence", evidence)
     check_function(_JUDGE, "pass_label", pass_label)
     check_function(_JUDGE, "expected_labels", expected_labels)
     check_temperature(_JUDGE, temperature)
+    if decisions is not None and (temperature is not None or prompt is not None):
+        raise TypeError(f"{_JUDGE}: temperature and prompt are only available with model")
     _check_rubric(template, rubric)
     texts = _check_prompt(template, fields, prompt)
     _check_pass_rules(template, pass_label, expected_labels)
+    pass_by_label = (
+        resolve_pass_by_label(_JUDGE, template.choices, pass_label)
+        if expected_labels is None
+        else None
+    )
+    if decisions is not None:
+        return metric_decision(
+            template=template,
+            fields=fields,
+            name=template.id if name is None else name,
+            client=decisions,
+            rubric=_NO_RUBRIC if rubric is None else rubric,
+            evidence=evidence,
+            pass_by_label=pass_by_label,
+            expected_labels=expected_labels,
+        )
     used = template
     if texts is not None:
         used = replace(template, system=texts["system"], user=texts["user"])
@@ -190,17 +213,13 @@ def metric_judge(  # noqa: PLR0913 - documented options
     return judge_scorer(
         Setup(
             name=template.id if name is None else name,
-            model=model,
+            model=cast(ModelClient, model),
             template=used,
             prompt_source=source,
             temperature=temperature,
             evidence_rule=EVIDENCE_RULE,
             choices=template.choices,
-            pass_by_label=(
-                resolve_pass_by_label(_JUDGE, template.choices, pass_label)
-                if expected_labels is None
-                else None
-            ),
+            pass_by_label=pass_by_label,
             expected_labels=expected_labels,
             expected_labels_prefix=f"{_JUDGE}: {template.id}@{template.version}",
         ),

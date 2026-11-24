@@ -299,10 +299,14 @@ def recorder(
     return record
 
 
-def _expected_labels(setup: Setup, case: EvalCase[Any, Any]) -> list[str] | None:
-    if setup.expected_labels is None:
+def _expected_labels(
+    prefix: str,
+    choices: Mapping[str, float] | None,
+    picker: Callable[[Any], str | Sequence[str]] | None,
+    case: EvalCase[Any, Any],
+) -> list[str] | None:
+    if picker is None:
         return None
-    prefix = setup.expected_labels_prefix
     if case.expected is None:
         raise misuse(
             TypeError(
@@ -310,14 +314,14 @@ def _expected_labels(setup: Setup, case: EvalCase[Any, Any]) -> list[str] | None
                 f"{case.id}, got undefined"
             )
         )
-    result: object = setup.expected_labels(case.expected)
+    result: object = picker(case.expected)
     if isinstance(result, str):
         labels: Sequence[object] = [result]
     elif isinstance(result, Sequence):
         labels = result
     else:
         labels = []
-    choices = setup.choices or {}
+    choices = choices or {}
     if not labels or any(not isinstance(label, str) or label not in choices for label in labels):
         allowed = ", ".join(describe_value(label) for label in choices)
         raise misuse(
@@ -341,7 +345,9 @@ def judge_scorer(
 
     @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}")
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
-        expected_labels = _expected_labels(setup, case)
+        expected_labels = _expected_labels(
+            setup.expected_labels_prefix, setup.choices, setup.expected_labels, case
+        )
         system, user = render(case, raw, ctx.spans)
         reply = await ask_judge(setup, system, user, ctx)
         value, passed, reason, label = _read(reply, setup.choices, setup.pass_by_label)

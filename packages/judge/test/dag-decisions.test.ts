@@ -422,7 +422,7 @@ it('sends only selected evidence and delegates the original arguments without ch
   });
 });
 
-it('preserves legacy identity and includes decision-client identity without depending on the path', async () => {
+it('preserves legacy identity and binds decision identity to visited nodes', async () => {
   const replies = fixture.paths[1]?.replies;
   if (!replies) throw new Error('missing complete path');
   const model = fakeModel(replies.map((json) => ({ json })));
@@ -466,8 +466,64 @@ it('preserves legacy identity and includes decision-client identity without depe
       ),
     ),
   );
-  expect(new Set(differentPaths.map((record) => record['settingsHash'])).size).toBe(1);
+  expect(new Set(differentPaths.map((record) => record['settingsHash'])).size).toBe(2);
+  expect(differentPaths[0]?.['settingsHash']).not.toBe(differentPaths[1]?.['settingsHash']);
+  expect(new Set(differentPaths.slice(1).map((record) => record['settingsHash'])).size).toBe(1);
 });
+
+it.each(['mixed', 'decisions-only'] as const)(
+  'calibration detects changed and swapped decision reply models on the same %s path',
+  async (mode) => {
+    const client = fromDecisionFunction('fake:decisions', (request) => {
+      const name = request.questions[0]?.name;
+      const state = request.state as { input: string };
+      return {
+        model:
+          (name === 'order' && state.input === 'second') ||
+          (name === 'present' && state.input === 'swapped')
+            ? 'decision-b'
+            : 'decision-a',
+        answers: complete.filter((answer) => answer.name === name),
+      };
+    });
+    const model = fakeModel(() => ({ json: { text: 'Extracted.', reason: 'Read.' } }));
+    const judge = dagJudge({
+      decisions: client,
+      graph: mode === 'mixed' ? fixture.graph : judgments(),
+      ...(mode === 'mixed' && { model }),
+    });
+    const run = (input: string) =>
+      judge.score({ evalCase: aCase(input, input), output: fixture.output, ctx: fakeContext() });
+    const first = judgeData(await run('first'));
+    const second = judgeData(await run('second'));
+    const swapped = judgeData(await run('swapped'));
+    expect(first['decisionReplyModels']).toEqual([
+      { node: 'order', model: 'decision-a' },
+      { node: 'present', model: 'decision-a' },
+    ]);
+    expect(second['decisionReplyModels']).toEqual([
+      { node: 'order', model: 'decision-b' },
+      { node: 'present', model: 'decision-a' },
+    ]);
+    expect(swapped['decisionReplyModels']).toEqual([
+      { node: 'order', model: 'decision-a' },
+      { node: 'present', model: 'decision-b' },
+    ]);
+    expect(first['settingsHash']).not.toBe(second['settingsHash']);
+    expect(second['settingsHash']).not.toBe(swapped['settingsHash']);
+    if (mode === 'mixed') expect(second['replyModel']).toBe('fake-model-1');
+    await expect(
+      calibrate(
+        judge,
+        [
+          { evalCase: aCase('second', 'second'), output: fixture.output, label: true },
+          { evalCase: aCase('swapped', 'swapped'), output: fixture.output, label: true },
+        ],
+        { concurrency: 1 },
+      ),
+    ).rejects.toThrow('settingsHash');
+  },
+);
 
 it.each(['mixed', 'decisions-only'] as const)(
   'windows conversation evidence for %s decision calls',

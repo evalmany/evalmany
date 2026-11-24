@@ -20,7 +20,7 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import call_in_thread
+from trialkit.core.internal import call_in_thread, utf16_order
 from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex
 
 from ._conversation import Conversation, ConversationProblem, read_conversation
@@ -396,6 +396,7 @@ def _create(
         }
         path: list[DagPathEntry] = []
         node_id, label, reply_model = graph.root, None, None
+        decision_reply_models: dict[str, str] | None = {} if options.decisions is not None else None
         while True:
             _cancelled()
             node = graph.nodes[node_id]
@@ -404,6 +405,19 @@ def _create(
                 _cancelled()
                 if identity is None:
                     identity = _identity(options, graph, window)
+                judge = {
+                    **identity,
+                    **({"replyModel": reply_model} if reply_model is not None else {}),
+                }
+                if decision_reply_models is not None:
+                    models = [
+                        {"node": node_id, "model": decision_reply_models[node_id]}
+                        for node_id in sorted(decision_reply_models, key=utf16_order)
+                    ]
+                    judge["decisionReplyModels"] = models
+                    judge["settingsHash"] = _hash(
+                        {"settingsHash": identity["settingsHash"], "decisionReplyModels": models}
+                    )
                 return _finish(
                     result,
                     node,
@@ -411,14 +425,13 @@ def _create(
                     {
                         "label": label,
                         "selected": selected,
-                        "judge": {
-                            **identity,
-                            **({"replyModel": reply_model} if reply_model is not None else {}),
-                        },
+                        "judge": judge,
                     },
                 )
             context = canonical_json({**evidence, "path": path})
             entry, model = await _visit(node, options, context, ctx)
+            if node["kind"] == "judgment" and decision_reply_models is not None:
+                decision_reply_models[node["id"]] = model
             if reply_model is None:
                 reply_model = model
             path.append(entry)

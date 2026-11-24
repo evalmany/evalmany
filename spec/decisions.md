@@ -21,6 +21,51 @@ In strict mode each applicable yes/no question passes if its probability is at l
 
 `data.judge` identifies the client, reply model, version and canonical SHA-256 hash of normalized questions, including weights and credits. Its settings hash also covers threshold and strict. The calibration identity includes the reply model for a decision judge. The state picker is application code; change version when it changes. The score remains an ordinary score in trialkit reports.
 
+## Built-in metric questions
+
+Every built-in metric has a versioned decision set. Verdict sets are authored in
+`judge-templates/decision-sets.v1.yaml`; choice sets are generated from the metric definition and
+its label credits. The generator checks every set with the decision judge's question validator and
+refuses a question that names an evidence field the metric does not declare. It checks exact field
+names and explicit `state.field` or `state["field"]` references. The trusted `rubric` is also
+available to every metric. The [coverage table](judge-templates/decision-sets.md) maps
+each verdict definition's passing and failing edges to its questions. The generator writes the
+immutable language copies and their hashes. A set has a version, a threshold and ordered questions.
+Its hash covers all three. Change the set version when a released set changes.
+
+`metricJudge(metric, { decisions })` / `metric_judge(metric, decisions=...)` selects the decision
+port instead of the model port. Exactly one of `model` and `decisions` is required. The decision
+path accepts only an unchanged built-in metric, checked when the judge is made. A custom template
+has no question set. Prompt overrides and temperature apply only to the model port and are
+rejected with `decisions`.
+
+The state contains only the metric's validated, normalized evidence fields and a `rubric` field.
+Structured fields are JSON values, not JSON strings; `successCriteria` remains the numbered text
+of the metric evidence contract. The rubric is the trusted application constraint, or `(none)`.
+Other state fields are untrusted evidence. Conversation and MCP fields use the same target
+projection as the model judge. Every question of a metric with `target` states that the target
+selects one assistant reply, or every assistant reply when null. Each reply is judged against its
+own preceding prefix; later turns cannot justify it. The picker and required-reference checks are
+the same as for the model path. No other case fields, including expected labels, are sent.
+
+The decision judge validates and scores the reply. A verdict metric returns its weighted value and
+passes at its set threshold of 0.8. The `citation-grounding` set gives `no citations` credit 1,
+the same as valid citations. The shared `fixtures/decisions/metric-verdict-edges.json` tests
+probability boundaries separately. `fixtures/decisions/metric-verdict-recipes.json` selects one
+human-labeled passing case and one failing case from each metric's recipe fixture. It records the
+evidence selectors, scripted answers and a failing edge linked to its question in the coverage
+table. Plan-adherence cases pin independent steps and producer results that are present or absent
+at a consumer. Both languages read the original recipe evidence and recorded spans, and check the
+declared consumer container and field before scoring: structured values must match exactly, while
+prose must contain the complete bin and value at token boundaries. The scripts are fake decision
+responses, not measurements of a decision model's accuracy. A choice metric selects the most
+probable label, breaking ties in
+UTF-16 label order. Its score is that label's template credit; `passLabel` or `expectedLabels`
+determines its pass just as for a model judge. `data.questions` retains the full probability-based
+breakdown and `data.confidence` the minimum question confidence. `data.label` records a choice.
+The judge identity covers the metric template, decision set version and hash, rubric, threshold,
+evidence rule and choice pass rule. Calibration compares the choice label or verdict as usual.
+
 ## Providers
 
 TypeSafe sends `POST /v1/systemone` with model, state and questions keyed by name. Kinds map to `noul`, `score` and `choice`; `instructions` holds text. Score criteria are level strings. Choice criteria map each option to the same string. Answers are keyed by name: `noul`, score probabilities by zero-based index, or choice probabilities by option. The response model and usage are retained.

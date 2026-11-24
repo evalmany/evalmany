@@ -1227,23 +1227,43 @@
         }
       },
       "jevModes": {
-        "feature": "Jev hybrid and system_one modes for built-in metrics",
+        "feature": "Jev system_one mode for built-in metrics",
         "group": "Judge types and custom metrics",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/129",
+        "status": "parity",
         "tool": {
-          "value": "Many built-in metrics offer hybrid and system_one modes that replace LLM decisions with Jev probabilities",
+          "value": "Many built-in metrics offer system_one mode, which replaces LLM decisions with Jev probabilities",
           "source": "https://deepeval.com/docs/evaluation-eval-modes",
           "retrieved": "2026-11-23",
           "method": "Read the cited evaluation modes documentation; feature description, not a live model run",
           "verified": true
         },
         "trialkit": {
-          "value": "Built-in metrics do not have these modes. Versioned decision question sets for built-in metrics are planned. Hybrid extract-then-decide is not offered because metric templates are single-call verdicts, not extract/decide pipelines",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#9-model-port",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md"],
+          "value": "Every built-in metric can use a decision client and a versioned question set in a single system_one call",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#built-in-metric-questions",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges"
+          ],
           "retrieved": "2026-11-23",
-          "method": "Read the decision contract and model-port design; documented behavior, not a live model run",
+          "method": "Read the decision contract and metric judge documentation; fake-client tests, not a live model run",
+          "verified": true
+        }
+      },
+      "jevHybrid": {
+        "feature": "Jev hybrid mode for built-in metrics",
+        "group": "Judge types and custom metrics",
+        "status": "out of scope",
+        "tool": {
+          "value": "Many built-in metrics offer hybrid mode, which extracts with an LLM and then uses Jev probabilities to decide",
+          "source": "https://deepeval.com/docs/evaluation-eval-modes",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited evaluation modes documentation; feature description, not a live model run",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Hybrid extract-then-decide is not offered because metric templates are single-call verdicts, not extract/decide pipelines",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#built-in-metric-questions",
+          "retrieved": "2026-11-23",
+          "method": "Read the decision contract and metric judge documentation; documented behavior, not a live model run",
           "verified": true
         }
       },

@@ -38,13 +38,16 @@ function copyOfRepository() {
   for (const folder of ['spec/judge-templates', 'spec/generation-templates']) {
     cpSync(join(repoRoot, folder), join(root, folder), { recursive: true });
   }
-  for (const name of ['templates', 'metrics', 'generation-templates']) {
+  for (const name of ['templates', 'metrics', 'generation-templates', 'metric-decisions']) {
     copyFile(`packages/judge/src/${name}.ts`);
   }
   for (const name of readdirSync(join(repoRoot, PYTHON))) {
-    if (name.endsWith('.json') || name === 'metrics.py') copyFile(`${PYTHON}/${name}`);
+    if (name.endsWith('.json') || name === 'metrics.py' || name === '_metric_decisions.py') {
+      copyFile(`${PYTHON}/${name}`);
+    }
   }
   copyFile('spec/fixtures/judge-template-hashes.json');
+  copyFile('spec/fixtures/decisions/metric-set-hashes.json');
   copyFile(ROWS);
   copyFile('spec/fixtures/judge-prompts/cases.json');
   return root;
@@ -76,7 +79,173 @@ describe('the generated files', () => {
   });
 });
 
+/** Every semicolon-delimited edge must name existing questions for that metric. */
+function edgeProblems(name, column, text, count) {
+  const problems = [];
+  for (const edge of text.split(';')) {
+    const match = /^.+ \((`q[1-9]\d*`(?:, `q[1-9]\d*`)*)\)$/.exec(edge.trim());
+    if (!match) {
+      problems.push(`${name}: ${column} edge has no question mapping: ${edge.trim()}`);
+      continue;
+    }
+    for (const reference of match[1].matchAll(/`q(\d+)`/g)) {
+      if (Number(reference[1]) > count) {
+        problems.push(`${name}: ${column} edge names missing ${reference[0]}`);
+      }
+    }
+  }
+  return problems;
+}
+
+function coverageProblems(sets, table) {
+  const problems = [];
+  const rows = table
+    .split('\n')
+    .filter((line) => line.startsWith('| `'))
+    .map((line) =>
+      line
+        .split('|')
+        .slice(1, 4)
+        .map((cell) => cell.trim()),
+    );
+  const names = rows.map(([name]) => name.slice(1, -1));
+  if (JSON.stringify([...names].sort()) !== JSON.stringify(Object.keys(sets).sort())) {
+    problems.push('coverage rows must name every verdict set exactly once');
+  }
+  for (const [name, passing, failing] of rows) {
+    const questions = sets[name.slice(1, -1)]?.questions;
+    if (!questions) continue;
+    problems.push(...edgeProblems(name, 'passing', passing, questions.length));
+    problems.push(...edgeProblems(name, 'failing', failing, questions.length));
+  }
+  return problems;
+}
+
+it('maps every verdict coverage edge to an existing question', () => {
+  const sets = parse(read(repoRoot, 'spec/judge-templates/decision-sets.v1.yaml'));
+  const table = read(repoRoot, 'spec/judge-templates/decision-sets.md');
+  expect(coverageProblems(sets, table)).toEqual([]);
+  const missing = table.replace('Relevant false answer (`q1`)', 'Relevant false answer');
+  expect(coverageProblems(sets, missing)).toContain(
+    '`answer-relevance`: passing edge has no question mapping: Relevant false answer',
+  );
+  const unknown = table.replace('Relevant false answer (`q1`)', 'Relevant false answer (`q9`)');
+  expect(coverageProblems(sets, unknown)).toContain(
+    '`answer-relevance`: passing edge names missing `q9`',
+  );
+});
+
+it('maps each shared verdict fail edge to its fixture question', () => {
+  const table = read(repoRoot, 'spec/judge-templates/decision-sets.md');
+  const { cases } = JSON.parse(read(repoRoot, 'spec/fixtures/decisions/metric-verdict-edges.json'));
+  const sets = parse(read(repoRoot, 'spec/judge-templates/decision-sets.v1.yaml'));
+  expect(cases.map((row) => row.metric.split('@')[0]).sort()).toEqual(Object.keys(sets).sort());
+  for (const { metric, failQuestion, failEdge } of cases) {
+    const line = table.split('\n').find((item) => item.startsWith(`| \`${metric.split('@')[0]}\``));
+    expect(line).toBeDefined();
+    const edge = line
+      ?.split('|')[3]
+      .split(';')
+      .find((item) => item.trim().startsWith(`${failEdge} (`));
+    expect(edge, `${metric}: ${failEdge}`).toContain(`\`${failQuestion}\``);
+  }
+});
+
+/** A fixture edge must be present in the metric's failing column with its named question. */
+function recipeEdgeMapped(table, metric, failure) {
+  const id = metric.split('@')[0];
+  const line = table.split('\n').find((item) => item.startsWith(`| \`${id}\``));
+  const edge = line
+    ?.split('|')[3]
+    .split(';')
+    .find((item) => item.trim().startsWith(`${failure.edge} (`));
+  return edge?.includes(`\`${failure.question}\``) ?? false;
+}
+
+it('maps every labeled recipe failure to the coverage question for its edge', () => {
+  const table = read(repoRoot, 'spec/judge-templates/decision-sets.md');
+  const { cases } = JSON.parse(
+    read(repoRoot, 'spec/fixtures/decisions/metric-verdict-recipes.json'),
+  );
+  const sets = parse(read(repoRoot, 'spec/judge-templates/decision-sets.v1.yaml'));
+  expect(cases.map((row) => row.metric.split('@')[0]).sort()).toEqual(Object.keys(sets).sort());
+  for (const row of cases) {
+    const failures = [row.fail, ...(row.additional ?? []).filter((item) => item.label === false)];
+    for (const failure of failures) {
+      expect(recipeEdgeMapped(table, row.metric, failure), `${row.metric}: ${failure.case}`).toBe(
+        true,
+      );
+    }
+  }
+  const repeated = cases.find((row) => row.metric === 'step-efficiency@1').fail;
+  expect(repeated.question).toBe('q2');
+  expect(recipeEdgeMapped(table, 'step-efficiency@1', { ...repeated, question: 'q1' })).toBe(false);
+});
+
 describe('generateTemplates', () => {
+  it('refuses a missing or invalid verdict set without writing any generated file', async () => {
+    const root = copyOfRepository();
+    const path = 'spec/judge-templates/decision-sets.v1.yaml';
+    const sets = parse(read(root, path));
+    const original = sets.faithfulness;
+    delete sets.faithfulness;
+    write(root, path, stringify(sets));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      'faithfulness@1: missing decision question set',
+    ]);
+    expect(snapshot(root)).toEqual(before);
+    sets.faithfulness = { ...original, threshold: 2 };
+    write(root, path, stringify(sets));
+    const invalid = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      expect.stringContaining('faithfulness@1: invalid decision set: decisionJudge: threshold'),
+    ]);
+    expect(snapshot(root)).toEqual(invalid);
+  });
+  it('refuses undeclared evidence fields in authored and derived questions', async () => {
+    for (const [reference, field] of [
+      ['reference', 'reference'],
+      ['state.secret', 'secret'],
+      ['state["private"]', 'private'],
+    ]) {
+      const root = copyOfRepository();
+      const path = 'spec/judge-templates/decision-sets.v1.yaml';
+      const sets = parse(read(root, path));
+      sets.faithfulness.questions[0].text += ` Compare ${reference}.`;
+      write(root, path, stringify(sets));
+      const before = snapshot(root);
+      expect(await problemsOf(generateTemplates({ root }))).toEqual([
+        `faithfulness@1: questions[0] names undeclared evidence field ${field}`,
+      ]);
+      expect(snapshot(root)).toEqual(before);
+    }
+
+    for (const field of ['plan', 'answer']) {
+      const choiceRoot = copyOfRepository();
+      const choicePath = 'spec/judge-templates/metrics/context-sufficiency.yaml';
+      const choice = parse(read(choiceRoot, choicePath));
+      choice.definition += ` Compare ${field}.`;
+      write(choiceRoot, choicePath, stringify(choice));
+      const choiceBefore = snapshot(choiceRoot);
+      expect(await problemsOf(generateTemplates({ root: choiceRoot }))).toEqual([
+        `context-sufficiency@1: questions[0] names undeclared evidence field ${field}`,
+      ]);
+      expect(snapshot(choiceRoot)).toEqual(choiceBefore);
+    }
+  });
+
+  it('accepts explicit references to declared evidence and the trusted rubric', async () => {
+    const root = copyOfRepository();
+    const path = 'spec/judge-templates/decision-sets.v1.yaml';
+    const sets = parse(read(root, path));
+    sets.faithfulness.questions[0].text += ' Read state.answer and state["rubric"].';
+    write(root, path, stringify(sets));
+    const changed = await generateTemplates({ root });
+    expect(changed).toContain('packages/judge/src/metric-decisions.ts');
+    expect(await generateTemplates({ root, check: true })).toEqual([]);
+  });
+
   it('does not read CLI arguments when imported through a junction or symlink', () => {
     const folder = scratch('generator-link-');
     const link = join(folder, 'repo');
@@ -183,6 +352,8 @@ describe('generateTemplates', () => {
       'spec/judge-templates/faithfulness.v1.json',
       'packages/judge/src/metrics.ts',
       `${PYTHON}/faithfulness.v1.json`,
+      'packages/judge/src/metric-decisions.ts',
+      `${PYTHON}/_metric_decisions.py`,
       'spec/fixtures/judge-template-hashes.json',
       ROWS,
     ];

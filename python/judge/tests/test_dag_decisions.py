@@ -465,7 +465,7 @@ def test_selected_evidence_and_delegate_preserve_original_arguments_and_pass_rul
     }
 
 
-def test_legacy_identity_is_unchanged_and_decision_identity_is_path_independent() -> None:
+def test_legacy_identity_is_unchanged_and_decision_identity_names_nodes() -> None:
     replies = FIXTURE["paths"][1]["replies"]
     calls: list[ModelRequest] = []
 
@@ -512,7 +512,56 @@ def test_legacy_identity_is_unchanged_and_decision_identity_is_path_independent(
                 "judge"
             ]["settingsHash"]
         )
-    assert len(set(identities)) == 1
+    assert len(set(identities)) == 2
+    assert identities[0] != identities[1]
+    assert len(set(identities[1:])) == 1
+
+
+@pytest.mark.parametrize("mode", ["mixed", "decisions-only"])
+def test_calibration_detects_changed_and_swapped_decision_reply_models(mode: str) -> None:
+    def decide(request: DecisionRequest) -> DecisionReply:
+        name = request.questions[0]["name"]
+        changed = (name == "order" and request.state["input"] == "second") or (
+            name == "present" and request.state["input"] == "swapped"
+        )
+        model = "decision-b" if changed else "decision-a"
+        return DecisionReply(model, [answer for answer in COMPLETE if answer["name"] == name])
+
+    client = from_decision_function("fake:decisions", decide)
+    model, _ = _task_model("Extracted.")
+    judge = dag_judge(
+        decisions=client,
+        graph=GRAPH if mode == "mixed" else _judgments(),
+        model=model if mode == "mixed" else None,
+    )
+    first_case = EvalCase("first", "first")
+    second_case = EvalCase("second", "second")
+    swapped_case = EvalCase("swapped", "swapped")
+    first = asyncio.run(_score_async(judge, case=first_case)).data["judge"]
+    second = asyncio.run(_score_async(judge, case=second_case)).data["judge"]
+    swapped = asyncio.run(_score_async(judge, case=swapped_case)).data["judge"]
+    assert first["decisionReplyModels"] == [
+        {"node": "order", "model": "decision-a"},
+        {"node": "present", "model": "decision-a"},
+    ]
+    assert second["decisionReplyModels"] == [
+        {"node": "order", "model": "decision-b"},
+        {"node": "present", "model": "decision-a"},
+    ]
+    assert swapped["decisionReplyModels"] == [
+        {"node": "order", "model": "decision-a"},
+        {"node": "present", "model": "decision-b"},
+    ]
+    assert first["settingsHash"] != second["settingsHash"]
+    assert second["settingsHash"] != swapped["settingsHash"]
+    if mode == "mixed":
+        assert second["replyModel"] == "fake-model-1"
+    labeled = [
+        LabeledOutput(second_case, FIXTURE["output"], label=True),
+        LabeledOutput(swapped_case, FIXTURE["output"], label=True),
+    ]
+    with pytest.raises(TypeError, match="settingsHash"):
+        asyncio.run(calibrate(judge, labeled, concurrency=1))
 
 
 @pytest.mark.parametrize("mode", ["mixed", "decisions-only"])

@@ -131,7 +131,7 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
 }
 
 /** Validates a per-case label set before making a model call. */
-function labelsForCase<E>(
+export function labelsForCase<E>(
   prefix: string,
   classifier: ResolvedClassifier,
   picker: (expected: E) => string | readonly string[] | undefined,

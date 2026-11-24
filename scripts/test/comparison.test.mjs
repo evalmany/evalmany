@@ -232,6 +232,15 @@ test('every feature row has a valid status, and only a gap has a plan', () => {
   }
 });
 
+test('distinguishes system_one parity from out-of-scope hybrid evaluation', () => {
+  const { jevModes, jevHybrid } = data.checklists.DeepEval;
+  assert.equal(jevModes.status, 'parity');
+  assert.match(jevModes.feature, /system_one/);
+  assert.doesNotMatch(jevModes.feature, /hybrid/i);
+  assert.equal(jevHybrid.status, 'out of scope');
+  assert.match(jevHybrid.trialkit.value, /single-call.*not extract\/decide/);
+});
+
 // The cells of a Markdown table row.
 const cells = (line) =>
   line
@@ -378,15 +387,21 @@ test('a matrix with groups gives every row one, and each group is one run of row
 });
 
 test('every gap links the issue that plans it', () => {
-  const gaps = allRows.filter(({ row }) => row.status === 'gap');
-  assert.ok(gaps.length > 0);
-  for (const { section, key, row } of gaps) {
+  const checkGap = ({ section, key, row }) =>
     assert.match(
-      row.plan,
+      row.plan ?? '',
       /^https:\/\/github\.com\/lzehrung\/trialkit\/issues\/\d+$/,
       `${section}.${key}`,
     );
-  }
+  for (const gap of allRows.filter(({ row }) => row.status === 'gap')) checkGap(gap);
+  const parity = allRows.find(({ row }) => row.status === 'parity');
+  assert.ok(parity);
+  const gap = structuredClone(parity);
+  gap.row.status = 'gap';
+  delete gap.row.plan;
+  assert.throws(() => checkGap(gap), assert.AssertionError);
+  gap.row.plan = 'https://github.com/lzehrung/trialkit/issues/129';
+  assert.doesNotThrow(() => checkGap(gap));
 });
 
 const isPending = (fact) => /\bpending\b/i.test(fact.value);
@@ -413,8 +428,13 @@ test('a fact that names pending work is a gap, cites its pull request and stays 
   assert.deepEqual(pendingProblems(allRows), []);
   // No row is pending once its recipe merges, so each rule is shown on a changed copy of a row.
   const pullRequest = 'https://github.com/lzehrung/trialkit/pull/64';
-  const gap = allRows.find(({ row }) => row.status === 'gap');
   const parity = allRows.find(({ row }) => row.status === 'parity');
+  assert.ok(parity);
+  const gap = structuredClone(parity);
+  gap.row.status = 'gap';
+  gap.row.trialkit.source = 'https://example.com/source';
+  gap.row.trialkit.also = [];
+  gap.row.trialkit.verified = true;
   const problems = ({ row }, ...changes) => {
     const copy = structuredClone(row);
     for (const change of changes) change(copy.trialkit);
@@ -466,6 +486,11 @@ test('the README block links each page by its public address and counts the stat
   const matrix = Object.values(data.features.DeepEval);
   const checklist = Object.values(data.checklists.DeepEval);
   const count = (rows, wanted) => rows.filter(({ status }) => status === wanted).length;
+  const checkGapCount = (line, rows) => {
+    const gaps = count(rows, 'gap');
+    if (gaps === 0) assert.ok(!line.includes('It is behind on'));
+    else assert.ok(line.includes(`It is behind on ${gaps}, each with a plan.`));
+  };
   const base = `${publicUrl}/comparison/`;
   assert.ok(matrixLine.includes(`](${base}#feature-matrix-against-deepeval)`));
   assert.ok(matrixLine.includes(`${matrix.length} features`));
@@ -475,6 +500,7 @@ test('the README block links each page by its public address and counts the stat
     ),
   );
   assert.ok(matrixLine.includes(`It leaves ${count(matrix, 'out of scope')} out of scope.`));
+  checkGapCount(matrixLine, matrix);
   assert.ok(checklistLine.includes(`](${base}deepeval-checklist/)`));
   assert.ok(checklistLine.includes(`${checklist.length} metrics`));
   assert.ok(
@@ -482,7 +508,27 @@ test('the README block links each page by its public address and counts the stat
       `ahead on ${count(checklist, 'ahead')} and at parity on ${count(checklist, 'parity')}.`,
     ),
   );
-  assert.ok(checklistLine.includes(`behind on ${count(checklist, 'gap')}, each with a plan.`));
+  checkGapCount(checklistLine, checklist);
+  for (const hasGap of [false, true]) {
+    const changed = structuredClone(data);
+    const rows = Object.values(changed.checklists.DeepEval);
+    assert.ok(rows.length > 0);
+    for (const row of rows) {
+      if (row.status === 'gap') {
+        row.status = 'parity';
+        delete row.plan;
+      }
+    }
+    if (hasGap) {
+      rows[0].status = 'gap';
+      rows[0].plan = 'https://github.com/lzehrung/trialkit/issues/129';
+    }
+    const line = renderComparison(changed)
+      .split('\n')
+      .find((item) => item.includes(`](${base}deepeval-checklist/)`));
+    assert.ok(line);
+    checkGapCount(line, rows);
+  }
   assert.ok(!checklistLine.includes('By group'));
 });
 

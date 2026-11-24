@@ -278,6 +278,7 @@ async function visitDecision(
   client: DecisionClient,
   context: string,
   ctx: TrialContext,
+  decisionReplyModels: Map<string, string> | undefined,
 ) {
   const question: DecisionQuestion =
     node.labels === undefined
@@ -291,6 +292,7 @@ async function visitDecision(
     addUsage: (usage) => ctx.addUsage(usage),
   });
   checkActive(ctx);
+  decisionReplyModels?.set(node.id, model);
   const reply = answers.get(node.id) as Exclude<DecisionAnswer, { kind: 'score' }>;
   let answer: string | boolean;
   let probabilities: Readonly<Record<string, number>>;
@@ -334,9 +336,10 @@ async function visit(
   options: Pick<DagJudgeOptions, 'model' | 'decisions' | 'temperature'>,
   context: string,
   ctx: TrialContext,
+  decisionReplyModels: Map<string, string> | undefined,
 ) {
   if (node.kind === 'judgment' && options.decisions !== undefined)
-    return visitDecision(node, options.decisions, context, ctx);
+    return visitDecision(node, options.decisions, context, ctx, decisionReplyModels);
   let template: JudgeTemplate | GenerationTemplate = dagTaskV1;
   if (node.kind === 'judgment') template = node.labels === undefined ? dagVerdictV1 : dagChoiceV1;
   const labels = node.kind === 'judgment' ? (node.labels ?? []) : [];
@@ -408,6 +411,41 @@ function finish<I, O, E>(
   };
 }
 
+async function addDecisionIdentity(
+  judge: Record<string, unknown>,
+  decisionReplyModels: Map<string, string>,
+): Promise<void> {
+  const models = [...decisionReplyModels]
+    .sort(([a], [b]) => {
+      if (a < b) return -1;
+      if (a > b) return 1;
+      return 0;
+    })
+    .map(([node, model]) => ({ node, model }));
+  judge['decisionReplyModels'] = models;
+  judge['settingsHash'] = await hash({
+    settingsHash: judge['settingsHash'],
+    decisionReplyModels: models,
+  });
+}
+
+function evidenceFor<I, O, E>(
+  options: DagJudgeOptions<I, O, E>,
+  selected: Selected,
+  evalCase: EvalCase<I, E>,
+  window: DagTurnWindow | undefined,
+) {
+  let input = selected.text;
+  if (window === undefined || options.input !== undefined) {
+    input = text(
+      'input',
+      options.input === undefined ? evalCase.input : options.input(evalCase.input),
+      options.input !== undefined,
+    );
+  }
+  return { input, output: selected.text, expected: reference(options, evalCase) };
+}
+
 function createDag<I, O, E>(
   options: DagJudgeOptions<I, O, E>,
   select: (output: O) => Selected,
@@ -448,23 +486,12 @@ function createDag<I, O, E>(
     version: 'dag@1',
     async score(args) {
       const selected = select(args.output);
-      let input = selected.text;
-      if (window === undefined || options.input !== undefined) {
-        input = text(
-          'input',
-          options.input === undefined ? args.evalCase.input : options.input(args.evalCase.input),
-          options.input !== undefined,
-        );
-      }
-      const evidence = {
-        input,
-        output: selected.text,
-        expected: reference(options, args.evalCase),
-      };
+      const evidence = evidenceFor(options, selected, args.evalCase, window);
       const path: DagPathEntry[] = [];
       let id = graph.root;
       let label: string | undefined;
       let replyModel: string | undefined;
+      const decisionReplyModels = decisions === undefined ? undefined : new Map<string, string>();
       for (;;) {
         checkActive(args.ctx);
         const node = graph.nodes.get(id) as DagNode<I, O, E>;
@@ -472,14 +499,19 @@ function createDag<I, O, E>(
           const result = await verdict(node, args, threshold);
           checkActive(args.ctx);
           identity ??= record();
-          return finish(node, result, path, {
-            selected,
-            label,
-            judge: { ...(await identity), ...(replyModel !== undefined && { replyModel }) },
-          });
+          const judge = { ...(await identity), ...(replyModel !== undefined && { replyModel }) };
+          if (decisionReplyModels !== undefined)
+            await addDecisionIdentity(judge, decisionReplyModels);
+          return finish(node, result, path, { selected, label, judge });
         }
         const context = canonicalJson({ ...evidence, path });
-        const step = await visit(node, { model, decisions, temperature }, context, args.ctx);
+        const step = await visit(
+          node,
+          { model, decisions, temperature },
+          context,
+          args.ctx,
+          decisionReplyModels,
+        );
         path.push(step.entry);
         id = step.next;
         label = step.label ?? label;

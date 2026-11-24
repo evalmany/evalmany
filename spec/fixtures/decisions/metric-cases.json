@@ -1,0 +1,202 @@
+{
+  "cases": [
+    {
+      "metric": "faithfulness@1",
+      "evidence": {
+        "request": "Which plan?",
+        "sources": ["Pro includes support."],
+        "answer": "Pro includes support.",
+        "secret": "not sent"
+      },
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.9 },
+        { "kind": "yesNo", "name": "q2", "probability": 0.7 }
+      ],
+      "state": {
+        "request": "Which plan?",
+        "sources": [{ "id": 1, "text": "Pro includes support." }],
+        "answer": "Pro includes support.",
+        "rubric": "(none)"
+      },
+      "value": 0.8,
+      "pass": true,
+      "confidence": 0.4
+    },
+    {
+      "metric": "context-sufficiency@1",
+      "evidence": {
+        "request": "Which plan includes phone support?",
+        "sources": ["Only Pro includes phone support.", "Only Basic includes phone support."]
+      },
+      "answers": [
+        {
+          "kind": "choice",
+          "name": "q1",
+          "probabilities": { "sufficient": 0.35, "insufficient": 0.1, "conflicting": 0.55 },
+          "confidence": 0.61
+        }
+      ],
+      "state": {
+        "request": "Which plan includes phone support?",
+        "sources": [
+          { "id": 1, "text": "Only Pro includes phone support." },
+          { "id": 2, "text": "Only Basic includes phone support." }
+        ],
+        "rubric": "(none)"
+      },
+      "value": 0,
+      "pass": false,
+      "label": "conflicting",
+      "expectedValue": 0.35,
+      "confidence": 0.61
+    },
+    {
+      "metric": "plan-quality@1",
+      "evidence": {
+        "request": "Return the word hello.",
+        "tools": [],
+        "plan": "Read hello. Read hello again without a new need. Return hello."
+      },
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 1 },
+        { "kind": "yesNo", "name": "q2", "probability": 1 },
+        { "kind": "yesNo", "name": "q3", "probability": 0 }
+      ],
+      "state": {
+        "request": "Return the word hello.",
+        "tools": [],
+        "plan": "Read hello. Read hello again without a new need. Return hello.",
+        "rubric": "(none)"
+      },
+      "value": 0.6666666666666666,
+      "pass": false,
+      "confidence": 1
+    },
+    {
+      "metric": "knowledge-retention@1",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            { "id": "u1", "role": "user", "content": "My name is Ada." },
+            { "id": "a1", "role": "assistant", "content": "Hello Ada." },
+            { "id": "u2", "role": "user", "content": "FUTURE" }
+          ]
+        },
+        "target": "a1"
+      },
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.8 },
+        { "kind": "yesNo", "name": "q2", "probability": 0.8 }
+      ],
+      "state": {
+        "conversation": {
+          "turns": [
+            { "id": "u1", "role": "user", "content": "My name is Ada.", "number": 1 },
+            { "id": "a1", "role": "assistant", "content": "Hello Ada.", "number": 2 }
+          ]
+        },
+        "target": "a1",
+        "rubric": "(none)"
+      },
+      "value": 0.8,
+      "pass": true,
+      "confidence": 0.6
+    },
+    {
+      "metric": "mcp-turn-use@1",
+      "evidence": {
+        "conversation": {
+          "turns": [
+            { "id": "u1", "role": "user", "content": "Reserve P7." },
+            { "id": "a1", "role": "assistant", "content": "Reserving." },
+            { "id": "a2", "role": "assistant", "content": "LATER" }
+          ]
+        },
+        "target": "a1",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item",
+                  "inputSchema": { "type": "object" }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ],
+          "calls": [
+            {
+              "id": "c1",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": { "id": "P7" },
+              "result": { "ok": true },
+              "error": false,
+              "turnId": "a1"
+            },
+            {
+              "id": "c2",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": { "id": "LATER" },
+              "result": null,
+              "error": false,
+              "turnId": "a2"
+            }
+          ]
+        }
+      },
+      "answers": [
+        { "kind": "yesNo", "name": "q1", "probability": 0.9 },
+        { "kind": "yesNo", "name": "q2", "probability": 0.9 }
+      ],
+      "state": {
+        "conversation": {
+          "turns": [
+            { "id": "u1", "role": "user", "content": "Reserve P7.", "number": 1 },
+            { "id": "a1", "role": "assistant", "content": "Reserving.", "number": 2 }
+          ]
+        },
+        "target": "a1",
+        "mcp": {
+          "servers": [
+            {
+              "name": "catalog",
+              "tools": [
+                {
+                  "name": "reserve",
+                  "description": "Reserve an item",
+                  "inputSchema": { "type": "object" }
+                }
+              ],
+              "resources": [],
+              "prompts": []
+            }
+          ],
+          "calls": [
+            {
+              "id": "c1",
+              "server": "catalog",
+              "kind": "tool",
+              "name": "reserve",
+              "arguments": { "id": "P7" },
+              "result": { "ok": true },
+              "error": false,
+              "turnId": "a1"
+            }
+          ]
+        },
+        "rubric": "(none)"
+      },
+      "value": 0.9,
+      "pass": true,
+      "confidence": 0.8
+    }
+  ]
+}
