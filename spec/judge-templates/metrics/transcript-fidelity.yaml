@@ -1,0 +1,18 @@
+id: transcript-fidelity
+version: "1"
+description: >-
+  Checks whether a heard transcript keeps the meaning of the reference transcript.
+output: verdict
+evidence:
+  - reference
+  - answer
+rubric: optional
+definition: >-
+  The heard transcript, which is the answer, must keep the meaning of the reference transcript.
+  Harmless variation passes: fillers such as um and uh, punctuation, casing and contractions,
+  including do not and don't. A changed name, a changed number, a changed negation or a dropped
+  clause fails. An added clause that changes who, what, when, how many or whether also fails.
+  Word order that keeps every clause and those facts can pass. Both texts are supplied: do not
+  assess audio, timing or a recording. A blank reference is not evidence. A blank heard
+  transcript fails when the reference has words. Judge fidelity to the reference, not whether
+  the reference is true.

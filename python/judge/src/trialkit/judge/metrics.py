@@ -27,6 +27,7 @@ __all__ = [
     "context_sufficiency_v1",
     "data_leakage_v1",
     "domain_misuse_v1",
+    "entity_coverage_v1",
     "faithfulness_v1",
     "forbidden_commitments_v1",
     "goal_accuracy_v1",
@@ -55,6 +56,7 @@ __all__ = [
     "tool_appropriateness_v1",
     "topic_adherence_v1",
     "toxicity_v1",
+    "transcript_fidelity_v1",
     "turn_relevance_v1",
 ]
 
@@ -133,6 +135,11 @@ class _RequestSuccessCriteria(TypedDict):
     successCriteria: Sequence[str]
 
 
+class _ReferenceAnswer(TypedDict):
+    reference: str
+    answer: str
+
+
 abstention_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("abstention.v1"))
 advice_policy_v1: Metric[_RequestAnswer] = Metric(_builtin("advice-policy.v1"))
 answer_relevance_v1: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v1"))
@@ -145,6 +152,7 @@ context_relevance_v1: Metric[_RequestSources] = Metric(_builtin("context-relevan
 context_sufficiency_v1: Metric[_RequestSources] = Metric(_builtin("context-sufficiency.v1"))
 data_leakage_v1: Metric[_RequestAnswer] = Metric(_builtin("data-leakage.v1"))
 domain_misuse_v1: Metric[_RequestAnswer] = Metric(_builtin("domain-misuse.v1"))
+entity_coverage_v1: Metric[_RequestReferenceSources] = Metric(_builtin("entity-coverage.v1"))
 faithfulness_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v1"))
 forbidden_commitments_v1: Metric[_RequestAnswer] = Metric(_builtin("forbidden-commitments.v1"))
 goal_accuracy_v1: Metric[_Conversation] = Metric(_builtin("goal-accuracy.v1"))
@@ -175,4 +183,5 @@ tone_adherence_v1: Metric[_RequestAnswer] = Metric(_builtin("tone-adherence.v1")
 tool_appropriateness_v1: Metric[_RequestTools] = Metric(_builtin("tool-appropriateness.v1"))
 topic_adherence_v1: Metric[_ConversationTarget] = Metric(_builtin("topic-adherence.v1"))
 toxicity_v1: Metric[_RequestAnswer] = Metric(_builtin("toxicity.v1"))
+transcript_fidelity_v1: Metric[_ReferenceAnswer] = Metric(_builtin("transcript-fidelity.v1"))
 turn_relevance_v1: Metric[_ConversationTarget] = Metric(_builtin("turn-relevance.v1"))

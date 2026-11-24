@@ -1482,8 +1482,7 @@
       "entityCoverage": {
         "feature": "Reference entity coverage",
         "group": "RAG and grounding",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/59",
+        "status": "parity",
         "tool": {
           "value": "Python: the RAGAS adapter `RAGASContextualEntitiesRecall` in the DeepEval source delegates to the installed RAGAS version to score how many entities of the expected output the retrieved context covers. The docs page lists four RAGAS components and omits it",
           "source": "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/ragas.py",
@@ -1493,13 +1492,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `setMatch` scores entity coverage only when you already extracted the entities of both sides as sets",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "`entityCoverageV1` (`entity_coverage_v1`) is a metric for `metricJudge`. It takes the `request`, the `reference` and the `sources`. The passages together must cover every named entity of the reference: a person, organization, place, date, quantity or product. A paraphrase and an equivalent date or quantity can pass. A missing or different entity, or an unresolved contradiction about which entity the reference names, fails. Extra entities do not. The score is a verdict, not a count of entities and not the RAGAS contextual-entities-recall number. Empty or all-blank passages fail",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/entity-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/entity-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited sections of spec/judge-templates/README.md and packages/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1700,7 +1701,7 @@
       "agentLoops": {
         "feature": "Agent loop detection",
         "group": "Agents",
-        "status": "gap",
+        "status": "parity",
         "tool": {
           "value": "Python, as a community metric: a deterministic score from a recorded trace. It weights repeated identical tool calls (0.40), stagnant consecutive LLM outputs (0.35) and recursive span cycles (0.25), and rebalances the weights of the checks that you enable",
           "source": "https://deepeval.com/docs/metrics-agent-loop-detection",
@@ -1710,17 +1711,17 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`toolPolicy({ maxConsecutive })` fails when a tool call, or a block of calls (A,B,A,B), repeats more than the limit in a row, failed retries included: the repeated-call check of DeepEval's three, as pass/fail rather than a weighted score. Stagnant model outputs and span cycles other than tool calls are not checked",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#loops",
+          "value": "`toolPolicy({ maxConsecutive })` (`tool_policy(max_consecutive=)`) fails when a tool call, or a block of calls, repeats more than the limit in a row, failed retries included. `loopCheck` (`loop_check`) fails stagnant consecutive model outputs and a span name that repeats along its ancestor chain. Both scores are pass or fail. trialkit does not weight the three checks 0.40, 0.35 and 0.25, and output identity does not include tool results",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#stagnant-outputs-and-span-name-cycles",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#loops",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#recorded-loop-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/loop-check.json"
           ],
-          "retrieved": "2026-11-17",
-          "method": "Read the cited sections of spec/scorers.md and both scorer READMEs; documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited sections of spec/scorers.md and packages/scorers/README.md, and the cited fixture; documented behavior, not a live run",
           "verified": true
-        },
-        "plan": "https://github.com/lzehrung/trialkit/issues/59"
+        }
       },
       "toolPermission": {
         "feature": "Tool permission",
@@ -2642,8 +2643,7 @@
       "transcriptionAccuracy": {
         "feature": "Transcription accuracy (supplied text)",
         "group": "Images and voice",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/59",
+        "status": "parity",
         "tool": {
           "value": "Python: scores the share of exchanges that the speech-to-text of the agent heard faithfully. It ignores harmless variation and penalizes changed names, numbers and negation. Audio mode re-transcribes the clips. The page shows TypeScript code, but the published TypeScript 0.9.25 exports no such metric",
           "source": "https://deepeval.com/docs/metrics-transcription-accuracy",
@@ -2653,13 +2653,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. A `rubricJudge` can compare two texts that you supply. Getting audio and running speech-to-text stay outside the packages",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`transcriptFidelityV1` (`transcript_fidelity_v1`) is a metric for `metricJudge`. It takes the reference transcript as `reference` and the heard transcript as `answer`. Fillers, punctuation, casing and contractions can pass. A changed name, number or negation, or a dropped clause, fails, and so does an added clause that changes who, what, when, how many or whether. The score is one verdict for the two supplied texts, not a share of exchanges. trialkit reads no audio and does not re-transcribe",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/transcript-fidelity.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/transcript-fidelity.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-19",
-          "method": "Read the cited sections of packages/judge/README.md and spec/judge-templates/README.md (the Files section lists the template files: the generic rubric and classifier templates, the trajectory template and the 25 metric templates); documented behavior, not a live run",
+          "retrieved": "2026-11-23",
+          "method": "Read the cited sections of spec/judge-templates/README.md and packages/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },

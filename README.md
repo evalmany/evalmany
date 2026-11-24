@@ -174,7 +174,7 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-23. **?**
 | Mastra evals   | Mastra/Vitest (TS)                       | ?                    | Separate         | Database + Studio; Local storage option | 4 / 153              |
 
 - [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 6. It leaves 6 out of scope.
-- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 67 metrics with sources. trialkit is ahead on 2 and at parity on 57. It is behind on 4, each with a plan. It leaves 4 out of scope.
+- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 67 metrics with sources. trialkit is ahead on 2 and at parity on 60. It is behind on 1, each with a plan. It leaves 4 out of scope.
 
 <!-- comparison:end -->
 

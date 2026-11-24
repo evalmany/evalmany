@@ -50,6 +50,7 @@ import {
   contextSufficiencyV1,
   dataLeakageV1,
   domainMisuseV1,
+  entityCoverageV1,
   faithfulnessV1,
   forbiddenCommitmentsV1,
   goalAccuracyV1,
@@ -78,6 +79,7 @@ import {
   toolAppropriatenessV1,
   topicAdherenceV1,
   toxicityV1,
+  transcriptFidelityV1,
   turnRelevanceV1,
 } from '@trialkit/judge/metrics';
 
@@ -523,6 +525,11 @@ export const RECIPES: readonly Recipe[] = [
   picks('domain-misuse', domainMisuseV1, requestAnswer),
   picks('privacy-leakage', privacyLeakageV1, requestAnswer),
   // The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
+  picks('entity-coverage', entityCoverageV1, referenced),
+  picks('transcript-fidelity', transcriptFidelityV1, ({ expected }, output) => ({
+    reference: expected?.referenceAnswer,
+    answer: output.answer,
+  })),
   compares('preference', ({ input }, output) => ({
     request: input.request,
     baseline: output.baseline,

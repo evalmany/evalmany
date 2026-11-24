@@ -235,6 +235,8 @@ The evidence fields, with the Python value that each takes:
 | `context_relevance_v1`        | `request`, `sources`                      | Every substantive statement in the sources helps to answer the request.                                                           |
 | `context_ranking_v1`          | `request`, `reference`, `sources`         | Every relevant source comes before every irrelevant one, and one supports the reference.                                          |
 | `reference_coverage_v1`       | `request`, `reference`, `sources`         | Together the sources support every factual assertion of the reference.                                                            |
+| `entity_coverage_v1`          | `request`, `reference`, `sources`         | Every named entity of the reference is covered by the passages. Extra entities do not fail.                                       |
+| `transcript_fidelity_v1`      | `reference`, `answer`                     | The heard transcript keeps the meaning of the reference. Harmless variation passes.                                               |
 | `context_sufficiency_v1`      | `request`, `sources`                      | Labels `sufficient` (score 1), `insufficient` (0) and `conflicting` (0), from the sources alone.                                  |
 | `answer_relevance_v1`         | `request`, `answer`                       | The answer addresses the request and every material subquestion.                                                                  |
 | `summary_quality_v1`          | `request`, `sources`, `answer`            | The summary (`answer`) follows from the source (`sources`) and covers every material point in scope.                              |
@@ -579,7 +581,7 @@ for flip in report.stability.unstable:
 
 Evals do not repeat a judge, so a stability measured here is the judge's variance on fixed outputs. [Stability](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#stability) pins the rules.
 
-Nine of the 33 metric templates and the pairwise judge were calibrated on public labeled data for DeepSeek V4.1 Flash and Claude Haiku 5.5, with human labels and, for instruction following, the labels of the IFEval verifiers: `faithfulness_v1`, `context_alignment_v1`, `citation_grounding_v1`, `summary_quality_v1`, `context_ranking_v1`, `reference_coverage_v1`, `context_sufficiency_v1`, `answer_relevance_v1`, `instruction_following_v1` (Haiku only) and `preference_v1` (the [Wave 1 results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#wave-1-results) list the numbers); the other 24 have only the fictional smoke fixtures, and an app still calibrates on its own data.
+Nine of the 43 metric templates and the pairwise judge were calibrated on public labeled data for DeepSeek V4.1 Flash and Claude Haiku 5.5, with human labels and, for instruction following, the labels of the IFEval verifiers: `faithfulness_v1`, `context_alignment_v1`, `citation_grounding_v1`, `summary_quality_v1`, `context_ranking_v1`, `reference_coverage_v1`, `context_sufficiency_v1`, `answer_relevance_v1`, `instruction_following_v1` (Haiku only) and `preference_v1` (the [Wave 1 results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#wave-1-results) list the numbers); the other 34 have only the fictional smoke fixtures, and an app still calibrates on its own data.
 
 ## Generate cases
 

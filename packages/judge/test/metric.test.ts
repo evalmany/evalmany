@@ -1001,6 +1001,7 @@ describe('every built-in metric', () => {
       'context-sufficiency',
       'data-leakage',
       'domain-misuse',
+      'entity-coverage',
       'faithfulness',
       'forbidden-commitments',
       'goal-accuracy',
@@ -1029,6 +1030,7 @@ describe('every built-in metric', () => {
       'tool-appropriateness',
       'topic-adherence',
       'toxicity',
+      'transcript-fidelity',
       'turn-relevance',
     ]);
   });

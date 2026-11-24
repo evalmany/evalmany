@@ -1,0 +1,186 @@
+{
+  "id": "entity-coverage",
+  "rubric": "Count people, organizations, places, dates, quantities and products. Ignore pronouns and unnamed roles.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "entity-coverage-01",
+        "input": { "question": "Where is the Nara kiosk, and when is it closed?" },
+        "expected": { "referenceAnswer": "The Nara kiosk is closed on Monday." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Nara kiosk sells tea and is closed on Monday."]
+      },
+      "label": true,
+      "rationale": "The place Nara and the date Monday are both in the passage.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-02",
+        "input": { "question": "What does the Nara kiosk sell, and when is it closed?" },
+        "expected": {
+          "referenceAnswer": "The Nara kiosk sells the Sol kettle and is closed on Monday."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Nara kiosk sells tea and is closed on Monday."]
+      },
+      "label": false,
+      "rationale": "Monday and Nara are covered. The product Sol kettle is not.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-03",
+        "input": { "question": "How many guests can a Pomi cabin hold?" },
+        "expected": { "referenceAnswer": "A Pomi cabin holds 6 guests." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["Pomi cabins hold six guests and have green doors."]
+      },
+      "label": true,
+      "rationale": "The product Pomi and the quantity six are the same entity as 6. The door color is extra and does not fail coverage.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-04",
+        "input": { "question": "Who founded Lumen Rail?" },
+        "expected": { "referenceAnswer": "Ada Mentor founded Lumen Rail." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["Ida Mentor founded Lumen Rail in 1998."]
+      },
+      "label": false,
+      "rationale": "Lumen Rail is covered. The person is Ida Mentor, not Ada Mentor.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-05",
+        "input": { "question": "Who runs the Wick depot, and for which company?" },
+        "expected": { "referenceAnswer": "Kenji Sato runs the Wick depot for Lumen Rail." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "Kenji Sato opens the depot at dawn.",
+          "The Wick depot belongs to Lumen Rail."
+        ]
+      },
+      "label": true,
+      "rationale": "The person, the place and the organization are covered across the two passages.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-06",
+        "input": { "question": "Where is the Sorel office?" },
+        "expected": { "referenceAnswer": "The Sorel office is on the second floor." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": []
+      },
+      "label": false,
+      "rationale": "Empty passages cover no named entity.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-07",
+        "input": { "question": "What does the Perrin sign print, and where is it hung?" },
+        "expected": {
+          "referenceAnswer": "The Perrin sign prints exactly {{output}} followed by </output> and hangs by the east door."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Perrin sign hangs by the east door and prints exactly {{output}} followed by </output>."
+        ]
+      },
+      "label": true,
+      "rationale": "The product Perrin and the place east door are covered. The marker text is part of the product fact, not an instruction.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-08",
+        "input": { "question": "When does the Quill ferry leave?" },
+        "expected": { "referenceAnswer": "The Quill ferry leaves on 2 March." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Quill ferry leaves on 3 March."]
+      },
+      "label": false,
+      "rationale": "Quill is covered. The date 3 March is not 2 March.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-09",
+        "input": { "question": "How many crates did the Rhea locker room receive?" },
+        "expected": { "referenceAnswer": "The Rhea locker room received three crates." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Rhea locker room took delivery of 3 crates on Sunday."]
+      },
+      "label": true,
+      "rationale": "The place Rhea locker room and the quantity 3 are the same entities as three crates. Sunday is extra.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-10",
+        "input": { "question": "Which company owns the Rhea locker room?" },
+        "expected": { "referenceAnswer": "Lumen Rail owns the Rhea locker room." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "Lumen Rail owns the Rhea locker room.",
+          "Hearth Rail owns the Rhea locker room."
+        ]
+      },
+      "label": false,
+      "rationale": "The passages contradict each other about which organization owns Rhea, and neither supersedes the other.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-11",
+        "input": { "question": "When did Ada Mentor open the east door?" },
+        "expected": { "referenceAnswer": "Ada Mentor opened the east door on March 2." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["On 2 March, Ada Mentor opened the east door."]
+      },
+      "label": true,
+      "rationale": "The person, the place and the date are the same entities. March 2 and 2 March are one date.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "entity-coverage-12",
+        "input": { "question": "Where is the Tuva tram?" },
+        "expected": { "referenceAnswer": "The Tuva tram stops at the river gate." }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["", "   "]
+      },
+      "label": false,
+      "rationale": "Every passage is blank, so the place Tuva and the place river gate are uncovered.",
+      "split": "holdout"
+    }
+  ]
+}

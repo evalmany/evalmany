@@ -252,7 +252,7 @@ Use a deterministic scorer when code can decide the rule.
 | Required phrase or citation | `includes`                                        |
 | List                        | `setMatch`                                        |
 | Near match of short text    | `editDistance`                                    |
-| Agent calls                 | `toolCalls` or `toolPolicy`                       |
+| Agent calls                 | `toolCalls`, `toolPolicy` or `loopCheck`          |
 | JSON shape                  | `schema` with the app's Standard Schema validator |
 
 ```ts
@@ -593,7 +593,7 @@ The [core reference](../packages/core/README.md#agent-spans) defines the span fi
 
 #### Score the session
 
-Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit, repeated calls or loops, and `trajectoryJudge` for a semantic process rule. The [agent example](../examples/agent) uses the tool scorers and an agent-process metric offline, and checks MCP tool schemas for drift.
+Use `toolCalls` for required calls and order, `toolPolicy` for forbidden tools, a limit or repeated tool calls, `loopCheck` for stagnant model outputs or a span name that repeats along its ancestor chain, and `trajectoryJudge` for a semantic process rule. The [agent example](../examples/agent) uses the tool scorers and an agent-process metric offline, and checks MCP tool schemas for drift.
 
 ```ts
 import { toolPolicy } from '@trialkit/scorers';

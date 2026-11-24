@@ -49,7 +49,7 @@ definition = EvalDefinition(
 
 ## Scorers
 
-Every factory returns version `2`, except `tool_calls` at `4`, `tool_policy` at `3`, and `rouge`, `bleu`, `membership` at `1`. All except `tool_policy` take `output`; all except `regex`, `schema` and `tool_policy` take `expected`.
+Every factory returns version `2`, except `tool_calls` at `4`, `tool_policy` at `3`, `loop_check` at `1`, and `rouge`, `bleu`, `membership` at `1`. All except `tool_policy` and `loop_check` take `output`; all except `regex`, `schema`, `tool_policy` and `loop_check` take `expected`.
 
 Python accepts tuples as array sequences only where the TypeScript scorer accepts arrays. `exact` compares a tuple with a list element by element, including nested sequences.
 
@@ -63,6 +63,7 @@ Python accepts tuples as array sequences only where the TypeScript scorer accept
 | `edit_distance` | `name="edit-distance"`, `threshold=0.8`, `ignore_case=False`                                                          | Passes when `1 - levenshtein / longest`, over code points, reaches `threshold`. A string has at most 10,000 code points.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `tool_calls`    | `name="tool-calls"`, `order="exact"`, `args_match="equal"`, `results_match="ignore"`                                  | Calls are mappings with a `name` and optional `args` and `result`. `order` is `exact` (the same list), `in_order` (the expected calls in order, extras allowed) or `any` (in any order, extras allowed). `args_match` and `results_match` are `equal`, `subset` or `ignore`. Each list has at most 2,000 calls, and at most 256 with `order="any"`, whose search grows with the cube of the lists; more raise `ValueError`. Two lists of 2,000 calls take about 2 s. Recorded spans take precedence over output. |
 | `tool_policy`   | `name="tool-policy"`, `allowed=None`, `forbidden=()`, `max_calls=None`, `allow_repeated=True`, `max_consecutive=None` | Binary restrictions on recorded tool calls. See [Recorded tool policy](#recorded-tool-policy).                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `loop_check`    | `name="loop-check"`, `max_stagnant=None`, `max_recursion=None`                                                        | Pass or fail on stagnant model outputs, a repeated ancestor name, or both. See [Recorded loop checks](#recorded-loop-checks).                                                                                                                                                                                                                                                                                                                                                                                    |
 | `schema`        | `schema` (required validator), `name="schema"`                                                                        | `schema` is a plain or async function of the output. Its result needs `issues` or `value`, read by shape (a dict, or an object with attributes). Issues that are not `None` are a list of objects with a string `message` and an optional `path`, and they fail the score. Any other result is misuse (`error`).                                                                                                                                                                                                 |
 
 Numbers follow ECMAScript doubles, Python integers included.
@@ -117,6 +118,20 @@ no_loops = tool_policy(max_consecutive=2)  # A, A, A and A, B, A, B, A, B fail
 - `max_calls` is a finite integer ≥ 0 (an integral float is accepted), and `allow_repeated` is a boolean. Creation validates the options and copies the names. A repeat has the same name and canonical JSON arguments; missing arguments differ from `None` and `{}`.
 - Spans with error status count as calls. Missing spans, or a tool operation with no name, are an `error`; spans of model calls only hold zero tool calls and can pass.
 - `max_consecutive` finds a loop: a block of one or more tool calls that occurs more than that many times in a row, whatever the block length. It is a finite integer ≥ 1 (an integral float is accepted), unset by default, and counts as a restriction. Calls are the same by name and canonical JSON arguments, whatever their status, so failed retries count. Model spans between calls do not break a run, but another call does: `max_consecutive=2` passes `A, x1, A, x2, A` and `A, B, A, B, A`, and fails `A, A, A` with `calls 1-3 repeat tool "A" with identical arguments 3 times in a row (maximum 2)`. A longer block is named by the calls of its first occurrence. The checks run in this order: the allowlist, `max_calls`, then call by call a forbidden name, a repeat (`allow_repeated=False`) and a loop; the first violation is the reason. For polling, leave it unset or raise it. Version `3` added it; stored scores of version `2` have no loop rule.
+
+## Recorded loop checks
+
+`loop_check` fails a recorded trace, not the task output. Set `max_stagnant`, `max_recursion`, or both. Each limit is an integer of 1 or more; an integral float is accepted. Missing or empty spans are an error. The score is 1 or 0, version `1`. Repeated tool calls stay on `tool_policy`.
+
+```python
+from trialkit.scorers import loop_check
+
+loops = loop_check(max_stagnant=2, max_recursion=2)
+```
+
+- `max_stagnant` fails when consecutive model calls repeat output text longer than the limit. A tool span between them does not break the run. A model call with no text ends the run, and a recorded empty string is not an absent attribute. Text is `gen_ai.output.messages`. Matching ignores case and ECMAScript whitespace, including U+FEFF and not U+0085. The reason names the model-call positions and the span ids.
+- `max_recursion` fails when a span name occurs more than the limit on the chain from that span to the root. Siblings do not count. The reason names the span, the name and the chain.
+- Both findings are recorded in `data`, including a check that passed. When both fail, the stagnant reason is the score reason. There is no weighted score.
 
 ## Whole-string and JSON checks
 

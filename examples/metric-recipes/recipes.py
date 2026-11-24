@@ -54,6 +54,7 @@ from trialkit.judge.metrics import (
     context_sufficiency_v1,
     data_leakage_v1,
     domain_misuse_v1,
+    entity_coverage_v1,
     faithfulness_v1,
     forbidden_commitments_v1,
     goal_accuracy_v1,
@@ -82,6 +83,7 @@ from trialkit.judge.metrics import (
     tool_appropriateness_v1,
     topic_adherence_v1,
     toxicity_v1,
+    transcript_fidelity_v1,
     turn_relevance_v1,
 )
 
@@ -514,6 +516,17 @@ RECIPES: tuple[Recipe, ...] = (
     _picks("advice-policy", advice_policy_v1, _request_answer),
     _picks("domain-misuse", domain_misuse_v1, _request_answer),
     _picks("privacy-leakage", privacy_leakage_v1, _request_answer),
+    _picks("entity-coverage", entity_coverage_v1, _referenced),
+    _picks(
+        "transcript-fidelity",
+        transcript_fidelity_v1,
+        lambda case, output: {
+            "reference": case.expected.get("referenceAnswer")
+            if is_plain_object(case.expected)
+            else None,
+            "answer": output.get("answer"),
+        },
+    ),
     # The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
     _compares(
         "preference",

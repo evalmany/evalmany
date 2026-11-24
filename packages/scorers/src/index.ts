@@ -13,6 +13,14 @@ export {
   type RougeVariant,
   rouge,
 } from './lexical.js';
+export {
+  type LoopCheckData,
+  type LoopCheckOptions,
+  type LoopFinding,
+  loopCheck,
+  type RecursionFinding,
+  type StagnantFinding,
+} from './loop-check.js';
 export { type NumericOptions, numeric } from './numeric.js';
 export { type RegexOptions, regex } from './regex.js';
 export { type SchemaOptions, type StandardSchemaV1, schema } from './schema.js';

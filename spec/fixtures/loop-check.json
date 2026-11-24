@@ -1,0 +1,1243 @@
+{
+  "version": "1",
+  "cases": [
+    {
+      "name": "missing evidence",
+      "options": { "maxStagnant": 1 },
+      "error": "recorded spans are required"
+    },
+    {
+      "name": "empty evidence",
+      "options": { "maxStagnant": 1 },
+      "spans": [],
+      "error": "recorded spans are required"
+    },
+    {
+      "name": "one model call",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 1 model call",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        }
+      }
+    },
+    {
+      "name": "two identical outputs",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "case and surrounding space normalize",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": " hello " }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat normalized-identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": false,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "nbsp and line breaks collapse",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello\u00a0World" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "hello\nworld" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat normalized-identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": false,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "bom trims and next-line does not",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "\ufeffHello" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "hello" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m3",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [{ "type": "text", "content": "hello\u0085world" }]
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat normalized-identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": false,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "next-line stays distinct",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [{ "type": "text", "content": "Hello\u0085World" }]
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "hello world" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 2 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        }
+      }
+    },
+    {
+      "name": "at the stagnant limit",
+      "options": { "maxStagnant": 2 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Same" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Same" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 2 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 2,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "one past the stagnant limit",
+      "options": { "maxStagnant": 2 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Same" }] }
+            ]
+          },
+          "status": "error"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Same" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m3",
+          "attributes": {
+            "gen_ai.operation.name": "generate_content",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Same" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-3 repeat identical output 3 times in a row (maximum 2), at span ids \"m1\", \"m2\", \"m3\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 2,
+          "count": 3,
+          "identical": true,
+          "spanIds": ["m1", "m2", "m3"]
+        }
+      }
+    },
+    {
+      "name": "a different output breaks the run",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Other" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m3",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Hello" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 3 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        }
+      }
+    },
+    {
+      "name": "the first failing run is reported",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "a1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Alpha" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "a2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Alpha" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "b1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Beta" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "b2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Beta" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "b3",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Beta" }]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"a1\", \"a2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["a1", "a2"]
+        }
+      }
+    },
+    {
+      "name": "a tool span does not break a model run",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Looking" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "execute_tool lookup",
+          "spanId": "tool",
+          "parentSpanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "parentSpanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "Looking" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "a tool-only model call is not stagnant text",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": { "gen_ai.operation.name": "chat" },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "tool_call", "name": "lookup" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m3",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "tool_call", "name": "search" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 3 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 0,
+          "identical": true,
+          "spanIds": []
+        }
+      }
+    },
+    {
+      "name": "recorded empty text repeats",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": "" }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "recorded empty text is not an absent attribute",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": { "gen_ai.operation.name": "chat" },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 2 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        }
+      }
+    },
+    {
+      "name": "a tool-only model call ends a text run",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Looking" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "tool_call", "name": "lookup" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m3",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Looking" }]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 3 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        }
+      }
+    },
+    {
+      "name": "identical text after a textless model call",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Other" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "tool_call", "name": "lookup" }] }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m3",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Same" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m4",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Same" }]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 3-4 repeat identical output 2 times in a row (maximum 1), at span ids \"m3\", \"m4\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m3", "m4"]
+        }
+      }
+    },
+    {
+      "name": "text parts concatenate and content is a fallback",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [
+                  { "type": "text", "content": "Hel" },
+                  { "type": "tool_call", "name": "lookup" },
+                  { "type": "text", "content": "lo" }
+                ]
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [{ "type": "tool_call", "name": "lookup" }],
+                "content": "Hello"
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "messages join with newlines",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "content": "Hello" },
+              { "role": "assistant", "content": "there" }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Hello\nthere" }]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        }
+      }
+    },
+    {
+      "name": "malformed output messages",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": "Hello"
+          },
+          "status": "ok"
+        }
+      ],
+      "error": "attribute gen_ai.output.messages must be an array"
+    },
+    {
+      "name": "a text part needs string content",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              { "role": "assistant", "parts": [{ "type": "text", "content": 1 }] }
+            ]
+          },
+          "status": "ok"
+        }
+      ],
+      "error": "text part content must be a string"
+    },
+    {
+      "name": "no model call",
+      "options": { "maxStagnant": 1 },
+      "spans": [
+        {
+          "name": "execute_tool lookup",
+          "spanId": "tool",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup"
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output in 0 model calls",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 0,
+          "identical": true,
+          "spanIds": []
+        }
+      }
+    },
+    {
+      "name": "a repeated ancestor name",
+      "options": { "maxRecursion": 1 },
+      "spans": [
+        {
+          "name": "agent",
+          "spanId": "root",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "agent",
+          "spanId": "child",
+          "parentSpanId": "root",
+          "attributes": {},
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "span \"child\" repeats name \"agent\" 2 times along its ancestor chain (maximum 1), at span ids \"child\", \"root\"",
+      "data": {
+        "recursion": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "name": "agent",
+          "spanId": "child",
+          "spanIds": ["child", "root"]
+        }
+      }
+    },
+    {
+      "name": "recursion at the limit",
+      "options": { "maxRecursion": 2 },
+      "spans": [
+        {
+          "name": "agent",
+          "spanId": "root",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "agent",
+          "spanId": "child",
+          "parentSpanId": "root",
+          "attributes": {},
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no recursive span name in 2 spans",
+      "data": {
+        "recursion": {
+          "pass": true,
+          "limit": 2,
+          "count": 2,
+          "name": "agent",
+          "spanId": "child",
+          "spanIds": ["child", "root"]
+        }
+      }
+    },
+    {
+      "name": "siblings are not a cycle",
+      "options": { "maxRecursion": 1 },
+      "spans": [
+        {
+          "name": "session",
+          "spanId": "root",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "step",
+          "spanId": "left",
+          "parentSpanId": "root",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "step",
+          "spanId": "right",
+          "parentSpanId": "root",
+          "attributes": {},
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no recursive span name in 3 spans",
+      "data": {
+        "recursion": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "name": "session",
+          "spanId": "root",
+          "spanIds": ["root"]
+        }
+      }
+    },
+    {
+      "name": "three of one name on a chain",
+      "options": { "maxRecursion": 2 },
+      "spans": [
+        {
+          "name": "agent",
+          "spanId": "a",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "agent",
+          "spanId": "b",
+          "parentSpanId": "a",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "agent",
+          "spanId": "c",
+          "parentSpanId": "b",
+          "attributes": {},
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "span \"c\" repeats name \"agent\" 3 times along its ancestor chain (maximum 2), at span ids \"c\", \"b\", \"a\"",
+      "data": {
+        "recursion": {
+          "pass": false,
+          "limit": 2,
+          "count": 3,
+          "name": "agent",
+          "spanId": "c",
+          "spanIds": ["c", "b", "a"]
+        }
+      }
+    },
+    {
+      "name": "an interleaved name is at the recursion limit",
+      "options": { "maxRecursion": 2 },
+      "spans": [
+        { "name": "agent", "spanId": "a", "attributes": {}, "status": "ok" },
+        {
+          "name": "step",
+          "spanId": "b",
+          "parentSpanId": "a",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "agent",
+          "spanId": "c",
+          "parentSpanId": "b",
+          "attributes": {},
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no recursive span name in 3 spans",
+      "data": {
+        "recursion": {
+          "pass": true,
+          "limit": 2,
+          "count": 2,
+          "name": "agent",
+          "spanId": "c",
+          "spanIds": ["c", "b", "a"]
+        }
+      }
+    },
+    {
+      "name": "an interleaved name repeats beyond the recursion limit",
+      "options": { "maxRecursion": 1 },
+      "spans": [
+        { "name": "agent", "spanId": "a", "attributes": {}, "status": "ok" },
+        {
+          "name": "step",
+          "spanId": "b",
+          "parentSpanId": "a",
+          "attributes": {},
+          "status": "ok"
+        },
+        {
+          "name": "agent",
+          "spanId": "c",
+          "parentSpanId": "b",
+          "attributes": {},
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "span \"c\" repeats name \"agent\" 2 times along its ancestor chain (maximum 1), at span ids \"c\", \"b\", \"a\"",
+      "data": {
+        "recursion": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "name": "agent",
+          "spanId": "c",
+          "spanIds": ["c", "b", "a"]
+        }
+      }
+    },
+    {
+      "name": "stagnant wins when both checks fail",
+      "options": { "maxStagnant": 1, "maxRecursion": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Again" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "parentSpanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Again" }]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "model calls 1-2 repeat identical output 2 times in a row (maximum 1), at span ids \"m1\", \"m2\"",
+      "data": {
+        "stagnant": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "identical": true,
+          "spanIds": ["m1", "m2"]
+        },
+        "recursion": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "name": "chat",
+          "spanId": "m2",
+          "spanIds": ["m2", "m1"]
+        }
+      }
+    },
+    {
+      "name": "recursion fails while outputs differ",
+      "options": { "maxStagnant": 1, "maxRecursion": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Hello" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "chat",
+          "spanId": "m2",
+          "parentSpanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Other" }]
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "span \"m2\" repeats name \"chat\" 2 times along its ancestor chain (maximum 1), at span ids \"m2\", \"m1\"",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        },
+        "recursion": {
+          "pass": false,
+          "limit": 1,
+          "count": 2,
+          "name": "chat",
+          "spanId": "m2",
+          "spanIds": ["m2", "m1"]
+        }
+      }
+    },
+    {
+      "name": "both checks pass",
+      "options": { "maxStagnant": 1, "maxRecursion": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [{ "role": "assistant", "content": "Hello" }]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "execute_tool lookup",
+          "spanId": "tool",
+          "parentSpanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup"
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no stagnant model output or recursive span name in 2 spans",
+      "data": {
+        "stagnant": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "identical": true,
+          "spanIds": ["m1"]
+        },
+        "recursion": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "name": "chat",
+          "spanId": "m1",
+          "spanIds": ["m1"]
+        }
+      }
+    },
+    {
+      "name": "recursion does not read model output",
+      "options": { "maxRecursion": 1 },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "m1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": "not-an-array"
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "no recursive span name in 1 span",
+      "data": {
+        "recursion": {
+          "pass": true,
+          "limit": 1,
+          "count": 1,
+          "name": "chat",
+          "spanId": "m1",
+          "spanIds": ["m1"]
+        }
+      }
+    }
+  ],
+  "invalidOptions": [
+    { "options": {}, "error": "set at least one check" },
+    { "options": { "maxStagnant": 0 }, "error": "must be a finite" },
+    { "options": { "maxStagnant": 1.5 }, "error": "must be a finite" },
+    { "options": { "maxStagnant": "2" }, "error": "must be a finite" },
+    { "options": { "maxStagnant": true }, "error": "must be a finite" },
+    { "options": { "maxRecursion": -1 }, "error": "must be a finite" },
+    { "options": { "name": "" }, "error": "name must be a non-empty string" },
+    { "options": { "name": 1, "maxStagnant": 1 }, "error": "name must be a non-empty string" }
+  ]
+}

@@ -30,9 +30,9 @@ const evaluation = defineEval({
 
 ## Reference
 
-Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `editDistance`, `schema`, `rouge`, `bleu`, `membership`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`, `RougeOptions`, `RougeVariant`, `BleuOptions`, `MembershipOptions`.
+Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `toolPolicy`, `loopCheck`, `editDistance`, `schema`, `rouge`, `bleu`, `membership`, and the core `Scorer` type. Types: `ExactOptions`, `IncludesOptions`, `RegexOptions`, `NumericOptions`, `SetMatchOptions`, `SetMetric`, `SetItem`, `ToolCallsOptions`, `ToolCallSpec`, `ToolCallMatch`, `ToolCallOrder`, `ToolPolicyOptions`, `LoopCheckOptions`, `LoopCheckData`, `StagnantFinding`, `RecursionFinding`, `EditDistanceOptions`, `SchemaOptions`, `StandardSchemaV1`, `RougeOptions`, `RougeVariant`, `BleuOptions`, `MembershipOptions`.
 
-Each factory returns version `'2'`, except `toolCalls` at `'4'`, `toolPolicy` at `'3'`, and `rouge`, `bleu`, `membership` at `'1'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
+Each factory returns version `'2'`, except `toolCalls` at `'4'`, `toolPolicy` at `'3'`, `loopCheck` at `'1'`, and `rouge`, `bleu`, `membership` at `'1'`. All except `toolPolicy` and `loopCheck` accept an `output` picker (default: the output); all except `regex`, `schema`, `toolPolicy` and `loopCheck` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent or null. A fixed `exact({ expected: null })` still compares with null. Picker types can be inferred from an annotated parameter.
 
 An unannotated picker parameter is `unknown`, including inside `defineEval`. Annotate the picker's parameter to infer its input and output types.
 
@@ -90,6 +90,20 @@ const requiredResult = toolCalls({
 `maxConsecutive` finds a loop: a block of one or more tool calls (a call is the same by name and canonical JSON arguments, whatever its status, so failed retries count) that occurs more than that many times in a row, whatever the block length. Model spans between calls do not break a run, but another call does: `maxConsecutive: 2` passes `A, x1, A, x2, A` and `A, B, A, B, A`, and fails `A, A, A` with `calls 1-3 repeat tool "A" with identical arguments 3 times in a row (maximum 2)`. A longer block is named by the calls of its first occurrence. Check order is the allowlist, `maxCalls`, then call by call a forbidden name, a repeat (`allowRepeated: false`) and a loop; the first violation is the reason. The option is unset by default; for polling, leave it unset or raise it. Version `'3'` added it; stored scores of version `'2'` have no loop rule.
 
 When a scorer uses the case expectation, a missing or null value, or one rejected by its expected-value check, ends the trial in `error`. A fixed `expected` does not require a case expectation. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters. Numeric inputs follow ECMAScript doubles in both languages; similarity reasons use ECMAScript `toFixed(3)` rounding.
+
+## Recorded loop checks
+
+`loopCheck` fails a recorded trace, not the task output. Set `maxStagnant`, `maxRecursion`, or both. Each limit is an integer of 1 or more. Missing or empty spans are an error. The score is 1 or 0, version `'1'`. Repeated tool calls stay on `toolPolicy`.
+
+```ts
+import { loopCheck } from '@trialkit/scorers';
+
+export const loops = loopCheck({ maxStagnant: 2, maxRecursion: 2 });
+```
+
+- `maxStagnant` fails when consecutive `chat` or `generate_content` spans repeat output text longer than the limit. A tool span between them does not break the run. A model call with no text ends the run, and a recorded empty string is not an absent attribute. Text is `gen_ai.output.messages`. Matching ignores case and ECMAScript whitespace, including U+FEFF and not U+0085. The reason names the model-call positions and the span ids.
+- `maxRecursion` fails when a span name occurs more than the limit on the chain from that span to the root. Siblings do not count. The reason names the span, the name and the chain.
+- Both findings are recorded in `data`, including a check that passed. When both fail, the stagnant reason is the score reason. There is no weighted score.
 
 ## Lexical similarity and membership
 
