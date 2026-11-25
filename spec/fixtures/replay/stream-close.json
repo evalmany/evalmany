@@ -1,0 +1,12 @@
+{
+  "maxRawBytes": 16777216,
+  "maxDrainSeconds": 30,
+  "url": "https://model.test/v1/stream",
+  "contentType": "text/event-stream",
+  "chunks": [
+    "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"fake\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"billing\"},\"finish_reason\":\"stop\"}]}\n\n",
+    "data: [DONE]\n\n",
+    ": trailing upstream bytes\n\n"
+  ],
+  "closeAfter": 2
+}

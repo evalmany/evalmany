@@ -40,6 +40,7 @@ const PYTHON_INTEGRATIONS = {
   'pytest-trialkit': ['pytest'],
   'trialkit-cases': ['ruamel.yaml'],
   'trialkit-report-otel': ['opentelemetry-api'],
+  'trialkit-replay': ['httpx', 'httpx2'],
 };
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
@@ -278,7 +279,9 @@ async function main() {
     await verify(scratch);
   } finally {
     // The install test removed its links. It never links to a file outside the scratch folder.
-    rmSync(scratch, { recursive: true, force: true });
+    // Windows can hold a file in a just-used node_modules for a moment (ENOTEMPTY, EBUSY), as in
+    // changed-check.mjs, so the removal retries before it reports the folder.
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   process.exitCode = failed ? 1 : 0;
 }

@@ -358,7 +358,7 @@ def test_omits_the_workflow_for_a_live_model_even_if_ci_is_selected(tmp_path: Pa
     assert result.code == 0
     assert "No workflow: live model calls require a key.\n" in result.stdout
     assert "anthropic_model" in read(tmp_path, EVAL)
-    assert "vcr" not in read(tmp_path, EVAL)
+    assert "trialkit.replay" not in read(tmp_path, EVAL)
     assert not (tmp_path / ".github").exists()
 
 
@@ -371,18 +371,17 @@ def test_a_real_model_replays_and_records_only_with_an_explicit_switch(
     text = read(tmp_path, EVAL)
     requirements = tomllib.loads(read(tmp_path, "pyproject.toml"))["dependency-groups"]["dev"]
     key = "OPENROUTER_API_KEY" if model == "openai" else "ANTHROPIC_API_KEY"
-    header = "authorization" if model == "openai" else "x-api-key"
     assert result.code == 0
     assert 'os.environ.get("TRIALKIT_RECORD") == "1"' in text
-    assert 'record_mode="once" if RECORD else "none"' in text
-    assert "def cassette(request: pytest.FixtureRequest)" in text
+    assert "recording_http(" in text
+    assert "else replay_http(cassette" in text
     assert 'LABEL = client.id if RECORD else f"replay:{client.id}"' in text
     assert key in text
-    assert f'filter_headers=["{header}"]' in text
+    assert "transport=transport" in text
     assert requirements == [
         "pytest-trialkit>=0.1.0,<0.2",
         "trialkit-judge>=0.1.0,<0.2",
-        "vcrpy>=8.2.1,<10",
+        "trialkit-replay>=0.1.0,<0.2",
     ]
 
 

@@ -22,7 +22,6 @@ from trialkit.cli._init.workflow import workflow, workflow_status
 from trialkit.cli._version import VERSION
 
 EVAL_FILE = Path("evals") / "test_example_eval.py"
-REPLAY_REQUIREMENTS = ("vcrpy>=8.2.1,<10",)
 
 Action = Literal["create", "update", "unchanged", "conflict", "remove"]
 
@@ -71,7 +70,7 @@ def requirements(model: Model, *, replay: bool) -> list[str]:
     if model != "fake":
         result.append(f"trialkit-judge{span}")
         if replay:
-            result.extend(REPLAY_REQUIREMENTS)
+            result.append(f"trialkit-replay{span}")
     return result
 
 

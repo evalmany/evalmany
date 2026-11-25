@@ -2,8 +2,8 @@
 
 All variants have the policy of the TypeScript example: `trials=3`, a majority verdict and no early
 stop, so that the pass rates of two runs compare. `fake` cycles through canned replies. A real model
-replays the cassettes of VCR.py unless `TRIALKIT_RECORD=1`, with the fixture of the recipe in
-`python/pytest/README.md`. The label of a replay starts with `replay:`, so that `trialkit compare`
+replays replies through `trialkit.replay` unless `TRIALKIT_RECORD=1`.
+The label of a replay starts with `replay:`, so that `trialkit compare`
 never pairs it with a live run.
 """
 
@@ -19,7 +19,6 @@ class _Provider:
     key: str  # the environment variable of the API key
     factory: str  # the model client of `trialkit.judge`
     client: str  # the code that makes the client
-    header: str  # the header that carries the key: VCR.py must not record it
 
 
 _PROVIDERS = {
@@ -34,13 +33,13 @@ _PROVIDERS = {
             '    model="z-ai/glm-5.3-flash",\n'
             ")"
         ),
-        header="authorization",
     ),
     "anthropic": _Provider(
         key="ANTHROPIC_API_KEY",
         factory="anthropic_model",
-        client='client = anthropic_model(api_key=API_KEY, model="claude-haiku-5-5")',
-        header="x-api-key",
+        client=(
+            'client = anthropic_model(\n    api_key=API_KEY,\n    model="claude-haiku-5-5",\n)'
+        ),
     ),
 }
 
@@ -110,8 +109,6 @@ def eval_template(model: Model, *, replay: bool) -> str:
         )
     )
     parts = [_CLASSIFY, _mark(label="LABEL" if replay else "client.id"), _TEST]
-    if replay:
-        parts.insert(0, _cassette(provider))
     return f"{head}{_DEF}{_DEF.join(parts)}\n"
 
 
@@ -120,8 +117,8 @@ def _docstring(provider: _Provider, *, replay: bool) -> str:
         use = (
             "An example eval of a model call. It replays recorded replies and needs no key.\n\n"
             "Run it with `pytest evals`. To record the replies once, which costs money, set\n"
-            f"{provider.key} and TRIALKIT_RECORD=1, and run it. Commit `evals/cassettes/`.\n"
-            "Delete a cassette file to record that case again.\n"
+            f"{provider.key} and TRIALKIT_RECORD=1, and run it. Commit `evals/cassette.json`.\n"
+            "Recording again replaces the cassette with the replies of the new run.\n"
         )
     else:
         use = (
@@ -137,23 +134,32 @@ def _imports(provider: _Provider, *, replay: bool) -> str:
     if replay:
         return (
             "import os\n"
-            "from collections.abc import Iterator\n\n"
-            "import pytest\n"
-            "import vcr  # type: ignore[import-untyped]\n"
-            f"{judge}\n{plugin}"
+            "from pathlib import Path\n\n"
+            f"{judge}\n"
+            "from trialkit.judge.http import urllib_transport\n"
+            f"{plugin}\n"
+            "from trialkit.replay import (\n"
+            "    Cassette,\n"
+            "    read_cassette,\n"
+            "    recording_http,\n"
+            "    replay_http,\n"
+            "    write_cassette,\n"
+            ")"
         )
     return f"import os\n\n{judge}\n{plugin}"
 
 
 def _setup(provider: _Provider, *, replay: bool) -> str:
     if replay:
+        client = provider.client.removesuffix(")") + "    transport=transport,\n)"
         return (
             'RECORD = os.environ.get("TRIALKIT_RECORD") == "1"'
             "  # records model calls: costs money\n"
             f'API_KEY = os.environ.get("{provider.key}") if RECORD else "replay"\n'
             "if not API_KEY:\n"
             f'    raise RuntimeError("A recording needs {provider.key}.")\n\n'
-            f"{provider.client}\n"
+            f"{_cassette()}\n\n"
+            f"{client}\n"
             'LABEL = client.id if RECORD else f"replay:{client.id}"'
         )
     return (
@@ -164,20 +170,20 @@ def _setup(provider: _Provider, *, replay: bool) -> str:
     )
 
 
-def _cassette(provider: _Provider) -> str:
-    """The fixture of the README recipe: each test has its own cassette."""
+def _cassette() -> str:
+    """One versioned cassette for the eval module, as in the TypeScript template."""
     return (
-        "@pytest.fixture(autouse=True)\n"
-        "def cassette(request: pytest.FixtureRequest) -> Iterator[None]:\n"
-        '    """Each test has its own cassette. Move this fixture to conftest.py to share it."""\n'
-        "    recorder = vcr.VCR(\n"
-        '        cassette_library_dir=str(request.path.parent / "cassettes"),\n'
-        '        record_mode="once" if RECORD else "none",\n'
-        f'        filter_headers=["{provider.header}"],\n'
-        '        match_on=["method", "scheme", "host", "port", "path", "query", "body"],\n'
+        'PATH = Path(__file__).parent / "cassette.json"\n'
+        "cassette: Cassette = [] if RECORD or not PATH.exists() else read_cassette(PATH)\n"
+        "transport = (\n"
+        "    recording_http(\n"
+        "        urllib_transport,\n"
+        "        cassette,\n"
+        "        save=lambda rows: write_cassette(PATH, rows),\n"
         "    )\n"
-        '    with recorder.use_cassette(f"{request.node.name}.yaml"):\n'
-        "        yield"
+        "    if RECORD\n"
+        '    else replay_http(cassette, hint="Run with TRIALKIT_RECORD=1 to record it.")\n'
+        ")"
     )
 
 

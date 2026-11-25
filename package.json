@@ -7,7 +7,7 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke && pnpm parity && pnpm test:contract && pnpm check:docs && pnpm check:changed",
+    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm test:replay-sdks && pnpm verify:packages && pnpm smoke && pnpm parity && pnpm test:contract && pnpm check:docs && pnpm check:changed",
     "lint": "biome check --error-on-warnings && uv run ruff check && uv run ruff format --check",
     "format": "biome check --write && uv run ruff check --fix && uv run ruff format",
     "typecheck": "node scripts/typecheck-paths.mjs && pnpm -r typecheck && uv run mypy",
@@ -15,6 +15,8 @@
     "test": "vitest run && pnpm --filter \"./examples/*\" test && uv run pytest -n auto",
     "coverage": "vitest run --coverage && uv run pytest --cov",
     "test:contract": "node scripts/contract.mjs",
+    "test:replay-sdks": "node scripts/replay-sdks.mjs",
+    "sync:replay-sdks": "node scripts/replay-sdks.mjs --sync",
     "verify:packages": "node scripts/verify-packages.mjs",
     "smoke": "node scripts/smoke.mjs",
     "parity": "node scripts/parity.mjs",

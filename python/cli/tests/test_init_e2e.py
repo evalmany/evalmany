@@ -2,8 +2,8 @@
 no network call to a provider, writes a run, and two runs compare.
 
 The model evals run against a server on the loopback address, which answers like the provider.
-They record once, with a key, and then replay with the server gone and no key: the whole recipe
-of VCR.py, with no paid call.
+They record once, with a key, and then replay with the server gone and no key through
+trialkit-replay, with no paid call.
 """
 
 from __future__ import annotations
@@ -160,7 +160,8 @@ def point_at(project: Path, model: str, url: str) -> None:
         patched = text.replace("https://openrouter.ai/api/v1", f"{url}/v1")
     else:
         patched = text.replace(
-            'model="claude-haiku-5-5")', f'model="claude-haiku-5-5", base_url="{url}")'
+            '    model="claude-haiku-5-5",',
+            f'    model="claude-haiku-5-5",\n    base_url="{url}",',
         )
     assert patched != text
     path.write_text(patched, encoding="utf-8")
@@ -223,26 +224,21 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
     provider: FakeProvider,
     model: str,
 ) -> None:
-    if importlib.util.find_spec("vcr") is None:
-        # A development dependency (`uv sync` installs it): a gap fails CI and skips elsewhere.
-        if os.environ.get("CI", "") not in ("", "0", "false"):
-            pytest.fail("vcrpy is not installed, and a run in CI must not skip this test")
-        pytest.skip("vcrpy is not installed")
+    assert importlib.util.find_spec("trialkit.replay") is not None
     project = make_project(tmp_path)
     init_project(project, capsys, "--model", model)
     point_at(project, model, provider.url)
     key_name = "OPENROUTER_API_KEY" if model == "openai" else "ANTHROPIC_API_KEY"
-    cassette = project / "evals" / "cassettes" / "test_double_charge.yaml"
-
+    cassette = project / "evals" / "cassette.json"
     missing = pytest_in(project, "evals")
 
     assert missing.returncode != 0
-    assert "CannotOverwriteExistingCassetteException" in missing.stdout
+    assert "No recording matches" in missing.stdout
     assert provider.requests == []
     assert not cassette.exists()
     (miss,) = runs(project)
     errors = [event["error"]["name"] for event in of_type(miss, "TrialCompleted")]
-    assert errors == ["CannotOverwriteExistingCassetteException"]
+    assert errors == ["InfrastructureError"]
 
     recorded = pytest_in(
         project, "evals", "-v", env=environment(TRIALKIT_RECORD="1", **{key_name: KEY})

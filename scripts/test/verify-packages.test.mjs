@@ -506,6 +506,20 @@ describe('the rules for a Python distribution', () => {
     );
   });
 
+  it.each(['httpx>=0.28.1,<0.29', 'httpx2>=2.12,<3'])(
+    'allows %s only as an optional integration of trialkit-replay',
+    (integration) => {
+      const replay = {
+        dependencies: ['trialkit-core>=0.1.0,<0.2'],
+        'optional-dependencies': { transport: [integration] },
+      };
+      expect(pythonProblems({ ...replay, name: 'trialkit-replay' })).toEqual([]);
+      expect(pythonProblems(replay).join('\n')).toContain(
+        `requirement ${integration}: not a trialkit distribution or an integration of trialkit-thing`,
+      );
+    },
+  );
+
   it.each([
     [
       'a requirement that is not a trialkit distribution',

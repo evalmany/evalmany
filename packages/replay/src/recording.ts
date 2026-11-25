@@ -1,3 +1,4 @@
+import { infrastructureError } from '@trialkit/core';
 import { optionNames } from '@trialkit/core/internal';
 import { isPlainObject } from '@trialkit/core/util';
 import {
@@ -17,6 +18,12 @@ import {
 } from './options.js';
 import { isRequest, readRequest } from './request.js';
 import { responseFrom } from './response.js';
+
+const MAX_STREAM_BYTES = 16 * 1024 * 1024;
+const MAX_DRAIN_MS = 30_000;
+type RecordingChunk =
+  | { done: true; value?: Uint8Array | undefined }
+  | { done: false; value: Uint8Array };
 
 export interface RecordingOptions {
   /**
@@ -117,7 +124,8 @@ export function recordingFetch(
       served.set(key, (served.get(key) ?? 0) + 1);
     }
     const response = await fetch(input, init);
-    return recordResponse(response, request, key, entries, cassette, save);
+    const signal = init?.signal ?? (isRequest(input) ? input.signal : undefined);
+    return recordResponse(response, request, key, entries, cassette, save, signal);
   };
 }
 
@@ -148,9 +156,10 @@ async function recordResponse(
   entries: CassetteIndex['entries'],
   cassette: Cassette,
   save: RecordingOptions['save'],
+  signal: AbortSignal | undefined,
 ): Promise<Response> {
   if (response.ok && response.body !== null && isTextStream(response.headers.get('content-type'))) {
-    return recordStream(response, request, key, entries, cassette, save);
+    return recordStream(response, request, key, entries, cassette, save, signal);
   }
   const recorded = await recordable(response);
   if (recorded !== undefined) {
@@ -170,30 +179,46 @@ function recordStream(
   entries: CassetteIndex['entries'],
   cassette: Cassette,
   save: RecordingOptions['save'],
+  signal: AbortSignal | undefined,
 ): Response {
-  const recording = streamRecord(response.clone()).then(async (recorded) => {
-    await addResponse(cassette, entries, key, request, recorded, save);
-  });
-  // A caller can cancel a response body. Keep the rejection handled even when it never reads it.
-  void recording.catch(() => undefined);
-  return responseAfterRecording(response, recording);
+  const capture = new AbortController();
+  const abort = () => capture.abort(signal?.reason);
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+  const recording = streamRecord(response.clone(), capture.signal)
+    .then(async (recorded) => {
+      await addResponse(cassette, entries, key, request, recorded, save);
+    })
+    .finally(() => signal?.removeEventListener('abort', abort));
+  return responseAfterRecording(response, recording, (reason) => capture.abort(reason));
 }
 
 /** Reads one cloned response body into its text chunks and headers. */
-async function streamRecord(response: Response): Promise<CassetteResponse> {
+async function streamRecord(response: Response, signal: AbortSignal): Promise<CassetteResponse> {
   if (response.body === null) throw new Error('A streamed response has no body.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const chunks: string[] = [];
+  let size = 0;
+  let complete = false;
   try {
     while (true) {
-      const next = await reader.read();
+      const next = await readRecordingChunk(reader, signal);
+      signal.throwIfAborted();
       if (next.done) break;
+      size += next.value.byteLength;
+      if (size > MAX_STREAM_BYTES) {
+        throw infrastructureError(
+          'recordingFetch: stream exceeds the 16 MiB raw-response cap; the cassette was not saved. Re-record the response.',
+        );
+      }
       chunks.push(decoder.decode(next.value, { stream: true }));
     }
+    complete = true;
     const last = decoder.decode();
     if (last !== '') chunks.push(last);
   } finally {
+    if (!complete) void reader.cancel(signal.reason).catch(() => undefined);
     reader.releaseLock();
   }
   return {
@@ -203,11 +228,46 @@ async function streamRecord(response: Response): Promise<CassetteResponse> {
   };
 }
 
+/** Abort a pending read even when an injected upstream ignores the request signal. */
+function readRecordingChunk(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal) {
+  const pending = Promise.withResolvers<RecordingChunk>();
+  const abort = () => {
+    void reader.cancel(signal.reason).catch(() => undefined);
+    pending.reject(signal.reason);
+  };
+  if (signal.aborted) {
+    abort();
+    return pending.promise;
+  }
+  signal.addEventListener('abort', abort, { once: true });
+  void reader.read().then(
+    (next) => {
+      signal.removeEventListener('abort', abort);
+      pending.resolve(next);
+    },
+    (error: unknown) => {
+      signal.removeEventListener('abort', abort);
+      pending.reject(error);
+    },
+  );
+  return pending.promise;
+}
+
 /** Holds the end of a response body until its recording and save have ended. */
-function responseAfterRecording(response: Response, recording: Promise<void>): Response {
+function responseAfterRecording(
+  response: Response,
+  recording: Promise<void>,
+  abort: (reason: Error) => void,
+): Response {
   if (response.body === null) return response;
   const reader = response.body.getReader();
   const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      void recording.catch((error: unknown) => {
+        void reader.cancel(error).catch(() => undefined);
+        controller.error(error);
+      });
+    },
     async pull(controller) {
       try {
         const next = await reader.read();
@@ -221,7 +281,20 @@ function responseAfterRecording(response: Response, recording: Promise<void>): R
         controller.error(error);
       }
     },
-    cancel: (reason) => reader.cancel(reason),
+    async cancel(reason) {
+      const timer = setTimeout(() => {
+        abort(
+          infrastructureError(
+            'recordingFetch: stream exceeded the 30 s early-close drain cap; the cassette was not saved. Re-record the response.',
+          ),
+        );
+      }, MAX_DRAIN_MS);
+      try {
+        await Promise.all([reader.cancel(reason), recording]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
   });
   return new Response(body, {
     status: response.status,

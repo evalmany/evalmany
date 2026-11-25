@@ -189,20 +189,23 @@ The eval file is a plain test of the runner, one case with the tag `regression`,
 - A real model replays recorded replies by default, and records only when the environment variable `TRIALKIT_RECORD` is `1`. A key alone never records. A replay that has no recording ends in an error, not in a failed case. The label of a replay is `replay:<model id>`, so that `compare` never pairs a replay with a live run.
 - A real model without replay calls the model on every run. The eval fails to load without its key.
 
+Python's replay template keeps its `trialkit.judge` client. It passes `recording_http(urllib_transport, ...)` or `replay_http(...)` as `transport`; it never patches urllib or another global. Init adds the bounded `trialkit-replay` requirement alongside `trialkit-judge`. A recording starts with an empty cassette and saves after each reply; recording again replaces the saved run. A missing replay file means an empty cassette, so the first model call ends in infrastructure `error`. `--no-replay` keeps the client's default urllib transport and adds no replay requirement. The TypeScript CLI's `--runner pytest` directs the user to `uvx trialkit init`; only the Python initializer writes the pytest template.
+
+
 ## Per ecosystem
 
-| Part            | TypeScript                                                                               | Python                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Tests           | Vitest, Jest, `node:test`                                                                | pytest                                                                               |
-| `--model`       | `fake`, `openai`, `ai-sdk`                                                               | `fake`, `openai`, `anthropic`                                                        |
-| `--pm`          | `npm`, `pnpm`, `yarn`, `bun`                                                             | `uv`, `pip`                                                                          |
-| Detection       | `packageManager`, lockfiles, the launcher; the runner; its installed version; the syntax | `uv.lock`, `[tool.uv]`, the launcher                                                 |
-| Eval file       | `evals/example.eval.test.<ext>`                                                          | `evals/test_example_eval.py`                                                         |
-| Manifest        | `package.json`: `scripts.eval` and `scripts.eval:report`                                 | `pyproject.toml`: the requirements in `[dependency-groups]` `dev`                    |
-| Install row     | `<pm> install --save-dev <packages>`                                                     | `uv sync`, or `pip install --group dev`                                              |
-| Replay          | `@trialkit/replay`, the cassette `evals/cassette.json`                                   | VCR.py: the fixture `cassette` of the eval file, the cassettes in `evals/cassettes/` |
-| Workflow tools  | `<pm>` and Node.js, with the versions of the adapter                                     | `uv`                                                                                 |
-| Compare command | The installed CLI (`<pm> exec trialkit compare`)                                         | `uvx trialkit@<version> compare`                                                     |
+| Part            | TypeScript                                                                               | Python                                                            |
+| --------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Tests           | Vitest, Jest, `node:test`                                                                | pytest                                                            |
+| `--model`       | `fake`, `openai`, `ai-sdk`                                                               | `fake`, `openai`, `anthropic`                                     |
+| `--pm`          | `npm`, `pnpm`, `yarn`, `bun`                                                             | `uv`, `pip`                                                       |
+| Detection       | `packageManager`, lockfiles, the launcher; the runner; its installed version; the syntax | `uv.lock`, `[tool.uv]`, the launcher                              |
+| Eval file       | `evals/example.eval.test.<ext>`                                                          | `evals/test_example_eval.py`                                      |
+| Manifest        | `package.json`: `scripts.eval` and `scripts.eval:report`                                 | `pyproject.toml`: the requirements in `[dependency-groups]` `dev` |
+| Install row     | `<pm> install --save-dev <packages>`                                                     | `uv sync`, or `pip install --group dev`                           |
+| Replay          | `@trialkit/replay`, the cassette `evals/cassette.json`                                   | `trialkit-replay`, the same file format at `evals/cassette.json`  |
+| Workflow tools  | `<pm>` and Node.js, with the versions of the adapter                                     | `uv`                                                              |
+| Compare command | The installed CLI (`<pm> exec trialkit compare`)                                         | `uvx trialkit@<version> compare`                                  |
 
 The manifest rows differ in what an addition is and in what init cannot edit:
 

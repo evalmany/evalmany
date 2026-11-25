@@ -19,7 +19,7 @@ uvx trialkit init --yes --install
 uv run pytest evals
 ```
 
-Init adds `pytest-trialkit` to the dependency group `dev` of `pyproject.toml` and creates the file when it is missing. A real model adds `trialkit-judge`, and replay adds `vcrpy`. Init prints the install command and `--install` runs it: `uv sync`, or `pip install --group dev` (pip 25.1 or later). pytest must match `>=9.0.3,<10`. It asks questions only when input and output are terminals, unless `--yes` is set; an option answers its question.
+Init adds `pytest-trialkit` to the dependency group `dev` of `pyproject.toml` and creates the file when it is missing. A real model adds `trialkit-judge`, and replay adds `trialkit-replay`. Init prints the install command and `--install` runs it: `uv sync`, or `pip install --group dev` (pip 25.1 or later). pytest must match `>=9.0.3,<10`. It asks questions only when input and output are terminals, unless `--yes` is set; an option answers its question.
 
 An editable source install resolves the action pin from its Git checkout when it writes a GitHub
 workflow. If the checkout or its action commit is unavailable, install a built release or build
@@ -29,7 +29,7 @@ from a checkout containing `action/action.yml`.
 | ------------------------- | -------------------- | -------------------------------------------------------------- |
 | `--dir <path>`            | Current folder       | Project to initialize.                                         |
 | `--model <name>`          | `fake`               | `fake`, `openai` (through OpenRouter) or `anthropic`.          |
-| `--replay`, `--no-replay` | Replay               | Record and replay real model calls with VCR.py.                |
+| `--replay`, `--no-replay` | Replay               | Record and replay real model calls with trialkit-replay.       |
 | `--pm <name>`             | Detected, else `pip` | `uv` or `pip`. A `uv.lock`, `[tool.uv]` or `uvx` selects `uv`. |
 | `--ci <name>`             | `github`             | `github` or `none`.                                            |
 | `--install`               | Off                  | Run the install command.                                       |
@@ -37,7 +37,7 @@ from a checkout containing `action/action.yml`.
 | `--force`                 | Off                  | Replace conflicting generated files.                           |
 | `--yes`                   | Off                  | Ask no question.                                               |
 
-The workflow replays the evals of the pull request and of its base commit, compares them with `uvx trialkit@<version> compare --fail-on-regression`, and posts the comparison from a separate job. It installs with uv: the head with `uv sync --locked` when the project has a `uv.lock` (its own, or that of the uv workspace that holds it), and the base always with a plain `uv sync`. It holds no key and pins every action by commit SHA. A real model replays the recordings in `evals/cassettes/` and records only with `TRIALKIT_RECORD=1` and the key of its provider (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`); recording costs money. A real model with `--no-replay` gets no workflow, because a pull-request job must not hold a key.
+The workflow replays the evals of the pull request and of its base commit, compares them with `uvx trialkit@<version> compare --fail-on-regression`, and posts the comparison from a separate job. It installs with uv: the head with `uv sync --locked` when the project has a `uv.lock` (its own, or that of the uv workspace that holds it), and the base always with a plain `uv sync`. It holds no key and pins every action by commit SHA. A real model replays `evals/cassette.json` and records only with `TRIALKIT_RECORD=1` and the key of its provider (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`); recording costs money and replaces the cassette. The eval keeps using `trialkit.judge` with an injected byte transport; no SDK or global patch is needed. A real model with `--no-replay` gets no workflow, because a pull-request job must not hold a key.
 
 Init adds to `.gitignore` and `pyproject.toml` and keeps the rest of them. A missing `eval-results/` line or a missing requirement is an update, written without `--force`; a requirement that the file already has stays as it is. A generated file that differs (the eval or the workflow) is a conflict, and one conflict blocks every write: init writes nothing and exits 1. `--force` replaces such a file. A `pyproject.toml` that init cannot edit (for example `dependency-groups` as an inline table) is a conflict that `--force` does not replace.
 

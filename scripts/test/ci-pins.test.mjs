@@ -90,17 +90,20 @@ describe('the tools of CI', () => {
     expect(floor.map((step) => step.if)).toEqual(['matrix.runtime.lowest']);
   });
 
-  it('tests the Python floors of the parser and of VCR.py', () => {
+  it('tests the Python floors of the parser and httpx replay', () => {
     const lowest = (run) => checkSteps.filter((step) => step.run === run).map((step) => step.if);
 
     const yaml = pythonFloor('python/cases/pyproject.toml', 'ruamel.yaml');
     expect(pythonFloor('pyproject.toml', 'ruamel.yaml')).toBe(yaml);
-    const vcr = pythonFloor('pyproject.toml', 'vcrpy');
+    const httpx = pythonFloor('python/replay/pyproject.toml', 'httpx');
+    expect(pythonFloor('pyproject.toml', 'httpx')).toBe(httpx);
     expect(lowest(`uv run --with 'ruamel.yaml==${yaml}' pytest python/cases`)).toEqual([
       'matrix.runtime.lowest',
     ]);
     expect(
-      lowest(`uv run --with 'vcrpy==${vcr}' pytest python/pytest/tests/test_replay.py`),
+      lowest(
+        `uv run --with 'httpx==${httpx}' pytest python/replay python/pytest/tests/test_replay.py`,
+      ),
     ).toEqual(['matrix.runtime.lowest']);
   });
 });

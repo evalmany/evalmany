@@ -8,6 +8,7 @@ Run `pnpm check` before you commit.
 
 ```sh
 pnpm install && uv sync
+pnpm sync:replay-sdks    # fill uv's SDK matrix cache before pnpm check; the matrix itself is offline
 pnpm check              # the gate; CONTRIBUTING.md lists its steps
 pnpm lint               # warnings fail; info is advice
 pnpm check:docs         # build and uv sync first
@@ -18,6 +19,7 @@ node scripts/changed-check.mjs   # run after adding a support-triage test or imp
 pnpm docs:reports       # rebuild report blocks after a history changes; build first
 pnpm docs:comparison    # write the README comparison block from docs/comparison.json; refreshing the evidence is manual, with no network
 pnpm test:comparison    # tests of the comparison generator and pages (also in pnpm test)
+pnpm test:replay-sdks    # real Python SDK generations and HTTPX floors/current on fake transports
 pnpm generate:templates # write what the templates of spec/ determine; run pnpm build first and pnpm format after (--check lists stale files)
 node scripts/generate-init.mjs # regenerate init goldens after a template change (build first; --check verifies)
 ```

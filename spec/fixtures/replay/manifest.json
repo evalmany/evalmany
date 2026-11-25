@@ -1,0 +1,307 @@
+{
+  "valid": ["empty.json", "typescript.json", "python.json"],
+  "invalid": [
+    {
+      "file": "version.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "version"
+    },
+    {
+      "file": "boolean-version.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "version"
+    },
+    {
+      "file": "bare-array.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "version"
+    },
+    {
+      "file": "entries-object.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "cassette"
+    },
+    {
+      "file": "entry-null.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "cassette[0]"
+    },
+    {
+      "file": "request-null.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "request"
+    },
+    {
+      "file": "method-empty.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "method"
+    },
+    {
+      "file": "url-relative.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "url"
+    },
+    {
+      "file": "text-null.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "text"
+    },
+    {
+      "file": "headers-null.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "headers"
+    },
+    {
+      "file": "headers-number.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "headers"
+    },
+    {
+      "file": "headers-duplicate.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "headers"
+    },
+    {
+      "file": "body-and-text.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "body and a text"
+    },
+    {
+      "file": "responses-empty.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "responses"
+    },
+    {
+      "file": "response-null.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "responses[0]"
+    },
+    {
+      "file": "status-string.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "status"
+    },
+    {
+      "file": "status-boolean.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "status"
+    },
+    {
+      "file": "status-error.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "status"
+    },
+    {
+      "file": "status-204.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "status"
+    },
+    {
+      "file": "status-205.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "status"
+    },
+    {
+      "file": "body-missing.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "body"
+    },
+    {
+      "file": "stream-headers-missing.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "headers"
+    },
+    {
+      "file": "stream-body.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "body and chunks"
+    },
+    {
+      "file": "chunks-string.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "chunks"
+    },
+    {
+      "file": "chunk-number.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "chunks[0]"
+    },
+    {
+      "file": "duplicate-request.json",
+      "error": {
+        "typescript": "TypeError",
+        "python": "TypeError"
+      },
+      "problem": "same request"
+    },
+    {
+      "file": "malformed.txt",
+      "error": {
+        "typescript": "Error",
+        "python": "ValueError"
+      },
+      "problem": "valid JSON"
+    },
+    {
+      "file": "non-json-number.txt",
+      "error": {
+        "typescript": "Error",
+        "python": "ValueError"
+      },
+      "problem": "valid JSON"
+    }
+  ],
+  "recordings": [
+    {
+      "file": "typescript.json",
+      "writer": "typescript",
+      "matchHeaders": ["x-tenant"],
+      "redactQuery": ["api_key"],
+      "calls": [
+        {
+          "method": "POST",
+          "url": "https://fixture.test:443/v1/chat?z=2&api_key=fixture-value&a=1#fragment",
+          "headers": {
+            "x-tenant": "north",
+            "authorization": "not-stored"
+          },
+          "text": "{ \"prompt\":\"héllo 🌍\", \"n\":1.0 }",
+          "response": {
+            "status": 201,
+            "headers": {
+              "content-type": "application/json",
+              "x-request-id": "not-stored"
+            },
+            "text": "{ \"reply\":\"héllo 🌍\", \"zero\":-0, \"large\":12345678901234567890 }"
+          },
+          "expected": "{\"reply\":\"héllo 🌍\",\"zero\":0,\"large\":12345678901234567000}"
+        },
+        {
+          "method": "POST",
+          "url": "https://fixture.test/v1/stream?api_key=other",
+          "text": "not json\n",
+          "response": {
+            "status": 202,
+            "headers": {
+              "content-type": "text/event-stream; charset=utf-8",
+              "x-request-id": "not-stored"
+            },
+            "chunks": ["﻿data: {\"text\":\"é\"}\n\n", "data: [DONE]\n\n"]
+          },
+          "expected": "﻿data: {\"text\":\"é\"}\n\ndata: [DONE]\n\n"
+        }
+      ]
+    },
+    {
+      "file": "python.json",
+      "writer": "python",
+      "matchHeaders": [],
+      "redactQuery": [],
+      "calls": [
+        {
+          "method": "POST",
+          "url": "https://fixture.test/v1/messages?b=2&a=1",
+          "headers": {
+            "x-api-key": "not-stored"
+          },
+          "text": "{\"messages\":[{\"role\":\"user\",\"content\":\"line\\n二\"}]}",
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "text": "{\"content\":[{\"type\":\"text\",\"text\":\"二\\n✓\"}],\"error\":null}"
+          },
+          "expected": "{\"content\":[{\"type\":\"text\",\"text\":\"二\\n✓\"}],\"error\":null}"
+        },
+        {
+          "method": "GET",
+          "url": "https://fixture.test/v1/stream",
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/x-ndjson"
+            },
+            "chunks": ["{\"text\":\"α\"}\n", "{\"text\":\"β\"}\n"]
+          },
+          "expected": "{\"text\":\"α\"}\n{\"text\":\"β\"}\n"
+        }
+      ]
+    }
+  ]
+}

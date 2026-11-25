@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://fixture.test/v1/messages?a=1&b=2",
+        "body": {
+          "messages": [
+            {
+              "role": "user",
+              "content": "line\n二"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "content": [
+              {
+                "type": "text",
+                "text": "二\n✓"
+              }
+            ],
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://fixture.test/v1/stream"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "content-type": "application/x-ndjson"
+          },
+          "chunks": [
+            "{\"text\":\"α\"}\n",
+            "{\"text\":\"β\"}\n"
+          ]
+        }
+      ]
+    }
+  ]
+}

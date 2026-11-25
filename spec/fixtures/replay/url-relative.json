@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "/v1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": null
+        }
+      ]
+    }
+  ]
+}

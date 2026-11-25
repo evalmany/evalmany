@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://fixture.test/v1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": null
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "get",
+        "url": "https://USER:pass@FIXTURE.test:443/v1#fragment"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": null
+        }
+      ]
+    }
+  ]
+}

@@ -122,60 +122,37 @@ pytest collects one test per case id and, with checks, a last `set checks` test.
 
 ## Record and replay
 
-Python has no `@trialkit/replay`. [VCR.py](https://vcrpy.readthedocs.io) records the HTTP replies of your model client once and replays them in CI with no key. Install `vcrpy>=8.2.1`: earlier releases load a cassette with an unsafe YAML loader ([GHSA-rpj2-4hq8-938g](https://github.com/advisories/GHSA-rpj2-4hq8-938g)).
-
-A request that is not in the cassette raises `vcr.errors.CannotOverwriteExistingCassetteException`. Core counts that exception as infrastructure, so the trial ends in `error`, not `fail`: record again.
-
-Put this fixture in the `conftest.py` of the folder that holds the evals. It gives each test its own cassette:
-
-<!-- not type-checked: VCR.py has no type information, so mypy cannot check `import vcr` -->
-```python
-# conftest.py
-import os
-from collections.abc import Iterator
-
-import pytest
-import vcr
-
-
-@pytest.fixture(autouse=True)
-def cassette(request: pytest.FixtureRequest) -> Iterator[None]:
-    recorder = vcr.VCR(
-        cassette_library_dir=str(request.path.parent / "cassettes"),
-        # TRIALKIT_RECORD=1 records the requests that a cassette lacks. CI replays.
-        record_mode="once" if os.environ.get("TRIALKIT_RECORD") == "1" else "none",
-        filter_headers=["authorization"],
-        match_on=["method", "scheme", "host", "port", "path", "query", "body"],
-    )
-    with recorder.use_cassette(f"{request.node.name}.yaml"):
-        yield
-```
-
-The eval calls the model with any client that VCR.py supports. This task uses the standard library:
+Install [`trialkit-replay[judge]`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md). It records the replies of the real model client and replays them with no key or network. The same cassette format works in TypeScript.
 
 ```python
 # test_triage.py
-import json
 import os
-import urllib.request
+from pathlib import Path
 
+from trialkit.judge import ModelMessage, ModelRequest, openai_model
+from trialkit.judge.http import urllib_transport
 from trialkit.pytest import RunFixture, describe_eval
+from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
 
-BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+path = Path(__file__).with_name("cassette.json")
+record = os.environ.get("TRIALKIT_RECORD") == "1"
+cassette: Cassette = [] if record or not path.exists() else read_cassette(path)
+transport = (
+    recording_http(urllib_transport, cassette, save=lambda rows: write_cassette(path, rows))
+    if record
+    else replay_http(cassette, hint="Record with TRIALKIT_RECORD=1.")
+)
+client = openai_model(
+    base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+    api_key=os.environ.get("OPENAI_API_KEY", "replay") if record else "replay",
+    model="example",
+    transport=transport,
+)
 
 
-def triage(ticket: str) -> str:
-    body = {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": ticket}]}
-    request = urllib.request.Request(
-        f"{BASE_URL}/chat/completions",
-        data=json.dumps(body).encode(),
-        headers={
-            "content-type": "application/json",
-            "authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', 'replay')}",
-        },
-    )
-    with urllib.request.urlopen(request) as reply:
-        return str(json.load(reply)["choices"][0]["message"]["content"])
+async def triage(ticket: str) -> str:
+    request = ModelRequest(messages=[ModelMessage(role="user", content=ticket)])
+    return (await client.generate(request)).text.strip()
 
 
 pytestmark = describe_eval("triage", task=triage, trials=2)
@@ -185,11 +162,9 @@ def test_double_charge(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Set `TRIALKIT_RECORD=1`, run `pytest` and commit `cassettes/` next to the test file. CI runs `pytest` with no key and no network. A cassette that exists records nothing new, so a changed request is a miss: delete the cassette file to record its case again.
-- VCR.py ignores the body by default, so a changed prompt would replay the old reply: `match_on` adds it. Without `filter_headers`, the cassette holds `Authorization: Bearer <key>`.
-- A cassette plays each reply once per recording, so a replay with more `trials` than were recorded raises the exception too.
-
-CI runs these two blocks against a local HTTP server (`python/pytest/tests/test_replay.py`) with vcrpy 8.2.1, the lowest release that the recipe supports, and with the release that `uv.lock` names: a recording, a replay with the server gone, a changed prompt and a third trial.
+- Set the provider key and `TRIALKIT_RECORD=1`, run pytest, review `cassette.json`, and commit it. Recording again replaces it. CI runs without the switch or key.
+- Headers are ignored by default, so credentials are not saved. Bodies always count. The replay reference covers header matching and query redaction.
+- A changed request or more identical calls than were recorded returns 404. The model client makes it infrastructure `error`, not quality `fail`. The recipe is tested against a local server.
 
 ## Results and selection
 
@@ -235,4 +210,4 @@ The twin is [`@trialkit/vitest`](https://github.com/lzehrung/trialkit/blob/main/
 - `describe_eval` marks a module or class, and each plain test function is a case. TypeScript passes a callback with `it`. `eval_case` and `EvalCase` parameters replace the marks of `it` and `it.for(rows)`.
 - A `def` test works: `eval_run` and `eval_score` block its worker thread.
 - In an `async def` test, `eval_run(input)` returns a coroutine, and the task starts when the test awaits it. TypeScript starts the task at the call. `eval_score` starts at the call in both.
-- There is no `toPass` matcher, and no `@trialkit/replay`: [use VCR.py](#record-and-replay).
+- There is no `toPass` matcher. [Record and replay](#record-and-replay) uses `trialkit-replay`.

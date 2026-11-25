@@ -137,16 +137,17 @@ Most projects need a runner adapter with `@trialkit/core`, and `trialkit` for re
 
 ### Python
 
-| Package                                                    | Purpose                                                              | Uses from your project                            |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
-| [`pytest-trialkit`](python/pytest/README.md)               | pytest plugin                                                        | `pytest` >=9.0.3,<10                              |
-| [`trialkit-core`](python/core/README.md)                   | Python core                                                          | None                                              |
-| [`trialkit`](python/cli/README.md)                         | Python CLI: init, reports and regression gates                       | None                                              |
-| [`trialkit-scorers`](python/scorers/README.md)             | Deterministic scorers                                                | None                                              |
-| [`trialkit-cases`](python/cases/README.md)                 | Cases from YAML and TOML files; drafts to YAML or JSON Lines         | TOML: standard library; YAML: extra `ruamel.yaml` |
-| [`trialkit-judge`](python/judge/README.md)                 | Judges, calibration, an OpenAI-compatible client and drafts of cases | None (standard library HTTP)                      |
-| [`trialkit-report-mlflow`](python/report-mlflow/README.md) | MLflow reporter                                                      | None (standard library HTTP)                      |
-| [`trialkit-report-otel`](python/report-otel/README.md)     | OpenTelemetry reporter                                               | `opentelemetry-api` >=1.45.2,<2                   |
+| Package                                                    | Purpose                                                              | Uses from your project                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`pytest-trialkit`](python/pytest/README.md)               | pytest plugin                                                        | `pytest` >=9.0.3,<10                                                     |
+| [`trialkit-core`](python/core/README.md)                   | Python core                                                          | None                                                                     |
+| [`trialkit`](python/cli/README.md)                         | Python CLI: init, reports and regression gates                       | None                                                                     |
+| [`trialkit-scorers`](python/scorers/README.md)             | Deterministic scorers                                                | None                                                                     |
+| [`trialkit-cases`](python/cases/README.md)                 | Cases from YAML and TOML files; drafts to YAML or JSON Lines         | TOML: standard library; YAML: extra `ruamel.yaml`                        |
+| [`trialkit-judge`](python/judge/README.md)                 | Judges, calibration, an OpenAI-compatible client and drafts of cases | None (standard library HTTP)                                             |
+| [`trialkit-replay`](python/replay/README.md)               | HTTP record and replay; cassettes shared with TypeScript             | Optional `httpx2` >=2.12,<3, `httpx` >=0.28.1,<0.29, or `trialkit-judge` |
+| [`trialkit-report-mlflow`](python/report-mlflow/README.md) | MLflow reporter                                                      | None (standard library HTTP)                                             |
+| [`trialkit-report-otel`](python/report-otel/README.md)     | OpenTelemetry reporter                                               | `opentelemetry-api` >=1.45.2,<2                                          |
 
 ## Use something else when
 

@@ -55,36 +55,37 @@ In the **test form** (`describeEval`, or `describe_eval` in pytest), one runner 
 
 Each integration covers one technology and all of its supported majors. Every other package takes core as a peer (Python: a bounded requirement).
 
-| Package                 | Role                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| @trialkit/core          | Engine and model port; subpaths `/node`, `/util`, `/adapter`, `/ai-sdk`, `/otel` |
-| @trialkit/scorers       | Deterministic scorers                                                            |
-| @trialkit/judge         | Judges, templates, calibration; optional peers: SDKs and `cases`                 |
-| @trialkit/vitest        | Vitest adapter                                                                   |
-| @trialkit/jest          | Jest adapter                                                                     |
-| @trialkit/node-test     | `node:test` adapter                                                              |
-| @trialkit/replay        | Record and replay HTTP                                                           |
-| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files                           |
-| @trialkit/report-junit  | JUnit XML reporter                                                               |
-| @trialkit/report-otel   | OpenTelemetry reporter                                                           |
-| @trialkit/report-mlflow | MLflow reporter and uploader                                                     |
-| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                            |
-| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                 |
-| trialkit-core           | Python engine, readers and reporters                                             |
-| trialkit (Python)       | Python CLI: init, Markdown/JSON reports and comparisons                          |
-| trialkit-scorers        | Python scorers                                                                   |
-| trialkit-cases          | Python case files                                                                |
-| trialkit-judge          | Python judges and an OpenAI-compatible client                                    |
-| pytest-trialkit         | pytest plugin                                                                    |
-| trialkit-report-mlflow  | Python MLflow reporter                                                           |
-| trialkit-report-otel    | Python OpenTelemetry reporter                                                    |
+| Package                 | Role                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| @trialkit/core          | Engine and model port; subpaths `/node`, `/util`, `/adapter`, `/ai-sdk`, `/otel`        |
+| @trialkit/scorers       | Deterministic scorers                                                                   |
+| @trialkit/judge         | Judges, templates, calibration; optional peers: SDKs and `cases`                        |
+| @trialkit/vitest        | Vitest adapter                                                                          |
+| @trialkit/jest          | Jest adapter                                                                            |
+| @trialkit/node-test     | `node:test` adapter                                                                     |
+| @trialkit/replay        | Record and replay HTTP                                                                  |
+| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files                                  |
+| @trialkit/report-junit  | JUnit XML reporter                                                                      |
+| @trialkit/report-otel   | OpenTelemetry reporter                                                                  |
+| @trialkit/report-mlflow | MLflow reporter and uploader                                                            |
+| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                   |
+| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked)                                        |
+| trialkit-core           | Python engine, readers and reporters                                                    |
+| trialkit (Python)       | Python CLI: init, Markdown/JSON reports and comparisons                                 |
+| trialkit-scorers        | Python scorers                                                                          |
+| trialkit-cases          | Python case files                                                                       |
+| trialkit-judge          | Python judges and an OpenAI-compatible client                                           |
+| trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx and the model-client byte protocol |
+| pytest-trialkit         | pytest plugin                                                                           |
+| trialkit-report-mlflow  | Python MLflow reporter                                                                  |
+| trialkit-report-otel    | Python OpenTelemetry reporter                                                           |
 
 ### Dependency policy
 
 - TypeScript packages have no runtime, optional or bundled dependencies: SDKs, test frameworks and other integrations are peers. Python has no peers: a requirement or an extra names a trialkit distribution or its integration, with bounds. **Why:** peer-only integrations avoid a second copy of an app's technology.
 - A peer range lists every tested major, with no exact pin and no open range such as `>=4`. It starts at the lowest version in its major with the APIs we use and no known security advisory.
 - An adapter imports no other adapter and re-exports no peer, except a core type that its API returns (scorers and judge export `Scorer`). **Why:** pnpm links core only into the package that lists it, so an app emits declarations for a returned core type only through that package.
-- The one import of an adapter by another is `@trialkit/judge/yaml`: it reads template files and prompt files through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: the extra `trialkit-judge[yaml]`). **Why:** the YAML rules stay in one reader that case files, template files and prompt files share, and core cannot hold the parser, because core has no peers.
+- `@trialkit/judge/yaml` reads template files and prompt files through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: `trialkit-judge[yaml]`). Python's `trialkit-replay[judge]` uses the public `trialkit.judge.http` byte protocol. **Why:** YAML rules and model HTTP policy each stay in one owner; replay only records or returns bytes.
 - Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@trialkit/studio`, an opt-in development tool that no other package imports.
 
 ### Package format and resolution
@@ -105,6 +106,7 @@ The npm packages and Python distributions release together under one version, fr
 
 [CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists the steps of the gate, and the [workflow](../.github/workflows/check.yml) holds versions and limits. Tools have exact versions, so a release cannot change a run that nobody touched, and CI fails, not skips, when a tool is missing. Packed consumers install the adapters with strict peer checks, because `--legacy-peer-deps` proves declarations only.
 The gate checks the generated init goldens, and each packed runner consumer initializes and runs its fake eval offline before comparing two distinct runs.
+The Python replay SDK matrix runs in `pnpm check` through `pnpm test:replay-sdks`: real OpenAI and Anthropic sync/async clients record and replay fake upstream replies, including streams. It tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, and httpx 0.28.1 (floor and current) with the older SDK majors. Pins are dev-only groups in `python/replay/pyproject.toml`; neither SDK is a replay requirement. `pnpm sync:replay-sdks` fills uv's cache before the gate; the matrix itself is offline and fails, rather than skipping, when a generation or cache is missing.
 
 ### Shared contracts and parity
 

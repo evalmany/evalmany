@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import http.client
+import inspect
+import io
 import json
 import math
 import random
@@ -22,29 +24,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC
 from email.utils import parsedate_to_datetime
-from typing import IO, Any
+from typing import Any
 
 from trialkit.core import InfrastructureError
 from trialkit.core.internal import call_in_thread
 from trialkit.core.util import describe_value, error_message
 
 from ._text import escape_surrogates
+from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect
 
 # The reason of an HTTP error is at the start of its body, so the transport reads no more than this.
 _MAX_ERROR_BODY = 64 * 1024
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(  # noqa: PLR0913 - urllib sets this signature
-        self,
-        req: urllib.request.Request,
-        fp: IO[bytes],
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> None:
-        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +48,7 @@ class Transport:
     headers: Mapping[str, str] = field(repr=False)
     # Seconds for all attempts and the delays between them.
     timeout: float
+    inner: HttpTransport | None = field(default=None, repr=False)
 
     async def post(self, body: Mapping[str, Any]) -> Any:
         """Sends `body` as JSON and returns the JSON of the reply."""
@@ -98,16 +89,23 @@ class Transport:
                 attempt += 1
 
     def _post(self, body: Mapping[str, Any], cancelled: threading.Event) -> Any:
+        outgoing = escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8")
         request = urllib.request.Request(
             self.url,
-            data=escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8"),
+            data=outgoing,
             headers=dict(self.headers),
             method="POST",
         )
-        opener = urllib.request.build_opener(_NoRedirect)
         deadline = time.monotonic() + self.timeout
         if cancelled.is_set():
             raise InterruptedError("model request cancelled")
+        if self.inner is not None:
+            content = self._custom(outgoing)
+            try:
+                return json.loads(content)
+            except (ValueError, RecursionError) as error:
+                raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
+        opener = urllib.request.build_opener(_NoRedirect)
         with opener.open(request, timeout=self.timeout) as response:
             chunks: list[bytes] = []
             while True:
@@ -123,6 +121,52 @@ class Transport:
             return json.loads(b"".join(chunks))
         except (ValueError, RecursionError) as error:
             raise InfrastructureError(f"{self.id}: the reply is not JSON") from error
+
+    def _custom(self, body: bytes) -> bytes:
+        if self.inner is None:
+            raise RuntimeError("custom transport is not configured")
+        try:
+            response = self.inner(HttpRequest("POST", self.url, self.headers, body, self.timeout))
+            if not isinstance(response, HttpResponse):
+                if inspect.iscoroutine(response):
+                    response.close()
+                raise TypeError("transport must return HttpResponse")
+            if (
+                isinstance(response.status, bool)
+                or not isinstance(response.status, int)
+                or not 100 <= response.status <= 599
+                or not isinstance(response.body, bytes)
+            ):
+                raise TypeError("transport must return an integer HTTP status and bytes")
+            if not 200 <= response.status <= 299:
+                headers = http.client.HTTPMessage()
+                for name, value in response.headers.items():
+                    headers[name] = value
+                raise urllib.error.HTTPError(
+                    self.url,
+                    response.status,
+                    http.client.responses.get(response.status, "HTTP error"),
+                    headers,
+                    io.BytesIO(response.body),
+                )
+        except InfrastructureError:
+            raise
+        except OSError:
+            raise
+        except Exception as error:
+            raise InfrastructureError(f"{self.id}: transport: {error_message(error)}") from error
+        return response.body
+
+
+def check_transport(who: str, transport: HttpTransport | None) -> None:
+    if transport is not None and (
+        not callable(transport)
+        or inspect.iscoroutinefunction(transport)
+        or inspect.iscoroutinefunction(type(transport).__call__)
+    ):
+        raise TypeError(
+            f"{who}: transport must be a synchronous function, got {describe_value(transport)}"
+        )
 
 
 async def _rejection(id: str, error: urllib.error.HTTPError) -> InfrastructureError:

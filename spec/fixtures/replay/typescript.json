@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://fixture.test/v1/chat?a=1&api_key=REDACTED&z=2",
+        "headers": {
+          "x-tenant": "north"
+        },
+        "body": {
+          "prompt": "héllo 🌍",
+          "n": 1
+        }
+      },
+      "responses": [
+        {
+          "status": 201,
+          "body": {
+            "reply": "héllo 🌍",
+            "zero": 0,
+            "large": 12345678901234567000
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://fixture.test/v1/stream?api_key=REDACTED",
+        "text": "not json\n"
+      },
+      "responses": [
+        {
+          "status": 202,
+          "headers": {
+            "content-type": "text/event-stream; charset=utf-8"
+          },
+          "chunks": [
+            "﻿data: {\"text\":\"é\"}\n\n",
+            "data: [DONE]\n\n"
+          ]
+        }
+      ]
+    }
+  ]
+}

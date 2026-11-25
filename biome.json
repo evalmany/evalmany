@@ -8,6 +8,8 @@
       "!**/.venv",
       "!pnpm-lock.yaml",
       "!spec/fixtures/read-case-files/*.yaml",
+      "!spec/fixtures/replay/typescript.json",
+      "!spec/fixtures/replay/python.json",
       "!packages/studio/static/htmx.min.js",
       "!examples/metric-recipes/real/manifests",
       "!examples/metric-recipes/real/samples",

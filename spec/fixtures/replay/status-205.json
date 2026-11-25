@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://fixture.test/v1"
+      },
+      "responses": [
+        {
+          "status": 205,
+          "body": {}
+        }
+      ]
+    }
+  ]
+}

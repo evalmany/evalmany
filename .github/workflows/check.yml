@@ -111,6 +111,8 @@ jobs:
         timeout-minutes: 10
       - run: uv sync --locked
         timeout-minutes: 10
+      - run: pnpm sync:replay-sdks
+        timeout-minutes: 10
       # actionlint lints the workflows of this repository and those that `trialkit init` writes
       # (scripts/actionlint.mjs, which `pnpm test` runs). A missing actionlint fails that test in CI,
       # so the lint cannot skip here. Each archive is pinned by its SHA-256, as gitleaks is in
@@ -158,9 +160,9 @@ jobs:
       # The lowest ruamel.yaml that trialkit-cases supports; the gate used the locked version.
       - if: matrix.runtime.lowest
         run: uv run --with 'ruamel.yaml==0.17.11' pytest python/cases
-      # The lowest VCR.py that the recipe of the pytest README supports (`vcrpy>=8.2.1`).
+      # The lowest httpx that trialkit-replay supports; the gate used the locked version.
       - if: matrix.runtime.lowest
-        run: uv run --with 'vcrpy==8.2.1' pytest python/pytest/tests/test_replay.py
+        run: uv run --with 'httpx==0.28.1' pytest python/replay python/pytest/tests/test_replay.py
       # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
       # left their runs in examples/*/eval-results. These steps replay the same evals on the base
       # commit, and compare the two sets of runs. A replay answers from recorded model replies, so the

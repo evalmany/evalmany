@@ -31,7 +31,8 @@ from ._dialects import (
     responses_body,
     responses_reply,
 )
-from ._http import Transport
+from ._http import Transport, check_transport
+from .http import HttpTransport
 
 # The port is in `trialkit.core`: this module re-exports it for the modules of this package.
 __all__ = [
@@ -103,6 +104,7 @@ def openai_model(  # noqa: PLR0913 - documented options
     id: str | None = None,
     max_output_tokens_param: Literal["max_tokens", "max_completion_tokens"] | None = None,
     request_timeout_ms: float = 120_000,
+    transport: HttpTransport | None = None,
 ) -> ModelClient:
     """Makes a client for an OpenAI-compatible server, on the standard library.
 
@@ -112,6 +114,7 @@ def openai_model(  # noqa: PLR0913 - documented options
     """
     who = "openai_model"
     host, port = _check_connection(who, base_url, api_key, model)
+    check_transport(who, transport)
     selected_id = _check_id(who, id if id is not None else f"{_provider(host, port)}:{model}")
     if api not in ("chat", "responses"):
         raise ValueError(f'{who}: api must be "chat" or "responses", got {describe_value(api)}')
@@ -125,24 +128,26 @@ def openai_model(  # noqa: PLR0913 - documented options
             f'{who}: max_output_tokens_param is not supported with api "responses", '
             f"got {describe_value(max_output_tokens_param)}"
         )
-    transport = Transport(
+    connection = Transport(
         selected_id,
         base_url.rstrip("/") + _PATHS[api],
         {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
         _timeout_seconds(who, request_timeout_ms),
+        transport,
     )
     return _OpenAIModel(
-        selected_id, model, api, max_output_tokens_param or "max_completion_tokens", transport
+        selected_id, model, api, max_output_tokens_param or "max_completion_tokens", connection
     )
 
 
-def anthropic_model(
+def anthropic_model(  # noqa: PLR0913 - documented model and transport options
     *,
     api_key: str,
     model: str,
     base_url: str = "https://api.anthropic.com",
     id: str | None = None,
     request_timeout_ms: float = 120_000,
+    transport: HttpTransport | None = None,
 ) -> ModelClient:
     """Makes a client for the Anthropic Messages API, on the standard library.
 
@@ -152,8 +157,9 @@ def anthropic_model(
     """
     who = "anthropic_model"
     _check_connection(who, base_url, api_key, model)
+    check_transport(who, transport)
     selected_id = _check_id(who, id if id is not None else f"anthropic:{model}")
-    transport = Transport(
+    connection = Transport(
         selected_id,
         base_url.rstrip("/") + "/v1/messages",
         {
@@ -162,8 +168,9 @@ def anthropic_model(
             "anthropic-version": ANTHROPIC_VERSION,
         },
         _timeout_seconds(who, request_timeout_ms),
+        transport,
     )
-    return _AnthropicModel(selected_id, model, transport)
+    return _AnthropicModel(selected_id, model, connection)
 
 
 def _check_connection(who: str, base_url: str, api_key: str, model: str) -> tuple[str, int | None]:

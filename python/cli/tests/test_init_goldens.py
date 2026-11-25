@@ -355,8 +355,8 @@ def test_every_golden_eval_is_formatted_typed_and_clean(tmp_path: Path) -> None:
         except (OSError, subprocess.CalledProcessError):
             lacking(f"{tool} is not installed")
             return
-    if importlib.util.find_spec("vcr") is None:
-        lacking("vcrpy is not installed, and the replay evals import it")
+    if importlib.util.find_spec("trialkit.replay") is None:
+        lacking("trialkit-replay is not installed, and the replay evals import it")
         return
     names: list[str] = []
     for path in sorted(GOLDEN.glob("*/expected/evals/test_example_eval.py.txt")):

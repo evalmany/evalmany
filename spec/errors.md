@@ -12,7 +12,8 @@ Infrastructure signals are the infrastructure brand; a whole-number `status` or 
 - `APIConnectionTimeoutError`, `APIConnectionError`, `APIUserAbortError`, `APITimeoutError`;
 - `TimeoutException`, `ReadTimeout`, `ConnectTimeout`, `WriteTimeout`, `PoolTimeout`, `ConnectError`, `RemoteProtocolError`;
 - `ServerDisconnectedError`, `ClientConnectorError`.
-- Python only: `CannotOverwriteExistingCassetteException`, which VCR.py raises for a request that its cassette has no reply for. `@trialkit/replay` answers such a request with a 404, which is a status already.
+
+Replay misses and used-up recordings return HTTP 404 in both languages. SDKs and Python model clients turn that status into an infrastructure error. Plain httpx callers must call `raise_for_status()`; plain fetch callers must check the status and throw `infrastructureError`.
 
 TypeScript network codes are `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`. Python recognizes `asyncio.CancelledError`, `ConnectionError`, `TimeoutError`, `socket.gaierror`, `socket.herror` and `ssl.SSLError`, including subclasses. It also recognizes an `OSError` with an available `errno` or Windows `WSA` counterpart for `ECONNABORTED`, `ECONNREFUSED`, `ECONNRESET`, `EHOSTDOWN`, `EHOSTUNREACH`, `ENETDOWN`, `ENETRESET`, `ENETUNREACH`, `EPIPE` or `ETIMEDOUT`.
 

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://fixture.test/v1",
+        "headers": {
+          "x-tenant": "a",
+          "X-Tenant": "b"
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": null
+        }
+      ]
+    }
+  ]
+}

@@ -158,12 +158,12 @@ def test_adds_several_requirements_in_order() -> None:
 
 
 def test_adds_only_the_requirements_that_are_missing() -> None:
-    wanted = ["pytest-trialkit>=0.1.0,<0.2", "vcrpy>=8.2.1,<10"]
-    text = '[dependency-groups]\ndev = ["VCRpy==7.0"]\n'
+    wanted = ["pytest-trialkit>=0.1.0,<0.2", "trialkit-replay>=0.1.0,<0.2"]
+    text = '[dependency-groups]\ndev = ["Trialkit_Replay==0.0.1"]\n'
 
     edit = add_requirements(text, tomllib.loads(text), wanted)
 
-    assert edit.text == f'[dependency-groups]\ndev = ["VCRpy==7.0", {NEW}]\n'
+    assert edit.text == f'[dependency-groups]\ndev = ["Trialkit_Replay==0.0.1", {NEW}]\n'
 
 
 @pytest.mark.parametrize(

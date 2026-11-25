@@ -8,6 +8,7 @@ trialkit = { workspace = true }
 pytest-trialkit = { workspace = true }
 trialkit-report-mlflow = { workspace = true }
 trialkit-report-otel = { workspace = true }
+trialkit-replay = { workspace = true }
 trialkit-scorers = { workspace = true }
 trialkit-judge = { workspace = true }
 trialkit-cases = { workspace = true }
@@ -19,6 +20,7 @@ dev = [
   "pytest-trialkit",
   "trialkit-report-mlflow",
   "trialkit-report-otel",
+  "trialkit-replay",
   "trialkit-scorers",
   "trialkit-judge",
   "trialkit-cases",
@@ -34,9 +36,16 @@ dev = [
   "hypothesis>=6.170.14",
   "opentelemetry-sdk==1.45.2",
   "opentelemetry-exporter-otlp-proto-http==1.45.2",
-  "vcrpy>=8.2.1",
+  "httpx>=0.28.1,<0.29",
   "uv-build>=0.12,<0.14",
   "pytest-cov>=7.1.0",
+]
+
+[tool.uv]
+conflicts = [
+  [{ package = "trialkit-replay", group = "replay-httpx" }, { package = "trialkit-replay", group = "replay-httpx2-floor" }],
+  [{ package = "trialkit-replay", group = "replay-httpx" }, { package = "trialkit-replay", group = "replay-httpx2-current" }],
+  [{ package = "trialkit-replay", group = "replay-httpx2-floor" }, { package = "trialkit-replay", group = "replay-httpx2-current" }],
 ]
 
 [tool.pytest.ini_options]
@@ -81,7 +90,7 @@ python_version = "3.11"
 strict = true
 files = ["python/*/src", "python/*/tests"]
 explicit_package_bases = true
-mypy_path = ["python/core/src", "python/cli/src", "python/pytest/src", "python/report-mlflow/src", "python/report-otel/src", "python/scorers/src", "python/judge/src", "python/cases/src"]
+mypy_path = ["python/core/src", "python/cli/src", "python/pytest/src", "python/report-mlflow/src", "python/report-otel/src", "python/replay/src", "python/scorers/src", "python/judge/src", "python/cases/src"]
 
 [tool.coverage.run]
 source = ["trialkit", "pytest_trialkit"]

@@ -1,0 +1,253 @@
+"""The byte seam leaves all HTTP policy in the model clients, as injected fetch does in TS."""
+
+from __future__ import annotations
+
+import asyncio
+import errno
+import json
+import threading
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import equals
+from trialkit.core import (
+    Dataset,
+    DecisionRequest,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    ModelRequest,
+    run_eval,
+)
+from trialkit.judge import (
+    ModelClient,
+    anthropic_model,
+    openai_decisions,
+    openai_model,
+    typesafe_decisions,
+)
+from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
+
+CHAT = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}'
+RESPONSES = (
+    b'{"model":"fake","status":"completed","output":'
+    b'[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
+)
+MESSAGES = b'{"model":"fake","stop_reason":"end_turn","content":[{"type":"text","text":"ok"}]}'
+
+
+def client(transport: HttpTransport, *, timeout: float = 120_000) -> ModelClient:
+    return openai_model(
+        base_url="https://model.test/v1",
+        api_key="not-a-key",
+        model="fake",
+        transport=transport,
+        request_timeout_ms=timeout,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "path", "body"),
+    [
+        ("chat", "/v1/chat/completions", CHAT),
+        ("responses", "/v1/responses", RESPONSES),
+        ("anthropic", "/v1/messages", MESSAGES),
+    ],
+)
+def test_custom_transport_receives_the_same_built_model_request(
+    kind: str, path: str, body: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[HttpRequest] = []
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        seen.append(request)
+        assert "not-a-key" not in repr(request)
+        return HttpResponse(200, {"content-type": "application/json"}, body)
+
+    monkeypatch.setattr(
+        "urllib.request.build_opener", lambda *_: pytest.fail("custom transport must bypass urllib")
+    )
+    if kind == "anthropic":
+        model = anthropic_model(
+            api_key="not-a-key", model="fake", base_url="https://model.test", transport=upstream
+        )
+    else:
+        model = openai_model(
+            api_key="not-a-key",
+            model="fake",
+            base_url="https://model.test/v1",
+            api="responses" if kind == "responses" else "chat",
+            transport=upstream,
+        )
+    assert asyncio.run(model.generate(ModelRequest(messages=[]))).text == "ok"
+    (request,) = seen
+    assert request.method == "POST"
+    assert request.url == "https://model.test" + path
+    assert request.timeout == 120
+    assert json.loads(request.body)["model"] == "fake"
+    assert any(value.endswith("not-a-key") for value in request.headers.values())
+
+
+@pytest.mark.parametrize("provider", ["openai", "typesafe"])
+def test_decision_clients_have_the_same_transport_seam(provider: str) -> None:
+    seen: list[HttpRequest] = []
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        seen.append(request)
+        answers: object = (
+            [{"name": "yes", "type": "predicate", "probability": 1}]
+            if provider == "openai"
+            else {"yes": {"type": "noul", "noul": 1}}
+        )
+        return HttpResponse(200, {}, json.dumps({"model": "fake", "answers": answers}).encode())
+
+    factory = openai_decisions if provider == "openai" else typesafe_decisions
+    model = factory(api_key="unused", model="fake", transport=upstream)
+    reply = asyncio.run(
+        model.decide(
+            DecisionRequest(
+                state="answer", questions=[{"kind": "yesNo", "name": "yes", "text": "Correct?"}]
+            )
+        )
+    )
+    assert reply.answers[0]["kind"] == "yesNo"
+    assert len(seen) == 1
+    assert seen[0].url.endswith("/v1/decisions" if provider == "openai" else "/v1/systemone")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ValueError("bad transport"), TypeError("bad transport"), RuntimeError("bad transport")],
+)
+def test_custom_transport_exceptions_are_infrastructure_not_quality_failures(
+    failure: Exception,
+) -> None:
+    def upstream(request: HttpRequest) -> HttpResponse:
+        raise failure
+
+    model = client(upstream)
+
+    async def task(_: str) -> str:
+        return (await model.generate(ModelRequest(messages=[]))).text
+
+    trial = (
+        asyncio.run(
+            run_eval(
+                EvalDefinition(
+                    name="transport",
+                    dataset=Dataset(cases=[EvalCase("one", "prompt")]),
+                    task=task,
+                    scorers=[equals],
+                )
+            )
+        )
+        .cases[0]
+        .trials[0]
+    )
+    assert trial.outcome == "error"
+    with pytest.raises(InfrastructureError, match="bad transport") as caught:
+        asyncio.run(model.generate(ModelRequest(messages=[])))
+    assert caught.value.__cause__ is failure
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "attempts"),
+    [
+        (400, {}, 1),
+        (503, {}, 3),
+        (429, {"Retry-After": "2"}, 3),
+        (500, {"x-should-retry": "false"}, 1),
+        (400, {"x-should-retry": "true", "retry-after-ms": "25"}, 3),
+    ],
+)
+def test_judge_owns_status_mapping_retries_and_retry_after(
+    status: int, headers: dict[str, str], attempts: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[HttpRequest] = []
+    delays: list[float] = []
+
+    async def no_wait(delay: float) -> None:
+        delays.append(delay)
+
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        seen.append(request)
+        return HttpResponse(
+            status, headers, b'{"error":{"type":"provider_error","message":"Try later"}}'
+        )
+
+    with pytest.raises(InfrastructureError, match=f"HTTP {status} provider_error: Try later"):
+        asyncio.run(client(upstream).generate(ModelRequest(messages=[])))
+    assert len(seen) == attempts
+    assert len(delays) == attempts - 1
+    if "Retry-After" in headers:
+        assert delays == [2, 2]
+    if "retry-after-ms" in headers:
+        assert delays == [0.025, 0.025]
+
+
+def test_judge_owns_network_retries_and_unreadable_reply_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[int] = []
+
+    async def no_wait(delay: float) -> None:
+        return None
+
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        calls.append(1)
+        if len(calls) < 3:
+            raise OSError(errno.ECONNRESET, "reset")
+        return HttpResponse(200, {}, b"not json")
+
+    with pytest.raises(InfrastructureError, match="reply is not JSON"):
+        asyncio.run(client(upstream).generate(ModelRequest(messages=[])))
+    assert len(calls) == 3
+
+
+def test_custom_error_body_is_still_bounded() -> None:
+    body = b'{"error":{"message":"' + b"a" * (64 * 1024) + b'"}}'
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        return HttpResponse(400, {}, body)
+
+    with pytest.raises(InfrastructureError) as caught:
+        asyncio.run(client(upstream).generate(ModelRequest(messages=[])))
+    assert str(caught.value).endswith("HTTP 400 Bad Request")
+
+
+def test_one_deadline_covers_a_blocking_custom_transport() -> None:
+    # A real timer is the behavior under test. Events release the daemon worker without a sleep.
+    started = threading.Event()
+    release = threading.Event()
+    ended = threading.Event()
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        started.set()
+        try:
+            release.wait()
+            return HttpResponse(200, {}, CHAT)
+        finally:
+            ended.set()
+
+    try:
+        with pytest.raises(InfrastructureError, match="no reply in 50 ms"):
+            asyncio.run(client(upstream, timeout=50).generate(ModelRequest(messages=[])))
+        assert started.is_set()
+    finally:
+        release.set()
+        assert ended.wait(10)
+
+
+@pytest.mark.parametrize(
+    "factory", [openai_model, anthropic_model, openai_decisions, typesafe_decisions]
+)
+@pytest.mark.parametrize("transport", [3, "wrong"])
+def test_invalid_transport_fails_at_creation(factory: Callable[..., Any], transport: Any) -> None:
+    with pytest.raises(TypeError, match="transport"):
+        factory(base_url="https://model.test", api_key="unused", model="fake", transport=transport)

@@ -19,7 +19,7 @@ For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the rep
 
 ## Development
 
-Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, install pnpm with `npm install --global pnpm@12.16.1`. From the repository root, run `pnpm install && uv sync`. Bun and Deno are optional locally; CI requires them.
+Install Node.js 22.23.4 or later and [uv](https://docs.astral.sh/uv/). On Node.js 22–24, run `corepack enable pnpm`. On Node.js 25 or later, install pnpm with `npm install --global pnpm@12.16.1`. From the repository root, run `pnpm install && uv sync && pnpm sync:replay-sdks`. The last command fills uv's cache for every pinned SDK generation and leaves the current generation installed. Run it again when the SDK pins or Python runtime change, before `pnpm check`: the SDK matrix itself is offline and a missing cache fails with this recovery command. Bun and Deno are optional locally; CI requires them.
 
 Run `pnpm check` locally before merging. For site changes, also run `pnpm --filter site test` and `pnpm --filter site build`. The repository disables the hosted `check.yml` and `site.yml` workflows to avoid runner charges. Secret scanning remains automatic.
 
@@ -33,23 +33,24 @@ The Linux Node.js 26 job replays the example evals on the base and the head comm
 
 ## Checks
 
-| Step            | Command                | What it checks                                                                                                                             |
-| --------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| lint            | `pnpm lint`            | Biome and ruff, including formatting. Biome warnings fail; informational diagnostics are advice.                                           |
-| typecheck       | `pnpm typecheck`       | Workspace path mappings and TypeScript checks for packages, examples and the site; strict mypy for Python packages and the pytest example. |
-| build           | `pnpm build`           | ESM output for each package, and CommonJS where a `tsconfig.cjs.json` exists.                                                              |
-| test            | `pnpm test`            | Vitest for packages and scripts, the example tests and pytest under xdist. Includes action tests, init goldens and actionlint.             |
-| coverage        | `pnpm coverage`        | Vitest and pytest coverage reports, with no threshold. Outside `pnpm check`.                                                               |
-| verify:packages | `pnpm verify:packages` | Package and Python distribution policy and packed consumers; see the [script header](scripts/verify-packages.mjs).                         |
-| smoke           | `pnpm smoke`           | Peer-free runtime-neutral entries in Node.js, Bun and Deno, plus file readers.                                                             |
-| parity          | `pnpm parity`          | Fixed-seed TypeScript/Python checks. [The runner](scripts/parity.mjs) lists the properties and their inputs.                               |
-| test:contract   | `pnpm test:contract`   | Adapter contracts on supported Vitest and Jest floors and current versions, and `node:test`.                                               |
-| check:docs      | `pnpm check:docs`      | Doc names, links, checked code blocks, generated blocks, local paths and AGENTS.md files.                                                  |
-| check:changed   | `pnpm check:changed`   | The expected `vitest run --changed` selection for changes to support-triage.                                                               |
+| Step             | Command                 | What it checks                                                                                                                                                  |
+| ---------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lint             | `pnpm lint`             | Biome and ruff, including formatting. Biome warnings fail; informational diagnostics are advice.                                                                |
+| typecheck        | `pnpm typecheck`        | Workspace path mappings and TypeScript checks for packages, examples and the site; strict mypy for Python packages and the pytest example.                      |
+| build            | `pnpm build`            | ESM output for each package, and CommonJS where a `tsconfig.cjs.json` exists.                                                                                   |
+| test             | `pnpm test`             | Vitest for packages and scripts, the example tests and pytest under xdist. Includes action tests, init goldens and actionlint.                                  |
+| coverage         | `pnpm coverage`         | Vitest and pytest coverage reports, with no threshold. Outside `pnpm check`.                                                                                    |
+| verify:packages  | `pnpm verify:packages`  | Package and Python distribution policy and packed consumers; see the [script header](scripts/verify-packages.mjs).                                              |
+| smoke            | `pnpm smoke`            | Peer-free runtime-neutral entries in Node.js, Bun and Deno, plus file readers.                                                                                  |
+| parity           | `pnpm parity`           | Fixed-seed TypeScript/Python checks. [The runner](scripts/parity.mjs) lists the properties and their inputs.                                                    |
+| test:contract    | `pnpm test:contract`    | Adapter contracts on supported Vitest and Jest floors and current versions, and `node:test`.                                                                    |
+| test:replay-sdks | `pnpm test:replay-sdks` | Offline real Python OpenAI and Anthropic sync/async SDKs through record/replay, including streams, on the classic httpx floor/current and httpx2 floor/current. |
+| check:docs       | `pnpm check:docs`       | Doc names, links, checked code blocks, generated blocks, local paths and AGENTS.md files.                                                                       |
+| check:changed    | `pnpm check:changed`    | The expected `vitest run --changed` selection for changes to support-triage.                                                                                    |
 
 There is no task orchestrator: the root scripts run the pnpm and uv workspaces directly.
 
-- The lowest-runtime jobs also test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, vcrpy 8.2.1). The main gate tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
+- The lowest-runtime jobs also test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
 - A missing Bun, Deno or Python test dependency fails CI; it never skips. The pytest plugin wheel test builds offline.
 
 ## Test layers

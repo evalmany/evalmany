@@ -133,6 +133,9 @@ def test_fresh_run_loop_finishes_cancelled_client_cleanup_without_resource_warni
                 await writer.wait_closed()
 
         async def main():
+            # -X dev also logs any callback slower than 0.1 s. That timing log depends on machine
+            # load and is not a resource warning, so turn it off; the stderr check stays strict.
+            asyncio.get_running_loop().slow_callback_duration = 3600
             server = await asyncio.start_server(handle, '127.0.0.1', 0)
             port = server.sockets[0].getsockname()[1]
 

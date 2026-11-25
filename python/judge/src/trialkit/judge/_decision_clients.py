@@ -18,8 +18,9 @@ from trialkit.core.util import canonical_json
 
 from ._decision_error import DecisionResponseError
 from ._dialects import _is_count, _tokens
-from ._http import Transport
+from ._http import Transport, check_transport
 from ._model import _check_connection
+from .http import HttpTransport
 
 Provider = Literal["typesafe", "openai"]
 
@@ -211,9 +212,12 @@ class _DecisionHttp:
         return _reply(self.provider, self.id, request, await self.transport.post(body))
 
 
-def _client(provider: Provider, api_key: str, model: str, base_url: str) -> DecisionClient:
+def _client(
+    provider: Provider, api_key: str, model: str, base_url: str, transport: HttpTransport | None
+) -> DecisionClient:
     who = f"{provider}_decisions"
     _check_connection(who, base_url, api_key, model)
+    check_transport(who, transport)
     id = f"{provider}:{model}"
     url = base_url.rstrip("/") + ("/v1/systemone" if provider == "typesafe" else "/v1/decisions")
     return _DecisionHttp(
@@ -221,20 +225,32 @@ def _client(provider: Provider, api_key: str, model: str, base_url: str) -> Deci
         model,
         provider,
         Transport(
-            id, url, {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}, 120
+            id,
+            url,
+            {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+            120,
+            transport,
         ),
     )
 
 
 def typesafe_decisions(
-    *, api_key: str, model: str, base_url: str = "https://api.typesafe.ai"
+    *,
+    api_key: str,
+    model: str,
+    base_url: str = "https://api.typesafe.ai",
+    transport: HttpTransport | None = None,
 ) -> DecisionClient:
     """Make a TypeSafe System One decision client."""
-    return _client("typesafe", api_key, model, base_url)
+    return _client("typesafe", api_key, model, base_url, transport)
 
 
 def openai_decisions(
-    *, api_key: str, model: str, base_url: str = "https://api.openai.com"
+    *,
+    api_key: str,
+    model: str,
+    base_url: str = "https://api.openai.com",
+    transport: HttpTransport | None = None,
 ) -> DecisionClient:
     """Make an OpenAI Decisions client."""
-    return _client("openai", api_key, model, base_url)
+    return _client("openai", api_key, model, base_url, transport)

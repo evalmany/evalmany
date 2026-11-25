@@ -3012,13 +3012,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No task or judge response cache. `@trialkit/replay` records and replays HTTP replies only when you give its wrapper to the client's `fetch`",
+          "value": "No task or judge response cache. `@trialkit/replay` wraps the client's fetch; Python `trialkit-replay` wraps httpx2, classic httpx or a trialkit model-client byte transport. Both explicitly record and replay the same HTTP cassette format",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#judges-for-free-text-with-a-calibration",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies"
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies",
+            "https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/replay.md"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the judges and replay sections of docs/guide.md; documented behavior, not a live run",
+          "retrieved": "2026-11-24",
+          "method": "Read the replay contracts and both package implementations; shared byte fixtures, fake-upstream transport tests and model-client replay tests use no paid calls",
           "verified": true
         }
       },
