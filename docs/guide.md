@@ -622,6 +622,8 @@ export function record(finishedSpans: readonly ReadableSpan[], ctx: TrialContext
 
 Give the app's tracer provider a local span collector: trialkit registers no global provider. `spansOf` takes the spans of one trace, orders parents before children, and ignores resources, events and links. It omits times unless you pass `origin`, the start of the trial in epoch milliseconds. See the [core reference](../packages/core/README.md#agent-spans).
 
+To send eval spans through your app's tracer, use the OpenTelemetry reporter. The [TypeScript](../packages/report-otel/README.md#send-to-langfuse) and [Python](../python/report-otel/README.md#send-to-langfuse) references show Langfuse and Arize Phoenix exporter setup. Outcomes and scores remain custom span attributes, not backend evaluation records; keep JSONL for trialkit reports and comparisons.
+
 ### Level 3: a black-box eval
 
 Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.

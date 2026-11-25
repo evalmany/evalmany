@@ -46,3 +46,87 @@ In Python:
 - The instrumentation scope of the default tracer is `trialkit.report_otel`, the module name. TypeScript uses the package name.
 - `on_event` is a plain function, so core runs it in a worker thread: a span processor that exports each span at once (`SimpleSpanProcessor` with a network exporter) does not stop the event loop of the eval.
 - A whole number of more than 53 bits in a recorded attribute is exported as the double that it becomes, as in JavaScript. Objects, mixed lists and `null` become JSON text.
+
+## Send to Langfuse
+
+Use Langfuse's [OTLP/HTTP endpoint and Basic auth](https://langfuse.com/integrations/native/opentelemetry). The public key is the username; the secret key is the password. Set both project keys in your app's environment. The full trace endpoint is `<Langfuse base URL>/api/public/otel/v1/traces`. Local Langfuse uses `http://localhost:3000`; Cloud EU uses `https://cloud.langfuse.com` (not verified). Use your region's base URL.
+
+Install the official OpenTelemetry SDK and HTTP/protobuf exporter in your app:
+
+```sh
+pip install "opentelemetry-sdk>=1.45.2,<2" "opentelemetry-exporter-otlp-proto-http>=1.45.2,<2"
+```
+
+```python
+import asyncio
+import base64
+import os
+
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from trialkit.core import run_eval
+from trialkit.report_otel import otel_reporter
+
+from triage_eval import definition  # your EvalDefinition
+
+keys = f"{os.environ['LANGFUSE_PUBLIC_KEY']}:{os.environ['LANGFUSE_SECRET_KEY']}"
+auth = base64.b64encode(keys.encode()).decode()
+provider = TracerProvider()
+provider.add_span_processor(
+    BatchSpanProcessor(
+        OTLPSpanExporter(
+            endpoint="http://localhost:3000/api/public/otel/v1/traces",
+            headers={"Authorization": f"Basic {auth}", "x-langfuse-ingestion-version": "4"},
+        )
+    )
+)
+tracer = provider.get_tracer("my-evals")
+try:
+    result = asyncio.run(run_eval(definition, reporters=[otel_reporter(tracer=tracer)]))
+finally:
+    provider.shutdown()
+```
+
+- The app passes its tracer directly; no global provider registration is needed. The ingestion-version header selects Langfuse v4's real-time ingestion. With no active parent span, the run names the trace `trialkit.run <eval name>`; otherwise it is a child observation in the active root span's trace. Cases and trials are descendants of the run.
+- Outcomes and scores are observation metadata, not Langfuse scores or experiment results. The [official mapping](https://langfuse.com/integrations/native/opentelemetry#metadata-mapping) puts unmapped attributes at `metadata.attributes['trialkit.outcome']` and `metadata.attributes['trialkit.score.exact.value']` (not verified). Request `fields=metadata` from the v2 observations API; its default response omits metadata. Our local Langfuse 4.86.0 v2 API instead returned flattened keys: `metadata['attributes.trialkit.outcome']` and `metadata['attributes.trialkit.score.exact.value']`.
+- `gen_ai=True` is not required for ingestion. For generation views, instrument the actual model calls with Langfuse or mapped GenAI/OpenInference attributes. The reporter supplies no generation input, output, model or cost, and does not turn trialkit scores into Langfuse scores.
+
+## Send to Arize Phoenix
+
+Use Phoenix's [OTLP/HTTP protobuf exporter](https://arize.com/docs/phoenix/tracing/concepts-tracing/otel-openinference/exporter). Self-hosted Phoenix listens on `http://localhost:6006/v1/traces`, not port 4318. For an authenticated instance, create a system API key in [Settings → API Keys](https://arize.com/docs/phoenix/self-hosting/features/authentication) and set `PHOENIX_API_KEY` in your app. The example sets `Authorization: Bearer <Phoenix API key>` only when the key is set. For [Phoenix Cloud](https://arize.com/docs/phoenix/integrations/platforms/truefoundry/truefoundry-tracing), replace the URL with `https://app.phoenix.arize.com/s/<your-space-name>/v1/traces` and use your cloud key (not verified). For a localhost-only instance started with `PHOENIX_ENABLE_AUTH=false`, leave `PHOENIX_API_KEY` unset; do not expose that instance to a network. For unauthenticated Phoenix, also unset `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS`: exporters inherit these headers, which can contain another backend's credentials.
+
+Use the OpenTelemetry packages installed above:
+
+```python
+import asyncio
+import os
+
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from trialkit.core import run_eval
+from trialkit.report_otel import otel_reporter
+
+from triage_eval import definition  # your EvalDefinition
+
+api_key = os.environ.get("PHOENIX_API_KEY")
+provider = TracerProvider()
+provider.add_span_processor(
+    BatchSpanProcessor(
+        OTLPSpanExporter(
+            endpoint="http://localhost:6006/v1/traces",
+            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
+        )
+    )
+)
+tracer = provider.get_tracer("my-evals")
+try:
+    result = asyncio.run(run_eval(definition, reporters=[otel_reporter(tracer=tracer)]))
+finally:
+    provider.shutdown()
+```
+
+- Open the `default` project. The trace tree contains `trialkit.run`, `trialkit.case` and `trialkit.trial` spans. Outcomes and scores remain custom `trialkit.*` attributes in span details, not Phoenix evaluations. Set the provider's resource attribute `openinference.project.name` to select another project.
+- `gen_ai=True` is not required and does not add OpenInference attributes. Phoenix's [LLM views](https://arize.com/docs/phoenix/tracing/concepts-tracing/otel-openinference/span-kinds) use `openinference.span.kind=LLM`, `llm.model_name`, `input.value`, `output.value` and `llm.token_count.*` on actual model spans. Recorded attributes are preserved, not translated to OpenInference.
+- The run, case and trial spans have no OpenInference kind or input/output. They do not populate LLM prompt, response, model, token or cost fields. Live SDK spans are not automatically children of the trial; recorded spans are.
