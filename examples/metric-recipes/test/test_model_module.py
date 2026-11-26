@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from trialkit.core import (
+    DecisionRequest,
     InfrastructureError,
     ModelMessage,
     ModelRequest,
@@ -58,12 +59,15 @@ def chat_reply(finish_reason: str | None = "stop") -> dict[str, Any]:
     }
 
 
-def module_source() -> str:
-    """The first `python` block of the doc of the model module."""
-    found = re.search(r"```python\n(.*?)\n```", DOC.read_text(encoding="utf-8"), re.DOTALL)
-    if found is None:
-        raise ValueError("The doc of the model module has no python block")
-    return found.group(1) + "\n"
+def module_source(index: int = 0) -> str:
+    """The selected Python block of the doc of the model module."""
+    blocks = [
+        match.group(1)
+        for match in re.finditer(
+            r"```python\n(.*?)\n```", DOC.read_text(encoding="utf-8"), re.DOTALL
+        )
+    ]
+    return blocks[index] + "\n"
 
 
 def load(
@@ -72,16 +76,20 @@ def load(
     *,
     judge: str | None = None,
     max_tokens: str | None = None,
+    block_index: int = 0,
 ) -> ModuleType:
     """Imports a fresh copy of the module with the environment variables of a run."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_MODEL", "test-decision")
     for name, value in (("JUDGE", judge), ("JUDGE_MAX_TOKENS", max_tokens)):
         if value is None:
             monkeypatch.delenv(name, raising=False)
         else:
             monkeypatch.setenv(name, value)
     file = tmp_path / "judge.py"
-    file.write_text(module_source(), encoding="utf-8")
+    file.write_text(module_source(block_index), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("readme_judge", file)
     assert spec is not None
     assert spec.loader is not None
@@ -186,3 +194,63 @@ def test_a_limit_that_is_no_positive_integer_is_refused(
     message = f"JUDGE_MAX_TOKENS must be a positive integer, got {describe_value(text)}"
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         load(monkeypatch, tmp_path, max_tokens=text)
+
+
+@pytest.mark.parametrize("provider", ["typesafe", "openai"])
+def test_documented_decision_modules_use_the_real_adapter_and_application_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, provider: str
+) -> None:
+    sent: list[dict[str, Any]] = []
+
+    class FakeOpener:
+        def open(self, request: urllib.request.Request, **_options: object) -> io.BytesIO:
+            assert isinstance(request.data, bytes)
+            sent.append(
+                {
+                    "url": request.full_url,
+                    "body": json.loads(request.data),
+                    "authorization": request.get_header("Authorization"),
+                }
+            )
+            answer = (
+                {"type": "noul", "noul": 0.8}
+                if provider == "typesafe"
+                else {"name": "q1", "type": "predicate", "probability": 0.8}
+            )
+            return io.BytesIO(
+                json.dumps(
+                    {
+                        "model": "decision-snapshot",
+                        "answers": {"q1": answer} if provider == "typesafe" else [answer],
+                        "usage": {"input_tokens": 7, "output_tokens": 1},
+                    }
+                ).encode()
+            )
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: FakeOpener())
+    supplied = load(monkeypatch, tmp_path, block_index=1 if provider == "typesafe" else 2)
+    assert not hasattr(supplied, "model")
+    assert supplied.settings == {}
+    assert supplied.decisions.id == f"{provider}:test-decision"
+    request = DecisionRequest(
+        {"answer": "Blue."}, [{"kind": "yesNo", "name": "q1", "text": "Is it blue?"}]
+    )
+    reply = asyncio.run(supplied.decisions.decide(request))
+    assert reply.model == "decision-snapshot"
+    assert reply.answers == [{"kind": "yesNo", "name": "q1", "probability": 0.8}]
+    assert reply.usage == TokenUsage(input_tokens=7, output_tokens=1)
+    assert len(sent) == 1
+    assert sent[0]["url"] == (
+        "https://api.typesafe.ai/v1/systemone"
+        if provider == "typesafe"
+        else "https://api.openai.com/v1/decisions"
+    )
+    assert sent[0]["authorization"] == "Bearer test-key"
+    assert sent[0]["body"]["model"] == "test-decision"
+    assert "apiKey" not in sent[0]["body"]
+    if provider == "typesafe":
+        assert sent[0]["body"]["state"] == request.state
+    else:
+        assert sent[0]["body"]["input"] == [
+            {"role": "user", "content": [{"type": "input_json", "data": request.state}]}
+        ]

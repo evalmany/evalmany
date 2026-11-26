@@ -5,7 +5,13 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { EvalCase, ModelClient, ModelRequest } from '@trialkit/core';
+import type {
+  DecisionClient,
+  DecisionRequest,
+  EvalCase,
+  ModelClient,
+  ModelRequest,
+} from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -169,12 +175,11 @@ export interface LoadedRecipe {
 type Case = EvalCase<RecipeInput, RecipeExpected>;
 
 /** What every judge of a recipe is made with. */
-interface JudgeSetup {
-  model: ModelClient;
+type JudgeSetup = {
   name: string;
   rubric: string;
   temperature?: number;
-}
+} & ({ model: ModelClient; decisions?: never } | { decisions: DecisionClient; model?: never });
 
 export interface Recipe {
   /** The id of the fixture file, and the name of the judge. */
@@ -265,14 +270,18 @@ const compares = (
   template: preferenceV1,
   labels: ['candidate', 'baseline', 'tie'],
   calls: 2,
-  judge: (setup) =>
-    pairwiseJudge({
+  judge: (setup) => {
+    if (setup.decisions !== undefined) {
+      throw new TypeError(`${id}: no decision path; use --fixtures with only supported recipes`);
+    }
+    return pairwiseJudge({
       ...setup,
       evidence: (evalCase: Case, output: RecipeOutput) => {
         fieldsOf(evalCase.input);
         return evidence(evalCase, output);
       },
-    }),
+    });
+  },
 });
 
 // --- The pickers that several recipes share ----------------------------------------------------
@@ -568,10 +577,14 @@ export function recipeOf(id: string): Recipe {
 }
 
 /** The judge of a fixture: the metric of its recipe, with the rubric and the temperature of the run. */
-export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings: Settings = {}) {
+export function recipeJudge(
+  fixture: RecipeFixture,
+  client: ModelClient | DecisionClient,
+  settings: Settings = {},
+) {
   const { temperature } = settings;
   return recipeOf(fixture.id).judge({
-    model,
+    ...('decide' in client ? { decisions: client } : { model: client }),
     name: fixture.id,
     rubric: fixture.rubric,
     ...(temperature !== undefined && temperature !== null && { temperature }),
@@ -799,6 +812,23 @@ export async function checkFixture(
   fixture: RecipeFixture,
   settings: Settings = {},
 ): Promise<ModelRequest[]> {
+  const { recipe, labeled } = checkedCases(fixture);
+  return (await dryRun(recipe, fixture, labeled, settings, false)).requests as ModelRequest[];
+}
+
+export interface DecisionSetIdentity {
+  decisionSetVersion: string;
+  decisionSetHash: string;
+  questionsHash: string;
+}
+
+/** Checks the decision path locally, including unsupported recipes, without calling the supplied client. */
+export async function checkDecisionFixture(fixture: RecipeFixture, settings: Settings = {}) {
+  const { recipe, labeled } = checkedCases(fixture);
+  return dryRun(recipe, fixture, labeled, settings, true);
+}
+
+function checkedCases(fixture: RecipeFixture) {
   const recipe = recipeOf(fixture.id);
   const real = isReal(fixture);
   if (real) checkRealCounts(fixture);
@@ -811,7 +841,7 @@ export async function checkFixture(
     return inCase(recipe, item, 'invalid projection: ', () => projectedCase(recipe, item));
   });
   if (real) checkGroups(fixture);
-  return dryRun(recipe, fixture, labeled, settings);
+  return { recipe, labeled };
 }
 
 async function dryRun(
@@ -819,13 +849,14 @@ async function dryRun(
   fixture: RecipeFixture,
   labeled: LabeledOutput[],
   settings: Settings,
-): Promise<ModelRequest[]> {
-  const requests: ModelRequest[] = [];
+  decisions: boolean,
+): Promise<{ requests: (ModelRequest | DecisionRequest)[]; decisionSet?: DecisionSetIdentity }> {
+  const requests: (ModelRequest | DecisionRequest)[] = [];
   // A reply that the template accepts.
-  const [label] = recipe.template.labels ?? [];
+  const [firstLabel] = recipe.template.labels ?? [];
   const json =
     recipe.template.output === 'choice'
-      ? { reason: 'dry run', label }
+      ? { reason: 'dry run', label: firstLabel }
       : { reason: 'dry run', pass: true };
   const model: ModelClient = {
     id: 'dry-run',
@@ -834,9 +865,46 @@ async function dryRun(
       return { text: '', model: 'dry-run', json };
     },
   };
-  const { errors } = await calibrate(recipeJudge(fixture, model, settings), labeled, {
-    concurrency: 1,
-  });
+  const client: ModelClient | DecisionClient = decisions
+    ? {
+        id: 'dry-run',
+        async decide(request) {
+          requests.push(request);
+          return {
+            model: 'dry-run',
+            answers: request.questions.map((question) => {
+              if (question.kind === 'yesNo') return { ...question, probability: 1 };
+              const labels = question.kind === 'score' ? question.levels : question.options;
+              const probabilities = labels.map((_, index) => (index === 0 ? 1 : 0));
+              return question.kind === 'score'
+                ? { ...question, probabilities }
+                : {
+                    ...question,
+                    probabilities: Object.fromEntries(
+                      labels.map((label, index) => [label, probabilities[index] as number]),
+                    ),
+                  };
+            }),
+          };
+        },
+      }
+    : model;
+  const judge = recipeJudge(fixture, client, settings);
+  let decisionSet: DecisionSetIdentity | undefined;
+  const checked: Scorer<unknown, unknown> = {
+    ...judge,
+    async score(args) {
+      const result = await judge.score(args);
+      if (decisions && decisionSet === undefined) {
+        // Built-in metric decision scorers define these identity fields on every score.
+        const data = result.data as { judge: DecisionSetIdentity };
+        const { decisionSetVersion, decisionSetHash, questionsHash } = data.judge;
+        decisionSet = { decisionSetVersion, decisionSetHash, questionsHash };
+      }
+      return result;
+    },
+  };
+  const { errors } = await calibrate(checked, labeled, { concurrency: 1 });
   const [first] = errors;
   if (first) throw new Error(`${fixture.id}: ${first.caseId}: ${first.message}`);
   // Without an error, each case made the calls of its judge, in the order of the cases
@@ -853,7 +921,7 @@ async function dryRun(
       );
     }
   }
-  return requests;
+  return { requests, ...(decisionSet && { decisionSet }) };
 }
 
 // --- Calibration of one recipe -----------------------------------------------------------------
@@ -874,6 +942,13 @@ export interface RecipeReport extends CalibrationReport {
   replyModels: string[];
   complete: boolean;
   coverage?: Coverage;
+  decisionResults?: DecisionResult[];
+}
+
+interface DecisionResult {
+  caseId: string;
+  questions: Record<string, unknown>[];
+  confidence: number;
 }
 
 /** One verdict for each graded target: the label of the judge, or null for a target that errored. */
@@ -936,7 +1011,7 @@ export function pilotFixtures(fixtures: readonly LoadedRecipe[]): LoadedRecipe[]
 /** Errors stay out of agreement. The report is complete when the judge scored every selected case. */
 export async function calibrateRecipe(
   fixture: RecipeFixture,
-  model: ModelClient,
+  model: ModelClient | DecisionClient,
   settings: Settings,
   run: Run,
 ): Promise<RecipeReport> {
@@ -947,22 +1022,47 @@ export async function calibrateRecipe(
       : fixture.cases.filter((item) => item.split === run.mode);
   const labeled = items.map((item) => projectedCase(recipe, item));
   const replyModels = new Set<string>();
-  const observed: ModelClient = {
-    id: model.id,
-    async generate(request, signal) {
-      const reply = await model.generate(request, signal);
-      replyModels.add(reply.model);
-      return reply;
+  const observed: ModelClient | DecisionClient =
+    'decide' in model
+      ? {
+          id: model.id,
+          async decide(request, signal) {
+            const reply = await model.decide(request, signal);
+            replyModels.add(reply.model);
+            return reply;
+          },
+        }
+      : {
+          id: model.id,
+          async generate(request, signal) {
+            const reply = await model.generate(request, signal);
+            replyModels.add(reply.model);
+            return reply;
+          },
+        };
+  const judge = recipeJudge(fixture, observed, settings);
+  const decisions = new Map<string, DecisionResult>();
+  const recorded: Scorer<unknown, unknown> = {
+    ...judge,
+    async score(args) {
+      const result = await judge.score(args);
+      if ('decide' in model) {
+        // Built-in metric decision scorers return this breakdown on every successful score.
+        const { questions, confidence } = result.data as Omit<DecisionResult, 'caseId'>;
+        decisions.set(args.evalCase.id, { caseId: args.evalCase.id, questions, confidence });
+      }
+      return result;
     },
   };
-  const report = await calibrate(recipeJudge(fixture, observed, settings), labeled, {
-    concurrency: run.concurrency ?? 1,
-  });
+  const report = await calibrate(recorded, labeled, { concurrency: run.concurrency ?? 1 });
   return {
     id: fixture.id,
     replyModels: [...replyModels].sort(),
     complete: report.n === labeled.length && report.errors.length === 0,
     ...(recipe.project && { coverage: coverageOf(items, report) }),
+    ...('decide' in model && {
+      decisionResults: report.results.map(({ caseId }) => decisions.get(caseId) as DecisionResult),
+    }),
     ...report,
   };
 }

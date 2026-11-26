@@ -3,7 +3,7 @@ import { existsSync, lstatSync, statSync } from 'node:fs';
 import { open, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { type ModelClient, wilson } from '@trialkit/core';
+import { type DecisionClient, type ModelClient, wilson } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -13,7 +13,9 @@ import {
 } from '@trialkit/core/util';
 import {
   calibrateRecipe,
+  checkDecisionFixture,
   checkFixture,
+  type DecisionSetIdentity,
   type LoadedRecipe,
   type Mode,
   pilotFixtures,
@@ -60,15 +62,17 @@ export function settingsFrom(value: unknown): Settings {
 
 /** What a holdout run must find unchanged: the model, the settings, and for each recipe its template, the requests that its judge sends and its fixture. */
 export interface Snapshot {
-  model: string;
+  model?: string;
+  decisions?: string;
   settings: Settings;
-  recipes: {
+  recipes: ({
     id: string;
     template: string;
     templateHash: string;
     requestsHash: string;
     fixtureHash: string;
-  }[];
+    replyModels?: string[];
+  } & Partial<DecisionSetIdentity>)[];
 }
 
 const sha256 = async (text: string) => `sha256:${await sha256Hex(text)}`;
@@ -86,14 +90,17 @@ export async function requestsHashOf(fixture: RecipeFixture, settings: Settings)
 /** Checks every fixture, then hashes what the judges would send: the requests, not a copy of the prompt. */
 export async function snapshotOf(
   fixtures: readonly LoadedRecipe[],
-  model: ModelClient,
+  model: ModelClient | DecisionClient,
   settings: Settings,
 ): Promise<Snapshot> {
   requireFixtures(fixtures);
   canonicalJson(settings); // Programmatic callers also pass JSON settings.
   const recipes: Snapshot['recipes'] = [];
   for (const { fixture, fixtureHash } of fixtures) {
-    const requestsHash = await requestsHashOf(fixture, settings);
+    const decision = 'decide' in model ? await checkDecisionFixture(fixture, settings) : undefined;
+    const requestsHash = decision
+      ? await sha256(canonicalJson(decision.requests))
+      : await requestsHashOf(fixture, settings);
     const { template } = recipeOf(fixture.id);
     recipes.push({
       id: fixture.id,
@@ -101,9 +108,14 @@ export async function snapshotOf(
       templateHash: await sha256(canonicalJson(template)),
       requestsHash,
       fixtureHash,
+      ...decision?.decisionSet,
     });
   }
-  return { model: model.id, settings, recipes };
+  return {
+    ...('decide' in model ? { decisions: model.id } : { model: model.id }),
+    settings,
+    recipes,
+  };
 }
 
 /**
@@ -111,14 +123,47 @@ export async function snapshotOf(
  * development saved, and a holdout without that freeze has no file to read. A development run
  * without a freeze has nothing to compare.
  */
-export async function checkFreeze(snapshot: Snapshot, split: Split, freezePath: string) {
-  if (split === 'development' && !existsSync(freezePath)) return;
+export async function checkFreeze(
+  snapshot: Snapshot,
+  split: Split,
+  freezePath: string,
+): Promise<Snapshot> {
+  if (split === 'development' && !existsSync(freezePath)) return snapshot;
   const frozen: unknown = JSON.parse(await readFile(freezePath, 'utf8'));
-  if (canonicalJson(frozen) !== canonicalJson(snapshot)) {
+  const compared = { ...snapshot, recipes: snapshot.recipes.map((row) => ({ ...row })) };
+  // Reply models become known only after development calls. Copy only a validated pin.
+  if (
+    snapshot.decisions !== undefined &&
+    isPlainObject(frozen) &&
+    Array.isArray(frozen['recipes'])
+  ) {
+    for (const [index, row] of compared.recipes.entries()) {
+      const saved: unknown = frozen['recipes'][index];
+      if (
+        row.replyModels === undefined &&
+        isPlainObject(saved) &&
+        Array.isArray(saved['replyModels']) &&
+        saved['replyModels'].every((value) => typeof value === 'string')
+      ) {
+        row.replyModels = saved['replyModels'];
+      }
+    }
+  }
+  if (canonicalJson(frozen) !== canonicalJson(compared)) {
     throw new Error(
       'Frozen model, settings, templates, requests or fixtures changed; do not tune on holdout',
     );
   }
+  if (
+    split === 'holdout' &&
+    snapshot.decisions !== undefined &&
+    compared.recipes.some((row) => row.replyModels === undefined)
+  ) {
+    throw new Error(
+      'Frozen decision reply models are missing; complete development before holdout',
+    );
+  }
+  return compared;
 }
 
 /** Freeze before holdout: development saves the snapshot when no freeze exists, and each run checks it. */
@@ -138,7 +183,7 @@ export interface RunReport extends Snapshot {
 /** Calibrates the snapshot's judges as `run` says, calling `onRecipe` as each recipe finishes. */
 export async function calibrateRecipes(
   fixtures: readonly LoadedRecipe[],
-  model: ModelClient,
+  model: ModelClient | DecisionClient,
   snapshot: Snapshot,
   run: Run,
   onRecipe?: (report: RecipeReport) => void,
@@ -149,9 +194,32 @@ export async function calibrateRecipes(
     const report = await calibrateRecipe(fixture, model, snapshot.settings, run);
     reports.push(report);
     onRecipe?.(report);
+    const pinned = snapshot.recipes.find((row) => row.id === fixture.id)?.replyModels;
+    if (
+      snapshot.decisions !== undefined &&
+      pinned !== undefined &&
+      (report.complete
+        ? canonicalJson(pinned) !== canonicalJson(report.replyModels)
+        : report.replyModels.some((replyModel) => !pinned.includes(replyModel)))
+    ) {
+      const incomplete = report.complete
+        ? ''
+        : '; Calibration is incomplete: require full n and zero errors; inspect the saved report';
+      throw new Error(
+        `${fixture.id}: frozen decision reply models changed; do not tune on holdout${incomplete}`,
+      );
+    }
   }
   return {
     ...snapshot,
+    recipes: snapshot.recipes.map((row) =>
+      snapshot.decisions === undefined
+        ? row
+        : {
+            ...row,
+            replyModels: reports.find((report) => report.id === row.id)?.replyModels ?? [],
+          },
+    ),
     split: run.mode,
     complete: reports.every((report) => report.complete),
     reports,
@@ -377,30 +445,38 @@ async function fixturesOf({ fixtures, run }: Arguments): Promise<LoadedRecipe[]>
  */
 async function suppliedModule(
   modulePath: string,
-): Promise<{ model: ModelClient; settings: Settings }> {
+): Promise<{ client: ModelClient | DecisionClient; settings: Settings }> {
   const imported: object = await import(pathToFileURL(resolve(modulePath)).href);
-  for (const name of ['model', 'settings']) {
-    if (!(name in imported)) throw new TypeError(`The supplied module must export ${name}`);
+  const hasModel = 'model' in imported;
+  const hasDecisions = 'decisions' in imported;
+  if (hasModel === hasDecisions) {
+    throw new TypeError(
+      `The supplied module must export exactly one of model or decisions; got ${hasModel ? 'both' : 'neither'}`,
+    );
   }
-  const { model, settings } = imported as { model: ModelClient; settings: unknown };
-  return { model, settings: settingsFrom(settings) };
+  if (!('settings' in imported)) throw new TypeError('The supplied module must export settings');
+  const supplied = imported as { model: ModelClient; decisions: DecisionClient; settings: unknown };
+  return {
+    client: hasModel ? supplied.model : supplied.decisions,
+    settings: settingsFrom(supplied.settings),
+  };
 }
 
 async function main() {
   const args = parseArguments(process.argv.slice(2));
   const { modulePath, reportPath, run } = args;
-  const { model, settings } = await suppliedModule(modulePath);
+  const { client, settings } = await suppliedModule(modulePath);
   // Whatever can refuse the run without a model call comes before the report exists: a refused run
   // leaves no file, so its report path stays free.
   const fixtures = await fixturesOf(args);
   const smoke = !fixtures.some(({ fixture }) => fixture.real === true);
-  const snapshot = await snapshotOf(fixtures, model, settings);
+  let snapshot = await snapshotOf(fixtures, client, settings);
   // The pilot reads and writes no freeze.
   const freeze =
     run.mode === 'pilot' || args.freezePath === undefined
       ? undefined
       : { split: run.mode, path: args.freezePath };
-  if (freeze) await checkFreeze(snapshot, freeze.split, freeze.path);
+  if (freeze) snapshot = await checkFreeze(snapshot, freeze.split, freeze.path);
   // Windows exclusive create can follow a dangling symlink; refuse that entry first.
   if (lstatSync(reportPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
     throw new Error(`reportPath must not already exist, got ${describeValue(reportPath)}`);
@@ -412,13 +488,20 @@ async function main() {
     let failure: Error | undefined;
     try {
       if (freeze) await freezeSnapshot(snapshot, freeze.split, freeze.path);
-      const report = await calibrateRecipes(fixtures, model, snapshot, run, (done) =>
+      const report = await calibrateRecipes(fixtures, client, snapshot, run, (done) =>
         completed.push(done),
       );
       if (!report.complete)
         throw new Error(
           'Calibration is incomplete: require full n and zero errors; inspect the saved report',
         );
+      if (freeze?.split === 'development' && snapshot.decisions !== undefined) {
+        await checkFreeze(snapshot, 'development', freeze.path);
+        await writeFile(
+          freeze.path,
+          `${JSON.stringify({ ...snapshot, recipes: report.recipes }, null, 2)}\n`,
+        );
+      }
       text = JSON.stringify(report, null, 2);
     } catch (error) {
       text = JSON.stringify(

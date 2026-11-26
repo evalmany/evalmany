@@ -21,6 +21,7 @@ from recipes import (
     Recipe,
     Run,
     calibrate_recipe,
+    check_decision_fixture,
     check_fixture,
     pilot_fixtures,
     read_fixture_folders,
@@ -28,7 +29,7 @@ from recipes import (
     recipe_of,
 )
 
-from trialkit.core import wilson
+from trialkit.core import DecisionClient, wilson
 from trialkit.core.util import (
     canonical_json,
     describe_value,
@@ -83,7 +84,9 @@ def _require_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
 
 
 async def snapshot_of(
-    fixtures: Sequence[LoadedRecipe], model: ModelClient, settings: Mapping[str, Any]
+    fixtures: Sequence[LoadedRecipe],
+    model: ModelClient | DecisionClient,
+    settings: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Check every fixture, then hash the requests that the judges would send."""
     _require_fixtures(fixtures)
@@ -91,7 +94,11 @@ async def snapshot_of(
     recipes = []
     for item in fixtures:
         fixture = item["fixture"]
-        requests = await check_fixture(fixture, settings)
+        identity: dict[str, str] = {}
+        if hasattr(model, "decide"):
+            requests, identity = await check_decision_fixture(fixture, settings)
+        else:
+            requests = await check_fixture(fixture, settings)
         template = recipe_of(fixture["id"]).template
         # Only the fields that the template has, as the TypeScript package writes them.
         fields = {key: value for key, value in asdict(template).items() if value is not None}
@@ -104,25 +111,55 @@ async def snapshot_of(
                 "templateHash": _sha256(canonical_json(fields)),
                 "requestsHash": _sha256(canonical_json(requests)),
                 "fixtureHash": item["fixture_hash"],
+                **identity,
             }
         )
-    return {"model": model.id, "settings": dict(settings), "recipes": recipes}
+    return {
+        **({"decisions": model.id} if hasattr(model, "decide") else {"model": model.id}),
+        "settings": dict(settings),
+        "recipes": recipes,
+    }
 
 
-def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> None:
+def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> dict[str, Any]:
     """Refuse a run that the freeze forbids, and write nothing.
 
     The snapshot must equal the freeze that development saved, and a holdout without that freeze has
     no file to read. A development run without a freeze has nothing to compare.
     """
     if split == "development" and not freeze_path.exists():
-        return
+        return dict(snapshot)
     frozen = json.loads(freeze_path.read_text(encoding="utf-8"))
-    if canonical_json(frozen) != canonical_json(snapshot):
+    compared = {**snapshot, "recipes": [dict(row) for row in snapshot["recipes"]]}
+    # Reply models become known only after development calls. Copy only a validated pin.
+    if (
+        "decisions" in snapshot
+        and isinstance(frozen, dict)
+        and isinstance(frozen.get("recipes"), list)
+    ):
+        for row, saved in zip(compared["recipes"], frozen["recipes"], strict=False):
+            if isinstance(saved, dict):
+                models = saved.get("replyModels")
+                if (
+                    "replyModels" not in row
+                    and isinstance(models, list)
+                    and all(isinstance(value, str) for value in models)
+                ):
+                    row["replyModels"] = models
+    if canonical_json(frozen) != canonical_json(compared):
         raise ValueError(
             "Frozen model, settings, templates, requests or fixtures changed; "
             "do not tune on holdout"
         )
+    if (
+        split == "holdout"
+        and "decisions" in snapshot
+        and any("replyModels" not in row for row in compared["recipes"])
+    ):
+        raise ValueError(
+            "Frozen decision reply models are missing; complete development before holdout"
+        )
+    return compared
 
 
 def freeze_snapshot(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> None:
@@ -136,7 +173,7 @@ def freeze_snapshot(snapshot: Mapping[str, Any], split: str, freeze_path: Path) 
 
 async def calibrate_recipes(
     fixtures: Sequence[LoadedRecipe],
-    model: ModelClient,
+    model: ModelClient | DecisionClient,
     snapshot: Mapping[str, Any],
     run: Run,
     on_recipe: Callable[[dict[str, Any]], None] | None = None,
@@ -149,8 +186,46 @@ async def calibrate_recipes(
         reports.append(report)
         if on_recipe is not None:
             on_recipe(report)
+        pinned = next(
+            (
+                row.get("replyModels")
+                for row in snapshot["recipes"]
+                if row["id"] == item["fixture"]["id"]
+            ),
+            None,
+        )
+        if (
+            "decisions" in snapshot
+            and pinned is not None
+            and (
+                pinned != report["replyModels"]
+                if report["complete"]
+                else any(reply_model not in pinned for reply_model in report["replyModels"])
+            )
+        ):
+            incomplete = (
+                ""
+                if report["complete"]
+                else "; Calibration is incomplete: require full n and zero errors; "
+                "inspect the saved report"
+            )
+            raise ValueError(
+                f"{item['fixture']['id']}: frozen decision reply models changed; "
+                f"do not tune on holdout{incomplete}"
+            )
     return {
         **snapshot,
+        "recipes": [
+            {
+                **row,
+                "replyModels": next(
+                    report["replyModels"] for report in reports if report["id"] == row["id"]
+                ),
+            }
+            if "decisions" in snapshot
+            else row
+            for row in snapshot["recipes"]
+        ],
         "split": run.mode,
         "complete": all(report["complete"] for report in reports),
         "reports": reports,
@@ -405,11 +480,17 @@ async def main() -> None:
     supplied = importlib.util.module_from_spec(module_spec)
     sys.modules[module_spec.name] = supplied
     module_spec.loader.exec_module(supplied)
-    for name in ("model", "settings"):
-        if not hasattr(supplied, name):
-            raise TypeError(f"The supplied module must export {name}")
+    has_model = hasattr(supplied, "model")
+    has_decisions = hasattr(supplied, "decisions")
+    if has_model == has_decisions:
+        found = "both" if has_model else "neither"
+        raise TypeError(
+            f"The supplied module must export exactly one of model or decisions; got {found}"
+        )
+    if not hasattr(supplied, "settings"):
+        raise TypeError("The supplied module must export settings")
     settings = settings_from(supplied.settings)
-    model: ModelClient = supplied.model
+    model: ModelClient | DecisionClient = supplied.model if has_model else supplied.decisions
     # Whatever can refuse the run without a model call comes before the report exists: a refused run
     # leaves no file, so its report path stays free.
     fixtures = _fixtures_of(args)
@@ -420,7 +501,7 @@ async def main() -> None:
         Path(args.freeze_path) if args.freeze_path is not None and run.mode != "pilot" else None
     )
     if freeze_path is not None:
-        check_freeze(snapshot, run.mode, freeze_path)
+        snapshot = check_freeze(snapshot, run.mode, freeze_path)
     # Windows exclusive create can follow a dangling symlink; refuse that entry first.
     if report_path.is_symlink():
         raise FileExistsError(
@@ -437,6 +518,18 @@ async def main() -> None:
                 raise ValueError(
                     "Calibration is incomplete: require full n and zero errors; "
                     "inspect the saved report"
+                )
+            if freeze_path is not None and run.mode == "development" and "decisions" in snapshot:
+                check_freeze(snapshot, "development", freeze_path)
+                freeze_path.write_text(
+                    json.dumps(
+                        {**snapshot, "recipes": report["recipes"]},
+                        ensure_ascii=False,
+                        indent=2,
+                        allow_nan=False,
+                    )
+                    + "\n",
+                    encoding="utf-8",
                 )
             text = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
         except BaseException as error:

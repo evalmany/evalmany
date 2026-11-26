@@ -5,6 +5,7 @@ argv and writes no file: `calibrate.py` is the command that uses it, and the tes
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -12,9 +13,20 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, cast
 
-from trialkit.core import EvalCase, Scorer
+from trialkit.core import (
+    DecisionAnswer,
+    DecisionClient,
+    DecisionReply,
+    DecisionRequest,
+    EvalCase,
+    Scorer,
+    ScoreValue,
+    TrialContext,
+    from_decision_function,
+    scorer,
+)
 from trialkit.core.adapter import misuse
 from trialkit.core.util import (
     canonical_json,
@@ -215,8 +227,16 @@ def _compares(recipe_id: str, evidence: Evidence) -> Recipe:
         preference_v1,
         ("candidate", "baseline", "tie"),
         2,
-        lambda setup: pairwise_judge(**setup, evidence=pick),
+        lambda setup: _pairwise(recipe_id, setup, pick),
     )
+
+
+def _pairwise(recipe_id: str, setup: Setup, evidence: Evidence) -> Judge:
+    if "decisions" in setup:
+        raise TypeError(
+            f"{recipe_id}: no decision path; use --fixtures with only supported recipes"
+        )
+    return pairwise_judge(**setup, evidence=evidence)
 
 
 # --- The pickers that several recipes share -----------------------------------------------------
@@ -572,12 +592,12 @@ def recipe_of(recipe_id: str) -> Recipe:
 
 
 def recipe_judge(
-    fixture: Fixture, model: ModelClient, settings: Mapping[str, Any] | None = None
+    fixture: Fixture, model: ModelClient | DecisionClient, settings: Mapping[str, Any] | None = None
 ) -> Judge:
     """The judge of a fixture: the metric of its recipe, with the rubric and the temperature."""
     return recipe_of(fixture["id"]).judge(
         {
-            "model": model,
+            **({"decisions": model} if hasattr(model, "decide") else {"model": model}),
             "name": fixture["id"],
             "rubric": fixture["rubric"],
             "temperature": (settings or {}).get("temperature"),
@@ -817,6 +837,20 @@ async def check_fixture(
     `jsonSchema`, `temperature`), so that a caller can hash what the judge sends. No request may
     have more than `MAX_REQUEST_BYTES`; that is the one size rule.
     """
+    recipe, labeled = _checked_cases(fixture)
+    wires, _identity = await _dry_run(recipe, fixture, labeled, settings, decisions=False)
+    return wires
+
+
+async def check_decision_fixture(
+    fixture: Fixture, settings: Mapping[str, Any] | None = None
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Check the decision path locally, without calling the supplied client."""
+    recipe, labeled = _checked_cases(fixture)
+    return await _dry_run(recipe, fixture, labeled, settings, decisions=True)
+
+
+def _checked_cases(fixture: Fixture) -> tuple[Recipe, list[dict[str, Any]]]:
     recipe = recipe_of(fixture["id"])
     real = _is_real(fixture)
     if real:
@@ -833,7 +867,7 @@ async def check_fixture(
             labeled.append(projected_case(recipe, row))
     if real:
         _check_groups(fixture)
-    return await _dry_run(recipe, fixture, labeled, settings)
+    return recipe, labeled
 
 
 async def _dry_run(
@@ -841,7 +875,9 @@ async def _dry_run(
     fixture: Fixture,
     labeled: list[dict[str, Any]],
     settings: Mapping[str, Any] | None,
-) -> list[dict[str, Any]]:
+    *,
+    decisions: bool,
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
     wires: list[dict[str, Any]] = []
     labels = list(recipe.template.labels)
     json_reply = (
@@ -854,8 +890,59 @@ async def _dry_run(
         wires.append(request_json(request))
         return ModelReply(text="", model="dry-run", json=json_reply)
 
-    judge = recipe_judge(fixture, from_function("dry-run", generate), settings)
-    report = await calibrate(judge, [labeled_output(row) for row in labeled], concurrency=1)
+    async def decide(request: DecisionRequest) -> DecisionReply:
+        wires.append({"state": request.state, "questions": list(request.questions)})
+        answers: list[DecisionAnswer] = []
+        for question in request.questions:
+            name = question["name"]
+            if question["kind"] == "yesNo":
+                answers.append({"kind": "yesNo", "name": name, "probability": 1})
+            elif question["kind"] == "score":
+                answers.append(
+                    {
+                        "kind": "score",
+                        "name": name,
+                        "probabilities": [
+                            1 if index == 0 else 0 for index in range(len(question["levels"]))
+                        ],
+                    }
+                )
+            else:
+                answers.append(
+                    {
+                        "kind": "choice",
+                        "name": name,
+                        "probabilities": {
+                            label: 1 if index == 0 else 0
+                            for index, label in enumerate(question["options"])
+                        },
+                    }
+                )
+        return DecisionReply(model="dry-run", answers=answers)
+
+    client = (
+        from_decision_function("dry-run", decide)
+        if decisions
+        else from_function("dry-run", generate)
+    )
+    judge = recipe_judge(fixture, client, settings)
+    identity: dict[str, str] = {}
+
+    @scorer(name=judge.name, version=judge.version)
+    async def checked(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        result = judge.score(case, output, ctx)
+        if inspect.isawaitable(result):
+            result = await result
+        if decisions and not identity:
+            identity.update(
+                {
+                    key: result.data["judge"][key]
+                    for key in ("decisionSetVersion", "decisionSetHash", "questionsHash")
+                }
+            )
+        return result
+
+    report = await calibrate(checked, [labeled_output(row) for row in labeled], concurrency=1)
     if report.errors:
         first = report.errors[0]
         raise ValueError(f"{fixture['id']}: {first.case_id}: {first.message}")
@@ -871,7 +958,7 @@ async def _dry_run(
                 f"{fixture['id']}: {case_id} request has {size} UTF-8 bytes "
                 f"(limit {MAX_REQUEST_BYTES})"
             )
-    return wires
+    return wires, identity
 
 
 def labeled_output(row: Row) -> LabeledOutput:
@@ -923,6 +1010,11 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
             "promptHash": judge.prompt_hash,
             "settingsHash": judge.settings_hash,
             "promptSource": judge.prompt_source,
+            **(
+                {"questionsHash": judge.questions_hash, "replyModel": judge.reply_model}
+                if judge.questions_hash is not None
+                else {}
+            ),
         },
         "n": report.n,
         "agreement": _number(report.agreement),
@@ -1015,7 +1107,7 @@ def pilot_fixtures(fixtures: Sequence[LoadedRecipe]) -> list[LoadedRecipe]:
 
 
 async def calibrate_recipe(
-    fixture: Fixture, model: ModelClient, settings: Mapping[str, Any], run: Run
+    fixture: Fixture, model: ModelClient | DecisionClient, settings: Mapping[str, Any], run: Run
 ) -> dict[str, Any]:
     """Errors stay out of agreement. The report is complete when every selected case was scored."""
     recipe = recipe_of(fixture["id"])
@@ -1028,18 +1120,45 @@ async def calibrate_recipe(
     reply_models: set[str] = set()
 
     async def generate(request: ModelRequest) -> ModelReply:
-        reply = await model.generate(request)
+        reply = await cast(ModelClient, model).generate(request)
         reply_models.add(reply.model)
         return reply
 
-    observed = from_function(model.id, generate)
-    report = await calibrate(
-        recipe_judge(fixture, observed, settings), labeled, concurrency=run.concurrency
+    async def decide(request: DecisionRequest) -> DecisionReply:
+        reply = await cast(DecisionClient, model).decide(request)
+        reply_models.add(reply.model)
+        return reply
+
+    decision = hasattr(model, "decide")
+    observed = (
+        from_decision_function(model.id, decide) if decision else from_function(model.id, generate)
     )
+    judge = recipe_judge(fixture, observed, settings)
+    decision_results: dict[str, dict[str, Any]] = {}
+
+    @scorer(name=judge.name, version=judge.version)
+    async def recorded(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        result = judge.score(case, output, ctx)
+        if inspect.isawaitable(result):
+            result = await result
+        if decision:
+            decision_results[case.id] = {
+                "caseId": case.id,
+                "questions": result.data["questions"],
+                "confidence": result.data["confidence"],
+            }
+        return result
+
+    report = await calibrate(recorded, labeled, concurrency=run.concurrency)
     return {
         "id": fixture["id"],
         "replyModels": sorted(reply_models),
         "complete": report.n == len(labeled) and not report.errors,
         **({"coverage": _coverage(rows, report)} if recipe.project else {}),
+        **(
+            {"decisionResults": [decision_results[item.case_id] for item in report.results]}
+            if decision
+            else {}
+        ),
         **report_json(report),
     }

@@ -361,7 +361,11 @@ def test_a_module_that_does_not_export_model_or_settings_is_refused_before_the_r
     )
     result = run(tmp_path, module_path)
     assert result.returncode != 0
-    assert f"The supplied module must export {name}" in result.stderr
+    assert (
+        "The supplied module must export exactly one of model or decisions; got neither"
+        if name == "model"
+        else "The supplied module must export settings"
+    ) in result.stderr
     assert not (tmp_path / "report.json").exists()
     assert_nothing_written(tmp_path, module_path)
 

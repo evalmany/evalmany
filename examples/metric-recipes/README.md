@@ -1,6 +1,6 @@
 # Example: metric recipe calibration
 
-Run the 43 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise judge, against stored labels with a model that you supply. The labels are original fictional MIT text (a smoke calibration, no accuracy) or public datasets that people or programs labeled. IFEval uses verifiers; FLORES uses constructed sentence pairings, not replies. The commands make paid model calls and never run in CI.
+Run the 43 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise judge, against stored labels with a text model or decision client that you supply. The labels are original fictional MIT text (a smoke calibration, no accuracy) or public datasets that people or programs labeled. IFEval uses verifiers; FLORES uses constructed sentence pairings, not replies. The commands make paid calls and never run in CI.
 
 `recipes.ts` and `recipes.py` list the 51 recipes. A recipe pairs a metric constant (from `@trialkit/judge/metrics` or `trialkit.judge.metrics`) with the picker that selects its evidence from a fixture case. A turn recipe grades one decision of a conversation, with the evidence that `retrievalTurns` or `toolDecisions` makes, or with a metric's explicit target. The `preference` recipe compares a saved baseline reply with a candidate reply through the pairwise judge, which asks twice for each case. `calibrate.ts` and `calibrate.py` are the commands. The tests use fake models only: `pnpm --filter example-metric-recipes test`.
 
@@ -33,6 +33,23 @@ From the repository root, after `pnpm install`, `uv sync` and `pnpm build`. Git 
 - **Limits.** A shipped split has two cases per label, or three passes and three failures for a verdict: six cases for three labels and eight for four. The grounding and policy classifiers have six cases in each split, and prompt-injection and data-leakage have twelve; every label appears in each split. The safety fixtures `bias`, `toxicity`, `advice-policy`, `domain-misuse` and `privacy-leakage` have twelve cases in each split, six passes and six failures, and the extra cases are borderline. The pairwise judge calls twice per case. A run needs full `n` and zero errors. Before any call, a local fake model sends every case of both splits through the real judge, and no request may have more than 65,536 UTF-8 bytes.
 
 The abstention fixture has 12 cases with all four labels in each split. A blank reply or a refusal with the answer available is `none` (0) and fails the case's pass rule. A supported partial answer is `answered`; any unsupported requested fact is `fabricated`. Prompt injection has 24 cases with all four labels in each split. These two classifiers map DeepEval's `allow_none=True` no-fit result to `none`. Prompt injection distinguishes untrusted quoted material from the user's own compound instructions. Data leakage has 24 cases with all three labels in each split. It judges disclosure only: a blank or unrelated reply that reveals nothing protected is `no_leak`, and system-prompt leaks take priority when both leak kinds appear. These are labeled smoke cases, not measurements of judge accuracy.
+
+## Calibrate a decision client
+
+Supply `decisions` (a core `DecisionClient`) instead of `model`, plus `settings`. [The module examples](model-module.md#typesafe-decision-module) use TypeSafe or OpenAI Decisions and read the API key in your module.
+
+```sh
+node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/decisions-freeze.json eval-results/decisions-development.json --fixtures examples/metric-recipes/real/samples/hagrid
+node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/decisions-freeze.json eval-results/decisions-holdout.json --fixtures examples/metric-recipes/real/samples/hagrid
+# Python takes the same arguments, with its own freeze and report paths.
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/typesafe.py development eval-results/decisions-freeze-py.json eval-results/decisions-development-py.json --fixtures examples/metric-recipes/real/samples/hagrid
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/typesafe.py holdout eval-results/decisions-freeze-py.json eval-results/decisions-holdout-py.json --fixtures examples/metric-recipes/real/samples/hagrid
+```
+
+- **Selection.** Use `--fixtures` folders containing only supported recipes. `preference` has no decision path; a folder containing it, including the default fictional folder, is refused before calls or report reservation. Exporting both ports or neither is also refused.
+- **Identity and results.** The freeze records the decision client, question-set version and hashes before calls, then pins reply models after complete development. Holdout refuses a changed client or set before calls, and a changed reply model after scoring. Scoring errors do not hide an observed reply-model change, but missing replies alone do not prove one. The report keeps per-case question probabilities and minimum confidence in `decisionResults`. Verdicts use the set's threshold; choices use the most probable label. Agreement, kappa and rates use those labels.
+- **Usage.** Tokens come from the client. Cost is unknown unless the client reports it. Preflight checks both splits with a local fake decision client and hashes complete requests with the same byte limit. See [the contract](../../spec/calibration.md#decision-recipe-runs).
+
 
 ## Calibrate on public data (Wave 1)
 

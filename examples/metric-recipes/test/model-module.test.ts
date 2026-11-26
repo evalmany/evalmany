@@ -4,7 +4,13 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isInfrastructureError, type ModelClient, type ModelRequest } from '@trialkit/core';
+import {
+  type DecisionClient,
+  type DecisionRequest,
+  isInfrastructureError,
+  type ModelClient,
+  type ModelRequest,
+} from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,10 +53,10 @@ function chatReply(finishReason: string | null = 'stop') {
 }
 
 /** The first `js` block of the doc of the model module. */
-async function moduleSource(): Promise<string> {
+async function moduleSource(index = 0): Promise<string> {
   const text = await readFile(doc, 'utf8');
-  const block = /```js\n([\s\S]*?)\n```/.exec(text)?.[1];
-  if (block === undefined) throw new Error('The doc of the model module has no js block');
+  const block = [...text.matchAll(/```js\n([\s\S]*?)\n```/g)][index]?.[1];
+  if (block === undefined) throw new Error(`The doc of the model module has no js block ${index}`);
   return `${block}\n`;
 }
 
@@ -158,6 +164,72 @@ describe('the model module of model-module.md', () => {
       await expect(load({ JUDGE_MAX_TOKENS: text })).rejects.toThrow(
         new Error(`JUDGE_MAX_TOKENS must be a positive integer, got ${describeValue(text)}`),
       );
+    },
+  );
+});
+
+describe('the documented decision modules', () => {
+  it.each(['typesafe', 'openai'] as const)(
+    '%s reads the application key and uses the real adapter over fake fetch',
+    async (provider) => {
+      const sent: { url: string; body: Record<string, unknown>; authorization: unknown }[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init: RequestInit) => {
+          sent.push({
+            url,
+            body: JSON.parse(String(init.body)),
+            authorization: new Headers(init.headers).get('authorization'),
+          });
+          const answer =
+            provider === 'typesafe'
+              ? { type: 'noul', noul: 0.8 }
+              : { name: 'q1', type: 'predicate', probability: 0.8 };
+          return new Response(
+            JSON.stringify({
+              model: 'decision-snapshot',
+              answers: provider === 'typesafe' ? { q1: answer } : [answer],
+              usage: { input_tokens: 7, output_tokens: 1 },
+            }),
+            { status: 200 },
+          );
+        }),
+      );
+      vi.stubEnv(provider === 'typesafe' ? 'TYPESAFE_API_KEY' : 'OPENAI_API_KEY', 'test-key');
+      vi.stubEnv('DECISION_MODEL', 'test-decision');
+      folder ??= await mkdtemp(join(scratch, '.model-module-'));
+      loads += 1;
+      const file = join(folder, `decisions-${loads}.mjs`);
+      await writeFile(file, await moduleSource(provider === 'typesafe' ? 1 : 2));
+      // The doc module is generated at runtime, so no static import can name it.
+      const supplied: { decisions: DecisionClient; settings: Record<string, unknown> } =
+        await import(pathToFileURL(file).href);
+      expect(supplied).not.toHaveProperty('model');
+      expect(supplied.settings).toEqual({});
+      expect(supplied.decisions.id).toBe(`${provider}:test-decision`);
+      const request: DecisionRequest = {
+        state: { answer: 'Blue.' },
+        questions: [{ kind: 'yesNo', name: 'q1', text: 'Is it blue?' }],
+      };
+      await expect(supplied.decisions.decide(request)).resolves.toMatchObject({
+        model: 'decision-snapshot',
+        answers: [{ kind: 'yesNo', name: 'q1', probability: 0.8 }],
+        usage: { inputTokens: 7, outputTokens: 1 },
+      });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.url).toBe(
+        provider === 'typesafe'
+          ? 'https://api.typesafe.ai/v1/systemone'
+          : 'https://api.openai.com/v1/decisions',
+      );
+      expect(sent[0]?.authorization).toBe('Bearer test-key');
+      expect(sent[0]?.body['model']).toBe('test-decision');
+      expect(sent[0]?.body).not.toHaveProperty('apiKey');
+      if (provider === 'typesafe') expect(sent[0]?.body['state']).toEqual(request.state);
+      else
+        expect(sent[0]?.body['input']).toEqual([
+          { role: 'user', content: [{ type: 'input_json', data: request.state }] },
+        ]);
     },
   );
 });

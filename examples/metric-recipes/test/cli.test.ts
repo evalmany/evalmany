@@ -367,7 +367,11 @@ describe('the person-run command with a fake model module', () => {
         await writeFile(modulePath, source.replace(`export const ${name} =`, `const ${name} =`));
         const result = run(directory, modulePath);
         expect(result.status).not.toBe(0);
-        expect(result.stderr).toContain(`The supplied module must export ${name}`);
+        expect(result.stderr).toContain(
+          name === 'model'
+            ? 'The supplied module must export exactly one of model or decisions; got neither'
+            : 'The supplied module must export settings',
+        );
         expect(existsSync(join(directory, 'report.json'))).toBe(false);
         await expectNothingWritten(directory);
       });
