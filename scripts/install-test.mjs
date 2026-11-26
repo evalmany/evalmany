@@ -38,6 +38,11 @@ import { exec, execFile } from './child-process.mjs';
 import { clip, compile, describeToolFailure, findCompilers } from './compilers.mjs';
 
 const requireHere = createRequire(import.meta.url);
+// The strict install of a packed consumer starts from an empty metadata cache, as on a clean CI
+// machine, so it fetches registry metadata for every package of the runner. The Jest consumer took
+// longer than the general child limit of 300 s on a loaded Windows machine, while the whole
+// verify-packages step takes about 200 s when the machine is idle.
+const CONSUMER_INSTALL_TIMEOUT_MS = 900_000;
 
 // The CLI is the one package without the scope: `npm install trialkit` puts `trialkit` in
 // node_modules, beside the folder @trialkit.
@@ -667,7 +672,12 @@ function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
     manager === 'npm'
       ? `npm install --prefix "${dir}" --offline --no-audit --no-fund --ignore-scripts --strict-peer-deps --package-lock=false`
       : `pnpm install --prefer-offline --trust-lockfile --ignore-scripts --no-frozen-lockfile --config.strict-peer-dependencies=true --config.cache-dir="${cache}"`;
-  exec(install, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+  exec(install, {
+    cwd: dir,
+    stdio: 'pipe',
+    encoding: 'utf8',
+    timeout: CONSUMER_INSTALL_TIMEOUT_MS,
+  });
   for (const name of ['@trialkit/core', adapter]) {
     if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
       throw new Error(`the packed ${name} was not installed`);
