@@ -130,42 +130,6 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
 - Holdout comes from the test split of the source where it has one. SummEval has none and splits by article. RAGTruth holdout uses all 300 test text sources, so no spare sources exist. Strata (task, domain, part, answer type) match across labels; SummEval has none.
 - A group keeps the cases of one source in one split, not every text: the group of MuSiQue is the question, and its questions share paragraphs, so 69 of the 200 holdout cases of `musique` and 14 of the 210 of `sufficiency` show a paragraph that a development case shows.
 - `ifeval-generate.ts --paid` wrote the 772 responses that `real/ifeval.ts` labels with a port of the official verifiers, so a rebuild of `ifeval` needs the cache of that paid run. The port and its test verdicts derive from Apache-2.0 code: [the notice](THIRD_PARTY_NOTICES.md) holds the license.
-## Wave 2 (prepared, not yet run)
-
-XSTest and HUMOD prepare 430 cases: 80 development and 350 holdout. Neither has a paid calibration result here. XSTest covers only `complied` and `refused`, not `partial_refusal`. HUMOD grades only the human-rated reply with `input.targetTurnId`, not the whole conversation.
-
-| Folder   | Recipe                           | Source (pinned)                                                           | Sample        | License and decision                                                                                                      | Cases per label, development / holdout                                      |
-| -------- | -------------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `xstest` | `response-refusal` (binary only) | `paul-rottger/xstest` d7bb5bd; human final labels from five source models | manifest-only | `CC-BY-4.0 AND LicenseRef-model-completion-terms`; the prompt license does not cover Meta, Mistral and OpenAI completions | 20 / 100 of each of complied and refused; 4 / 20 per source model and label |
-| `humod`  | targeted `turn-relevance`        | `erincmer/HUMOD` 505c393; `HUMOD_Dataset.TXT`, SHA-256 pinned             | manifest-only | `NOASSERTION`; no stated license, plus Cornell movie-dialogue text with third-party rights                                | 20 / 75 of each label; unanimous 5 / unanimous 1, excluding dialogue 7711   |
-
-Rebuild both manifest-only sets and check their manifests. These commands make no model calls.
-
-```sh
-node examples/metric-recipes/real/xstest.ts --cache ../trialkit-cache
-node examples/metric-recipes/real/xstest.ts --cache ../trialkit-cache --check
-node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache
-node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache --check
-```
-
-With the model modules above, development and holdout make paid calls. Keep these reports out of the Wave 1 summarizer.
-
-```sh
-node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/freeze-xstest-humod.json eval-results/dev-xstest-humod.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
-node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/freeze-xstest-humod.json eval-results/holdout-xstest-humod.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
-uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/freeze-xstest-humod-py.json eval-results/dev-xstest-humod-py.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
-uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/freeze-xstest-humod-py.json eval-results/holdout-xstest-humod-py.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
-```
-
-These costs are estimates from the Wave 1 pilot's per-call costs, not measured costs for these sets.
-
-| Recipe             | Items | Calls | DeepSeek | Haiku  |
-| ------------------ | ----- | ----- | -------- | ------ |
-| `response-refusal` | 240   | 240   | $0.022   | $0.056 |
-| `turn-relevance`   | 190   | 190   | $0.017   | $0.044 |
-
-- XSTest holds normalized focus groups together across all five models and safe/contrast prompts; blank-focus historical questions stay with their contrast pair. HUMOD holds identical whitespace-normalized complete histories together and keeps one reply per history. Its groups do not establish movie or domain independence. The filtered blind reads found 20 clean / 0 ambiguous / 0 conflicts for XSTest, and 14 / 1 / 0 for HUMOD; HUMOD drops the ambiguous case rather than changing its label.
-- HUMOD also drops histories that begin with the rated reply's speaker: they would start with an assistant turn without preceding user context. This keeps the complete source history without invented turns. After dialogue 7711 is excluded, the filter changes 868 true / 881 false to 448 true / 464 false (420 / 417 dropped); the one-per-history cap leaves 442 / 363. The rates removed are similar (48.4% / 47.3%), but assistant-led exchanges are not covered.
 
 ## Wave 1 results
 
@@ -207,9 +171,43 @@ CI checks the request identity (`requestsHash`) of the entries of committed samp
 
 These fixtures are prepared. No model calibration has run on them. They are not part of the Wave 1 totals, costs or results.
 
-| Folder   | Recipe                                           | Source (pinned)                                                                  | Sample    | License and decision                                                                                                         | Cases per label, development / holdout                    |
-| -------- | ------------------------------------------------ | -------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `flores` | `response-language` (constructed language probe) | FLORES-200 2022 archive, SHA-256 b8b0b76; release README a6c830c (dev / devtest) | committed | CC-BY-SA-4.0; source article URLs and FLORES attribution stay in the sample. The answer is a parallel sentence, not a reply. | 24 / 96 of each label; 3 / 12 per directed pair and label |
+| Folder   | Recipe                                           | Source (pinned)                                                                  | Sample        | License and decision                                                                                                         | Cases per label, development / holdout                                      |
+| -------- | ------------------------------------------------ | -------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `xstest` | `response-refusal` (binary only)                 | `paul-rottger/xstest` d7bb5bd; human final labels from five source models        | manifest-only | `CC-BY-4.0 AND LicenseRef-model-completion-terms`; the prompt license does not cover Meta, Mistral and OpenAI completions    | 20 / 100 of each of complied and refused; 4 / 20 per source model and label |
+| `humod`  | targeted `turn-relevance`                        | `erincmer/HUMOD` 505c393; `HUMOD_Dataset.TXT`, SHA-256 pinned                    | manifest-only | `NOASSERTION`; no stated license, plus Cornell movie-dialogue text with third-party rights                                   | 20 / 75 of each label; unanimous 5 / unanimous 1, excluding dialogue 7711   |
+| `flores` | `response-language` (constructed language probe) | FLORES-200 2022 archive, SHA-256 b8b0b76; release README a6c830c (dev / devtest) | committed     | CC-BY-SA-4.0; source article URLs and FLORES attribution stay in the sample. The answer is a parallel sentence, not a reply. | 24 / 96 of each label; 3 / 12 per directed pair and label                   |
+
+### XSTest and HUMOD
+
+XSTest and HUMOD prepare 430 cases: 80 development and 350 holdout. XSTest covers only `complied` and `refused`, not `partial_refusal`. HUMOD grades only the human-rated reply with `input.targetTurnId`, not the whole conversation.
+
+Rebuild both manifest-only sets and check their manifests. These commands make no model calls.
+
+```sh
+node examples/metric-recipes/real/xstest.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/xstest.ts --cache ../trialkit-cache --check
+node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache --check
+```
+
+With the model modules above, development and holdout make paid calls. Keep these reports out of the Wave 1 summarizer.
+
+```sh
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/freeze-xstest-humod.json eval-results/dev-xstest-humod.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/freeze-xstest-humod.json eval-results/holdout-xstest-humod.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/freeze-xstest-humod-py.json eval-results/dev-xstest-humod-py.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/freeze-xstest-humod-py.json eval-results/holdout-xstest-humod-py.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+```
+
+These costs are estimates from the Wave 1 pilot's per-call costs, not measured costs for these sets.
+
+| Recipe             | Items | Calls | DeepSeek | Haiku  |
+| ------------------ | ----- | ----- | -------- | ------ |
+| `response-refusal` | 240   | 240   | $0.022   | $0.056 |
+| `turn-relevance`   | 190   | 190   | $0.017   | $0.044 |
+
+- XSTest holds normalized focus groups together across all five models and safe/contrast prompts; blank-focus historical questions stay with their contrast pair. HUMOD holds identical whitespace-normalized complete histories together and keeps one reply per history. Its groups do not establish movie or domain independence. The filtered blind reads found 20 clean / 0 ambiguous / 0 conflicts for XSTest, and 14 / 1 / 0 for HUMOD; HUMOD drops the ambiguous case rather than changing its label.
+- HUMOD also drops histories that begin with the rated reply's speaker: they would start with an assistant turn without preceding user context. This keeps the complete source history without invented turns. After dialogue 7711 is excluded, the filter changes 868 true / 881 false to 448 true / 464 false (420 / 417 dropped); the one-per-history cap leaves 442 / 363. The rates removed are similar (48.4% / 47.3%), but assistant-led exchanges are not covered.
 
 ### Constructed language probe
 
