@@ -153,7 +153,11 @@ describe('the numbers of the README', () => {
   async function manifestTotals() {
     const recipes = new Map<string, { items: number; calls: number }>();
     const splits = new Map<string, number>();
-    for (const name of names) {
+    const wave1 = JSON.parse(
+      await readFile(new URL('../../results/wave1.json', import.meta.url), 'utf8'),
+    ) as { entries: { set: string }[] };
+    const wave1Sets = new Set(wave1.entries.map(({ set }) => set));
+    for (const name of wave1Sets) {
       const manifest = JSON.parse(
         await readFile(join(manifestsFolder, `${name}.json`), 'utf8'),
       ) as Manifest;
@@ -205,7 +209,7 @@ describe('the numbers of the README', () => {
   });
 
   it('prices the calls of each recipe at the cost per call of the pilot', async () => {
-    const readme = await readFile(readmeFile, 'utf8');
+    const readme = (await readFile(readmeFile, 'utf8')).split('## Wave 2')[0] ?? '';
     const { recipes } = await manifestTotals();
     const pilot =
       /The pilot \((\d+) calls[^)]*\) cost USD ([\d.]+) on DeepSeek and USD ([\d.]+) on Haiku/.exec(

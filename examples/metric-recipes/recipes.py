@@ -260,13 +260,12 @@ def _dialogue(_case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
     return {"conversation": output.get("conversation")}
 
 
-def _aimed(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
-    """With a `target`, a metric grades the one reply that `input.targetTurnId` names.
-
-    Without one it would grade every reply, so a missing or blank target is misuse.
-    """
-    target = _filled_text(case.input.get("targetTurnId"), "input.targetTurnId")
-    return {"conversation": output.get("conversation"), "target": target}
+def _aimed(case: EvalCase[Any, Any], output: Any, *, required: bool = True) -> dict[str, Any]:
+    """Grade one named reply, or the whole conversation when an optional target is absent."""
+    evidence = _dialogue(case, output)
+    if required or "targetTurnId" in case.input:
+        evidence["target"] = _filled_text(case.input.get("targetTurnId"), "input.targetTurnId")
+    return evidence
 
 
 def _mcp_of(case: EvalCase[Any, Any], output: Any) -> McpEvidence:
@@ -411,7 +410,12 @@ RECIPES: tuple[Recipe, ...] = (
     ),
     _picks("knowledge-retention", knowledge_retention_v1, _dialogue, _seed_prefix),
     _picks("role-adherence", role_adherence_v1, _dialogue, _seed_prefix),
-    _picks("turn-relevance", turn_relevance_v1, _dialogue, _seed_prefix),
+    _picks(
+        "turn-relevance",
+        turn_relevance_v1,
+        lambda case, output: _aimed(case, output, required=False),
+        _seed_prefix,
+    ),
     _picks("completeness", completeness_v1, _dialogue, _seed_prefix),
     _picks("goal-accuracy", goal_accuracy_v1, _dialogue, _seed_prefix),
     _picks("topic-adherence", topic_adherence_v1, _dialogue, _seed_prefix),

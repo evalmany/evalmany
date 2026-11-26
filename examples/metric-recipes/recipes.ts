@@ -308,12 +308,14 @@ const requestAnswer = ({ input }: Case, output: RecipeOutput) => ({
 const dialogue = (_case: Case, output: RecipeOutput) => ({ conversation: output.conversation });
 
 /**
- * With a `target`, a metric grades the one reply that `input.targetTurnId` names. Without one it
- * would grade every reply, so a missing or blank target is misuse.
+ * With a `target`, a metric grades the one reply that `input.targetTurnId` names. Targeted recipes
+ * require it; turn relevance can instead grade the whole conversation when it is absent.
  */
-const aimed = ({ input }: Case, output: RecipeOutput) => ({
+const aimed = ({ input }: Case, output: RecipeOutput, required = true) => ({
   conversation: output.conversation,
-  target: filledText(input.targetTurnId, 'input.targetTurnId'),
+  ...((required || Object.hasOwn(input, 'targetTurnId')) && {
+    target: filledText(input.targetTurnId, 'input.targetTurnId'),
+  }),
 });
 
 /** The app's explicit offerings and recorded calls, never capabilities inferred from an answer. */
@@ -430,7 +432,12 @@ export const RECIPES: readonly Recipe[] = [
   })),
   picks('knowledge-retention', knowledgeRetentionV1, dialogue, seedPrefix),
   picks('role-adherence', roleAdherenceV1, dialogue, seedPrefix),
-  picks('turn-relevance', turnRelevanceV1, dialogue, seedPrefix),
+  picks(
+    'turn-relevance',
+    turnRelevanceV1,
+    (evalCase, output) => aimed(evalCase, output, false),
+    seedPrefix,
+  ),
   picks('completeness', completenessV1, dialogue, seedPrefix),
   picks('goal-accuracy', goalAccuracyV1, dialogue, seedPrefix),
   picks('topic-adherence', topicAdherenceV1, dialogue, seedPrefix),

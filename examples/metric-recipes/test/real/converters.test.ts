@@ -25,16 +25,12 @@ import {
   musiqueTwins,
   sufficiencyCandidates,
 } from '../../real/musique.ts';
+import { parseCsv } from '../../real/shared/csv.ts';
 import { buildFixture } from '../../real/shared/fixture.ts';
 import { squadCandidates, squadRows } from '../../real/squad.ts';
 import { evenly, perStratum } from '../../real/strata.ts';
 import { sufficiencyConverter, sufficiencyFixture } from '../../real/sufficiency.ts';
-import {
-  contradictCandidates,
-  contradictRows,
-  KINDS,
-  parseCsv,
-} from '../../real/wikicontradict.ts';
+import { contradictCandidates, contradictRows, KINDS } from '../../real/wikicontradict.ts';
 import { answerCandidates, wikievalRows } from '../../real/wikieval.ts';
 
 const ENGLISH = 'the cat and the dog are in the house, it is for this test of the list as it was';

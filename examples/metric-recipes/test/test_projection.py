@@ -26,7 +26,7 @@ REFERENCED = ["conversation-turn-context-ranking", "conversation-turn-reference-
 TOOLS = "conversation-tool-use"
 TURNS = [*PLAIN, *REFERENCED, TOOLS]
 TARGETED = ["conversation-turn-knowledge-retention", "conversation-turn-role-adherence"]
-WHOLE = ["knowledge-retention", "role-adherence", "topic-adherence", "turn-relevance"]
+WHOLE = ["knowledge-retention", "role-adherence", "topic-adherence"]
 # The evidence of the decision `a2` that the package makes for each turn recipe.
 SECOND = {
     **dict.fromkeys(PLAIN, BASE["retrievalTurns"][1]),
@@ -135,7 +135,7 @@ def named(target: str | None = "a2") -> LabeledOutput:
     )
 
 
-@pytest.mark.parametrize("recipe_id", TARGETED)
+@pytest.mark.parametrize("recipe_id", [*TARGETED, "turn-relevance"])
 def test_a_targeted_recipe_grades_the_reply_that_the_input_names_and_no_later_one(
     recipe_id: str,
 ) -> None:
@@ -167,6 +167,16 @@ def test_a_whole_conversation_recipe_grades_every_reply_whatever_the_input_names
 ) -> None:
     requests: list[ModelRequest] = []
     assert not asyncio.run(calibrate(judge_of(recipe_id, requests), [named()])).errors
+    user = requests[0].messages[1].content
+    assert "<target>\nnull\n</target>" in user
+    for reply in ("FIRST_REPLY", "SECOND_REPLY", "LATER_REPLY"):
+        assert reply in user
+
+
+def test_turn_relevance_without_a_target_keeps_the_whole_conversation_request() -> None:
+    requests: list[ModelRequest] = []
+    report = asyncio.run(calibrate(judge_of("turn-relevance", requests), [named(None)]))
+    assert not report.errors
     user = requests[0].messages[1].content
     assert "<target>\nnull\n</target>" in user
     for reply in ("FIRST_REPLY", "SECOND_REPLY", "LATER_REPLY"):

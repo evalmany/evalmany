@@ -6,6 +6,7 @@
 import type { Metadata } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
+import { parseCsv } from './shared/csv.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
 import { evidenceFits } from './shared/selection.ts';
 import { inStratum, NO_STRATUM } from './strata.ts';
@@ -63,33 +64,6 @@ const COLUMNS = [
   'WikipediaArticleTitle',
   'url',
 ] as const;
-
-/**
- * The rows of a CSV text (RFC 4180): a quoted field keeps commas, line breaks and doubled quotes.
- * A byte order mark at the start is dropped, and a quote outside the rule is an error.
- */
-export function parseCsv(text: string): string[][] {
-  const token = /("(?:[^"]|"")*"|[^",\r\n]*)(,|\r\n|\n|\r|$)/gy;
-  const source = text.replace(/^\uFEFF/, '');
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let position = 0;
-  while (position < source.length) {
-    token.lastIndex = position;
-    const match = token.exec(source);
-    if (match === null) throw new SyntaxError(`CSV is malformed at character ${position}`);
-    const [whole, field = '', end = ''] = match;
-    row.push(field.startsWith('"') ? field.slice(1, -1).replaceAll('""', '"') : field);
-    position += whole.length;
-    if (end !== ',') {
-      rows.push(row);
-      row = [];
-    }
-  }
-  // A text that ends with a comma ends with an empty field.
-  if (row.length > 0) rows.push([...row, '']);
-  return rows;
-}
 
 export interface ContradictRow {
   readonly id: string;

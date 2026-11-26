@@ -146,15 +146,18 @@ describe('the target of a conversation recipe', () => {
   const named = aimedAt('a2');
   const TARGETED = ['conversation-turn-knowledge-retention', 'conversation-turn-role-adherence'];
 
-  it.each(TARGETED)('%s grades the reply that the input names, and no later one', async (id) => {
-    const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
-    const report = await calibrate(recipeJudge(fixtureOf(id), model), [named]);
-    expect(report.errors).toEqual([]);
-    const user = model.userPrompt();
-    expect(user).toContain('<target>\n"a2"\n</target>');
-    expect(user).toContain('SECOND_REPLY');
-    for (const later of ['FUTURE_PRIVATE', 'LATER_REPLY']) expect(user).not.toContain(later);
-  });
+  it.each([...TARGETED, 'turn-relevance'])(
+    '%s grades the reply that the input names, and no later one',
+    async (id) => {
+      const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
+      const report = await calibrate(recipeJudge(fixtureOf(id), model), [named]);
+      expect(report.errors).toEqual([]);
+      const user = model.userPrompt();
+      expect(user).toContain('<target>\n"a2"\n</target>');
+      expect(user).toContain('SECOND_REPLY');
+      for (const later of ['FUTURE_PRIVATE', 'LATER_REPLY']) expect(user).not.toContain(later);
+    },
+  );
 
   it.each(TARGETED)(
     '%s refuses a missing or a blank target before it grades every reply',
@@ -170,7 +173,7 @@ describe('the target of a conversation recipe', () => {
     },
   );
 
-  it.each(['knowledge-retention', 'role-adherence', 'topic-adherence', 'turn-relevance'])(
+  it.each(['knowledge-retention', 'role-adherence', 'topic-adherence'])(
     '%s grades every reply, whatever the input names',
     async (id) => {
       const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
@@ -183,4 +186,15 @@ describe('the target of a conversation recipe', () => {
       }
     },
   );
+
+  it('turn relevance without a target keeps the whole-conversation request', async () => {
+    const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
+    const report = await calibrate(recipeJudge(fixtureOf('turn-relevance'), model), [aimedAt()]);
+    expect(report.errors).toEqual([]);
+    const user = model.userPrompt();
+    expect(user).toContain('<target>\nnull\n</target>');
+    for (const reply of ['FIRST_REPLY', 'SECOND_REPLY', 'LATER_REPLY']) {
+      expect(user).toContain(reply);
+    }
+  });
 });

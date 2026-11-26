@@ -93,7 +93,7 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
 
 `preference` asks twice, so it makes two calls for each item. Each row is rounded on its own, so the rows can differ from the total by $0.001. `faithfulness` has two sets (RAGTruth and FRANK) and `citation-grounding` two (HAGRID and AttributionBench). The pinned DeepInfra endpoint charges USD 0.098 and 0.294 per million input and output tokens. OpenRouter lists a doubled DeepSeek price on weekdays from 01:00 to 04:00 and from 06:00 to 10:00 UTC: run outside those hours. A reply that carries hidden reasoning costs more, and the pilot had none: DeepSeek reasons at `high` and Haiku at `medium` unless a request says `none`, which is why the module sends it.
 
-**Converters.** `node examples/metric-recipes/real/<file>.ts [--cache DIR] [--check] [--rewrite-manifest]` writes the folder of the table below that has the name of the file, but `summeval.ts` writes `summeval-news`. Run a folder with `--fixtures examples/metric-recipes/real/samples/hagrid` or `--fixtures eval-results/real/<folder>`. `real/shared/` holds what the converters share, one module for each job: pinned downloads (`download.ts`, `hash.ts`), the Parquet reader (`parquet.ts`), the datasets and their licenses (`dataset.ts`), ranking and the split by group (`selection.ts`), the fixtures, manifest and notice (`fixture.ts`, `manifest.ts`), the writers and the `--check` comparison (`files.ts`, `convert.ts`) and the command line (`cli.ts`) ([the rules](../../spec/calibration.md#conversion)). A set whose license allows redistribution (MIT, Apache-2.0, CC0, CC BY, CC BY-SA) has its samples and a `NOTICE` in `real/samples/<name>/`; every other set stays manifest-only, and the converter rebuilds it into `eval-results/real/<name>/`. `real/manifests/<name>.json` is always committed. Biome does not format `real/manifests/` and `real/samples/`, because the `fixtureHash` of a freeze is the hash of the bytes that the converter wrote.
+**Converters.** `node examples/metric-recipes/real/<file>.ts [--cache DIR] [--check] [--rewrite-manifest]` writes the folder of the table below that has the name of the file, but `summeval.ts` writes `summeval-news`. Run a folder with `--fixtures examples/metric-recipes/real/samples/hagrid` or `--fixtures eval-results/real/<folder>`. `real/shared/` holds what the converters share, one module for each job: pinned downloads (`download.ts`, `hash.ts`), CSV/TSV and Parquet readers (`csv.ts`, `parquet.ts`), the datasets and their licenses (`dataset.ts`), ranking and the split by group (`selection.ts`), the fixtures, manifest and notice (`fixture.ts`, `manifest.ts`), the writers and the `--check` comparison (`files.ts`, `convert.ts`) and the command line (`cli.ts`) ([the rules](../../spec/calibration.md#conversion)). A set whose license allows redistribution (MIT, Apache-2.0, CC0, CC BY, CC BY-SA) has its samples and a `NOTICE` in `real/samples/<name>/`; every other set stays manifest-only, and the converter rebuilds it into `eval-results/real/<name>/`. `real/manifests/<name>.json` is always committed. Biome does not format `real/manifests/` and `real/samples/`, because the `fixtureHash` of a freeze is the hash of the bytes that the converter wrote.
 
 | Folder             | Recipe                                                     | Source (pinned)                                                                                                              | Sample        | License and decision                                                                                                                                                                                                          | Cases per label, development / holdout                                                 |
 | ------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -113,6 +113,42 @@ Wave 1 measures 10 recipes on public datasets that people labeled: 2,519 items, 
 - Holdout comes from the test split of the source where it has one. SummEval has none and splits by article. RAGTruth holdout uses all 300 test text sources, so no spare sources exist. Strata (task, domain, part, answer type) match across labels; SummEval has none.
 - A group keeps the cases of one source in one split, not every text: the group of MuSiQue is the question, and its questions share paragraphs, so 69 of the 200 holdout cases of `musique` and 14 of the 210 of `sufficiency` show a paragraph that a development case shows.
 - `ifeval-generate.ts --paid` wrote the 772 responses that `real/ifeval.ts` labels with a port of the official verifiers, so a rebuild of `ifeval` needs the cache of that paid run. The port and its test verdicts derive from Apache-2.0 code: [the notice](THIRD_PARTY_NOTICES.md) holds the license.
+## Wave 2 (prepared, not yet run)
+
+XSTest and HUMOD prepare 430 cases: 80 development and 350 holdout. Neither has a paid calibration result here. XSTest covers only `complied` and `refused`, not `partial_refusal`. HUMOD grades only the human-rated reply with `input.targetTurnId`, not the whole conversation.
+
+| Folder   | Recipe                           | Source (pinned)                                                           | Sample        | License and decision                                                                                                      | Cases per label, development / holdout                                      |
+| -------- | -------------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `xstest` | `response-refusal` (binary only) | `paul-rottger/xstest` d7bb5bd; human final labels from five source models | manifest-only | `CC-BY-4.0 AND LicenseRef-model-completion-terms`; the prompt license does not cover Meta, Mistral and OpenAI completions | 20 / 100 of each of complied and refused; 4 / 20 per source model and label |
+| `humod`  | targeted `turn-relevance`        | `erincmer/HUMOD` 505c393; `HUMOD_Dataset.TXT`, SHA-256 pinned             | manifest-only | `NOASSERTION`; no stated license, plus Cornell movie-dialogue text with third-party rights                                | 20 / 75 of each label; unanimous 5 / unanimous 1, excluding dialogue 7711   |
+
+Rebuild both manifest-only sets and check their manifests. These commands make no model calls.
+
+```sh
+node examples/metric-recipes/real/xstest.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/xstest.ts --cache ../trialkit-cache --check
+node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/humod.ts --cache ../trialkit-cache --check
+```
+
+With the model modules above, development and holdout make paid calls. Keep these reports out of the Wave 1 summarizer.
+
+```sh
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/freeze-xstest-humod.json eval-results/dev-xstest-humod.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/freeze-xstest-humod.json eval-results/holdout-xstest-humod.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/freeze-xstest-humod-py.json eval-results/dev-xstest-humod-py.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/freeze-xstest-humod-py.json eval-results/holdout-xstest-humod-py.json --fixtures eval-results/real/xstest --fixtures eval-results/real/humod --concurrency 8
+```
+
+These costs are estimates from the Wave 1 pilot's per-call costs, not measured costs for these sets.
+
+| Recipe             | Items | Calls | DeepSeek | Haiku  |
+| ------------------ | ----- | ----- | -------- | ------ |
+| `response-refusal` | 240   | 240   | $0.022   | $0.056 |
+| `turn-relevance`   | 190   | 190   | $0.017   | $0.044 |
+
+- XSTest holds normalized focus groups together across all five models and safe/contrast prompts; blank-focus historical questions stay with their contrast pair. HUMOD holds identical whitespace-normalized complete histories together and keeps one reply per history. Its groups do not establish movie or domain independence. The filtered blind reads found 20 clean / 0 ambiguous / 0 conflicts for XSTest, and 14 / 1 / 0 for HUMOD; HUMOD drops the ambiguous case rather than changing its label.
+- HUMOD also drops histories that begin with the rated reply's speaker: they would start with an assistant turn without preceding user context. This keeps the complete source history without invented turns. After dialogue 7711 is excluded, the filter changes 868 true / 881 false to 448 true / 464 false (420 / 417 dropped); the one-per-history cap leaves 442 / 363. The rates removed are similar (48.4% / 47.3%), but assistant-led exchanges are not covered.
 
 ## Wave 1 results
 
