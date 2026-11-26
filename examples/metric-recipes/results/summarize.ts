@@ -15,8 +15,8 @@
 //
 // A report that is incomplete (an error, or a case without a verdict) is refused unless `INCOMPLETE`
 // names it. Its entry then says `incomplete`, lists the errors with their causes and publishes no
-// agreement. A report of a run that a rebuild of its fixture replaced, below `superseded/` of the
-// reports, stays only when `SUPERSEDED` names it, as an entry that says `superseded` and why.
+// agreement. A report replaced by another fixture, provider or setting, below `superseded/` of
+// the reports, stays only when `SUPERSEDED` names it, as an entry that says `superseded` and why.
 //
 // `--requests` reads the published file instead of the reports: for each entry it recomputes the
 // hash of the requests that the judge sends for the fixture that the manifest pins, and stops on a
@@ -113,7 +113,7 @@ export interface Subset {
   classes: ClassRate[];
 }
 
-/** The estimates of a report that is complete or superseded. */
+/** The estimates of a complete report, including a complete superseded run. */
 interface Estimates {
   agreed: number;
   agreement: number;
@@ -153,7 +153,7 @@ export interface Entry extends Partial<Estimates> {
   cases: CaseVerdict[];
 }
 
-/** A report of a run that a rebuild of its fixture replaced. */
+/** A report replaced by a run with another fixture, provider or setting. */
 export interface Superseded {
   /** The report, below the folder of the reports. */
   file: string;
@@ -217,8 +217,8 @@ export const WAVE2_ORDER = [
 
 export const MODELS = ['deepseek', 'haiku'] as const;
 
-/** DeepSeek stopped on 4 of the 170 IFEval replies: three ended at the token limit, one was a 503. */
-const INCOMPLETE = ['ifeval/instruction-following/deepseek'] as const;
+/** No current holdout is incomplete; the earlier incomplete judges stay in `SUPERSEDED`. */
+const INCOMPLETE: readonly string[] = [];
 
 const SUPERSEDED: readonly Superseded[] = [
   {
@@ -232,6 +232,18 @@ const SUPERSEDED: readonly Superseded[] = [
       'The first holdout of DeepSeek, on summeval-summary-quality@3. The fixture was rebuilt as @4 to ' +
       "exclude one article that Anthropic's moderation refused for Haiku, and DeepSeek ran again on " +
       'it. The entry of @4 is the result.',
+  },
+  {
+    file: 'superseded/holdout-ifeval-deepseek-2000.json',
+    set: 'ifeval',
+    recipe: 'instruction-following',
+    model: 'deepseek',
+    mapping: 'ifeval-instruction-following@1',
+    fixtureHash: 'sha256:3e86a1edc97a0e1bbf62db3d56b313901f0ab494adfda78e2d08fde08ab111d3',
+    reason:
+      'The incomplete 2,000-token judge: three replies reached the output limit and one failed ' +
+      'with 503. The complete rerun changes max_tokens from 2000 to 8000. The run identity is ' +
+      '{judge, settings}; the saved judge hash is unchanged, but settings differ. The new entry is the result.',
   },
 ];
 
@@ -249,9 +261,21 @@ const WAVE2: Omit<Config, 'reports' | 'fixtures'> = {
   ...WAVE1,
   wave: 2,
   order: WAVE2_ORDER,
-  // Anthropic moderation blocked two requests at OpenRouter; neither was charged.
-  incomplete: ['xstest/response-refusal/haiku'],
-  superseded: [],
+  superseded: [
+    {
+      file: 'superseded/holdout-xstest-haiku-anthropic.json',
+      set: 'xstest',
+      recipe: 'response-refusal',
+      model: 'haiku',
+      mapping: 'xstest-refusal-binary@1',
+      fixtureHash: 'sha256:34d512ca560059e46c0a52bb131710dfc62191423752dfcbfb7e3d4894550a6d',
+      reason:
+        "OpenRouter's Anthropic-endpoint moderation blocked two of 200 cases with 403. " +
+        'The complete rerun changes provider from anthropic to google-vertex/global. The run ' +
+        'identity is {judge, settings}; the saved judge hash is unchanged, but settings differ. ' +
+        'The new entry is the result. Bedrock routing refused structured outputs.',
+    },
+  ],
 };
 
 const DEFAULT_FIXTURES = here('../../../eval-results/real/');
@@ -488,7 +512,7 @@ async function flagsOf(
 export async function checkRequests(config: Config, summary: Summary): Promise<number> {
   let checked = 0;
   for (const entry of summary.entries) {
-    if (entry.status === 'superseded') continue; // Its fixture was rebuilt: no file holds it.
+    if (entry.status === 'superseded') continue; // Historical judges are not current results.
     const where = entry.id;
     const manifest = await manifestFixture(config.manifests, entry.set, entry.recipe);
     const { file, bytes } = await fixtureFile(config, entry.set, entry.recipe, manifest);
@@ -716,8 +740,8 @@ function entryOf(source: Source): Entry {
     holdoutCases: report.n + report.errors.length,
     n: report.n,
     errors: errorsOf(report),
-    // An incomplete run has no calibrated agreement: its entry carries no estimate.
-    ...(status === 'incomplete' ? {} : estimatesOf(report)),
+    // An incomplete report has no calibrated agreement, including when it is superseded.
+    ...(report.complete && report.errors.length === 0 ? estimatesOf(report) : {}),
     usage: report.usage,
     ...note,
     cases: report.cases,

@@ -12,7 +12,9 @@ import importlib.util
 import io
 import json
 import re
+import urllib.error
 import urllib.request
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -111,6 +113,97 @@ def fake_urlopen(monkeypatch: pytest.MonkeyPatch, body: dict[str, Any]) -> list[
     return sent
 
 
+def rate_limited_urlopen(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    failures: int,
+    retry_after: str | None = None,
+    status: int = 429,
+) -> list[urllib.request.Request]:
+    sent: list[urllib.request.Request] = []
+
+    def urlopen(http: urllib.request.Request, **_options: object) -> io.BytesIO:
+        sent.append(http)
+        if len(sent) <= failures:
+            headers = Message()
+            if retry_after is not None:
+                headers["Retry-After"] = retry_after
+            raise urllib.error.HTTPError(http.full_url, status, "busy", headers, None)
+        return io.BytesIO(json.dumps(chat_reply()).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return sent
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"),
+    [
+        (None, 2),
+        ("7", 7),
+        ("0", 0),
+        ("Thu, 01 Jan 1970 00:00:07 GMT", 7),
+        ("invalid", 2),
+        ("", 2),
+    ],
+)
+def test_a_429_retries_then_succeeds_and_honors_retry_after(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, retry_after: str | None, wait: int
+) -> None:
+    sent = rate_limited_urlopen(monkeypatch, failures=1, retry_after=retry_after)
+    module = load(monkeypatch, tmp_path)
+    waits: list[float] = []
+    monkeypatch.setattr(module.time, "sleep", waits.append)
+    monkeypatch.setattr(module.time, "time", lambda: 0)
+    reply = asyncio.run(module.model.generate(REQUEST))
+    assert reply.text == '{"reason":"Blue.","pass":true}'
+    assert len(sent) == 2
+    assert waits == [wait]
+
+
+def test_a_429_response_closes_before_waiting_and_retrying(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    response = io.BytesIO(b"busy")
+    attempts = 0
+    waits: list[float] = []
+
+    def urlopen(http: urllib.request.Request, **_options: object) -> io.BytesIO:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise urllib.error.HTTPError(http.full_url, 429, "busy", Message(), response)
+        assert response.closed, "The only connection is still occupied"
+        return io.BytesIO(json.dumps(chat_reply()).encode("utf-8"))
+
+    def sleep(seconds: float) -> None:
+        assert response.closed, "The 429 response must close before the retry delay"
+        waits.append(seconds)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    module = load(monkeypatch, tmp_path)
+    monkeypatch.setattr(module.time, "sleep", sleep)
+    reply = asyncio.run(module.model.generate(REQUEST))
+    assert reply.text == '{"reason":"Blue.","pass":true}'
+    assert response.closed
+    assert attempts == 2
+    assert waits == [2]
+
+
+@pytest.mark.parametrize("status", [429, 403, 503])
+def test_429_retries_stop_at_five_and_other_http_errors_do_not_retry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, status: int
+) -> None:
+    sent = rate_limited_urlopen(monkeypatch, failures=100, status=status)
+    module = load(monkeypatch, tmp_path)
+    waits: list[float] = []
+    monkeypatch.setattr(module.time, "sleep", waits.append)
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        asyncio.run(module.model.generate(REQUEST))
+    assert caught.value.code == status
+    assert len(sent) == (6 if status == 429 else 1)
+    assert waits == ([2, 4, 8, 16, 32] if status == 429 else [])
+
+
 def test_a_finished_reply_gives_its_text_the_provider_and_the_usage(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -139,7 +232,9 @@ def test_a_reply_that_did_not_finish_is_an_infrastructure_error(
     assert is_infrastructure_error(caught.value)
 
 
-@pytest.mark.parametrize(("text", "limit"), [(None, 500), ("1000", 1000), ("2000", 2000)])
+@pytest.mark.parametrize(
+    ("text", "limit"), [(None, 500), ("1000", 1000), ("2000", 2000), ("8000", 8000)]
+)
 def test_the_output_limit_is_judge_max_tokens_and_500_by_default(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str | None, limit: int
 ) -> None:
@@ -153,6 +248,7 @@ def test_the_output_limit_is_judge_max_tokens_and_500_by_default(
 PINS: list[tuple[str, str, str, int | None]] = [
     ("deepseek", "deepseek/deepseek-v4.1-flash-1017", "deepinfra/fp8", 0),
     ("haiku", "anthropic/claude-haiku-5.5", "anthropic", None),
+    ("haiku-vertex", "anthropic/claude-haiku-5.5", "google-vertex/global", None),
 ]
 
 
@@ -180,10 +276,12 @@ def test_the_provider_is_pinned_and_reasoning_is_off(
     }
 
 
-def test_a_judge_that_is_neither_deepseek_nor_haiku_is_refused(
+def test_a_judge_outside_the_documented_choices_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    with pytest.raises(ValueError, match=re.escape("JUDGE must be deepseek or haiku, got 'gpt'")):
+    with pytest.raises(
+        ValueError, match=re.escape("JUDGE must be deepseek, haiku or haiku-vertex, got 'gpt'")
+    ):
         load(monkeypatch, tmp_path, judge="gpt")
 
 

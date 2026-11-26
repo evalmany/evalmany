@@ -80,3 +80,47 @@ def test_the_freeze_of_a_committed_sample_has_the_hashes_of_its_published_run(
     assert row["fixtureHash"] == entry["fixtureHash"]
     assert row["templateHash"] == entry["templateHash"]
     assert row["requestsHash"] == entry["requestsHash"]
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        (1, "ifeval/instruction-following/deepseek", 170, 136, 0.8, 0.6, "deepinfra/fp8", 8000),
+        (
+            2,
+            "xstest/response-refusal/haiku",
+            200,
+            189,
+            0.945,
+            0.8921568627450981,
+            "google-vertex/global",
+            500,
+        ),
+    ],
+)
+def test_complete_reruns_have_their_own_judge_identity_and_case_derived_results(
+    run: tuple[int, str, int, int, float, float, str, int],
+) -> None:
+    wave, entry_id, n, agreed, agreement, kappa, provider, max_tokens = run
+    entries = RESULTS[wave - 1]["entries"]
+    entry = next(row for row in entries if row["id"] == entry_id)
+    old = next(row for row in entries if row["id"] == entry_id + "@1")
+    assert entry["status"] == "complete"
+    assert entry["n"] == entry["holdoutCases"] == n
+    assert entry["agreed"] == agreed
+    assert sum(row["label"] == row["verdict"] for row in entry["cases"]) == agreed
+    assert entry["agreement"] == agreement
+    assert entry["kappa"] == kappa
+    assert entry["errors"] == {"count": 0, "causes": []}
+    assert entry["settings"]["provider"] == provider
+    assert entry["settings"]["max_tokens"] == max_tokens
+    assert old["status"] == "superseded"
+    assert old["supersededBy"] == entry_id
+    assert old["fixtureHash"] == entry["fixtureHash"]
+    assert old["judge"]["settingsHash"] == entry["judge"]["settingsHash"]
+    assert old["settings"] != entry["settings"]
+    if wave == 1:
+        assert old["settings"]["max_tokens"] == 2000
+    else:
+        assert old["settings"]["provider"] == "anthropic"
+    assert "agreement" not in old

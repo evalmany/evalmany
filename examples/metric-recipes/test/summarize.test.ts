@@ -520,6 +520,56 @@ describe('summarize', () => {
       /the superseded report has the fixtureHash sha256:a+/,
     );
   });
+
+  it('keeps an incomplete judge superseded without publishing estimates from its partial cases', async () => {
+    const old = recipeReport({
+      verdicts: AGREE,
+      ids: IDS.slice(0, 7),
+      extra: {
+        complete: false,
+        errors: [{ caseId: 'toy-7', message: 'judge model call failed: OpenRouter 429' }],
+      },
+    });
+    const superseded = {
+      file: 'superseded/holdout-toy-deepseek-old.json',
+      set: 'toy',
+      recipe: 'faithfulness',
+      model: 'deepseek',
+      mapping: 'toy-faithfulness@1',
+      fixtureHash: HASH,
+      reason: 'A different provider makes a different judge identity.',
+    };
+    const reports = {
+      ...both(),
+      [superseded.file]: runFile(old, { settings: { provider: 'old-provider' } }),
+    };
+    const { entries } = await summarize(await setup(reports, { superseded: [superseded] }));
+    const entry = entries.at(-1);
+    expect(entry).toMatchObject({
+      id: 'toy/faithfulness/deepseek@1',
+      status: 'superseded',
+      supersededBy: 'toy/faithfulness/deepseek',
+      fixtureHash: HASH,
+      n: 7,
+      holdoutCases: 8,
+      settings: { provider: 'old-provider' },
+      errors: { count: 1 },
+      reason: superseded.reason,
+    });
+    for (const key of [
+      'agreed',
+      'agreement',
+      'agreementInterval',
+      'kappa',
+      'kappaInterval',
+      'classes',
+      'balancedAccuracy',
+      'subsets',
+    ]) {
+      expect(entry).not.toHaveProperty(key);
+    }
+    expect(entries[0]?.status).toBe('complete');
+  });
 });
 
 describe('resultsText', () => {

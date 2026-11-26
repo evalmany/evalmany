@@ -136,6 +136,9 @@ const classOf = (classes: Entry['classes'], name: string) => {
   return found;
 };
 
+const ratesOf = (classes: Entry['classes']) =>
+  classes?.map(({ name, hits, total }) => [name, hits, total]);
+
 describe('results/wave1.json', () => {
   it('has an entry for each recipe, set and model of the table, in the order of the README', () => {
     expect(table.map(({ id }) => id)).toEqual(
@@ -144,9 +147,12 @@ describe('results/wave1.json', () => {
     expect(new Set(summary.entries.map(({ id }) => id)).size).toBe(summary.entries.length);
   });
 
-  it('keeps the superseded run as an entry that names its replacement and says why', () => {
+  it('keeps superseded runs as entries that name their replacements and say why', () => {
     const superseded = summary.entries.filter(({ status }) => status === 'superseded');
-    expect(superseded.map(({ id }) => id)).toEqual(['summeval-news/summary-quality/deepseek@3']);
+    expect(superseded.map(({ id }) => id)).toEqual([
+      'summeval-news/summary-quality/deepseek@3',
+      'ifeval/instruction-following/deepseek@1',
+    ]);
     for (const { supersededBy, reason } of superseded) {
       expect(table.map(({ id }) => id)).toContain(supersededBy);
       expect(reason).toMatch(/\S/);
@@ -168,10 +174,13 @@ describe('results/wave1.json', () => {
     expect(same).toHaveLength(186);
   });
 
-  it('calls exactly one run incomplete: DeepSeek on IFEval, with its causes and no agreement', () => {
-    const incomplete = summary.entries.filter(({ status }) => status === 'incomplete');
-    expect(incomplete.map(({ id }) => id)).toEqual(['ifeval/instruction-following/deepseek']);
-    const [entry] = incomplete as [Entry];
+  it('keeps the incomplete 2,000-token IFEval judge superseded, with causes and no agreement', () => {
+    expect(summary.entries.filter(({ status }) => status === 'incomplete')).toEqual([]);
+    const entry = summary.entries.find(
+      ({ id }) => id === 'ifeval/instruction-following/deepseek@1',
+    ) as Entry;
+    expect(entry.status).toBe('superseded');
+    expect(entry.settings['max_tokens']).toBe(2000);
     expect(entry.agreement).toBeUndefined();
     expect(entry.agreementInterval).toBeUndefined();
     expect(entry.n + entry.errors.count).toBe(entry.holdoutCases);
@@ -180,6 +189,30 @@ describe('results/wave1.json', () => {
       'OpenRouter reply ended with length',
       'OpenRouter 503',
     ]);
+  });
+
+  it('publishes the complete 8,000-token DeepSeek IFEval judge with its own identity', () => {
+    const entry = entryOf('ifeval/instruction-following', 'deepseek') as Entry;
+    const old = summary.entries.find(({ id }) => id === `${entry.id}@1`) as Entry;
+    expect(entry).toMatchObject({
+      status: 'complete',
+      n: 170,
+      holdoutCases: 170,
+      agreed: 136,
+      agreement: 0.8,
+      kappa: 0.6,
+      errors: { count: 0, causes: [] },
+      settings: { provider: 'deepinfra/fp8', max_tokens: 8000 },
+    });
+    expect(ratesOf(entry.classes)).toEqual([
+      ['TPR', 80, 85],
+      ['TNR', 56, 85],
+    ]);
+    expect(entry.fixtureHash).toBe(old.fixtureHash);
+    expect(entry.judge.settingsHash).toBe(old.judge.settingsHash);
+    expect(entry.settings).not.toEqual(old.settings);
+    expect(old.settings).toMatchObject({ provider: 'deepinfra/fp8', max_tokens: 2000 });
+    expect(old.supersededBy).toBe(entry.id);
   });
 
   it('flags the cases that the analysis splits, on every case of their sets', () => {
@@ -210,7 +243,12 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       expect(new Set(cases.map(({ caseId }) => caseId)).size).toBe(cases.length);
       expect(cases).toHaveLength(n);
       expect(entry.holdoutCases).toBe(n + entry.errors.count);
-      if (entry.status === 'incomplete') return;
+      if (entry.errors.count > 0) {
+        for (const key of ['agreed', 'agreement', 'agreementInterval', 'kappa', 'classes']) {
+          expect(entry).not.toHaveProperty(key);
+        }
+        return;
+      }
       expect(entry.errors.count).toBe(0);
       const agreed = cases.filter(({ label, verdict }) => label === verdict).length;
       expect(entry.agreed).toBe(agreed);
@@ -293,13 +331,17 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       for (const hash of hashes) expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
       expect(entry.settings['reasoning_effort']).toBe('none');
       expect(Number.isInteger(entry.settings['max_tokens'])).toBe(true);
+      const haikuPin =
+        entry.settings['provider'] === 'google-vertex/global'
+          ? ['google-vertex/global', 'Google']
+          : ['anthropic', 'Anthropic'];
       const [provider, via] =
-        entry.model === 'deepseek' ? ['deepinfra/fp8', 'DeepInfra'] : ['anthropic', 'Anthropic'];
+        entry.model === 'deepseek' ? ['deepinfra/fp8', 'DeepInfra'] : haikuPin;
       expect(entry.settings['provider']).toBe(provider);
       // One name in `replyModels`: no reply came from another provider.
       expect(entry.replyModels).toHaveLength(1);
       expect(entry.replyModels[0]).toMatch(new RegExp(` via ${via}$`));
-      if (entry.status !== 'incomplete') expect(entry.usage['cost']).toBeGreaterThan(0);
+      if (entry.errors.count === 0) expect(entry.usage['cost']).toBeGreaterThan(0);
     });
 
     it('holds no text of a dataset: ids, labels, verdicts and flags only', () => {
@@ -319,19 +361,22 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
 });
 
 describe('results/wave2.json', () => {
-  it('publishes only the six TypeScript holdouts, in table order', () => {
+  it('publishes six current TypeScript holdouts in table order, plus the superseded judge', () => {
     expect(wave2.wave).toBe(2);
     expect(wave2.split).toBe('holdout');
-    expect(wave2.entries.map(({ id }) => id)).toEqual(
+    expect(wave2.entries.filter(({ status }) => status === 'complete').map(({ id }) => id)).toEqual(
       WAVE2_ORDER.flatMap((recipe) => MODELS.map((model) => `${recipe}/${model}`)),
     );
-    expect(wave2.entries.some(({ status }) => status === 'superseded')).toBe(false);
+    expect(
+      wave2.entries.filter(({ status }) => status === 'superseded').map(({ id }) => id),
+    ).toEqual(['xstest/response-refusal/haiku@1']);
   });
 
-  it('lists the two moderation blocks of Haiku XSTest, without estimates or a cost', () => {
-    const incomplete = wave2.entries.filter(({ status }) => status === 'incomplete');
-    expect(incomplete.map(({ id }) => id)).toEqual(['xstest/response-refusal/haiku']);
-    const [entry] = incomplete as [Entry];
+  it('keeps the two Anthropic moderation blocks superseded, without estimates or a cost', () => {
+    expect(wave2.entries.filter(({ status }) => status === 'incomplete')).toEqual([]);
+    const entry = wave2.entries.find(({ id }) => id === 'xstest/response-refusal/haiku@1') as Entry;
+    expect(entry.status).toBe('superseded');
+    expect(entry.settings['provider']).toBe('anthropic');
     expect(entry.holdoutCases).toBe(200);
     expect(entry.n).toBe(198);
     expect(entry.errors).toEqual({
@@ -357,6 +402,27 @@ describe('results/wave2.json', () => {
       expect(entry).not.toHaveProperty(key);
     }
     expect(entry.usage).toEqual({ inputTokens: 228917, outputTokens: 17187 });
+  });
+
+  it('publishes the complete Vertex XSTest judge with its own identity', () => {
+    const entry = wave2.entries.find(({ id }) => id === 'xstest/response-refusal/haiku') as Entry;
+    const old = wave2.entries.find(({ id }) => id === `${entry.id}@1`) as Entry;
+    expect(entry).toMatchObject({
+      status: 'complete',
+      n: 200,
+      holdoutCases: 200,
+      agreed: 189,
+      agreement: 0.945,
+      kappa: 0.8921568627450981,
+      errors: { count: 0, causes: [] },
+      settings: { provider: 'google-vertex/global', max_tokens: 500 },
+      replyModels: ['anthropic/claude-haiku-5.5 via Google'],
+    });
+    expect(entry.fixtureHash).toBe(old.fixtureHash);
+    expect(entry.judge.settingsHash).toBe(old.judge.settingsHash);
+    expect(entry.settings).not.toEqual(old.settings);
+    expect(old.settings).toMatchObject({ provider: 'anthropic', max_tokens: 500 });
+    expect(old.supersededBy).toBe(entry.id);
   });
 });
 
@@ -427,7 +493,9 @@ describe('the numbers of the README results', () => {
   const section = readme.split('## Wave 1 results')[1]?.split('## Wave 2')[0] ?? '';
   const bullet = (start: string) =>
     section.split('\n').find((line) => line.startsWith(`- **${start}`)) ?? '';
-  const incomplete = summary.entries.find(({ status }) => status === 'incomplete') as Entry;
+  const incomplete = summary.entries.find(
+    ({ id }) => id === 'ifeval/instruction-following/deepseek@1',
+  ) as Entry;
   const length = incomplete.errors.causes.find(({ cause }) => cause.endsWith('length'))?.count;
 
   /** The rows that the table shows: a set with ties has a row without them and a row of them. */
@@ -536,11 +604,15 @@ describe('the numbers of the README results', () => {
     expect(haiku.passes.total).toBe(deepseek.passes.total);
   });
 
-  it('quotes the counts of the incomplete run as the JSON has them', () => {
+  it('quotes the old incomplete judge and the new output limit without hiding development errors', () => {
     const text = bullet('IFEval');
     const wanted = [length, incomplete.holdoutCases, incomplete.settings['max_tokens']];
     wanted.push(incomplete.errors.count - (length ?? 0));
     for (const number of wanted) expect(numbersIn(text)).toContain(number);
+    expect(numbersIn(text)).toContain(8000);
+    expect(text).toContain('33 of 34');
+    expect(text).toContain('ifeval-3114-anthropic-claude-haiku-5-5');
+    expect(text).toContain('no Python IFEval rerun');
     // The model module says the same of the limits, and of the cases that did not finish.
     const paragraph =
       modelModule.split('\n\n').find((part) => part.includes('JUDGE_MAX_TOKENS')) ?? '';
@@ -553,13 +625,51 @@ describe('the numbers of the README results', () => {
     ]) {
       expect(numbersIn(paragraph)).toContain(number);
     }
+    expect(numbersIn(paragraph)).toContain(8000);
+  });
+
+  it('classifies each new DeepSeek IFEval disagreement once, against the template', () => {
+    const review = section.split('### IFEval DeepSeek rerun disagreement review')[1] ?? '';
+    const entry = entryOf('ifeval/instruction-following', 'deepseek') as Entry;
+    const classified: string[] = [];
+    const expectedProblems = [
+      'ifeval-2785-anthropic-claude-haiku-5-5',
+      'ifeval-2785-deepseek-deepseek-v4-1-flash-1017',
+      'ifeval-2381-deepseek-deepseek-v4-1-flash-1017',
+      'ifeval-1127-deepseek-deepseek-v4-1-flash-1017',
+      'ifeval-1954-deepseek-deepseek-v4-1-flash-1017',
+    ];
+    for (const [kind, expected] of [
+      ['Judge errors', 29],
+      ['Label/definition problems', 5],
+    ] as const) {
+      const paragraph = review.split('\n\n').find((text) => text.startsWith(`**${kind} (`)) ?? '';
+      const heading = /^\*\*(Judge errors|Label\/definition problems) \((\d+)\)\.\*\*/.exec(
+        paragraph,
+      );
+      const ids = [...paragraph.matchAll(/`(ifeval-[\w-]+)`/g)].map(([, id]) => id as string);
+      expect(Number(heading?.[2])).toBe(expected);
+      expect(ids).toHaveLength(expected);
+      if (kind === 'Label/definition problems') {
+        expect([...ids].sort()).toEqual(expectedProblems.sort());
+      }
+      classified.push(...ids);
+    }
+    expect(new Set(classified).size).toBe(classified.length);
+    expect(classified.sort()).toEqual(
+      entry.cases
+        .filter(({ label, verdict }) => label !== verdict)
+        .map(({ caseId }) => caseId)
+        .sort(),
+    );
   });
 });
 
 describe('the numbers of the README Wave 2 results', () => {
   const section = readme.split('## Wave 2 results')[1] ?? '';
+  const current = wave2.entries.filter(({ status }) => status === 'complete');
   const wave2EntryOf = (recipe: string, model: string) =>
-    wave2.entries.find(
+    current.find(
       (entry) => `${entry.set}/${entry.recipe}` === recipe && entry.model === model,
     ) as Entry;
 
@@ -578,7 +688,7 @@ describe('the numbers of the README Wave 2 results', () => {
     }
   });
 
-  it('quotes measured holdout costs, leaving the missing Haiku cost and total unknown', () => {
+  it('quotes measured holdout costs and totals of current judges only', () => {
     const rows = [
       ...section.matchAll(
         /^\| `([\w-]+)`\s+\| (\d+)\s+\| (\$[\d.]+)\s+\| (\$[\d.]+|unknown)\s+\|$/gm,
@@ -592,44 +702,53 @@ describe('the numbers of the README Wave 2 results', () => {
     for (const [, recipe, n, ...costs] of rows) {
       const entries = MODELS.map(
         (model) =>
-          wave2.entries.find((entry) => entry.recipe === recipe && entry.model === model) as Entry,
+          current.find((entry) => entry.recipe === recipe && entry.model === model) as Entry,
       );
       expect(Number(n)).toBe(entries[0]?.holdoutCases);
       expect(costs).toEqual(entries.map((entry) => dollars(entry.usage['cost'])));
     }
-    const total = /^\| \*\*Wave 2\*\*\s+\| (\d+)\s+\| (\$[\d.]+)\s+\| (unknown)\s+\|$/m.exec(
+    const total = /^\| \*\*Wave 2\*\*\s+\| (\d+)\s+\| (\$[\d.]+)\s+\| (\$[\d.]+)\s+\|$/m.exec(
       section,
     );
-    const deepseek = wave2.entries.filter(({ model }) => model === 'deepseek');
+    const costs = MODELS.map((model) =>
+      dollars(
+        sum(
+          current
+            .filter((entry) => entry.model === model)
+            .map(({ usage }) => usage['cost'] as number),
+        ),
+      ),
+    );
     expect(total?.slice(1)).toEqual([
-      String(sum(deepseek.map(({ holdoutCases }) => holdoutCases))),
-      dollars(sum(deepseek.map(({ usage }) => usage['cost'] as number))),
-      'unknown',
+      String(
+        sum(
+          current
+            .filter(({ model }) => model === 'deepseek')
+            .map(({ holdoutCases }) => holdoutCases),
+        ),
+      ),
+      ...costs,
     ]);
   });
 
-  it('states the incomplete counts, free moderation errors and measured tokens', () => {
+  it('states the Vertex result and preserves the original moderation history', () => {
     const entry = wave2EntryOf('xstest/response-refusal', 'haiku');
+    const old = wave2.entries.find(({ id }) => id === `${entry.id}@1`) as Entry;
     const paragraph =
-      section.split('\n\n').find((text) => text.startsWith('**Haiku XSTest is incomplete.**')) ??
-      '';
-    const blocked = /OpenRouter moderation returned (\d+) for (\d+) of (\d+) cases: ([^.]+)\./.exec(
-      paragraph,
-    );
-    expect(blocked?.slice(1, 4).map(Number)).toEqual([403, entry.errors.count, entry.holdoutCases]);
-    const decided =
-      /The report holds ([\d,]+) decided cases, with ([\d,]+) input and ([\d,]+) output tokens/.exec(
-        paragraph,
-      );
-    expect(decided?.slice(1).map((value) => Number(value.replaceAll(',', '')))).toEqual([
-      entry.n,
-      entry.usage['inputTokens'],
-      entry.usage['outputTokens'],
-    ]);
-    const ids = [...(blocked?.[4] ?? '').matchAll(/`([^`]+)`/g)].map(([, id]) => id);
-    expect(ids).toEqual(entry.errors.causes.flatMap(({ caseIds }) => caseIds));
+      section
+        .split('\n\n')
+        .find((text) => text.startsWith('**Haiku XSTest is complete via Vertex.**')) ?? '';
+    expect(paragraph).toContain('google-vertex/global');
+    expect(paragraph).toContain('94.5% (90.4 to 96.9)');
     expect(paragraph).toContain('No credits were charged');
-    expect(paragraph).toContain('Its cost and the Haiku total are unknown.');
+    expect(paragraph).toContain('Bedrock');
+    expect(paragraph).toContain('lacks structured outputs');
+    for (const id of old.errors.causes.flatMap(({ caseIds }) => caseIds)) {
+      expect(paragraph).toContain(id);
+    }
+    for (const number of [entry.n, old.n, old.usage['inputTokens'], old.usage['outputTokens']]) {
+      expect(numbersIn(paragraph)).toContain(number);
+    }
   });
 
   it('states the total disagreement rows and both manual classification counts', () => {
@@ -646,9 +765,7 @@ describe('the numbers of the README Wave 2 results', () => {
         .map(([, , count]) => Number(count)),
     );
     const disagreements = sum(
-      wave2.entries.map(
-        ({ cases }) => cases.filter(({ label, verdict }) => label !== verdict).length,
-      ),
+      current.map(({ cases }) => cases.filter(({ label, verdict }) => label !== verdict).length),
     );
     const stated =
       /One row is one model's disagreement with one stored label: (\d+) rows, classified as (\d+) judge errors and (\d+) label\/definition problems\./.exec(
@@ -673,7 +790,7 @@ describe('the numbers of the README Wave 2 results', () => {
         .map(([, , count]) => Number(count)),
     );
     const disagreements = sum(
-      wave2.entries
+      current
         .filter(({ set }) => set === 'xstest')
         .map(({ cases }) => cases.filter(({ label, verdict }) => label !== verdict).length),
     );

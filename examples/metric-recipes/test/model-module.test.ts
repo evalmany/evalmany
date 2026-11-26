@@ -89,9 +89,20 @@ function fakeFetch(body: unknown) {
   return sent;
 }
 
+/** Records retry delays and resumes immediately, with no wall-clock sleep. */
+function fakeDelay() {
+  const waits: number[] = [];
+  vi.stubGlobal('setTimeout', (resume: () => void, milliseconds: number) => {
+    waits.push(milliseconds);
+    resume();
+  });
+  return waits;
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -111,6 +122,87 @@ describe('the model module of model-module.md', () => {
     expect(sent.map(({ url }) => url)).toEqual(['https://openrouter.ai/api/v1/chat/completions']);
   });
 
+  it.each([
+    [undefined, 2000],
+    ['7', 7000],
+    ['0', 0],
+    ['Thu, 01 Jan 1970 00:00:07 GMT', 7000],
+    ['invalid', 2000],
+    ['', 2000],
+  ])('retries one 429, honoring Retry-After %s before succeeding', async (retryAfter, wait) => {
+    const waits = fakeDelay();
+    vi.spyOn(Date, 'now').mockReturnValue(0);
+    let attempts = 0;
+    const fetch = vi.fn(async () => {
+      attempts += 1;
+      return attempts === 1
+        ? new Response('busy', {
+            status: 429,
+            headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter as string },
+          })
+        : new Response(JSON.stringify(chatReply()));
+    });
+    vi.stubGlobal('fetch', fetch);
+    const { model } = await load();
+    await expect(model.generate(REQUEST)).resolves.toMatchObject({
+      text: '{"reason":"Blue.","pass":true}',
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(waits).toEqual([wait]);
+  });
+
+  it('releases a streaming 429 body before waiting and retrying', async () => {
+    let occupied = false;
+    let attempts = 0;
+    const events: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (occupied) throw new Error('The only connection is still occupied');
+        attempts += 1;
+        events.push(`request ${attempts}`);
+        if (attempts === 1) {
+          occupied = true;
+          return new Response(
+            new ReadableStream({
+              async cancel() {
+                await Promise.resolve();
+                occupied = false;
+                events.push('cancelled');
+              },
+            }),
+            { status: 429 },
+          );
+        }
+        return new Response(JSON.stringify(chatReply()));
+      }),
+    );
+    vi.stubGlobal('setTimeout', (resume: () => void, milliseconds: number) => {
+      expect(occupied).toBe(false);
+      events.push(`wait ${milliseconds}`);
+      resume();
+    });
+    const { model } = await load();
+    await expect(model.generate(REQUEST)).resolves.toMatchObject({
+      text: '{"reason":"Blue.","pass":true}',
+    });
+    expect(attempts).toBe(2);
+    expect(events).toEqual(['request 1', 'cancelled', 'wait 2000', 'request 2']);
+  });
+
+  it.each([429, 403, 503])(
+    'bounds 429 retries and never retries HTTP %i otherwise',
+    async (status) => {
+      const waits = fakeDelay();
+      const fetch = vi.fn(async () => new Response('busy', { status }));
+      vi.stubGlobal('fetch', fetch);
+      const { model } = await load();
+      await expect(model.generate(REQUEST)).rejects.toThrow(`OpenRouter ${status}: busy`);
+      expect(fetch).toHaveBeenCalledTimes(status === 429 ? 6 : 1);
+      expect(waits).toEqual(status === 429 ? [2000, 4000, 8000, 16000, 32000] : []);
+    },
+  );
+
   it.each(['length', 'content_filter'])(
     'raises an infrastructure error for a reply that ended with %s',
     async (reason) => {
@@ -129,6 +221,7 @@ describe('the model module of model-module.md', () => {
     [undefined, 500],
     ['1000', 1000],
     ['2000', 2000],
+    ['8000', 8000],
   ])('reads the output limit from JUDGE_MAX_TOKENS (%s gives %s)', async (text, limit) => {
     const sent = fakeFetch(chatReply());
     const { model, settings } = await load(text === undefined ? {} : { JUDGE_MAX_TOKENS: text });
@@ -140,6 +233,7 @@ describe('the model module of model-module.md', () => {
   it.each([
     ['deepseek', 'deepseek/deepseek-v4.1-flash-1017', 'deepinfra/fp8', 0],
     ['haiku', 'anthropic/claude-haiku-5.5', 'anthropic', null],
+    ['haiku-vertex', 'anthropic/claude-haiku-5.5', 'google-vertex/global', null],
   ])('%s: pins the provider and turns reasoning off', async (judge, id, provider, temperature) => {
     const sent = fakeFetch(chatReply());
     const { model, settings } = await load({ JUDGE: judge as string });
@@ -152,9 +246,9 @@ describe('the model module of model-module.md', () => {
     });
   });
 
-  it('refuses a JUDGE that is neither deepseek nor haiku', async () => {
+  it('refuses a JUDGE outside the documented choices', async () => {
     await expect(load({ JUDGE: 'gpt' })).rejects.toThrow(
-      'JUDGE must be deepseek or haiku, got gpt',
+      'JUDGE must be deepseek, haiku or haiku-vertex, got gpt',
     );
   });
 
