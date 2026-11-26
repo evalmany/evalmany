@@ -11,6 +11,8 @@ import type {
   EvalCase,
   ModelClient,
   ModelRequest,
+  ScoreArgs,
+  ScoreValue,
 } from '@trialkit/core';
 import {
   canonicalJson,
@@ -102,6 +104,8 @@ export interface Run {
   mode: Mode;
   /** Calls at the same time. Default: 1. The check before the run always makes one at a time. */
   concurrency?: number | undefined;
+  /** Independent judge trials per case. An odd integer from 1 to 9. Default: 1. */
+  trials?: number | undefined;
 }
 
 /** A real fixture has at least this many cases in each split: the size of the pilot. */
@@ -943,12 +947,40 @@ export interface RecipeReport extends CalibrationReport {
   complete: boolean;
   coverage?: Coverage;
   decisionResults?: DecisionResult[];
+  trials?: number;
+  trialResults?: {
+    caseId: string;
+    human: boolean | string;
+    judgeLabels: (boolean | string | null)[];
+  }[];
+  trialAgreement?: { n: number; unanimous: number; rate: number | null };
+}
+
+/** Validates CLI text or a programmatic trial count before any supplied-client call. */
+export function trialCount(value: unknown = 1): number {
+  let count = value;
+  if (typeof value === 'string') {
+    count = /^[0-9]{1,3}$/.exec(value)?.[0] === value ? Number(value) : Number.NaN;
+  }
+  if (
+    typeof count !== 'number' ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 9 ||
+    count % 2 === 0
+  ) {
+    throw new RangeError(
+      `--trials must be an odd integer from 1 to 9, got ${describeValue(value)}`,
+    );
+  }
+  return count;
 }
 
 interface DecisionResult {
   caseId: string;
   questions: Record<string, unknown>[];
   confidence: number;
+  trials?: { questions: Record<string, unknown>[]; confidence: number }[];
 }
 
 /** One verdict for each graded target: the label of the judge, or null for a target that errored. */
@@ -1008,6 +1040,90 @@ export function pilotFixtures(fixtures: readonly LoadedRecipe[]): LoadedRecipe[]
   return chosen;
 }
 
+type TrialLabel = boolean | string;
+
+function trialLabel(recipe: Recipe, score: ScoreValue): TrialLabel {
+  if (recipe.labels.length === 0) return score.pass;
+  if (isPlainObject(score.data) && typeof score.data['label'] === 'string') {
+    return score.data['label'];
+  }
+  throw new TypeError('the judge returned no label');
+}
+
+/** Plurality, with equal counts resolved in recipe-label order, not call order. */
+function votedLabel(recipe: Recipe, labels: readonly (TrialLabel | null)[]): TrialLabel {
+  const counts = new Map<TrialLabel, number>();
+  for (const label of labels) {
+    if (label !== null) counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const choices: readonly TrialLabel[] = recipe.labels.length === 0 ? [true, false] : recipe.labels;
+  let winner = choices[0] as TrialLabel;
+  for (const label of choices) {
+    if ((counts.get(label) ?? 0) > (counts.get(winner) ?? 0)) winner = label;
+  }
+  return winner;
+}
+
+/** Every call accounts usage through the original context, also before a later call errors. */
+async function scoreTrials(
+  judge: Scorer<unknown, unknown>,
+  recipe: Recipe,
+  args: ScoreArgs<unknown, unknown>,
+  labels: (TrialLabel | null)[],
+  decision: boolean,
+): Promise<ScoreValue> {
+  const scores: ScoreValue[] = [];
+  let failure: Error | undefined;
+  let identity: string | undefined;
+  const fields = ['template', 'model', 'promptHash', 'settingsHash', 'promptSource'];
+  if (decision) fields.push('questionsHash', 'replyModel');
+  for (let index = 0; index < labels.length; index += 1) {
+    args.ctx.signal.throwIfAborted();
+    try {
+      const score = await judge.score(args);
+      args.ctx.signal.throwIfAborted();
+      labels[index] = trialLabel(recipe, score);
+      scores.push(score);
+      if (!(isPlainObject(score.data) && isPlainObject(score.data['judge']))) {
+        throw new TypeError('the judge returned no identity');
+      }
+      const record = score.data['judge'];
+      const current = canonicalJson(fields.map((field) => record[field]));
+      if (identity !== undefined && current !== identity) {
+        throw new Error('the judge changed between trials');
+      }
+      identity = current;
+    } catch (error) {
+      args.ctx.signal.throwIfAborted();
+      failure ??= new Error(`trial ${index + 1}: ${errorMessage(error)}`, { cause: error });
+    }
+  }
+  if (failure) throw failure;
+  const winner = votedLabel(recipe, labels);
+  const score = scores.find((result) => trialLabel(recipe, result) === winner) as ScoreValue;
+  if (recipe.calls === 1 && !decision) return score;
+  // Built-in recipe judges return JSON data, checked above.
+  const data = score.data as Record<string, unknown>;
+  return {
+    ...score,
+    data: {
+      ...data,
+      ...(recipe.calls > 1 && {
+        orderConsistent: scores.every(
+          (result) => isPlainObject(result.data) && result.data['orderConsistent'] === true,
+        ),
+      }),
+      ...(decision && {
+        trials: scores.map((result) => {
+          // Built-in decision scorers supply these fields on every successful trial.
+          const { questions, confidence } = result.data as DecisionResult;
+          return { questions, confidence };
+        }),
+      }),
+    },
+  };
+}
+
 /** Errors stay out of agreement. The report is complete when the judge scored every selected case. */
 export async function calibrateRecipe(
   fixture: RecipeFixture,
@@ -1015,6 +1131,7 @@ export async function calibrateRecipe(
   settings: Settings,
   run: Run,
 ): Promise<RecipeReport> {
+  const trials = trialCount(run.trials);
   const recipe = recipeOf(fixture.id);
   const items =
     run.mode === 'pilot'
@@ -1042,19 +1159,39 @@ export async function calibrateRecipe(
         };
   const judge = recipeJudge(fixture, observed, settings);
   const decisions = new Map<string, DecisionResult>();
+  const trialLabels = new Map<string, (TrialLabel | null)[]>();
   const recorded: Scorer<unknown, unknown> = {
     ...judge,
     async score(args) {
-      const result = await judge.score(args);
+      let result: ScoreValue;
+      if (trials === 1) {
+        result = await judge.score(args);
+      } else {
+        const labels: (TrialLabel | null)[] = Array.from({ length: trials }, () => null);
+        trialLabels.set(args.evalCase.id, labels);
+        result = await scoreTrials(judge, recipe, args, labels, 'decide' in model);
+      }
       if ('decide' in model) {
         // Built-in metric decision scorers return this breakdown on every successful score.
-        const { questions, confidence } = result.data as Omit<DecisionResult, 'caseId'>;
-        decisions.set(args.evalCase.id, { caseId: args.evalCase.id, questions, confidence });
+        const { questions, confidence, trials: breakdowns } = result.data as DecisionResult;
+        decisions.set(args.evalCase.id, {
+          caseId: args.evalCase.id,
+          questions,
+          confidence,
+          ...(breakdowns && { trials: breakdowns }),
+        });
       }
       return result;
     },
   };
   const report = await calibrate(recorded, labeled, { concurrency: run.concurrency ?? 1 });
+  const unanimous =
+    trials === 1
+      ? 0
+      : report.results.filter(({ caseId }) => {
+          const labels = trialLabels.get(caseId);
+          return labels?.every((label) => label === labels[0]);
+        }).length;
   return {
     id: fixture.id,
     replyModels: [...replyModels].sort(),
@@ -1062,6 +1199,19 @@ export async function calibrateRecipe(
     ...(recipe.project && { coverage: coverageOf(items, report) }),
     ...('decide' in model && {
       decisionResults: report.results.map(({ caseId }) => decisions.get(caseId) as DecisionResult),
+    }),
+    ...(trials > 1 && {
+      trials,
+      trialResults: labeled.map(({ evalCase, label }) => ({
+        caseId: evalCase.id,
+        human: label,
+        judgeLabels: trialLabels.get(evalCase.id) ?? Array.from({ length: trials }, () => null),
+      })),
+      trialAgreement: {
+        n: report.n,
+        unanimous,
+        rate: report.n === 0 ? null : unanimous / report.n,
+      },
     }),
     ...report,
   };

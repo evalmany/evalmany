@@ -8,9 +8,10 @@ from __future__ import annotations
 import inspect
 import json
 import math
+import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, TypedDict, cast
@@ -134,6 +135,8 @@ class Run:
     mode: Mode
     concurrency: int = 1
     """Calls at the same time. The check before the run always makes one at a time."""
+    trials: int = 1
+    """Independent judge trials per case. An odd integer from 1 to 9."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1106,10 +1109,86 @@ def pilot_fixtures(fixtures: Sequence[LoadedRecipe]) -> list[LoadedRecipe]:
     return chosen
 
 
+def trial_count(value: object = 1) -> int:
+    """Validate CLI text or a programmatic trial count before supplied-client calls."""
+    count = int(value) if isinstance(value, str) and re.fullmatch(r"[0-9]{1,3}", value) else value
+    if (
+        isinstance(count, bool)
+        or not isinstance(count, int | float)
+        or count not in (1, 3, 5, 7, 9)
+    ):
+        raise ValueError(
+            f"--trials must be an odd integer from 1 to 9, got {describe_value(value)}"
+        )
+    return int(count)
+
+
+def _trial_label(recipe: Recipe, score: ScoreValue) -> bool | str:
+    return score.passed if not recipe.labels else cast(str, score.data["label"])
+
+
+def _voted_label(recipe: Recipe, labels: Sequence[bool | str | None]) -> bool | str:
+    """Plurality; equal counts use recipe-label order, not call order."""
+    counts: dict[bool | str, int] = {}
+    for label in labels:
+        if label is not None:
+            counts[label] = counts.get(label, 0) + 1
+    choices: Sequence[bool | str] = recipe.labels or (True, False)
+    return max(choices, key=lambda label: counts.get(label, 0))
+
+
+async def _score_trials(
+    judge: Judge,
+    recipe: Recipe,
+    args: tuple[EvalCase[Any, Any], Any, TrialContext],
+    labels: list[bool | str | None],
+    *,
+    decision: bool,
+) -> ScoreValue:
+    """Keep the original context so every reply counts usage, also before an error."""
+    scores: list[ScoreValue] = []
+    failure: Exception | None = None
+    identity: str | None = None
+    fields = ["template", "model", "promptHash", "settingsHash", "promptSource"]
+    if decision:
+        fields.extend(("questionsHash", "replyModel"))
+    for index in range(len(labels)):
+        try:
+            result = judge.score(*args)
+            if inspect.isawaitable(result):
+                result = await result
+            labels[index] = _trial_label(recipe, result)
+            scores.append(result)
+            current = canonical_json([result.data["judge"][field] for field in fields])
+            if identity is not None and current != identity:
+                raise ValueError("the judge changed between trials")
+            identity = current
+        except Exception as error:
+            if failure is None:
+                failure = ValueError(f"trial {index + 1}: {error_message(error)}")
+                failure.__cause__ = error
+    if failure is not None:
+        raise failure
+    winner = _voted_label(recipe, labels)
+    score = next(result for result in scores if _trial_label(recipe, result) == winner)
+    if recipe.calls == 1 and not decision:
+        return score
+    data = dict(score.data)
+    if recipe.calls > 1:
+        data["orderConsistent"] = all(result.data["orderConsistent"] for result in scores)
+    if decision:
+        data["trials"] = [
+            {"questions": result.data["questions"], "confidence": result.data["confidence"]}
+            for result in scores
+        ]
+    return replace(score, data=data)
+
+
 async def calibrate_recipe(
     fixture: Fixture, model: ModelClient | DecisionClient, settings: Mapping[str, Any], run: Run
 ) -> dict[str, Any]:
     """Errors stay out of agreement. The report is complete when every selected case was scored."""
+    trials = trial_count(run.trials)
     recipe = recipe_of(fixture["id"])
     rows = (
         pilot_cases(recipe, fixture["cases"])
@@ -1135,21 +1214,38 @@ async def calibrate_recipe(
     )
     judge = recipe_judge(fixture, observed, settings)
     decision_results: dict[str, dict[str, Any]] = {}
+    trial_labels: dict[str, list[bool | str | None]] = {}
 
     @scorer(name=judge.name, version=judge.version)
     async def recorded(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-        result = judge.score(case, output, ctx)
-        if inspect.isawaitable(result):
-            result = await result
+        if trials == 1:
+            result = judge.score(case, output, ctx)
+            if inspect.isawaitable(result):
+                result = await result
+        else:
+            labels: list[bool | str | None] = [None] * trials
+            trial_labels[case.id] = labels
+            result = await _score_trials(
+                judge, recipe, (case, output, ctx), labels, decision=decision
+            )
         if decision:
             decision_results[case.id] = {
                 "caseId": case.id,
                 "questions": result.data["questions"],
                 "confidence": result.data["confidence"],
+                **({"trials": result.data["trials"]} if trials > 1 else {}),
             }
         return result
 
     report = await calibrate(recorded, labeled, concurrency=run.concurrency)
+    unanimous = (
+        sum(
+            all(label == trial_labels[item.case_id][0] for label in trial_labels[item.case_id])
+            for item in report.results
+        )
+        if trials > 1
+        else 0
+    )
     return {
         "id": fixture["id"],
         "replyModels": sorted(reply_models),
@@ -1158,6 +1254,26 @@ async def calibrate_recipe(
         **(
             {"decisionResults": [decision_results[item.case_id] for item in report.results]}
             if decision
+            else {}
+        ),
+        **(
+            {
+                "trials": trials,
+                "trialResults": [
+                    {
+                        "caseId": item.eval_case.id,
+                        "human": item.label,
+                        "judgeLabels": trial_labels.get(item.eval_case.id, [None] * trials),
+                    }
+                    for item in labeled
+                ],
+                "trialAgreement": {
+                    "n": report.n,
+                    "unanimous": unanimous,
+                    "rate": unanimous / report.n if report.n else None,
+                },
+            }
+            if trials > 1
             else {}
         ),
         **report_json(report),

@@ -27,6 +27,7 @@ from recipes import (
     read_fixture_folders,
     read_fixtures,
     recipe_of,
+    trial_count,
 )
 
 from trialkit.core import DecisionClient, wilson
@@ -87,9 +88,11 @@ async def snapshot_of(
     fixtures: Sequence[LoadedRecipe],
     model: ModelClient | DecisionClient,
     settings: Mapping[str, Any],
+    trials: int = 1,
 ) -> dict[str, Any]:
     """Check every fixture, then hash the requests that the judges would send."""
     _require_fixtures(fixtures)
+    count = trial_count(trials)
     canonical_json(settings)  # Programmatic callers also pass JSON settings.
     recipes = []
     for item in fixtures:
@@ -116,6 +119,7 @@ async def snapshot_of(
         )
     return {
         **({"decisions": model.id} if hasattr(model, "decide") else {"model": model.id}),
+        **({"trials": count} if count > 1 else {}),
         "settings": dict(settings),
         "recipes": recipes,
     }
@@ -180,6 +184,8 @@ async def calibrate_recipes(
 ) -> dict[str, Any]:
     """Calibrate the snapshot's judges as `run` says, calling `on_recipe` per finished recipe."""
     _require_fixtures(fixtures)
+    if snapshot.get("trials", 1) != trial_count(run.trials):
+        raise ValueError("trials must match the frozen trial count")
     reports: list[dict[str, Any]] = []
     for item in fixtures:
         report = await calibrate_recipe(item["fixture"], model, snapshot["settings"], run)
@@ -241,7 +247,8 @@ USAGE = (
     "MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON [OPTIONS]\n"
     "       uv run --no-sync python examples/metric-recipes/calibrate.py "
     "MODEL_MODULE pilot REPORT_JSON [OPTIONS]\n"
-    f"Options: --fixtures DIR (can repeat), --concurrency N (1 to {MAX_CONCURRENCY}, default 1)"
+    f"Options: --fixtures DIR (can repeat), --concurrency N (1 to {MAX_CONCURRENCY}, default 1), "
+    "--trials N (odd 1 to 9, default 1)"
 )
 _SPLIT_MODES: dict[str, Mode] = {"development": "development", "holdout": "holdout"}
 
@@ -265,11 +272,12 @@ def _value_after(argv: Sequence[str], index: int) -> str:
     return value
 
 
-def _read_options(argv: Sequence[str]) -> tuple[list[str], list[str], str | None]:
-    """The positional arguments, the folders of `--fixtures` and the text of `--concurrency`."""
+def _read_options(argv: Sequence[str]) -> tuple[list[str], list[str], str | None, str | None]:
+    """The positional arguments, fixture folders, concurrency and trial-count text."""
     positional: list[str] = []
     fixtures: list[str] = []
     concurrency: str | None = None
+    trials: str | None = None
     index = 0
     while index < len(argv):
         argument = argv[index]
@@ -284,10 +292,16 @@ def _read_options(argv: Sequence[str]) -> tuple[list[str], list[str], str | None
                 raise ValueError("--concurrency is given twice")
             concurrency = value
             index += 1
+        elif argument == "--trials":
+            value = _value_after(argv, index)
+            if trials is not None:
+                raise ValueError("--trials is given twice")
+            trials = value
+            index += 1
         else:
             raise ValueError(f"Unknown option {describe_value(argument)}")
         index += 1
-    return positional, fixtures, concurrency
+    return positional, fixtures, concurrency, trials
 
 
 def _concurrency_of(text: str | None) -> int:
@@ -305,14 +319,15 @@ def _concurrency_of(text: str | None) -> int:
 
 def parse_arguments(argv: Sequence[str]) -> Arguments:
     """Read the arguments of the command, and refuse a bad one before it does anything."""
-    positional, fixtures, concurrency = _read_options(argv)
+    positional, fixtures, concurrency, trials = _read_options(argv)
     for folder in fixtures:
         if not Path(folder).is_dir():
             raise ValueError(f"--fixtures must name a folder, got {describe_value(folder)}")
+    count = trial_count(1 if trials is None else trials)
     if len(positional) >= 2:
         module_path, mode, *rest = positional
         if mode == "pilot" and len(rest) == 1:
-            run = Run("pilot", _concurrency_of(concurrency))
+            run = Run("pilot", _concurrency_of(concurrency), trials=count)
             return Arguments(module_path, run, rest[0], fixtures)
         if mode in _SPLIT_MODES and len(rest) == 2:
             freeze_path, report_path = rest
@@ -322,7 +337,7 @@ def parse_arguments(argv: Sequence[str]) -> Arguments:
                     "FREEZE_JSON and REPORT_JSON must name different files, "
                     f"got {describe_value(freeze_path)} and {describe_value(report_path)}"
                 )
-            run = Run(_SPLIT_MODES[mode], _concurrency_of(concurrency))
+            run = Run(_SPLIT_MODES[mode], _concurrency_of(concurrency), trials=count)
             return Arguments(module_path, run, report_path, fixtures, freeze_path=freeze_path)
     raise ValueError(USAGE)
 
@@ -440,6 +455,15 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
         f"{recipe_id}: {', '.join(rates)}",
         f"{recipe_id}: tokens in {usage['inputTokens']}, out {usage['outputTokens']}, "
         f"reasoning {reasoning}, cost {cost}",
+        *(
+            [
+                f"{recipe_id}: trials {report['trials']}, "
+                f"unanimous {_fixed(report['trialAgreement']['rate'])} "
+                f"({report['trialAgreement']['unanimous']}/{report['trialAgreement']['n']})"
+            ]
+            if "trialAgreement" in report
+            else []
+        ),
     ]
 
 
@@ -495,7 +519,7 @@ async def main() -> None:
     # leaves no file, so its report path stays free.
     fixtures = _fixtures_of(args)
     smoke = not any(item["fixture"].get("real") is True for item in fixtures)
-    snapshot = await snapshot_of(fixtures, model, settings)
+    snapshot = await snapshot_of(fixtures, model, settings, run.trials)
     # The pilot reads and writes no freeze.
     freeze_path = (
         Path(args.freeze_path) if args.freeze_path is not None and run.mode != "pilot" else None

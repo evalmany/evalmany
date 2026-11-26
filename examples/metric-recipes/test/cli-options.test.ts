@@ -8,7 +8,7 @@ import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PILOT_CASES, PILOT_RECIPES, recipeOf } from '../recipes.ts';
-import { realFixture } from './support.ts';
+import { readSpec, realFixture } from './support.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = fileURLToPath(new URL('../calibrate.ts', import.meta.url));
@@ -33,6 +33,7 @@ async function writeModule(directory: string): Promise<string> {
     modulePath,
     `
 import { appendFileSync, writeFileSync } from 'node:fs';
+import { recipeOf } from ${JSON.stringify(new URL('../recipes.ts', import.meta.url).href)};
 let open = 0;
 let peak = 0;
 export const settings = {};
@@ -45,7 +46,7 @@ export const model = {
     await new Promise((done) => setImmediate(done));
     open -= 1;
     writeFileSync(new URL('./peak.txt', import.meta.url), String(peak));
-    const label = request.jsonSchema.name === 'context-sufficiency' ? 'sufficient' : undefined;
+    const label = recipeOf(request.jsonSchema.name).template.labels?.[0];
     const json = label ? { reason: 'Fake.', label } : { reason: 'Fake.', pass: true };
     return { text: '', model: 'fake-reply', json, usage: { inputTokens: 5, outputTokens: 2, reasoningTokens: 1, cost: 0.001 } };
   },
@@ -156,6 +157,12 @@ describe('the pilot, the folders and the calls at the same time', () => {
   it.each([
     [['--concurrency', '0'], '--concurrency must be an integer from 1 to 32, got "0"'],
     [['--concurrency', 'many'], '--concurrency must be an integer from 1 to 32, got "many"'],
+    [['--trials', '0'], '--trials must be an odd integer from 1 to 9, got "0"'],
+    [['--trials', '2'], '--trials must be an odd integer from 1 to 9, got "2"'],
+    [['--trials', '1.5'], '--trials must be an odd integer from 1 to 9, got "1.5"'],
+    [['--trials', '11'], '--trials must be an odd integer from 1 to 9, got "11"'],
+    [['--trials'], '--trials needs a value'],
+    [['--trials', '3', '--trials', '5'], '--trials is given twice'],
     [['--fast'], 'Unknown option "--fast"'],
     [['--fixtures'], '--fixtures needs a value'],
   ])('refuses the option %j before it loads the module', async (options, message) => {
@@ -221,6 +228,119 @@ describe('the pilot, the folders and the calls at the same time', () => {
       );
       expect(existsSync(report)).toBe(false);
       expect(await callsOf(directory)).toBe(0);
+    });
+  });
+});
+
+describe('trial counts through the command', () => {
+  it('freezes three trials for development and holdout, and refuses a different count before calls', async () => {
+    await inFolder(async (directory) => {
+      const modulePath = await writeModule(directory);
+      const folder = await writeRealFolder(directory);
+      const freeze = join(directory, 'freeze.json');
+      const options = ['--fixtures', folder, '--concurrency', '4', '--trials', '3'];
+      for (const mode of ['development', 'holdout']) {
+        const path = join(directory, `${mode}.json`);
+        const result = run([modulePath, mode, freeze, path, ...options]);
+        expect(result.status, result.stderr).toBe(0);
+        const report = JSON.parse(await readFile(path, 'utf8'));
+        expect(report.trials).toBe(3);
+        expect(report.complete).toBe(true);
+        for (const item of report.reports) {
+          expect(item.trials).toBe(3);
+          expect(item.trialAgreement).toEqual({ n: 30, unanimous: 30, rate: 1 });
+          expect(item.trialResults).toHaveLength(30);
+          expect(
+            item.trialResults.every(
+              (row: { judgeLabels: unknown[] }) => row.judgeLabels.length === 3,
+            ),
+          ).toBe(true);
+          expect(item.usage.inputTokens).toBe(450);
+          expect(item.usage.cost).toBeCloseTo(0.09, 12);
+        }
+        expect(result.stdout).toContain('faithfulness: trials 3, unanimous 1.000 (30/30)');
+      }
+      expect(await callsOf(directory)).toBe(540);
+      expect(await readNumber(join(directory, 'peak.txt'))).toBe(4);
+      const frozen = await readFile(freeze, 'utf8');
+      expect(JSON.parse(frozen).trials).toBe(3);
+      const refused = join(directory, 'refused.json');
+      const result = run([
+        modulePath,
+        'holdout',
+        freeze,
+        refused,
+        '--fixtures',
+        folder,
+        '--trials',
+        '5',
+      ]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('do not tune on holdout');
+      expect(existsSync(refused)).toBe(false);
+      expect(await callsOf(directory)).toBe(540);
+      expect(await readFile(freeze, 'utf8')).toBe(frozen);
+    });
+  });
+
+  it('matches the origin/main freeze and report bytes with implicit and explicit one trial', async () => {
+    await inFolder(async (directory) => {
+      const modulePath = await writeModule(directory);
+      const golden = readSpec<{ freeze: string; report: string }>(
+        'metric-recipes/single-trial-typescript.json',
+      );
+      for (const [name, options] of [
+        ['default', []],
+        ['explicit', ['--trials', '1']],
+      ] as const) {
+        const result = run([
+          modulePath,
+          'development',
+          join(directory, `${name}-freeze.json`),
+          join(directory, `${name}-report.json`),
+          ...options,
+        ]);
+        expect(result.status, result.stderr).toBe(0);
+        for (const part of ['freeze', 'report'] as const) {
+          expect(await readFile(join(directory, `${name}-${part}.json`))).toEqual(
+            Buffer.from(golden[part], 'utf8'),
+          );
+        }
+      }
+      expect(await callsOf(directory)).toBe(712);
+    });
+  });
+
+  it('fails the run when one trial errors despite the other two agreeing', async () => {
+    await inFolder(async (directory) => {
+      const modulePath = await writeModule(directory);
+      const text = await readFile(modulePath, 'utf8');
+      await writeFile(
+        modulePath,
+        text
+          .replace('let open = 0;', 'let open = 0; let calls = 0;')
+          .replace('open += 1;', 'if (++calls === 2) throw new Error("offline trial"); open += 1;'),
+      );
+      const folder = await writeRealFolder(directory);
+      const report = join(directory, 'failed.json');
+      const result = run([
+        modulePath,
+        'development',
+        join(directory, 'freeze.json'),
+        report,
+        '--fixtures',
+        folder,
+        '--trials',
+        '3',
+      ]);
+      expect(result.status).not.toBe(0);
+      const failure = JSON.parse(await readFile(report, 'utf8'));
+      expect(failure.error).toContain('require full n and zero errors');
+      const first = failure.completed[0];
+      expect(first.n).toBe(29);
+      expect(first.errors).toHaveLength(1);
+      expect(first.trialResults[0].judgeLabels).toEqual([true, null, true]);
+      expect(first.trialAgreement).toEqual({ n: 29, unanimous: 29, rate: 1 });
     });
   });
 });

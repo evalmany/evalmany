@@ -28,6 +28,7 @@ import {
   recipeOf,
   type Settings,
   type Split,
+  trialCount,
 } from './recipes.ts';
 
 /** Validates and copies the settings that the supplied module exports: flat JSON, so a report can hold them. */
@@ -65,6 +66,7 @@ export interface Snapshot {
   model?: string;
   decisions?: string;
   settings: Settings;
+  trials?: number;
   recipes: ({
     id: string;
     template: string;
@@ -92,8 +94,10 @@ export async function snapshotOf(
   fixtures: readonly LoadedRecipe[],
   model: ModelClient | DecisionClient,
   settings: Settings,
+  trials = 1,
 ): Promise<Snapshot> {
   requireFixtures(fixtures);
+  const count = trialCount(trials);
   canonicalJson(settings); // Programmatic callers also pass JSON settings.
   const recipes: Snapshot['recipes'] = [];
   for (const { fixture, fixtureHash } of fixtures) {
@@ -113,6 +117,7 @@ export async function snapshotOf(
   }
   return {
     ...('decide' in model ? { decisions: model.id } : { model: model.id }),
+    ...(count > 1 && { trials: count }),
     settings,
     recipes,
   };
@@ -189,6 +194,9 @@ export async function calibrateRecipes(
   onRecipe?: (report: RecipeReport) => void,
 ): Promise<RunReport> {
   requireFixtures(fixtures);
+  if ((snapshot.trials ?? 1) !== trialCount(run.trials)) {
+    throw new TypeError('trials must match the frozen trial count');
+  }
   const reports: RecipeReport[] = [];
   for (const { fixture } of fixtures) {
     const report = await calibrateRecipe(fixture, model, snapshot.settings, run);
@@ -234,7 +242,7 @@ export const MAX_CONCURRENCY = 32;
 const USAGE = [
   'Usage: node examples/metric-recipes/calibrate.ts MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON [OPTIONS]',
   '       node examples/metric-recipes/calibrate.ts MODEL_MODULE pilot REPORT_JSON [OPTIONS]',
-  `Options: --fixtures DIR (can repeat), --concurrency N (1 to ${MAX_CONCURRENCY}, default 1)`,
+  `Options: --fixtures DIR (can repeat), --concurrency N (1 to ${MAX_CONCURRENCY}, default 1), --trials N (odd 1 to 9, default 1)`,
 ].join('\n');
 
 export interface Arguments {
@@ -260,7 +268,7 @@ function valueAfter(argv: readonly string[], index: number): string {
 function readOptions(argv: readonly string[]) {
   const positional: string[] = [];
   const fixtures: string[] = [];
-  let concurrency: string | undefined;
+  const single: { '--concurrency'?: string; '--trials'?: string } = {};
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index] ?? '';
     if (!argument.startsWith('--')) {
@@ -268,16 +276,21 @@ function readOptions(argv: readonly string[]) {
     } else if (argument === '--fixtures') {
       fixtures.push(valueAfter(argv, index));
       index += 1;
-    } else if (argument === '--concurrency') {
+    } else if (argument === '--concurrency' || argument === '--trials') {
       const value = valueAfter(argv, index);
-      if (concurrency !== undefined) throw new TypeError('--concurrency is given twice');
-      concurrency = value;
+      if (single[argument] !== undefined) throw new TypeError(`${argument} is given twice`);
+      single[argument] = value;
       index += 1;
     } else {
       throw new TypeError(`Unknown option ${describeValue(argument)}`);
     }
   }
-  return { positional, fixtures, concurrency };
+  return {
+    positional,
+    fixtures,
+    concurrency: single['--concurrency'],
+    trials: single['--trials'],
+  };
 }
 
 /** The number of calls at the same time: one to three digits, from 1 to `MAX_CONCURRENCY`. Default 1. */
@@ -294,14 +307,19 @@ function concurrencyOf(text: string | undefined): number {
 
 /** Reads the arguments of the command, and refuses a bad one before the command does anything. */
 export function parseArguments(argv: readonly string[]): Arguments {
-  const { positional, fixtures, concurrency } = readOptions(argv);
+  const { positional, fixtures, concurrency, trials } = readOptions(argv);
   const [modulePath, mode, ...rest] = positional;
   for (const folder of fixtures) {
     if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
       throw new TypeError(`--fixtures must name a folder, got ${describeValue(folder)}`);
     }
   }
-  const run = (value: Mode): Run => ({ mode: value, concurrency: concurrencyOf(concurrency) });
+  const count = trialCount(trials);
+  const run = (value: Mode): Run => ({
+    mode: value,
+    concurrency: concurrencyOf(concurrency),
+    ...(count > 1 && { trials: count }),
+  });
   if (modulePath && mode === 'pilot' && rest.length === 1) {
     return { modulePath, run: run(mode), reportPath: rest[0] as string, fixtures };
   }
@@ -416,6 +434,11 @@ export function summaryLines(report: RecipeReport): string[] {
     `${id}: ${verdicts}`,
     `${id}: ${rates.join(', ')}`,
     `${id}: tokens in ${usage.inputTokens}, out ${usage.outputTokens}, reasoning ${usage.reasoningTokens ?? 'n/a'}, cost ${cost}`,
+    ...(report.trialAgreement
+      ? [
+          `${id}: trials ${report.trials}, unanimous ${fixed(report.trialAgreement.rate)} (${report.trialAgreement.unanimous}/${report.trialAgreement.n})`,
+        ]
+      : []),
   ];
 }
 
@@ -470,7 +493,7 @@ async function main() {
   // leaves no file, so its report path stays free.
   const fixtures = await fixturesOf(args);
   const smoke = !fixtures.some(({ fixture }) => fixture.real === true);
-  let snapshot = await snapshotOf(fixtures, client, settings);
+  let snapshot = await snapshotOf(fixtures, client, settings, run.trials);
   // The pilot reads and writes no freeze.
   const freeze =
     run.mode === 'pilot' || args.freezePath === undefined

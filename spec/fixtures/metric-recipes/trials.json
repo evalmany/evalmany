@@ -1,0 +1,166 @@
+{
+  "accepts": ["1", "3", "5", "7", "9", "03", "009"],
+  "refusals": [
+    "0",
+    "2",
+    "4",
+    "8",
+    "10",
+    "11",
+    "-1",
+    "1.5",
+    "3.0",
+    "NaN",
+    "Infinity",
+    "abc",
+    "",
+    "٣",
+    "+3",
+    " 3",
+    "3 ",
+    "3\n",
+    "1e0",
+    "0003"
+  ],
+  "identityTrials": [1, 3, 5, 7, 9],
+  "freezeMismatches": [[1, 3], [3, 1], [3, 5]],
+  "rows": [
+    {
+      "name": "nine trials use all votes",
+      "recipe": "faithfulness",
+      "labels": [false, false, false, false, true, true, true, true, true],
+      "human": false,
+      "verdict": true,
+      "unanimous": false
+    },
+    {
+      "name": "majority overrides the first verdict",
+      "recipe": "faithfulness",
+      "labels": [false, true, true],
+      "human": false,
+      "verdict": true,
+      "unanimous": false
+    },
+    {
+      "name": "unanimous pass",
+      "recipe": "faithfulness",
+      "labels": [true, true, true],
+      "human": true,
+      "verdict": true,
+      "unanimous": true
+    },
+    {
+      "name": "split majority fails",
+      "recipe": "faithfulness",
+      "labels": [true, false, false, true, false],
+      "human": true,
+      "verdict": false,
+      "unanimous": false
+    },
+    {
+      "name": "unanimous failure",
+      "recipe": "faithfulness",
+      "labels": [false, false, false],
+      "human": false,
+      "verdict": false,
+      "unanimous": true
+    },
+    {
+      "name": "plurality without a majority",
+      "recipe": "context-sufficiency",
+      "labels": [
+        "sufficient",
+        "insufficient",
+        "conflicting",
+        "insufficient",
+        "conflicting",
+        "sufficient",
+        "insufficient"
+      ],
+      "human": "sufficient",
+      "verdict": "insufficient",
+      "unanimous": false
+    },
+    {
+      "name": "three-way tie uses recipe order not call order",
+      "recipe": "context-sufficiency",
+      "labels": ["conflicting", "insufficient", "sufficient"],
+      "human": "conflicting",
+      "verdict": "sufficient",
+      "unanimous": false
+    },
+    {
+      "name": "two-way plurality tie uses recipe order",
+      "recipe": "context-sufficiency",
+      "labels": ["conflicting", "insufficient", "conflicting", "sufficient", "insufficient"],
+      "human": "conflicting",
+      "verdict": "insufficient",
+      "unanimous": false
+    },
+    {
+      "name": "one error excludes an otherwise unanimous case",
+      "recipe": "faithfulness",
+      "labels": [true, null, true],
+      "human": true,
+      "verdict": null,
+      "unanimous": false
+    },
+    {
+      "name": "an early error does not skip later trials",
+      "recipe": "faithfulness",
+      "labels": [null, true, false],
+      "human": true,
+      "verdict": null,
+      "unanimous": false
+    },
+    {
+      "name": "all trials error",
+      "recipe": "faithfulness",
+      "labels": [null, null, null],
+      "human": true,
+      "verdict": null,
+      "unanimous": false
+    },
+    {
+      "name": "preference votes on complete comparisons",
+      "recipe": "preference",
+      "labels": ["baseline", "candidate", "candidate"],
+      "human": "baseline",
+      "verdict": "candidate",
+      "unanimous": false
+    },
+    {
+      "name": "preference tie uses side order",
+      "recipe": "preference",
+      "labels": ["baseline", "tie", "candidate"],
+      "human": "tie",
+      "verdict": "candidate",
+      "unanimous": false
+    },
+    {
+      "name": "preference order flip in a losing trial is retained",
+      "recipe": "preference",
+      "labels": ["baseline", "tie", "baseline"],
+      "orderFlip": 2,
+      "human": "candidate",
+      "verdict": "baseline",
+      "unanimous": false
+    },
+    {
+      "name": "preference error after the first order counts its usage",
+      "recipe": "preference",
+      "labels": ["candidate", null, "candidate"],
+      "human": "candidate",
+      "verdict": null,
+      "unanimous": false
+    },
+    {
+      "name": "turn coverage uses the majority",
+      "recipe": "conversation-turn-faithfulness",
+      "labels": [false, true, true],
+      "human": false,
+      "verdict": true,
+      "unanimous": false
+    }
+  ]
+}
