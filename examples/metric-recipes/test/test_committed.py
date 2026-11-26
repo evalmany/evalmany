@@ -1,9 +1,9 @@
 """The committed samples of `real/samples/`, read by the Python commands.
 
 Each sample has the bytes and the cases that its manifest pins and passes the check of the
-commands, and its judges send the requests whose hashes the freeze of the TypeScript run of Wave 1
-holds in `results/wave1.json`: both languages read the same files with the same rules. No model is
-called.
+commands. Published Wave 1 samples also send the requests whose hashes the TypeScript run holds
+in `results/wave1.json`: both languages read the same files with the same rules. Prepared samples
+need no past model result. No model is called.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ SAMPLES = HERE / "real" / "samples"
 MANIFESTS = HERE / "real" / "manifests"
 SETS = sorted(path.name for path in SAMPLES.iterdir() if path.is_dir())
 WAVE1: dict[str, Any] = json.loads((HERE / "results" / "wave1.json").read_text(encoding="utf-8"))
+PUBLISHED_SETS = sorted(set(SETS) & {entry["set"] for entry in WAVE1["entries"]})
 ENTRIES = [
     entry for entry in WAVE1["entries"] if entry["set"] in SETS and entry["status"] != "superseded"
 ]
@@ -33,9 +34,10 @@ async def refuse(request: ModelRequest) -> ModelReply:
     raise AssertionError(f"the check of the fixtures sent a request: {request}")
 
 
-def test_every_committed_sample_has_an_entry_of_each_model_in_the_results() -> None:
-    assert sorted({entry["set"] for entry in ENTRIES}) == SETS
-    assert len(ENTRIES) == 2 * len(SETS)
+def test_every_published_committed_sample_has_an_entry_of_each_model_in_the_results() -> None:
+    assert PUBLISHED_SETS
+    assert sorted({entry["set"] for entry in ENTRIES}) == PUBLISHED_SETS
+    assert len(ENTRIES) == 2 * len(PUBLISHED_SETS)
 
 
 @pytest.mark.parametrize("name", SETS)

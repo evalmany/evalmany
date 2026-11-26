@@ -1,6 +1,6 @@
 # Example: metric recipe calibration
 
-Run the 43 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise judge, against stored labels with a model that you supply. The labels are original fictional MIT text (a smoke calibration, no accuracy) or public datasets that people labeled, except IFEval, whose verifiers label it (a measurement). The commands make paid model calls and never run in CI.
+Run the 43 metrics of `@trialkit/judge` and `trialkit-judge`, and their pairwise judge, against stored labels with a model that you supply. The labels are original fictional MIT text (a smoke calibration, no accuracy) or public datasets that people or programs labeled. IFEval uses verifiers; FLORES uses constructed sentence pairings, not replies. The commands make paid model calls and never run in CI.
 
 `recipes.ts` and `recipes.py` list the 51 recipes. A recipe pairs a metric constant (from `@trialkit/judge/metrics` or `trialkit.judge.metrics`) with the picker that selects its evidence from a fixture case. A turn recipe grades one decision of a conversation, with the evidence that `retrievalTurns` or `toolDecisions` makes, or with a metric's explicit target. The `preference` recipe compares a saved baseline reply with a candidate reply through the pairwise judge, which asks twice for each case. `calibrate.ts` and `calibrate.py` are the commands. The tests use fake models only: `pnpm --filter example-metric-recipes test`.
 
@@ -185,5 +185,28 @@ CI checks the request identity (`requestsHash`) of the entries of committed samp
   - The main judge weaknesses: MS MARCO position misreads, 40 of 48 judge-error rows, where the judge states that a source comes before or after another when it does not; leniency on unsupported citation claims, 65 judge-error rows on 45 cases of HAGRID and AttributionBench; IFEval judge errors, 44 of 60 rows, mostly miscounts of commas, words and letters (27 of the rows are DeepSeek's incomplete run); failing an unsupported addition that the `context-alignment` template passes, 19 rows; and SummEval, where 43 of 83 classified rows are judge errors.
   - The known label limits: MuSiQue has two families of questions that share a garbled step, 17 of its 100 stored passes, and the judges pass 3 and 1 of them. In most RAGTruth faithfulness disagreements the stored label is wrong and the judge right (66 of 77 rows: 55 annotator misses, 11 false alarms).
 - **The known converter defect.** WikiContradict 164 and 165 are two passages that differ only by a doubled space, so the converter kept them as a conflict and both judges call them sufficient. The dataset marks them `samepassage`: `real/wikicontradict.ts` lists them, and a rebuild stops when that flag and the text disagree on any other question. The fix makes a new fixture, so it comes in the next wave; the `sufficiency` agreement would move by less than a point.
+
+## Wave 2 (prepared, not yet run)
+
+These fixtures are prepared. No model calibration has run on them. They are not part of the Wave 1 totals, costs or results.
+
+| Folder   | Recipe                                           | Source (pinned)                                                                  | Sample    | License and decision                                                                                                         | Cases per label, development / holdout                    |
+| -------- | ------------------------------------------------ | -------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `flores` | `response-language` (constructed language probe) | FLORES-200 2022 archive, SHA-256 b8b0b76; release README a6c830c (dev / devtest) | committed | CC-BY-SA-4.0; source article URLs and FLORES attribution stay in the sample. The answer is a parallel sentence, not a reply. | 24 / 96 of each label; 3 / 12 per directed pair and label |
+
+### Constructed language probe
+
+FLORES keeps English, French, German and Spanish under the `response-language`-only [language exception](../../spec/calibration.md#conversion). It balances `matches_user` and `mismatch` within English/French, French/German, German/Spanish and English/Spanish, in both directions: 48 development and 192 holdout cases. Article URLs never cross splits. The answer is a different sentence from the same article, in the request language or a parallel translation in the other language, not an observed reply. This probes language classification only; it does not grade translation quality, quoted or code-switched replies, or model-generated responses.
+
+Each candidate's request and answer must fit within 32,000 UTF-8 bytes together. The converter drops oversized candidates before it caps cases by article and label.
+
+```sh
+node examples/metric-recipes/real/flores.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/flores.ts --cache ../trialkit-cache --check
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/flores-freeze.json eval-results/flores-development.json --fixtures examples/metric-recipes/real/samples/flores
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/flores-freeze.json eval-results/flores-holdout.json --fixtures examples/metric-recipes/real/samples/flores
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/flores-freeze-py.json eval-results/flores-development-py.json --fixtures examples/metric-recipes/real/samples/flores
+uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/flores-freeze-py.json eval-results/flores-holdout-py.json --fixtures examples/metric-recipes/real/samples/flores
+```
 
 Definitions and data contracts: [judge templates](../../spec/judge-templates/README.md#metric-templates), [fixture contract, real-data rules and report](../../spec/calibration.md#metric-recipe-calibration), [TypeScript API](../../packages/judge/README.md#metric-judges), [Python API](../../python/judge/README.md#metric-judges).

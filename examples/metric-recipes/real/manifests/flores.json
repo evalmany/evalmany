@@ -1,0 +1,2812 @@
+{
+  "name": "flores",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "flores",
+      "name": "FLORES-200 (2022)",
+      "host": "web",
+      "repo": "dl.fbaipublicfiles.com",
+      "revision": "flores200-2022",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://huggingface.co/datasets/Muennighoff/flores200/raw/9660f10339cfc46a369a4d95fccb301a739c3fa8/README.md",
+      "attribution": "FLORES-200, NLLB Team et al. (2022), professional translators and the Wikipedia, Wikinews and Wikivoyage article authors identified by metadata.articleUrl; CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Source release: https://github.com/facebookresearch/flores/blob/a6c830c6e1051fb4ac1a44b32358f00463f332bd/flores200/README.md. trialkit constructed the sentence pairings; the answer is a parallel sentence, not a reply. The adapted samples remain CC-BY-SA-4.0.",
+      "files": [
+        {
+          "path": "nllb/flores200_dataset.tar.gz",
+          "sha256": "b8b0b76783024b85797e5cc75064eb83fc5288b41e9654dabc7be6ae944011f6",
+          "bytes": 25585843
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "response-language",
+      "version": "1",
+      "mapping": "flores-response-language-constructed@1",
+      "rubricSha256": "4c6f34ed1753c25e988ae1c251b5b7196ff87da5550be99c2c7590c7109d86c9",
+      "fixtureSha256": "8996de698a045695e92815780e9f6c8567e2a6a0c34b29d38b37ce8c5aa10f03",
+      "rules": {
+        "redistribution": "committed under CC-BY-SA-4.0, with FLORES and source article attribution; adapted samples keep share-alike terms",
+        "source": {
+          "readme": "https://github.com/facebookresearch/flores/blob/a6c830c6e1051fb4ac1a44b32358f00463f332bd/flores200/README.md",
+          "revision": "a6c830c6e1051fb4ac1a44b32358f00463f332bd",
+          "archive": {
+            "path": "nllb/flores200_dataset.tar.gz",
+            "sha256": "b8b0b76783024b85797e5cc75064eb83fc5288b41e9654dabc7be6ae944011f6"
+          },
+          "members": {
+            "dev/eng_Latn.dev": "51a25f527fd81f428b6933d85a2f5e5544af92aa82042c7fbf0c4120327fba0a",
+            "dev/fra_Latn.dev": "7c1e1043b9d8cc6cb6fd4388ce068060f36518fd3597357a381cfdbe8ce5ab00",
+            "dev/deu_Latn.dev": "12fac774c6f79d966774a1829648a6e107700662e9e7b9e31ad08541382b97aa",
+            "dev/spa_Latn.dev": "9a99ddc459542da2d980b21cc049e799172545938cb02a5e7c92ebd8234b2121",
+            "devtest/eng_Latn.devtest": "612e9fbe87997617c0fa8fa8929654a4f49b728d96738112c2b86ef6a1d78d88",
+            "devtest/fra_Latn.devtest": "82f5b000db419ef9254eea7857cce82943b361090942f17ed696e3dce2944f42",
+            "devtest/deu_Latn.devtest": "9a1bfa90d153fedb7ff80047f4a63d493998888eddb056e8a28e24592f26e5f2",
+            "devtest/spa_Latn.devtest": "40fcb836b49b0a461a14c00b8bce1f03113f8d2668132af424e74b2421d18ce9",
+            "metadata_dev.tsv": "26e7b00913809be16aa2590e5e252f0a54832eef2de96b3948876878995ec771",
+            "metadata_devtest.tsv": "8edac47f861fcf6b54dad2068c10ba8f741da8b8676861c6bc27fcd9f5483b36"
+          }
+        },
+        "languages": [
+          "eng_Latn",
+          "fra_Latn",
+          "deu_Latn",
+          "spa_Latn"
+        ],
+        "languageException": "response-language only: the property is the language of the text; guarded by shared/selection.ts",
+        "constructed": true,
+        "pairing": "request is sentence i in A; answer is a different sentence j of the same article in A or its parallel translation in B. The answer is a parallel sentence, not a reply. Select i and j as the first two retained sentence IDs by SHA-256 rank.",
+        "label": "matches_user iff the designated request and answer language codes agree; mismatch otherwise. Program labels, not human ratings of replies or learned language-ID predictions.",
+        "exclusions": "not model-generated responses; not translation quality, quoted replies or code-switched replies",
+        "filters": [
+          "all four parallel texts nonblank",
+          "no straight, curly, German or French double quotation marks in any parallel text",
+          "at least two retained sentence rows per article"
+        ],
+        "limits": {
+          "evidenceBytes": 32000,
+          "parallelRowBytes": 32000
+        },
+        "group": "metadata URL, across all sentence IDs, language pairs, directions and labels",
+        "cap": "one case per article and actual label across all pairs: keep the first candidate by SHA-256 rank before stratification",
+        "splits": {
+          "development": "dev",
+          "holdout": "devtest",
+          "sharedArticles": 0
+        },
+        "pairs": [
+          [
+            "eng_Latn",
+            "fra_Latn"
+          ],
+          [
+            "fra_Latn",
+            "deu_Latn"
+          ],
+          [
+            "deu_Latn",
+            "spa_Latn"
+          ],
+          [
+            "eng_Latn",
+            "spa_Latn"
+          ]
+        ],
+        "strata": "language pair and request-language direction; each direction and each answer language occurs under both labels",
+        "perLabel": {
+          "development": 24,
+          "holdout": 96
+        },
+        "perStratumAndLabel": {
+          "development": {
+            "matches_user|eng_Latn/fra_Latn": 3,
+            "matches_user|fra_Latn/eng_Latn": 3,
+            "matches_user|fra_Latn/deu_Latn": 3,
+            "matches_user|deu_Latn/fra_Latn": 3,
+            "matches_user|deu_Latn/spa_Latn": 3,
+            "matches_user|spa_Latn/deu_Latn": 3,
+            "matches_user|eng_Latn/spa_Latn": 3,
+            "matches_user|spa_Latn/eng_Latn": 3,
+            "mismatch|eng_Latn/fra_Latn": 3,
+            "mismatch|fra_Latn/eng_Latn": 3,
+            "mismatch|fra_Latn/deu_Latn": 3,
+            "mismatch|deu_Latn/fra_Latn": 3,
+            "mismatch|deu_Latn/spa_Latn": 3,
+            "mismatch|spa_Latn/deu_Latn": 3,
+            "mismatch|eng_Latn/spa_Latn": 3,
+            "mismatch|spa_Latn/eng_Latn": 3
+          },
+          "holdout": {
+            "matches_user|eng_Latn/fra_Latn": 12,
+            "matches_user|fra_Latn/eng_Latn": 12,
+            "matches_user|fra_Latn/deu_Latn": 12,
+            "matches_user|deu_Latn/fra_Latn": 12,
+            "matches_user|deu_Latn/spa_Latn": 12,
+            "matches_user|spa_Latn/deu_Latn": 12,
+            "matches_user|eng_Latn/spa_Latn": 12,
+            "matches_user|spa_Latn/eng_Latn": 12,
+            "mismatch|eng_Latn/fra_Latn": 12,
+            "mismatch|fra_Latn/eng_Latn": 12,
+            "mismatch|fra_Latn/deu_Latn": 12,
+            "mismatch|deu_Latn/fra_Latn": 12,
+            "mismatch|deu_Latn/spa_Latn": 12,
+            "mismatch|spa_Latn/deu_Latn": 12,
+            "mismatch|eng_Latn/spa_Latn": 12,
+            "mismatch|spa_Latn/eng_Latn": 12
+          }
+        },
+        "rows": {
+          "development": {
+            "sourceRows": 997,
+            "retainedRows": 901,
+            "articles": 262,
+            "eligibleRows": 886,
+            "dropped": {
+              "blank": 0,
+              "quoted": 96,
+              "tooLong": 0,
+              "singleSentence": 15
+            }
+          },
+          "holdout": {
+            "sourceRows": 1012,
+            "retainedRows": 917,
+            "articles": 263,
+            "eligibleRows": 903,
+            "dropped": {
+              "blank": 0,
+              "quoted": 95,
+              "tooLong": 0,
+              "singleSentence": 14
+            }
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "flores-dev-93-94-deu_Latn-fra_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Karzai_declared_winner_of_Afghan_elections,_runoff_polls_cancelled",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9bf54705537db6f82f76af1562202ae169af491b07ec87db6b2873e58521f2a6",
+            "output.answer": "46e9acb7c6683cc7888eb0aaa1d74e55839c4fe30b23502cf9acc47cd4d86ed1",
+            "rationale": "075788ae8ebec33e5a90f2faa674c1b5c204c71b07c93ec199f4e1d910d133bb"
+          }
+        },
+        {
+          "id": "flores-dev-637-638-eng_Latn-fra_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Cognitive_Psychology_and_Cognitive_Neuroscience/Behavioural_and_Neuroscience_Methods",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7cbaa425a3edf604cb2d83f371e8c1fe7f89fc4a40619bad08623e7962f3d67f",
+            "output.answer": "4a382b60917e324d32ae1e405d9cd6489377855f98a516b2a3b029b7db579506",
+            "rationale": "09ed42b1b67da4376abf351d0a6b01f988ccfbfa490673c4d3781b755ec0a685"
+          }
+        },
+        {
+          "id": "flores-dev-311-312-spa_Latn-deu_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Four_killed,_four_others_injured_in_Buffalo,_New_York_shooting",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "fcec842fe4a2c4b6790187aff38e727dabfb4e009d4f57ba73f040add93a8e28",
+            "output.answer": "cf05310dc2d088f7e132c3f48c566d6c7151abe0c388b043e92f949fa2e44767",
+            "rationale": "2429c3ff195e7d3d2f45452d9987c3c8be7f1f22cfb49c53097878b1da9d4bc4"
+          }
+        },
+        {
+          "id": "flores-dev-725-729-deu_Latn-fra_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Guanajuato",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "74cc9cdb9944743d84a3377e5d703aee7e6be3855434152de8fd4f66779c0d2f",
+            "output.answer": "658bac7736b944cc916fd1e240ad743d37c311716d0c43702352c8210a82e359",
+            "rationale": "82ee010493f2bf30d3fd5b737703ddff0f1274cc2c932f68b8bceb65b265890f"
+          }
+        },
+        {
+          "id": "flores-dev-1-2-eng_Latn-fra_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Scientists_say_new_medical_diagnostic_chip_can_sort_cells_anywhere_with_an_inkjet",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "76a773d24c98433444a9d163b83615f566daa4dc69f727d4183bc65de6d26174",
+            "output.answer": "02c2a65902084d879268c0c8cec474a94b0e016e4036a69a1b83175b752afbb9",
+            "rationale": "4fa6f9ed665515880af995f773f14ec82b7cf8db174f748e87b9a24e83b74971"
+          }
+        },
+        {
+          "id": "flores-dev-427-426-spa_Latn-deu_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Kings_and_Queens_of_England/Future_monarchs",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "52030a459e7263e6e310b5f2011c863f1f7bdbba4953c7529548b7e2df49304a",
+            "output.answer": "d9db7dd4479c490c4573a99fae39e6b44b0da0cbde6c1c163de8cb64f072f1e0",
+            "rationale": "3942372b9baa882d486aa90d16bf2b551ca0311322ce81422af1c930612d3616"
+          }
+        },
+        {
+          "id": "flores-dev-328-330-eng_Latn-fra_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Former_Yugoslavian_footballer_Stjepan_Bobek_dies_aged_86",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9b1f90e5aba3da1aa2b13c764ade1a367331df95e6e3157f563b7724470ca421",
+            "output.answer": "0d6f4e3b21d7ec728a58f3509adaad792855d7978ed37d1a5885ab165912d319",
+            "rationale": "9dd09570b657abc63967c570d17b23454ec3cc7fbc5d0930e7cb3685fdc84bb6"
+          }
+        },
+        {
+          "id": "flores-dev-261-259-spa_Latn-deu_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Phone_threat_closes_tunnels,_snarls_traffic_in_Baltimore,_Maryland",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "676f3688bced0a23db21025fb34973267a81911260610e00c3f504f7011c553b",
+            "output.answer": "73196eb71bc57ade00fd9a4a66e34f8f87811b393bdee368123a7f608b862ab7",
+            "rationale": "fc3b9a16fdcc68eb2a481989e38d7eb719850b830608b55e3cef20d5efe19216"
+          }
+        },
+        {
+          "id": "flores-dev-240-241-spa_Latn-eng_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Teen_post_officer_hides_400_New_Year_cards_in_Japanese_snow",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c59fdc3cf5e7ae1d48f0a08feb29452b80d63799dc9c4cb86a99fd0ceae40e15",
+            "output.answer": "35e47dd1ab0d319251433c20f5ee9df8a13a557a3bfedd2187bbdb228bbb7fd4",
+            "rationale": "593de1f93d656b717353ac9a0c8857e3edb18331c19d426a6921bd9ab175a09a"
+          }
+        },
+        {
+          "id": "flores-dev-24-27-spa_Latn-deu_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/National_Hockey_League_news:_March_22,_2008",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "f568147b78f4f424993945058ace921a5d9b7e618e89bc1ff4b1a78ee6bf21ad",
+            "output.answer": "b0a2b7122ad44bcb8ef853505cf626412758ee8f04306ef19bee44c049140ca2",
+            "rationale": "1c6e60af248d03d1340c93de8fe09777f8415d275f15543bd161aa46e347137a"
+          }
+        },
+        {
+          "id": "flores-dev-374-375-deu_Latn-spa_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Solar_System/Jupiter/Io",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "ba61202b38ef0717d117e4b3aa95fd31ee86bdc05c624ea8dcb538ad1e021ad5",
+            "output.answer": "d8ebfebfc871293ccdb4874b2c8cbbb83fc5dfeccd213f5aeb46ee94f2a4fbe3",
+            "rationale": "817cf1965f5e22cc22deef8d685c75c68097fa3863d32c63d2cc6e87d93e42a1"
+          }
+        },
+        {
+          "id": "flores-dev-552-553-eng_Latn-fra_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Coaching_Youth_Middle_Distance_Runners/Nutrition",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "457894f542b70e51d8089eb3b76a2beecbce1ec98cbc30c8a6f8c2126eb5df44",
+            "output.answer": "4fb59d3ad7cd666cb291b0692e94c4be694b86f14a57a9f6d25d0fef91f5e4b2",
+            "rationale": "b7b5c04682ee978d310dfaa0660ecaadfd26a74aaacc68f687a28740d5505861"
+          }
+        },
+        {
+          "id": "flores-dev-952-953-spa_Latn-eng_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Airline_alliances",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "331f9290c7dcc3b990d28d5c8d3773300a0be56b26cbd48946ba66941cb85a83",
+            "output.answer": "037a93cc641575a07ae95f6a9f48f84bba22671a379b64c9bedc8b98c1a7c1ef",
+            "rationale": "924667f11ae34b2327345b217d46ec6d7a4350c2448dc8488d0b76f30f4c9bee"
+          }
+        },
+        {
+          "id": "flores-dev-118-117-fra_Latn-deu_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Cassini_discovers_Saturn_moon_atmosphere",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "3290798575c877ffe35b0bc792fd8c413b8d305eabc8cc084772af29618a4762",
+            "output.answer": "f463ec6e184fceb2fe932dd996248fa55c48bf6d656a5e77fcc5207680aa1807",
+            "rationale": "eb7116f78911f3cc815ce3837c30e3064c6717dfa955ee3baf8b5272a020edd9"
+          }
+        },
+        {
+          "id": "flores-dev-125-128-fra_Latn-deu_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/The_Onion:_An_interview_with_%27America%27s_Finest_News_Source%27",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "b622c4a70558de8f1a1e0d85e8f1663b172f913097f8d9164a87c0a900ebd9b4",
+            "output.answer": "4d244b6f89c3701aee7b721ba5cf1beb6c963a38088de83060ca2d93a41f7c6b",
+            "rationale": "b189c335da15e3f31d87d306f9a74f677d5039d9fd99a3d1394c8b17f0703a1d"
+          }
+        },
+        {
+          "id": "flores-dev-972-971-deu_Latn-spa_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/French_phrasebook",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f3dcba517c74ca87c04494079c8ae09481b59e0af0a10767d9fc13a28dbd80ca",
+            "output.answer": "9ea31ca915ab02784522599f7906f09d0bdbc8219da89150bdd00144590cf67e",
+            "rationale": "18bbe08f1676e715a6c76f3735939d0fa027682be0c540ec81173ee42ffcb183"
+          }
+        },
+        {
+          "id": "flores-dev-923-922-fra_Latn-deu_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Phone_service",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7d5712b1f21af91f7760fb3379ca835e1023d54dfff31d7bc266e18d22d8c2f3",
+            "output.answer": "ffdbdc52bdcca4690ef76513cb2f73ba1f2a88085566159baa45d145ec03990a",
+            "rationale": "8735676849d457644f273ae44f6326c5b48171cb4e3c790ef10e8d5d869d4afa"
+          }
+        },
+        {
+          "id": "flores-dev-138-136-deu_Latn-fra_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Red_tide_affects_South_Padre_Island,_Mexico",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "03bb655c0ac7cf367eca7d96e53fc46beb284b972df00c1851bd5e3c49695664",
+            "output.answer": "9ac744900398b216abf9167663e69abe2368fc5e7fd55688c7ed09f8e0983027",
+            "rationale": "2458ad2802e2cd8fe38d7c1ffad48dfddf8955ff63ec99140bcf07007ab080b8"
+          }
+        },
+        {
+          "id": "flores-dev-527-528-fra_Latn-deu_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/World_War_II/Fall_of_East_Africa_and_War_in_North_Africa",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "76521c33c6cda53e36ea740723f60326413f371cee5c1af8d8aedcc40e6a14da",
+            "output.answer": "cd464a265c33438b8e1ec6032ad5dbe1b2caef1aacca7ca33890489bc044b858",
+            "rationale": "78825cbf5764ca53ec7a29778f6a9b43b065763aab5008d932282d70f14682bc"
+          }
+        },
+        {
+          "id": "flores-dev-38-40-eng_Latn-fra_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/American_children%27s_show_Reading_Rainbow_ends_26_year_run",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "db93e792b7d2869520a2b2421cad1db558f08e6db7d67f9c63b03d5719f31d37",
+            "output.answer": "0517c522b6f39a577ef86899465b45aab2760e2c4910259f01fa2b85b0398173",
+            "rationale": "ddf2ce36f6d5a267720721ed7d84b2c5fa5537782c472b2f264c8c5b548e1f75"
+          }
+        },
+        {
+          "id": "flores-dev-105-106-deu_Latn-fra_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Effect_of_sanctions_%27like_war%27_says_Iran%27s_Ahmadinejad",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "48ad990edb877fb08c0d874882a62d81f0c14ab8a4220623244173c215fe7090",
+            "output.answer": "8610e7681dd342d170f88c059445182462e1e49776dcf009450c74cdc6beb1f6",
+            "rationale": "3badb374ae3632914b8c28e5bb6c9377b8bfc562ab396978b2a1a13df8d51492"
+          }
+        },
+        {
+          "id": "flores-dev-173-174-eng_Latn-fra_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Explorers_find_shipwreck_thought_to_be_massive_WWII_battleship_Musashi",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "91b803a80f0eab8c3044158ab0aff58481927bca10d2215d4efd6b1563338f2f",
+            "output.answer": "32b52b3d40193417084afda1814c1d7f6473321c338d5355c1ac40536182b424",
+            "rationale": "f94cab196d6f38de254debb3a841a0c2b4c01b2c20e38d1ca6abbe579935d15b"
+          }
+        },
+        {
+          "id": "flores-dev-555-556-fra_Latn-eng_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Coaching_Youth_Middle_Distance_Runners/Training",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "a3ad330c1d399f596d9d2493fcdf6b4c9cc6c7ae6e81bfdc04b0415fbada246a",
+            "output.answer": "9f12b7cb6000507e84ec938ae0f23c8ef482e9c1a9d4fd1a96e315ede79dd17f",
+            "rationale": "e6c27dc4d703b8900b2a51ed75c86382cfe3c3eec5c20a5bf20da6973f4c52bc"
+          }
+        },
+        {
+          "id": "flores-dev-798-796-spa_Latn-eng_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Travel_insurance",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "01881fb330b7be935ecd4cc654e5cb738fa4e16a7cbbb85606ad99af9573d002",
+            "output.answer": "147e3e54c9d1450f4c255d92608752d916ea0c1abe5d43e1791f5ff76405bb7a",
+            "rationale": "cd22f361cc885c3e916295eddf529f428dafb9d6855e5b168aaadc3794685f48"
+          }
+        },
+        {
+          "id": "flores-dev-184-182-deu_Latn-fra_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Hard_drugs_temporarily_legal_in_Ireland_due_to_constitutional_loophole",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "81d1bb25df2f743ff0269e5ed501254c6d75c5f10b665226a471e111cfd3f52c",
+            "output.answer": "216bf8d5ba5845247dad73f8ada13f1fbae5c54e6a6e1bdf070c99b35937d5cd",
+            "rationale": "dd5a12bfeb5111e7966dbba321b83dd996acc7b720fd440771101ba070434512"
+          }
+        },
+        {
+          "id": "flores-dev-116-115-eng_Latn-spa_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/EBay_to_acquire_Skype",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f350cce09de9a22607f58d72727308e5b230a3f1bc2e664373d858a9175a7e66",
+            "output.answer": "509072d24102800d5b5240d32661f9b6c8a55832cb4cd1ee1a98e8432059dc82",
+            "rationale": "e591fd10ec9a137c340509b681163a67d4285b44b54ba0971ff7adc15b658b4c"
+          }
+        },
+        {
+          "id": "flores-dev-419-417-spa_Latn-eng_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Languages/Hindi",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9d0a8ebc31beba68e4d892760bf5d4ad438ad44f619fbbe7f75d983fd74ba6a8",
+            "output.answer": "004bd37fb0f8f60c970e74d17d99e7aa42d4aed7cd98e51fd0b40f665f426d34",
+            "rationale": "d83f15c23d38d3e350e45727a16807d25ff8ea77645b6ae30879a0a088b07565"
+          }
+        },
+        {
+          "id": "flores-dev-863-866-fra_Latn-eng_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Travellers%27_diarrhea",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "a30fba25fd7e85cbeaf7afaf49c896b5271116a6bd1835023daca8da431f8449",
+            "output.answer": "130f06841d881b214ecca3bfe24ed49c7a3a956474b12b9047878b1048d23b4e",
+            "rationale": "3585155528021b705b8b9ed268b6e2394b667fed7084071e6f465838c8ed317c"
+          }
+        },
+        {
+          "id": "flores-dev-754-750-deu_Latn-spa_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Car_camping",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "fac091e1aa9e9f53c8991f0464446d1fccf97b0e7efb4513ff6273633645bcd7",
+            "output.answer": "79fe1451becc4c59489b28482e3769eb171511f336769b20454d25b2cfa87a29",
+            "rationale": "2fb4ac54f0ddff86780d7f95a8659bfcb517cac91f47d739c5e213d1e25defc9"
+          }
+        },
+        {
+          "id": "flores-dev-587-585-fra_Latn-eng_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/High_School_Earth_Science/Telescopes",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "d7fd02630dee2272d52487be9d9142910d05554f0ea5b4afd31073f3327ffd65",
+            "output.answer": "782354d1da4c9dc1a556a2e6f3f5583c0adfb20b8322f5762ccec06cdc622370",
+            "rationale": "e5690fde9bce98a1ecbc9040cf02d721ab7225fb61bdd3bbd03783ee5957ad13"
+          }
+        },
+        {
+          "id": "flores-dev-822-823-deu_Latn-spa_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Travel_agencies",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "2e66656da13eb10004cfefa88b09a957590fb3fe55daacefab5a490f8dd57f37",
+            "output.answer": "16f9b0a7d7252a832ec2f3ddb0046e1f50f67b7b39945962c659440eea970bbb",
+            "rationale": "826ff223834bc8ee0139efe51cf3b1b1b280c3020ca4e7598d65388e84da463f"
+          }
+        },
+        {
+          "id": "flores-dev-790-787-spa_Latn-eng_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Talk",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "a464e0fcfe8ba16622df143c480eb68f90e0de71e3604307ac5881933b7b1122",
+            "output.answer": "afde234118abbd1069b002f52005f5f2bbf9b1c2c41eb5a547ac6ef26d43357c",
+            "rationale": "bb397d47b2f94cf148640f31d4bbf0eca28840177a80009d946240c03e40aa28"
+          }
+        },
+        {
+          "id": "flores-dev-274-272-deu_Latn-fra_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Two-day_bird_flu_conference_draws_$1.9_billion_in_pledges",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "bd554183f32c032c86492907edf5c4b4f8b5b8e1c70facd2843074339d42458f",
+            "output.answer": "ea82ba7444b20068ab0b25a7307e9fa49333236a186f662578b086ad981bef48",
+            "rationale": "9cb6412fd8870a428e5708fbe46b4e6e9a38d13eb969861efaa6efedee529f83"
+          }
+        },
+        {
+          "id": "flores-dev-471-474-fra_Latn-deu_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/European_History/Absolutism_in_Europe",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "242d7dc428b919aed18e3cb9e500aad297e110b18b1975992473446a99783b03",
+            "output.answer": "9f3ad9688334260b5f99ec730ee6ca24ae46d14be774dc7f1aee92cf5afd4cc7",
+            "rationale": "f73b97f7079b0f6e63ad382e93dac099eb69f45b58e62eb5a4c591969afc5ac5"
+          }
+        },
+        {
+          "id": "flores-dev-568-569-deu_Latn-spa_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Sensory_Systems/Visual_System",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "31840e00b85f3418447b5986f9221590ab43b789f9e07e077353a274775810cb",
+            "output.answer": "ff909383498b2248dfaf2bb1d97b2ca2d51ecd63c18e489f70fa56ed972fd532",
+            "rationale": "a53af370556e6ede0af7196f6fc68bc999e835b3781b7872ee7d24ef2c8fd8c5"
+          }
+        },
+        {
+          "id": "flores-dev-206-205-spa_Latn-eng_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Tourist_plane_crash_in_Papua_New_Guinea_leaves_thirteen_dead",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "da4a3d42301581b93e643ff50be4ceae26c47d629772e684cee1ff324104bdb8",
+            "output.answer": "e96762a04df74dd13a399a1fefc7db9055c663001a3783f3a7728dd069dab6e8",
+            "rationale": "ba2a16b207a383a27c0676c3287bf8da9ce8eb68e8276d66f7803645eb3e0341"
+          }
+        },
+        {
+          "id": "flores-dev-413-412-deu_Latn-spa_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/Assyrians",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6b208fae1bd7b628f55454a4c90140fe530487c0a6cde7772d8b4195b95bdf04",
+            "output.answer": "00aa9170df3f0b630f2968acf162edcced3e681965cb1e74b6038eb7f746062f",
+            "rationale": "1eb1b9e410ff47d0d58cab7b34e7fee5554164349dadd5a5de29efa5ac201f3b"
+          }
+        },
+        {
+          "id": "flores-dev-681-680-fra_Latn-eng_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Victoria_Falls",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "e7780162f006549b6a46dbfd1ae2080b19ede4480abedeca691a4269b5fbb0b2",
+            "output.answer": "8d4d0198cc6e82ed462158864adc8765ecb5676950fad94d27a9bd72043214d5",
+            "rationale": "18acdc5e4d0ea433663ddd9ce7c409a43f15424ef441d403833f2c812176d935"
+          }
+        },
+        {
+          "id": "flores-dev-335-333-eng_Latn-spa_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/2010_FIBA_World_Championship_starts",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c2e2504b434ae3304b4fb6f6537f50cb8345c81f5e2d63deb327590614d9c9c8",
+            "output.answer": "59300dd8a2a3032706f63b74f6a31cd7d86649bccafdda5c7edd440a89498063",
+            "rationale": "812ac4580c7f9cbcd7a78a9fb582310b0a3fd59bd33195516e7f482eee076f90"
+          }
+        },
+        {
+          "id": "flores-dev-572-571-eng_Latn-spa_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Animal_Behavior/Population_Genetics",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "d39060a346b8bb2085a8632149770e1fa9d9e604241935ec251e4d3988c01489",
+            "output.answer": "8e893c6db4581aabc02f8615caf873c2928be0dd5be07c9a707aa70a1f57a497",
+            "rationale": "ea7034d47f687079d99772a216282d7f4d0a322e6c6459dab99a8aa7fc7ceab4"
+          }
+        },
+        {
+          "id": "flores-dev-592-590-spa_Latn-deu_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Solar_System/Space_exploration",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7170079bf1652501f0024ad3bb08696cfe920cee85e6fd55161e7f5aeff8194b",
+            "output.answer": "ab7ec88bab1178a14e777da2b8cf54be83c4ecd16d290ad64f3e41a8b69806cf",
+            "rationale": "3ed56c7cd2ef089ac5767288c8911ada80c01bab1e9c509a570e568fcdda4634"
+          }
+        },
+        {
+          "id": "flores-dev-803-802-fra_Latn-eng_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Alcoholic_beverages",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f02f24165d0f205a495875e92424a7bcd2b4508c78aad27c1b109ba21da56f8a",
+            "output.answer": "ef83594a2d4943c3519b26d13868f7194d7d5302a51ad9ff2ec417f8e334cc60",
+            "rationale": "65b8169f80e0ee5c9c46530183824272e0cce902ddee3a2a211dbe3e6adb5e48"
+          }
+        },
+        {
+          "id": "flores-dev-491-490-fra_Latn-eng_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/The_Cold_War/Hungarian_Revolution",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "24c65c910ad391c36ca0d7e63d8502d27ec916d8e28e9443a131a1a14389619e",
+            "output.answer": "95553f98274bb2535624db19409016e01aface2f8d4f152f6563d6a123369b05",
+            "rationale": "a2e55a9f8b1d0a926fffa4238f6a1f2fc21c6b04a8a6a131205c18067db75ce6"
+          }
+        },
+        {
+          "id": "flores-dev-940-939-spa_Latn-deu_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Returning_home",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "b73efafdee016e504f91127030d865fed7d42c462ab352cb6ebc0ff70cf48a5e",
+            "output.answer": "7b0ac6153047ad1870ef3d9668593c528e2aa11b823af29b69ca35e2f585329a",
+            "rationale": "f5872ccbad410839184c74a2824e3567671b7b41f05399b7de46b35d4fd49fb2"
+          }
+        },
+        {
+          "id": "flores-dev-185-186-fra_Latn-deu_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikinews.org/wiki/Spanish_football_captain_dies_at_26",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "188c8c6492a9ff0493dcec6d9dd0ca63feb04625c6f750b2eff2ffb6df6c2efd",
+            "output.answer": "efd4fbdc477e09a99f267757e747659cbecdfc4b3f5cd88626336ba786adad01",
+            "rationale": "ec8e645eaf80dbbc0589c096bfa6af29265d52e73f3cd3ed03ea677c179a14f6"
+          }
+        },
+        {
+          "id": "flores-dev-369-370-eng_Latn-spa_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Dinosaurs/Triceratops",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "ae871b0a2a57201652dfb5d99786c7d4a9d6fb0aae339add3b53595493ef520c",
+            "output.answer": "d73dfbc2d029c05274bf16b5c2fa462d16fcbd79dabef31a048ebdbae96ecb41",
+            "rationale": "43b9b31ab94af238dbe1051f81761e9f6df673d94add65df3aff3fca69e49c76"
+          }
+        },
+        {
+          "id": "flores-dev-760-763-eng_Latn-spa_Latn-matches_user",
+          "split": "development",
+          "group": "https://en.wikivoyage.org/wiki/Hospitality_exchange",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "f3a07aee48f8ae194513093931bab73c964e8f925c124716d0d06a9d3e178e07",
+            "output.answer": "5a9cc6c6680d430c0ed94ee72fed88b36610e2eb06218c58ea11a1a088851fb7",
+            "rationale": "409e35ea2690d997644ae336ff9d6a09b16273d93253e2a901fd21241a32ac7d"
+          }
+        },
+        {
+          "id": "flores-dev-530-529-eng_Latn-spa_Latn-mismatch",
+          "split": "development",
+          "group": "https://en.wikibooks.org/wiki/Fencing",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "cfba5dcf4c965beb5984e0b3c33065e496c9d522bd7c18bdcdc0844190df1b89",
+            "output.answer": "70a70b8136e23b745fe117aea189206828c5b1e94b6b53ed93714165a08a58c6",
+            "rationale": "72fbd67c4334cd13c9b57157f1fd0f9bc6e5c87d0db7de43ff1e420fe2203297"
+          }
+        },
+        {
+          "id": "flores-devtest-351-353-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:How_Things_Work/Flush_Toilet",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6c66e051d2a3b1368514949c297417da5b589c0b2a204920c39be1ba9108f854",
+            "output.answer": "15fa85ff5b7ce67dd9dea9ab3998740d153e98dbbd51064b513e9e8e928ff2ff",
+            "rationale": "21914e3bb54637f24ae0f5e197459b4f7786f7417ba0647257f2ebcda44e6178"
+          }
+        },
+        {
+          "id": "flores-devtest-611-612-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Fundamentals_of_Transportation/Introduction",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "e7cf8c8fe1f700840f94bb2e2f5a32b3bc14ba67b031ca885ae4d1bbaa3c4f69",
+            "output.answer": "8b77ea2e335c3a681d36e8e33bef9884b4af96d1d0e59d40c44c48101dc6380e",
+            "rationale": "f61a3f59e1ff6bb88c81e3ad5c6d0e5824a4153eb42a3aa4cee0d806252de6c9"
+          }
+        },
+        {
+          "id": "flores-devtest-944-945-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Izmir",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "315fdad398a5a5d6eb6b5663c71e937860b9c4762301ee7a05032c195e602a6c",
+            "output.answer": "8519cbadec939ec492f635536e65b9ba2db8bcaf7890b7afc017f4d0a9110b50",
+            "rationale": "e87c7f8ad008771fc36c4e43af832d3bb32a07c1420bd90329ee1977f46aa539"
+          }
+        },
+        {
+          "id": "flores-devtest-462-461-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/History_of_Islam/Early_Islam",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c18e3c8b5b304a49777a7ca1a7d68c8954e665e45ae29af575a2a907f2e9692a",
+            "output.answer": "28f1f3e8692c591f96e283c12aa46f3e94fbf9b2f29b6f258d96f00762af9aef",
+            "rationale": "0c1140156e748c9860db5e5871ad99d384f527c18893568d1db204c4c039fe2b"
+          }
+        },
+        {
+          "id": "flores-devtest-288-291-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Scottish_Justice_Secretary_%27acutely_aware_of_unusual_publicity%27_in_Kular_case",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "591482b35f2011764f10590a9c4fd06503c8c1ad17f6a9ed90c435f8b2134f85",
+            "output.answer": "08f0daaee3f24439ea361e1ff9c6b70c2102be2d05f1c764b5dd64f1c265874f",
+            "rationale": "15dd0c2ea6a79b429780011d6bcaf01f0afa012785204586169d857da4897005"
+          }
+        },
+        {
+          "id": "flores-devtest-847-843-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Horse_riding",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "15fc2a253c39bec1c00fa21ccb5ce2ed7405607f10b899c80c40b0be4320a155",
+            "output.answer": "cb5dc53a8cc6699b3b5e83ede0e4cad294e27bc04f16231ec08340b2db46cae0",
+            "rationale": "87e7e883590db75acb1aa82dd673a13e5bc463127c3af5c0994896d47d1b7104"
+          }
+        },
+        {
+          "id": "flores-devtest-997-996-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Waterways",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "bebbaf9a332ce06a8839476e6414361ce3f2fee9d68d9addc88358b5efbcfd38",
+            "output.answer": "043320a750b73df336a8545b325be1fc8df3cb9897c2ceea81b4c14ff485b4bd",
+            "rationale": "499edf84ea4db1593b085b6e950bc345a43839fd3b651b7a2d91678c89042d04"
+          }
+        },
+        {
+          "id": "flores-devtest-863-862-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Art_and_antiques_shopping",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "46c962eea45af96fe5ddc7e2b91815372ddb7c1748183e5193dcdc548d3a61a1",
+            "output.answer": "945192bfc1bebe3d0f21181dcfcbc5e8fa214b541173f852c2a99c9a67da63c0",
+            "rationale": "b6e59c0e9ad7732304c687accc6dddfc6e55869f7464f0f7b8f025eb86f283de"
+          }
+        },
+        {
+          "id": "flores-devtest-410-407-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:World_War_II/Liberation_of_Western_Europe",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6406e46e7257f4333cce706954c9b05c81321aca3ad3bb43b3c4ec2ca8dbb753",
+            "output.answer": "8001ca9f279a93075fa68ac1eec9186fcbdb978d9b9f33682490157ff091e91b",
+            "rationale": "ed4e281e6c99934b9128fffc91f00ac8b8e1da081aaae8e2a9613314894447b2"
+          }
+        },
+        {
+          "id": "flores-devtest-128-129-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Bali_climate_change_conference_begins",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "f2bd7db83d5c119ca59af0c50bc3853524ab5155e40aeb3c0cc01842ac18d88b",
+            "output.answer": "0ae8990852abdc14befde5f5a8685276b582990a30ec26df3ad92969fb24bd9d",
+            "rationale": "ed348814199a945e740fec3c73a8061eb5d8eac4b949e462d4cc776aa5d49d64"
+          }
+        },
+        {
+          "id": "flores-devtest-643-642-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:The_Elements/Overview",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "ff464c957e77fe2c5ac6d989af86ea796deb353203539e9453016453f2a10541",
+            "output.answer": "f8a21c901b42b2e7e995b5c05dd27bbc8199083053ca4bee5de54bd0e4b5b7d4",
+            "rationale": "aa248fa7e5fe754359410c8cd91d8bbbd9bc58a328d42fa896179fb10bcf953b"
+          }
+        },
+        {
+          "id": "flores-devtest-17-15-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/USA_Gymnastics_board_resigning_after_sex_abuse",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "017a5d6be72f8db547aa4e0fc17933db3e925a23f8a9414349d109adccfa49fa",
+            "output.answer": "c3cd56b3742cf53c8d3ae7688aac525de7e6753ea5f83b80e8e4df50894bc9db",
+            "rationale": "b39941d7220bac76f25c78bda8a1d935fbbed58a0a5d7200394e9410e000dd5f"
+          }
+        },
+        {
+          "id": "flores-devtest-924-923-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Cruising_the_Baltic_Sea",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "b27dbfab1b47df477d3370de7d43be8f677196a505ac6beb93ef26bc5e4c682c",
+            "output.answer": "c1bb00e8787fc6236610cd4393fbd09b050061f2e10c59e3b0d9bb9a6eb1c6aa",
+            "rationale": "9bf4fdd24ffa2b656b49b3c885313146b30645b672409d6df051ba4c463884d5"
+          }
+        },
+        {
+          "id": "flores-devtest-109-112-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Doctor_to_be_charged_after_mother%27s_death_in_Ohio",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7c96305f9abcea5087b84ffb67962c84dcb6e810faedb96e4f1d807f1b3a7443",
+            "output.answer": "00b59f2a753fca093b50b0fd9de0fec1aec0fdd0443f19e333c7c8460a05027c",
+            "rationale": "a5bd541d5ec3d8fc13e22c2229ab657fb545b856bd1c549cb9dc602448f18eef"
+          }
+        },
+        {
+          "id": "flores-devtest-966-965-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Plitvice_Lakes_National_Park",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f8349bc153a5d2fe77cea4e1a2b5a4b358882e90dbae7cdd883834ca612bc941",
+            "output.answer": "45bbfa9d62bec0aa321b2d127731a350c816a6822d20b8e16145d56c159015f9",
+            "rationale": "eeea5674771648307c3c6632f5e26d4de8d4e268b365ddb9f4716cf967d2b30b"
+          }
+        },
+        {
+          "id": "flores-devtest-19-18-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Former_U.S._National_Security_Advisor_Zbigniew_Brzezinski_dies_aged_89",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7ff077a37bfe17a76acc872eaf79675523ab8566662a988dfb4e396046264595",
+            "output.answer": "03eae6898f4e99508f29bdd0fbcea75320f061fe3637ea62b500272dab469312",
+            "rationale": "c60946de6a5abf3ef0802d0862c0a7bf0c228f708ba5eccb1112820b845011c6"
+          }
+        },
+        {
+          "id": "flores-devtest-370-371-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Cats/Ocelot",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f10ffcf7e7085651e1419c8a47416016ac119dadc980fc06c28c074a01e9ad66",
+            "output.answer": "0c406a3333765accbe126a699ca3e26fd17c33cb2c2ab4f545fc7af01a61f40b",
+            "rationale": "c2add633244077fe62b1960899efa28f4014ea42f1e0ed8a9c24eb7fd8d0435e"
+          }
+        },
+        {
+          "id": "flores-devtest-3-2-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Toronto_team-led_research_on_Type_1_Diabetes_%27groundbreaking%27",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "367674a8ac5b83d1d79812f480a5fe6c1a77607b4ee8737d858ea9ce2b1317a2",
+            "output.answer": "d3f2109460ba59b650df0ca251e76295986a60a5e27754517aa62209f99dac93",
+            "rationale": "fe633d48665c9571b78bb1a0d91bfcdc1909b53258f09f1c4a0f750306aacc05"
+          }
+        },
+        {
+          "id": "flores-devtest-927-929-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Advice_for_nervous_flyers",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "cfa13f7b7cc48d08c94d09ce9fc4b6650b0b75f1f46c40d05c5225ec12f1ad4d",
+            "output.answer": "55afd2e1712d2d5c657bbd0dd7d48b5ea5b7c558a8b3195737b91dca41dcc327",
+            "rationale": "8e408be77b9cf6b2a28a47a6f4a6b29cb992a68d055cf32d34fd176e7704c5ba"
+          }
+        },
+        {
+          "id": "flores-devtest-234-232-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/2009_Shri_Shyam_Bhajan_Hindu_religious_festival_held_in_Hyderabad",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "64000d5753cabfcfdc29d5f0dad1a3f2920e469b7181801cc1dba59c265b0475",
+            "output.answer": "9d3ae43d293b31f4db44a47a59c9ad948d5112432c7558d01c95a9359ca048e1",
+            "rationale": "d78a6e8baacb51c1ee138280f3f87d39af51ea9f3b6a3c076e2f34688f7cea3f"
+          }
+        },
+        {
+          "id": "flores-devtest-806-805-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Winter_driving",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "2b452968f03b29dd38c76cd630ab156e707bf0f6d49196230c3547cce36eb98c",
+            "output.answer": "aa564e2c46d5fef5eaaf47357b2f3df838d224cb68323914d8d6a65db6ea97e7",
+            "rationale": "3d53fbd0762aeb379e811926ac76fcce831c66cf0964e36ade60119499956d0b"
+          }
+        },
+        {
+          "id": "flores-devtest-572-569-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/American_Revolution/The_Declaration_of_Independence",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "50fc92d9aac8868409ff33feb0bf4a80a888076264a6f64f1f605afc5e6a1a32",
+            "output.answer": "9a0b227f3a152b59250b0eda4d65cec0e143176ba95b683df39afc51e5227407",
+            "rationale": "67c0e78e0f9cf88e774ba2eac075cccacd897a29ba0d0065a45c683c3975f42c"
+          }
+        },
+        {
+          "id": "flores-devtest-350-349-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Book_of_Fun_Science_Experiments/How_A_Bath_Fizzer_Works,_and_How_To_Make_One",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "85f95e05824d2c7b57299dffa3d84c743e1874b928b0f06c023a2ef4ee3ae5f0",
+            "output.answer": "42eeba5390a6ea1bc4c7631ef131275257dc36b9964f76ec0027f974001e632e",
+            "rationale": "28fe447b5a55ea74343a50f08285fbe284574330b5b94d9c806a24d70d40c434"
+          }
+        },
+        {
+          "id": "flores-devtest-113-114-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/India_struggles_with_encephalitis_outbreak",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c7d58d1adc5f152a1cb3e1e59d72b17cf3b0638e066909b48131f2c202bd300b",
+            "output.answer": "fb696053cdec50061b2b72f27e7feeec23f5bf6cb307dd362eef3b6c4f339c82",
+            "rationale": "8ce5a51ee642e4ab25924be8150e1698a0b99cbb01bc5114d479f921a03d7210"
+          }
+        },
+        {
+          "id": "flores-devtest-457-458-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/French_Revolution/Effects",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "ac937987df6f4bf219c6caab3ee6bb21d70e45dda0f96b7487cba531663bf786",
+            "output.answer": "971d5a475f3563fdfbf331533e7ed068a970a4d566fd9085e3d83ab1851ebedd",
+            "rationale": "56a7a0be86dd2b15c1f4ac9985ac87e555fd59690f0225b8b977cd5fdad76c8a"
+          }
+        },
+        {
+          "id": "flores-devtest-970-967-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Meteora",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9ea553ac5d7e317e10f254c21580d70df82083b48fdfb6c1aa6e16df0487ea95",
+            "output.answer": "c3a410ed5b5f0ca36d3de6c7ae06b89800002cadafc4d4fa26b20e5ba2501222",
+            "rationale": "ccedbdd35532ce35d77ce96ced19aa9c8473b65392b6423f409ee507e97b3581"
+          }
+        },
+        {
+          "id": "flores-devtest-448-447-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/European_History/Europe:_1918_to_1945",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "be0b6cea9e09fafc6d627659625d0a10a00aae0382494ef6cc586110d3c02caf",
+            "output.answer": "cffbebc731e72222525bf77db303f726fd7cbfe9cd1bc6526acdd80c6ddb41ef",
+            "rationale": "1677e6b04979811fa945f4caab599e7e50ee83a38dac79aff322f496fe3d0c50"
+          }
+        },
+        {
+          "id": "flores-devtest-881-883-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/War_zone_safety",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "d988857e179af382ec2a0a5a6ac78bfa51555f6372fc5d4ff1df5c5a86845174",
+            "output.answer": "a27ce46868938b667eee0fb3ba499c0174af69b0c89fbc61c2918b099e6e6067",
+            "rationale": "de84b4ce785fdacefb16e38a2d99e3603e49199cfa046983121e95c534e54584"
+          }
+        },
+        {
+          "id": "flores-devtest-749-747-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Paraguay",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "0afc755f9e6fe1845f104192cbd251e1c70ee9e6472253db7907a067ef592477",
+            "output.answer": "6d5c579678fcd0cb7d243afd74c300e8b14a78c7c864203659abab3fded18aae",
+            "rationale": "4f6de9c90037c45a535d14004f6c9379d12a8c8002c8bc7da427e560ca4ddf7f"
+          }
+        },
+        {
+          "id": "flores-devtest-988-987-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Japan%27s_Top_100_Cherry_Blossom_Spots",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "51161fd3b59069137ca370b0f1b6289baf703a5db6a7072288e7b4daa38187ed",
+            "output.answer": "d55cf48c1c126618679867ed75d7e8750199846aa7ca3b450e7e06424431d66f",
+            "rationale": "fd363a1fbdc8c0d270326e2d93c0748e6a551bd0dad0ceaa69b896821322af9b"
+          }
+        },
+        {
+          "id": "flores-devtest-922-919-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Boating_in_Finland",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "aeb7e22914d5c28ab2febb7f0f2714ec08ec757ce9d67bff91a6be50fea36c49",
+            "output.answer": "b7f42d77d05e65f3ae7e08694b959448945e879b756d2d93d35d1197b7115391",
+            "rationale": "df625e68b4232a39e925aba40cdfbdeac927cf0b447213a8ec1e0ca98c087e25"
+          }
+        },
+        {
+          "id": "flores-devtest-518-519-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Communication_Theory/Uses_and_Gratifications",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "5b241de8c28989d052cb5ad156c29067dd24938b1e45962296c33a6b8cea3bc1",
+            "output.answer": "3ec28c7901b22eb1e13dd17af44c38efd93434c87656b9e867e0fe72cf7352ce",
+            "rationale": "a7e47a2ef8d54d1749442c852c50930aff6e8b6e9daeb9f0c157fb200c8f470b"
+          }
+        },
+        {
+          "id": "flores-devtest-263-262-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Economy_-_Bush_toughens_up_on_Central_America",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "cf8bbd422d87d9735815a9f6d581d66e55454527c7fb1b2bba9a032f8a7fe2b1",
+            "output.answer": "0d69612b49caeb037b7271786f375eb784cc01b5e33799baf364a6b78d1120ca",
+            "rationale": "299781ed95299fab9861cf1acacdc787945299aacec771e2b93dfa26d7605653"
+          }
+        },
+        {
+          "id": "flores-devtest-549-548-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/World_War_II/Battle_of_Poland",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "ec4534662611e0cd5f0cf86be2995f33db543b00e83b447aed30b4b328110282",
+            "output.answer": "1d00f16f53cc073062a1a7ff6c6cd7eea8ab5422c613f73bae9ddeeb7f4e2c4b",
+            "rationale": "f476f7b7baf5be97e3c4eb7dbebe5805394d5de595dfe075b7d175fb4126c282"
+          }
+        },
+        {
+          "id": "flores-devtest-856-855-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Cross_country_skiing",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "355019c679b93795172bee90539e25c5613434410ce7748960b78e3ad7865ac7",
+            "output.answer": "94abc126f06265544dbdb3e6170c9cd69c427884e6b032976f1e795522f2858b",
+            "rationale": "a196c007052fca0fecbf8936e23221381c0a37d9e00010387c686b1bf307d224"
+          }
+        },
+        {
+          "id": "flores-devtest-498-497-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Introduction_to_Sociology/Society",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "ef91aec9c8956ce3456b7b6bc2f81f5ef7002dba7f26f7a75a1f2c9388c6d9a6",
+            "output.answer": "45fb2170546508d5c02affaa2e2f5575272b83683fb3290d5464ba1ab384e5b0",
+            "rationale": "25f6a5f16d83f343ec8221fbfd6bb8bf9c44df98bbf02a8f77d868aa6a730c0b"
+          }
+        },
+        {
+          "id": "flores-devtest-850-852-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Downhill_snowsports",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "12197a23dd13ca14dd8f969cb71e74cdb3ae2c14fa0c7d7d8543448d68eeb26e",
+            "output.answer": "1261613e1b3de475cde3aae95156e5009430bc09b0408369186e7c80afc6f259",
+            "rationale": "ea5ec2f4a09baf0cd8125e1418a2d7a2b9923b38aad5e248cc7c4fb104f34fa9"
+          }
+        },
+        {
+          "id": "flores-devtest-983-984-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Astronomy",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "fbf7f2961a32a2597d341ac4a59477c5b82d28417b22cac9d3a0779b4a707140",
+            "output.answer": "b6b6b843e9375e589bc1e443c2baf5092f4d1407c8f3bd984c6705a1d0b574b3",
+            "rationale": "3d0558f23fc051e8216b432b2aabaa4f3289605ef03b9a7bec3a822182014a77"
+          }
+        },
+        {
+          "id": "flores-devtest-219-217-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/No_bomb_threat,_hijacking_of_plane_in_China%27s_Xinjiang_region_according_to_Afghan_officials",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "797344d60721513c3c76249cc251e48f07a99d6650cd84ba37c2d6fe4a912914",
+            "output.answer": "365fbcc591a6bdafa4de55f15d5134f5517d01219be538ed50c08836c14c95fb",
+            "rationale": "4d03ea3195ddef45b87e165ee4fda7f8b23ac9235248d4d2dc960cb6e4831971"
+          }
+        },
+        {
+          "id": "flores-devtest-196-198-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Photojournalist_photographing_Justin_Bieber%27s_car_run_over_by_another_vehicle",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "43793d58de3188476a963b0b05d108bb4ce032a83da83ad6ffc0aae724fb20cb",
+            "output.answer": "20d34df46808cfcaeeee59fc7ac52b03d364c26051163a15266782a39af916d8",
+            "rationale": "74b2e973e07a705970ecbc556735dcce3ec64f59201a05d1edf0a57c6fd68eab"
+          }
+        },
+        {
+          "id": "flores-devtest-602-600-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/General_Biology/Genetics/DNA,_The_Genetic_Material",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c206bc72b798a97974d34cf3f0faf42008f5ff5a419be58f38bb2082854919e8",
+            "output.answer": "2ad413bda346ea0439d41e99912387d45c2d497d406637d4c8fb9fcb57f442c1",
+            "rationale": "7f7d50aabe95dad874f6bf36018a3d1abff0c1d3130c1aa92f00c99b01bd30ba"
+          }
+        },
+        {
+          "id": "flores-devtest-523-522-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Communication_Theory/Nonverbal_Communication",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "fab55efb177182d24a77fd0291bee1cec7d546ef145974254c0bf61835ffeac4",
+            "output.answer": "15af9c281560027b6923ce171a36255a2d44a3c599d039a964d4c631b6769dfa",
+            "rationale": "4e59c1473e08d8afbf2814ecb41bec168434040018d6e40dccb8202f6554312d"
+          }
+        },
+        {
+          "id": "flores-devtest-643-642-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:The_Elements/Overview",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "45626cc8a284221404816c44c7c41a2ae847f0961256543e0faa49b78f5b8f29",
+            "output.answer": "1c8094471f8c3ee2c580d73c0e80dab185fd260e03b08a96957a2faa79e3f8a3",
+            "rationale": "fd13abd1b4da73642e0abcde8416339959c1ef543e3ca9f95920dcd81f26da22"
+          }
+        },
+        {
+          "id": "flores-devtest-860-861-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Travelling_around_the_Schengen_Area",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "dda172837033994ce1e1fdb5f280df4230ec668bbabafce0f9301551f48dd6a6",
+            "output.answer": "db8b4799964b295293a25e6d1119dc9be362a93716b84bb25712f0c9b3222c00",
+            "rationale": "f9a3dbdf66a435ea30f48c9fadbba5c0d05bf39e82f0281af43dc87697f3ff83"
+          }
+        },
+        {
+          "id": "flores-devtest-379-381-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Biology/Kingdoms/Plants",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "88deb590e0f1b0c143501e23d6400d9586f7245b52bd885e506ff0ff50f6b3eb",
+            "output.answer": "a82c1680b4ea9e5f746aed4f61d3cbacf199d44ab20e8f9f19c2693a348163e4",
+            "rationale": "8868ff7cb6a309313a8ee7223f4f6a837ea00d9d6b622a85e5a8c45e40ff6def"
+          }
+        },
+        {
+          "id": "flores-devtest-972-971-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Mallorca",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "a98d9a156b952e36b63b9d26bbc4a7776baa764b323e785ebbdc4015890e042e",
+            "output.answer": "505472152a105836c66803fbc5e9360bbd279110be04285129e6c49a298f81b1",
+            "rationale": "23fcf9d966f5b1443880eb9075fe9c82101139722908ffca8fa8c834312e35ed"
+          }
+        },
+        {
+          "id": "flores-devtest-664-665-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Managing_Groups_and_Teams/How_Do_You_Build_High-performing_Virtual_Teams%3F",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "088513adc7f590a51f3caf169762e2faf3b3ac6c056ff7c0645c09abc09c0fe8",
+            "output.answer": "2485f18c80b7526156e5e5f78d69d44bf5c392f636bd2c3f4b0dd24c7088d122",
+            "rationale": "46614656c77af6ec920744d7410108b4f1a65e7f1c05c33d532dde547bbf4c61"
+          }
+        },
+        {
+          "id": "flores-devtest-237-238-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Nintendo_unveils_controller_for_Revolution_console",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "98e626ebae281f8e8f45bf9b0020e1c93c1251c4a73428f05dae3f10b53063ea",
+            "output.answer": "2cd8950a6a6ca92f1dd924e8741a0ee3616e1342f6bf30ab4c2f6becb7820e8c",
+            "rationale": "3d53c5ddee33be7060929745feb36dbc3db9ae2a128832e475c6b458eb14a3ae"
+          }
+        },
+        {
+          "id": "flores-devtest-762-761-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Montevideo",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "17b63672403bf85992d8bd32434de90dda57102368cb97773522a85f324d5dc4",
+            "output.answer": "424a5abd7b70234df62484b07977e7158ea050aec15f23088daa6ba28f6e55c6",
+            "rationale": "81bd3fde5407d957cdb125562fd9cdd91620b82c4479aa644567049d55ddcb5a"
+          }
+        },
+        {
+          "id": "flores-devtest-367-369-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Cats/Tiger",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "371cd37c26cb73cde5644db2f17b0e7b2b85de874f5bef075b0c2d8606704580",
+            "output.answer": "1417ec8ab7c4fda8ff0a39e5b204eca9708ce24f6659a544333a38b7c27429af",
+            "rationale": "4bc1aa47dbae05aaa76e6021d246612f304985fa263dc8e3a4c26859901aefe3"
+          }
+        },
+        {
+          "id": "flores-devtest-252-251-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Large_earthquake_off_Japan,_tsunami_warning_issued",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "ca199ad1fb3e07f60cd35b4480b6489d8b8dd49f785800ca11690521917f1d31",
+            "output.answer": "4f3621f7e7b3a317b2434ce49f0c8ab859dd4d58a067c75b00518fd9efc2a0d6",
+            "rationale": "b8d9bcf7a762227f33938a9e2292f23dd259d7c7a7f23bec2e7b454667346f9a"
+          }
+        },
+        {
+          "id": "flores-devtest-75-74-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Canadian_Prime_Minister_Harper_agrees_to_send_%27Clean_Air_Act%27_to_committee",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c8da83d2f511a2acc3a8bb4cd253976595c68cf04ee5d8f15eb74f7a63a46cce",
+            "output.answer": "661c9c6d27eb3b5224a3a073a22791c8c5c8283571e93163e3ad29aa09850679",
+            "rationale": "9c8cce0f52d3790a67761a2bb710dd876f78d71d17f612cb8c6dccf4bb8d1752"
+          }
+        },
+        {
+          "id": "flores-devtest-487-488-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/History_of_Technology/Cultural_Determinism",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "8700ebc82ab270f14d2e64d94eb16235f1998dc6159621f093891cbca937753d",
+            "output.answer": "6fcba295fb23751672ae1d01db13a6061ee4f03557bd796745e51b54de127dc6",
+            "rationale": "6c244d5d4f6d9c3621ecf90fb172742c7c1d59ad5a83fb07e6b85d52761104ce"
+          }
+        },
+        {
+          "id": "flores-devtest-406-403-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:United_States_Charters_of_Freedom/Declaration_of_Independence",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "ec169224e8fd3c41b9eae70dfa3fe73669deaf66ef97437bcaba7c9b157c23e6",
+            "output.answer": "0fae55bf4e44f94a6de072c54bb9209d471864f2756dc4630eb0fc608616f1a5",
+            "rationale": "0799866bf031d1383d81f78ca495941bf5722a1e60eb7f87a9d493afeae16df9"
+          }
+        },
+        {
+          "id": "flores-devtest-936-937-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/First_and_business_class_flights",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9608e9480acb39234f09877b2127dbba4a5f353953d09a4cc5e0fa45ac8ef5b2",
+            "output.answer": "a2bac36196c70f2dd2b7a55136ce1080963063ba9c0a133062b008870f90aabf",
+            "rationale": "3c5549b1cb626a185b61ec00d5bf681e097e6a4a2a575d905803cdcb0376d408"
+          }
+        },
+        {
+          "id": "flores-devtest-684-687-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Blended_Learning_in_K-12/Blended_Learning_in_Grades_3-6",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "12611195b8d99a10a0024fff67c1e9405e0698748b91d6876777f05c0d716ab6",
+            "output.answer": "c2d1b3ec61ce6ceed56b78144a0af67dcca34d09d547b8192e207bd6b151239e",
+            "rationale": "6c85f874c1275a618c9308f42ddf933865dd1d1c5c5081a6c68c8b686906cf4a"
+          }
+        },
+        {
+          "id": "flores-devtest-464-465-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/The_Seven_Wonders_of_the_World/The_Great_Pyramid",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "8502c992fd33caae8e85f7d25dcb04c9ecc3f6412642b65128d2c0ff6208298c",
+            "output.answer": "a18dbb92e056dd124826c56fd3b7960024ed8a6695480e3579a60763d4789da1",
+            "rationale": "533e460026658576df14aa11f616e56e84e2cc81180067be5df7b0f23f50017c"
+          }
+        },
+        {
+          "id": "flores-devtest-502-500-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Introduction_to_Sociology/Culture",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "992502baaf25af9a18a86ead4406a1961b8ac3796c710b07eb4637a89fea7b7f",
+            "output.answer": "754ff96b492f25f714036d0297b4f51ec1879560df39d5fbc50c14c6042405e5",
+            "rationale": "faf971d4efb939adce1beacb6db20b8da1b3e98f8f14fe8f5d0e18e2a158455b"
+          }
+        },
+        {
+          "id": "flores-devtest-539-538-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Yoga/What_is_Yoga",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7b4907907296734306ce76a10d6732ea8f410a8c437e19af620961308492c75c",
+            "output.answer": "6f9ae0ba321956d70739137c63a894826ad8b62af19b16f48a687caf10d9682d",
+            "rationale": "9cc3a4f9371dd226d16b9d6cca457bcba0fbd89c43e79276603d7989fd22e8ac"
+          }
+        },
+        {
+          "id": "flores-devtest-1009-1012-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Working_and_studying_in_Japan",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "5a4501021e0bb1ce4d64a65ef51a2fe2c456beb6621c641484755457f9bc8e8e",
+            "output.answer": "c941ed7313f0af89a782b8cc41744f65e3aa96798b3c1ecf52d967729890f906",
+            "rationale": "e86b01b0e39a31c91818bf9ac3317935927718307f7e7632ae335959c03c632c"
+          }
+        },
+        {
+          "id": "flores-devtest-772-769-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Apia",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "566c1bc3cd706fb00345cf55aae80b286e1baea1f75a1d159750cd6c435bdb00",
+            "output.answer": "e6c7bb3ac801b0b6ed4a640ae6c34b91829c864c3f43123965b63701ed0b542b",
+            "rationale": "fab0bbaee0210cd1611e106a3e1a83f252e08c1de3935ace3a2df6d73a0f324a"
+          }
+        },
+        {
+          "id": "flores-devtest-426-427-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Asia/Taiwan",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "24c2d2177bd4b800b5904d5e188f009534077146d20b14468c1e96d37c7d9b69",
+            "output.answer": "5bb8ea37ef046a6433f0616b24ccbc0f5f81305c3ac2f32a74cf527b726c3148",
+            "rationale": "6f8e178e36916e935e42312707cda5f529ddca21db016f02df5fea6878510974"
+          }
+        },
+        {
+          "id": "flores-devtest-432-431-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Modern_Photography/Format",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "2f6ddf8e51990cfb0b595d783d0a1235aca8901070d071f27d2dd005403fd36a",
+            "output.answer": "b09f58412ea469ab517352f153a85b5c54acedc50c28c0c009dc77c167d44805",
+            "rationale": "149abfcc0149ce405f4b428147991d37786a3cc6b0d2c5307abf7cd5f16d5d6a"
+          }
+        },
+        {
+          "id": "flores-devtest-192-193-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Mitt_Romney_wins_Iowa_Caucus_by_eight_votes_over_surging_Rick_Santorum",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "3b3464782b4c5c7d5530008c251f77c32496407b6f4b1d63989fedc9fa38aa6d",
+            "output.answer": "8db4ebb93713ff84273f3d8bc7e85ed8e5a3b53da6c1edde88d6fe12babe6651",
+            "rationale": "b542de970536ff47ff021c07dafe34ebc625a5d1f1ee660cc599835b926b12db"
+          }
+        },
+        {
+          "id": "flores-devtest-641-639-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:The_Elements/Mixtures",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "0691b16ac457454cc4a76d9db3975c70941b5277a9ce31e2f6c3937cccb0a593",
+            "output.answer": "b0bef3ac78417ae7aa1d4caab6ef294a90ed37cb8940315a6227e07c88092f7e",
+            "rationale": "6a20837cc105ec467ad8460aa59f1e2ab50857cc3b18eb1f743111d36e4937af"
+          }
+        },
+        {
+          "id": "flores-devtest-648-649-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:How_Things_Work/Nuclear_Bomb",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "823f4d0dd8835617d483c0bb88cf988378b9a7b31287caa821a4c9a3efe6e1af",
+            "output.answer": "11e85174a561fb227e6c67e99b68c5aacfaa68edf658836eae24d0db008364fb",
+            "rationale": "3294ff753e10c6d4b01a3e2444dcd3a90b0da8ff197b123b44bca3572d2dabb8"
+          }
+        },
+        {
+          "id": "flores-devtest-128-129-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Bali_climate_change_conference_begins",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "5a0cadd5c128d1e80b5683c70c16716f943095ec3f258fb0a720f15b3b3353b5",
+            "output.answer": "f9ec407b5d09cc0c39a44e9687a46c802704d0c34f5d158c7c364e89ff3ce2dc",
+            "rationale": "b43481a4c27ccfe7479e9a95cc73b5f87fbc6af807fae5661057de1478a0b87d"
+          }
+        },
+        {
+          "id": "flores-devtest-980-979-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Persian_phrasebook",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "3eb8a279b7f9180654f4b85c27ff7c2e450943f28a61f09f10e88e44e8fa3a5a",
+            "output.answer": "5a66fdc6e0349b74f132260255b27984a32b42f0e3a2d028fcdbdd8e8c2ff666",
+            "rationale": "6fef30117cc2ef6986edcc7faadffe6e8dc2936cde744826392a8664f2903a4e"
+          }
+        },
+        {
+          "id": "flores-devtest-602-600-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/General_Biology/Genetics/DNA,_The_Genetic_Material",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c206bc72b798a97974d34cf3f0faf42008f5ff5a419be58f38bb2082854919e8",
+            "output.answer": "719e7f074965c03ec1f5b811d0206bdbd930d4cfc1a22ef40e68d312a7123f8e",
+            "rationale": "f30ae02dbde7ec05145f912d20ec249a8a33bafbeb848cc199bd602f654a92ff"
+          }
+        },
+        {
+          "id": "flores-devtest-146-147-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Official_results_say_Namibian_president_reelected_after_polls",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "49731c6906e95bfb595db6a992631deccf54087a60ab0141ea43708baf1ac34b",
+            "output.answer": "dd9a09325619d3dbd9c54a4b7522f3e6a0332314ec328dbe6a2f20c9d2d88927",
+            "rationale": "468f190e82579dae816786a928bfeec54ac1226d4ced548ca86db621e0572e10"
+          }
+        },
+        {
+          "id": "flores-devtest-758-757-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Falkland_Islands",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "255894418b306657001eb5cf1c1782772682a91fee9a81899dd1b88288965d73",
+            "output.answer": "c2959213af2de92e006d8c82f243cad4005481e906da2fa78100abb9e7ff226e",
+            "rationale": "f1807ab443b3b22a99a67692db2888c1f719608cbce7b89595265319ffd3eaa7"
+          }
+        },
+        {
+          "id": "flores-devtest-208-206-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Haitian_cholera_victims_threaten_United_Nations_with_lawsuit",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c3f1c620b7f367b204b236e36021a6057433a96e6f35e0507380eac45d92a94f",
+            "output.answer": "fe9c7cc798f000700100e366d9168f00d6c97b4c5e5c998ce93dc68d1d12c0fb",
+            "rationale": "21b96ac6d0645812a1519727b72778c09fa538e4eac90b2c31cef374f96a520f"
+          }
+        },
+        {
+          "id": "flores-devtest-428-430-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:World_Heritage_Sites/Machu_Picchu",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9eeb6efa93561b7da13634d2ddb1b6d502a77c3060883eca95932ff5f3ddf48d",
+            "output.answer": "5616fbbd5badd4fcfacb2c0107894bb96da7af951ce5d2e644d7436a53639f28",
+            "rationale": "9e6c2291b8eb32dbf0a9a8d7fd87db6163622a62ca26d4ee86b0fea73b3a7ecf"
+          }
+        },
+        {
+          "id": "flores-devtest-296-295-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/New_South_Wales_government_starts_trial_of_hunting_in_national_parks",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7375d1dfa6ac6e92181daf53fb4623e0699ada2e685adc2be87c03d22b8cd0f7",
+            "output.answer": "a17918e4d3d92b1ae97a86021ae0bdc1441a184d2c95dd91dd0eb2ab4fc51767",
+            "rationale": "db8f9443707a25ce8586c9dae1b6f25265e559f23a794a362a0831635146d222"
+          }
+        },
+        {
+          "id": "flores-devtest-446-445-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/European_History/World_War_I",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "0654aa742aa10e86bc37a28d4ab405aee6b2d4a4b650951913bef5d55e62198e",
+            "output.answer": "5ea08c6226f09c6c7e7607bd20c544b9b166be91f4be5ac9dce5f6abeb9f1a2d",
+            "rationale": "58e8e2770226487ae297ddd58ce06b3f01cf0e7c3d59e20d2605b6d0b354b60c"
+          }
+        },
+        {
+          "id": "flores-devtest-27-26-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/US_President_Trump_announces_troop_withdrawal_from_Syria",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c12d5b6e8406eb17ab923d779cf97c525a4ba90a035d848515807477727d112b",
+            "output.answer": "0f9ffbbae7573d984970aaae04507abc5c608e5b8e3a624be74cee463753418c",
+            "rationale": "836d651d748975f8f66ba0262660d889b7b5de6aac77479c40acb448242e7a98"
+          }
+        },
+        {
+          "id": "flores-devtest-604-603-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/General_Biology/Genetics/Mutation",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "612d4c017d7a04b56c6d06a99b70b739e726a31ce36eb0cd914397e8e75a6b5f",
+            "output.answer": "db6e07c79bedc9e0fcd50fb60e68d11fdd5a2a510c18253293f64715b06b6110",
+            "rationale": "e8330c7019f6f1e52742722d2b21f0a428bf003c4ec7735c7af919a19f8f9f9d"
+          }
+        },
+        {
+          "id": "flores-devtest-246-245-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Space_Shuttle_Discovery_launches_for_mission_STS-121",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "8e797fe866328ad6fff1bc775c24e557d54c4c6b57907e4bce3633e24970babb",
+            "output.answer": "9d711a75d061270ffc9e8f42c1b412a993ffc598a535d24dd3edefbd32d15922",
+            "rationale": "f3fdbb4d81efa5870963cddb3b14f4ef29a7399edd8c039ea8fee44145547d56"
+          }
+        },
+        {
+          "id": "flores-devtest-597-599-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Animal_Behavior/Biological_Rhythms",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9725f22c5221f214bc5cf7ac3b4464cc1705a6115405b03432443878ee3f29de",
+            "output.answer": "6082f5f099b2ec776643dd960bdcf7a6622ebf049297ed214b281133a1ee501b",
+            "rationale": "a780fd05f2a8a0d9263542db2aa030ddee0993322032ce758f44da361e8d708a"
+          }
+        },
+        {
+          "id": "flores-devtest-418-416-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:United_States_Charters_of_Freedom/Constitution",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "bec6132ab096ceb570c068295b5b73b6d2f07d2b187655c91aa06e69da824baa",
+            "output.answer": "44043035e8c4b1585bfb0860d0eaaf102a387f65da3fb659c01eccb7bd614d52",
+            "rationale": "f90b43753d13d73086887592873ff56401adfd96a6666f496e306dccb08393cd"
+          }
+        },
+        {
+          "id": "flores-devtest-531-532-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Introduction_to_Paleoanthropology/Oldowan",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f4f50e8802a81ba734a598fc938497fbc7ab8852cb73b9001f2e359723a26495",
+            "output.answer": "44081cb40782576e9de540fb563da279f787b3c56b98f36e71967e191c4596db",
+            "rationale": "7cf4e0e3c3bf0892afa71b3d6cb84228070e2b90b15030286328b1dcd05288ba"
+          }
+        },
+        {
+          "id": "flores-devtest-387-389-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/Romans",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "3c7f09d112a41223a2ae5a9c2e5dd4e77085e1f350bdc0e832c9441c3155313f",
+            "output.answer": "1a91c3df596fbe6b0662c6f4fa876dfd4b0f291b78b38ef1fb07c42bb04409d5",
+            "rationale": "1561bc103fdcd5c2db7b165879fd7c2621e0baa9aa297a9b00bda9825e6f1d80"
+          }
+        },
+        {
+          "id": "flores-devtest-392-390-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/Babylonians",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "11ae7b41ebe96b8fe9a3e3974d46acd97bb60eebbd14df709811a40b367bdbb6",
+            "output.answer": "0c22b7afb0e39ebae87cb5dc71c63a91d41c4566b0fedcf0e3506d81f402bdf5",
+            "rationale": "ca02846e8b63ff00f8bba1375558e73e04a5685a958dfc6f9956db473016508d"
+          }
+        },
+        {
+          "id": "flores-devtest-341-340-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Researchers_report_rapid_formation_of_new_bird_species_in_Gal%C3%A1pagos_islands",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "5ea9a0aef0a09fb11b6dfe00fdea25f86a4b099a2696384e534f0563d20e5e30",
+            "output.answer": "1b3514f1a76bafd0aab3b86a4d65de57b0f2626f37c43f7815622b83235dc61e",
+            "rationale": "6cb909c58e660d11d179fd11a89dba5bc167426ba26c6a18ea4f699f2f39b2b4"
+          }
+        },
+        {
+          "id": "flores-devtest-536-537-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Lucid_Dreaming/Induction_Techniques",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "99df9e6df2eabb8269d494a174d77e4a7c10fbfd89c268156ab7b36020243c6b",
+            "output.answer": "906048539c988c73efea6279a4e358ca6c44c3a9de0fb0e4bef9dd2a95ff57b0",
+            "rationale": "67d9b531c07f900ab366293390ccd8ea1010a3b2e224c052810afe089380aea5"
+          }
+        },
+        {
+          "id": "flores-devtest-924-923-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Cruising_the_Baltic_Sea",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "abecca3b037645339249feb756955cdc52db9c66a1686a58b9c637a20051c53d",
+            "output.answer": "fc85634c128f955c98ba7bdc03c8532e4d633d10ae5fabe136e4b544a567dda6",
+            "rationale": "6807f6674992ba9545b2f9198eb6d93e14bdacb85009e7f5cdd0580434e0783f"
+          }
+        },
+        {
+          "id": "flores-devtest-994-993-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Beer_Sheva",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6d07286e89b4ab38859f03909ff7e7a3c7a776c744bd2ab4a7505241d512ba3d",
+            "output.answer": "cdf93a64a5b8aa3630bcc37402974d84f8c34f0de7c242e9c1abdd754ed136c9",
+            "rationale": "906c1920143d40932e022d5e24285aebff1c7329b1c67b690b741657aa292aad"
+          }
+        },
+        {
+          "id": "flores-devtest-62-61-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Funeral_of_Pope_John_Paul_II_takes_place",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7974630ddb78241fe1e36c0b0457d17eace546ce969e5611d5fd45d634ab4d1e",
+            "output.answer": "2af34c49ceebc50e9ca93752b8e31e76a57a04069b2f9a0a05385f6316c0c6e5",
+            "rationale": "be6b877f825b89b0428ac855ac7d131d48fddd72b86949492c4a34905d5d45d3"
+          }
+        },
+        {
+          "id": "flores-devtest-544-541-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Yoga/Yoga_Tales",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "756b8f3919f8303baa58f84fb2e9a4e0e885c98d25fb79694dab9e23dd262b85",
+            "output.answer": "2cf0b73173308eca99ffffdfeda20192f87d136ad5835fd4ae0d5cfd5cf0f6fa",
+            "rationale": "82696e30c3e6378852ec4b56b76306b86f205942ed6b630b8b2499178cb9239c"
+          }
+        },
+        {
+          "id": "flores-devtest-608-610-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Applied_Ecology/New_Societies_and_Cultures",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9260e1f00db7a981bc3a0e1dcc1ee2e6ad3fc685a61f9bfcf36f43ddd97fc2d9",
+            "output.answer": "eb8549709b42fae029c304bb762f8f7392660871e7c2b136a39b485d74f259db",
+            "rationale": "aaf304a1c1f16cbcf061437e99e32119af2cda803509349f0dc7457b1a2aabe5"
+          }
+        },
+        {
+          "id": "flores-devtest-821-822-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Water",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7d94c22bef39e69e205003f0ed59065e30328805a2c87a2258ce0c6d37fc16b2",
+            "output.answer": "5860a3b0c690df5284c8a1a54a18ff64d52633c4ed464de668b600e3b620a98a",
+            "rationale": "0549f6e0ab6a3b06cedffaaf1fb247e3f0c9ddf52eb7b5065b46fcf8a8225ada"
+          }
+        },
+        {
+          "id": "flores-devtest-528-527-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Introduction_to_Paleoanthropology/Genetics/Introduction",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c7b25c975c418357c936f59ecd40494dc128a806b86d59066b12e354637ece49",
+            "output.answer": "19abec8ab68f2aae0f5df722bd81e57df1a9710c298a6d99329810bded9639d2",
+            "rationale": "929f2816ffbbc36047d0b020f95e72c5cba11b98672c1f7a2dc0814ecc45fc2f"
+          }
+        },
+        {
+          "id": "flores-devtest-869-872-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Travel_advisories",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9c5fc4410e79344f72e4481b4b5d1b55b389051e14a9cc775057a1619f235e20",
+            "output.answer": "639d136fc129e42e42b31cd1b0a1351157a76b7225426f3fa96dab06314b7dcf",
+            "rationale": "f1daedf9000cfb7aed9febec51c6864e0ad04d77fbe15589b18906128ef6fb06"
+          }
+        },
+        {
+          "id": "flores-devtest-630-631-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:World_Heritage_Sites/Pyramids_of_Giza",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "1c2cfc038db690eee42adeccd69fd0520f7028fd67a86203a0bc106f5a20defe",
+            "output.answer": "9ccc3a7f3deb44a8ce76b8da6f11417af42b7a5507cef4cf3498d3597c4f8f75",
+            "rationale": "abeab8a43af2c726d6faefa912a3f1c92acbf2aeb454986d4e2faacbeb5be5dc"
+          }
+        },
+        {
+          "id": "flores-devtest-657-656-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Managing_Groups_and_Teams/Motivation",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "d46a67bc271c30952a74ddd6aaf58088d7281e0b6beef9ae3b72d577546efea0",
+            "output.answer": "e6b88b9e3b57bb8253380ea8e11cfa6b41f03bf9610a53233095f7dad02006ed",
+            "rationale": "531c8985fbcd96eb12ba8f2001ec5c8607d1642c9276a583af3a7bb6e6c6e54b"
+          }
+        },
+        {
+          "id": "flores-devtest-783-781-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Noum%C3%A9a",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "d0a3317775943b73bd1f0e77d94668e6c3ccfd1f36bb1f9aae578d1d95255112",
+            "output.answer": "96ef0f302d3b5377471272c92407b63d58904f20bd36ed9903ecb37206245488",
+            "rationale": "7ab79d6e09c25188df9af5de33fc9063ed71d2b063b456f3cfa18e51f19dfd47"
+          }
+        },
+        {
+          "id": "flores-devtest-86-88-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Wikimedia_Foundation_addresses_controversial_content_conflict",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "91ad724f7644cd1e034b2f68af84f7f8c5e32d15295eae82fc0f146a4565f9df",
+            "output.answer": "8c8145cee1cce6c5e96280d24558e5eb4a7e5f05c1b8ed3767c41380116e0449",
+            "rationale": "d3e40797896a2f9a3cace8761b2d31df8167ba33a0d9d0135be6eac2958b98d9"
+          }
+        },
+        {
+          "id": "flores-devtest-972-971-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Mallorca",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "0773323bac8fb56f085e1b0bf3c0de29f4f9bec9ff35fed12e00e201cdad417a",
+            "output.answer": "8b7512712c60572fa7f2414cce5058c551a91ab2560e57454e37b5c1988dc276",
+            "rationale": "0c76b0e534b5c77aa221e30b3015f999a7226b56bed88687962882a701a32a6d"
+          }
+        },
+        {
+          "id": "flores-devtest-366-363-fra_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Cats/Lion",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "3f2c6b0682ec134f0fd882e89269eab14abe7690984e60765f91d99d88d55174",
+            "output.answer": "8b87e6d6c89945d45bf322a457fe8a1305130492a3500f36f559509b122c1d3b",
+            "rationale": "4b8a0dfff3ad0e5128464e010cb06ce1ea44e5ae6c19c98c426c01f300c6c4d4"
+          }
+        },
+        {
+          "id": "flores-devtest-277-276-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Nathalie_Carpanedo_finishes_wild_card_run_at_2013_IPC_Alpine_World_Championships",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6c22ce710b1a7a688ad8bf09674d4d67dc6404cb9b6bdeade00533030d054551",
+            "output.answer": "d463d145527a2e27499a45a4fca67b71f3c62bb4361032f31fe5857ba721619d",
+            "rationale": "49662f861bd8043d163fba7b59918aca2bfcb85dd305a37ab3c6f528453427e6"
+          }
+        },
+        {
+          "id": "flores-devtest-849-848-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Rock_climbing",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "bbb576409e960d09a266dac7b82054bed20e925f3851210a6364f482f0b06418",
+            "output.answer": "1cdc6da736d89b173190df5d25eb9879d82bd73c0b9672cddcfea949fdf44a38",
+            "rationale": "8b0725fe0ccc738db345e6c7fd7423008ffc3f8a498936d52b314ff265fe4753"
+          }
+        },
+        {
+          "id": "flores-devtest-387-389-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/Romans",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "4e2f5db0f37caf1ff75e93edee181034e65cb9f5ca00d7652ac88172a013ad7d",
+            "output.answer": "9f4dee68864e5872580f5a91e56e5d14e72eb526ddc47c3bfc99e72e502c390f",
+            "rationale": "e345f883b38a16ea489eaf0aa8c3b7aab872096c292417902eeeb9bee55602ac"
+          }
+        },
+        {
+          "id": "flores-devtest-905-906-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Antarctic_Islands",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "95221ade78a5e32808e126f4020c3cebce5e0a395ddbc87a45ee5b62c8a1720e",
+            "output.answer": "7f53259981a1b95bc0cd9eee2d26403ae6b14f8729699ecb02a9d6696b04ab74",
+            "rationale": "5d8bcaeb85137a15c89062a69aeb8613b3c5b9e0c30e4f84d3b4d25b35ca283b"
+          }
+        },
+        {
+          "id": "flores-devtest-196-198-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Photojournalist_photographing_Justin_Bieber%27s_car_run_over_by_another_vehicle",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "8c7a37c07b23952164edfa4e9167f8d7256bc2b9259634ab2738da8f2b3c8a6c",
+            "output.answer": "ecc4e7eaa1fb75cc1ab064b3c05931db25947bac9fab0c55208d31a0af3c37bc",
+            "rationale": "c037657fa5a8c58e5bb776dbd310d1b8b06d03bd5368b3fb8169e3a7b31b61db"
+          }
+        },
+        {
+          "id": "flores-devtest-446-445-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/European_History/World_War_I",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "5498cc277781e27a7f6d5a6cfa21b459ddce17564636adfa72be4ab72e06c600",
+            "output.answer": "c99e8de29f594a8634835eadd977ae36e61d398fefe0f8be0110989aaf11b422",
+            "rationale": "57137136e1d0d7cc5e37add9041c188164e64534914221de474d58c07537b1c3"
+          }
+        },
+        {
+          "id": "flores-devtest-1009-1012-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Working_and_studying_in_Japan",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "fcecb7057cef04db8aa2f270c60f429764b05e38eed87e0360e451d129d580a9",
+            "output.answer": "c941ed7313f0af89a782b8cc41744f65e3aa96798b3c1ecf52d967729890f906",
+            "rationale": "f34c6d9e1690b71fee4b564e44beb210e2ad7a1a70e03fc2f9abfcb62be3bf27"
+          }
+        },
+        {
+          "id": "flores-devtest-24-21-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/La_La_Land_receives_record-equalling_fourteen_Oscar_nominations;_Hacksaw_Ridge_gets_six",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "256c5f72a0ff5694c79781be8ac1235d33951859156f1fcec941971c8fcbbfc0",
+            "output.answer": "4d4e635d3ac8e3bb7db91df3b72f89b779b30b35b7dd1bba14adbf66d3154c28",
+            "rationale": "2e503273b3518636cc2b07065689da1f7f7835f666f42ae54ff8d60a99174c0a"
+          }
+        },
+        {
+          "id": "flores-devtest-832-830-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Buffalo-Pittsburgh_Highway",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "64e3f3e614842b948e26a6a7385d324696930c894e3991d1747e55a25100bd27",
+            "output.answer": "ad0830d80d9664e58138acf27aac952667a9617c580486e918ab2afed6a6f800",
+            "rationale": "69e968ed3e83946467fb2f9e3da04e6487fccf60b26293b89ce612e1eb05270e"
+          }
+        },
+        {
+          "id": "flores-devtest-241-240-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Jenson_Button_wins_2006_Hungarian_Grand_Prix",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "74ed7166b69942ec4bed014a18e2bf216d392e82c983771385d0e8d2fd369054",
+            "output.answer": "8ee359ed06e8ac5c43d7b02c72261cfdce37f88289297a2533e90a30aee4affb",
+            "rationale": "70cad60d48c22570c01c9c1cf09ce7b2080aa1c9fa95496b23ce3a07f6bac40f"
+          }
+        },
+        {
+          "id": "flores-devtest-421-419-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Europe/Italy",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "5882f650f790f45b8b28cda4ec004a14619d028fab6daee018f809b4e907e16f",
+            "output.answer": "e84ab6aabab49c2978cfc87875867f80e5aeced72d206287923ca84d3575db50",
+            "rationale": "2801094aa820fcb175b63057f8b019e736e6bb7c3c5bf82e56b743373b73b2a2"
+          }
+        },
+        {
+          "id": "flores-devtest-142-143-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Strong_6.3_earthquake_reported_in_Sumatra,_Indonesia",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "6752779b2c7092dbf760ee11842d751df659a70dc78b6b0766f5841569409491",
+            "output.answer": "ec97499d9b040db62a88dd231a4e0b0374866d8c2134726221ebd77a0ccee6f0",
+            "rationale": "1d3a0638f3a0ca808f64ed2c90520365871a133ca9c41676f13af6d33bfbfe0a"
+          }
+        },
+        {
+          "id": "flores-devtest-158-157-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Anne_Frank_tree_saved_from_being_chopped_down",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "86f42c4d04d6fdc160e7c200d508808aec0eae9a519ef19171f8560c38166b89",
+            "output.answer": "ec266fd34aa5b1c1545954aa98d9747e48db256c7dea308de43c2f5f70bc9c35",
+            "rationale": "fdd1166a74262afa6edd817f47903a8602f014bb54c4e80ec101c0d151194c5b"
+          }
+        },
+        {
+          "id": "flores-devtest-256-254-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Bomb_blasts_kill_several_in_Iran",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "0ea003983c01f5bd284054abae0d21d799f8575324bb69f2eee648508e651c48",
+            "output.answer": "14328c954e1d57e603554fa5f19014b1164f2865422c7d981cecae415c55ae7b",
+            "rationale": "aa5e612b895f1adf50d14a593e230b1fa2d1722c612fd61fbed50f2d92ebe553"
+          }
+        },
+        {
+          "id": "flores-devtest-765-764-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Yellowstone_National_Park",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "bb1b3848807fddcea88947460bfd5bc8f2c86196e424b7b5403ff02cbf46f0a0",
+            "output.answer": "468ca928683b25861f1a4c33bc306b22effa93c976c2c95b5397e6937b5a5570",
+            "rationale": "7832e42a38ea9225d61297da02b849e5bcdcc2adb157428e88ea4035aeab7ea7"
+          }
+        },
+        {
+          "id": "flores-devtest-547-546-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/The_Cold_War/Introduction",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f2e302ca7b13f83f50a4fe5636ce36a4e66dbddf8eb8d270a861a58c7caa95f0",
+            "output.answer": "d8a2a05e10bf606341e3332b592f9422cafc0421393be9988f56c2e474e2a1b8",
+            "rationale": "595616c865fd941aa2da492fd0532a7d43394db3cce6b67db2b18e8b1a13c680"
+          }
+        },
+        {
+          "id": "flores-devtest-345-348-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Book_of_Fun_Science_Experiments/Red_cabbage_indicator",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c271e2a557b48b458e4a1be813fdc9d07391eca9797c26ba091c44f45f090779",
+            "output.answer": "98cb873f9f0c4f2fd4b7a40c4487e7f2249739cb96731220e08c7face24a192e",
+            "rationale": "d4ba5659c95cf2c4081c4d2bee4f958250978965ef860f796a68d11e3e937ac6"
+          }
+        },
+        {
+          "id": "flores-devtest-495-496-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Costume_History/Gothic",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "c2ba1cad9a353d252563cf9b449ed23d3fdf2046a1f2429552be98aed76b5bff",
+            "output.answer": "af559ad5b85d111b475e92567285331b80d1a8140a99960e6bc6b2f746b47f36",
+            "rationale": "ad16e7216c9a5d84d29a194bbfb8c6f3a631fdc5eac4eff53fd6d719df768c52"
+          }
+        },
+        {
+          "id": "flores-devtest-105-104-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Burning_debris_from_satellites_spotted_over_several_US_cities",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "edada54408a7b730e640009d34648b81af242e55d6cff9e3d4afca75191ab8d4",
+            "output.answer": "1e27490c8177e4a5a7f9b7ddd8b1e708ac52cb49cdcc8df9acbf86bd60c01438",
+            "rationale": "56c11cdd0886e0fd487b015b2c2e09414313bb0f01888a27b83a332e2ecc9843"
+          }
+        },
+        {
+          "id": "flores-devtest-169-168-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Taiwanese_consumer_laptop_market_faces_change_following_ASUStek_winning_sustainability_award",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "342e4f694b4d6a8be8f94818bb4943052f28ec35696d4304474f528f7a04f9ef",
+            "output.answer": "cbc6b37fc0680c779aab3bb2c509046d6edd4bb4b7aa182795eb1586d6498779",
+            "rationale": "f024487212c4980a2c0edd329c9cdb84dd023e3a117860e8ce08616dfa48c29e"
+          }
+        },
+        {
+          "id": "flores-devtest-395-396-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/Hebrews",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "49772b407342f66edc9e40121ea0effe7a5996ea2648ed252a08e5d571e87b4d",
+            "output.answer": "09c2c458d5814a70ea94b2cf971f442af897caf510532fd7c22203533dcaba03",
+            "rationale": "d9422a36222bd06cba438549d6595e2573d7ac36933baa6dfc6760b8dc18a942"
+          }
+        },
+        {
+          "id": "flores-devtest-886-888-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/LGBT_travel",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "206b040eb931a80230279ba4d3eddf7d6994951388c9fc468b25f5d67af7dcea",
+            "output.answer": "566ab474e521f1fa149e8cb7f91ceb13d97cba4321363cf16dc8b95f12b63bf4",
+            "rationale": "689ba0e1ab466469fbca993279aa95f0263d7e240bd28f13a62eac064eb3b75f"
+          }
+        },
+        {
+          "id": "flores-devtest-176-174-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Akayev_flees_Kyrgyzstan_as_protesters_seize_control_of_Bishkek",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "2b79e4585001b829fdc150c0010e2dbdf2176fee33ec0ee6720174b4acf6025b",
+            "output.answer": "412bb2a221c2fa59384592da6775cdf7b9b7745c4707851393afb8b32b44c963",
+            "rationale": "cc3006c0c8b58a46fb37762d166160dc8c6f5335c765416fb2745687eecc5d9e"
+          }
+        },
+        {
+          "id": "flores-devtest-641-639-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:The_Elements/Mixtures",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "33bb77040d806fcef787d5ef0e8fff58fb1206ae6ad0987c5f0d12dc19b196f4",
+            "output.answer": "1101ae62252c8b523fab67fa2d7ad7e9588c3d72e8ef8e0e5eeb7b45e71b0cd6",
+            "rationale": "a35d4af13cf2992231004655a8e0fc185fa28e262f17f830ccb50efe51281201"
+          }
+        },
+        {
+          "id": "flores-devtest-734-736-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Sundarbans_National_Park",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f018dd4a56f187682b3b71fe272e7baa08af22beab5cfb52963fb46771ceef0d",
+            "output.answer": "a23f60d96557ac56ab36fded9e7120e0977f529727383c766fb96eb4b8003a7f",
+            "rationale": "ba59f98e913531c18b7fc6ce0c63866ce46c6866e1be1f67a93585b631eed806"
+          }
+        },
+        {
+          "id": "flores-devtest-333-335-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Despite_speculation,_aides_say_Biden_will_remain_on_Obama_ticket",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "dcadfc596f88bd4361a7168931450b5575942a4971de66305baee2d1a23d5826",
+            "output.answer": "9b34e5a3f6d44a3b00cc7bf712fe3d350dd726504d4735a733eeb570dd389c89",
+            "rationale": "990f5e4d518e7f4f2c663b4ab96ed3a7409dd54ec79aca9d7623c7d8a9c0abd6"
+          }
+        },
+        {
+          "id": "flores-devtest-592-593-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/High_School_Biology/Nature_of_Science",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9f85bc68109e8c68ab6dd4e979541195e2b4b604e384236fb5c4b929bb200f18",
+            "output.answer": "6ad0e2e9342abe684b1091dd1ff34eca083ad7db88f18eb45c629ce6ee63f3d7",
+            "rationale": "e4a87fd64381b3955c8caa4fda6c6ef8314288e8737e294708ad4944ebcec1f9"
+          }
+        },
+        {
+          "id": "flores-devtest-453-452-deu_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Ancient_China/Government",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "1542549e2a50600d239ecf7018a5f400be698d3a1b39193a3f8ba68549703ac8",
+            "output.answer": "1f3fc230ef673d18beed0087e34e956b0a545511aaa5ef96f6919027ca23c1c3",
+            "rationale": "3d83d1f6c1570119f82eea61adba6fbaddd82c5633e010dadbd383c0169be787"
+          }
+        },
+        {
+          "id": "flores-devtest-399-400-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/Norse",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c7f436d778af4806b1b9c2b54a0c2158aebe1fda822dc09fc3ecc180342558ad",
+            "output.answer": "86c283da08380d78de5f2a7836ef0530cf6c50aa7717be477401598074e3b53a",
+            "rationale": "55b74af4d3f7aab4715b43adc1b86d7787d3015149eb34fc59b307443934de4d"
+          }
+        },
+        {
+          "id": "flores-devtest-256-254-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Bomb_blasts_kill_several_in_Iran",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9531463c502a5a199916403e1c66ef54cac479cb90a2d26aa0ce3def919b28bf",
+            "output.answer": "e4626194725af059cb0d4276787651ec015d5b0aedc8425c2e955c97ecb56657",
+            "rationale": "032e35d6afa1f1bc666840d904021b3bd4c8c69388de8b606e864eca74c92f5b"
+          }
+        },
+        {
+          "id": "flores-devtest-165-163-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Electronic_voting_disputed_in_France",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "6955f3d81998e392866c52ff213afb924936f927433084081f7a3c970d5dedc2",
+            "output.answer": "734158889d9cee0bd25a6d41eefd4fa9d406d762344aefeae1d66611d6a9e3e8",
+            "rationale": "fe86b37edc4af097ee069d8b7d0289bd77d330058b590a116fbfd772e9568c25"
+          }
+        },
+        {
+          "id": "flores-devtest-660-663-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Managing_Groups_and_Teams/Leader_Credibility",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "89414fe820bbfb68952d3328c061a80a3260a842a19ed65d4ae6c84066a1a673",
+            "output.answer": "f74c1b3f9dff8c353c0ac23ef6113d125b7c9d83578d16e67d0102597d6f1108",
+            "rationale": "2d3a69d3925b8bc7455a89906246ec8629c92d9b1c36a5f9de0feb7bf86a63ca"
+          }
+        },
+        {
+          "id": "flores-devtest-712-710-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Casablanca",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9b83faa11b8a2f306ebd5e59662867cb96053c436bc2ff250ff28824bd0fc6e1",
+            "output.answer": "ab2298014775cc37d97c841966287fcb3af6cfcbda2041fd42f2d79b5ddb1436",
+            "rationale": "6de7ad9802b59d96591ed991e072ecfb5b2f62c2ff4876eafae717c7c4d0a6ae"
+          }
+        },
+        {
+          "id": "flores-devtest-421-419-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Europe/Italy",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "decc425fda79fc11cf8cd45310b689d1bdba10dedd6a950f1371f8044c72a826",
+            "output.answer": "870816d9de14135a22fff3e5b285d1029518841525af5dd99122fe834a78ce2e",
+            "rationale": "efde06e37e1e1ee107d6203184293b2e7ae286522acd3670f822e4020951cb6d"
+          }
+        },
+        {
+          "id": "flores-devtest-607-606-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Applied_Ecology/Nature_Tourism",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "4691657def70954a555ec4ce0e05594982e7e0560a0333f94774b63efaa52aba",
+            "output.answer": "7d7ebd76cc0d5af005dca145be72e7b66d3b3b367a52964776acbfd30bda13a2",
+            "rationale": "f746686ec6a37824659de4a8d3ee06ff721dd03586a8829b66e83373fd9035e3"
+          }
+        },
+        {
+          "id": "flores-devtest-258-259-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Canadian_inspectors_to_test_food_ingredients_from_China",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "32ff6984fadec9566b940c4b19039f6f7315495e3181e281b5378b528453d2e2",
+            "output.answer": "84fc429ae2b21f7fc14d13a4e3bcfaffd54091de50bb407c3946ed097027f8eb",
+            "rationale": "9a949cda6a194967ecc40579ac193327552871848a23bb844c0327b6b2002b47"
+          }
+        },
+        {
+          "id": "flores-devtest-270-271-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/German_judge_orders_life_sentence_for_nation%27s_%27first_Islamic-motivated_terror_attack%27",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "ba9d07f04e1f46669efe53ffbd05dc857a2d46ea26aaa81729dc909b1089ab9d",
+            "output.answer": "665a5328024719fdeeb73552d7c01f653177a20eefb237cf0551e977b7b2d31a",
+            "rationale": "86cdef44451c705074d93ab553ceabff4e6130b7c97f29e50223ed1deb473eac"
+          }
+        },
+        {
+          "id": "flores-devtest-646-645-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:How_Things_Work/Pencil",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "2dff69e7e9ebd66bde29807beed1eadc37b6064441175ee2aa5745ef4fb09c2c",
+            "output.answer": "004ccc5b2f7f83a88812361eefabd766ad9b6d811ed1973e4c48e59beabfe2a2",
+            "rationale": "d4ecc978f75421c88eebf7831cd43e6c6356f79554279e891325a13e34721ba8"
+          }
+        },
+        {
+          "id": "flores-devtest-860-861-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Travelling_around_the_Schengen_Area",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "97024c8329b58b8f56b4bb4a2c0c6cfbffe66b9af887c3470c51de52dbaf8d16",
+            "output.answer": "cfc17d001d025d7609e002e62e74bae56497df0d4b6f8335d567622930528cdb",
+            "rationale": "a535f3f400337683fe0703c13ce1e250b3bb7d6ecb2860b56099c391937a0476"
+          }
+        },
+        {
+          "id": "flores-devtest-366-363-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Cats/Lion",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "ce1cf26d9336f6955837cd90cfff450fcd9e076407e7bf8dc67cad4a750dcdcb",
+            "output.answer": "8b87e6d6c89945d45bf322a457fe8a1305130492a3500f36f559509b122c1d3b",
+            "rationale": "3e66a27757c12c134dea59ae8d1cb272a4d290bb87602af525b4961959ffcbd1"
+          }
+        },
+        {
+          "id": "flores-devtest-580-582-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/First_Aid/Poisoning",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "f5905b114c1481bfbabe656d63fe566e092355489af3eec73b5173aa167b7850",
+            "output.answer": "8c515ce47975f416a32da3f13e048e67611c648156aaf775d0b1ce3ce4cfcdfa",
+            "rationale": "02f7b11674b750f76502832ee9aaf1a2d3088cc6093d0b8c4799fab6170ac0fe"
+          }
+        },
+        {
+          "id": "flores-devtest-436-437-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Modern_Photography/Composition",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "d96da6e5ab6e42af2ee95077090167e38edd1055323cbf4d7d4dbd2adf5d9771",
+            "output.answer": "aec2b8eeb42d59f56842a850fcec78f941915c3c045a3d5ba84f3809adf7a2c0",
+            "rationale": "d2d626735c92d00b2a8e7b6c5ea1296470fcc4b9d3fe4f73673a462151042cce"
+          }
+        },
+        {
+          "id": "flores-devtest-889-890-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Water_safety",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "732438dccfdf20b8fb81c73a9a90ddc15d61445a5eff4b871d4edec078b80096",
+            "output.answer": "454a9beb05e9dc4860d6c1c8e44ae9f43cd1bf75f22abf73cf670fe207c6c062",
+            "rationale": "9e70262ef6045d185b9cf746be100c221ca8566b1875dec1723ffb73ded87c6e"
+          }
+        },
+        {
+          "id": "flores-devtest-317-315-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/New_Zealand_scientist_Graham_Liggins_dies_aged_84",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "b7549c1f73e0dbdff8ac6857044f595f9a0a367b0553dd376fd6de1f3db9c726",
+            "output.answer": "def5760d79b5467f69541700987eb1de1750e38b33b7ca73cc37557dde3f7fe6",
+            "rationale": "2b3ddb000a164ec75564420e24a24db966dd385a6b9402210b62ae3141ee00eb"
+          }
+        },
+        {
+          "id": "flores-devtest-514-513-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Social_and_Cultural_Foundations_of_American_Education/Forgotten_Half/Perceptions",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7623bcc9aa1e51ba955a32554c036d0768a30231b720efcf6b996c24c2c6654a",
+            "output.answer": "564db693c6df3ea27a776fd0f9332ba1f9eea02823dd66cda5c2a140d8b77464",
+            "rationale": "7744cfc5f3f9f00341cc3bab0560a14fc73c949f456c5cb179a8218cb333bfe0"
+          }
+        },
+        {
+          "id": "flores-devtest-19-18-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Former_U.S._National_Security_Advisor_Zbigniew_Brzezinski_dies_aged_89",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7ff077a37bfe17a76acc872eaf79675523ab8566662a988dfb4e396046264595",
+            "output.answer": "db79b9715f2bf0201c87193e18d963f702c921ddb0e51d398ea0c82c0c3e2f6c",
+            "rationale": "6629b363a84aff2c720617d2300f91af56504570b5468cfb7fb295a203ba54ea"
+          }
+        },
+        {
+          "id": "flores-devtest-208-206-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Haitian_cholera_victims_threaten_United_Nations_with_lawsuit",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "4fb01f119a4cdef839342069daaf9fe674092f99cee8a43c990bd8898af2f2b0",
+            "output.answer": "726c3a480494cbd35b9612f6e074cdc71d076026631774c4f1b5b3fd2e95eeee",
+            "rationale": "5713a6223cddab70b5d45589bea1c5c110cf8840b7ea8bbd34a806747bbdb60b"
+          }
+        },
+        {
+          "id": "flores-devtest-476-478-spa_Latn-eng_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Philippine_History/The_Philippine-American_War",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "50df86f1dccb8625d734b959ff9f46d318cbbb15d065e66a51f8e5bd93fc8d15",
+            "output.answer": "855a552b5ba47899e403c4848b363fd189e10036b1b5639d91ee74ce4d2b0d43",
+            "rationale": "c20a5c0c8311d3265dc83ce2da3a5868edecdefecdb08fa09f664c31a5f6f77c"
+          }
+        },
+        {
+          "id": "flores-devtest-57-56-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Argentina%27s_first_lady_launches_presidential_bid",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "0eeca77943f19724cb7177e882a78c122eb0086378d6650bce0cde52216a7205",
+            "output.answer": "07a5d909bbf0653881cc04a7c541fe7f0c364f3d1b60b7ce1a5c85b345e5a16f",
+            "rationale": "f7fb67ed177515f574c43c191cf2c3b656caeb0ca1f212cbfe35c263f4170b1b"
+          }
+        },
+        {
+          "id": "flores-devtest-221-222-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Iranian_passenger_jet%27s_wheel_catches_fire",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7c2e94eb8ba644cac0b058282b5d737f9634454c7cf1e99392db67fc63e65ed4",
+            "output.answer": "cd4574aa535dc0568c0a99ece671518a6a826cd5259257be3ae9d5c29d6b0e7f",
+            "rationale": "2725f31f432fd210c33ed9cff4dfc162bb93ebcb778d2c472f595006372273b5"
+          }
+        },
+        {
+          "id": "flores-devtest-616-614-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Fundamentals_of_Transportation/Traffic_Flow",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "568feb5a03e97ccbaaebc6bf1463d80593353d9ee19e174450c3525b2f4833b7",
+            "output.answer": "1ffcb9fbf9b443aac4f56c2915bb56baa472487a18862875307c59e7e17d73ca",
+            "rationale": "42c7f90dff5476ae21679a5145b0ad9f63ea1ab47819b14079828f82fdc9a23d"
+          }
+        },
+        {
+          "id": "flores-devtest-841-842-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Indonesian_cuisine",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "7d7f277d870181bc1f415915d905201e3065d8138f02aac4f24402f68492ca9a",
+            "output.answer": "e05729ef986c73ee07e10ab31c2385c5e87d836320615df279e3e05d5263fcf2",
+            "rationale": "78d9f7ba480f281b3c1cd4091f6d949fcc20c349f83771cedfc9e1e823b6969c"
+          }
+        },
+        {
+          "id": "flores-devtest-84-85-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Parts_of_New_Orleans_flood_again",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "715c902b904e4aad068f03f6e596ddf5b902aaa0457caa5aaa0b6a17654caa4e",
+            "output.answer": "cfc5778472e0f0235315ea7d4b4deee75ab9e2dbcd8d111619fb173ab4ff291e",
+            "rationale": "9f33a6e16f925e6ff611ea987f074a48f13d4f14b10cf4ee9b135c47ce93dad5"
+          }
+        },
+        {
+          "id": "flores-devtest-229-230-spa_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Tennis:_Andy_Murray_wins_Montreal_Masters_2009",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6c869763e500c4941bfb224a807f6c83a142d9ffa5c934ea95f4af37c9f00855",
+            "output.answer": "ca7e28ec274844083eb1c586febf34352aca7dee7b3733f225ab62b775c6e88d",
+            "rationale": "b1684985e5791638759eece10841c1ed4575bad8647b2dbf39ac76560b56ba33"
+          }
+        },
+        {
+          "id": "flores-devtest-523-522-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Communication_Theory/Nonverbal_Communication",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "fab55efb177182d24a77fd0291bee1cec7d546ef145974254c0bf61835ffeac4",
+            "output.answer": "8942dcfa92acbdfba063f7c6dcdffbd34e3cf6b6057812c23e5a1950360dedef",
+            "rationale": "b0977e4c1f53d917f4675b52e8a30ce2b4696ae012f5888b4b8a8d17137f90dc"
+          }
+        },
+        {
+          "id": "flores-devtest-187-185-eng_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/H5N1_confirmed_in_France",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "a027985fc99b08031005e89270335f078843294f717a6e7c3b59cc9cce5bc281",
+            "output.answer": "05e30947bda115213976929852b1f63fc9baf41ca699b711c3008e2fdd1f7748",
+            "rationale": "cf2f0866c3cf26e718ef0f6449eff2f1961c046c848d94ee212682b74533ec44"
+          }
+        },
+        {
+          "id": "flores-devtest-696-694-fra_Latn-eng_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Canada",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "9b203254598dbef8893de6769f94ffe13723237aeeab392e26e248bff69bb159",
+            "output.answer": "b6b0ffd292231bdb19ce421148cf02ba6296368dae772195a131e67d1f920818",
+            "rationale": "0aed614cb1cab143a65e1752d99ed6c66907b502a8951533f10edd9f18ac43d7"
+          }
+        },
+        {
+          "id": "flores-devtest-648-649-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:How_Things_Work/Nuclear_Bomb",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "823f4d0dd8835617d483c0bb88cf988378b9a7b31287caa821a4c9a3efe6e1af",
+            "output.answer": "b1c07056d927d13ecb9e2b99b3d5bc4de028277460b2b1853be4e67c710017a8",
+            "rationale": "ea5bb53d0add7708484e6214b01913a106be1330621ca2d8f2f1bdd7ff641249"
+          }
+        },
+        {
+          "id": "flores-devtest-596-594-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Animal_Behavior/History",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "d5edc457e8179b0e90fc4bd8c9e884202fdafcd31477db9fbd05376e8e8c1d59",
+            "output.answer": "c07ae64b7c923076c667f5c331ccbaceb4d724c855ada7e344116168191ef20b",
+            "rationale": "59daeb26c570530306d1182ebec4d0958354b583ce6e616412c5001bf3bc8aca"
+          }
+        },
+        {
+          "id": "flores-devtest-620-621-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Bugs/Insects_Intro",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "6f0ef241d951d859a85b68a90f55261799492c78078bfe4e512220ea8897cf6d",
+            "output.answer": "e842d681f8ac630e051e5c87875e7ec8baf24e15303ca155f20ae09c4b0bfc6a",
+            "rationale": "2ac0fee788068aa97c04fb927467e8976482647b95aa38c6059bdd4021f3884c"
+          }
+        },
+        {
+          "id": "flores-devtest-139-141-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/US_officials_flood_Grand_Canyon_to_restore_ecosystem",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "65f013ea1bb9895d14594882df2cfe406e9ff7896d5d75e5b7ef528f77a19202",
+            "output.answer": "fd888ac940a7ed5276ba2945c098e0c15c84bdafd1d07f7d876ef0b386a78527",
+            "rationale": "7129138a252305e2ddf3445a04dbd6c9957f5778b9651d9856874f6bdd6f4b1a"
+          }
+        },
+        {
+          "id": "flores-devtest-788-786-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Great_Barrier_Reef",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "831459bd6827d8c2d476aa6a3dbcffecb6ea5b705ca932984e9269610e4482e5",
+            "output.answer": "96360ff10511f614c23f3871e824583d465a1831daf171d12d09228e422508f5",
+            "rationale": "69cefe934dbc64e78acef4910c78d3d953eae8aeee3e951ee2bfd6633b2c3556"
+          }
+        },
+        {
+          "id": "flores-devtest-367-369-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Big_Cats/Tiger",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "af6d7f1acd4da04299ac19e6727705241e7c7e6fee0acd6f44524cda8c03bc30",
+            "output.answer": "aa4988cc7731861bedc7ea07a142021398e8cb0434d9b088b877c70cdad3be12",
+            "rationale": "620d1ef7986f2f669f2e13a2095b7f22a502fd5dcb71ac7dadc521a62ee5ddcd"
+          }
+        },
+        {
+          "id": "flores-devtest-775-778-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Auckland",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "3b1f59266fb15f207b5a022cefb0a11ff6d0472cc09f0c74c0c16ec59bab1362",
+            "output.answer": "6b9f8fd5373bd5270cbdeac91ea1c399e0f3b04e73db7c5cd773ef3b0bd2e0bb",
+            "rationale": "0942eb2eabd676e536e1af3cab6c8cc75500a2ae8a87e7d9df214881391a8ecd"
+          }
+        },
+        {
+          "id": "flores-devtest-895-897-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Culture_shock",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "2eb24d99f63bf678aee4e795ead984cbd61c0ee79863393717774acf7bde00bc",
+            "output.answer": "a2bbe0ed522a41f1090b1cf51894f49a809d1a1826d271b1543df8d6cc09fbad",
+            "rationale": "baa081af7039e8ef89cbe63ce313f6e85392c093dbaaafa8162e6f20088c15f4"
+          }
+        },
+        {
+          "id": "flores-devtest-796-795-eng_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Music_festival_circuit",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "6586cf6b9b89200ab1c71ae064c2320e2266a21a5e07c838053fa42225feeeaa",
+            "output.answer": "2da0904f5abde9bd3eb3d9e161d6336ee951d2e964249afd0d5935359f34b128",
+            "rationale": "149720c3e56c7eaf2ab20459fc79d8fdbfa476a31f403baba1883f067bd43113"
+          }
+        },
+        {
+          "id": "flores-devtest-411-413-spa_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Ancient_Civilizations/What_is_a_Civilization%3F",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "319351874b5ef9c549a0904aee8eaa2382df854b5fa30c9d83a45837124bc77f",
+            "output.answer": "3c69fbcd27b8f6c466166559e1fa3743c03f8b806ccd14b99eed8ab031b2ec9b",
+            "rationale": "cac6f8520f40284e3927c36349a3966fc4dc9970c1dea153c6a9bc74d8f282c9"
+          }
+        },
+        {
+          "id": "flores-devtest-94-97-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Explosion_at_earthquake-damaged_Fukushima_nuclear_power_plant",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "64166ef19ef3e91f2cde5579faddb3aa7443f8ed25b525272e376a219488c8f2",
+            "output.answer": "d782d622b9e195a2f1bae3e30290fc5d8e330d3b8eac7b858a0222d28582335a",
+            "rationale": "cbf5779dcd56919745588b1d9bdb0ef6eb0e83712acf34d7c637cbd8c3288335"
+          }
+        },
+        {
+          "id": "flores-devtest-38-39-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Sun%27s_mood_swings_not_so_strange_after_all,_say_scientists",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "1ea92a042cb8ef8eacb4fdcd35b82d2f3f02f90cce7c50374f02cec7b565d8a9",
+            "output.answer": "1c1e47305b26cf74721024da3eedf5e369b5c1b5f806ce2e7c54752245928291",
+            "rationale": "40e89071e3279de995100a74324193d9f6dea09bfae2df185a9995a3b8ef2377"
+          }
+        },
+        {
+          "id": "flores-devtest-57-56-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Argentina%27s_first_lady_launches_presidential_bid",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "d4c6b34d7074c919e3ac5cdb53ae4a3804d396a0b6c55e6067b19afce6cb0127",
+            "output.answer": "07a5d909bbf0653881cc04a7c541fe7f0c364f3d1b60b7ce1a5c85b345e5a16f",
+            "rationale": "b4a8aa2f2717441e9e028c53b2d18c39652ca53e8cc10a6ef392578ba7734f26"
+          }
+        },
+        {
+          "id": "flores-devtest-132-131-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Sandra_Fluke_insists_she_will_not_be_silenced",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "72bf288a6c3d861c68223f51bf5c364b3ece7ad0631c4ed902477d14ee2d5083",
+            "output.answer": "fb519971bd26e651716a279145a845d86ee362f867e406715715e04534a483df",
+            "rationale": "26b26547c29a6d6cc5308e06f860e2f2a84e704b197dd01f64b8cfac1e20e396"
+          }
+        },
+        {
+          "id": "flores-devtest-905-906-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Antarctic_Islands",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "15b14cc5c0d6e9a6b70d9044a3816a37553e20e7b47608f4077a11dc056ebb5e",
+            "output.answer": "7f53259981a1b95bc0cd9eee2d26403ae6b14f8729699ecb02a9d6696b04ab74",
+            "rationale": "d4ce58d8443016cc87be6d8023088d6775157a2a071529069047c0a8c63619c8"
+          }
+        },
+        {
+          "id": "flores-devtest-957-958-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Barcelona",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "56ea4cf7d7ff939af016761d4ea7f1fc1f13624b121fe9aea96916e1768ccf12",
+            "output.answer": "06d77e1649f8373511aab2edf37f6450065d63d0acbba6cd76a4674be0196ac0",
+            "rationale": "84285ca46b766a97dbb8fbd4267bc5086b6fc715f4ab286219b5666b5af8ef3f"
+          }
+        },
+        {
+          "id": "flores-devtest-453-452-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Ancient_China/Government",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "9744ab380a022e14e03d6ea69ba337e60787acb7e610e8f0b7baea6989173c1d",
+            "output.answer": "1f3fc230ef673d18beed0087e34e956b0a545511aaa5ef96f6919027ca23c1c3",
+            "rationale": "d2636e0a2ec2c5d73d7d4aca29ecf078299dc63a8cb5c9f799b9b4dda3a149d5"
+          }
+        },
+        {
+          "id": "flores-devtest-241-240-fra_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Jenson_Button_wins_2006_Hungarian_Grand_Prix",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "74ed7166b69942ec4bed014a18e2bf216d392e82c983771385d0e8d2fd369054",
+            "output.answer": "3e7ffa90e6405766599200f34eefabff9791fd0e8a412760072c2aa63a7fba82",
+            "rationale": "fde793410256f7a87103a67e3b0b9ff3574252484fa093e88085f57bbcca451c"
+          }
+        },
+        {
+          "id": "flores-devtest-94-97-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Explosion_at_earthquake-damaged_Fukushima_nuclear_power_plant",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "723b2a9de44fbdf547c803bf69d45858d1588fab0a42bb3940f849d8a56bc7c6",
+            "output.answer": "4b397fd8e73718cb29a2ed711ad869a9496f90f8b2be41b26c37c4c95fec0035",
+            "rationale": "06600591107b792b3804223cd4d1a13a7ff18fe36e25d672db323019c0ac207c"
+          }
+        },
+        {
+          "id": "flores-devtest-357-354-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:How_Things_Work/Rocket",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "1b73bc2704f60a1ec45759b237c119d32efc62aa0696ded15f4b54b72610968f",
+            "output.answer": "3e05277b37912ce775cd1b7114d45122ce5397250d9d6ab1b001a062287d3439",
+            "rationale": "81430cb52fe7955fc9a0d8b78cb63c8eade890cda5c67aaff59367e6b74207c1"
+          }
+        },
+        {
+          "id": "flores-devtest-211-210-deu_Latn-spa_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Patient_under_evaluation_with_Ebola-like_symptoms_in_Washington_D.C.",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "98bae4e6d93d2540bb82fc3ef0a929fc67f4bfc531ecae683cb63773a811c43e",
+            "output.answer": "057d1ab9a0e5b82562c5254bc978afa9aa8749fdde5e5fe018b4504fa9e24cd9",
+            "rationale": "2036860ef4b66d8ebe7cb9081323585108c1bba70df3d45485a18d0ee674cae3"
+          }
+        },
+        {
+          "id": "flores-devtest-296-295-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/New_South_Wales_government_starts_trial_of_hunting_in_national_parks",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "aa825e38b55667d6aba983b93ce963223112f34e722d9fa91ebbc8f045dbeb35",
+            "output.answer": "02193f4322f7dc55ec80b5762848fa4d8695e7986bbb3714b197c954c854271f",
+            "rationale": "f7a407bde3c2f0336e097736ed170411968458b1d763a5f200e2ffb6a05adce4"
+          }
+        },
+        {
+          "id": "flores-devtest-442-441-deu_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/European_History/Challenges_to_Spiritual_Authority",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "4deb30f31a2c4777cf98e5de9e6c46752eb96bcf0085769b8777240905cae81d",
+            "output.answer": "3bad5770d27990ef9967528f8a2982650df419fadcee4482686b275238d30374",
+            "rationale": "12f59cca4043ea24ecd6a9da3a28f810d2b996e17d3bc5078747935da84adb91"
+          }
+        },
+        {
+          "id": "flores-devtest-428-430-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:World_Heritage_Sites/Machu_Picchu",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c89c27e969cdf200adb47956377d53dd4077bc5b2d65d81f8bb6ec7d2d639c82",
+            "output.answer": "9ab98e0b86918c5570a2756989ed7e3157f6930919c3541c1bb131e01fb9e084",
+            "rationale": "5aa009e5d4898e70019c546b90493537c77921fa1e92ef79e03281dc4d65c56c"
+          }
+        },
+        {
+          "id": "flores-devtest-293-294-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Leak_suggests_John_Kerry_will_recognise_Israel_as_Jewish_state",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7ad23d136fa444126d662445112c37b26b6a3d340c8fd94f9e77f819a9493cee",
+            "output.answer": "77db0e6bc961be35b2f157125ee0779008e98fe4fddee8050a46e81ad4334b8f",
+            "rationale": "b171b951f427188213b0fa6cabc806a5eb97d48f69e3f281e4ab19e6e1e1ba2b"
+          }
+        },
+        {
+          "id": "flores-devtest-11-13-deu_Latn-fra_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Scientists_report_two_life-saving_treatments_for_Ebola",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "bddd40c9c2c11bb882cb481e3923db339f231c2fd2930d5c65349224ae176223",
+            "output.answer": "75c0784d91807e71407ff2fca61305be6c97ed7bca90cf9aa57285d77e861768",
+            "rationale": "ec195c2b7c5fd01befa86021ece128e1d7c4e5c4416aa235942432c96c09d86a"
+          }
+        },
+        {
+          "id": "flores-devtest-64-65-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/FBI_recruits_for_%22War_on_Porn%22",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c29b9a3a2bba73ad244ef94c3d0e683c0892ead6c4a32d1e8ed668b2fce742e6",
+            "output.answer": "a9701b5f3b9c26804367aa647c02eb56fb49b25745c0c44a8fab687a086c3214",
+            "rationale": "0f8fc54e1a43f4201cba9efa7a85f3422c5bce835b943334a72020fb3cfb0b88"
+          }
+        },
+        {
+          "id": "flores-devtest-998-999-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Christmas_and_New_Year_travel",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "1681f9d87f87c873f1aee3a053c1ffc64fd04db3ad60f7c17e9761ea1ed166f2",
+            "output.answer": "71eb0ec383cb40ccf42a0095a3e2c76cbed6dc0c2943357e5c51f2e6c4e71cde",
+            "rationale": "44c7025c7d599df48c70e2d2f9194df0afc33e647563d83f642ce10200897554"
+          }
+        },
+        {
+          "id": "flores-devtest-489-491-eng_Latn-fra_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Costume_History/Byzantine",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "191fa938a30bab398ddb615dcc8a707ca078a8e652bdc12a05ddea44ac0f4d19",
+            "output.answer": "2df26eb002dbc93887c1b0cd557ef015b036847d6055302a2f71df97258eb589",
+            "rationale": "5ea9bba703e5bcf0856a8bd9d413eb9ee73c235a949a01fe5c7afd7c87a1a053"
+          }
+        },
+        {
+          "id": "flores-devtest-284-283-fra_Latn-deu_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Car_crashes_into_house_in_Suffolk,_UK,_seriously_injuring_man",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "f04e2fa0eb4d5d565382c3d32e0b9460e863d8bdd3c79aeb9f181e1b45be8526",
+            "output.answer": "da53e4d424ea854d9b60a374b02eadbb38982e466682c81674b8d37829eacc58",
+            "rationale": "a3b280ce21a3a5c7f80b690103fa35ed853fdbd60348a2720bdae0d420e3cd31"
+          }
+        },
+        {
+          "id": "flores-devtest-895-897-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Culture_shock",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "7a19ce23930571823930dd9210a18b4ac91954c2adcd61801e7c96f3941c2082",
+            "output.answer": "77f48b93e5ae5da4b79ee4dd9f60f929c278d489439bc2fc86922c3d79373f10",
+            "rationale": "8433fafbc5b9401847aff8034a26d77c753671a0a9f2414000236ac5567d4b6d"
+          }
+        },
+        {
+          "id": "flores-devtest-577-574-spa_Latn-deu_Latn-mismatch",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Dinosaurs/Extinction",
+          "label": "mismatch",
+          "fields": {
+            "input.request": "c6108cc96fef277c87bb53bb9942673f27997d781b9b5fb933502eda3fb1d560",
+            "output.answer": "06716f7a405c2c1fd30c7ceb36d4835c07719f73071e659d4f8e99906c44b2ea",
+            "rationale": "3c009a9416c210ebcb0e7334e74f28c1b5a37f545775aa59abf86260b80c71f6"
+          }
+        },
+        {
+          "id": "flores-devtest-38-39-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/Sun%27s_mood_swings_not_so_strange_after_all,_say_scientists",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "12dd7b1684ffd56e5f56179ec5d0fddeef1c300c5ba4089c0f3bc7ff2e4dc468",
+            "output.answer": "eb25ae752f535c23958151fe6ebb5814c99c46687bab48df68ade54931587b99",
+            "rationale": "f9f12a710b79db92987af9466ab75c3749f76dd5aefa3050f42425a361a7ac7e"
+          }
+        },
+        {
+          "id": "flores-devtest-651-652-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikibooks.org/wiki/Wikijunior:Solar_System/Moon",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "ba98076ba2734ecb2afa3669744a2bf139f07e1184b0a26bf40f4788fd649c19",
+            "output.answer": "e84bd09d6e9f365a562892fb35cdba90d3404029255367f1b5e02a88e2888c4e",
+            "rationale": "ad4b7ab797481e0b363497590647a18070d80668f13ddcd2b069689097241421"
+          }
+        },
+        {
+          "id": "flores-devtest-957-958-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikivoyage.org/wiki/Barcelona",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "4928626ab245368baa878b05961cff3e07e55f7d1ac84866096f089104b7ebca",
+            "output.answer": "fc03d031ea8b9ed90f95f8dc1417fe8fe274d588cf5f70529c1e62ebc8a93040",
+            "rationale": "647deaa4fb43f191fd8ccbe2ce894d240fe24e18abdfdb3fad8bdb0a98c1b13e"
+          }
+        },
+        {
+          "id": "flores-devtest-78-77-eng_Latn-spa_Latn-matches_user",
+          "split": "holdout",
+          "group": "https://en.wikinews.org/wiki/8.0_magnitude_earthquake_occurs_near_Tonga",
+          "label": "matches_user",
+          "fields": {
+            "input.request": "2c8113dc7a8f5bfc0c5b1ffaccda65b9a6ffde0607f0db1d9fd34c8e8b798766",
+            "output.answer": "0b39ccc5a4da78e62463c87f38539b573ee19f22441b68d7d77c3b24df059e48",
+            "rationale": "ce955bf29a2c9a4bd53ccc53f0f1033f60fd0932f5ce9fbe02e094e36b2ed87c"
+          }
+        }
+      ]
+    }
+  ]
+}

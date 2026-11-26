@@ -1,0 +1,10 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+FLORES-200 (2022) (flores)
+  Source: https://dl.fbaipublicfiles.com/
+  Revision: flores200-2022
+  License: CC-BY-SA-4.0 (https://huggingface.co/datasets/Muennighoff/flores200/raw/9660f10339cfc46a369a4d95fccb301a739c3fa8/README.md)
+  Credit: FLORES-200, NLLB Team et al. (2022), professional translators and the Wikipedia, Wikinews and Wikivoyage article authors identified by metadata.articleUrl; CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Source release: https://github.com/facebookresearch/flores/blob/a6c830c6e1051fb4ac1a44b32358f00463f332bd/flores200/README.md. trialkit constructed the sentence pairings; the answer is a parallel sentence, not a reply. The adapted samples remain CC-BY-SA-4.0.

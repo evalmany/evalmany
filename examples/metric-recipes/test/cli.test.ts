@@ -498,6 +498,33 @@ export const model = {
     });
   });
 
+  it('calibrates the committed FLORES probe in both splits with the fake module', async () => {
+    await inFolder(async (directory) => {
+      const modulePath = await writeFakeModel(directory);
+      const fixtures = join(root, 'examples/metric-recipes/real/samples/flores');
+      for (const mode of ['development', 'holdout'] as const) {
+        const result = runAt(directory, modulePath, mode, `${mode}.json`, ['--fixtures', fixtures]);
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).not.toContain('This is smoke calibration');
+        const report = JSON.parse(await readFile(join(directory, `${mode}.json`), 'utf8'));
+        expect(report).toMatchObject({
+          complete: true,
+          split: mode,
+          model: 'fake:cli',
+          reports: [
+            {
+              id: 'response-language',
+              n: mode === 'development' ? 48 : 192,
+              complete: true,
+              errors: [],
+            },
+          ],
+        });
+      }
+      expect(await callsOf(directory)).toBe(240);
+    });
+  });
+
   it('prints its usage for the wrong arguments', async () => {
     await inFolder(async (directory) => {
       const result = run(directory, await writeFakeModel(directory), ['extra']);

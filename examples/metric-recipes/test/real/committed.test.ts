@@ -149,14 +149,15 @@ describe('the numbers of the README', () => {
   const readmeFile = fileURLToPath(new URL('../../README.md', import.meta.url));
   const formatted = (value: number) => value.toLocaleString('en-US');
 
-  /** What the manifests hold: the items and calls of each recipe, and the items of each split. */
+  /** Items, calls and splits of only the datasets published in Wave 1, not later prepared sets. */
   async function manifestTotals() {
-    const recipes = new Map<string, { items: number; calls: number }>();
-    const splits = new Map<string, number>();
-    const wave1 = JSON.parse(
+    const published = JSON.parse(
       await readFile(new URL('../../results/wave1.json', import.meta.url), 'utf8'),
     ) as { entries: { set: string }[] };
-    const wave1Sets = new Set(wave1.entries.map(({ set }) => set));
+    const wave1Sets = [...new Set(published.entries.map((entry) => entry.set))];
+    expect(wave1Sets.length).toBeGreaterThan(0);
+    const recipes = new Map<string, { items: number; calls: number }>();
+    const splits = new Map<string, number>();
     for (const name of wave1Sets) {
       const manifest = JSON.parse(
         await readFile(join(manifestsFolder, `${name}.json`), 'utf8'),
@@ -191,7 +192,7 @@ describe('the numbers of the README', () => {
     ]);
   });
 
-  it('states the recipes, items and splits that the manifests hold', async () => {
+  it('states the recipes, items and splits that the published Wave 1 manifests hold', async () => {
     const readme = await readFile(readmeFile, 'utf8');
     const { recipes, splits } = await manifestTotals();
     const items = [...recipes.values()].reduce((sum, total) => sum + total.items, 0);

@@ -14,9 +14,15 @@ import { download, sourceUrl } from '../../real/shared/download.ts';
 import { fileText } from '../../real/shared/files.ts';
 import { noticeText } from '../../real/shared/manifest.ts';
 import { readParquet } from '../../real/shared/parquet.ts';
-import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from '../../real/shared/selection.ts';
+import {
+  checkSelection,
+  evidenceFits,
+  MAX_EVIDENCE_BYTES,
+  rankOf,
+  SEED,
+} from '../../real/shared/selection.ts';
 import { selectBalanced } from '../../real/support.ts';
-import type { RecipeCase } from '../../recipes.ts';
+import { RECIPES, type RecipeCase } from '../../recipes.ts';
 
 const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -153,6 +159,27 @@ describe('ranking and evidence', () => {
     expect(evidenceFits(['x'.repeat(16_000), 'y'.repeat(16_000), 'z'])).toBe(false);
     expect(evidenceFits(['é'.repeat(16_000)])).toBe(true);
     expect(evidenceFits(['é'.repeat(16_001)])).toBe(false);
+  });
+
+  it('allows named non-English languages for response-language and no other recipe', () => {
+    const languages = ['eng_Latn', 'fra_Latn', 'deu_Latn', 'spa_Latn'];
+    expect(() =>
+      checkSelection({ ...selection, recipe: 'response-language', languages }),
+    ).not.toThrow();
+    for (const { id } of RECIPES.filter((recipe) => recipe.id !== 'response-language')) {
+      expect(() => checkSelection({ ...selection, recipe: id })).not.toThrow();
+      expect(() => checkSelection({ ...selection, recipe: id, languages })).toThrow(
+        `${id} must keep English text only`,
+      );
+    }
+    expect(() =>
+      checkSelection({ ...selection, recipe: 'future-language-recipe', languages }),
+    ).toThrow('future-language-recipe must keep English text only');
+    for (const empty of [[], ['']]) {
+      expect(() =>
+        checkSelection({ ...selection, recipe: 'response-language', languages: empty }),
+      ).toThrow('selection.languages must name at least one nonblank language code');
+    }
   });
 });
 

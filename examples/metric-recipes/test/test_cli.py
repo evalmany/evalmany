@@ -500,3 +500,25 @@ def test_the_command_prints_its_usage_for_the_wrong_arguments(tmp_path: Path) ->
     assert result.returncode != 0
     assert "Usage: uv run --no-sync python examples/metric-recipes/calibrate.py" in result.stderr
     assert not (tmp_path / "report.json").exists()
+
+
+def test_the_committed_flores_probe_calibrates_in_both_splits_with_the_fake_module(
+    tmp_path: Path,
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    fixtures = ROOT / "examples/metric-recipes/real/samples/flores"
+    for mode, count in (("development", 48), ("holdout", 192)):
+        result = run_at(tmp_path, module_path, mode, f"{mode}.json", "--fixtures", str(fixtures))
+        assert result.returncode == 0, result.stderr
+        assert "This is smoke calibration" not in result.stdout
+        report = json.loads((tmp_path / f"{mode}.json").read_text(encoding="utf-8"))
+        assert report["complete"] is True
+        assert report["split"] == mode
+        assert report["model"] == "fake:cli"
+        assert len(report["reports"]) == 1
+        recipe = report["reports"][0]
+        assert recipe["id"] == "response-language"
+        assert recipe["complete"] is True
+        assert recipe["n"] == count
+        assert recipe["errors"] == []
+    assert calls_of(module_path) == 240

@@ -7,6 +7,9 @@ import { sha256 } from './hash.ts';
 /** The seed of every selection: one value, so that a rebuild never depends on a choice. */
 export const SEED = 'trialkit-calibration-1';
 
+// Conversion step 2 of spec/calibration.md: a new exception needs a spec change too.
+const NON_ENGLISH_RECIPES: Readonly<Record<string, true>> = { 'response-language': true };
+
 /** The most UTF-8 bytes of the evidence of one case: 8,000 tokens at 4 bytes each. */
 export const MAX_EVIDENCE_BYTES = 32_000;
 
@@ -23,6 +26,8 @@ export interface Selection {
   readonly dataset: string;
   readonly recipe: string;
   readonly seed: string;
+  /** Languages of the retained text. Default: English only (`eng_Latn`). */
+  readonly languages?: readonly string[] | undefined;
 }
 
 /** The rank of an item: the SHA-256 of `dataset|recipe|seed|id` as lowercase hexadecimal. */
@@ -45,7 +50,12 @@ export interface Candidate<T = unknown> {
 type Counts = Map<string, number>;
 
 /** The dataset, recipe and seed of a selection are plain names, so that a rank text has one reading. */
-export function checkSelection({ dataset, recipe, seed }: Selection): void {
+export function checkSelection({
+  dataset,
+  recipe,
+  seed,
+  languages = ['eng_Latn'],
+}: Selection): void {
   const rule = 'lowercase words joined by "-"';
   if (!NAME.test(dataset))
     throw new TypeError(`selection.dataset must be ${rule}, got ${describeValue(dataset)}`);
@@ -55,6 +65,15 @@ export function checkSelection({ dataset, recipe, seed }: Selection): void {
     throw new TypeError(
       `selection.seed must be letters, digits, "_", "." and "-", got ${describeValue(seed)}`,
     );
+  }
+  if (languages.length === 0 || languages.some((language) => language.trim() === '')) {
+    throw new TypeError('selection.languages must name at least one nonblank language code');
+  }
+  if (
+    languages.some((language) => language !== 'eng_Latn') &&
+    NON_ENGLISH_RECIPES[recipe] !== true
+  ) {
+    throw new TypeError(`selection.languages: ${recipe} must keep English text only`);
   }
 }
 
