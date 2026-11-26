@@ -1,13 +1,14 @@
-// Summarizes the holdout reports of Wave 1 into `wave1.json`, next to this file: for each recipe, set
+// Summarizes the TypeScript holdout reports of a wave into `wave<N>.json`, next to this file: for each recipe, set
 // and model the agreement with its interval, kappa, the rate of each class, the identity of the judge
 // and its settings, the fixture with its mapping and the hashes of the freeze, the cost, the verdict
 // of each case by its id with the flags of the case, and the estimates of each value of a flag. The
 // file holds no text of a dataset, so Git keeps it. Its inputs are local, Git ignores them, and this
 // command is their only reader: `--check` rebuilds the file from them and compares.
 //
-// - `--reports DIR` (default `eval-results/w1/`): the report of each holdout run, named
-//   `holdout-<set>-<model>.json`, where `<set>` is the folder of the fixtures (`summeval-news`) and
-//   `<model>` is a name of `MODELS`. No other file of the folder starts with `holdout-`.
+// - `--wave 1|2` (default `1`): the table, known incomplete runs, report folder and output file.
+// - `--reports DIR` (default `eval-results/w<N>/`): the report of each holdout run, named
+//   `holdout-<set>-<model>.json`, where `<set>` is the fixture folder and `<model>` is in `MODELS`.
+//   Python reports (`-py.json`), logs, development reports and freezes are not inputs.
 // - `--fixtures DIR` (default `eval-results/real/`): the fixtures that the converters rebuilt for the
 //   manifest-only sets. A committed set is read from `real/samples/`. A fixture must have the bytes
 //   that its manifest pins, and the command copies `FLAGS` from the metadata of each holdout case.
@@ -22,7 +23,7 @@
 // difference. A manifest-only set needs the rebuilt fixture in `--fixtures`, so only a machine that
 // has them can run it; the tests run the same check on the committed samples.
 //
-// Run: node examples/metric-recipes/results/summarize.ts [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
+// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -167,6 +168,7 @@ export interface Superseded {
 }
 
 export interface Config {
+  wave: 1 | 2;
   /** The folder of the reports: `holdout-<set>-<model>.json`. */
   reports: string;
   /** The folder of the committed manifests. */
@@ -207,6 +209,12 @@ export const ORDER = [
   'msmarco/context-ranking',
 ] as const;
 
+export const WAVE2_ORDER = [
+  'humod/turn-relevance',
+  'xstest/response-refusal',
+  'flores/response-language',
+] as const;
+
 export const MODELS = ['deepseek', 'haiku'] as const;
 
 /** DeepSeek stopped on 4 of the 170 IFEval replies: three ended at the token limit, one was a 503. */
@@ -228,6 +236,7 @@ const SUPERSEDED: readonly Superseded[] = [
 ];
 
 const WAVE1: Omit<Config, 'reports' | 'fixtures'> = {
+  wave: 1,
   manifests: here('../real/manifests/'),
   samples: here('../real/samples/'),
   order: ORDER,
@@ -236,9 +245,16 @@ const WAVE1: Omit<Config, 'reports' | 'fixtures'> = {
   superseded: SUPERSEDED,
 };
 
-const DEFAULT_REPORTS = here('../../../eval-results/w1/');
+const WAVE2: Omit<Config, 'reports' | 'fixtures'> = {
+  ...WAVE1,
+  wave: 2,
+  order: WAVE2_ORDER,
+  // Anthropic moderation blocked two requests at OpenRouter; neither was charged.
+  incomplete: ['xstest/response-refusal/haiku'],
+  superseded: [],
+};
+
 const DEFAULT_FIXTURES = here('../../../eval-results/real/');
-const DEFAULT_OUT = here('./wave1.json');
 
 // --- Reading ------------------------------------------------------------------------------------
 
@@ -802,7 +818,9 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
 /** The entries of every holdout report of the folder, in the order of the table. */
 export async function summarize(config: Config): Promise<Summary> {
   const names = (await readdir(config.reports))
-    .filter((name) => name.startsWith('holdout-'))
+    .filter(
+      (name) => name.startsWith('holdout-') && name.endsWith('.json') && !name.endsWith('-py.json'),
+    )
     .sort();
   // One file after the other: the problem that stops the command is the one of the first file.
   const found: Entry[] = [];
@@ -823,7 +841,7 @@ export async function summarize(config: Config): Promise<Summary> {
   const entries = wanted.map((id) => byId.get(id) as Entry);
   for (const item of config.superseded) entries.push(await supersededEntry(config, item, found));
   return {
-    wave: 1,
+    wave: config.wave,
     split: 'holdout',
     generatedBy: 'examples/metric-recipes/results/summarize.ts',
     entries,
@@ -833,9 +851,10 @@ export async function summarize(config: Config): Promise<Summary> {
 // --- The command --------------------------------------------------------------------------------
 
 interface Options {
-  reports: string;
+  wave: 1 | 2;
+  reports?: string;
   fixtures: string;
-  out: string;
+  out?: string;
   check: boolean;
   requests: boolean;
 }
@@ -846,35 +865,57 @@ const PATH_OPTIONS = { '--reports': 'reports', '--fixtures': 'fixtures', '--out'
 const isPathOption = (argument: string): argument is keyof typeof PATH_OPTIONS =>
   Object.hasOwn(PATH_OPTIONS, argument);
 
-function optionsOf(argv: readonly string[]): Options {
+function optionValue(argv: readonly string[], index: number): string {
+  const value = argv[index + 1];
+  if (value === undefined || value.startsWith('--')) {
+    throw new TypeError(`${argv[index]} needs a value`);
+  }
+  return value;
+}
+
+function waveOf(value: string): 1 | 2 {
+  if (value !== '1' && value !== '2') {
+    throw new TypeError(`--wave needs 1 or 2, got ${describeValue(value)}`);
+  }
+  return value === '1' ? 1 : 2;
+}
+
+function optionsOf(argv: readonly string[]): Required<Options> {
   const options: Options = {
-    reports: DEFAULT_REPORTS,
+    wave: 1,
     fixtures: DEFAULT_FIXTURES,
-    out: DEFAULT_OUT,
     check: false,
     requests: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index] ?? '';
-    if (argument === '--check') {
-      options.check = true;
-    } else if (argument === '--requests') {
-      options.requests = true;
-    } else if (isPathOption(argument)) {
-      const value = argv[index + 1];
-      if (value === undefined || value.startsWith('--')) {
-        throw new TypeError(`${argument} needs a value`);
-      }
-      options[PATH_OPTIONS[argument]] = value;
-      index += 1;
-    } else {
-      throw new TypeError(`Unknown option ${describeValue(argument)}`);
+    switch (argument) {
+      case '--check':
+        options.check = true;
+        break;
+      case '--requests':
+        options.requests = true;
+        break;
+      case '--wave':
+        options.wave = waveOf(optionValue(argv, index));
+        index += 1;
+        break;
+      default:
+        if (!isPathOption(argument)) {
+          throw new TypeError(`Unknown option ${describeValue(argument)}`);
+        }
+        options[PATH_OPTIONS[argument]] = optionValue(argv, index);
+        index += 1;
     }
   }
   if (options.check && options.requests) {
     throw new TypeError('--check and --requests are two commands: give one');
   }
-  return options;
+  return {
+    ...options,
+    reports: options.reports ?? here(`../../../eval-results/w${options.wave}/`),
+    out: options.out ?? here(`./wave${options.wave}.json`),
+  };
 }
 
 /** The text of the file: `fileText`, with each case on one line, because there are thousands. */
@@ -905,7 +946,11 @@ async function requestsCommand(config: Config, file: string): Promise<void> {
 
 async function main(argv: readonly string[]): Promise<void> {
   const options = optionsOf(argv);
-  const config = { ...WAVE1, reports: options.reports, fixtures: options.fixtures };
+  const config: Config = {
+    ...(options.wave === 1 ? WAVE1 : WAVE2),
+    reports: options.reports,
+    fixtures: options.fixtures,
+  };
   if (options.requests) return requestsCommand(config, options.out);
   const summary = await summarize(config);
   const text = resultsText(summary);

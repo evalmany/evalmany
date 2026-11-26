@@ -149,16 +149,16 @@ describe('the numbers of the README', () => {
   const readmeFile = fileURLToPath(new URL('../../README.md', import.meta.url));
   const formatted = (value: number) => value.toLocaleString('en-US');
 
-  /** Items, calls and splits of only the datasets published in Wave 1, not later prepared sets. */
-  async function manifestTotals() {
+  /** Items, calls and splits of only the datasets of the requested wave. */
+  async function manifestTotals(wave = 1) {
     const published = JSON.parse(
-      await readFile(new URL('../../results/wave1.json', import.meta.url), 'utf8'),
+      await readFile(new URL(`../../results/wave${wave}.json`, import.meta.url), 'utf8'),
     ) as { entries: { set: string }[] };
-    const wave1Sets = [...new Set(published.entries.map((entry) => entry.set))];
-    expect(wave1Sets.length).toBeGreaterThan(0);
+    const publishedSets = [...new Set(published.entries.map((entry) => entry.set))];
+    expect(publishedSets.length).toBeGreaterThan(0);
     const recipes = new Map<string, { items: number; calls: number }>();
     const splits = new Map<string, number>();
-    for (const name of wave1Sets) {
+    for (const name of publishedSets) {
       const manifest = JSON.parse(
         await readFile(join(manifestsFolder, `${name}.json`), 'utf8'),
       ) as Manifest;
@@ -207,6 +207,25 @@ describe('the numbers of the README', () => {
       formatted(splits.get('development') ?? 0),
       formatted(splits.get('holdout') ?? 0),
     ]);
+  });
+
+  it('keeps Wave 2 recipes, items and splits separate from the Wave 1 totals and prices', async () => {
+    const readme = await readFile(readmeFile, 'utf8');
+    const { recipes, splits } = await manifestTotals(2);
+    const items = [...recipes.values()].reduce((sum, total) => sum + total.items, 0);
+    const stated =
+      /Wave 2 measures (\d+) recipes on ([\d,]+) items: ([\d,]+) for development and ([\d,]+) for holdout/.exec(
+        readme,
+      );
+    expect(stated, 'the first sentence of the Wave 2 section').not.toBeNull();
+    expect(stated?.slice(1)).toEqual([
+      String(recipes.size),
+      formatted(items),
+      formatted(splits.get('development') ?? 0),
+      formatted(splits.get('holdout') ?? 0),
+    ]);
+    const wave1 = await manifestTotals(1);
+    expect([...recipes.keys()].some((recipe) => wave1.recipes.has(recipe))).toBe(false);
   });
 
   it('prices the calls of each recipe at the cost per call of the pilot', async () => {

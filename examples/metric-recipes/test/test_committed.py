@@ -1,9 +1,9 @@
 """The committed samples of `real/samples/`, read by the Python commands.
 
 Each sample has the bytes and the cases that its manifest pins and passes the check of the
-commands. Published Wave 1 samples also send the requests whose hashes the TypeScript run holds
-in `results/wave1.json`: both languages read the same files with the same rules. Prepared samples
-need no past model result. No model is called.
+commands. Published samples also send the requests whose hashes the TypeScript runs hold in
+`results/wave1.json` and `results/wave2.json`: both languages read the same files with the same
+rules. No model is called.
 """
 
 from __future__ import annotations
@@ -23,10 +23,18 @@ HERE = Path(__file__).resolve().parents[1]
 SAMPLES = HERE / "real" / "samples"
 MANIFESTS = HERE / "real" / "manifests"
 SETS = sorted(path.name for path in SAMPLES.iterdir() if path.is_dir())
-WAVE1: dict[str, Any] = json.loads((HERE / "results" / "wave1.json").read_text(encoding="utf-8"))
-PUBLISHED_SETS = sorted(set(SETS) & {entry["set"] for entry in WAVE1["entries"]})
+RESULTS: list[dict[str, Any]] = [
+    json.loads((HERE / "results" / f"wave{wave}.json").read_text(encoding="utf-8"))
+    for wave in (1, 2)
+]
+PUBLISHED_SETS = sorted(
+    set(SETS) & {entry["set"] for result in RESULTS for entry in result["entries"]}
+)
 ENTRIES = [
-    entry for entry in WAVE1["entries"] if entry["set"] in SETS and entry["status"] != "superseded"
+    entry
+    for result in RESULTS
+    for entry in result["entries"]
+    if entry["set"] in SETS and entry["status"] != "superseded"
 ]
 
 
@@ -58,7 +66,7 @@ def test_a_committed_sample_has_the_bytes_and_cases_of_its_manifest_and_passes_t
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=[entry["id"] for entry in ENTRIES])
-def test_the_freeze_of_a_committed_sample_has_the_hashes_of_the_wave_1_run(
+def test_the_freeze_of_a_committed_sample_has_the_hashes_of_its_published_run(
     entry: dict[str, Any],
 ) -> None:
     loaded = [

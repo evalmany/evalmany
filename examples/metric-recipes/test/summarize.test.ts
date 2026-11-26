@@ -1,4 +1,4 @@
-// The summarizer of the Wave 1 reports, on invented reports, an invented manifest and an invented
+// The summarizer of both waves, on invented reports, an invented manifest and an invented
 // fixture: what it publishes, and the reports that it refuses. No model, no key, no network.
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -175,6 +175,7 @@ async function setup(
   await writeFile(join(folder, 'manifests', 'toy.json'), pinned);
   await writeFile(join(folder, 'samples', 'toy', 'faithfulness.v1.json'), FIXTURE);
   return {
+    wave: 1,
     reports: join(folder, 'reports'),
     manifests: join(folder, 'manifests'),
     samples: join(folder, 'samples'),
@@ -231,6 +232,27 @@ describe('summarize', () => {
       ['TNR', 4, 4],
     ]);
   });
+
+  it.each([1, 2] as const)(
+    'publishes wave %i without reading Python reports or logs',
+    async (wave) => {
+      const config = await setup(
+        {
+          ...both(),
+          'holdout-toy-deepseek-py.json': {},
+          'holdout-toy-haiku-py.json': {},
+          'holdout-toy-deepseek.log': {},
+          'development-toy-deepseek.json': {},
+          'freeze-toy-deepseek.json': {},
+        },
+        { wave },
+      );
+      const summary = await summarize(config);
+      expect(summary.wave).toBe(wave);
+      expect(summary.split).toBe('holdout');
+      expect(summary.entries).toHaveLength(2);
+    },
+  );
 
   it('copies the flags of each case from its fixture, with the estimates of each value', async () => {
     const haiku = recipeReport({ verdicts: ONE_WRONG, model: 'haiku' });
@@ -334,6 +356,54 @@ describe('summarize', () => {
       expect(entry).not.toHaveProperty(key);
     }
     expect(entry?.cases).toHaveLength(6);
+  });
+
+  it('publishes Wave 2 moderation failures without estimates or an invented cost', async () => {
+    const errors = IDS.slice(6).map((caseId) => ({
+      caseId,
+      message:
+        'judge model call failed: OpenRouter 403: {"error":{"message":"Input flagged. No credits were charged."}}',
+    }));
+    const cut = recipeReport({
+      verdicts: AGREE,
+      ids: IDS.slice(0, 6),
+      model: 'haiku',
+      extra: { complete: false, errors, usage: { inputTokens: 100, outputTokens: 20 } },
+    });
+    const config = await setup(
+      {
+        ...both(),
+        'holdout-toy-haiku.json': runFile(cut, { reports: undefined, completed: [cut] }),
+      },
+      { wave: 2, incomplete: ['toy/faithfulness/haiku'] },
+    );
+    const summary = await summarize(config);
+    expect(summary.wave).toBe(2);
+    const entry = summary.entries[1];
+    expect(entry).toMatchObject({
+      status: 'incomplete',
+      holdoutCases: 8,
+      n: 6,
+      errors: {
+        count: 2,
+        causes: [{ cause: 'OpenRouter 403', count: 2, caseIds: IDS.slice(6) }],
+      },
+      usage: { inputTokens: 100, outputTokens: 20 },
+    });
+    for (const key of [
+      'agreed',
+      'agreement',
+      'agreementInterval',
+      'kappa',
+      'kappaInterval',
+      'classes',
+      'balancedAccuracy',
+      'subsets',
+    ]) {
+      expect(entry).not.toHaveProperty(key);
+    }
+    expect(entry?.usage).not.toHaveProperty('cost');
+    expect(JSON.parse(resultsText(summary))).toEqual(summary);
   });
 
   it('refuses a name in INCOMPLETE for a report that is complete', async () => {
