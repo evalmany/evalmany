@@ -1,8 +1,8 @@
 # trialkit
 
-**Primitives for testing LLM code. No extra dependencies. No platform.**
+**Add LLM regression tests to the Vitest or pytest suite you already run. Gate pull requests.**
 
-trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers, LLM judges and decision-model judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
+trialkit runs repeated trials with a pass rule in your existing test suite. Use scorers, LLM judges and decision-model judges to check answers, then gate pull requests on regressions. Vitest and pytest are the first-release paths; Jest and `node:test` adapters are also available.
 
 > Pre-release: not published to npm or PyPI yet. Until the first release, [install from a clone](#before-the-first-release).
 
@@ -50,19 +50,20 @@ Use `vitest run`: watch mode repeats every eval on each save. A run writes `eval
 
 ## Why trialkit
 
-- **No extra dependencies.** A trialkit package depends on trialkit and, for an integration, on a tool you already use: your test runner, model client, OpenTelemetry API or YAML/TOML parser. That tool is a peer (npm) or a wide version range (Python), so your installed copy is used. See [Packages](#packages).
-- **No platform.** No account, hosted service or telemetry. Results are JSON Lines files; reporters for MLflow and Databricks, OpenTelemetry and JUnit are optional packages.
-- **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges on a text model or a decision model (TypeSafe Jev, OpenAI Decisions), HTTP replay and a pull-request gate that lists untagged flips without failing on them. Tagged flips still fail the gate. Use one without the others; core also runs without a test runner. See [when to use something else](#use-something-else-when).
+- **Test and gate.** Keep LLM regression tests in Vitest or pytest. Repeat trials, separate `error` from `fail`, replay recorded model replies in CI, and compare results on pull requests. The gate fails on a regression: for example a tagged case that flips to fail, a case that passed or failed and now ends in `error`, a set check that passed and now fails, or a pass-rate drop whose 95% interval is wholly below zero. Untagged pass-to-fail flips are listed without failing it. See [the regression rule](packages/cli/README.md#the-regression-rule).
+- **Choose how to score.** Use scorers, LLM judges or decision-model judges such as TypeSafe Jev and OpenAI Decisions. Use your own model client, or run core without a test runner.
+- **No extra dependencies or platform.** Packages use the tools you already install as peers or Python dependencies. No account, hosted service or telemetry is required. Results are JSON Lines files; reporters are optional. See [Packages](#packages) and [when to use something else](#use-something-else-when).
 
 ## Requirements and install
 
-| You write                                   | Needs                                                                                                                                       | Install                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| TypeScript with Vitest, Jest or `node:test` | Node.js 22.23.4 or later, TypeScript 5.4 or later, and Vitest 4.1.12+ or 5.0.3+ (on Vitest 3, upgrade first), Jest 29 or 30, or `node:test` | Vitest: `npm install --save-dev @trialkit/core @trialkit/vitest vitest`     |
-| Python with pytest                          | Python 3.11 or later and pytest >=9.0.3,<10                                                                                                 | `pip install pytest-trialkit`                                               |
-| Reports and the pull-request gate           | Node.js 22.23.4 or later, or Python 3.11 or later                                                                                           | `npm install --save-dev trialkit @trialkit/core`, or `pip install trialkit` |
+The first-release paths are Vitest and pytest. `pnpm check` installs a packed Vitest app and runs the pytest quickstart.
 
-For Jest or `node:test`, install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md). [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example. Python scorers and judges are separate installs: `trialkit-scorers` and `trialkit-judge`. [Packages](#packages) lists the peers.
+| You write          | Needs                                                                                                   | Install                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| TypeScript, Vitest | Node.js 22.23.4 or later, TypeScript 5.4 or later, and Vitest 4.1.12+ or 5.0.3+ (upgrade from Vitest 3) | `npm install --save-dev @trialkit/core @trialkit/vitest vitest` |
+| Python, pytest     | Python 3.11 or later and pytest >=9.0.3,<10                                                             | `pip install pytest-trialkit`                                   |
+
+Jest, `node:test` and reporters are also available; `pnpm check` also installs packed Jest and `node:test` apps. Install [`@trialkit/jest`](packages/jest/README.md) or [`@trialkit/node-test`](packages/node-test/README.md) for those runners. For reports and the pull-request gate, install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4 or later), or `trialkit` with pip (Python 3.11 or later). [`pytest-trialkit`](python/pytest/README.md#example) has a pytest example. Python scorers and judges are separate installs: `trialkit-scorers` and `trialkit-judge`. [Packages](#packages) lists the peers.
 
 npm installs into the nearest folder that already has a `package.json`. [Check that folder](packages/cli/README.md#install) before you install. Building from a clone needs pnpm: [Before the first release](#before-the-first-release).
 
