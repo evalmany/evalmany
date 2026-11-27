@@ -3,6 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { workspaceAliases } from './scripts/typecheck-paths.mjs';
 
+/** Root Vitest workers for a machine with `cpus` logical CPUs; see `maxWorkers` below. */
+export function workerCount(cpus: number): number {
+  return Math.min(8, Math.max(3, cpus - 1));
+}
+
 export default defineConfig({
   // A test imports `@trialkit/*` from the source, as `tsc` does: the aliases are the `paths` of the
   // tsconfig.json of each package. Without them, a package imported another one by name from its
@@ -21,9 +26,11 @@ export default defineConfig({
     // The default is one worker less than the CPUs, which is 1 on a runner with 2 vCPUs: the files
     // then ran one after another (334 s of wall time for files that take 280 s together). Many files
     // wait for a child process or an HTTP call and leave their CPU idle, so a few more workers than
-    // CPUs finish sooner (123 s against 175 s with 3 workers on 2 CPUs). A machine with more CPUs
-    // keeps its default.
-    maxWorkers: Math.max(3, availableParallelism() - 1),
+    // CPUs finish sooner (123 s against 175 s with 3 workers on 2 CPUs). Many workers fail the other
+    // way: with 31 forks on a 32-thread machine the forks spent 82% of the run loading modules, the
+    // run took 519 s, and 16 tests that wait for a child process timed out; with 8 it took 52 s and
+    // all passed. So the count stays between 3 and 8.
+    maxWorkers: workerCount(availableParallelism()),
     // Safety nets for a test or a hook that hangs, not bounds on speed. The defaults (5 s and 10 s)
     // failed on a busy machine: a test that takes 55 ms was stopped at 5 s, and so was the hook that
     // writes the histories of the CLI tests. Do not rely on these numbers. A test about a limit

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -79,8 +80,13 @@ describe('the Vitest configs of the repository', () => {
   });
 
   // Many files wait for a child process or the network. With one worker (the default on a runner
-  // with 2 vCPUs), the wall time of the run was the sum of the times of the files.
-  it('the root config runs at least 3 files at a time', async () => {
-    expect((await testOptions('vitest.config.ts')).maxWorkers).toBeGreaterThanOrEqual(3);
+  // with 2 vCPUs), the wall time of the run was the sum of the times of the files. With 31 workers
+  // on a 32-thread machine, module loading starved the tests that wait for a child process.
+  it('the root config runs between 3 and 8 files at a time on any machine', async () => {
+    const { workerCount } = await import(pathToFileURL(join(root, 'vitest.config.ts')).href);
+    expect([2, 4, 5, 9, 32, 128].map(workerCount)).toEqual([3, 3, 4, 8, 8, 8]);
+    expect((await testOptions('vitest.config.ts')).maxWorkers).toBe(
+      workerCount(availableParallelism()),
+    );
   });
 });
