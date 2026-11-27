@@ -2,7 +2,7 @@
 
 **Primitives for testing LLM code. No extra dependencies. No platform.**
 
-trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers and LLM judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
+trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers, LLM judges and decision-model judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
 
 > Pre-release: not published to npm or PyPI yet. Until the first release, [install from a clone](#before-the-first-release).
 
@@ -52,7 +52,7 @@ Use `vitest run`: watch mode repeats every eval on each save. A run writes `eval
 
 - **No extra dependencies.** A trialkit package depends on trialkit and, for an integration, on a tool you already use: your test runner, model client, OpenTelemetry API or YAML/TOML parser. That tool is a peer (npm) or a wide version range (Python), so your installed copy is used. See [Packages](#packages).
 - **No platform.** No account, hosted service or telemetry. Results are JSON Lines files; reporters for MLflow and Databricks, OpenTelemetry and JUnit are optional packages.
-- **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges, HTTP replay and a pull-request gate that lists untagged flips without failing on them. Tagged flips still fail the gate. Use one without the others; core also runs without a test runner. See [when to use something else](#use-something-else-when).
+- **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges on a text model or a decision model (TypeSafe Jev, OpenAI Decisions), HTTP replay and a pull-request gate that lists untagged flips without failing on them. Tagged flips still fail the gate. Use one without the others; core also runs without a test runner. See [when to use something else](#use-something-else-when).
 
 ## Requirements and install
 

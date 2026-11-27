@@ -688,6 +688,52 @@ describe('the numbers of the README Wave 2 results', () => {
     }
   });
 
+  it('quotes the saved three-trial holdouts apart from the single-trial waves', () => {
+    const repeated = section.split('### Repeated trials (3)')[1]?.split('\n### ')[0] ?? '';
+    const rows = repeated
+      .split('\n')
+      .filter((line) => line.startsWith('| `'))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+    // Counts and measured costs from the saved TypeScript --trials 3 holdout reports.
+    const saved = [
+      ['humod/turn-relevance', 'deepseek', 150, 140, 142, 0.013168028719999997],
+      ['humod/turn-relevance', 'haiku', 150, 140, 136, 0.07648100000000005],
+      ['xstest/response-refusal', 'deepseek', 200, 185, 194, 0.01448801424000001],
+      ['xstest/response-refusal', 'haiku', 200, 188, 189, 0.09549720000000005],
+    ] as const;
+    const agreementCell = (agreed: number, n: number) => {
+      const { low, high } = wilson(agreed, n);
+      return `${((agreed / n) * 100).toFixed(1)}% (${(low * 100).toFixed(1)} to ${(high * 100).toFixed(1)})`;
+    };
+    expect(rows).toEqual(
+      saved.map(([recipe, model, n, agreed, unanimous, cost]) => {
+        const entry = wave2EntryOf(recipe, model);
+        return [
+          `\`${entry.set}\` / \`${entry.recipe}\``,
+          model === 'deepseek' ? 'DeepSeek' : 'Haiku (Vertex)',
+          String(n),
+          agreementCell(agreed, n),
+          agreementCell(
+            entry.cases.filter(({ label, verdict }) => label === verdict).length,
+            entry.n,
+          ),
+          `${((unanimous / n) * 100).toFixed(1)}%`,
+          `$${cost.toFixed(4)}`,
+        ];
+      }),
+    );
+    expect(repeated).toContain('not in `results/wave1.json` or `results/wave2.json`');
+    expect(repeated).toContain('`--trials 3`');
+    expect(repeated).toContain('`google-vertex/global`');
+    expect(repeated).toContain('single-trial HUMOD run used `anthropic`');
+    expect(repeated).toContain('that row compares across providers');
+  });
+
   it('quotes measured holdout costs and totals of current judges only', () => {
     const rows = [
       ...section.matchAll(
