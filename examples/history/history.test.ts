@@ -104,6 +104,12 @@ describe('history and CLI gate', () => {
         expect(compared.stderr).not.toContain('trialkit: wrote ');
         const result = JSON.parse(compared.stdout);
         expect(result.regressed).toBe(regressed);
+        expect(result.coverage).toMatchObject({ baseline: 6, compared: 6, ratio: 1 });
+        expect(result.evals[0].rates.paired).toMatchObject({
+          cases: 6,
+          baseTrials: 18,
+          headTrials: 18,
+        });
         expect(result.notCompared).toEqual([]);
         expect(result.evals).toHaveLength(1);
         expect(result.evals[0]).toMatchObject({
@@ -117,6 +123,8 @@ describe('history and CLI gate', () => {
             'feature-and-login',
           ]);
           expect(result.evals[0].regression.checks).toEqual(['regression-cases']);
+          expect(result.evals[0].regression.trialPassRate).toBe(false);
+          expect(result.evals[0].rates.paired.change.high).toBeGreaterThan(0);
         } else {
           expect(result.evals[0].regression).toBeNull();
         }

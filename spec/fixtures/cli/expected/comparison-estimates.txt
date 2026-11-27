@@ -1,12 +1,21 @@
 trialkit compare
 ================
 
+Total coverage: 5 of 6 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+- extract: 5 of 5 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- broken: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- tone: 0 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+- plain: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
 1 eval compared; none with a compared regression. 3 series not compared (broken, tone, plain). 1 uncompared series failed the gate. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 extract
 -------
 
-No regression detected. The rate rule detects a fall of 8 pp or more in 80% of comparisons with 12 and 12 counted trials, and often misses a smaller one. 2 flipped cases are unlikely to be chance (p ≤ 0.05; not gated): a, b.
+Coverage: 5 of 5 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions. 2 flipped cases are unlikely to be chance (p ≤ 0.05; not gated): a, b.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
@@ -22,24 +31,28 @@ d     fail (0/3)  pass (3/3)  improvement (p = 0.010)
 
 p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
 
-Trial pass rate (passed / counted trials), over the 5 cases that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope              Base           Head           Change (95% CI)
----------  ------------  -------------  ------------------------
-All cases  75.0% (9/12)  83.3% (10/12)  +6.3 pp (-20.0 to +30.0)
+Scope                            Base                        Head           Change (95% CI)
+---------  --------------------------  --------------------------  ------------------------
+All cases  75.0% (4 cases, 12 trials)  83.3% (4 cases, 12 trials)  +6.3 pp (-20.0 to +30.0)
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope             Base          Head            Change (95% CI)
----------  -----------  ------------  -------------------------
-All cases  75.0% (3/4)  100.0% (4/4)  +25.0 pp (-10.0 to +50.0)
+Scope                                          Base                               Head
+-----------------  --------------------------------  ---------------------------------
+All cases: trials  75.0% (9/12; 4 cases, 12 trials)  83.3% (10/12; 4 cases, 12 trials)
+
+Scope                                        Base                              Head
+----------------  -------------------------------  --------------------------------
+All cases: cases  75.0% (3/4; 4 cases, 12 trials)  100.0% (4/4; 4 cases, 12 trials)
 
 pass@k and pass^k (head minus base; no interval or gate):
 
 Estimate                             Base                             Head                           Change  Cases
 --------  -------------------------------  -------------------------------  -------------------------------  ----------------------
-pass@1                              81.3%                           100.0%                         +18.8 pp  4 included; 1 left out
-pass^1                              50.0%                            75.0%                         +25.0 pp  4 included; 1 left out
+pass@1          81.3% (4 cases, 4 trials)       100.0% (4 cases, 4 trials)                         +18.8 pp  4 included; 1 left out
+pass^1          50.0% (4 cases, 4 trials)        75.0% (4 cases, 4 trials)                         +25.0 pp  4 included; 1 left out
 pass@3      not computed: earlyStop is on    not computed: earlyStop is on    not computed: earlyStop is on  –
 pass^3      not computed: earlyStop is on    not computed: earlyStop is on    not computed: earlyStop is on  –
 pass@5    not computed: no eligible cases  not computed: no eligible cases  not computed: no eligible cases  0 included; 2 left out
@@ -49,20 +62,20 @@ Per-case estimates for k=1:
 
 Case  Estimate                                       Base                                       Head                                     Change
 ----  --------  -----------------------------------------  -----------------------------------------  -----------------------------------------
-a     pass@1                                        50.0%                                     100.0%                                   +50.0 pp
-a     pass^1                                        25.0%                                      50.0%                                   +25.0 pp
+a     pass@1                     50.0% (1 case, 1 trials)                  100.0% (1 case, 1 trials)                                   +50.0 pp
+a     pass^1                     25.0% (1 case, 1 trials)                   50.0% (1 case, 1 trials)                                   +25.0 pp
 b     pass@1    not computed: fewer than k counted trials  not computed: fewer than k counted trials  not computed: fewer than k counted trials
 b     pass^1    not computed: fewer than k counted trials  not computed: fewer than k counted trials  not computed: fewer than k counted trials
 
 Pairwise verdicts (informational; no gate). The win rate (candidate share) counts a tie as half a win. The not-worse rate includes only verdicts with recorded agreement between orders. Nominal 95% score intervals use at most one effective observation per case; coverage is approximate and not guaranteed.
 
-Scorer   Side    Candidate  Baseline  Tie  Trials    Win rate (95% CI)  Not worse, orders agreed (95% CI)  Order flips / reported (95% CI)
--------  ------  ---------  --------  ---  ------  -------------------  ---------------------------------  -------------------------------
-judge@1  Base            3         2    1       6  58.3% (45.0%–81.3%)                66.7% (20.0%–93.8%)        1 / 4: 25.0% (5.0%–70.0%)
-judge@1  Head            5         0    1       6  91.7% (45.0%–81.3%)                                  –                            1 / 4
-judge@1  Change         +2        -2    0       0              +6.3 pp                                  –                           0 / +1
-tone@2   Base            1         1    0       2  50.0% (45.0%–81.3%)                66.7% (20.0%–93.8%)        1 / 4: 25.0% (5.0%–70.0%)
-tone@2   Head            –         –    –       –                    –                                  –                                –
+Scorer   Side    Candidate  Baseline  Tie  Trials                       Win rate (95% CI)       Not worse, orders agreed (95% CI)               Order flips / reported (95% CI)
+-------  ------  ---------  --------  ---  ------  --------------------------------------  --------------------------------------  --------------------------------------------
+judge@1  Base            3         2    1       6  58.3% (45.0%–81.3%; 6 cases, 6 trials)  66.7% (20.0%–93.8%; 3 cases, 3 trials)  1 / 4: 25.0% (5.0%–70.0%; 4 cases, 4 trials)
+judge@1  Head            5         0    1       6  91.7% (45.0%–81.3%; 6 cases, 6 trials)                                       –                                         1 / 4
+judge@1  Change         +2        -2    0       0                                 +6.3 pp                                       –                                        0 / +1
+tone@2   Base            1         1    0       2  50.0% (45.0%–81.3%; 0 cases, 2 trials)  66.7% (20.0%–93.8%; 0 cases, 3 trials)  1 / 4: 25.0% (5.0%–70.0%; 0 cases, 4 trials)
+tone@2   Head            –         –    –       –                                       –                                       –                                             –
 
 judge@1: 6 shared scored cases, 1 base and 0 head cases left out.
 
@@ -88,9 +101,9 @@ tone
 
 Pairwise verdicts (informational; no gate). The win rate (candidate share) counts a tie as half a win. The not-worse rate includes only verdicts with recorded agreement between orders. Nominal 95% score intervals use at most one effective observation per case; coverage is approximate and not guaranteed.
 
-Scorer   Side  Candidate  Baseline  Tie  Trials     Win rate (95% CI)  Not worse, orders agreed (95% CI)  Order flips / reported (95% CI)
--------  ----  ---------  --------  ---  ------  --------------------  ---------------------------------  -------------------------------
-judge@1  Base          1         0    0       1  100.0% (45.0%–81.3%)                66.7% (20.0%–93.8%)        1 / 4: 25.0% (5.0%–70.0%)
-judge@1  Head          0         1    0       1    0.0% (45.0%–81.3%)                66.7% (20.0%–93.8%)        1 / 4: 25.0% (5.0%–70.0%)
+Scorer   Side  Candidate  Baseline  Tie  Trials                        Win rate (95% CI)       Not worse, orders agreed (95% CI)               Order flips / reported (95% CI)
+-------  ----  ---------  --------  ---  ------  ---------------------------------------  --------------------------------------  --------------------------------------------
+judge@1  Base          1         0    0       1  100.0% (45.0%–81.3%; 0 cases, 1 trials)  66.7% (20.0%–93.8%; 0 cases, 3 trials)  1 / 4: 25.0% (5.0%–70.0%; 0 cases, 4 trials)
+judge@1  Head          0         1    0       1    0.0% (45.0%–81.3%; 0 cases, 1 trials)  66.7% (20.0%–93.8%; 0 cases, 3 trials)  1 / 4: 25.0% (5.0%–70.0%; 0 cases, 4 trials)
 
 judge@1: 0 shared scored cases, 0 base and 0 head cases left out. Not compared: no shared scored cases with the same input; each side shows its full run.

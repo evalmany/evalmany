@@ -126,6 +126,7 @@ def summarize_pass_k(run: HistoryRun, k: int) -> dict[str, Any]:
         }
     included = excluded = 0
     at = hat = 0.0
+    trials = 0
     for result, record in zip(cases, run["cases"], strict=True):
         if not _is_verdict(record):
             continue
@@ -133,12 +134,13 @@ def summarize_pass_k(run: HistoryRun, k: int) -> dict[str, Any]:
             excluded += 1
             continue
         included += 1
+        trials = add_counts("counted trials", trials, counted_trials(record))
         at += result["passAtK"]
         hat += result["passHatK"]
     values = (
         _unavailable("no verdict cases have at least k counted trials")
         if included == 0
-        else {"passAtK": at / included, "passHatK": hat / included}
+        else {"trials": trials, "passAtK": at / included, "passHatK": hat / included}
     )
     return {"k": k, "included": included, "excluded": excluded, **values, "cases": cases}
 
@@ -155,6 +157,7 @@ def compare_pass_k(
     cases: list[dict[str, Any]] = []
     included = excluded = 0
     base_at = base_hat = head_at = head_hat = 0.0
+    base_trials = head_trials = 0
     for base, head in pairs:
         case_id = base["caseId"]
         if early:
@@ -183,6 +186,8 @@ def compare_pass_k(
             }
         )
         included += 1
+        base_trials = add_counts("counted trials", base_trials, before["trials"])
+        head_trials = add_counts("counted trials", head_trials, after["trials"])
         base_at += before["passAtK"]
         base_hat += before["passHatK"]
         head_at += after["passAtK"]
@@ -192,8 +197,16 @@ def compare_pass_k(
     if included == 0:
         reason = "no shared verdict cases have at least k counted trials on both sides"
         return _not_computed(k, reason, cases, included=0, excluded=excluded)
-    base_values = {"passAtK": base_at / included, "passHatK": base_hat / included}
-    head_values = {"passAtK": head_at / included, "passHatK": head_hat / included}
+    base_values = {
+        "trials": base_trials,
+        "passAtK": base_at / included,
+        "passHatK": base_hat / included,
+    }
+    head_values = {
+        "trials": head_trials,
+        "passAtK": head_at / included,
+        "passHatK": head_hat / included,
+    }
     change = {
         "passAtK": head_values["passAtK"] - base_values["passAtK"],
         "passHatK": head_values["passHatK"] - base_values["passHatK"],
@@ -209,9 +222,10 @@ def compare_pass_k(
     }
 
 
-def _pass_k_values(record: CaseRecord, k: int) -> dict[str, float]:
+def _pass_k_values(record: CaseRecord, k: int) -> dict[str, Any]:
     n = counted_trials(record)
     return {
+        "trials": n,
         "passAtK": pass_at_k(record["passes"], n, k),
         "passHatK": pass_hat_k(record["passes"], n, k),
     }

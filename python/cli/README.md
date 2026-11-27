@@ -106,21 +106,40 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - `--out <file>`: write a file, or use `-` for stdout; default stdout.
 - `--fail-on-regression`: exit 1 when a gate detects a regression; default off.
 - `--gate-flips <tags>`: repeatable comma-separated case tags, or `all` or `none`; default `regression`.
-- `--no-gate-rate`: disable the trial-pass-rate condition; default off.
+- `--no-gate-rate`: disable the paired case-mean rate condition, not coverage; default off.
+- `--min-coverage <fraction>`: finite minimum compared fraction of baseline verdict cases in `(0, 1]`; default `0.8`.
+- `--allow-dataset-change`: accept intended changed inputs and removals, not lost verdicts or zero comparisons; default off.
 - `--max-cost <usd>`: fail when the latest completed head run's cost exceeds the finite non-negative limit or is unknown; default off.
 - `--allow-missing-base`: allow a missing base path or absent base eval, with a notice; default off.
 - `--allow-removed <eval>`: permit an eval with no head runs to be removed deliberately; repeatable.
 
 `--max-cost` can fail even without `--fail-on-regression`. An allowed missing base does not waive head completion or the cost gate. A completed base series with a pass or fail case is a regression if it has no head run or no comparable cases; `--allow-removed` permits only an eval absent from the unfiltered head history, not one hidden by `--head-config`. With no compared series, all selected series must be allowed removals for that option to let the command pass. The [CLI reference](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) explains the gate, selectors, statistics and output.
 
-To bound computation and keep Fisher results identical in both languages, the [rate contract](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md) limits the Fisher test and each binomial power calculation to 10,000,000 terms. A Fisher test above the limit or a count sum above `2^53 - 1` stops `compare` with exit 2 and a named error. A detectable-fall estimate above the limit instead says `not computed: too many trials to compute`; comparison and the gate still run.
+Every format starts with numeric baseline coverage, in total and per series. The denominator is
+unique baseline cases with a verdict, not trials. Below the floor, `--fail-on-regression` fails.
+Dataset-change acceptance keeps the original coverage visible, says `dataset change accepted`,
+and requires the retained cases to meet the floor. It does not waive partial or incomplete runs,
+errors, tagged removals or nothing compared. Removal and missing-base options retain their
+separate rules.
+
+The rate gate uses one equally weighted head-minus-base trial pass rate per case, with the
+Agresti–Min Wald+2 paired interval ([2005, equation (2)](https://doi.org/10.1002/sim.1781)).
+It reduces to the matched-binary method with one trial per case; the fractional-rate extension
+uses the first two moments. This approximate 95% interval measures generalization to new
+independent cases of this dataset, not repeated-trial noise. One case gets `[-1, 1]`, and
+repeated deterministic trials do not increase the sample size. Each rate shows cases and trials.
+If either side stops cases early, the paired interval is unavailable; other gate rules still apply.
+The [shared formula and fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#paired-case-change)
+and the [simulation table](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule)
+state the method's assumptions and limits. No independent-trial power estimate is printed.
+Fisher tails still have a 10,000,000-table limit; exceeding it exits 2 with a named error.
 
 The Python implementation reports a count above `2^53 - 1` as an invalid line. Its history reader, summary and comparison raise an internal `UnsafeCountError` (an `Exception` subclass) when a count sum exceeds that limit. The CLI catches it, prints the run or series, and exits 2; the Python distribution does not expose those functions as a library API.
 
 The internal Python comparison model follows the same rule as the public TypeScript API:
 it takes complete histories and applies `CompareOptions.base_config` and `head_config` inside
 `compare_runs`, before comparing selected runs. These lists use CLI selector syntax and default
-to no filtering. Removal eligibility uses the supplied head before filtering; no fourth history
+to no filtering. `min_coverage` defaults to `0.8`; `allow_dataset_change` defaults to `False` and both validate at creation. Removal eligibility uses the supplied head before filtering; no fourth history
 argument is needed. Both forms, with omitted or supplied options, use that history as the
 evidence. The library cannot recover runs discarded by a caller before the call. A genuinely
 absent eval remains eligible for `allow_removed` without config filtering.

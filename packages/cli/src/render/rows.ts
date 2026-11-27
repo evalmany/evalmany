@@ -134,8 +134,18 @@ function latestCells(
     ...mark.map((labelName) => label(latest.labels, labelName) || '-'),
     count,
     outcomesText(latest),
-    rateSpan(latest.casePassRate, 'cases'),
-    rateSpan(latest.trialPassRate, 'trials'),
+    rateSpan(
+      latest.casePassRate,
+      'cases',
+      latest.casePassRate?.n ?? 0,
+      latest.trialPassRate?.n ?? 0,
+    ),
+    rateSpan(
+      latest.trialPassRate,
+      'trials',
+      latest.casePassRate?.n ?? 0,
+      latest.trialPassRate?.n ?? 0,
+    ),
     ...k.flatMap((_, index) => {
       const estimate = passK?.[index];
       if (!estimate || estimate.passAtK === null || estimate.passHatK === null) {
@@ -146,7 +156,7 @@ function latestCells(
             : '';
         return [`not computed: ${reason}${counts}`, `not computed: ${reason}${counts}`];
       }
-      const counts = ` (${estimate.included} cases; ${estimate.excluded} left out)`;
+      const counts = ` (${estimate.included} cases, ${estimate.trials} trials; ${estimate.excluded} left out)`;
       return [`${percent(estimate.passAtK)}${counts}`, `${percent(estimate.passHatK)}${counts}`];
     }),
     { text: sparkline(completed), mark: 'code' },
@@ -162,8 +172,18 @@ function seriesSpan(name: string): Span {
 }
 
 /** `85.0% (78.1–90.2%)`, or `–` without a rate; HTML adds the passed and the counted ones. */
-function rateSpan(rate: RateEstimate | null, unit: 'cases' | 'trials'): Inline {
-  return rate ? { text: rateText(rate), mark: { rate, unit } } : rateText(rate);
+function rateSpan(
+  rate: RateEstimate | null,
+  unit: 'cases' | 'trials',
+  cases: number,
+  trials: number,
+): Inline {
+  return rate
+    ? {
+        text: `${rateText(rate)} (${cases} cases, ${trials} trials)`,
+        mark: { rate, unit, cases, trials },
+      }
+    : rateText(rate);
 }
 
 /** `3 pass, 1 error`: the number of cases of each outcome, or `no cases`. */

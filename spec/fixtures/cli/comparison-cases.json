@@ -4,10 +4,36 @@
       "name": "regressed",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 28,
+          "compared": 18,
+          "inputChanged": 1,
+          "removed": 7,
+          "added": 1,
+          "uncounted": 2,
+          "ratio": 0.6428571428571429,
+          "accepted": false
+        },
         "by": ["model", "config.effort"],
-        "gate": { "flips": ["regression", "billing"], "rate": true, "maxCost": 2.5 },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression", "billing"],
+          "rate": true,
+          "maxCost": 2.5
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 28,
+              "compared": 18,
+              "inputChanged": 1,
+              "removed": 7,
+              "added": 1,
+              "uncounted": 2,
+              "ratio": 0.6428571428571429,
+              "accepted": false
+            },
             "name": "classify",
             "key": ["gpt-5.2", "low"],
             "base": {
@@ -56,32 +82,56 @@
               "onlyHead": ["h1"]
             },
             "rates": {
+              "paired": {
+                "base": 0.8125,
+                "head": 0.5,
+                "cases": 12,
+                "baseTrials": 16,
+                "headTrials": 16,
+                "change": { "difference": -0.3125, "low": -0.5, "high": -0.0625 }
+              },
               "cases": {
                 "base": { "passes": 9, "n": 12, "rate": 0.75 },
                 "head": { "passes": 6, "n": 12, "rate": 0.5 },
-                "change": { "difference": -0.25, "low": -0.4999, "high": 0.0004 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 13, "n": 16, "rate": 0.8125 },
                 "head": { "passes": 8, "n": 16, "rate": 0.5 },
-                "change": { "difference": -0.3125, "low": -0.5, "high": -0.0625 }
+                "change": null
               }
             },
             "tags": [
               {
+                "paired": {
+                  "base": 0.8125,
+                  "head": 0.8125,
+                  "cases": 16,
+                  "baseTrials": 16,
+                  "headTrials": 16,
+                  "change": { "difference": 0.0004, "low": -0.0005, "high": 0.0005 }
+                },
                 "tag": "billing",
                 "cases": {
                   "base": { "passes": 13, "n": 16, "rate": 0.8125 },
                   "head": { "passes": 13, "n": 16, "rate": 0.8125 },
-                  "change": { "difference": -0.0004, "low": -0.0004, "high": 0.0005 }
+                  "change": null
                 },
                 "trials": {
                   "base": { "passes": 13, "n": 16, "rate": 0.8125 },
                   "head": { "passes": 13, "n": 16, "rate": 0.8125 },
-                  "change": { "difference": 0.0004, "low": -0.0005, "high": 0.0005 }
+                  "change": null
                 }
               },
               {
+                "paired": {
+                  "base": null,
+                  "head": 0.5,
+                  "cases": 0,
+                  "baseTrials": 0,
+                  "headTrials": 4,
+                  "change": null
+                },
                 "tag": "x|y",
                 "cases": {
                   "base": null,
@@ -200,10 +250,35 @@
       "name": "estimates",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 6,
+          "compared": 5,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 1,
+          "ratio": 0.8333333333333334,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": ["regression"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 5,
+              "compared": 5,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "extract",
             "key": [],
             "base": {
@@ -227,16 +302,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 0.75,
+                "head": 0.8333333333333334,
+                "cases": 4,
+                "baseTrials": 12,
+                "headTrials": 12,
+                "change": { "difference": 0.0625, "low": -0.2, "high": 0.3 }
+              },
               "cases": {
                 "base": { "passes": 3, "n": 4, "rate": 0.75 },
                 "head": { "passes": 4, "n": 4, "rate": 1 },
-                "change": { "difference": 0.25, "low": -0.1, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 9, "n": 12, "rate": 0.75 },
                 "head": { "passes": 10, "n": 12, "rate": 0.8333333333333334 },
-                "change": { "difference": 0.0625, "low": -0.2, "high": 0.3 },
-                "detectableFall": 0.07
+                "change": null
               }
             },
             "tags": [],
@@ -277,14 +359,14 @@
                 "k": 1,
                 "included": 4,
                 "excluded": 1,
-                "base": { "passAtK": 0.8125, "passHatK": 0.5 },
-                "head": { "passAtK": 1, "passHatK": 0.75 },
+                "base": { "trials": 4, "passAtK": 0.8125, "passHatK": 0.5 },
+                "head": { "trials": 4, "passAtK": 1, "passHatK": 0.75 },
                 "change": { "passAtK": 0.1875, "passHatK": 0.25 },
                 "cases": [
                   {
                     "caseId": "a",
-                    "base": { "passAtK": 0.5, "passHatK": 0.25 },
-                    "head": { "passAtK": 1, "passHatK": 0.5 },
+                    "base": { "trials": 1, "passAtK": 0.5, "passHatK": 0.25 },
+                    "head": { "trials": 1, "passAtK": 1, "passHatK": 0.5 },
                     "change": { "passAtK": 0.5, "passHatK": 0.25 }
                   },
                   {
@@ -337,6 +419,62 @@
                 "name": "judge",
                 "version": "1",
                 "base": {
+                  "cases": [
+                    {
+                      "caseId": "case-1",
+                      "candidate": 1,
+                      "baseline": 1,
+                      "tie": 1,
+                      "orderFlips": 1,
+                      "orderReported": 1,
+                      "agreedNotWorse": 1
+                    },
+                    {
+                      "caseId": "case-2",
+                      "candidate": 1,
+                      "baseline": 1,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 1,
+                      "agreedNotWorse": 1
+                    },
+                    {
+                      "caseId": "case-3",
+                      "candidate": 1,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 1,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-4",
+                      "candidate": 0,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 1,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-5",
+                      "candidate": 0,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 0,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-6",
+                      "candidate": 0,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 0,
+                      "agreedNotWorse": 0
+                    }
+                  ],
                   "candidate": 3,
                   "baseline": 2,
                   "tie": 1,
@@ -351,6 +489,62 @@
                   "orderFlipInterval": { "low": 0.05, "high": 0.7 }
                 },
                 "head": {
+                  "cases": [
+                    {
+                      "caseId": "case-1",
+                      "candidate": 1,
+                      "baseline": 0,
+                      "tie": 1,
+                      "orderFlips": 1,
+                      "orderReported": 1,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-2",
+                      "candidate": 1,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 1,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-3",
+                      "candidate": 1,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 1,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-4",
+                      "candidate": 1,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 1,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-5",
+                      "candidate": 1,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 0,
+                      "agreedNotWorse": 0
+                    },
+                    {
+                      "caseId": "case-6",
+                      "candidate": 0,
+                      "baseline": 0,
+                      "tie": 0,
+                      "orderFlips": 0,
+                      "orderReported": 0,
+                      "agreedNotWorse": 0
+                    }
+                  ],
                   "candidate": 5,
                   "baseline": 0,
                   "tie": 1,
@@ -381,6 +575,7 @@
                 "name": "tone",
                 "version": "2",
                 "base": {
+                  "cases": [],
                   "candidate": 1,
                   "baseline": 1,
                   "tie": 0,
@@ -406,6 +601,16 @@
         ],
         "notCompared": [
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "broken",
             "key": [],
             "base": "completed",
@@ -425,6 +630,16 @@
             ]
           },
           {
+            "coverage": {
+              "baseline": 1,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 1,
+              "ratio": 0.0,
+              "accepted": false
+            },
             "name": "tone",
             "key": [],
             "base": "completed",
@@ -435,6 +650,7 @@
                 "name": "judge",
                 "version": "1",
                 "base": {
+                  "cases": [],
                   "candidate": 1,
                   "baseline": 0,
                   "tie": 0,
@@ -449,6 +665,7 @@
                   "orderFlipInterval": { "low": 0.05, "high": 0.7 }
                 },
                 "head": {
+                  "cases": [],
                   "candidate": 0,
                   "baseline": 1,
                   "tie": 0,
@@ -470,7 +687,22 @@
               }
             ]
           },
-          { "name": "plain", "key": [], "base": "none", "head": "completed" }
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "plain",
+            "key": [],
+            "base": "none",
+            "head": "completed"
+          }
         ],
         "regressed": false
       },
@@ -480,13 +712,63 @@
       "name": "nothing-compared",
       "format": "markdown",
       "model": {
+        "coverage": {
+          "baseline": 5,
+          "compared": 0,
+          "inputChanged": 2,
+          "removed": 1,
+          "added": 1,
+          "uncounted": 2,
+          "ratio": 0.0,
+          "accepted": false
+        },
         "by": ["config"],
-        "gate": { "flips": "none", "rate": true },
+        "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "none", "rate": true },
         "evals": [],
         "notCompared": [
-          { "name": "triage", "key": ["m_1"], "base": "none", "head": "completed" },
-          { "name": "broken", "key": [], "base": "completed", "head": "incomplete" },
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "triage",
+            "key": ["m_1"],
+            "base": "none",
+            "head": "completed"
+          },
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "broken",
+            "key": [],
+            "base": "completed",
+            "head": "incomplete"
+          },
+          {
+            "coverage": {
+              "baseline": 1,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 1,
+              "added": 1,
+              "uncounted": 0,
+              "ratio": 0.0,
+              "accepted": false
+            },
             "name": "stable_cases",
             "key": [],
             "base": "completed",
@@ -494,6 +776,16 @@
             "cases": { "uncounted": [], "inputChanged": [], "onlyBase": ["a"], "onlyHead": ["b"] }
           },
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 0,
+              "inputChanged": 2,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 0.0,
+              "accepted": false
+            },
             "name": "edited",
             "key": [],
             "base": "completed",
@@ -501,6 +793,16 @@
             "cases": { "uncounted": [], "inputChanged": ["a", "b"], "onlyBase": [], "onlyHead": [] }
           },
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 2,
+              "ratio": 0.0,
+              "accepted": false
+            },
             "name": "errors",
             "key": [],
             "base": "completed",
@@ -508,6 +810,16 @@
             "cases": { "uncounted": ["a", "b"], "inputChanged": [], "onlyBase": [], "onlyHead": [] }
           },
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "stopped",
             "key": [],
             "base": "completed",
@@ -519,6 +831,16 @@
             "cost": { "limit": 1, "actual": null, "runId": "run-9" }
           },
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "costly",
             "key": [],
             "base": "completed",
@@ -526,6 +848,16 @@
             "cost": { "limit": 0.25, "actual": 0.30000000000000004 }
           },
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "unknown",
             "key": [],
             "base": "completed",
@@ -541,12 +873,57 @@
       "name": "gate-one-series",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "by": ["model"],
-        "gate": { "flips": ["regression"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true
+        },
         "evals": [],
         "notCompared": [
-          { "name": "triage", "key": ["m"], "base": "none", "head": "completed" },
-          { "name": "broken", "key": ["m"], "base": "completed", "head": "incomplete" }
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "triage",
+            "key": ["m"],
+            "base": "none",
+            "head": "completed"
+          },
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "broken",
+            "key": ["m"],
+            "base": "completed",
+            "head": "incomplete"
+          }
         ],
         "regressed": false
       },
@@ -556,13 +933,73 @@
       "name": "gate-two-series",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "by": ["model"],
-        "gate": { "flips": ["regression"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true
+        },
         "evals": [],
         "notCompared": [
-          { "name": "triage", "key": ["m"], "base": "none", "head": "completed" },
-          { "name": "broken", "key": ["m"], "base": "completed", "head": "incomplete" },
-          { "name": "stopped", "key": ["m"], "base": "completed", "head": "incomplete" }
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "triage",
+            "key": ["m"],
+            "base": "none",
+            "head": "completed"
+          },
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "broken",
+            "key": ["m"],
+            "base": "completed",
+            "head": "incomplete"
+          },
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "stopped",
+            "key": ["m"],
+            "base": "completed",
+            "head": "incomplete"
+          }
         ],
         "regressed": false
       },
@@ -572,10 +1009,30 @@
       "name": "quiet",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 3,
+          "compared": 2,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 1,
+          "ratio": 0.6666666666666666,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": "all", "rate": false },
+        "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": false },
         "evals": [
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 2,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "few",
             "key": [],
             "base": {
@@ -599,16 +1056,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 2,
+                "baseTrials": 2,
+                "headTrials": 2,
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
               "cases": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 },
-                "detectableFall": null
+                "change": null
               }
             },
             "tags": [],
@@ -617,6 +1081,16 @@
             "regression": null
           },
           {
+            "coverage": {
+              "baseline": 1,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 1,
+              "ratio": 0.0,
+              "accepted": false
+            },
             "name": "uncounted 😀",
             "key": [],
             "base": {
@@ -640,6 +1114,14 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": null,
+                "head": null,
+                "cases": 0,
+                "baseTrials": 0,
+                "headTrials": 0,
+                "change": null
+              },
               "cases": { "base": null, "head": null, "change": null },
               "trials": { "base": null, "head": null, "change": null }
             },
@@ -658,10 +1140,30 @@
       "name": "rate-rule",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 2,
+          "compared": 2,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 1.0,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": "all", "rate": true },
+        "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
         "evals": [
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 2,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "few",
             "key": [],
             "base": {
@@ -685,16 +1187,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 2,
+                "baseTrials": 2,
+                "headTrials": 2,
+                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+              },
               "cases": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 },
-                "detectableFall": null
+                "change": null
               }
             },
             "tags": [],
@@ -703,6 +1212,16 @@
             "regression": null
           },
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "no rates",
             "key": [],
             "base": {
@@ -726,6 +1245,14 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": null,
+                "head": null,
+                "cases": 0,
+                "baseTrials": 0,
+                "headTrials": 0,
+                "change": null
+              },
               "cases": { "base": null, "head": null, "change": null },
               "trials": { "base": null, "head": null, "change": null }
             },
@@ -735,6 +1262,16 @@
             "regression": null
           },
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "no fall",
             "key": [],
             "base": {
@@ -758,6 +1295,14 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 0,
+                "baseTrials": 1,
+                "headTrials": 1,
+                "change": null
+              },
               "cases": { "base": null, "head": null, "change": null },
               "trials": {
                 "base": { "passes": 1, "n": 1, "rate": 1 },
@@ -777,13 +1322,38 @@
       "expected": "expected/comparison-rate-rule.txt"
     },
     {
-      "name": "fall-not-computed",
+      "name": "large-trial-counts",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 4,
+          "compared": 4,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 1.0,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": ["regression"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 2,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "not regressed",
             "key": [],
             "base": {
@@ -807,17 +1377,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 2,
+                "baseTrials": 12000000,
+                "headTrials": 12000000,
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 }
+              },
               "cases": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
                 "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
-                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
-                "detectableFall": null,
-                "detectableFallReason": "too many trials to compute"
+                "change": null
               }
             },
             "tags": [],
@@ -834,6 +1410,16 @@
             "regression": null
           },
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 2,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "regressed",
             "key": [],
             "base": {
@@ -857,17 +1443,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 2,
+                "baseTrials": 12000000,
+                "headTrials": 12000000,
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 }
+              },
               "cases": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
                 "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
-                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
-                "detectableFall": null,
-                "detectableFallReason": "too many trials to compute"
+                "change": null
               }
             },
             "tags": [],
@@ -893,16 +1485,41 @@
         "notCompared": [],
         "regressed": true
       },
-      "expected": "expected/comparison-fall-not-computed.txt"
+      "expected": "expected/comparison-large-trial-counts.txt"
     },
     {
-      "name": "fall-not-computed-no-gate-rate",
+      "name": "large-trial-counts-no-gate-rate",
       "format": "markdown",
       "model": {
+        "coverage": {
+          "baseline": 2,
+          "compared": 2,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 1.0,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": ["regression"], "rate": false },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": false
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 2,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "not regressed",
             "key": [],
             "base": {
@@ -926,17 +1543,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 2,
+                "baseTrials": 12000000,
+                "headTrials": 12000000,
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 }
+              },
               "cases": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
                 "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
-                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
-                "detectableFall": null,
-                "detectableFallReason": "too many trials to compute"
+                "change": null
               }
             },
             "tags": [],
@@ -948,16 +1571,41 @@
         "notCompared": [],
         "regressed": false
       },
-      "expected": "expected/comparison-fall-not-computed-no-gate-rate.txt"
+      "expected": "expected/comparison-large-trial-counts-no-gate-rate.txt"
     },
     {
-      "name": "fall-not-computed-json",
+      "name": "large-trial-counts-json",
       "format": "json",
       "model": {
+        "coverage": {
+          "baseline": 2,
+          "compared": 2,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 1.0,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": ["regression"], "rate": false },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": false
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 2,
+              "compared": 2,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "not regressed",
             "key": [],
             "base": {
@@ -981,17 +1629,23 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 1,
+                "cases": 2,
+                "baseTrials": 12000000,
+                "headTrials": 12000000,
+                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 }
+              },
               "cases": {
                 "base": { "passes": 2, "n": 2, "rate": 1 },
                 "head": { "passes": 2, "n": 2, "rate": 1 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 12000000, "n": 12000000, "rate": 1 },
                 "head": { "passes": 12000000, "n": 12000000, "rate": 1 },
-                "change": { "difference": 0, "low": -3e-7, "high": 3e-7 },
-                "detectableFall": null,
-                "detectableFallReason": "too many trials to compute"
+                "change": null
               }
             },
             "tags": [],
@@ -1003,16 +1657,41 @@
         "notCompared": [],
         "regressed": false
       },
-      "expected": "expected/comparison-fall-not-computed-json.txt"
+      "expected": "expected/comparison-large-trial-counts-json.txt"
     },
     {
       "name": "empty-lists",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": ["regression"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "empty",
             "key": [],
             "base": {
@@ -1036,6 +1715,14 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": null,
+                "head": null,
+                "cases": 0,
+                "baseTrials": 0,
+                "headTrials": 0,
+                "change": null
+              },
               "cases": { "base": null, "head": null, "change": null },
               "trials": { "base": null, "head": null, "change": null }
             },
@@ -1052,8 +1739,40 @@
           }
         ],
         "notCompared": [
-          { "name": "k", "key": [], "base": "completed", "head": "none", "passK": [] },
-          { "name": "pairs", "key": [], "base": "completed", "head": "none", "pairwise": [] }
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "k",
+            "key": [],
+            "base": "completed",
+            "head": "none",
+            "passK": []
+          },
+          {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
+            "name": "pairs",
+            "key": [],
+            "base": "completed",
+            "head": "none",
+            "pairwise": []
+          }
         ],
         "regressed": false
       },
@@ -1063,10 +1782,35 @@
       "name": "rates-do-not-compare",
       "format": "text",
       "model": {
+        "coverage": {
+          "baseline": 3,
+          "compared": 3,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 1.0,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": ["regression"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 3,
+              "compared": 3,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "apart",
             "key": [],
             "base": {
@@ -1090,31 +1834,47 @@
               "onlyHead": []
             },
             "rates": {
+              "paired": {
+                "base": 0.6666666666666666,
+                "head": 0.7142857142857143,
+                "cases": 3,
+                "baseTrials": 9,
+                "headTrials": 7,
+                "change": null,
+                "reason": "the trial policy differs (trials 1 \u2192 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials"
+              },
               "cases": {
                 "base": { "passes": 2, "n": 3, "rate": 0.6666666666666666 },
                 "head": { "passes": 2, "n": 3, "rate": 0.6666666666666666 },
-                "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 6, "n": 9, "rate": 0.6666666666666666 },
                 "head": { "passes": 5, "n": 7, "rate": 0.7142857142857143 },
-                "change": null,
-                "reason": "the trial policy differs (trials 1 → 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials"
+                "change": null
               }
             },
             "tags": [
               {
+                "paired": {
+                  "base": 0.75,
+                  "head": 0.6666666666666666,
+                  "cases": 2,
+                  "baseTrials": 4,
+                  "headTrials": 3,
+                  "change": null,
+                  "reason": "x"
+                },
                 "tag": "t",
                 "cases": {
                   "base": { "passes": 1, "n": 2, "rate": 0.5 },
                   "head": { "passes": 1, "n": 2, "rate": 0.5 },
-                  "change": { "difference": 0, "low": -0.5, "high": 0.5 }
+                  "change": null
                 },
                 "trials": {
                   "base": { "passes": 3, "n": 4, "rate": 0.75 },
                   "head": { "passes": 2, "n": 3, "rate": 0.6666666666666666 },
-                  "change": null,
-                  "reason": "x"
+                  "change": null
                 }
               }
             ],
@@ -1132,10 +1892,30 @@
       "name": "many-flips",
       "format": "markdown",
       "model": {
+        "coverage": {
+          "baseline": 22,
+          "compared": 22,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 8,
+          "uncounted": 0,
+          "ratio": 1.0,
+          "accepted": false
+        },
         "by": [],
-        "gate": { "flips": "all", "rate": true },
+        "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
         "evals": [
           {
+            "coverage": {
+              "baseline": 22,
+              "compared": 22,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 8,
+              "uncounted": 0,
+              "ratio": 1.0,
+              "accepted": false
+            },
             "name": "many",
             "key": [],
             "base": {
@@ -1159,15 +1939,23 @@
               "onlyHead": ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08"]
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 0,
+                "cases": 22,
+                "baseTrials": 66,
+                "headTrials": 66,
+                "change": { "difference": -1, "low": -1, "high": -0.9375 }
+              },
               "cases": {
                 "base": { "passes": 22, "n": 22, "rate": 1 },
                 "head": { "passes": 0, "n": 22, "rate": 0 },
-                "change": { "difference": -1, "low": -1, "high": -0.8 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 66, "n": 66, "rate": 1 },
                 "head": { "passes": 0, "n": 66, "rate": 0 },
-                "change": { "difference": -1, "low": -1, "high": -0.9375 }
+                "change": null
               }
             },
             "tags": [],
@@ -1325,10 +2113,35 @@
       "name": "escapes",
       "format": "markdown",
       "model": {
+        "coverage": {
+          "baseline": 4,
+          "compared": 1,
+          "inputChanged": 0,
+          "removed": 2,
+          "added": 1,
+          "uncounted": 1,
+          "ratio": 0.25,
+          "accepted": false
+        },
         "by": ["model"],
-        "gate": { "flips": ["v_1|x"], "rate": true },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["v_1|x"],
+          "rate": true
+        },
         "evals": [
           {
+            "coverage": {
+              "baseline": 4,
+              "compared": 1,
+              "inputChanged": 0,
+              "removed": 2,
+              "added": 1,
+              "uncounted": 1,
+              "ratio": 0.25,
+              "accepted": false
+            },
             "name": "esc_eval <1>",
             "key": ["a|b", "*x*"],
             "base": {
@@ -1352,29 +2165,45 @@
               "onlyHead": ["x|y"]
             },
             "rates": {
+              "paired": {
+                "base": 1,
+                "head": 0,
+                "cases": 1,
+                "baseTrials": 1,
+                "headTrials": 1,
+                "change": { "difference": -1, "low": -1, "high": 0.1 }
+              },
               "cases": {
                 "base": { "passes": 1, "n": 1, "rate": 1 },
                 "head": { "passes": 0, "n": 1, "rate": 0 },
-                "change": { "difference": -1, "low": -1, "high": 0.1 }
+                "change": null
               },
               "trials": {
                 "base": { "passes": 1, "n": 1, "rate": 1 },
                 "head": { "passes": 0, "n": 1, "rate": 0 },
-                "change": { "difference": -1, "low": -1, "high": 0.1 }
+                "change": null
               }
             },
             "tags": [
               {
+                "paired": {
+                  "base": 1,
+                  "head": 0,
+                  "cases": 1,
+                  "baseTrials": 1,
+                  "headTrials": 1,
+                  "change": { "difference": -1, "low": -1, "high": 0.1 }
+                },
                 "tag": "v_1|x",
                 "cases": {
                   "base": { "passes": 1, "n": 1, "rate": 1 },
                   "head": { "passes": 0, "n": 1, "rate": 0 },
-                  "change": { "difference": -1, "low": -1, "high": 0.1 }
+                  "change": null
                 },
                 "trials": {
                   "base": { "passes": 1, "n": 1, "rate": 1 },
                   "head": { "passes": 0, "n": 1, "rate": 0 },
-                  "change": { "difference": -1, "low": -1, "high": 0.1 }
+                  "change": null
                 }
               }
             ],
@@ -1406,11 +2235,37 @@
       "name": "json",
       "format": "json",
       "model": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "by": ["モデル", "config.a"],
-        "gate": { "flips": ["regression"], "rate": true, "maxCost": 0.30000000000000004 },
+        "gate": {
+          "allowDatasetChange": false,
+          "minCoverage": 0.8,
+          "flips": ["regression"],
+          "rate": true,
+          "maxCost": 0.30000000000000004
+        },
         "evals": [],
         "notCompared": [
           {
+            "coverage": {
+              "baseline": 0,
+              "compared": 0,
+              "inputChanged": 0,
+              "removed": 0,
+              "added": 0,
+              "uncounted": 0,
+              "ratio": null,
+              "accepted": false
+            },
             "name": "😀",
             "key": [],
             "base": "completed",
@@ -1431,10 +2286,15 @@
         "regression": null,
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": ""
     },
     {
@@ -1449,10 +2309,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "1 case tagged regression changed from pass to fail or error (b)"
     },
     {
@@ -1467,10 +2332,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c)"
     },
     {
@@ -1485,10 +2355,10 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": "all", "rate": true },
+      "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
       "expected": "2 cases changed from pass to fail or error (b, c)"
     },
     {
@@ -1503,10 +2373,10 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": "none", "rate": true },
+      "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "none", "rate": true },
       "expected": "1 case changed from pass to fail or error (b); 1 case ended in error in head (c)"
     },
     {
@@ -1521,10 +2391,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["a", "b"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["a", "b"],
+        "rate": true
+      },
       "expected": "1 case tagged a or b changed from pass to fail or error (b)"
     },
     {
@@ -1539,10 +2414,10 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": "all", "rate": true },
+      "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
       "expected": "2 cases ended in error in head (c, d)"
     },
     {
@@ -1558,10 +2433,15 @@
         },
         "cases": { "onlyBase": ["x", "y"] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "2 cases tagged regression removed (x, y); 1 case tagged regression lost its verdict (z)"
     },
     {
@@ -1577,10 +2457,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "2 cases tagged regression lost their verdict (p, q)"
     },
     {
@@ -1596,10 +2481,10 @@
         },
         "cases": { "onlyBase": ["x"] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": "none", "rate": true },
+      "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "none", "rate": true },
       "expected": "1 case removed (x)"
     },
     {
@@ -1627,10 +2512,15 @@
             "head": { "name": "l", "outcome": "pass" }
           }
         ],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "1 set check changed from pass to fail or error (q); 1 set check lost its verdict (l)"
     },
     {
@@ -1645,10 +2535,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "2 set checks lost their verdict (l1, l2)"
     },
     {
@@ -1664,14 +2559,22 @@
         "cases": { "onlyBase": [] },
         "checkFlips": [],
         "rates": {
+          "paired": {
+            "change": { "difference": -0.667, "low": -0.8079999999999999, "high": -0.455 }
+          },
           "trials": {
             "change": { "difference": -0.6666666666666666, "low": -0.808, "high": -0.455 }
           }
         },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
-      "expected": "the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)"
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
+      "expected": "the paired case mean changed by -66.7 pp (95% CI -80.8 to -45.5)"
     },
     {
       "name": "trial-pass-rate-without-change",
@@ -1685,10 +2588,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "1 case tagged regression changed from pass to fail or error (b)"
     },
     {
@@ -1703,10 +2611,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": { "stoppedBy": "tokenBudget" }
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "the head run stopped early (tokenBudget)"
     },
     {
@@ -1721,10 +2634,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "the head run stopped early"
     },
     {
@@ -1739,10 +2657,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": { "stoppedBy": "" }
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "the head run stopped early"
     },
     {
@@ -1758,10 +2681,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "5 of 9 cases ran in head"
     },
     {
@@ -1777,10 +2705,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "head cost is unknown (limit 1 USD)"
     },
     {
@@ -1796,10 +2729,15 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "head cost 0.3 USD exceeds 0.25 USD"
     },
     {
@@ -1814,22 +2752,52 @@
         },
         "cases": { "onlyBase": [] },
         "checkFlips": [],
-        "rates": { "trials": { "change": null } },
+        "rates": { "paired": { "change": null }, "trials": { "change": null } },
         "head": {}
       },
-      "gate": { "flips": ["regression"], "rate": true },
+      "gate": {
+        "allowDatasetChange": false,
+        "minCoverage": 0.8,
+        "flips": ["regression"],
+        "rate": true
+      },
       "expected": "7 cases tagged regression changed from pass to fail or error (c1, c2, c3, c4, c5, … 2 more)"
     }
   ],
   "notComparedTexts": [
     {
       "name": "no-base",
-      "series": { "name": "triage", "key": [], "base": "none", "head": "completed" },
+      "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
+        "name": "triage",
+        "key": [],
+        "base": "none",
+        "head": "completed"
+      },
       "expected": "triage: no run in base"
     },
     {
       "name": "series-values",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": ["gpt-5.2", "low"],
         "base": "completed",
@@ -1839,17 +2807,57 @@
     },
     {
       "name": "no-run",
-      "series": { "name": "triage", "key": [], "base": "none", "head": "none" },
+      "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
+        "name": "triage",
+        "key": [],
+        "base": "none",
+        "head": "none"
+      },
       "expected": "triage: no run in base; no run in head"
     },
     {
       "name": "no-completed-run",
-      "series": { "name": "triage", "key": [], "base": "incomplete", "head": "incomplete" },
+      "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
+        "name": "triage",
+        "key": [],
+        "base": "incomplete",
+        "head": "incomplete"
+      },
       "expected": "triage: no run in base completed; no run in head completed"
     },
     {
       "name": "head-stopped",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1861,6 +2869,16 @@
     {
       "name": "head-partial",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1872,6 +2890,16 @@
     {
       "name": "cases-in-one-run",
       "series": {
+        "coverage": {
+          "baseline": 1,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 1,
+          "added": 2,
+          "uncounted": 0,
+          "ratio": 0.0,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1883,6 +2911,16 @@
     {
       "name": "input-changed",
       "series": {
+        "coverage": {
+          "baseline": 2,
+          "compared": 0,
+          "inputChanged": 2,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 0.0,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1894,6 +2932,16 @@
     {
       "name": "not-counted",
       "series": {
+        "coverage": {
+          "baseline": 3,
+          "compared": 0,
+          "inputChanged": 1,
+          "removed": 1,
+          "added": 0,
+          "uncounted": 1,
+          "ratio": 0.0,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1905,6 +2953,16 @@
     {
       "name": "no-case-at-all",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1916,6 +2974,16 @@
     {
       "name": "seven-ids",
       "series": {
+        "coverage": {
+          "baseline": 7,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 7,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": 0.0,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1932,6 +3000,16 @@
     {
       "name": "set-checks-in-base",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1943,6 +3021,16 @@
     {
       "name": "set-checks-in-head",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1954,6 +3042,16 @@
     {
       "name": "set-checks-in-both",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1966,6 +3064,16 @@
     {
       "name": "cost-unknown-run",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1977,6 +3085,16 @@
     {
       "name": "cost-unknown-no-run",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1988,6 +3106,16 @@
     {
       "name": "cost-exceeds",
       "series": {
+        "coverage": {
+          "baseline": 0,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 0,
+          "uncounted": 0,
+          "ratio": null,
+          "accepted": false
+        },
         "name": "triage",
         "key": [],
         "base": "completed",
@@ -1999,6 +3127,16 @@
     {
       "name": "every-problem",
       "series": {
+        "coverage": {
+          "baseline": 1,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 0,
+          "added": 1,
+          "uncounted": 1,
+          "ratio": 0.0,
+          "accepted": false
+        },
         "name": "all",
         "key": ["m"],
         "base": "incomplete",

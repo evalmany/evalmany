@@ -104,16 +104,20 @@ describe('gate honesty', () => {
             '--gate-flips',
             'none',
             '--no-gate-rate',
+            '--allow-dataset-change',
           )
         ).code,
       ).toBe(0);
     },
   );
 
-  it('honors custom gated tags and all, but not untagged removals by default', async () => {
+  it('keeps custom gated removals strict even when the dataset change is accepted', async () => {
     const base = await history('custom-base', [passing('a'), passing('guard', ['critical'])]);
     const head = await history('custom-head', [passing('a')]);
-    expect((await cli('compare', base, head, '--fail-on-regression')).code).toBe(0);
+    expect((await cli('compare', base, head, '--fail-on-regression')).code).toBe(1);
+    expect(
+      (await cli('compare', base, head, '--fail-on-regression', '--allow-dataset-change')).code,
+    ).toBe(0);
     for (const tag of ['critical', 'all']) {
       const output = await cli('compare', base, head, '--fail-on-regression', '--gate-flips', tag);
       expect(output.code).toBe(1);

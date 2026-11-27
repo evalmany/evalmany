@@ -1,10 +1,16 @@
 trialkit compare
 ================
 
+Total coverage: 4 of 5 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+- classify · fake:small: 4 of 5 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
 1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 classify · fake:small
 ---------------------
+
+Coverage: 4 of 5 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
 
 Regression: 1 case tagged regression changed from pass to fail or error (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail or error (quality); head cost is unknown (limit 1 USD).
 
@@ -32,21 +38,27 @@ Set check  Base  Head  Kind
 ---------  ----  ----  ----------
 quality    pass  fail  regression
 
-Trial pass rate (passed / counted trials), over the 4 cases that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope                   Base         Head              Change (95% CI)
---------------  ------------  -----------  ---------------------------
-All cases        75.0% (3/4)  50.0% (2/4)    -25.0 pp (-65.5 to +32.0)
-Tag plain        66.7% (2/3)  66.7% (2/3)      0.0 pp (-53.3 to +53.3)
-Tag regression  100.0% (1/1)   0.0% (0/1)  -100.0 pp (-100.0 to +12.2)
+Scope                                 Base                       Head               Change (95% CI)
+--------------  --------------------------  -------------------------  ----------------------------
+All cases        75.0% (4 cases, 4 trials)  50.0% (4 cases, 4 trials)     -25.0 pp (-80.6 to +47.3)
+Tag plain        66.7% (3 cases, 3 trials)  66.7% (3 cases, 3 trials)       0.0 pp (-67.9 to +67.9)
+Tag regression  100.0% (1 cases, 1 trials)   0.0% (1 cases, 1 trials)  -100.0 pp (-100.0 to +100.0)
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope                   Base         Head              Change (95% CI)
---------------  ------------  -----------  ---------------------------
-All cases        75.0% (3/4)  50.0% (2/4)    -25.0 pp (-65.5 to +32.0)
-Tag plain        66.7% (2/3)  66.7% (2/3)      0.0 pp (-53.3 to +53.3)
-Tag regression  100.0% (1/1)   0.0% (0/1)  -100.0 pp (-100.0 to +12.2)
+Scope                                              Base                            Head
+----------------------  -------------------------------  ------------------------------
+All cases: trials        75.0% (3/4; 4 cases, 4 trials)  50.0% (2/4; 4 cases, 4 trials)
+Tag plain: trials        66.7% (2/3; 3 cases, 3 trials)  66.7% (2/3; 3 cases, 3 trials)
+Tag regression: trials  100.0% (1/1; 1 cases, 1 trials)   0.0% (0/1; 1 cases, 1 trials)
+
+Scope                                             Base                            Head
+---------------------  -------------------------------  ------------------------------
+All cases: cases        75.0% (3/4; 4 cases, 4 trials)  50.0% (2/4; 4 cases, 4 trials)
+Tag plain: cases        66.7% (2/3; 3 cases, 3 trials)  66.7% (2/3; 3 cases, 3 trials)
+Tag regression: cases  100.0% (1/1; 1 cases, 1 trials)   0.0% (0/1; 1 cases, 1 trials)
 
 Usage (head minus base):
 

@@ -450,12 +450,12 @@ describe('renderReport as Markdown', () => {
     expect(text).toContain('### \\<other \\& "eval"\\>');
     // Trial pass rates: A1 8/12, A2 5/9, A3 11/15; B1 and B2 10/12. The fake clock makes every trial 0 ms.
     expect(text).toContain(
-      `| model-a | p@2 | 3 | 4 pass, 1 fail | 80.0% (${interval(4, 5)}) | 73.3% (${interval(11, 15)}) | \`▆▅▆\` | 0 | 0 ms | 2026-10-03 10:00 · 0123456 · ⚠ dataset changed | dataset changed at 2026-10-03 10:00; prompt changed to p@2 at 2026-10-03 10:00 |`,
+      `| model-a | p@2 | 3 | 4 pass, 1 fail | 80.0% (${interval(4, 5)}) (5 cases, 15 trials) | 73.3% (${interval(11, 15)}) (5 cases, 15 trials) | \`▆▅▆\` | 0 | 0 ms | 2026-10-03 10:00 · 0123456 · ⚠ dataset changed | dataset changed at 2026-10-03 10:00; prompt changed to p@2 at 2026-10-03 10:00 |`,
     );
     // C2 has 5 trials and needs 4 passes; C1 had 3 trials and a majority verdict.
     const policy = 'policy changed: trials 3 → 5, verdict majority → at least 4';
     expect(text).toContain(
-      `| model-c | p@1 | 2 | 1 pass | 100.0% (${interval(1, 1)}) | 80.0% (${interval(4, 5)}) | \`█▇\` | 0 | 0 ms | 2026-10-02 12:00 · ⚠ ${policy} | ${policy} at 2026-10-02 12:00 |`,
+      `| model-c | p@1 | 2 | 1 pass | 100.0% (${interval(1, 1)}) (1 cases, 5 trials) | 80.0% (${interval(4, 5)}) (1 cases, 5 trials) | \`█▇\` | 0 | 0 ms | 2026-10-02 12:00 · ⚠ ${policy} | ${policy} at 2026-10-02 12:00 |`,
     );
     expect(text).toMatch(/\| model-b \| p@1 \| 2 \(\+1 incomplete\) \|.*\| `▇▇` \|/);
     expect(text).toContain('| model-a | b | fail (1/3) | pass (3/3) |');

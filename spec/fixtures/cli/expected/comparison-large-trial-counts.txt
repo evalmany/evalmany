@@ -1,0 +1,77 @@
+trialkit compare
+================
+
+Total coverage: 4 of 4 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- not regressed: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- regressed: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+2 evals compared; 1 with a regression. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+not regressed
+-------------
+
+Coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions. 1 flipped case is unlikely to be chance (p ≤ 0.05; not gated): a.
+
+- Base: run base-run, started 2026-11-01 10:00 UTC
+- Head: run head-run, started 2026-11-02 10:00 UTC
+
+1 case changed outcome (outcome, passed / counted trials), regressions first:
+
+Case  Base        Head        Kind
+----  ----------  ----------  ---------------------------------------
+a     pass (3/3)  fail (0/3)  flipped, unlikely by chance (p = 0.010)
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+Scope                                   Base                               Head      Change (95% CI)
+---------  ---------------------------------  ---------------------------------  -------------------
+All cases  100.0% (2 cases, 12000000 trials)  100.0% (2 cases, 12000000 trials)  0.0 pp (0.0 to 0.0)
+
+Descriptive pooled pass rates (no change interval or rate gate):
+
+Scope                                                              Base                                                  Head
+-----------------  ----------------------------------------------------  ----------------------------------------------------
+All cases: trials  100.0% (12000000/12000000; 2 cases, 12000000 trials)  100.0% (12000000/12000000; 2 cases, 12000000 trials)
+
+Scope                                               Base                                    Head
+----------------  --------------------------------------  --------------------------------------
+All cases: cases  100.0% (2/2; 2 cases, 12000000 trials)  100.0% (2/2; 2 cases, 12000000 trials)
+
+regressed
+---------
+
+Coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+Regression: 1 case tagged regression changed from pass to fail or error (b).
+
+- Base: run base-run, started 2026-11-01 10:00 UTC
+- Head: run head-run, started 2026-11-02 10:00 UTC
+
+1 case changed outcome (outcome, passed / counted trials), regressions first:
+
+Case  Base        Head        Kind
+----  ----------  ----------  ----------------------
+b     pass (3/3)  fail (0/3)  regression (p = 0.010)
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+Scope                                   Base                               Head      Change (95% CI)
+---------  ---------------------------------  ---------------------------------  -------------------
+All cases  100.0% (2 cases, 12000000 trials)  100.0% (2 cases, 12000000 trials)  0.0 pp (0.0 to 0.0)
+
+Descriptive pooled pass rates (no change interval or rate gate):
+
+Scope                                                              Base                                                  Head
+-----------------  ----------------------------------------------------  ----------------------------------------------------
+All cases: trials  100.0% (12000000/12000000; 2 cases, 12000000 trials)  100.0% (12000000/12000000; 2 cases, 12000000 trials)
+
+Scope                                               Base                                    Head
+----------------  --------------------------------------  --------------------------------------
+All cases: cases  100.0% (2/2; 2 cases, 12000000 trials)  100.0% (2/2; 2 cases, 12000000 trials)

@@ -12,19 +12,44 @@ The usage/token-budget parity property generates task and scorer usage, missing 
 
 The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its counts are integers with `0 <= passes <= n`; `n = 0` returns `[0, 1]`. `rateDifference` / `rate_difference` computes the difference `a - b` of independent pass rates and its 95% Newcombe hybrid-score interval from the two Wilson intervals. Each rate must have `n > 0`. Case rates count only `pass` and `fail` cases; trial rates count their passing and failing trials, excluding errors.
 
-## Detectable fall
+## Paired case change
 
-The CLI estimates the smallest fall of the trial pass rate that the rate rule detects in 80% of
-comparisons under independent binomial trials. The binomial distribution for `n` trials has `n + 1`
-terms. To bound computation, check each side against the same 10,000,000-term limit as the Fisher
-tail before computing the estimate. At the limit the estimate is allowed; above it, comparison and
-the gate still run. Text and Markdown show `Detectable fall not computed: too many trials to
-compute.` JSON sets `detectableFall` to null and `detectableFallReason` to
-`too many trials to compute`. A null `detectableFall` without that reason instead means that even
-a fall to zero is detected in fewer than 80% of comparisons.
-The `cli/detectable-fall.json` fixture pins both sides of the bound for each input. The
-`fall-not-computed`, `fall-not-computed-no-gate-rate` and `fall-not-computed-json` rows in
-`cli/comparison-cases.json` pin the output.
+The CLI comparison uses one observation per comparable case. For case i, let
+`b_i = base passes / (base passes + base failures)`, define `h_i` likewise, and let
+`d_i = h_i - b_i`. Its point estimate is `sum(d_i) / n`, with equal case weights.
+Report the two case means, unique cases, and counted trials on each side. Pooled trial rates
+remain descriptive, without an independent-sample interval for their change.
+
+Use the moment extension of the Agresti–Min **Wald+2 paired interval**:
+`N = n + 2`, `m = sum(d_i) / N`,
+`v = (sum(d_i * d_i) + 1) / N - m * m`,
+`radius = 1.959963984540054 * sqrt(max(0, v) / N)`.
+The interval is `[max(-1, m - radius), min(1, m + radius)]`.
+For one case return `[-1, 1]`: one case cannot estimate generalization. For zero cases the
+estimate and interval are absent. Accumulate both moments left to right in base case order
+with binary64 arithmetic. No random numbers or resampling enter the interval.
+
+For one trial per case, `d_i` is -1, 0 or 1. The formula is exactly Wald+2: add 0.5 to each
+cell of the matched binary 2×2 table, then use the paired variance. For fractional case rates,
+the same two moments estimate the variance of the bounded paired observation. The adjustment
+adds weight 0.5 at -1 and +1 and weight 1 at 0; it prevents zero-width intervals when all
+observations agree. It is an approximate 95% interval, not an exact finite-sample guarantee.
+It can be conservative with little variation and inaccurate with few cases.
+
+Reference: Alan Agresti and Yongyi Min (2005), “Simple improved confidence intervals for
+comparing matched proportions”, _Statistics in Medicine_ 24:729–740, equation (2), N = 2,
+[doi:10.1002/sim.1781](https://doi.org/10.1002/sim.1781).
+The [author's paper](https://alanagresti.com/articles/agresti_min_2005b.pdf) gives the formula
+and its binary coverage study. The fractional-rate extension is trialkit's, not a claim from
+that paper. Its deterministic simulation test samples case-specific pass probabilities and
+correlated repeated trials; shared `cli/paired-change.json` fixtures pin both implementations.
+
+The interval concerns mean performance on new independent cases drawn from this dataset's
+case population, not repeated-trial noise on these fixed cases. It does not cover selection
+bias, correlated cases, changed inputs or optional stopping. If either side stops cases early,
+the paired rate interval is not computed: stopping changes the observed case rate. Strict
+tagged flips, lost verdicts, coverage, set checks and run-completion rules still apply.
+There is no independent-trial detectable-fall estimate: it would describe a different gate.
 
 ## One-sided Fisher tail for a case flip
 
@@ -76,6 +101,9 @@ without verdicts on both sides or with too few trials on either side has no esti
 gate on these estimates or assign an interval to their mean.
 
 In JSON, unavailable estimates have `status: "not computed"`, a reason, and null values.
+The CLI includes `trials` with each available pass@k or pass^k estimate, per case and in its
+aggregate side values. A change has no trial count of its own. Text and Markdown show the
+unique eligible cases and counted trials beside each available estimate.
 
 ## Fixtures
 
@@ -85,4 +113,5 @@ In JSON, unavailable estimates have `status: "not computed"`, a reason, and null
 - `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
 - `pass-at-k.json`: exact double results of the product above, invalid arguments, and aggregate cases.
 - `cli/fisher-tail.json`: exact one-sided Fisher tails, unsafe sums and the enumeration limit.
-- `cli/detectable-fall.json`: the binomial term limit on each side, tested without large allocations.
+- `cli/paired-change.json`: paired moments, published binary example, fractional rates and edge cases.
+- `cli/paired-simulation.json`: the shared seeded correlated-trial simulation, probability mixtures and expected coverage and power tallies.

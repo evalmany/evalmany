@@ -1,6 +1,10 @@
 trialkit compare
 ================
 
+Total coverage: 0 of 1 baseline cases compared (0 input changed, 1 removed, 0 added, 0 uncounted); dataset change accepted.
+
+- B · m: 0 of 1 baseline cases compared (0 input changed, 1 removed, 0 added, 0 uncounted); dataset change accepted.
+
 Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 1 series not compared (B · m). Allowed removals: B · m. Runs are paired by eval name and by the label model.
 
 Not compared

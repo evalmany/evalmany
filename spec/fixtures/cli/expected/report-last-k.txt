@@ -6,7 +6,7 @@
 
 | Series | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | pass@1 | pass^1 | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-- | --: | :-- | --: | --: | --: | --: | :-- | --: | --: | :-- |
-| fake:small | 1 | 2 pass, 2 fail, 1 error | 50.0% (15.0–85.0%) | 50.0% (15.0–85.0%) | 50.0% (4 cases; 0 left out) | 50.0% (4 cases; 0 left out) | `▅` | 1 | 100 ms | 2026-11-02 10:00 |
+| fake:small | 1 | 2 pass, 2 fail, 1 error | 50.0% (15.0–85.0%) (4 cases, 4 trials) | 50.0% (15.0–85.0%) (4 cases, 4 trials) | 50.0% (4 cases, 4 trials; 0 left out) | 50.0% (4 cases, 4 trials; 0 left out) | `▅` | 1 | 100 ms | 2026-11-02 10:00 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
@@ -32,9 +32,9 @@ Per-case estimates of the latest completed run:
 | Series | Case | k | pass@k | pass^k |
 | :-- | :-- | --: | --: | --: |
 | fake:small | case-2 | 1 | not computed: case outcome is error | not computed: case outcome is error |
-| fake:small | case-10 | 1 | 100.0% | 100.0% |
-| fake:small | é | 1 | 0.0% | 0.0% |
-| fake:small | 😀 | 1 | 0.0% | 0.0% |
-| fake:small | double-charge | 1 | 100.0% | 100.0% |
+| fake:small | case-10 | 1 | 100.0% (1 case, 1 trials) | 100.0% (1 case, 1 trials) |
+| fake:small | é | 1 | 0.0% (1 case, 1 trials) | 0.0% (1 case, 1 trials) |
+| fake:small | 😀 | 1 | 0.0% (1 case, 1 trials) | 0.0% (1 case, 1 trials) |
+| fake:small | double-charge | 1 | 100.0% (1 case, 1 trials) | 100.0% (1 case, 1 trials) |
 
 Source JSONL for run 00000000-0000-4000-8000-000000000102: histories/head/head.jsonl

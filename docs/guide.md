@@ -429,9 +429,23 @@ npx trialkit compare eval-history eval-results --format markdown --out compariso
 - Keep one file per run in a branch, bucket or CI artifact. Label runs with `model`: `trialkit compare` pairs runs by eval name and `--by` series (default `model`), and leaves out a case whose input changed. [`examples/compare-models`](../examples/compare-models) compares models this way.
 - Tag the cases that must not get worse: `it(name, { tags: ['regression'] }, body)` (Python: `@eval_case(tags=["regression"])`). The gate fails when a tagged case stops passing.
 - Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes. The HTML report holds case inputs and outputs: without `--out`, it lands in the project folder as `trialkit-report.html`, so write it under the ignored `eval-results/`.
-- `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a significant fall of the trial pass rate, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. A changed early-stop policy can make trial rates incomparable, so the rate rule is skipped with a reason while other rules still gate.
+- `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a negative paired case-mean interval, coverage below 80% of baseline verdict cases, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. If either side stops cases early, the paired interval is unavailable; the other rules still gate.
 
 A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request. The [comment action](../action/README.md) posts `comparison.md` to the pull request as one comment that each push updates; pin it by commit SHA.
+
+The comparison starts with coverage per eval and in total: compared baseline verdict cases,
+changed inputs, removed cases, added cases and uncounted head verdicts. `--min-coverage` sets
+the floor (default `0.8`, finite and in `(0, 1]`). Use `--allow-dataset-change` only for deliberate
+input changes or removals; the retained cases must meet the floor. It never accepts no compared
+cases, lost verdicts, errors, tagged removals or partial runs.
+
+The rate gate gives each unique case one observation: its head-minus-base trial pass rate.
+Its deterministic, approximate 95% paired interval concerns new independent cases from this
+dataset, not trial noise on the fixed cases. Repeating six deterministic cases three times still
+gives six observations, not 18. Rates show cases and trials together. The
+[CLI statistics reference](../packages/cli/README.md#the-regression-rule) gives the Agresti–Min
+method, the fractional-rate extension and the correlated-trial simulation's coverage and power.
+Pooled pass rates are descriptive; they do not control the rate gate.
 
 ### Gate a pull request
 
@@ -469,12 +483,12 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 
 ##### compare-classify
 
-| Series                            | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
-| :-------------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
-| inclusionai/ling-3.0-flash        | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
-| replay:inclusionai/ling-3.0-flash | -      |    1 | 12 pass         |    100.0% (75.8–100.0%) |     100.0% (90.4–100.0%) | `█`   |            0 |       2 ms | 2026-11-23 10:48 |
-| replay:z-ai/glm-5.3-flash         | -      |    1 | 12 pass         |    100.0% (75.8–100.0%) |     100.0% (90.4–100.0%) | `█`   |            0 |       3 ms | 2026-11-23 10:48 |
-| z-ai/glm-5.3-flash                | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
+| Series                            | prompt | Runs | Cases           |                    Case pass rate (95% CI) |                   Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------- | :----- | ---: | :-------------- | -----------------------------------------: | -----------------------------------------: | :---- | -----------: | ---------: | :--------------- |
+| inclusionai/ling-3.0-flash        | -      |    2 | 12 pass         | 100.0% (75.8–100.0%) (12 cases, 36 trials) |   97.2% (85.8–99.5%) (12 cases, 36 trials) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
+| replay:inclusionai/ling-3.0-flash | -      |    1 | 12 pass         | 100.0% (75.8–100.0%) (12 cases, 36 trials) | 100.0% (90.4–100.0%) (12 cases, 36 trials) | `█`   |            0 |       2 ms | 2026-11-23 10:48 |
+| replay:z-ai/glm-5.3-flash         | -      |    1 | 12 pass         | 100.0% (75.8–100.0%) (12 cases, 36 trials) | 100.0% (90.4–100.0%) (12 cases, 36 trials) | `█`   |            0 |       3 ms | 2026-11-23 10:48 |
+| z-ai/glm-5.3-flash                | -      |    2 | 11 pass, 1 fail |   91.7% (64.6–98.5%) (12 cases, 36 trials) |   94.4% (81.9–98.5%) (12 cases, 36 trials) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

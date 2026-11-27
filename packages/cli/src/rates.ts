@@ -102,9 +102,16 @@ function enoughTrials(record: CaseRecord, k: number): boolean {
 }
 
 /** pass@k and pass^k of a case that has at least k counted trials. */
-function passKValues(record: CaseRecord, k: number): { passAtK: number; passHatK: number } {
+function passKValues(
+  record: CaseRecord,
+  k: number,
+): { passAtK: number; passHatK: number; trials: number } {
   const n = countedTrials(record);
-  return { passAtK: passAtK(record.passes, n, k), passHatK: passHatK(record.passes, n, k) };
+  return {
+    trials: n,
+    passAtK: passAtK(record.passes, n, k),
+    passHatK: passHatK(record.passes, n, k),
+  };
 }
 
 function casePassK(record: CaseRecord, k: number, early: boolean): PassKCase {
@@ -125,6 +132,7 @@ export function summarizePassK(run: HistoryRun, k: number): PassKSummary {
   if (early) return { k, included: null, excluded: null, ...unavailable(EARLY_STOP), cases };
   let included = 0;
   let excluded = 0;
+  let trials = 0;
   let at = 0;
   let hat = 0;
   for (const [i, result] of cases.entries()) {
@@ -135,13 +143,14 @@ export function summarizePassK(run: HistoryRun, k: number): PassKSummary {
       continue;
     }
     included++;
+    trials = addCounts('counted trials', trials, countedTrials(record));
     at += result.passAtK;
     hat += result.passHatK;
   }
   const values =
     included === 0
       ? unavailable('no verdict cases have at least k counted trials')
-      : { passAtK: at / included, passHatK: hat / included };
+      : { trials, passAtK: at / included, passHatK: hat / included };
   return { k, included, excluded, ...values, cases };
 }
 
@@ -156,6 +165,8 @@ export function comparePassK(
   const cases: PassKCaseComparison[] = [];
   let included = 0;
   let excluded = 0;
+  let baseTrials = 0;
+  let headTrials = 0;
   let baseAt = 0;
   let baseHat = 0;
   let headAt = 0;
@@ -189,6 +200,8 @@ export function comparePassK(
       },
     });
     included++;
+    baseTrials = addCounts('counted trials', baseTrials, before.trials);
+    headTrials = addCounts('counted trials', headTrials, after.trials);
     baseAt += before.passAtK;
     baseHat += before.passHatK;
     headAt += after.passAtK;
@@ -220,8 +233,8 @@ export function comparePassK(
       reason: 'no shared verdict cases have at least k counted trials on both sides',
     };
   }
-  const base = { passAtK: baseAt / included, passHatK: baseHat / included };
-  const head = { passAtK: headAt / included, passHatK: headHat / included };
+  const base = { trials: baseTrials, passAtK: baseAt / included, passHatK: baseHat / included };
+  const head = { trials: headTrials, passAtK: headAt / included, passHatK: headHat / included };
   const change = {
     passAtK: head.passAtK - base.passAtK,
     passHatK: head.passHatK - base.passHatK,

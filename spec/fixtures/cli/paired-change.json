@@ -1,0 +1,112 @@
+[
+  {
+    "name": "empty",
+    "groups": [],
+    "cases": 0,
+    "change": null
+  },
+  {
+    "name": "one case",
+    "groups": [[1, 0, 0, 1, 1]],
+    "cases": 1,
+    "change": {
+      "difference": -1.0,
+      "low": -1,
+      "high": 1
+    }
+  },
+  {
+    "name": "six cases three deterministic trials",
+    "groups": [[3, 0, 0, 3, 2], [3, 0, 3, 0, 4]],
+    "cases": 6,
+    "change": {
+      "difference": -0.3333333333333333,
+      "low": -0.637371895190351,
+      "high": 0.13737189519035098
+    }
+  },
+  {
+    "name": "six cases thirty deterministic trials",
+    "groups": [[30, 0, 0, 30, 2], [30, 0, 30, 0, 4]],
+    "cases": 6,
+    "change": {
+      "difference": -0.3333333333333333,
+      "low": -0.637371895190351,
+      "high": 0.13737189519035098
+    }
+  },
+  {
+    "name": "all flips one way",
+    "groups": [[1, 0, 0, 1, 6]],
+    "cases": 6,
+    "change": {
+      "difference": -1.0,
+      "low": -1,
+      "high": -0.362628104809649
+    }
+  },
+  {
+    "name": "identical case rates",
+    "groups": [[2, 1, 2, 1, 6]],
+    "cases": 6,
+    "change": {
+      "difference": 0.0,
+      "low": -0.24499549806750676,
+      "high": 0.24499549806750676
+    }
+  },
+  {
+    "name": "constant fractional change",
+    "groups": [[3, 0, 2, 1, 6]],
+    "cases": 6,
+    "change": {
+      "difference": -0.3333333333333334,
+      "low": -0.5146253825421326,
+      "high": 0.014625382542132526
+    }
+  },
+  {
+    "name": "fractional and unequal trials",
+    "groups": [[1, 1, 1, 3, 1], [3, 1, 2, 1, 1], [2, 1, 1, 1, 1]],
+    "cases": 3,
+    "change": {
+      "difference": -0.16666666666666666,
+      "low": -0.5011414235793885,
+      "high": 0.30114142357938845
+    }
+  },
+  {
+    "name": "Agresti Min Table IV",
+    "groups": [[1, 0, 1, 0, 53], [1, 0, 0, 1, 8], [0, 1, 1, 0, 16], [0, 1, 0, 1, 9]],
+    "cases": 86,
+    "change": {
+      "difference": 0.09302325581395349,
+      "low": -0.018820739244482923,
+      "high": 0.20063892106266473
+    }
+  },
+  {
+    "name": "two cases all flip",
+    "groups": [[1, 0, 0, 1, 2]],
+    "cases": 2,
+    "change": { "difference": -1.0, "low": -1, "high": 0.19295191217483898 }
+  },
+  {
+    "name": "three cases all flip",
+    "groups": [[1, 0, 0, 1, 3]],
+    "cases": 3,
+    "change": { "difference": -1.0, "low": -1, "high": -0.01858072252368259 }
+  },
+  {
+    "name": "matched binary marginals",
+    "groups": [[1, 0, 1, 0, 10], [0, 1, 0, 1, 10]],
+    "cases": 20,
+    "change": { "difference": 0.0, "low": -0.08908927202454792, "high": 0.08908927202454792 }
+  },
+  {
+    "name": "discordant binary marginals",
+    "groups": [[1, 0, 0, 1, 10], [0, 1, 1, 0, 10]],
+    "cases": 20,
+    "change": { "difference": 0.0, "low": -0.40825833266100253, "high": 0.40825833266100253 }
+  }
+]

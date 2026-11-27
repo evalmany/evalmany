@@ -50,7 +50,7 @@ Use `vitest run`: watch mode repeats every eval on each save. A run writes `eval
 
 ## Why trialkit
 
-- **Test and gate.** Keep LLM regression tests in Vitest or pytest. Repeat trials, separate `error` from `fail`, replay recorded model replies in CI, and compare results on pull requests. The gate fails on a regression: for example a tagged case that flips to fail, a case that passed or failed and now ends in `error`, a set check that passed and now fails, or a pass-rate drop whose 95% interval is wholly below zero. Untagged pass-to-fail flips are listed without failing it. See [the regression rule](packages/cli/README.md#the-regression-rule).
+- **Test and gate.** Keep LLM regression tests in Vitest or pytest. Repeat trials, separate `error` from `fail`, replay recorded model replies in CI, and compare results on pull requests. The gate fails on a regression: for example a tagged case that flips to fail, a former verdict that becomes `error`, a failed set check, a paired case-mean drop whose 95% interval is wholly below zero, or fewer than 80% of baseline verdict cases compared unless the dataset change is accepted. Untagged pass-to-fail flips are listed without failing it. See [the regression rule](packages/cli/README.md#the-regression-rule).
 - **Choose how to score.** Use scorers, LLM judges or decision-model judges such as TypeSafe Jev and OpenAI Decisions. Use your own model client, or run core without a test runner.
 - **No extra dependencies or platform.** Packages use the tools you already install as peers or Python dependencies. No account, hosted service or telemetry is required. Results are JSON Lines files; reporters are optional. See [Packages](#packages) and [when to use something else](#use-something-else-when).
 

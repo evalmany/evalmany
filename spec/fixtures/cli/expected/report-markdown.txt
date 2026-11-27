@@ -6,7 +6,7 @@
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) | Changes in the window |
 | :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- | :-- |
-| fake:small | v2 | 2 | 2 pass, 2 fail, 1 error | 50.0% (15.0–85.0%) | 50.0% (15.0–85.0%) | `▇▅` | 1 | 100 ms | 2026-11-02 10:00 | prompt changed to v2 at 2026-11-02 10:00 |
+| fake:small | v2 | 2 | 2 pass, 2 fail, 1 error | 50.0% (15.0–85.0%) (4 cases, 4 trials) | 50.0% (15.0–85.0%) (4 cases, 4 trials) | `▇▅` | 1 | 100 ms | 2026-11-02 10:00 | prompt changed to v2 at 2026-11-02 10:00 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

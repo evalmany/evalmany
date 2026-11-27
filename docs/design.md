@@ -329,7 +329,21 @@ Comparison pairs runs and cases by identity before it computes changes ([referen
 
 The [regression rule](../packages/cli/README.md#the-regression-rule) defines the gate. A flip of a case without a gating tag does not fail it (`--gate-flips` and `--no-gate-rate` change the rule). **Why:** a gate that fails on any single flip fails an unchanged prompt often. Tagged flips are strict, so tag cases that must pass even on a noisy run. With fixed trials, the report shows a per-case Fisher test for a pass-to-fail flip, but does not gate on it.
 
-The rate rule keeps the unpaired Newcombe interval. Pairing cases can improve power, but changing the interval changes the documented rule. It assumes independent trials and can be conservative when the same cases differ in difficulty; correlation within cases can instead make it optimistic. Each series is tested separately, without multiplicity correction, so comparing more series raises the chance of any false alarm. When early stop is active and the trial policy changes, the trial-rate change is not compared; the other rules still gate. A head infrastructure error is a strict gate failure: use `errorRetries` for transient errors.
+The rate rule uses the Agresti–Min Wald+2 paired interval, extended through the first two
+moments of the equal-weight case trial-rate differences ([contract](../spec/usage-and-rates.md#paired-case-change)).
+**Why:** independent pooled trials overstate evidence when a deterministic case runs repeatedly.
+One trial per case reduces to the published paired-binary method. The fractional extension is
+approximate, checked by shared fixtures and a seeded correlated-trial simulation in both languages.
+The interval describes generalization to new independent cases, not trial noise. Outcome-dependent
+early stopping disables the paired interval even when the policies match. Each series is tested
+separately, without multiplicity correction. Tagged flips and infrastructure errors remain strict.
+
+Every comparison leads with baseline verdict coverage, per series and in total. Below 80% fails
+with the regression gate; `--min-coverage` sets another finite floor in `(0, 1]`.
+**Why:** changed inputs could previously leave only a few passing cases and a green gate.
+`--allow-dataset-change` accepts changed inputs and removals only when retained cases meet the
+floor; it keeps the raw coverage visible. It never accepts lost verdicts or zero comparisons.
+The named-eval removal, missing-base and head-completion rules remain independent.
 
 ### JUnit and OpenTelemetry
 

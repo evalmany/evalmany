@@ -6,9 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from trialkit.cli._format import policy_value_text
 from trialkit.cli._history.types import CaseRecord, HistoryRun, RunPolicy
-from trialkit.cli._model.changes import policy_changes
 from trialkit.cli._model.types import (
     CaseFlip,
     CheckFlip,
@@ -90,33 +88,15 @@ def trial_rate_fell(rates: PassRateChanges) -> bool:
     """True when the whole 95% interval of the change of the overall trial pass rate is below 0, so
     the rate fell. False when the interval includes 0, when a side has no counted trial, and when
     the two trial pass rates do not compare (`trial_rates_apart`)."""
-    change = rates["trials"]["change"]
+    change = rates["paired"]["change"]
     return change is not None and change["high"] < 0
 
 
 def trial_rates_apart(base: RunPolicy, head: RunPolicy) -> str | None:
-    """Why the trial pass rates of two runs do not compare, or `None` when they do.
-
-    A run that stops early gives each case the trials that it ran before its verdict was decided,
-    so its pooled trial pass rate weights the cases by how long they ran, and that weight depends
-    on `trials`, `verdict` and `earlyStop`. The rates compare when neither run stops early, or when
-    both have the same three fields: an unchanged system then weights its cases alike.
-    `errorRetries` adds trials only after an error, which does not count, so it does not matter.
-    """
-    if not (stops_early(base) or stops_early(head)):
-        return None
-    changed = [item for item in policy_changes(base, head) if item["field"] != "errorRetries"]
-    if not changed:
-        return None
-    fields = ", ".join(
-        f"{item['field']} {policy_value_text(item['previous'])} → "
-        f"{policy_value_text(item['latest'])}"
-        for item in changed
-    )
-    return (
-        f"the trial policy differs ({fields}), and a run with early stop weights its trial pass "
-        "rate toward the cases that ran more trials"
-    )
+    """Outcome-dependent stopping biases the per-case sample mean, even if policy is unchanged."""
+    if stops_early(base) or stops_early(head):
+        return "earlyStop is enabled with trials > 1; stopping depends on the outcomes"
+    return None
 
 
 def resolve_gate(options: CompareOptions) -> GateRule:
@@ -125,6 +105,8 @@ def resolve_gate(options: CompareOptions) -> GateRule:
     rule: GateRule = {
         "flips": _DEFAULT_FLIPS if flips is None else flips,
         "rate": options.gate_rate,
+        "minCoverage": options.min_coverage,
+        "allowDatasetChange": options.allow_dataset_change,
     }
     if options.max_cost is not None:
         rule["maxCost"] = options.max_cost
@@ -244,6 +226,13 @@ def regression_of(
         key=names_order,
     )
     rate_fell = rule["rate"] and trial_rate_fell(evaluation["rates"])
+    coverage = evaluation["coverage"]
+    ratio = coverage["ratio"]
+    low_coverage = (
+        {"ratio": ratio, "minimum": rule["minCoverage"]}
+        if ratio is not None and ratio < rule["minCoverage"] and not coverage["accepted"]
+        else None
+    )
     stopped_early = "stoppedBy" in head
     partial = partial_run(head)
     max_cost = rule.get("maxCost")
@@ -253,7 +242,15 @@ def regression_of(
         else None
     )
     regressed = (
-        cases or errored or removed or checks or rate_fell or stopped_early or partial or cost
+        cases
+        or errored
+        or removed
+        or checks
+        or rate_fell
+        or stopped_early
+        or partial
+        or cost
+        or low_coverage
     )
     if not regressed:
         return None
@@ -264,6 +261,8 @@ def regression_of(
         "trialPassRate": rate_fell,
         "stoppedEarly": stopped_early,
     }
+    if low_coverage is not None:
+        result["coverage"] = low_coverage
     if removed:
         result["removed"] = list(removed)
     if partial is not None:

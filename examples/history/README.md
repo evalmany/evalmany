@@ -15,11 +15,17 @@ pnpm history:pass  # unchanged behavior: exits 0
 ```text
 ## trialkit compare
 
+Total coverage: 6 of 6 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- history-triage · local:rule-router: 6 of 6 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
 1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 ### history-triage · local:rule-router
 
-Regression: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases); the trial pass rate changed by -33.3 pp (95% CI -56.3 to -8.8).
+Coverage: 6 of 6 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+Regression: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases).
 
 - Base: run 0c8d8e89-e353-4d4c-a2d7-50c13c5770c7, started 2026-11-16 19:56 UTC, the latest completed of 2 runs
 - Head: run 1cdbf863-751c-4474-8ad3-f7349e1beec7, started 2026-11-16 19:56 UTC
@@ -27,8 +33,13 @@ Regression: 2 cases tagged regression changed from pass to fail or error (crash-
 
 …
 trialkit: regression in 1 eval:
-- history-triage · local:rule-router: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases); the trial pass rate changed by -33.3 pp (95% CI -56.3 to -8.8)
+- history-triage · local:rule-router: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); 1 set check changed from pass to fail or error (regression-cases)
 ```
+
+The paired case mean falls by 33.3 pp. Its approximate 95% interval is -63.7 to +13.7 pp,
+from 6 unique cases and 18 trials per side. The interval alone does not fail the gate.
+The tagged cases and the set check still fail it. The former pooled-trial interval was -56.3 to
+-8.8 pp; it treated the 18 repeated trials as independent evidence.
 
 `pnpm history:pass` keeps the `priority` rule, prints `No regression detected.`, and exits 0.
 

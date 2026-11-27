@@ -1,9 +1,21 @@
 {
+  "coverage": {
+    "baseline": 0,
+    "compared": 0,
+    "inputChanged": 0,
+    "removed": 0,
+    "added": 0,
+    "uncounted": 0,
+    "ratio": null,
+    "accepted": false
+  },
   "by": [
     "モデル",
     "config.a"
   ],
   "gate": {
+    "allowDatasetChange": false,
+    "minCoverage": 0.8,
     "flips": [
       "regression"
     ],
@@ -13,6 +25,16 @@
   "evals": [],
   "notCompared": [
     {
+      "coverage": {
+        "baseline": 0,
+        "compared": 0,
+        "inputChanged": 0,
+        "removed": 0,
+        "added": 0,
+        "uncounted": 0,
+        "ratio": null,
+        "accepted": false
+      },
       "name": "😀",
       "key": [],
       "base": "completed",

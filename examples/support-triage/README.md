@@ -51,17 +51,17 @@ The output of `trialkit report examples/support-triage/history-sample --by model
 
 #### support-triage
 
-| Series                                                    | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
-| :-------------------------------------------------------- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
-| openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb   |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.3 s | 2026-10-31 14:39 |
-| openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6   |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.4 s | 2026-10-31 14:41 |
-| openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1   |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.4 s | 2026-10-31 14:42 |
-| openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.2 s | 2026-10-31 14:39 |
-| openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.2 s | 2026-10-31 14:41 |
-| openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |     980 ms | 2026-10-31 14:42 |
-| openrouter:z-ai/glm-5.3-flash · triage@1+b590cb           |    2 | 14 pass, 2 fail |      87.5% (64.0–96.5%) |       87.5% (75.3–94.1%) | `▇▇`  |            0 |      1.7 s | 2026-10-31 14:39 |
-| openrouter:z-ai/glm-5.3-flash · triage@2+1721e6           |    2 | 15 pass, 1 fail |      93.8% (71.7–98.9%) |       91.7% (80.4–96.7%) | `█▇`  |            0 |      1.9 s | 2026-10-31 14:41 |
-| openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |    2 | 16 pass         |    100.0% (80.6–100.0%) |       97.9% (89.1–99.6%) | `██`  |            0 |      1.8 s | 2026-10-31 14:42 |
+| Series                                                    | Runs | Cases           |                    Case pass rate (95% CI) |                   Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------------------------------- | ---: | :-------------- | -----------------------------------------: | -----------------------------------------: | :---- | -----------: | ---------: | :--------------- |
+| openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb   |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) | 100.0% (92.6–100.0%) (16 cases, 48 trials) | `██`  |            0 |      1.3 s | 2026-10-31 14:39 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6   |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) | 100.0% (92.6–100.0%) (16 cases, 48 trials) | `██`  |            0 |      1.4 s | 2026-10-31 14:41 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1   |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) | 100.0% (92.6–100.0%) (16 cases, 48 trials) | `██`  |            0 |      1.4 s | 2026-10-31 14:42 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) | 100.0% (92.6–100.0%) (16 cases, 48 trials) | `██`  |            0 |      1.2 s | 2026-10-31 14:39 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) | 100.0% (92.6–100.0%) (16 cases, 48 trials) | `██`  |            0 |      1.2 s | 2026-10-31 14:41 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) | 100.0% (92.6–100.0%) (16 cases, 48 trials) | `██`  |            0 |     980 ms | 2026-10-31 14:42 |
+| openrouter:z-ai/glm-5.3-flash · triage@1+b590cb           |    2 | 14 pass, 2 fail |   87.5% (64.0–96.5%) (16 cases, 48 trials) |   87.5% (75.3–94.1%) (16 cases, 48 trials) | `▇▇`  |            0 |      1.7 s | 2026-10-31 14:39 |
+| openrouter:z-ai/glm-5.3-flash · triage@2+1721e6           |    2 | 15 pass, 1 fail |   93.8% (71.7–98.9%) (16 cases, 48 trials) |   91.7% (80.4–96.7%) (16 cases, 48 trials) | `█▇`  |            0 |      1.9 s | 2026-10-31 14:41 |
+| openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |    2 | 16 pass         | 100.0% (80.6–100.0%) (16 cases, 48 trials) |   97.9% (89.1–99.6%) (16 cases, 48 trials) | `██`  |            0 |      1.8 s | 2026-10-31 14:42 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

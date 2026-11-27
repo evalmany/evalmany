@@ -28,19 +28,33 @@ export function pairwiseCells(result: PairwiseSummary): string[] {
     orderFlipRate,
     orderFlipInterval,
   } = result;
-  const flipRate = orderFlipRate === null ? '' : `: ${rateText(orderFlipRate, orderFlipInterval)}`;
+  const flipCases = result.cases.filter((record) => record.orderReported > 0).length;
+  const agreedCases = result.cases.filter(
+    (record) => record.orderReported > record.orderFlips,
+  ).length;
+  const flipRate =
+    orderFlipRate === null
+      ? ''
+      : `: ${rateText(orderFlipRate, orderFlipInterval, flipCases, orderReported)}`;
   return [
     String(candidate),
     String(baseline),
     String(tie),
     String(result.n),
-    rateText(candidateShare, candidateShareInterval),
-    notWorseRate === null ? '–' : rateText(notWorseRate, notWorseInterval),
+    rateText(candidateShare, candidateShareInterval, result.cases.length, result.n),
+    notWorseRate === null
+      ? '–'
+      : rateText(notWorseRate, notWorseInterval, agreedCases, orderReported - orderFlips),
     `${orderFlips} / ${orderReported}${flipRate}`,
   ];
 }
 
 /** `57.5% (45.1–69.0%)`: a rate and its 95% interval. */
-function rateText(rate: number, { low, high }: { low: number; high: number }): string {
-  return `${percent(rate)} (${percent(low)}–${percent(high)})`;
+function rateText(
+  rate: number,
+  { low, high }: { low: number; high: number },
+  cases: number,
+  trials: number,
+): string {
+  return `${percent(rate)} (${percent(low)}–${percent(high)}; ${cases} cases, ${trials} trials)`;
 }

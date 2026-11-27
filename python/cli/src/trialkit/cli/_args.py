@@ -45,12 +45,22 @@ _VALUES = frozenset(
         "out",
         "gate-flips",
         "max-cost",
+        "min-coverage",
         "base-config",
         "head-config",
         "allow-removed",
     }
 )
-_FLAGS = frozenset({"fail-on-regression", "no-gate-rate", "allow-missing-base", "help", "version"})
+_FLAGS = frozenset(
+    {
+        "fail-on-regression",
+        "no-gate-rate",
+        "allow-missing-base",
+        "allow-dataset-change",
+        "help",
+        "version",
+    }
+)
 _MULTIPLE = frozenset({"gate-flips", "base-config", "head-config", "allow-removed"})
 
 
@@ -178,6 +188,20 @@ def _max_cost(value: str | None) -> float | None:
     return amount
 
 
+def _min_coverage(value: str | None) -> float:
+    if value is None:
+        return 0.8
+    try:
+        number = _max_cost(value)
+        if number is not None and 0 < number <= 1:
+            return number
+    except UsageError:
+        pass
+    raise UsageError(
+        f"--min-coverage must be finite and in (0, 1], got {json.dumps(value, ensure_ascii=False)}"
+    )
+
+
 def parse(argv: list[str]) -> Arguments:
     positionals, values = _tokenize(argv)
     if values.get("help"):
@@ -195,7 +219,9 @@ def parse(argv: list[str]) -> Arguments:
             "gate-flips",
             "no-gate-rate",
             "max-cost",
+            "min-coverage",
             "allow-missing-base",
+            "allow-dataset-change",
             "allow-removed",
             "base-config",
             "head-config",
@@ -257,6 +283,8 @@ def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:
         gate_flips=flips,
         gate_rate=not values.get("no-gate-rate", False),
         max_cost=_max_cost(values.get("max-cost")),
+        min_coverage=_min_coverage(values.get("min-coverage")),
+        allow_dataset_change=values.get("allow-dataset-change", False),
         k=_integers(k, "k") if k is not None else None,
         allow_removed=allow_removed,
         base_config=values.get("base-config"),

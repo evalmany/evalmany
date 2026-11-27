@@ -1,12 +1,16 @@
 trialkit compare
 ================
 
+Total coverage: 0 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+- B · m: 0 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
 Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 1 series not compared (B · m). 1 uncompared series failed the gate. Runs are paired by eval name and by the label model.
 
 Not compared
 ------------
 
-- B · m: no case passed or failed in both runs (in both runs: b)
+- B · m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)
 
 B · m
 -----

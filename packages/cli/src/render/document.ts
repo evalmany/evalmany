@@ -35,7 +35,7 @@ export interface Span {
     | 'series'
     | { run: string }
     | { outcome: string }
-    | { rate: RateEstimate; unit: 'cases' | 'trials' };
+    | { rate: RateEstimate; unit: 'cases' | 'trials'; cases: number; trials: number };
 }
 
 /** Text: a string, a span, or strings and spans in order. */

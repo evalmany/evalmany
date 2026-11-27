@@ -542,7 +542,7 @@
     "exitCode": 1,
     "stderr": [
       "trialkit: regression in 1 eval:",
-      "- B · m: no case passed or failed in both runs (in both runs: b)"
+      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-uncompared-evidence-text.txt"
   },
@@ -561,7 +561,7 @@
     "exitCode": 1,
     "stderr": [
       "trialkit: regression in 1 eval:",
-      "- B · m: no case passed or failed in both runs (in both runs: b)"
+      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-uncompared-evidence-markdown.txt"
   },
@@ -576,7 +576,7 @@
     "exitCode": 1,
     "stderr": [
       "trialkit: regression in 1 eval:",
-      "- B · m: no case passed or failed in both runs (in both runs: b)"
+      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-no-comparable-cases.txt"
   },
@@ -605,7 +605,7 @@
     "exitCode": 1,
     "stderr": [
       "trialkit: regression in 1 eval:",
-      "- B · m: no case passed or failed in both runs (in both runs: b)"
+      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-no-comparable-cases.txt"
   },

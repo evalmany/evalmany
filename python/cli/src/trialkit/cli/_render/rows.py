@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from trialkit.cli._format import (
     case_text,
@@ -151,8 +151,8 @@ def _latest_cells(item: SeriesSummary, mark: Sequence[str], k: Sequence[int]) ->
         *[label(latest["labels"], name) or MISSING for name in mark],
         count,
         _outcomes_text(latest),
-        rate_text(latest["casePassRate"]),
-        rate_text(latest["trialPassRate"]),
+        _counted_rate(latest, "casePassRate"),
+        _counted_rate(latest, "trialPassRate"),
         *[
             cell
             for index in range(len(k))
@@ -165,6 +165,17 @@ def _latest_cells(item: SeriesSummary, mark: Sequence[str], k: Sequence[int]) ->
     ]
 
 
+def _counted_rate(run: HistoryRun, measure: Literal["casePassRate", "trialPassRate"]) -> str:
+    rate = run[measure]
+    if rate is None:
+        return rate_text(None)
+    case_rate, trial_rate = run["casePassRate"], run["trialPassRate"]
+    return (
+        f"{rate_text(rate)} ({case_rate['n'] if case_rate else 0} cases, "
+        f"{trial_rate['n'] if trial_rate else 0} trials)"
+    )
+
+
 def _pass_k_cells(estimate: dict[str, Any] | None) -> list[str]:
     """The pass@k and the pass^k cell of one `k` for the latest completed run of a series."""
     counts = ""
@@ -173,7 +184,8 @@ def _pass_k_cells(estimate: dict[str, Any] | None) -> list[str]:
         and estimate.get("included") is not None
         and estimate.get("excluded") is not None
     ):
-        counts = f" ({estimate['included']} cases; {estimate['excluded']} left out)"
+        trial_counts = f", {estimate['trials']} trials" if "trials" in estimate else ""
+        counts = f" ({estimate['included']} cases{trial_counts}; {estimate['excluded']} left out)"
     if estimate is None or estimate["passAtK"] is None or estimate["passHatK"] is None:
         reason = (estimate or {}).get("reason", "no completed run")
         return [f"not computed: {reason}{counts}"] * 2

@@ -1,6 +1,12 @@
 trialkit compare
 ================
 
+Total coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- triage · m: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- broken · m: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- stopped · m: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
 Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 3 series not compared (triage · m, broken · m, stopped · m). 2 uncompared series failed the gate. Runs are paired by eval name and by the label model.
 
 Not compared

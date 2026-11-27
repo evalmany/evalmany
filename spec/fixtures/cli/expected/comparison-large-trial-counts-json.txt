@@ -1,6 +1,18 @@
 {
+  "coverage": {
+    "baseline": 2,
+    "compared": 2,
+    "inputChanged": 0,
+    "removed": 0,
+    "added": 0,
+    "uncounted": 0,
+    "ratio": 1,
+    "accepted": false
+  },
   "by": [],
   "gate": {
+    "allowDatasetChange": false,
+    "minCoverage": 0.8,
     "flips": [
       "regression"
     ],
@@ -8,6 +20,16 @@
   },
   "evals": [
     {
+      "coverage": {
+        "baseline": 2,
+        "compared": 2,
+        "inputChanged": 0,
+        "removed": 0,
+        "added": 0,
+        "uncounted": 0,
+        "ratio": 1,
+        "accepted": false
+      },
       "name": "not regressed",
       "key": [],
       "base": {
@@ -41,6 +63,18 @@
         "onlyHead": []
       },
       "rates": {
+        "paired": {
+          "base": 1,
+          "head": 1,
+          "cases": 2,
+          "baseTrials": 12000000,
+          "headTrials": 12000000,
+          "change": {
+            "difference": 0,
+            "low": -3e-7,
+            "high": 3e-7
+          }
+        },
         "cases": {
           "base": {
             "passes": 2,
@@ -52,11 +86,7 @@
             "n": 2,
             "rate": 1
           },
-          "change": {
-            "difference": 0,
-            "low": -0.5,
-            "high": 0.5
-          }
+          "change": null
         },
         "trials": {
           "base": {
@@ -69,13 +99,7 @@
             "n": 12000000,
             "rate": 1
           },
-          "change": {
-            "difference": 0,
-            "low": -3e-7,
-            "high": 3e-7
-          },
-          "detectableFall": null,
-          "detectableFallReason": "too many trials to compute"
+          "change": null
         }
       },
       "tags": [],

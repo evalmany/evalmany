@@ -73,6 +73,7 @@ def test_model_keeps_genuine_removals_without_an_extra_history_argument() -> Non
     assert compare_runs(base["runs"], head["runs"])["regressed"] is True
     removed = compare_runs(base["runs"], head["runs"], CompareOptions(allow_removed=["B"]))
     assert removed["notCompared"][0]["allowedRemoval"] is True
+    assert removed["notCompared"][0]["coverage"]["accepted"] is True
     assert removed["regressed"] is False
 
 
@@ -224,7 +225,7 @@ def test_empty_input_paths_are_usage_errors(
 
 @pytest.mark.parametrize("format", ["text", "markdown", "json"])
 @pytest.mark.parametrize("disable_rate", [False, True])
-def test_detectable_fall_limit_keeps_the_rate_gate(
+def test_many_trials_of_one_case_are_not_independent_cases(
     format: str, *, disable_rate: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
     arguments = [
@@ -237,17 +238,19 @@ def test_detectable_fall_limit_keeps_the_rate_gate(
     ]
     if disable_rate:
         arguments.append("--no-gate-rate")
-    assert main(arguments) == (0 if disable_rate else 1)
+    assert main(arguments) == 0
     output = capsys.readouterr()
-    assert ("trialkit: regression" in output.err) is not disable_rate
+    assert output.err == ""
     if format == "json":
         comparison = json.loads(output.out)
-        assert comparison["regressed"] is not disable_rate
-        trials = comparison["evals"][0]["rates"]["trials"]
-        assert trials["detectableFall"] is None
-        assert trials["detectableFallReason"] == "too many trials to compute"
+        assert comparison["regressed"] is False
+        paired = comparison["evals"][0]["rates"]["paired"]
+        assert paired["cases"] == 1
+        assert paired["change"]["low"] == -1
+        assert paired["change"]["high"] == 1
     else:
-        assert "Detectable fall not computed: too many trials to compute." in output.out
+        assert "1 cases, 10000000 trials" in output.out
+        assert "No regression detected." in output.out
 
 
 @pytest.mark.parametrize(

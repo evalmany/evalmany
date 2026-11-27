@@ -1,48 +1,65 @@
 trialkit compare
 ================
 
+Total coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- A · m: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- B · m: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
 2 evals compared; no regression detected. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 A · m
 -----
 
-No regression detected. Even a fall to 0% is detected in fewer than 80% of comparisons with 1 and 1 counted trials.
+Coverage: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions.
 
 - Base: run a-head, started 2026-11-02 10:00 UTC
 - Head: run a-base, started 2026-11-01 10:00 UTC
 
 No case changed outcome.
 
-Trial pass rate (passed / counted trials), over the 1 case that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope              Base          Head          Change (95% CI)
----------  ------------  ------------  -----------------------
-All cases  100.0% (1/1)  100.0% (1/1)  0.0 pp (-79.3 to +79.3)
+Scope                            Base                        Head            Change (95% CI)
+---------  --------------------------  --------------------------  -------------------------
+All cases  100.0% (1 cases, 1 trials)  100.0% (1 cases, 1 trials)  0.0 pp (-100.0 to +100.0)
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope              Base          Head          Change (95% CI)
----------  ------------  ------------  -----------------------
-All cases  100.0% (1/1)  100.0% (1/1)  0.0 pp (-79.3 to +79.3)
+Scope                                         Base                             Head
+-----------------  -------------------------------  -------------------------------
+All cases: trials  100.0% (1/1; 1 cases, 1 trials)  100.0% (1/1; 1 cases, 1 trials)
+
+Scope                                        Base                             Head
+----------------  -------------------------------  -------------------------------
+All cases: cases  100.0% (1/1; 1 cases, 1 trials)  100.0% (1/1; 1 cases, 1 trials)
 
 B · m
 -----
 
-No regression detected. Even a fall to 0% is detected in fewer than 80% of comparisons with 1 and 1 counted trials.
+Coverage: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions.
 
 - Base: run b-head-old, started 2026-11-02 10:00 UTC, the latest completed of 2 runs
 - Head: run b-base, started 2026-11-01 10:00 UTC
 
 No case changed outcome.
 
-Trial pass rate (passed / counted trials), over the 1 case that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope              Base          Head          Change (95% CI)
----------  ------------  ------------  -----------------------
-All cases  100.0% (1/1)  100.0% (1/1)  0.0 pp (-79.3 to +79.3)
+Scope                            Base                        Head            Change (95% CI)
+---------  --------------------------  --------------------------  -------------------------
+All cases  100.0% (1 cases, 1 trials)  100.0% (1 cases, 1 trials)  0.0 pp (-100.0 to +100.0)
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope              Base          Head          Change (95% CI)
----------  ------------  ------------  -----------------------
-All cases  100.0% (1/1)  100.0% (1/1)  0.0 pp (-79.3 to +79.3)
+Scope                                         Base                             Head
+-----------------  -------------------------------  -------------------------------
+All cases: trials  100.0% (1/1; 1 cases, 1 trials)  100.0% (1/1; 1 cases, 1 trials)
+
+Scope                                        Base                             Head
+----------------  -------------------------------  -------------------------------
+All cases: cases  100.0% (1/1; 1 cases, 1 trials)  100.0% (1/1; 1 cases, 1 trials)

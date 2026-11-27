@@ -374,7 +374,7 @@ describe('trialkit compare', () => {
     const reasons = {
       classify:
         '- classify · openai:gpt-5.2: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c)\n',
-      extract: '- extract · m: the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)\n',
+      extract: '- extract · m: the paired case mean changed by -66.7 pp (95% CI -77.1 to -34.0)\n',
     };
     for (const [evalName, line] of Object.entries(reasons)) {
       const plain = await compare('--eval', evalName);
@@ -583,7 +583,7 @@ describe('trialkit compare', () => {
 
   it('exits 1 when two runs have no case in common, also without --fail-on-regression', async () => {
     const line =
-      '- renamed · m: no case is in both runs (only in base: a, b, c; only in head: a1, b1, c1)';
+      '- renamed · m: baseline coverage 0.0% is below 80.0%; no case is in both runs (only in base: a, b, c; only in head: a1, b1, c1)';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli('compare', renamed.base, renamed.head, ...flags);
       expect(code).toBe(1);
@@ -601,7 +601,15 @@ describe('trialkit compare', () => {
   it('lists a case whose input changed, and the gate does not count it', async () => {
     // Case b has the tag `regression` and fails in head, but its input changed.
     const run = (...flags: string[]) =>
-      cli('compare', edited.base, edited.head, '--eval', 'edited', ...flags);
+      cli(
+        'compare',
+        edited.base,
+        edited.head,
+        '--eval',
+        'edited',
+        '--allow-dataset-change',
+        ...flags,
+      );
     const gated = await run('--fail-on-regression');
     expect(gated).toMatchObject({ code: 0, stderr: '' });
     expect(gated.stdout).toContain('Cases whose input changed, so they are not compared: b.');
@@ -618,7 +626,7 @@ describe('trialkit compare', () => {
 
   it('exits 1 when every case that both runs have has another input, and says so', async () => {
     const line =
-      '- reworded · m: no case is in both runs with the same input (input changed: x, y)';
+      '- reworded · m: baseline coverage 0.0% is below 80.0%; no case is in both runs with the same input (input changed: x, y)';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli(
         'compare',
@@ -642,11 +650,13 @@ describe('trialkit compare', () => {
   it('exits 1 for a head run that stopped early, only with --fail-on-regression', async () => {
     const plain = await cli('compare', budgeted.base, budgeted.head);
     expect(plain.code).toBe(0);
-    expect(plain.stdout).toContain('Regression: the head run stopped early (tokenBudget).');
+    expect(plain.stdout).toContain(
+      'Regression: baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget).',
+    );
     const gated = await cli('compare', budgeted.base, budgeted.head, '--fail-on-regression');
     expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
     expect(gated.stderr).toContain(
-      'trialkit: regression in 1 eval:\n- budgeted · m: the head run stopped early (tokenBudget)\n',
+      'trialkit: regression in 1 eval:\n- budgeted · m: baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget)\n',
     );
     // No option turns this reason off: a run that did not run everything is not a pass.
     const lenient = await cli(
@@ -761,14 +771,14 @@ describe('trialkit compare: the regression rule', () => {
     const strict = await compare('drop', '--fail-on-regression');
     expect(strict.code).toBe(1);
     expect(strict.stdout).toMatch(
-      /^Regression: the trial pass rate changed by -40\.0 pp \(95% CI /m,
+      /^Regression: the paired case mean changed by -40\.0 pp \(95% CI /m,
     );
     // The per-case test is independent of the pooled rate gate.
     expect(strict.stdout).toMatch(
       /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
     );
     expect(strict.stderr).toMatch(
-      /^trialkit: regression in 1 eval:\n- drop · m: the trial pass rate changed by -40\.0 pp/,
+      /^trialkit: regression in 1 eval:\n- drop · m: the paired case mean changed by -40\.0 pp/,
     );
 
     const off = await compare('drop', '--fail-on-regression', '--no-gate-rate');
@@ -778,7 +788,9 @@ describe('trialkit compare: the regression rule', () => {
       /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
     );
     // The rate table still shows the fall.
-    expect(off.stdout).toMatch(/^All cases\s+100\.0% \(30\/30\)\s+60\.0% \(18\/30\)\s+-40\.0 pp /m);
+    expect(off.stdout).toMatch(
+      /^All cases\s+100\.0% \(10 cases, 30 trials\)\s+60\.0% \(10 cases, 30 trials\)\s+-40\.0 pp /m,
+    );
 
     const both = await compare(
       'drop',
@@ -823,7 +835,12 @@ describe('trialkit compare: the regression rule', () => {
   it('says in JSON which rule it used and which reasons apply', async () => {
     const rule = (...flags: string[]) => compare('checked', '--format=json', ...flags);
     const defaults = JSON.parse((await rule()).stdout);
-    expect(defaults.gate).toEqual({ flips: ['regression'], rate: true });
+    expect(defaults.gate).toEqual({
+      flips: ['regression'],
+      rate: true,
+      minCoverage: 0.8,
+      allowDatasetChange: false,
+    });
     expect(defaults.regressed).toBe(true);
     expect(defaults.evals[0].regression).toEqual({
       cases: [],
@@ -845,7 +862,12 @@ describe('trialkit compare: the regression rule', () => {
     const custom = JSON.parse(
       (await rule('--gate-flips', 'billing', '--gate-flips', 'refund', '--no-gate-rate')).stdout,
     );
-    expect(custom.gate).toEqual({ flips: ['billing', 'refund'], rate: false });
+    expect(custom.gate).toEqual({
+      flips: ['billing', 'refund'],
+      rate: false,
+      minCoverage: 0.8,
+      allowDatasetChange: false,
+    });
     // c02 has the tag `billing`, so it is a regression now, next to the set check.
     expect(custom.evals[0].regression).toMatchObject({
       cases: ['c02'],
@@ -964,7 +986,7 @@ describe('trialkit compare: cases that ended in error', () => {
       trialPassRate: false,
       stoppedEarly: false,
     });
-    expect(evals[0].rates.trials.change.difference).toBe(0);
+    expect(evals[0].rates.paired.change.difference).toBe(0);
     // No option turns this reason off.
     const lenient = await compare(
       'partial',

@@ -1,4 +1,14 @@
 {
+  "coverage": {
+    "baseline": 1,
+    "compared": 1,
+    "inputChanged": 0,
+    "removed": 0,
+    "added": 0,
+    "uncounted": 0,
+    "ratio": 1,
+    "accepted": false
+  },
   "by": [
     "model"
   ],
@@ -6,7 +16,9 @@
     "flips": [
       "regression"
     ],
-    "rate": true
+    "rate": true,
+    "minCoverage": 0.8,
+    "allowDatasetChange": false
   },
   "evals": [
     {
@@ -14,6 +26,16 @@
       "key": [
         "fake:model"
       ],
+      "coverage": {
+        "baseline": 1,
+        "compared": 1,
+        "inputChanged": 0,
+        "removed": 0,
+        "added": 0,
+        "uncounted": 0,
+        "ratio": 1,
+        "accepted": false
+      },
       "base": {
         "runId": "surrogate-base",
         "time": "2026-11-01T10:00:00.000Z",
@@ -68,11 +90,7 @@
             "low": 0,
             "high": 0.7934506856227626
           },
-          "change": {
-            "difference": -1,
-            "low": -1,
-            "high": 0.12210872068194178
-          }
+          "change": null
         },
         "trials": {
           "base": {
@@ -89,12 +107,19 @@
             "low": 0,
             "high": 0.7934506856227626
           },
+          "change": null
+        },
+        "paired": {
+          "base": 1,
+          "head": 0,
+          "cases": 1,
+          "baseTrials": 1,
+          "headTrials": 1,
           "change": {
             "difference": -1,
             "low": -1,
-            "high": 0.12210872068194178
-          },
-          "detectableFall": null
+            "high": 1
+          }
         }
       },
       "tags": [
@@ -115,11 +140,7 @@
               "low": 0,
               "high": 0.7934506856227626
             },
-            "change": {
-              "difference": -1,
-              "low": -1,
-              "high": 0.12210872068194178
-            }
+            "change": null
           },
           "trials": {
             "base": {
@@ -136,10 +157,18 @@
               "low": 0,
               "high": 0.7934506856227626
             },
+            "change": null
+          },
+          "paired": {
+            "base": 1,
+            "head": 0,
+            "cases": 1,
+            "baseTrials": 1,
+            "headTrials": 1,
             "change": {
               "difference": -1,
               "low": -1,
-              "high": 0.12210872068194178
+              "high": 1
             }
           }
         }

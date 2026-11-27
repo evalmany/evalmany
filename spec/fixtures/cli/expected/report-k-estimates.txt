@@ -6,8 +6,8 @@
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | pass@1 | pass^1 | pass@3 | pass^3 | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-- | :-- | --: | :-- | --: | --: | --: | --: | --: | --: | :-- | --: | --: | :-- |
-| early | - | 1 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (43.9–100.0%) | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | `█` | 0 | 100 ms | 2026-11-01 10:10 |
-| full | - | 1 | 2 fail, 1 error, 1 skip | 0.0% (0.0–65.8%) | 60.0% (23.1–88.2%) | 58.3% (2 cases; 0 left out) | 58.3% (2 cases; 0 left out) | 100.0% (1 cases; 1 left out) | 0.0% (1 cases; 1 left out) | `▅` | 3 | 100 ms | 2026-11-01 10:00 |
+| early | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 3 trials) | 100.0% (43.9–100.0%) (1 cases, 3 trials) | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | `█` | 0 | 100 ms | 2026-11-01 10:10 |
+| full | - | 1 | 2 fail, 1 error, 1 skip | 0.0% (0.0–65.8%) (2 cases, 5 trials) | 60.0% (23.1–88.2%) (2 cases, 5 trials) | 58.3% (2 cases, 5 trials; 0 left out) | 58.3% (2 cases, 5 trials; 0 left out) | 100.0% (1 cases, 3 trials; 1 left out) | 0.0% (1 cases, 3 trials; 1 left out) | `▅` | 3 | 100 ms | 2026-11-01 10:00 |
 | none | – | 0 (+1 incomplete) | – | – | – | not computed: no completed run | not computed: no completed run | not computed: no completed run | not computed: no completed run |  | – | – | no completed run |
 
 ### unfinished
@@ -36,11 +36,11 @@ Per-case estimates of the latest completed run:
 | :-- | :-- | --: | --: | --: |
 | early | c1 | 1 | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes |
 | early | c1 | 3 | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes | not computed: earlyStop is enabled with trials \> 1; stopping depends on the outcomes |
-| full | c1 | 1 | 66.7% | 66.7% |
-| full | c2 | 1 | 50.0% | 50.0% |
+| full | c1 | 1 | 66.7% (1 case, 3 trials) | 66.7% (1 case, 3 trials) |
+| full | c2 | 1 | 50.0% (1 case, 2 trials) | 50.0% (1 case, 2 trials) |
 | full | c3 | 1 | not computed: case outcome is error | not computed: case outcome is error |
 | full | c4 | 1 | not computed: case outcome is skip | not computed: case outcome is skip |
-| full | c1 | 3 | 100.0% | 0.0% |
+| full | c1 | 3 | 100.0% (1 case, 3 trials) | 0.0% (1 case, 3 trials) |
 | full | c2 | 3 | not computed: fewer than k counted trials | not computed: fewer than k counted trials |
 | full | c3 | 3 | not computed: case outcome is error | not computed: case outcome is error |
 | full | c4 | 3 | not computed: case outcome is skip | not computed: case outcome is skip |

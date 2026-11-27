@@ -35,7 +35,7 @@ Commands:
 report: --format markdown|json (required), --by, --mark, --eval, --since, --last, --k, --out
 compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
          --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base,
-         --allow-removed
+         --allow-removed, --min-coverage (default 0.8), --allow-dataset-change
 Use npx trialkit report for HTML. Exit codes: 0 success, 1 failure, 2 invalid arguments.
 """
 

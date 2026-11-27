@@ -69,7 +69,9 @@ describe('renderComparison', () => {
     );
     expect(text).toMatch(/^b\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression \(p = 0\.200\)$/m);
     expect(text).toMatch(/^c\s+pass \(2\/3\)\s+error \(0\/0, 1 error\)\s+errored$/m);
-    expect(text).toMatch(/^Tag billing\s+100\.0% \(6\/6\)\s+66\.7% \(4\/6\)\s+-33\.3 pp /m);
+    expect(text).toMatch(
+      /^Tag billing\s+100\.0% \(2 cases, 6 trials\)\s+66\.7% \(2 cases, 6 trials\)\s+-33\.3 pp /m,
+    );
     expect(text).toContain('- triage · m: no run in base');
     expect(text).not.toMatch(/[|\\#]/);
     expect(text.endsWith('\n')).toBe(true);

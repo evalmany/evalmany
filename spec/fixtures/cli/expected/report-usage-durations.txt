@@ -6,14 +6,14 @@
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
-| bare | - | 1 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (20.7–100.0%) | `█` | 0 | 3 ms | 2026-11-01 10:00 |
-| minutes | - | 1 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (20.7–100.0%) | `█` | 0 | 1.5 min | 2026-11-01 10:00 |
-| pair | - | 1 | 3 pass | 100.0% (43.9–100.0%) | 100.0% (43.9–100.0%) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
-| rounded | - | 1 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (20.7–100.0%) | `█` | 0 | 1000 ms | 2026-11-01 10:00 |
-| seconds | - | 1 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (20.7–100.0%) | `█` | 0 | 60.0 s | 2026-11-01 10:00 |
-| tiny | - | 1 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (20.7–100.0%) | `█` | 0 | 0 ms | 2026-11-01 10:00 |
-| tokens | - | 2 | 1 pass | 100.0% (20.7–100.0%) | 100.0% (20.7–100.0%) | `██` | 0 | 1.3 s | 2026-11-01 11:00 |
-| unordered | - | 1 | 2 pass | 100.0% (34.2–100.0%) | 100.0% (34.2–100.0%) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
+| bare | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 3 ms | 2026-11-01 10:00 |
+| minutes | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 1.5 min | 2026-11-01 10:00 |
+| pair | - | 1 | 3 pass | 100.0% (43.9–100.0%) (3 cases, 3 trials) | 100.0% (43.9–100.0%) (3 cases, 3 trials) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
+| rounded | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 1000 ms | 2026-11-01 10:00 |
+| seconds | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 60.0 s | 2026-11-01 10:00 |
+| tiny | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 0 ms | 2026-11-01 10:00 |
+| tokens | - | 2 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `██` | 0 | 1.3 s | 2026-11-01 11:00 |
+| unordered | - | 1 | 2 pass | 100.0% (34.2–100.0%) (2 cases, 2 trials) | 100.0% (34.2–100.0%) (2 cases, 2 trials) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
@@ -38,8 +38,8 @@ Pairwise verdicts. The win rate (candidate share) counts a tie as half a win. Th
 
 | Series | Scorer | Candidate | Baseline | Tie | Trials | Win rate (95% CI) | Not worse, orders agreed (95% CI) | Order flips / reported (95% CI) |
 | :-- | :-- | --: | --: | --: | --: | --: | --: | --: |
-| pair | pref@preference@1 | 1 | 1 | 1 | 3 | 50.0% (12.5%–87.5%) | 100.0% (34.2%–100.0%) | 1 / 3: 33.3% (4.5%–84.1%) |
-| unordered | pref@preference@1 | 1 | 0 | 1 | 2 | 75.0% (19.8%–97.3%) | – | 0 / 0 |
+| pair | pref@preference@1 | 1 | 1 | 1 | 3 | 50.0% (12.5%–87.5%; 3 cases, 3 trials) | 100.0% (34.2%–100.0%; 2 cases, 2 trials) | 1 / 3: 33.3% (4.5%–84.1%; 3 cases, 3 trials) |
+| unordered | pref@preference@1 | 1 | 0 | 1 | 2 | 75.0% (19.8%–97.3%; 2 cases, 2 trials) | – | 0 / 0 |
 
 No flips since the previous completed run of each series.
 

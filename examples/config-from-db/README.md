@@ -111,10 +111,10 @@ The output of `trialkit report examples/config-from-db/history --by config,confi
 
 #### ticket-category
 
-| Series                            | prompt | Runs | Cases          | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
-| :-------------------------------- | :----- | ---: | :------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
-| sha256:3224dc6fbb33… · candidate  | -      |    2 | 5 pass, 2 fail |      71.4% (35.9–91.8%) |       71.4% (50.0–86.2%) | `▆▆`  |            0 |     447 ms | 2026-11-02 05:03 |
-| sha256:e45aace9b6d9… · production | -      |    2 | 7 pass         |    100.0% (64.6–100.0%) |       95.2% (77.3–99.2%) | `██`  |            0 |     648 ms | 2026-11-02 05:03 |
+| Series                            | prompt | Runs | Cases          |                   Case pass rate (95% CI) |                Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------- | :----- | ---: | :------------- | ----------------------------------------: | --------------------------------------: | :---- | -----------: | ---------: | :--------------- |
+| sha256:3224dc6fbb33… · candidate  | -      |    2 | 5 pass, 2 fail |   71.4% (35.9–91.8%) (7 cases, 21 trials) | 71.4% (50.0–86.2%) (7 cases, 21 trials) | `▆▆`  |            0 |     447 ms | 2026-11-02 05:03 |
+| sha256:e45aace9b6d9… · production | -      |    2 | 7 pass         | 100.0% (64.6–100.0%) (7 cases, 21 trials) | 95.2% (77.3–99.2%) (7 cases, 21 trials) | `██`  |            0 |     648 ms | 2026-11-02 05:03 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

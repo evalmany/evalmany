@@ -182,6 +182,45 @@ older head run completed.
 The cost gate separately uses the latest completed head run. If a series has head runs but none
 completed, its cost is unknown. An incomplete newest head still remains a regression.
 
+### Baseline coverage
+
+Every comparison starts with numeric coverage, in total and for each selected eval series.
+`coverage.baseline` counts cases with a `pass` or `fail` verdict in the selected base run.
+`compared` counts those with the same input and a head verdict. The remaining baseline cases
+partition into `inputChanged`, `removed` (base only), and `uncounted` (no head verdict).
+`added` counts head-only cases and is not part of the denominator. `ratio` is
+`compared / baseline`, or null with no baseline verdicts. Counts refer to unique case ids, not
+trials. Missing or incomplete sides still report coverage; an incomplete head compares zero cases.
+
+`--min-coverage <fraction>` sets the per-series floor, default `0.8`. It must be finite and in
+`(0, 1]`. Reject invalid values with exit 2 and an error naming the option and its value.
+With `--fail-on-regression`, a ratio below the floor fails, independently of `--no-gate-rate`.
+Each series must meet the floor; a large series cannot hide low coverage in another.
+
+`--allow-dataset-change` accepts intentional changed inputs and removed cases only. The output
+keeps the original coverage and marks the change accepted only when the floor would fail,
+`uncounted` is 0, and `compared / (baseline - inputChanged - removed)` meets it. At least one
+case must compare. This option never accepts lost verdicts, even beside changed inputs, nor
+errors, partial or incomplete runs, gated removals, or nothing compared. `--allow-removed` still
+applies only to entirely absent named evals.
+`--allow-missing-base` still applies only to an entirely absent base. Neither option waives
+coverage for a series that has a base and head. An explicitly allowed whole-eval removal is also marked accepted. Total coverage includes allowed removals and
+accepted dataset changes, so the printed total can be below the floor for those explicit exceptions.
+The total is marked accepted only when some series is accepted and no series stays below the
+floor without acceptance.
+For an initial comparison permitted by `--allow-missing-base`, the absent base has a null ratio,
+not zero coverage, and cannot trigger this floor.
+
+### Paired case interval
+
+The rate gate uses the paired case interval in [Usage, cost and rates](usage-and-rates.md#paired-case-change).
+Its unit is the unique case, not a trial. Each case contributes its head trial pass rate minus
+its base trial pass rate. Repeating deterministic trials cannot increase the effective sample.
+The gate fires when the interval's upper bound is below zero. Tagged-flip rules do not change.
+Pooled case and trial rates remain descriptive; their independent-sample change intervals are
+not used. Every displayed rate gives unique case and counted trial counts together.
+
+
 A completed base series with a pass or fail case is a regression if it has no head run or no
 comparable case. A base with no pass or fail case loses no coverage for either reason. These
 series remain listed under `notCompared`; when any exist, the verdict states the number and
@@ -215,6 +254,9 @@ The library cannot recover runs a caller discarded before calling it. A caller t
 arrays outside the library defines a smaller history; the library cannot distinguish that from
 a real removal. Use the comparison's config options with complete histories to retain provenance.
 The shared `gate-filtered-head-is-not-removed` fixture pins this rule for the commands and models.
+The shared [coverage cases](fixtures/cli/coverage.json) pin the default and custom floor, its
+boundary, lost verdicts, dataset-change acceptance, and the fact that disabling the rate rule
+does not disable coverage. Both languages read the same cases through their model and CLI.
 
 ## End-to-end fixtures
 

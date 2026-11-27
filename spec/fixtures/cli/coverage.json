@@ -1,0 +1,265 @@
+[
+  {
+    "name": "all cases compared",
+    "inputChanged": 0,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 0,
+    "options": {},
+    "regressed": false,
+    "coverage": {
+      "baseline": 10,
+      "compared": 10,
+      "inputChanged": 0,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 1.0,
+      "accepted": false
+    }
+  },
+  {
+    "name": "floor equality passes",
+    "inputChanged": 2,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 1,
+    "options": {},
+    "regressed": false,
+    "coverage": {
+      "baseline": 10,
+      "compared": 8,
+      "inputChanged": 2,
+      "removed": 0,
+      "added": 1,
+      "uncounted": 0,
+      "ratio": 0.8,
+      "accepted": false
+    }
+  },
+  {
+    "name": "changed inputs below default floor",
+    "inputChanged": 3,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 0,
+    "options": {},
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 3,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  },
+  {
+    "name": "removals below default floor",
+    "inputChanged": 0,
+    "removed": 3,
+    "uncounted": 0,
+    "added": 0,
+    "options": {},
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 0,
+      "removed": 3,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  },
+  {
+    "name": "lost verdicts below default floor",
+    "inputChanged": 0,
+    "removed": 0,
+    "uncounted": 3,
+    "added": 0,
+    "options": {},
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 0,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 3,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  },
+  {
+    "name": "lower explicit floor",
+    "inputChanged": 3,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 0,
+    "options": {
+      "minCoverage": 0.7
+    },
+    "regressed": false,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 3,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  },
+  {
+    "name": "accept changed dataset",
+    "inputChanged": 3,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 2,
+    "options": {
+      "allowDatasetChange": true
+    },
+    "regressed": false,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 3,
+      "removed": 0,
+      "added": 2,
+      "uncounted": 0,
+      "ratio": 0.7,
+      "accepted": true
+    }
+  },
+  {
+    "name": "accept removed dataset",
+    "inputChanged": 0,
+    "removed": 3,
+    "uncounted": 0,
+    "added": 0,
+    "options": {
+      "allowDatasetChange": true
+    },
+    "regressed": false,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 0,
+      "removed": 3,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.7,
+      "accepted": true
+    }
+  },
+  {
+    "name": "acceptance never waives lost verdicts",
+    "inputChanged": 0,
+    "removed": 0,
+    "uncounted": 3,
+    "added": 0,
+    "options": {
+      "allowDatasetChange": true
+    },
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 0,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 3,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  },
+  {
+    "name": "acceptance never waives zero comparisons",
+    "inputChanged": 10,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 0,
+    "options": {
+      "allowDatasetChange": true
+    },
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 0,
+      "inputChanged": 10,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.0,
+      "accepted": false
+    }
+  },
+  {
+    "name": "rate switch never waives coverage",
+    "inputChanged": 3,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 0,
+    "options": {
+      "gateRate": false
+    },
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 3,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  },
+  {
+    "name": "strict configured floor",
+    "inputChanged": 1,
+    "removed": 0,
+    "uncounted": 0,
+    "added": 0,
+    "options": {
+      "minCoverage": 1
+    },
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 9,
+      "inputChanged": 1,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 0,
+      "ratio": 0.9,
+      "accepted": false
+    }
+  },
+  {
+    "name": "acceptance never waives lost verdicts beside changed inputs",
+    "inputChanged": 2,
+    "removed": 0,
+    "uncounted": 1,
+    "added": 0,
+    "options": {
+      "allowDatasetChange": true
+    },
+    "regressed": true,
+    "coverage": {
+      "baseline": 10,
+      "compared": 7,
+      "inputChanged": 2,
+      "removed": 0,
+      "added": 0,
+      "uncounted": 1,
+      "ratio": 0.7,
+      "accepted": false
+    }
+  }
+]

@@ -1,34 +1,48 @@
 trialkit compare
 ================
 
+Total coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- few: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- no rates: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- no fall: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
 3 evals compared; no regression detected. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 few
 ---
 
-No regression detected. Even a fall to 0% is detected in fewer than 80% of comparisons with 2 and 2 counted trials.
+Coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
 
 No case changed outcome.
 
-Trial pass rate (passed / counted trials), over the 2 cases that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope              Base          Head          Change (95% CI)
----------  ------------  ------------  -----------------------
-All cases  100.0% (2/2)  100.0% (2/2)  0.0 pp (-50.0 to +50.0)
+Scope                            Base                        Head          Change (95% CI)
+---------  --------------------------  --------------------------  -----------------------
+All cases  100.0% (2 cases, 2 trials)  100.0% (2 cases, 2 trials)  0.0 pp (-50.0 to +50.0)
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope              Base          Head          Change (95% CI)
----------  ------------  ------------  -----------------------
-All cases  100.0% (2/2)  100.0% (2/2)  0.0 pp (-50.0 to +50.0)
+Scope                                         Base                             Head
+-----------------  -------------------------------  -------------------------------
+All cases: trials  100.0% (2/2; 2 cases, 2 trials)  100.0% (2/2; 2 cases, 2 trials)
+
+Scope                                        Base                             Head
+----------------  -------------------------------  -------------------------------
+All cases: cases  100.0% (2/2; 2 cases, 2 trials)  100.0% (2/2; 2 cases, 2 trials)
 
 no rates
 --------
 
-No regression detected.
+Coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
@@ -40,7 +54,9 @@ No case passed or failed in both runs, so there are no pass rates to compare.
 no fall
 -------
 
-No regression detected.
+Coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired case interval can miss smaller regressions.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC

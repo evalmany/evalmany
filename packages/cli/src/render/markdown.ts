@@ -59,12 +59,16 @@ export function renderMarkdown(summary: HistorySummary, trials?: TrialRecordsByR
 function caseEstimateBlocks({ series }: EvalSummary): Block[] {
   const rows = series.flatMap((item) =>
     (item.passK ?? []).flatMap(({ k, cases }) =>
-      cases.map(({ caseId, passAtK, passHatK, reason }) => [
+      cases.map(({ caseId, passAtK, passHatK, reason, trials }) => [
         item.name,
         caseId,
         String(k),
-        passAtK === null ? `not computed: ${reason}` : percent(passAtK),
-        passHatK === null ? `not computed: ${reason}` : percent(passHatK),
+        passAtK === null
+          ? `not computed: ${reason}`
+          : `${percent(passAtK)} (1 case, ${trials} trials)`,
+        passHatK === null
+          ? `not computed: ${reason}`
+          : `${percent(passHatK)} (1 case, ${trials} trials)`,
       ]),
     ),
   );

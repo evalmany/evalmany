@@ -6,7 +6,7 @@
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
-| m | - | 1 | 1 pass, 1 fail | 50.0% (9.5–90.5%) | 75.0% (75.0–75.0%) | `▆` | 2 | 1 ms | 2026-11-01 10:00 |
+| m | - | 1 | 1 pass, 1 fail | 50.0% (9.5–90.5%) (2 cases, 9007199254740991 trials) | 75.0% (75.0–75.0%) (2 cases, 9007199254740991 trials) | `▆` | 2 | 1 ms | 2026-11-01 10:00 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

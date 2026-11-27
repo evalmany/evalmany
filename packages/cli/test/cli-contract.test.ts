@@ -91,6 +91,7 @@ describe('shared CLI fixtures', () => {
     expect(compareRuns(base.runs, head.runs).regressed).toBe(true);
     const removed = compareRuns(base.runs, head.runs, { allowRemoved: ['B'] });
     expect(removed.notCompared[0]?.allowedRemoval).toBe(true);
+    expect(removed.notCompared[0]?.coverage.accepted).toBe(true);
     expect(removed.regressed).toBe(false);
   });
 
@@ -200,7 +201,7 @@ describe('shared CLI fixtures', () => {
   );
 
   it.each(['text', 'markdown', 'json'])(
-    'keeps the rate gate and displays an unavailable detectable fall in %s',
+    'does not mistake millions of trials of one case for independent cases in %s',
     async (format) => {
       for (const disableRate of [false, true]) {
         let stdout = '';
@@ -224,17 +225,18 @@ describe('shared CLI fixtures', () => {
             },
           },
         );
-        expect(code).toBe(disableRate ? 0 : 1);
-        expect(stderr.includes('trialkit: regression')).toBe(!disableRate);
+        expect(code).toBe(0);
+        expect(stderr).toBe('');
         if (format === 'json') {
           const comparison = JSON.parse(stdout);
-          expect(comparison.regressed).toBe(!disableRate);
-          expect(comparison.evals[0].rates.trials).toMatchObject({
-            detectableFall: null,
-            detectableFallReason: 'too many trials to compute',
+          expect(comparison.regressed).toBe(false);
+          expect(comparison.evals[0].rates.paired).toMatchObject({
+            cases: 1,
+            change: { low: -1, high: 1 },
           });
         } else {
-          expect(stdout).toContain('Detectable fall not computed: too many trials to compute.');
+          expect(stdout).toContain('1 cases, 10000000 trials');
+          expect(stdout).toContain('No regression detected.');
         }
       }
     },

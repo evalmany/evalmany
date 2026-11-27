@@ -1,4 +1,14 @@
 {
+  "coverage": {
+    "baseline": 5,
+    "compared": 4,
+    "inputChanged": 0,
+    "removed": 0,
+    "added": 0,
+    "uncounted": 1,
+    "ratio": 0.8,
+    "accepted": false
+  },
   "by": [
     "model"
   ],
@@ -6,7 +16,9 @@
     "flips": [
       "regression"
     ],
-    "rate": true
+    "rate": true,
+    "minCoverage": 0.8,
+    "allowDatasetChange": false
   },
   "evals": [
     {
@@ -14,6 +26,16 @@
       "key": [
         "fake:small"
       ],
+      "coverage": {
+        "baseline": 5,
+        "compared": 4,
+        "inputChanged": 0,
+        "removed": 0,
+        "added": 0,
+        "uncounted": 1,
+        "ratio": 0.8,
+        "accepted": false
+      },
       "base": {
         "runId": "00000000-0000-4000-8000-000000000101",
         "time": "2026-11-01T10:00:00.000Z",
@@ -85,11 +107,7 @@
             "low": 0.15003898915214947,
             "high": 0.8499610108478506
           },
-          "change": {
-            "difference": -0.25,
-            "low": -0.655286660349105,
-            "high": 0.3195572515133034
-          }
+          "change": null
         },
         "trials": {
           "base": {
@@ -106,12 +124,19 @@
             "low": 0.15003898915214947,
             "high": 0.8499610108478506
           },
+          "change": null
+        },
+        "paired": {
+          "base": 0.75,
+          "head": 0.5,
+          "cases": 4,
+          "baseTrials": 4,
+          "headTrials": 4,
           "change": {
             "difference": -0.25,
-            "low": -0.655286660349105,
-            "high": 0.3195572515133034
-          },
-          "detectableFall": null
+            "low": -0.8062323210584696,
+            "high": 0.4728989877251364
+          }
         }
       },
       "usage": {
@@ -166,11 +191,7 @@
               "low": 0.2076596008020477,
               "high": 0.9385080552796037
             },
-            "change": {
-              "difference": 0,
-              "low": -0.5334653007241019,
-              "high": 0.5334653007241019
-            }
+            "change": null
           },
           "trials": {
             "base": {
@@ -187,10 +208,18 @@
               "low": 0.2076596008020477,
               "high": 0.9385080552796037
             },
+            "change": null
+          },
+          "paired": {
+            "base": 0.6666666666666666,
+            "head": 0.6666666666666666,
+            "cases": 3,
+            "baseTrials": 3,
+            "headTrials": 3,
             "change": {
               "difference": 0,
-              "low": -0.5334653007241019,
-              "high": 0.5334653007241019
+              "low": -0.678951440445703,
+              "high": 0.678951440445703
             }
           }
         },
@@ -211,11 +240,7 @@
               "low": 0,
               "high": 0.7934506856227626
             },
-            "change": {
-              "difference": -1,
-              "low": -1,
-              "high": 0.12210872068194178
-            }
+            "change": null
           },
           "trials": {
             "base": {
@@ -232,10 +257,18 @@
               "low": 0,
               "high": 0.7934506856227626
             },
+            "change": null
+          },
+          "paired": {
+            "base": 1,
+            "head": 0,
+            "cases": 1,
+            "baseTrials": 1,
+            "headTrials": 1,
             "change": {
               "difference": -1,
               "low": -1,
-              "high": 0.12210872068194178
+              "high": 1
             }
           }
         }

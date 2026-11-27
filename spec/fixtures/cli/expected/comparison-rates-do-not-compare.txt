@@ -1,12 +1,18 @@
 trialkit compare
 ================
 
+Total coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- apart: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
 1 eval compared; no regression detected. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 apart
 -----
 
-No regression detected. The rate rule did not run: the trial pass rates do not compare (see below).
+Coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+No regression detected. The paired rate rule did not run: the trial policy differs (trials 1 → 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
@@ -15,18 +21,23 @@ No case changed outcome.
 
 Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.
 
-The trial pass rates are not compared: the trial policy differs (trials 1 → 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials. The rate rule did not run; flips, errors and set checks still gate.
+The paired case interval is not computed: the trial policy differs (trials 1 → 3), and a run with early stop weights its trial pass rate toward the cases that ran more trials. Other gate rules still apply.
 
-Trial pass rate (passed / counted trials), over the 3 cases that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope             Base         Head  Change (95% CI)
----------  -----------  -----------  ---------------
-All cases  66.7% (6/9)  71.4% (5/7)                –
-Tag t      75.0% (3/4)  66.7% (2/3)                –
+Scope                           Base                       Head  Change (95% CI)
+---------  -------------------------  -------------------------  ---------------
+All cases  66.7% (3 cases, 9 trials)  71.4% (3 cases, 7 trials)                –
+Tag t      75.0% (2 cases, 4 trials)  66.7% (2 cases, 3 trials)                –
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope             Base         Head          Change (95% CI)
----------  -----------  -----------  -----------------------
-All cases  66.7% (2/3)  66.7% (2/3)  0.0 pp (-50.0 to +50.0)
-Tag t      50.0% (1/2)  50.0% (1/2)  0.0 pp (-50.0 to +50.0)
+Scope                                        Base                            Head
+-----------------  ------------------------------  ------------------------------
+All cases: trials  66.7% (6/9; 3 cases, 9 trials)  71.4% (5/7; 3 cases, 7 trials)
+Tag t: trials      75.0% (3/4; 2 cases, 4 trials)  66.7% (2/3; 2 cases, 3 trials)
+
+Scope                                       Base                            Head
+----------------  ------------------------------  ------------------------------
+All cases: cases  66.7% (2/3; 3 cases, 9 trials)  66.7% (2/3; 3 cases, 7 trials)
+Tag t: cases      50.0% (1/2; 2 cases, 4 trials)  50.0% (1/2; 2 cases, 3 trials)

@@ -1,14 +1,13 @@
 import { describeValue } from '@trialkit/core/util';
-import { policyValueText } from '../format.js';
 import { stopsEarly } from '../rates.js';
 import type { CaseRecord, HistoryRun, RunPolicy } from '../read/types.js';
 import { compareNames } from '../util.js';
-import { policyChanges } from './changes.js';
 import type {
   CaseFlip,
   CheckFlip,
   CompareOptions,
   Comparison,
+  Coverage,
   FlipKind,
   GateRule,
   NotCompared,
@@ -70,32 +69,17 @@ export function gateFailure(
 }
 
 /**
- * True when the whole 95% interval of the change of the overall trial pass rate is below 0, so the
- * rate fell. False when the interval includes 0, when a side has no counted trial, and when the two
- * trial pass rates do not compare (`trialRatesApart`). The regression model stores the result in
- * `trialPassRate`, which the output reads.
+ * True when the paired case-mean interval is wholly below zero.
  */
-function trialRateFell({ trials }: PassRateChanges): boolean {
-  return trials.change !== null && trials.change.high < 0;
+function trialRateFell({ paired }: PassRateChanges): boolean {
+  return paired.change !== null && paired.change.high < 0;
 }
 
-/**
- * Why the trial pass rates of two runs do not compare, or undefined when they do. A run that stops
- * early (`stopsEarly`) gives each case the trials that it ran before its verdict was decided, so its
- * pooled trial pass rate weights the cases by how long they ran, and that weight depends on
- * `trials`, `verdict` and `earlyStop`. The rates compare when neither run stops early, or when both
- * have the same three fields: an unchanged system then weights its cases alike. `errorRetries` adds
- * trials only after an error, which does not count, so it does not matter.
- */
+/** Outcome-dependent stopping biases the per-case sample mean, even under an unchanged policy. */
 export function trialRatesApart(base: RunPolicy, head: RunPolicy): string | undefined {
-  if (!(stopsEarly(base) || stopsEarly(head))) return undefined;
-  const changed = policyChanges(base, head).filter(({ field }) => field !== 'errorRetries');
-  if (changed.length === 0) return undefined;
-  const fields = changed.map(
-    ({ field, previous, latest }) =>
-      `${field} ${policyValueText(previous)} → ${policyValueText(latest)}`,
-  );
-  return `the trial policy differs (${fields.join(', ')}), and a run with early stop weights its trial pass rate toward the cases that ran more trials`;
+  return stopsEarly(base) || stopsEarly(head)
+    ? 'earlyStop is enabled with trials > 1; stopping depends on the outcomes'
+    : undefined;
 }
 
 /**
@@ -107,9 +91,26 @@ export function resolveGate({
   gateFlips = DEFAULT_FLIPS,
   gateRate = true,
   maxCost,
+  minCoverage = 0.8,
+  allowDatasetChange = false,
 }: CompareOptions): GateRule {
   if (typeof gateRate !== 'boolean') {
     throw new TypeError(`compareRuns: gateRate must be a boolean, got ${describeValue(gateRate)}`);
+  }
+  if (
+    typeof minCoverage !== 'number' ||
+    !Number.isFinite(minCoverage) ||
+    minCoverage <= 0 ||
+    minCoverage > 1
+  ) {
+    throw new RangeError(
+      `compareRuns: minCoverage must be finite and in (0, 1], got ${describeValue(minCoverage)}`,
+    );
+  }
+  if (typeof allowDatasetChange !== 'boolean') {
+    throw new TypeError(
+      `compareRuns: allowDatasetChange must be a boolean, got ${describeValue(allowDatasetChange)}`,
+    );
   }
   if (
     maxCost !== undefined &&
@@ -122,6 +123,8 @@ export function resolveGate({
   return {
     flips: checkedFlips(gateFlips),
     rate: gateRate,
+    minCoverage,
+    allowDatasetChange,
     ...(maxCost !== undefined && { maxCost }),
   };
 }
@@ -228,9 +231,10 @@ export function regressionOf(
   checkFlips: readonly CheckFlip[],
   rates: PassRateChanges,
   head: HistoryRun,
-  { rate, maxCost }: GateRule,
+  { rate, maxCost, minCoverage }: GateRule,
   removed: string[] = [],
   missingChecks: string[] = [],
+  coverage?: Coverage,
 ): Regression | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
   const errored = flips
@@ -244,6 +248,13 @@ export function regressionOf(
     ]),
   ].sort(compareNames);
   const trialPassRate = rate && trialRateFell(rates);
+  const lowCoverage =
+    coverage?.ratio !== null &&
+    coverage?.ratio !== undefined &&
+    coverage.ratio < minCoverage &&
+    !coverage.accepted
+      ? { ratio: coverage.ratio, minimum: minCoverage }
+      : undefined;
   const stoppedEarly = head.stoppedBy !== undefined;
   const partial = partialRun(head);
   const cost =
@@ -258,6 +269,7 @@ export function regressionOf(
     trialPassRate ||
     stoppedEarly ||
     partial !== undefined ||
+    lowCoverage !== undefined ||
     cost !== undefined;
   return regressed
     ? {
@@ -266,6 +278,7 @@ export function regressionOf(
         checks,
         trialPassRate,
         stoppedEarly,
+        ...(lowCoverage && { coverage: lowCoverage }),
         ...(removed.length > 0 && { removed }),
         ...(partial !== undefined && { partial }),
         ...(cost !== undefined && { cost }),

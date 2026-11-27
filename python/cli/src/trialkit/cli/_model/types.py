@@ -5,6 +5,7 @@ checkers only.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Literal, NotRequired, TypedDict
 
@@ -16,6 +17,7 @@ from trialkit.cli._history.types import (
     RateEstimate,
     RunPolicy,
 )
+from trialkit.core.util import describe_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,11 +48,31 @@ class CompareOptions:
     # False: a fall of the trial pass rate does not make an eval regress.
     gate_rate: bool = True
     max_cost: float | None = None
+    min_coverage: float = 0.8
+    allow_dataset_change: bool = False
     k: list[int] | None = None
     allow_removed: list[str] | None = None
     # Select configs from complete histories. Default: all.
     base_config: list[str] | None = None
     head_config: list[str] | None = None
+
+    def __post_init__(self) -> None:
+        value = self.min_coverage
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 < value <= 1
+        ):
+            raise ValueError(
+                "compare_runs: min_coverage must be finite and in (0, 1], "
+                f"got {describe_value(value)}"
+            )
+        if not isinstance(self.allow_dataset_change, bool):
+            raise TypeError(
+                "compare_runs: allow_dataset_change must be a boolean, "
+                f"got {describe_value(self.allow_dataset_change)}"
+            )
 
 
 class GateRule(TypedDict):
@@ -59,6 +81,8 @@ class GateRule(TypedDict):
     flips: str | list[str]
     rate: bool
     maxCost: NotRequired[float]
+    minCoverage: float
+    allowDatasetChange: bool
 
 
 class SeriesRun(HistoryRun):
@@ -124,15 +148,23 @@ class Difference(TypedDict):
 class RateChange(TypedDict):
     base: RateEstimate | None
     head: RateEstimate | None
+    change: None
+
+
+class PairedRateChange(TypedDict):
+    base: float | None
+    head: float | None
+    cases: int
+    baseTrials: int
+    headTrials: int
     change: dict[str, float] | None
     reason: NotRequired[str]
-    detectableFall: NotRequired[float | None]
-    detectableFallReason: NotRequired[Literal["too many trials to compute"]]
 
 
 class PassRateChanges(TypedDict):
     cases: RateChange
     trials: RateChange
+    paired: PairedRateChange
 
 
 class CaseFlip(TypedDict):
@@ -157,11 +189,24 @@ class Regression(TypedDict):
     trialPassRate: bool
     stoppedEarly: bool
     removed: NotRequired[list[str]]
+    coverage: NotRequired[dict[str, float]]
     partial: NotRequired[dict[str, int]]
     cost: NotRequired[dict[str, Any]]
 
 
+class Coverage(TypedDict):
+    baseline: int
+    compared: int
+    inputChanged: int
+    removed: int
+    added: int
+    uncounted: int
+    ratio: float | None
+    accepted: bool
+
+
 class NotCompared(TypedDict):
+    coverage: Coverage
     name: str
     key: list[str]
     base: str
@@ -182,6 +227,7 @@ class NotCompared(TypedDict):
 
 
 class EvalComparison(TypedDict):
+    coverage: Coverage
     name: str
     key: list[str]
     base: RunRef
@@ -202,6 +248,7 @@ class EvalComparison(TypedDict):
 
 
 class Comparison(TypedDict):
+    coverage: Coverage
     by: list[str]
     gate: GateRule
     evals: list[EvalComparison]

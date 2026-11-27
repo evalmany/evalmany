@@ -7,7 +7,6 @@ so each number goes through `to_fixed` and `number_text`, and a table lines up b
 
 from __future__ import annotations
 
-import math
 import sys
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -33,7 +32,6 @@ from trialkit.cli._model.types import (
     EvalComparison,
     GateRule,
     NotCompared,
-    RateChange,
     Regression,
     RunRef,
 )
@@ -103,6 +101,13 @@ def _comparison_blocks(model: Comparison) -> list[Block]:
     gate = model["gate"]
     return [
         Heading(1, "trialkit compare"),
+        Paragraph(f"Total coverage: {_coverage_text(model['coverage'])}."),
+        Bullets(
+            [
+                f"{eval_text(item['name'], item['key'])}: {_coverage_text(item['coverage'])}."
+                for item in [*model["evals"], *model["notCompared"]]
+            ]
+        ),
         Paragraph(_summary_text(model["evals"], model["notCompared"], model["by"])),
         *(block for evaluation in model["evals"] for block in _eval_blocks(evaluation, gate)),
         *_not_compared_blocks(model["notCompared"], gate),
@@ -154,6 +159,7 @@ def _eval_blocks(evaluation: EvalComparison, gate: GateRule) -> list[Block]:
     warnings = [item for item in differences if item["kind"] not in ("label", "config")]
     return [
         Heading(2, eval_text(evaluation["name"], evaluation["key"])),
+        Paragraph(f"Coverage: {_coverage_text(evaluation['coverage'])}."),
         Paragraph(_verdict_text(evaluation, gate)),
         Bullets(
             [
@@ -259,8 +265,8 @@ def _pass_k_rows(estimate: Mapping[str, Any]) -> list[list[str]]:
     return [
         [
             f"{name}{k}",
-            percent(base[measure]),
-            percent(head[measure]),
+            f"{percent(base[measure])} ({included} cases, {base['trials']} trials)",
+            f"{percent(head[measure])} ({included} cases, {head['trials']} trials)",
             f"{signed_points(change[measure])} pp",
             cases,
         ]
@@ -293,7 +299,11 @@ def _pass_k_cell(values: Mapping[str, Any], measure: str, *, signed: bool = Fals
     value = values[measure]
     if value is None:
         return f"not computed: {values['reason']}"
-    return f"{signed_points(value)} pp" if signed else percent(value)
+    return (
+        f"{signed_points(value)} pp"
+        if signed
+        else f"{percent(value)} (1 case, {values['trials']} trials)"
+    )
 
 
 def _value_blocks(
@@ -317,54 +327,33 @@ def _shown(value: float | None) -> str:
 
 
 def _verdict_text(evaluation: EvalComparison, gate: GateRule) -> str:
-    """`Regression: 1 case tagged regression changed from pass to fail or error (b); …`, or `No
-    regression detected.` with what the rate rule can see and the flips that are unlikely to be
-    chance: with few trials the rule misses large falls, and one case can fall for real. Each ends
-    with the notice that the detectable fall was not computed, when it was not."""
-    trials = evaluation["rates"]["trials"]
     if evaluation["regression"] is not None:
-        return " ".join(
-            [f"Regression: {regression_text(evaluation, gate)}.", *_fall_notice(trials)]
-        )
+        return f"Regression: {regression_text(evaluation, gate)}."
+    reason = evaluation["rates"]["paired"].get("reason")
     return " ".join(
         [
             "No regression detected.",
-            *(_rate_rule_text(trials) if gate["rate"] else []),
-            *_fall_notice(trials),
+            *(
+                [
+                    f"The paired rate rule did not run: {reason}."
+                    if reason
+                    else "The paired case interval can miss smaller regressions."
+                ]
+                if gate["rate"]
+                else []
+            ),
             *_unlikely_flips_text(evaluation["flips"]),
         ]
     )
 
 
-def _rate_rule_text(change: RateChange) -> list[str]:
-    """Why the rate rule did not run, or the smallest fall that it detects in 80% of comparisons."""
-    if "reason" in change:
-        return ["The rate rule did not run: the trial pass rates do not compare (see below)."]
-    base, head = change["base"], change["head"]
-    # `_fall_notice` says why a fall was not computed; the rate rule has no estimate to describe.
-    if (
-        base is None
-        or head is None
-        or "detectableFall" not in change
-        or "detectableFallReason" in change
-    ):
-        return []
-    trials = f"with {base['n']} and {head['n']} counted trials"
-    fall = change["detectableFall"]
-    if fall is None:
-        return [f"Even a fall to 0% is detected in fewer than 80% of comparisons {trials}."]
-    return [
-        f"The rate rule detects a fall of {math.ceil(fall * 100)} pp or more in 80% of "
-        f"comparisons {trials}, and often misses a smaller one."
-    ]
-
-
-def _fall_notice(change: RateChange) -> list[str]:
-    """The detectable fall was not computed: every verdict says so, whether the rate rule is on or
-    not."""
-    if "detectableFallReason" not in change:
-        return []
-    return [f"Detectable fall not computed: {change['detectableFallReason']}."]
+def _coverage_text(coverage: Mapping[str, Any]) -> str:
+    accepted = "; dataset change accepted" if coverage["accepted"] else ""
+    return (
+        f"{coverage['compared']} of {coverage['baseline']} baseline cases compared "
+        f"({coverage['inputChanged']} input changed, {coverage['removed']} removed, "
+        f"{coverage['added']} added, {coverage['uncounted']} uncounted){accepted}"
+    )
 
 
 def _unlikely_flips_text(flips: Sequence[CaseFlip]) -> list[str]:
@@ -398,8 +387,16 @@ def regression_text(evaluation: EvalComparison, gate: GateRule) -> str:
     tagged = "" if isinstance(flips, str) else f"tagged {' or '.join(flips)} "
     reasons = [
         *_case_reasons(regression, evaluation["cases"]["onlyBase"], tagged),
+        *(
+            [
+                f"baseline coverage {percent(regression['coverage']['ratio'])} "
+                f"is below {percent(regression['coverage']['minimum'])}"
+            ]
+            if "coverage" in regression
+            else []
+        ),
         *_check_reasons(regression, evaluation["checkFlips"]),
-        *_rate_reasons(regression, evaluation["rates"]["trials"]["change"]),
+        *_rate_reasons(regression, evaluation["rates"]["paired"]["change"]),
         *_stop_reasons(regression, evaluation["head"]),
         *_cost_reasons(regression),
     ]
@@ -457,7 +454,7 @@ def _rate_reasons(regression: Regression, change: Mapping[str, float] | None) ->
     if not regression["trialPassRate"] or change is None:
         return []
     return [
-        f"the trial pass rate changed by {signed_points(change['difference'])} pp "
+        f"the paired case mean changed by {signed_points(change['difference'])} pp "
         f"(95% CI {signed_points(change['low'])} to {signed_points(change['high'])})"
     ]
 
@@ -634,56 +631,73 @@ def _rate_blocks(evaluation: EvalComparison) -> list[Block]:
     warning = early_stop_warning(evaluation["base"]["policy"]) or early_stop_warning(
         evaluation["head"]["policy"]
     )
-    trials = rates["trials"]
     scopes: list[tuple[str, Mapping[str, Any]]] = [
         ("All cases", rates),
         *((f"Tag {tag['tag']}", tag) for tag in evaluation["tags"]),
     ]
-    return [
+    rows: list[list[str]] = []
+    for scope, values in scopes:
+        paired = values["paired"]
+        change = paired["change"]
+        rows.append(
+            [
+                scope,
+                *[
+                    _DASH
+                    if paired[side] is None
+                    else (
+                        f"{percent(paired[side])} ({paired['cases']} cases, "
+                        f"{paired[side + 'Trials']} trials)"
+                    )
+                    for side in ("base", "head")
+                ],
+                (
+                    f"{signed_points(change['difference'])} pp "
+                    f"({signed_points(change['low'])} to {signed_points(change['high'])})"
+                )
+                if change
+                else _DASH,
+            ]
+        )
+    reason = rates["paired"].get("reason")
+    blocks: list[Block] = [
         *([Paragraph(warning)] if warning else []),
         *(
             [
                 Paragraph(
-                    f"The trial pass rates are not compared: {trials['reason']}. The rate rule did "
-                    "not run; flips, errors and set checks still gate."
+                    f"The paired case interval is not computed: {reason}. "
+                    "Other gate rules still apply."
                 )
             ]
-            if "reason" in trials
+            if reason
             else []
         ),
         Paragraph(
-            "Trial pass rate (passed / counted trials), over the "
-            f"{plural(counted, 'case')} that passed or failed in both runs:"
+            "Paired mean case trial pass rate (equal case weights; "
+            "95% interval for new cases, not trial noise):"
         ),
-        _rate_table(scopes, "trials"),
-        Paragraph("Case pass rate (passed / counted cases):"),
-        _rate_table(scopes, "cases"),
+        Table(["Scope", "Base", "Head", "Change (95% CI)"], _NUMBER_ALIGN, rows),
+        Paragraph("Descriptive pooled pass rates (no change interval or rate gate):"),
     ]
-
-
-def _rate_table(scopes: Sequence[tuple[str, Mapping[str, Any]]], measure: str) -> Table:
-    return Table(
-        ["Scope", "Base", "Head", "Change (95% CI)"],
-        _NUMBER_ALIGN,
-        [_rate_row(scope, rates[measure]) for scope, rates in scopes],
-    )
-
-
-def _rate_row(scope: str, rate: Mapping[str, Any]) -> list[str]:
-    change = rate["change"]
-    change_cell = (
-        _DASH
-        if change is None
-        else f"{signed_points(change['difference'])} pp "
-        f"({signed_points(change['low'])} to {signed_points(change['high'])})"
-    )
-    return [scope, _rate_cell(rate["base"]), _rate_cell(rate["head"]), change_cell]
-
-
-def _rate_cell(rate: Mapping[str, Any] | None) -> str:
-    if rate is None:
-        return _DASH
-    return f"{percent(rate['rate'])} ({rate['passes']}/{rate['n']})"
+    for measure in ("trials", "cases"):
+        rows = []
+        for scope, values in scopes:
+            cells = [f"{scope}: {measure}"]
+            for side in ("base", "head"):
+                rate = values[measure][side]
+                case_rate, trial_rate = values["cases"][side], values["trials"][side]
+                cells.append(
+                    (
+                        f"{percent(rate['rate'])} ({rate['passes']}/{rate['n']}; "
+                        f"{case_rate['n'] if case_rate else 0} cases, "
+                        f"{trial_rate['n'] if trial_rate else 0} trials)"
+                    )
+                    if rate
+                    else _DASH
+                )
+            rows.append(cells)
+        blocks.append(Table(["Scope", "Base", "Head"], [_LEFT, _RIGHT, _RIGHT], rows))
+    return blocks
 
 
 def _not_compared_blocks(not_compared: Sequence[NotCompared], gate: GateRule) -> list[Block]:

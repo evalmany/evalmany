@@ -343,7 +343,22 @@ describe('trialkit compare: candidate against production in one history', () => 
     expect(configs).toEqual([{ kind: 'config', name: 'effort', base: 'low', head: 'high' }]);
     // The candidate has a model that production does not have.
     expect(comparison.notCompared).toEqual([
-      { name: 'triage', key: ['gpt-5.3'], base: 'none', head: 'completed' },
+      {
+        name: 'triage',
+        key: ['gpt-5.3'],
+        base: 'none',
+        head: 'completed',
+        coverage: {
+          baseline: 0,
+          compared: 0,
+          inputChanged: 0,
+          removed: 0,
+          added: 4,
+          uncounted: 0,
+          ratio: null,
+          accepted: false,
+        },
+      },
     ]);
   });
 
@@ -380,8 +395,38 @@ describe('trialkit compare: candidate against production in one history', () => 
     expect(changed.notCompared).toHaveLength(2);
     expect(changed.notCompared).toEqual(
       expect.arrayContaining([
-        { name: 'changed', key: [shown(CANDIDATE_HASH)], base: 'none', head: 'completed' },
-        { name: 'changed', key: [shown(PRODUCTION_HASH)], base: 'completed', head: 'none' },
+        {
+          name: 'changed',
+          key: [shown(CANDIDATE_HASH)],
+          base: 'none',
+          head: 'completed',
+          coverage: {
+            baseline: 0,
+            compared: 0,
+            inputChanged: 0,
+            removed: 0,
+            added: 3,
+            uncounted: 0,
+            ratio: null,
+            accepted: false,
+          },
+        },
+        {
+          name: 'changed',
+          key: [shown(PRODUCTION_HASH)],
+          base: 'completed',
+          head: 'none',
+          coverage: {
+            baseline: 3,
+            compared: 0,
+            inputChanged: 0,
+            removed: 3,
+            added: 0,
+            uncounted: 0,
+            ratio: 0,
+            accepted: false,
+          },
+        },
       ]),
     );
   });

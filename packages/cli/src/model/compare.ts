@@ -1,20 +1,25 @@
-import { rateDifference } from '@trialkit/core';
 import { optionNames, plural, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { evalText, policyValueText } from '../format.js';
-import { comparePassK, EARLY_STOP, estimates, passKs, stopsEarly } from '../rates.js';
+import {
+  comparePassK,
+  countedTrials,
+  EARLY_STOP,
+  estimates,
+  passKs,
+  stopsEarly,
+} from '../rates.js';
 import {
   type CaseRecord,
   type HistoryRun,
   JUDGE_FIELDS,
   JUDGE_NAMES,
-  type RateEstimate,
   type ScorerRecord,
 } from '../read/types.js';
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences, configSelectors, selectConfigs } from './config.js';
-import { UnsafeCount } from './counts.js';
+import { addCounts, UnsafeCount } from './counts.js';
 import {
   caseFlipKind,
   changeKind,
@@ -30,12 +35,13 @@ import {
 } from './gate.js';
 import { comparePairwise } from './pairwise.js';
 import { groupSeries } from './series.js';
-import { detectableFall, FisherLimitError, fallPValue } from './stats.js';
+import { FisherLimitError, fallPValue, pairedChange } from './stats.js';
 import type {
   CaseFlip,
   CheckFlip,
   CompareOptions,
   Comparison,
+  Coverage,
   Difference,
   DifferenceKind,
   EvalComparison,
@@ -43,7 +49,6 @@ import type {
   GateRule,
   NotCompared,
   PassRateChanges,
-  RateChange,
   RunRef,
   SideState,
   TagRates,
@@ -108,6 +113,8 @@ const OPTIONS = optionNames<CompareOptions>({
   by: true,
   gateFlips: true,
   gateRate: true,
+  minCoverage: true,
+  allowDatasetChange: true,
   maxCost: true,
   k: true,
   allowRemoved: true,
@@ -182,7 +189,10 @@ export function compareRuns(
       const result = compareSeries(pairing, gate, k);
       if ('regression' in result) evals.push(result);
       else {
-        if (removalAllowed(result, allowedNames, headNames)) result.allowedRemoval = true;
+        if (removalAllowed(result, allowedNames, headNames)) {
+          result.allowedRemoval = true;
+          result.coverage.accepted = true;
+        }
         notCompared.push(result);
       }
     } catch (error) {
@@ -192,6 +202,7 @@ export function compareRuns(
     }
   }
   return {
+    coverage: totalCoverage([...evals, ...notCompared], gate.minCoverage),
     by: [...by],
     gate,
     evals,
@@ -316,6 +327,7 @@ function compareSeries(
     return {
       name,
       key,
+      coverage: result.coverage,
       base: 'completed',
       head: 'completed',
       cases: { uncounted, inputChanged, onlyBase, onlyHead },
@@ -345,6 +357,10 @@ function unpairedSeries(
   gate: GateRule,
   k: readonly number[] | undefined,
 ): NotCompared {
+  const newestHead = head.reduce<HistoryRun | undefined>(
+    (latest, run) => (!latest || byStartTime(latest, run) < 0 ? run : latest),
+    undefined,
+  );
   const completedHead = headLatest ?? latestCompleted(head);
   const cost = unpairedCost(head, completedHead, gate.maxCost);
   const headPartial = headLatest && partialRun(headLatest.run);
@@ -354,6 +370,7 @@ function unpairedSeries(
   return {
     name,
     key,
+    coverage: caseCoverage(baseLatest?.run, newestHead, gate),
     base: sideState(base, baseLatest),
     head: sideState(head, headLatest),
     ...(baseLatest &&
@@ -448,9 +465,7 @@ function pairCases(base: HistoryRun, head: HistoryRun): CasePairs {
   const counted: Pair[] = [];
   const uncounted: string[] = [];
   for (const pair of pairs) {
-    const verdicts = [pair.base, pair.head].every(
-      ({ outcome }) => outcome === 'pass' || outcome === 'fail',
-    );
+    const verdicts = [pair.base, pair.head].every(hasCountedVerdict);
     if (verdicts) counted.push(pair);
     else uncounted.push(pair.base.caseId);
   }
@@ -476,7 +491,8 @@ function compareEval(
   const apart = trialRatesApart(base.run.policy, head.run.policy);
   const fixed = !(stopsEarly(base.run.policy) || stopsEarly(head.run.policy));
   const flips = caseFlips(pairs, gate, fixed);
-  const rates = overallRates(counted, apart);
+  const rates = rateChanges(counted, apart);
+  const coverage = caseCoverage(base.run, head.run, gate);
   const checkFlips = setCheckFlips(base.run, head.run);
   const baseMetrics = metricMeans([base.run]);
   const headMetrics = metricMeans([head.run]);
@@ -491,6 +507,7 @@ function compareEval(
   return {
     name,
     key,
+    coverage,
     base: runRef(base),
     head: runRef(head),
     differences: differences(base.run, head.run),
@@ -525,6 +542,7 @@ function compareEval(
       gate,
       removedCases(base.run, head.run, gate),
       lostChecks(base.run, head.run),
+      coverage,
     ),
   };
 }
@@ -542,61 +560,25 @@ function idsMissingFrom(
   return [...cases.keys()].filter((caseId) => !other.has(caseId)).sort(compareNames);
 }
 
-/**
- * The pass rates over the counted pairs, and the smallest fall of the trial pass rate that the rate
- * rule detects with these numbers of trials (`RateChange.detectableFall`).
- */
-function overallRates(counted: readonly Pair[], apart: string | undefined): PassRateChanges {
-  const rates = rateChanges(
-    counted.map((pair) => pair.base),
-    counted.map((pair) => pair.head),
-    apart,
-  );
-  const { base, head, change } = rates.trials;
-  if (!(base && head && change)) return rates;
-  const fall = detectableFall(base, head);
+/** Descriptive rates and the paired case-mean interval over exactly the same cases. */
+function rateChanges(pairs: readonly Pair[], apart: string | undefined): PassRateChanges {
+  const before = estimates(pairs.map((pair) => pair.base));
+  const after = estimates(pairs.map((pair) => pair.head));
+  const paired = pairedChange(pairs);
   return {
-    ...rates,
-    trials: {
-      ...rates.trials,
-      detectableFall: typeof fall === 'string' ? null : fall,
-      ...(typeof fall === 'string' && { detectableFallReason: fall }),
-    },
+    cases: { base: before.cases, head: after.cases, change: null },
+    trials: { base: before.trials, head: after.trials, change: null },
+    paired: apart === undefined ? paired : { ...paired, change: null, reason: apart },
   };
 }
 
-/**
- * The change of the pass rates, from the cases of the base run to the cases of the head run. When
- * the trial pass rates do not compare (`apart`, see `trialRatesApart`), the trial pass rate has no
- * change, and its `reason` says why.
- */
-function rateChanges(
-  base: readonly CaseRecord[],
-  head: readonly CaseRecord[],
-  apart: string | undefined,
-): PassRateChanges {
-  const before = estimates(base);
-  const after = estimates(head);
-  const trials = rateChange(before.trials, after.trials);
-  return {
-    cases: rateChange(before.cases, after.cases),
-    trials:
-      apart !== undefined && trials.change ? { ...trials, change: null, reason: apart } : trials,
-  };
-}
-
-function rateChange(base: RateEstimate | null, head: RateEstimate | null): RateChange {
-  return { base, head, change: base && head ? rateDifference(head, base) : null };
-}
-
-/** The pass rates per tag. A run counts a case for a tag when its own record of the case has it. */
+/** A tag compares only cases with that tag on both sides; changed tags cannot change the case set. */
 function tagRates(pairs: readonly Pair[], apart: string | undefined): TagRates[] {
   const tags = new Set(pairs.flatMap(({ base, head }) => [...base.tags, ...head.tags]));
   return [...tags].sort(compareNames).map((tag) => ({
     tag,
     ...rateChanges(
-      pairs.filter((pair) => pair.base.tags.includes(tag)).map((pair) => pair.base),
-      pairs.filter((pair) => pair.head.tags.includes(tag)).map((pair) => pair.head),
+      pairs.filter(({ base, head }) => base.tags.includes(tag) && head.tags.includes(tag)),
       apart,
     ),
   }));
@@ -717,4 +699,92 @@ function listValue(items: readonly string[]): Value {
   if (items.length === 0) return ABSENT;
   const json = JSON.stringify(items);
   return { id: json, text: items.join(', '), exact: json };
+}
+
+/** Coverage of baseline verdicts, including series with a missing or incomplete side. */
+function caseCoverage(
+  base: HistoryRun | undefined,
+  head: HistoryRun | undefined,
+  gate: GateRule,
+): Coverage {
+  const coverage: Coverage = {
+    baseline: 0,
+    compared: 0,
+    inputChanged: 0,
+    removed: 0,
+    added: 0,
+    uncounted: 0,
+    ratio: null,
+    accepted: false,
+  };
+  const before = new Map(base?.cases.map((record) => [record.caseId, record]));
+  const after = new Map(head?.cases.map((record) => [record.caseId, record]));
+  coverage.added = after.size;
+  for (const record of before.values()) {
+    const other = after.get(record.caseId);
+    if (other) coverage.added--;
+    if (record.outcome !== 'pass' && record.outcome !== 'fail') continue;
+    coverage.baseline++;
+    if (!other) coverage.removed++;
+    else if (inputDiffers(record, other)) coverage.inputChanged++;
+    else if (head?.completed && hasCountedVerdict(record) && hasCountedVerdict(other))
+      coverage.compared++;
+    else coverage.uncounted++;
+  }
+  coverage.ratio = coverage.baseline ? coverage.compared / coverage.baseline : null;
+  coverage.accepted = acceptsDatasetChange(coverage, gate);
+  return coverage;
+}
+
+/**
+ * Acceptance removes only intentional dataset edits from the denominator. A retained case that lost
+ * its verdict (uncounted) is never an intended edit, so its series is never accepted.
+ */
+function acceptsDatasetChange(coverage: Coverage, gate: GateRule): boolean {
+  if (!gate.allowDatasetChange || coverage.compared === 0 || coverage.ratio === null) return false;
+  if (coverage.uncounted > 0) return false;
+  const retained = coverage.baseline - coverage.inputChanged - coverage.removed;
+  return coverage.ratio < gate.minCoverage && coverage.compared / retained >= gate.minCoverage;
+}
+
+/**
+ * The total is accepted only when some series was accepted and no series stays below the floor
+ * without acceptance, so the leading line never says "accepted" while a series fails coverage.
+ */
+function totalCoverage(series: readonly { coverage: Coverage }[], minCoverage: number): Coverage {
+  const total: Coverage = {
+    baseline: 0,
+    compared: 0,
+    inputChanged: 0,
+    removed: 0,
+    added: 0,
+    uncounted: 0,
+    ratio: null,
+    accepted: false,
+  };
+  for (const { coverage } of series) {
+    for (const field of [
+      'baseline',
+      'compared',
+      'inputChanged',
+      'removed',
+      'added',
+      'uncounted',
+    ] as const) {
+      total[field] = addCounts(`coverage ${field}`, total[field], coverage[field]);
+    }
+  }
+  total.accepted =
+    series.some(({ coverage }) => coverage.accepted) &&
+    !series.some(
+      ({ coverage }) =>
+        coverage.ratio !== null && coverage.ratio < minCoverage && !coverage.accepted,
+    );
+  total.ratio = total.baseline ? total.compared / total.baseline : null;
+  return total;
+}
+
+/** A case-rate observation needs a verdict and at least one counted trial. */
+function hasCountedVerdict(record: CaseRecord): boolean {
+  return (record.outcome === 'pass' || record.outcome === 'fail') && countedTrials(record) > 0;
 }

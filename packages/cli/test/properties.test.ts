@@ -80,7 +80,7 @@ async function writeRuns(dir: string, specs: readonly RunSpec[]): Promise<void> 
 
 /** Rates that are the same have a difference of 0, and an interval around it. */
 function expectNoRateChange(found: EvalComparison): void {
-  const rates = [found.rates, ...found.tags].flatMap((pair) => [pair.cases, pair.trials]);
+  const rates = [found.rates, ...found.tags].map((pair) => pair.paired);
   for (const { change } of rates) {
     if (change === null) continue;
     expect(change.difference).toBe(0);

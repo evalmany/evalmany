@@ -7,19 +7,17 @@ import type {
   CaseFlip,
   CheckFlip,
   Comparison,
+  Coverage,
   Difference,
   EvalComparison,
   GateRule,
   NotCompared,
   PassKComparison,
   PassKValues,
-  PassRateChanges,
-  RateChange,
   RunRef,
 } from '../model/types.js';
 import { numberText } from '../model/usage.js';
 import { earlyStopWarning } from '../rates.js';
-import type { RateEstimate } from '../read/types.js';
 import { type Block, writeMarkdown, writeText } from './document.js';
 import { MAX_FLIP_ROWS } from './limits.js';
 import { PAIRWISE_HEADERS, PAIRWISE_NOTE, pairwiseCells } from './pairwise.js';
@@ -49,9 +47,16 @@ export function renderComparison(
   return format === 'markdown' ? writeMarkdown(blocks) : writeText(blocks);
 }
 
-function comparisonBlocks({ by, gate, evals, notCompared }: Comparison): Block[] {
+function comparisonBlocks({ coverage, by, gate, evals, notCompared }: Comparison): Block[] {
   return [
     { type: 'heading', level: 1, text: 'trialkit compare' },
+    { type: 'paragraph', text: `Total coverage: ${coverageText(coverage)}.` },
+    {
+      type: 'list',
+      items: [...evals, ...notCompared].map(
+        ({ name, key, coverage: item }) => `${evalText(name, key)}: ${coverageText(item)}.`,
+      ),
+    },
     { type: 'paragraph', text: summaryText(evals, notCompared, by) },
     ...evals.flatMap((comparison) => evalBlocks(comparison, gate)),
     ...notComparedBlocks(notCompared, gate),
@@ -94,6 +99,7 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
   const warnings = differences.filter(({ kind }) => kind !== 'label' && kind !== 'config');
   return [
     { type: 'heading', level: 2, text: evalText(name, key) },
+    { type: 'paragraph', text: `Coverage: ${coverageText(comparison.coverage)}.` },
     { type: 'paragraph', text: verdictText(comparison, gate) },
     {
       type: 'list',
@@ -182,15 +188,15 @@ function passKBlocks(estimates: EvalComparison['passK']): Block[] {
     return [
       [
         `pass@${k}`,
-        percent(base.passAtK),
-        percent(head.passAtK),
+        `${percent(base.passAtK)} (${included} cases, ${base.trials} trials)`,
+        `${percent(head.passAtK)} (${included} cases, ${head.trials} trials)`,
         `${signedPoints(change.passAtK)} pp`,
         cases,
       ],
       [
         `pass^${k}`,
-        percent(base.passHatK),
-        percent(head.passHatK),
+        `${percent(base.passHatK)} (${included} cases, ${base.trials} trials)`,
+        `${percent(head.passHatK)} (${included} cases, ${head.trials} trials)`,
         `${signedPoints(change.passHatK)} pp`,
         cases,
       ],
@@ -213,7 +219,9 @@ function casePassKBlocks({ k, cases }: PassKComparison): Block[] {
   const cell = (values: PassKValues, measure: 'passAtK' | 'passHatK', change: boolean) => {
     const value = values[measure];
     if (value === null) return `not computed: ${values.reason}`;
-    return change ? `${signedPoints(value)} pp` : percent(value);
+    return change
+      ? `${signedPoints(value)} pp`
+      : `${percent(value)} (1 case, ${values.trials} trials)`;
   };
   return [
     { type: 'paragraph', text: `Per-case estimates for k=${k}:` },
@@ -253,54 +261,25 @@ function valueBlocks(title: string, values: EvalComparison['usage']): Block[] {
   ];
 }
 
-/**
- * `Regression: 1 case tagged regression changed from pass to fail or error (b); …`, or `No
- * regression detected.` with what the rate rule can see and the flips that are unlikely to be
- * chance: with few trials the rule misses large falls, and one case can fall for real. Each ends
- * with the notice that the detectable fall was not computed, when it was not.
- */
+/** A verdict is evidence about the compared cases, not proof that smaller regressions are absent. */
 function verdictText(comparison: EvalComparison, gate: GateRule): string {
-  const { trials } = comparison.rates;
-  if (comparison.regression) {
-    return [`Regression: ${regressionText(comparison, gate)}.`, ...fallNotice(trials)].join(' ');
-  }
+  if (comparison.regression) return `Regression: ${regressionText(comparison, gate)}.`;
+  const reason = comparison.rates.paired.reason;
   return [
     'No regression detected.',
-    ...(gate.rate ? rateRuleText(trials) : []),
-    ...fallNotice(trials),
+    ...(gate.rate
+      ? [
+          reason
+            ? `The paired rate rule did not run: ${reason}.`
+            : 'The paired case interval can miss smaller regressions.',
+        ]
+      : []),
     ...unlikelyFlipsText(comparison.flips),
   ].join(' ');
 }
 
-/** Why the rate rule did not run, or the smallest fall that it detects in 80% of comparisons. */
-function rateRuleText({
-  base,
-  head,
-  reason,
-  detectableFall,
-  detectableFallReason,
-}: RateChange): string[] {
-  if (reason !== undefined) {
-    return ['The rate rule did not run: the trial pass rates do not compare (see below).'];
-  }
-  // `fallNotice` says why a fall was not computed; the rate rule has no estimate to describe.
-  if (!(base && head) || detectableFall === undefined || detectableFallReason !== undefined) {
-    return [];
-  }
-  const trials = `with ${base.n} and ${head.n} counted trials`;
-  if (detectableFall === null) {
-    return [`Even a fall to 0% is detected in fewer than 80% of comparisons ${trials}.`];
-  }
-  return [
-    `The rate rule detects a fall of ${Math.ceil(detectableFall * 100)} pp or more in 80% of comparisons ${trials}, and often misses a smaller one.`,
-  ];
-}
-
-/** The detectable fall was not computed: every verdict says so, whether the rate rule is on or not. */
-function fallNotice({ detectableFallReason }: RateChange): string[] {
-  return detectableFallReason === undefined
-    ? []
-    : [`Detectable fall not computed: ${detectableFallReason}.`];
+function coverageText(coverage: Coverage): string {
+  return `${coverage.compared} of ${coverage.baseline} baseline cases compared (${coverage.inputChanged} input changed, ${coverage.removed} removed, ${coverage.added} added, ${coverage.uncounted} uncounted)${coverage.accepted ? '; dataset change accepted' : ''}`;
 }
 
 /** The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate covers. */
@@ -327,7 +306,7 @@ export function regressionText(
   { flips }: GateRule,
 ): string {
   if (!regression) return '';
-  const { change } = rates.trials;
+  const { change } = rates.paired;
   const { cases, checks, removed = [], partial } = regression;
   const errored = regression.errored.filter((id) => !cases.includes(id));
   const changedChecks = checks.filter((name) =>
@@ -345,13 +324,18 @@ export function regressionText(
       ? [`${plural(errored.length, 'case')} ended in error in head (${idsText(errored)})`]
       : []),
     ...coverageReasons(removed, caseSet.onlyBase, tagged),
+    ...(regression.coverage
+      ? [
+          `baseline coverage ${percent(regression.coverage.ratio)} is below ${percent(regression.coverage.minimum)}`,
+        ]
+      : []),
     ...(changedChecks.length > 0
       ? [`${plural(changedChecks.length, 'set check')} ${worse} (${idsText(changedChecks)})`]
       : []),
     ...lostCheckReasons(missingChecks),
     ...(regression.trialPassRate && change
       ? [
-          `the trial pass rate changed by ${signedPoints(change.difference)} pp (95% CI ${signedPoints(change.low)} to ${signedPoints(change.high)})`,
+          `the paired case mean changed by ${signedPoints(change.difference)} pp (95% CI ${signedPoints(change.low)} to ${signedPoints(change.high)})`,
         ]
       : []),
     ...(regression.stoppedEarly
@@ -533,58 +517,68 @@ function checkSidesBlocks(onlyBase: string[] = [], onlyHead: string[] = []): Blo
 
 function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[] {
   const counted = cases.compared - cases.uncounted.length;
-  if (counted === 0) {
+  if (counted === 0)
     return [
       {
         type: 'paragraph',
         text: 'No case passed or failed in both runs, so there are no pass rates to compare.',
       },
     ];
-  }
   const warning = earlyStopWarning(base.policy) ?? earlyStopWarning(head.policy);
-  const { reason } = rates.trials;
   const scopes = [
     { scope: 'All cases', rates },
     ...tags.map((tag) => ({ scope: `Tag ${tag.tag}`, rates: tag })),
   ];
   return [
     ...(warning ? [{ type: 'paragraph' as const, text: warning }] : []),
-    ...(reason === undefined
-      ? []
-      : [
+    ...(rates.paired.reason
+      ? [
           {
             type: 'paragraph' as const,
-            text: `The trial pass rates are not compared: ${reason}. The rate rule did not run; flips, errors and set checks still gate.`,
+            text: `The paired case interval is not computed: ${rates.paired.reason}. Other gate rules still apply.`,
           },
-        ]),
+        ]
+      : []),
     {
       type: 'paragraph',
-      text: `Trial pass rate (passed / counted trials), over the ${plural(counted, 'case')} that passed or failed in both runs:`,
+      text: 'Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):',
     },
-    rateTable(scopes, 'trials'),
-    { type: 'paragraph', text: 'Case pass rate (passed / counted cases):' },
-    rateTable(scopes, 'cases'),
+    {
+      type: 'table',
+      header: ['Scope', 'Base', 'Head', 'Change (95% CI)'],
+      align: ['left', 'right', 'right', 'right'],
+      rows: scopes.map(({ scope, rates: { paired } }) => {
+        const cell = (value: number | null, trials: number) =>
+          value === null ? '–' : `${percent(value)} (${paired.cases} cases, ${trials} trials)`;
+        const change = paired.change;
+        return [
+          scope,
+          cell(paired.base, paired.baseTrials),
+          cell(paired.head, paired.headTrials),
+          change
+            ? `${signedPoints(change.difference)} pp (${signedPoints(change.low)} to ${signedPoints(change.high)})`
+            : '–',
+        ];
+      }),
+    },
+    { type: 'paragraph', text: 'Descriptive pooled pass rates (no change interval or rate gate):' },
+    ...(['trials', 'cases'] as const).map(
+      (measure): Block => ({
+        type: 'table',
+        header: ['Scope', 'Base', 'Head'],
+        align: ['left', 'right', 'right'],
+        rows: scopes.map(({ scope, rates: values }) => {
+          const cell = (side: 'base' | 'head') => {
+            const rate = values[measure][side];
+            return rate
+              ? `${percent(rate.rate)} (${rate.passes}/${rate.n}; ${values.cases[side]?.n ?? 0} cases, ${values.trials[side]?.n ?? 0} trials)`
+              : '–';
+          };
+          return [`${scope}: ${measure}`, cell('base'), cell('head')];
+        }),
+      }),
+    ),
   ];
-}
-
-function rateTable(
-  scopes: readonly { scope: string; rates: PassRateChanges }[],
-  measure: keyof PassRateChanges,
-): Block {
-  const cell = (rate: RateEstimate | null) =>
-    rate ? `${percent(rate.rate)} (${rate.passes}/${rate.n})` : '–';
-  return {
-    type: 'table',
-    header: ['Scope', 'Base', 'Head', 'Change (95% CI)'],
-    align: ['left', 'right', 'right', 'right'],
-    rows: scopes.map(({ scope, rates }) => {
-      const { base, head, change } = rates[measure];
-      const changeCell = change
-        ? `${signedPoints(change.difference)} pp (${signedPoints(change.low)} to ${signedPoints(change.high)})`
-        : '–';
-      return [scope, cell(base), cell(head), changeCell];
-    }),
-  };
 }
 
 function notComparedBlocks(notCompared: readonly NotCompared[], gate: GateRule): Block[] {

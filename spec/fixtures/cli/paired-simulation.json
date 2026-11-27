@@ -1,0 +1,34 @@
+{
+  "seed": 20261127,
+  "runs": 2000,
+  "cases": 50,
+  "trials": 3,
+  "low": 0.05,
+  "high": 0.95,
+  "baseHighProbability": 0.75,
+  "regressionHighProbability": 0.5,
+  "minimumCoverage": 0.935,
+  "maximumCoverage": 0.985,
+  "maximumPooledCoverage": 0.88,
+  "minimumPower": 0.8,
+  "scenarios": [
+    {
+      "headHighProbability": 0.75,
+      "pairedCovered": 1901,
+      "pooledCovered": 1571,
+      "detected": 54
+    },
+    {
+      "headHighProbability": 0.5,
+      "pairedCovered": 1893,
+      "pooledCovered": 1556,
+      "detected": 1388
+    },
+    {
+      "headHighProbability": 0.45,
+      "pairedCovered": 1885,
+      "pooledCovered": 1543,
+      "detected": 1685
+    }
+  ]
+}

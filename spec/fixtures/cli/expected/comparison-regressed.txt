@@ -1,12 +1,18 @@
 trialkit compare
 ================
 
+Total coverage: 18 of 28 baseline cases compared (1 input changed, 7 removed, 1 added, 2 uncounted).
+
+- classify · gpt-5.2 · low: 18 of 28 baseline cases compared (1 input changed, 7 removed, 1 added, 2 uncounted).
+
 1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model and the config field effort. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 classify · gpt-5.2 · low
 ------------------------
 
-Regression: 2 cases tagged regression or billing changed from pass to fail or error (😀, é); 1 case ended in error in head (case-2); 2 cases tagged regression or billing removed (b1, b2); 1 case tagged regression or billing lost its verdict (lost-1); 1 set check changed from pass to fail or error (quality); 1 set check lost its verdict (latency); the trial pass rate changed by -31.3 pp (95% CI -50.0 to -6.3); the head run stopped early (tokenBudget); 18 of 20 cases ran in head; head cost 3 USD exceeds 2.5 USD.
+Coverage: 18 of 28 baseline cases compared (1 input changed, 7 removed, 1 added, 2 uncounted).
+
+Regression: 2 cases tagged regression or billing changed from pass to fail or error (😀, é); 1 case ended in error in head (case-2); 2 cases tagged regression or billing removed (b1, b2); 1 case tagged regression or billing lost its verdict (lost-1); 1 set check changed from pass to fail or error (quality); 1 set check lost its verdict (latency); the paired case mean changed by -31.3 pp (95% CI -50.0 to -6.3); the head run stopped early (tokenBudget); 18 of 20 cases ran in head; head cost 3 USD exceeds 2.5 USD.
 
 - Base: run run-1111, started 2026-11-01 10:00 UTC, the latest completed of 3 runs
 - Head: run run-2222, started 2026-11-02 10:30 UTC, stopped early (tokenBudget)
@@ -50,21 +56,27 @@ Set checks in head only: tone-2.
 
 Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.
 
-Trial pass rate (passed / counted trials), over the 18 cases that passed or failed in both runs:
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope                 Base           Head           Change (95% CI)
------------  -------------  -------------  ------------------------
-All cases    81.3% (13/16)   50.0% (8/16)  -31.3 pp (-50.0 to -6.3)
-Tag billing  81.3% (13/16)  81.3% (13/16)     0.0 pp (-0.1 to +0.1)
-Tag x|y                  –    50.0% (2/4)                         –
+Scope                               Base                         Head           Change (95% CI)
+-----------  ---------------------------  ---------------------------  ------------------------
+All cases    81.3% (12 cases, 16 trials)  50.0% (12 cases, 16 trials)  -31.3 pp (-50.0 to -6.3)
+Tag billing  81.3% (16 cases, 16 trials)  81.3% (16 cases, 16 trials)     0.0 pp (-0.1 to +0.1)
+Tag x|y                                –    50.0% (0 cases, 4 trials)                         –
 
-Case pass rate (passed / counted cases):
+Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope                 Base           Head          Change (95% CI)
------------  -------------  -------------  -----------------------
-All cases     75.0% (9/12)   50.0% (6/12)  -25.0 pp (-50.0 to 0.0)
-Tag billing  81.3% (13/16)  81.3% (13/16)     0.0 pp (0.0 to +0.1)
-Tag x|y                  –    50.0% (2/4)                        –
+Scope                                              Base                                Head
+-------------------  ----------------------------------  ----------------------------------
+All cases: trials    81.3% (13/16; 12 cases, 16 trials)   50.0% (8/16; 12 cases, 16 trials)
+Tag billing: trials  81.3% (13/16; 16 cases, 16 trials)  81.3% (13/16; 16 cases, 16 trials)
+Tag x|y: trials                                       –      50.0% (2/4; 4 cases, 4 trials)
+
+Scope                                             Base                                Head
+------------------  ----------------------------------  ----------------------------------
+All cases: cases     75.0% (9/12; 12 cases, 16 trials)   50.0% (6/12; 12 cases, 16 trials)
+Tag billing: cases  81.3% (13/16; 16 cases, 16 trials)  81.3% (13/16; 16 cases, 16 trials)
+Tag x|y: cases                                       –      50.0% (2/4; 4 cases, 4 trials)
 
 Usage (head minus base):
 

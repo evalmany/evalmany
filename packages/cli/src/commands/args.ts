@@ -110,7 +110,8 @@ trialkit compare <base> <head> [options]
                          - a gated base pass/fail case is absent or loses its verdict,
                          - a case that passed or failed in base ended in error in head,
                          - a set check gets worse or loses its base verdict,
-                         - the 95% interval of the change of the trial pass rate is below 0, or
+                         - the paired case-mean 95% interval is below 0,
+                         - baseline verdict coverage is below --min-coverage, or
                          - the head run stopped, is partial, or never completed,
                          - the base has a verdict, but no head run or comparable case.
                          Another case that changed from pass to fail is shown as flipped, and
@@ -118,13 +119,15 @@ trialkit compare <base> <head> [options]
   --gate-flips <tags>    The cases with one of these tags regress when they get worse or lose a
                          base verdict. Comma-separated; repeat for more tags.
                          all: every case. none: no case. Default: regression.
-  --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
+  --no-gate-rate         Disable the paired case-mean rate condition, not coverage.
   --max-cost <usd>       Fail when the latest completed head run's cost exceeds this amount or
                          is unknown. A finite number >= 0. Default: no cost gate.
   --allow-missing-base   Exit with code 0, with a notice on stderr, when <base> does not exist or has
                          no run (of the --eval). For the first pull request, which has no history
                          yet. A <head> that has no run still fails.
   --allow-removed <eval> Permit a deliberately removed eval with no head runs; repeatable.
+  --min-coverage <n>     Minimum compared fraction of baseline verdict cases, in (0, 1]. Default: 0.8.
+  --allow-dataset-change Accept changed inputs and removed cases, but never lost verdicts or zero comparisons.
 
   Exit codes: 0 the comparison is written, and with --fail-on-regression nothing regressed;
   1 a regression with --fail-on-regression, a side has no completed run (of the --eval and the
@@ -154,6 +157,8 @@ interface Values {
   'gate-flips'?: string[] | undefined;
   'no-gate-rate'?: boolean | undefined;
   'max-cost'?: string | undefined;
+  'min-coverage'?: string | undefined;
+  'allow-dataset-change'?: boolean | undefined;
   'allow-missing-base'?: boolean | undefined;
   'allow-removed'?: string[] | undefined;
   'base-config'?: string[] | undefined;
@@ -181,6 +186,8 @@ export function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help
       'gate-flips': { type: 'string', multiple: true },
       'no-gate-rate': { type: 'boolean' },
       'max-cost': { type: 'string' },
+      'min-coverage': { type: 'string' },
+      'allow-dataset-change': { type: 'boolean' },
       'allow-missing-base': { type: 'boolean' },
       'allow-removed': { type: 'string', multiple: true },
       'base-config': { type: 'string', multiple: true },
@@ -204,6 +211,8 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
     'gate-flips',
     'no-gate-rate',
     'max-cost',
+    'min-coverage',
+    'allow-dataset-change',
     'allow-missing-base',
     'allow-removed',
     'base-config',
@@ -308,7 +317,26 @@ function configSelectors(flag: string, given: readonly string[] | undefined): Co
 }
 
 /** The options of the regression rule: `--gate-flips`, which can repeat, and `--no-gate-rate`. */
-function gateOptions(values: Values): Pick<CompareOptions, 'gateFlips' | 'gateRate' | 'maxCost'> {
+function gateOptions(
+  values: Values,
+): Pick<
+  CompareOptions,
+  'gateFlips' | 'gateRate' | 'maxCost' | 'minCoverage' | 'allowDatasetChange'
+> {
+  const coverageText = values['min-coverage'];
+  const minCoverage = coverageText === undefined ? undefined : Number(coverageText);
+  if (
+    coverageText !== undefined &&
+    (coverageText.trim() === '' ||
+      minCoverage === undefined ||
+      !Number.isFinite(minCoverage) ||
+      minCoverage <= 0 ||
+      minCoverage > 1)
+  ) {
+    throw new UsageError(
+      `--min-coverage must be finite and in (0, 1], got ${JSON.stringify(coverageText)}`,
+    );
+  }
   const flips = values['gate-flips'];
   const text = values['max-cost'];
   const maxCost = text === undefined ? undefined : Number(text);
@@ -321,6 +349,8 @@ function gateOptions(values: Values): Pick<CompareOptions, 'gateFlips' | 'gateRa
     ...(flips !== undefined && { gateFlips: gateFlipsOption(flips) }),
     ...(values['no-gate-rate'] === true && { gateRate: false }),
     ...(maxCost !== undefined && { maxCost }),
+    ...(minCoverage !== undefined && { minCoverage }),
+    ...(values['allow-dataset-change'] === true && { allowDatasetChange: true }),
   };
 }
 

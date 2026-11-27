@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from trialkit.cli._format import eval_text, plural, policy_value_text
-from trialkit.cli._history.types import CaseRecord, HistoryRun, RateEstimate, ScorerRecord
-from trialkit.cli._model._counts import UnsafeCountError
+from trialkit.cli._history.types import CaseRecord, HistoryRun, ScorerRecord
+from trialkit.cli._model._counts import UnsafeCountError, add_counts
 from trialkit.cli._model.changes import label_changes, policy_changes
 from trialkit.cli._model.config import (
     by_text,
@@ -41,16 +41,16 @@ from trialkit.cli._model.gate import (
 )
 from trialkit.cli._model.pairwise import compare_pairwise
 from trialkit.cli._model.series import group_series
-from trialkit.cli._model.stats import FisherLimitError, detectable_fall, fall_p_value
+from trialkit.cli._model.stats import FisherLimitError, fall_p_value, paired_change
 from trialkit.cli._model.types import (
     CompareOptions,
     Comparison,
+    Coverage,
     Difference,
     EvalComparison,
     GateRule,
     NotCompared,
     PassRateChanges,
-    RateChange,
     RunRef,
 )
 from trialkit.cli._model.usage import changes, metric_means, usage_values
@@ -58,13 +58,13 @@ from trialkit.cli._model.value import ABSENT, Value, difference
 from trialkit.cli._rates import (
     EARLY_STOP,
     compare_pass_k,
+    counted_trials,
     estimates,
     not_computed,
     stops_early,
 )
 from trialkit.cli._util import SEPARATOR, names_order, start_order
 from trialkit.core.internal import json_text
-from trialkit.core.stats import Rate, rate_difference
 
 _DEFAULT_BY = ["model"]
 _FLIP_ORDER = {"regression": 0, "errored": 1, "flipped": 2, "improvement": 3, "change": 4}
@@ -165,8 +165,10 @@ def compare_runs(
                 and series["name"] not in head_names
             ):
                 series["allowedRemoval"] = True
+                series["coverage"]["accepted"] = True
             not_compared.append(series)
     return {
+        "coverage": _total_coverage([*evals, *not_compared], rule["minCoverage"]),
         "by": list(by),
         "gate": rule,
         "evals": evals,
@@ -268,6 +270,7 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
         series: dict[str, Any] = {
             "name": pairing.name,
             "key": pairing.key,
+            "coverage": result["coverage"],
             "base": "completed",
             "head": "completed",
             "cases": {
@@ -316,6 +319,11 @@ def _unpaired_series(
     series: dict[str, Any] = {
         "name": pairing.name,
         "key": pairing.key,
+        "coverage": _case_coverage(
+            base_latest.run if base_latest else None,
+            max(pairing.head, key=start_order) if pairing.head else None,
+            rule,
+        ),
         "base": _side_state(pairing.base, base_latest),
         "head": _side_state(pairing.head, head_latest),
     }
@@ -397,7 +405,9 @@ def _pair_cases(base: HistoryRun, head: HistoryRun) -> _CasePairs:
     counted: list[tuple[CaseRecord, CaseRecord]] = []
     uncounted: list[str] = []
     for pair in pairs:
-        if all(record["outcome"] in ("pass", "fail") for record in pair):
+        if all(
+            record["outcome"] in ("pass", "fail") and counted_trials(record) > 0 for record in pair
+        ):
             counted.append(pair)
         else:
             uncounted.append(pair[0]["caseId"])
@@ -418,7 +428,7 @@ def _compare_eval(
     apart = trial_rates_apart(base.run["policy"], head.run["policy"])
     fixed = not (stops_early(base.run["policy"]) or stops_early(head.run["policy"]))
     flips = _case_flips(cases.pairs, rule, fixed=fixed)
-    rates = _overall_rates(cases.counted, apart)
+    rates = _rate_changes(cases.counted, apart)
     check_flips = _set_check_flips(base.run, head.run)
     base_metrics = metric_means([base.run])
     head_metrics = metric_means([head.run])
@@ -429,6 +439,7 @@ def _compare_eval(
     result: dict[str, Any] = {
         "name": pairing.name,
         "key": pairing.key,
+        "coverage": _case_coverage(base.run, head.run, rule),
         "base": _run_ref(base),
         "head": _run_ref(head),
         "differences": _differences(base.run, head.run),
@@ -492,67 +503,36 @@ def _ids_missing_from(cases: dict[str, CaseRecord], other: dict[str, CaseRecord]
     return sorted((case_id for case_id in cases if case_id not in other), key=names_order)
 
 
-def _overall_rates(
-    counted: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
-) -> PassRateChanges:
-    """The pass rates over the counted pairs, and the smallest fall of the trial pass rate that the
-    rate rule detects with these numbers of trials."""
-    rates = _rate_changes([pair[0] for pair in counted], [pair[1] for pair in counted], apart)
-    trials = rates["trials"]
-    base, head, change = trials["base"], trials["head"], trials["change"]
-    if base is None or head is None or change is None:
-        return rates
-    fall = detectable_fall(Rate(base["passes"], base["n"]), Rate(head["passes"], head["n"]))
-    if isinstance(fall, str):
-        return {
-            "cases": rates["cases"],
-            "trials": {**trials, "detectableFall": None, "detectableFallReason": fall},
-        }
-    return {"cases": rates["cases"], "trials": {**trials, "detectableFall": fall}}
-
-
 def _rate_changes(
-    base: Sequence[CaseRecord], head: Sequence[CaseRecord], apart: str | None
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
 ) -> PassRateChanges:
-    """The change of the pass rates, from the cases of the base run to the cases of the head run.
-
-    When the trial pass rates do not compare (`apart`, see `trial_rates_apart`), the trial pass rate
-    has no change, and its `reason` says why.
-    """
-    before_cases, before_trials = estimates(base)
-    after_cases, after_trials = estimates(head)
-    trials = _rate_change(before_trials, after_trials)
-    if apart is not None and trials["change"] is not None:
-        trials = {**trials, "change": None, "reason": apart}
-    return {"cases": _rate_change(before_cases, after_cases), "trials": trials}
-
-
-def _rate_change(base: RateEstimate | None, head: RateEstimate | None) -> RateChange:
-    change = None
-    if base is not None and head is not None:
-        difference_ = rate_difference(
-            Rate(head["passes"], head["n"]), Rate(base["passes"], base["n"])
-        )
-        change = {
-            "difference": difference_.difference,
-            "low": difference_.low,
-            "high": difference_.high,
-        }
-    return {"base": base, "head": head, "change": change}
+    """Descriptive rates and the paired case interval over exactly the same case set."""
+    before_cases, before_trials = estimates([base for base, _ in pairs])
+    after_cases, after_trials = estimates([head for _, head in pairs])
+    paired = paired_change(pairs)
+    if apart is not None:
+        paired = {**paired, "change": None, "reason": apart}
+    return {
+        "cases": {"base": before_cases, "head": after_cases, "change": None},
+        "trials": {"base": before_trials, "head": after_trials, "change": None},
+        "paired": paired,
+    }
 
 
 def _tag_rates(
     pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
 ) -> list[dict[str, Any]]:
-    """The pass rates per tag. A run counts a case for a tag when its own record of the case has
-    it."""
+    """A tag compares only the cases tagged on both sides."""
     tags = dict.fromkeys(tag for base, head in pairs for tag in [*base["tags"], *head["tags"]])
     return [
         {
             "tag": tag,
             **_rate_changes(
-                [base for base, _ in pairs if tag in base["tags"]],
-                [head for _, head in pairs if tag in head["tags"]],
+                [
+                    (base, head)
+                    for base, head in pairs
+                    if tag in base["tags"] and tag in head["tags"]
+                ],
                 apart,
             ),
         }
@@ -691,3 +671,82 @@ def _list_value(items: Sequence[str]) -> Value:
         return ABSENT
     text = json_text(list(items))
     return Value(text, ", ".join(items), text)
+
+
+def _case_coverage(base: HistoryRun | None, head: HistoryRun | None, rule: GateRule) -> Coverage:
+    coverage: Coverage = {
+        "baseline": 0,
+        "compared": 0,
+        "inputChanged": 0,
+        "removed": 0,
+        "added": 0,
+        "uncounted": 0,
+        "ratio": None,
+        "accepted": False,
+    }
+    before = {record["caseId"]: record for record in base["cases"]} if base else {}
+    after = {record["caseId"]: record for record in head["cases"]} if head else {}
+    for record in before.values():
+        if record["outcome"] not in ("pass", "fail"):
+            continue
+        coverage["baseline"] += 1
+        other = after.get(record["caseId"])
+        if other is None:
+            coverage["removed"] += 1
+        elif input_differs(record, other):
+            coverage["inputChanged"] += 1
+        elif (
+            head is not None
+            and head["completed"]
+            and other["outcome"] in ("pass", "fail")
+            and counted_trials(record) > 0
+            and counted_trials(other) > 0
+        ):
+            coverage["compared"] += 1
+        else:
+            coverage["uncounted"] += 1
+    coverage["added"] = len(after.keys() - before.keys())
+    ratio = coverage["compared"] / coverage["baseline"] if coverage["baseline"] else None
+    coverage["ratio"] = ratio
+    # Acceptance removes only intentional dataset edits from the denominator. A retained case that
+    # lost its verdict (uncounted) is never an intended edit, so its series is never accepted.
+    retained = coverage["baseline"] - coverage["inputChanged"] - coverage["removed"]
+    coverage["accepted"] = (
+        rule["allowDatasetChange"]
+        and coverage["compared"] > 0
+        and coverage["uncounted"] == 0
+        and ratio is not None
+        and ratio < rule["minCoverage"]
+        and coverage["compared"] / retained >= rule["minCoverage"]
+    )
+    return coverage
+
+
+def _total_coverage(
+    series: Sequence[EvalComparison | NotCompared], min_coverage: float
+) -> Coverage:
+    """Sum coverage; the total is accepted only when no series stays below the floor unaccepted."""
+    total: Coverage = {
+        "baseline": 0,
+        "compared": 0,
+        "inputChanged": 0,
+        "removed": 0,
+        "added": 0,
+        "uncounted": 0,
+        "ratio": None,
+        "accepted": False,
+    }
+    fields: tuple[
+        Literal["baseline", "compared", "inputChanged", "removed", "added", "uncounted"], ...
+    ] = ("baseline", "compared", "inputChanged", "removed", "added", "uncounted")
+    for item in series:
+        coverage = item["coverage"]
+        for field in fields:
+            total[field] = add_counts(f"coverage {field}", total[field], coverage[field])
+    coverages = [item["coverage"] for item in series]
+    total["accepted"] = any(c["accepted"] for c in coverages) and not any(
+        c["ratio"] is not None and c["ratio"] < min_coverage and not c["accepted"]
+        for c in coverages
+    )
+    total["ratio"] = total["compared"] / total["baseline"] if total["baseline"] else None
+    return total

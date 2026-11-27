@@ -120,7 +120,11 @@ def _case_estimate_blocks(item: EvalSummary) -> list[Block]:
 
 
 def _case_estimate(value: float | None, case: dict[str, object]) -> str:
-    return f"not computed: {case['reason']}" if value is None else percent(value)
+    return (
+        f"not computed: {case['reason']}"
+        if value is None
+        else f"{percent(value)} (1 case, {case['trials']} trials)"
+    )
 
 
 def _block_lines(blocks: Sequence[Block]) -> list[str]:

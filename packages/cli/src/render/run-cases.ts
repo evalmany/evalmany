@@ -50,7 +50,7 @@ function caseSection(
   passK?: readonly { k: number; value: PassKCase }[],
 ): Html {
   return html`<article class="case">
-<h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>${passK?.map(({ k, value }) => html`<p class="muted">pass@${k}: ${value.passAtK === null ? `not computed: ${value.reason}` : percent(value.passAtK)} · pass^${k}: ${value.passHatK === null ? `not computed: ${value.reason}` : percent(value.passHatK)}</p>`)}
+<h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>${passK?.map(({ k, value }) => html`<p class="muted">pass@${k}: ${value.passAtK === null ? `not computed: ${value.reason}` : `${percent(value.passAtK)} (1 case, ${value.trials} trials)`} · pass^${k}: ${value.passHatK === null ? `not computed: ${value.reason}` : `${percent(value.passHatK)} (1 case, ${value.trials} trials)`}</p>`)}
 ${record.tags.length > 0 && html`<p class="muted">Tags: ${record.tags.map((tag) => html`<code>${tag}</code> `)}</p>`}
 ${record.reason !== undefined && html`<div class="muted">${clipped(record.reason, budget)}</div>`}
 ${

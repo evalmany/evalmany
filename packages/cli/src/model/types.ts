@@ -150,6 +150,8 @@ export interface Flip {
 }
 
 export interface PassKValues {
+  /** Counted trials behind an available rate; absent for a change or unavailable estimate. */
+  trials?: number;
   passAtK: number | null;
   passHatK: number | null;
   /** Present when the estimates are unavailable. */
@@ -212,13 +214,16 @@ export interface CompareOptions {
    */
   gateFlips?: 'all' | 'none' | readonly string[] | undefined;
   /**
-   * True: an eval regressed when the 95% interval of the change of its overall trial pass rate is
-   * below 0. The rule does not run when the two trial pass rates do not compare
-   * (`RateChange.reason`). False: an eval does not regress for this reason. Default: true.
+   * True: regress when the paired case-mean interval is wholly below zero. Default: true.
+   * The interval is unavailable with outcome-dependent early stopping.
    */
   gateRate?: boolean | undefined;
   /** Fail the head cost gate above this USD amount. Default: no cost gate. */
   maxCost?: number | undefined;
+  /** Minimum compared fraction of baseline verdict cases, in (0, 1]. Default: 0.8. */
+  minCoverage?: number | undefined;
+  /** Accept intentional input changes and removals, but not lost verdicts. Default: false. */
+  allowDatasetChange?: boolean | undefined;
   /** Estimate pass@k and pass^k over cases eligible on both sides. */
   k?: readonly number[] | undefined;
   /** Allow a named eval that has no head runs to be removed. */
@@ -233,6 +238,8 @@ export interface CompareOptions {
 export interface GateRule {
   flips: 'all' | 'none' | string[];
   rate: boolean;
+  minCoverage: number;
+  allowDatasetChange: boolean;
   maxCost?: number;
 }
 
@@ -280,29 +287,22 @@ export interface Difference {
   head: string;
 }
 
+/** Descriptive pooled rates; no independent-sample change interval. */
 export interface RateChange {
   base: RateEstimate | null;
   head: RateEstimate | null;
-  /**
-   * `head - base`, with its 95% interval. Null when a side has no counted case or trial, and for a
-   * trial pass rate that does not compare (`reason`).
-   */
+  change: null;
+}
+
+/** Equal-weight case trial rates and their paired interval. */
+export interface PairedRateChange {
+  base: number | null;
+  head: number | null;
+  cases: number;
+  baseTrials: number;
+  headTrials: number;
   change: RateDifference | null;
-  /**
-   * Why `change` is null although both sides have a trial pass rate: the trial policies differ, and
-   * a run that stops early weights its trial pass rate toward the cases that ran more trials, so the
-   * two rates do not measure the same thing. The rate rule does not run then.
-   */
   reason?: string;
-  /**
-   * Only for the overall trial pass rate of a compared eval, when `change` is set: the smallest fall
-   * from the base rate that the rate rule detects in 80% of comparisons with these numbers of
-   * counted trials, if each trial passes independently. Null when not even a fall to 0 is detected
-   * that often, or when `detectableFallReason` says the calculation was not attempted.
-   */
-  detectableFall?: number | null;
-  /** The binomial calculation exceeded its term limit; the rate gate still runs. */
-  detectableFallReason?: 'too many trials to compute';
 }
 
 /** Pairwise distributions over shared cases; differences are head minus base and never gate. */
@@ -332,6 +332,8 @@ export interface PassRateChanges {
   cases: RateChange;
   /** The trial pass rate. */
   trials: RateChange;
+  /** Only this paired case-mean interval controls the rate gate. */
+  paired: PairedRateChange;
 }
 
 export interface TagRates extends PassRateChanges {
@@ -385,11 +387,24 @@ export interface Regression {
   partial?: { ran: number; size: number };
   /** Set checks that regressed or lost a base verdict, sorted. */
   checks: string[];
-  /** True when `gateRate` is on and the 95% interval of the change of the overall trial pass rate is below 0. */
+  /** True when the rate gate is on and the paired case-mean interval is wholly below zero. */
   trialPassRate: boolean;
   /** True when the head run stopped early (`head.stoppedBy`): the cases that did not run cannot show a regression. */
   stoppedEarly: boolean;
   cost?: { limit: number; actual: number | null };
+  coverage?: { ratio: number; minimum: number };
+}
+
+/** Baseline verdict cases partition into compared, changed inputs, removed and uncounted. */
+export interface Coverage {
+  baseline: number;
+  compared: number;
+  inputChanged: number;
+  removed: number;
+  added: number;
+  uncounted: number;
+  ratio: number | null;
+  accepted: boolean;
 }
 
 /** The comparison of one series of an eval: the latest completed base and newest head run. */
@@ -398,6 +413,7 @@ export interface EvalComparison {
   name: string;
   /** The values of the `by` names that the two runs share, in order, as in `SeriesSummary`; `-` for a missing value. Empty when `by` is empty. */
   key: string[];
+  coverage: Coverage;
   base: RunRef;
   head: RunRef;
   /** What differs between the two runs: the dataset, the trial policy, the scorers, the judges, the config and the labels. */
@@ -455,6 +471,7 @@ export interface NotCompared {
   name: string;
   /** As in `EvalComparison`. */
   key: string[];
+  coverage: Coverage;
   base: SideState;
   head: SideState;
   /**
@@ -488,6 +505,8 @@ export interface NotCompared {
 }
 
 export interface Comparison {
+  /** Total coverage, including explicit exceptions. */
+  coverage: Coverage;
   /** The names whose values paired the runs: labels, `config` and `config.<path>`. */
   by: string[];
   /** The rule that decided which evals regressed. */

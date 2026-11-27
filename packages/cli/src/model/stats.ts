@@ -1,97 +1,55 @@
-import { type Rate, rateDifference } from '@trialkit/core';
 import type { CaseRecord } from '../read/types.js';
 import { addCounts } from './counts.js';
+import type { PairedRateChange } from './types.js';
 
-/** The share of comparisons in which `detectableFall` detects its fall. */
-const POWER = 0.8;
-/** How close `detectableFall` comes to the smallest fall: 0.01 percentage points. */
-const TOLERANCE = 1e-4;
-/** A base count less likely than this does not change the power by a visible amount. */
-const NEGLIGIBLE = 1e-12;
-/** Maximum terms in either binomial distribution or a Fisher tail. */
+/** Maximum terms in a Fisher tail. */
 const MAX_TERMS = 10_000_000;
 
-type FallResult = number | null | 'too many trials to compute';
-
 /**
- * The smallest fall of the trial pass rate, from the base rate, that the rate rule detects in 80% of
- * comparisons with these numbers of counted trials; null when not even a fall to 0 is detected that
- * often, or a reason when the binomial distributions exceed the term limit. The rule fires when the
- * 95% interval of the change (`rateDifference`) is below 0. The
- * chance is exact under the model of independent trials: the base passes are binomial at the base
- * rate, and the head passes binomial at the lower rate. Trials that agree more than independent
- * ones (one case run several times, a shared cache) make the real smallest fall larger.
+ * Agresti–Min Wald+2, extended through the first two moments of case-rate differences.
+ * The sample unit is a case, never a trial. See spec/usage-and-rates.md.
  */
-export function detectableFall(base: Rate, head: Rate): FallResult {
-  if (base.n >= MAX_TERMS || head.n >= MAX_TERMS) return 'too many trials to compute';
-  const baseRate = base.passes / base.n;
-  if (baseRate === 0) return null;
-  // The firing limits rise with the base count, so each power calculation streams the head CDF.
-  const counts: { weight: number; limit: number }[] = [];
-  let passes = 0;
-  for (const weight of binomial(base.n, baseRate)) {
-    if (weight >= NEGLIGIBLE) {
-      counts.push({ weight, limit: firingLimit({ passes, n: base.n }, head.n) });
-    }
-    passes++;
+export function pairedChange(pairs: readonly { base: Counts; head: Counts }[]): PairedRateChange {
+  let before = 0;
+  let after = 0;
+  let total = 0;
+  let squares = 0;
+  let baseTrials = 0;
+  let headTrials = 0;
+  for (const { base, head } of pairs) {
+    const bn = addCounts('paired base case trials', base.passes, base.failures);
+    const hn = addCounts('paired head case trials', head.passes, head.failures);
+    if (bn === 0 || hn === 0)
+      throw new RangeError('pairedChange: each case needs counted trials on both sides');
+    baseTrials = addCounts('counted trials', baseTrials, bn);
+    headTrials = addCounts('counted trials', headTrials, hn);
+    const b = base.passes / bn;
+    const h = head.passes / hn;
+    const d = h - b;
+    before += b;
+    after += h;
+    total += d;
+    squares += d * d;
   }
-  const power = (headRate: number): number => {
-    const chances = binomial(head.n, headRate);
-    let through = -1;
-    let below = 0;
-    let result = 0;
-    for (const { weight, limit } of counts) {
-      if (limit < 0) continue;
-      while (through < limit) {
-        below += chances.next().value ?? 0;
-        through++;
-      }
-      result += weight * below;
-    }
-    return result;
+  const n = pairs.length;
+  const adjusted = n + 2;
+  const mean = total / adjusted;
+  const variance = (squares + 1) / adjusted - mean * mean;
+  const radius = 1.959963984540054 * Math.sqrt(Math.max(0, variance) / adjusted);
+  return {
+    base: n ? before / n : null,
+    head: n ? after / n : null,
+    cases: n,
+    baseTrials,
+    headTrials,
+    change: n
+      ? {
+          difference: total / n,
+          low: n === 1 ? -1 : Math.max(-1, mean - radius),
+          high: n === 1 ? 1 : Math.min(1, mean + radius),
+        }
+      : null,
   };
-  if (power(0) < POWER) return null;
-  let missed = 0;
-  let detected = baseRate;
-  while (detected - missed > TOLERANCE) {
-    const fall = (missed + detected) / 2;
-    if (power(baseRate - fall) >= POWER) detected = fall;
-    else missed = fall;
-  }
-  return detected;
-}
-
-/**
- * The largest head count of `n` trials at which the 95% interval of the change from the base is
- * below 0, or -1 when there is none. The upper end of the interval rises with the head count, so a
- * binary search finds it.
- */
-function firingLimit(base: Rate, n: number): number {
-  let fires = -1;
-  let holds = n + 1;
-  while (holds - fires > 1) {
-    const passes = Math.floor((fires + holds) / 2);
-    if (rateDifference({ passes, n }, base).high < 0) fires = passes;
-    else holds = passes;
-  }
-  return fires;
-}
-
-/** The chances of 0 to n passes of n independent trials that each pass with probability p. */
-function* binomial(n: number, p: number): Generator<number> {
-  if (p <= 0 || p >= 1) {
-    const certain = p <= 0 ? 0 : n;
-    for (let passes = 0; passes <= n; passes++) yield passes === certain ? 1 : 0;
-    return;
-  }
-  // In logs, so that a large n does not underflow the first terms.
-  const odds = Math.log(p) - Math.log1p(-p);
-  let log = n * Math.log1p(-p);
-  yield Math.exp(log);
-  for (let passes = 1; passes <= n; passes++) {
-    log += Math.log((n - passes + 1) / passes) + odds;
-    yield Math.exp(log);
-  }
 }
 
 type Counts = Pick<CaseRecord, 'passes' | 'failures'>;

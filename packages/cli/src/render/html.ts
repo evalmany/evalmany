@@ -184,7 +184,7 @@ function spanHtml({ text, mark }: Span, { anchors, colors }: Context): Html {
   if (mark === 'code') return html`<code>${text}</code>`;
   if (mark === 'series') return seriesLabel(text, colors.get(text) ?? 0);
   if ('run' in mark) return runLink(mark.run, text, anchors);
-  if ('rate' in mark) return rateCell(mark.rate, mark.unit);
+  if ('rate' in mark) return rateCell(mark.rate, mark.unit, mark.cases, mark.trials);
   return html`<span class="o-${mark.outcome}">${text}</span>`;
 }
 
@@ -195,9 +195,9 @@ function runLink(runId: string, text: string, anchors: Anchors): Html {
 }
 
 /** The rate and the counts on one line, the interval below. */
-function rateCell(rate: RateEstimate | null, unit: string): Html {
+function rateCell(rate: RateEstimate | null, unit: string, cases: number, trials: number): Html {
   return rate
-    ? html`${percent(rate.rate)} <span class="muted" title="${rate.passes} of ${rate.n} ${unit} passed">${rate.passes}/${rate.n}</span><br><span class="muted">${intervalText(rate)}</span>`
+    ? html`${percent(rate.rate)} <span class="muted" title="${rate.passes} of ${rate.n} ${unit} passed">${rate.passes}/${rate.n}</span><br><span class="muted">${intervalText(rate)}</span> (${cases} cases, ${trials} trials)`
     : html`–`;
 }
 
@@ -277,8 +277,8 @@ function runList(items: readonly ChartSeries[], mark: readonly string[], anchors
         index,
       ) => html`<tr>${index === 0 && html`<td rowspan="${series.runs.length}">${seriesLabel(series.name, colorIndex)}</td>`}${labelCells(run, mark)}
 <td>${runLink(run.runId, timeText(run.time), anchors)}</td>
-<td class="num">${rateCell(run.trialPassRate, 'trials')}</td>
-<td class="num">${rateCell(run.casePassRate, 'cases')}</td>
+<td class="num">${rateCell(run.trialPassRate, 'trials', run.casePassRate?.n ?? 0, run.trialPassRate?.n ?? 0)}</td>
+<td class="num">${rateCell(run.casePassRate, 'cases', run.casePassRate?.n ?? 0, run.trialPassRate?.n ?? 0)}</td>
 <td class="num">${run.errors}</td>
 <td>${commitCell(run)}</td>
 <td>${notes(run)}</td>

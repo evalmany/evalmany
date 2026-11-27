@@ -1,107 +1,56 @@
-"""Two statistics of a comparison: the smallest fall of the trial pass rate that the rate rule
-detects, and the p-value of the fall of one case.
-
-They use the same floating-point steps as the TypeScript command line (`model/stats.ts`).
-"""
+"""Paired case intervals and the one-sided Fisher tail of a case flip."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator, Mapping
-from typing import Literal
+from collections.abc import Mapping, Sequence
 
 from trialkit.cli._history.types import CaseRecord
 from trialkit.cli._model._counts import add_counts
-from trialkit.core.stats import Rate, rate_difference
+from trialkit.cli._model.types import PairedRateChange
 
-# The share of comparisons in which `detectable_fall` detects its fall.
-_POWER = 0.8
-# How close `detectable_fall` comes to the smallest fall: 0.01 percentage points.
-_TOLERANCE = 1e-4
-# A base count less likely than this does not change the power by a visible amount.
-_NEGLIGIBLE = 1e-12
-# Maximum terms in either binomial distribution or a Fisher tail.
 _MAX_TERMS = 10_000_000
 
 
-def detectable_fall(base: Rate, head: Rate) -> float | Literal["too many trials to compute"] | None:
-    """The smallest fall of the trial pass rate that the rate rule detects in 80% of comparisons;
-    None when even a fall to 0 is not detected that often, or a reason when the term limit is
-    exceeded.
-
-    The rule fires when the 95% interval of the change (`rate_difference`) is below 0. The chance
-    is exact under the model of independent trials: the base passes are binomial at the base rate,
-    and the head passes binomial at the lower rate. Trials that agree more than independent ones
-    (one case run several times, a shared cache) make the real smallest fall larger.
-    """
-    if base.n >= _MAX_TERMS or head.n >= _MAX_TERMS:
-        return "too many trials to compute"
-    base_rate = base.passes / base.n
-    if base_rate == 0:
-        return None
-    # The firing limits rise with the base count, so each power calculation streams the head CDF.
-    counts = [
-        (weight, _firing_limit(Rate(passes, base.n), head.n))
-        for passes, weight in enumerate(_binomial(base.n, base_rate))
-        if weight >= _NEGLIGIBLE
-    ]
-
-    def power(head_rate: float) -> float:
-        chances = iter(_binomial(head.n, head_rate))
-        through = -1
-        below = 0.0
-        result = 0.0
-        for weight, limit in counts:
-            if limit < 0:
-                continue
-            while through < limit:
-                below += next(chances)
-                through += 1
-            result += weight * below
-        return result
-
-    if power(0) < _POWER:
-        return None
-    missed = 0.0
-    detected = base_rate
-    while detected - missed > _TOLERANCE:
-        fall = (missed + detected) / 2
-        if power(base_rate - fall) >= _POWER:
-            detected = fall
-        else:
-            missed = fall
-    return detected
-
-
-def _firing_limit(base: Rate, n: int) -> int:
-    """The largest head count of `n` trials at which the 95% interval of the change from the base
-    is below 0, or -1 when there is none. The upper end of the interval rises with the head count,
-    so a binary search finds it."""
-    fires = -1
-    holds = n + 1
-    while holds - fires > 1:
-        passes = (fires + holds) // 2
-        if rate_difference(Rate(passes, n), base).high < 0:
-            fires = passes
-        else:
-            holds = passes
-    return fires
-
-
-def _binomial(n: int, p: float) -> Iterator[float]:
-    """The chances of 0 to n passes of n independent trials that each pass with probability p."""
-    if p <= 0 or p >= 1:
-        certain = 0 if p <= 0 else n
-        for passes in range(n + 1):
-            yield 1.0 if passes == certain else 0.0
-        return
-    # In logs, so that a large n does not underflow the first terms.
-    odds = math.log(p) - math.log1p(-p)
-    log = n * math.log1p(-p)
-    yield math.exp(log)
-    for passes in range(1, n + 1):
-        log += math.log((n - passes + 1) / passes) + odds
-        yield math.exp(log)
+def paired_change(
+    pairs: Sequence[tuple[Mapping[str, int] | CaseRecord, Mapping[str, int] | CaseRecord]],
+) -> PairedRateChange:
+    """Agresti-Min Wald+2 through the moments of paired case-rate differences."""
+    before = after = total = squares = 0.0
+    base_trials = head_trials = 0
+    for base, head in pairs:
+        bn = add_counts("paired base case trials", base["passes"], base["failures"])
+        hn = add_counts("paired head case trials", head["passes"], head["failures"])
+        if bn == 0 or hn == 0:
+            raise ValueError("paired_change: each case needs counted trials on both sides")
+        base_trials = add_counts("counted trials", base_trials, bn)
+        head_trials = add_counts("counted trials", head_trials, hn)
+        b = base["passes"] / bn
+        h = head["passes"] / hn
+        d = h - b
+        before += b
+        after += h
+        total += d
+        squares += d * d
+    n = len(pairs)
+    adjusted = n + 2
+    mean = total / adjusted
+    variance = (squares + 1) / adjusted - mean * mean
+    radius = 1.959963984540054 * math.sqrt(max(0, variance) / adjusted)
+    return {
+        "base": before / n if n else None,
+        "head": after / n if n else None,
+        "cases": n,
+        "baseTrials": base_trials,
+        "headTrials": head_trials,
+        "change": {
+            "difference": total / n,
+            "low": -1 if n == 1 else max(-1, mean - radius),
+            "high": 1 if n == 1 else min(1, mean + radius),
+        }
+        if n
+        else None,
+    }
 
 
 class FisherLimitError(Exception):

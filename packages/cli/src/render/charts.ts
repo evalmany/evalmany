@@ -168,7 +168,7 @@ function pointMark({ x, run, rate }: TrendPoint, name: string, y: (rate: number)
   const tooltip = [
     name,
     `${timeText(run.time)} UTC, run ${run.runId}`,
-    `trial pass rate ${rateText(rate)}, ${rate.passes}/${rate.n} trials`,
+    `trial pass rate ${rateText(rate)}, ${rate.passes}/${rate.n} passed; ${run.casePassRate?.n ?? 0} cases, ${rate.n} trials`,
     ...changeTexts(run).map((change) => `${change} since the previous run`),
   ].join('\n');
   const marker = breaksComparison(run)
