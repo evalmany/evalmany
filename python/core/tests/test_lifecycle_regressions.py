@@ -9,25 +9,72 @@ import textwrap
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
 from trialkit.core import EvalCase, Event, TrialContext, run_eval
 from trialkit.core import _events as events_module
+from trialkit.core import _trial as trial_module
 from trialkit.core import _util as util_module
 from trialkit.core._events import EventBus
 from trialkit.core.adapter import start_run
 
 
+def hold_cleanup_deadlines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[float, Callable[[], None]]]:
+    loop = asyncio.get_running_loop()
+    original = loop.call_later
+    deadlines: list[tuple[float, Callable[[], None]]] = []
+
+    def call_later(delay: float, callback: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        if callback.__name__ == "close_if_pending":
+            deadlines.append((delay, callback))
+            return None
+        return original(delay, callback, *args, **kwargs)
+
+    monkeypatch.setattr(loop, "call_later", call_later)
+    return deadlines
+
+
+def start_trial_timeout_after(monkeypatch: pytest.MonkeyPatch, entered: asyncio.Event) -> None:
+    class TrialAsyncio:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(asyncio, name)
+
+        async def wait(
+            self,
+            tasks: Any,
+            *,
+            timeout: float | None = None,
+            return_when: Any = asyncio.ALL_COMPLETED,
+        ) -> Any:
+            if timeout is not None:
+                ready = asyncio.create_task(entered.wait())
+                try:
+                    await asyncio.wait({ready, *tasks}, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    ready.cancel()
+                    await asyncio.gather(ready, return_exceptions=True)
+            return await asyncio.wait(tasks, timeout=timeout, return_when=return_when)
+
+    monkeypatch.setattr(trial_module, "asyncio", TrialAsyncio())
+
+
 @asynctest
-async def test_cancelled_per_call_client_finishes_three_turn_cleanup() -> None:
+async def test_cancelled_per_call_client_finishes_three_turn_cleanup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     workers: list[asyncio.Task[Any]] = []
     writers: list[asyncio.StreamWriter] = []
     peers: list[asyncio.Task[Any]] = []
     closed: list[int] = []
     turns: list[int] = []
+    entered = asyncio.Event()
+    deadlines = hold_cleanup_deadlines(monkeypatch)
+    start_trial_timeout_after(monkeypatch, entered)
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = asyncio.current_task()
@@ -63,6 +110,7 @@ async def test_cancelled_per_call_client_finishes_three_turn_cleanup() -> None:
         assert worker is not None
         workers.append(worker)
         async with Client() as client:
+            entered.set()
             return (await client.reader.read()).decode()
 
     try:
@@ -73,6 +121,8 @@ async def test_cancelled_per_call_client_finishes_three_turn_cleanup() -> None:
         assert turns == [0, 1, 2]
         assert all(writer.is_closing() for writer in writers)
         await asyncio.gather(*peers)
+        assert deadlines
+        assert all(delay == 0.25 for delay, _ in deadlines)
         assert closed == [1]
     finally:
         for writer in writers:
@@ -85,30 +135,78 @@ async def test_cancelled_per_call_client_finishes_three_turn_cleanup() -> None:
 
 @pytest.mark.parametrize("cancellations", [1, 2])
 @asynctest
-async def test_caller_cancellation_waits_for_timed_out_task_cleanup(cancellations: int) -> None:
+async def test_caller_cancellation_waits_for_timed_out_task_cleanup(
+    cancellations: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
     cleanup_started = asyncio.Event()
     cleanup_finished = asyncio.Event()
+    release = asyncio.Event()
+    deadlines = hold_cleanup_deadlines(monkeypatch)
+    start_trial_timeout_after(monkeypatch, entered)
 
     async def task(_: str) -> str:
         try:
+            entered.set()
             await asyncio.Event().wait()
         finally:
             cleanup_started.set()
-            # This real timer exercises cleanup inside the real 0.25-second cancellation grace.
-            await asyncio.sleep(0.1)
+            await release.wait()
             cleanup_finished.set()
         return "right"
 
     run = asyncio.create_task(run_eval(single_case_eval(task), trial_timeout_ms=20))
-    await asyncio.wait_for(cleanup_started.wait(), timeout=5)
-    for _ in range(cancellations):
-        run.cancel()
-        await asyncio.sleep(0)
-    with pytest.raises(asyncio.CancelledError):
-        await run
+    try:
+        await cleanup_started.wait()
+        for _ in range(cancellations):
+            run.cancel()
+            await asyncio.sleep(0)
+        assert not run.done()
+        assert not cleanup_finished.is_set()
+        assert deadlines
+        assert all(delay == 0.25 for delay, _ in deadlines)
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        assert cleanup_finished.is_set()
+        assert run.cancelled()
+    finally:
+        release.set()
+        await asyncio.gather(run, return_exceptions=True)
 
+
+@asynctest
+async def test_cleanup_is_force_closed_at_the_controlled_grace_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deadlines = hold_cleanup_deadlines(monkeypatch)
+    entered = asyncio.Event()
+    cleanup_started = asyncio.Event()
+    cleanup_finished = asyncio.Event()
+
+    async def work() -> None:
+        try:
+            entered.set()
+            await asyncio.Event().wait()
+        finally:
+            cleanup_started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleanup_finished.set()
+
+    task = asyncio.create_task(work())
+    await entered.wait()
+    util_module._cancel_task(task)
+    await cleanup_started.wait()
+    assert len(deadlines) == 1
+    delay, expire = deadlines[0]
+    assert delay == 0.25
+    assert not task.done()
+    assert not cleanup_finished.is_set()
+    expire()
+    await asyncio.gather(task, return_exceptions=True)
     assert cleanup_finished.is_set()
-    assert run.cancelled()
 
 
 @pytest.mark.parametrize("source", ["task", "scorer"])
@@ -281,29 +379,55 @@ async def test_cancelling_one_finish_caller_does_not_cancel_the_run_finish() -> 
 
 
 def test_attachment_delivery_holds_the_trial_end_lock() -> None:
-    threads: list[threading.Thread] = []
-    blocked: list[bool] = []
-    attempted = threading.Event()
+    def exercise(context_type: type[TrialContext]) -> tuple[list[bool], list[str]]:
+        lock = threading.Lock()
+        reached = threading.Event()
+        held: list[bool] = []
+        order: list[str] = []
 
-    def end() -> None:
-        attempted.set()
-        ctx._end()
+        class ObservedLock:
+            def __enter__(self) -> None:
+                if threading.current_thread() is thread:
+                    # This is the acquisition attempt itself, not a guess from thread scheduling.
+                    held.append(lock.locked())
+                    reached.set()
+                lock.acquire()
 
-    def sink(name: str, value: Any) -> None:
-        thread = threading.Thread(target=end)
-        threads.append(thread)
-        thread.start()
-        assert attempted.wait(10)
-        # A real thread-lock race: join is only a safety bound, not a speed assertion.
-        thread.join(0.05)
-        blocked.append(thread.is_alive())
+            def __exit__(self, *_args: object) -> None:
+                lock.release()
 
-    ctx = TrialContext("case", 1, sink)
-    ctx.attach("a", 1)
-    for thread in threads:
-        thread.join(10)
+        def end() -> None:
+            try:
+                ctx._end()
+                order.append("end")
+            finally:
+                reached.set()
+
+        def sink(name: str, value: Any) -> None:
+            thread.start()
+            # This bounds a deadlocked test, not the speed of the lock operation.
+            assert reached.wait(30)
+            order.append("delivery")
+
+        ctx = context_type("case", 1, sink)
+        ctx._lock = cast(Any, ObservedLock())
+        thread = threading.Thread(target=end, daemon=True)
+        try:
+            ctx.attach("a", 1)
+        finally:
+            if thread.ident is not None:
+                thread.join(30)
         assert not thread.is_alive()
-    assert blocked == [True]
+        return held, order
+
+    assert exercise(TrialContext) == ([True], ["delivery", "end"])
+
+    class UnlockedEnd(TrialContext):
+        def _end(self) -> None:
+            self._ended = True
+
+    # Removing the end lock must break the ordering proof without depending on a sleep.
+    assert exercise(UnlockedEnd) != ([True], ["delivery", "end"])
 
 
 @asynctest

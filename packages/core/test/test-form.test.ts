@@ -507,6 +507,7 @@ describe('createTestSuite: the run', () => {
   });
 
   it('bounds each trial with trialTimeoutMs, aborts ctx.signal, and lets no late run or score call anything', async () => {
+    // A real trial timeout must abort the signal before the body's late calls.
     let signal: AbortSignal | undefined;
     let taskCalls = 0;
     let entered = 0;
@@ -553,6 +554,7 @@ describe('createTestSuite: the run', () => {
   });
 
   it('raises no unhandled rejection for a late run or score call that the body does not await', async () => {
+    // A real trial timeout makes the unawaited calls happen after the signal aborts.
     const unhandled: unknown[] = [];
     const listener = (reason: unknown) => void unhandled.push(reason);
     process.on('unhandledRejection', listener);

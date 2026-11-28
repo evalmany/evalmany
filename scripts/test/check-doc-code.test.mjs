@@ -14,7 +14,7 @@ const scratch = scratchFolders();
 /** A Markdown text: the lines, then a TypeScript block of `code` (the fence is on line 3). */
 const doc = (code) => `# Doc\n\n\`\`\`ts\n${code}\n\`\`\`\n`;
 
-/** Only the TypeScript 7 compiler, which takes a fraction of a second. */
+/** Only the TypeScript 7 compiler. */
 const native = findCompilers().filter((compiler) => compiler.name === 'typescript');
 /** The lowest TypeScript that trialkit supports. It reads a file with no import as a script. */
 const lowest = findCompilers().filter((compiler) => compiler.name === 'typescript-5.4');
@@ -46,7 +46,8 @@ describe('typeScriptDocs', () => {
   });
 });
 
-describe('docCodeProblems', () => {
+// Two compiler calls can each use 300 s; 120 s remains for setup and cleanup.
+describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
   it('finds nothing in a doc whose code compiles against the built packages', () => {
     const code = [
       "import { defineEval } from '@trialkit/core';",
@@ -269,7 +270,10 @@ describe('docCodeProblems', () => {
   });
 });
 
-describe('docCodeProblems with a compiler that is not TypeScript', () => {
+// The diagnostic cases launch up to two compiler processes with 300 s each.
+describe('docCodeProblems with a compiler that is not TypeScript', {
+  timeout: 2 * 300_000 + 120_000,
+}, () => {
   /** A compiler: a script that prints `lines` and exits with `code`. */
   const compiler = (name, lines, code) => {
     const dir = scratch('check-doc-code-compiler-');

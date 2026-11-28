@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import linecache
+import subprocess
+import sys
+import textwrap
 import threading
-from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -210,6 +212,130 @@ class TestAReporterThatFailed:
         assert result.summary.ok is True
 
 
+# The reporter blocks on `release` with no timer. The parent kills the process if `close` or the
+# trial waits for that reporter instead of finishing while it is still blocked.
+_BLOCKING_REPORTER = textwrap.dedent(
+    """
+    import asyncio
+    import sys
+    import threading
+
+    from trialkit.core._events import EventBus
+
+    where = sys.argv[1]
+    release = threading.Event()
+    settled = threading.Event()
+
+
+    class Hung:
+        def on_event(self, event):
+            if where == "event":
+                release.wait()
+                settled.set()
+
+        def close(self):
+            if where == "close":
+                release.wait()
+                settled.set()
+
+
+    class Healthy:
+        def __init__(self):
+            self.events = []
+            self.closed = False
+
+        async def on_event(self, event):
+            self.events.append(event["type"])
+
+        async def close(self):
+            self.closed = True
+
+
+    async def main():
+        healthy = Healthy()
+        bus = EventBus("test", [Hung(), healthy])
+        bus.emit({"type": "RunCompleted", "summary": {}})
+        try:
+            errors = await bus.close(timeout_ms=20)
+            assert not settled.is_set()
+        finally:
+            release.set()
+        assert [(error.name, error.message) for error in errors] == [
+            ("TimeoutError", "reporter did not settle within 20 ms")
+        ]
+        assert healthy.events == ["RunCompleted"]
+        assert healthy.closed
+
+
+    asyncio.run(main())
+    """
+)
+
+_BLOCKED_TRIAL = textwrap.dedent(
+    """
+    import asyncio
+    import threading
+
+    from trialkit.core import (
+        Dataset,
+        EvalCase,
+        EvalDefinition,
+        ScoreValue,
+        run_eval,
+        scorer,
+    )
+
+    entered = threading.Event()
+    trial_done = threading.Event()
+    release = threading.Event()
+
+
+    class Blocking:
+        def on_event(self, event):
+            if event["type"] == "RunStarted":
+                entered.set()
+                release.wait()
+
+
+    @scorer(name="exact", version="1")
+    def exact(case, output, ctx):
+        passed = output == case.expected
+        return ScoreValue(1.0 if passed else 0.0, passed)
+
+
+    async def task(text, ctx):
+        trial_done.set()
+        return text
+
+
+    async def watch():
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, entered.wait)
+        await loop.run_in_executor(None, trial_done.wait)
+        # The trial body has run. The reporter is still blocked on `release`.
+        assert not release.is_set()
+        release.set()
+
+
+    async def main():
+        definition = EvalDefinition(
+            name="gates",
+            dataset=Dataset(id="gates", cases=[EvalCase(id="a", input="x", expected="x")]),
+            task=task,
+            scorers=[exact],
+        )
+        result, _ = await asyncio.gather(
+            run_eval(definition, reporters=[Blocking()], trial_timeout_ms=30_000),
+            watch(),
+        )
+        assert result.cases[0].outcome == "pass"
+
+
+    asyncio.run(main())
+    """
+)
+
+
 class TestReporterIsolation:
     class Recording:
         def __init__(self) -> None:
@@ -255,33 +381,17 @@ class TestReporterIsolation:
         assert healthy.closed
 
     @pytest.mark.parametrize("where", ["event", "close"])
-    @asynctest
-    async def test_blocking_sync_reporter_is_also_bounded(self, where: str) -> None:
-        release = threading.Event()
-
-        class Hung:
-            def on_event(self, event: Any) -> None:
-                if where == "event":
-                    release.wait(2)
-
-            def close(self) -> None:
-                if where == "close":
-                    release.wait(2)
-
-        healthy = self.Recording()
-        bus = EventBus("test", [Hung(), healthy])
-        bus.emit({"type": "RunCompleted", "summary": {}})
-        try:
-            # The short real timer must also bound a blocking synchronous callback.
-            errors = await bus.close(timeout_ms=20)
-        finally:
-            release.set()
-
-        assert [(error.name, error.message) for error in errors] == [
-            ("TimeoutError", "reporter did not settle within 20 ms")
-        ]
-        assert healthy.events == ["RunCompleted"]
-        assert healthy.closed
+    def test_blocking_sync_reporter_is_also_bounded(self, where: str) -> None:
+        # The reporter blocks until the child releases it. 120 s kills a close that waits for the
+        # reporter instead of returning while that reporter is still blocked.
+        completed = subprocess.run(
+            [sys.executable, "-c", _BLOCKING_REPORTER, where],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr
 
     @asynctest
     async def test_cancelling_close_still_propagates(self) -> None:
@@ -424,35 +534,17 @@ class TestReporterIsolation:
         ]
         assert result.cases[0].outcome == "pass"
 
-    @asynctest
-    async def test_blocking_sync_reporter_does_not_block_a_trial(self) -> None:
-        entered, release, timed_out = threading.Event(), threading.Event(), threading.Event()
-
-        class Blocking:
-            def on_event(self, event: Any) -> None:
-                if event["type"] == "RunStarted":
-                    entered.set()
-                    # Safety limit for the broken implementation, which blocks the event loop.
-                    if not release.wait(2):
-                        timed_out.set()
-
-        async def responds(text: str, ctx: TrialContext) -> str:
-            while not entered.is_set():
-                await asyncio.sleep(0)
-            release.set()
-            return text
-
-        definition = replace(define(case("a")), task=responds)
-        try:
-            # This tests the real trial timer against a blocked synchronous reporter. The trial
-            # must pass, so the limit leaves room under load; the blocked loop of the broken
-            # implementation is caught by `timed_out`.
-            result = await run_eval(definition, reporters=[Blocking()], trial_timeout_ms=5_000)
-        finally:
-            release.set()
-
-        assert not timed_out.is_set()
-        assert result.cases[0].outcome == "pass"
+    def test_blocking_sync_reporter_does_not_block_a_trial(self) -> None:
+        # The trial body must run while the reporter is still blocked. The child releases it
+        # after that, and 120 s kills a run whose loop never reaches that release.
+        completed = subprocess.run(
+            [sys.executable, "-c", _BLOCKED_TRIAL],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
 class TestTheInputHashOfACaseThatNeverStarted:

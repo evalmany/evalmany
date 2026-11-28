@@ -5,7 +5,7 @@
   "description": "Example app: an LLM step that triages support tickets, served over HTTP, with unit tests, a Vitest component eval (scorers and a rubric judge), a black-box eval of the service, recorded replays for CI, and result history.",
   "type": "module",
   "scripts": {
-    "test": "vitest run --project unit --project replay",
+    "test": "vitest run --maxWorkers=8 --project unit --project replay",
     "eval": "vitest run --project evals",
     "blackbox": "vitest run --project blackbox",
     "serve": "node src/main.ts",

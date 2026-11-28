@@ -29,6 +29,7 @@ from python.core.tests.support import (
     loop_problems,
     nested,
 )
+from python.core.tests.test_lifecycle_regressions import start_trial_timeout_after
 from trialkit.core import (
     AtLeast,
     CaseResult,
@@ -56,7 +57,40 @@ from trialkit.core.adapter import (
     eval_settings,
 )
 
-LOOP_LIMIT_S = 5
+# Scheduling allowance for an event that must happen. Not a bound on speed.
+LOOP_LIMIT_S = 120
+
+
+def expire_first_trial_after(
+    monkeypatch: pytest.MonkeyPatch, entered: asyncio.Event, expire: asyncio.Event
+) -> None:
+    """Fire the first trial deadline when `expire` is set, and only after `entered`."""
+    from trialkit.core import _trial as trial_module
+
+    armed = False
+
+    class Controlled:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(asyncio, name)
+
+        async def wait(
+            self,
+            tasks: Any,
+            *,
+            timeout: float | None = None,
+            return_when: Any = asyncio.ALL_COMPLETED,
+        ) -> Any:
+            nonlocal armed
+            if timeout is not None and not armed:
+                armed = True
+                await entered.wait()
+                await expire.wait()
+                return set(), set(tasks)
+            if timeout is not None:
+                return await asyncio.wait(tasks, return_when=return_when)
+            return await asyncio.wait(tasks, return_when=return_when)
+
+    monkeypatch.setattr(trial_module, "asyncio", Controlled())
 
 
 class Missing(Exception):
@@ -1282,11 +1316,15 @@ class TestWhatFailsAndWhatErrors:
 
 class TestTheEndOfATrial:
     @asynctest
-    async def test_refuses_run_and_score_after_the_trial_ended_and_calls_nothing(self) -> None:
+    async def test_refuses_run_and_score_after_the_trial_ended_and_calls_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         calls: list[str] = []
         timed_out = threading.Event()
         stale: list[BaseException] = []
         finished = threading.Event()
+        entered = asyncio.Event()
+        start_trial_timeout_after(monkeypatch, entered)
 
         def task(text: str) -> str:
             calls.append(text)
@@ -1294,8 +1332,9 @@ class TestTheEndOfATrial:
 
         def body(test: EvalTestContext) -> None:
             assert test.run_from_thread("before") == "before"
-            # This thread waits for the trial to end. It goes on in the background after that.
-            timed_out.wait(LOOP_LIMIT_S)
+            # The real trial timer starts now. This thread then waits for the test to release it.
+            entered.set()
+            assert timed_out.wait(LOOP_LIMIT_S)
             try:
                 test.run_from_thread("after")
             except RuntimeError as error:
@@ -1332,7 +1371,9 @@ class TestTheEndOfATrial:
         assert runs == [{"input": "before", "output": "before"}]
 
     @asynctest
-    async def test_cancels_the_call_of_the_task_that_still_runs_when_the_trial_ends(self) -> None:
+    async def test_cancels_the_call_of_the_task_that_still_runs_when_the_trial_ends(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cancelled = asyncio.Event()
         started = asyncio.Event()
 
@@ -1349,11 +1390,8 @@ class TestTheEndOfATrial:
             await test.run("x")
 
         suite = suite_of("a", task=task, trial_timeout_ms=50)
-
-        # A real 50 ms timer: the task never ends by itself. The task starts in the first turn of
-        # the loop, before the timer can fire, so a starved core cannot end the trial first (150
-        # runs on one core with three busy loops: no failure). The tests with a thread hop have a
-        # limit of 1 s for that reason.
+        # The 50 ms timer starts after the task has entered, so scheduling is outside that 50 ms.
+        start_trial_timeout_after(monkeypatch, started)
         report = await run_all(suite, body)
 
         assert isinstance(report["a"], InfrastructureError)
@@ -1362,16 +1400,19 @@ class TestTheEndOfATrial:
         await suite.close()
 
     @asynctest
-    async def test_cancels_the_call_that_a_plain_body_waits_for_when_the_trial_ends(self) -> None:
+    async def test_cancels_the_call_that_a_plain_body_waits_for_when_the_trial_ends(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cancelled = asyncio.Event()
-        started = threading.Event()
+        entered = asyncio.Event()
         released = threading.Event()
+        start_trial_timeout_after(monkeypatch, entered)
         ended: list[BaseException] = []
         loop = asyncio.get_running_loop()
 
         async def task(text: str) -> str:
             loop.call_soon_threadsafe(lambda: None)
-            started.set()
+            entered.set()
             try:
                 await asyncio.Event().wait()
             except asyncio.CancelledError:
@@ -1389,8 +1430,7 @@ class TestTheEndOfATrial:
 
         suite = suite_of("a", task=task, trial_timeout_ms=1000)
 
-        # A real 1 s timer: the task never ends by itself. The call of the body has to hop from
-        # its thread to the loop before the trial ends, which a starved core can take a while.
+        # A real 1 s timer, armed after the task has entered. The body's hop still has that 1 s.
         await run_all(suite, body)
 
         assert await asyncio.to_thread(released.wait, LOOP_LIMIT_S)
@@ -1401,15 +1441,20 @@ class TestTheEndOfATrial:
         assert is_misuse(ended[0])
 
     @asynctest
-    async def test_a_body_that_outlives_its_trial_never_reaches_the_next_trial(self) -> None:
-        # Trial 1 times out while its thread waits. Trial 2 starts. The thread of trial 1 then
-        # calls `run`: it must reach its own trial, which ended, and not the trial that runs now.
+    async def test_a_body_that_outlives_its_trial_never_reaches_the_next_trial(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Trial 1 is ended by a deadline the test fires after the body has entered. Trial 2 then
+        # starts. The thread of trial 1 calls `run`: it must reach its own trial, which ended.
         first_thread_may_go = threading.Event()
         second_started = threading.Event()
+        entered = asyncio.Event()
+        expire = asyncio.Event()
         calls: list[str] = []
         late: list[BaseException] = []
         done = threading.Event()
         trials: list[int] = []
+        expire_first_trial_after(monkeypatch, entered, expire)
 
         def task(text: str) -> str:
             calls.append(text)
@@ -1418,8 +1463,10 @@ class TestTheEndOfATrial:
         def body(test: EvalTestContext) -> None:
             trials.append(1)
             if len(trials) == 1:
-                second_started.wait(LOOP_LIMIT_S)
-                first_thread_may_go.wait(LOOP_LIMIT_S)
+                entered.set()
+                expire.set()
+                assert second_started.wait(LOOP_LIMIT_S)
+                assert first_thread_may_go.wait(LOOP_LIMIT_S)
                 try:
                     test.run_from_thread("from trial 1")
                 except RuntimeError as error:
@@ -1441,8 +1488,6 @@ class TestTheEndOfATrial:
             reporters=[reporter],
         )
 
-        # A real 1 s timer: trial 1 must time out while its thread waits for trial 2. Trial 2 has
-        # the same limit, so it must have time for its thread hops on a starved core.
         await run_all(suite, body)
         await suite.close()
 

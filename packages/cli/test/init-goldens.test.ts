@@ -145,9 +145,10 @@ describe('init golden matrix', () => {
       fileURLToPath(new URL(`${name}/expected/.github/workflows/trialkit.yml`, ROOT)),
     );
     const script = fileURLToPath(new URL('../../../scripts/actionlint.mjs', import.meta.url));
+    // The script probes actionlint and then lints. Each call has 120 s; 60 s remains.
     const lint = spawnSync(process.execPath, [script, ...files], {
       encoding: 'utf8',
-      timeout: 120_000,
+      timeout: 2 * 120_000 + 60_000,
     });
     if (lint.stdout !== '') console.log(lint.stdout.trimEnd());
     expect(lint.stderr).toBe('');

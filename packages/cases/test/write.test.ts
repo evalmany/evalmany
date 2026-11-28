@@ -47,12 +47,16 @@ interface StyleRow {
 
 const requireFromTest = createRequire(import.meta.url);
 const newFolder = () => tempFolder('trialkit-write-cases-');
+let propertyWork: Promise<void> | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  // A timed-out property must settle before mocks are reset or its files are removed.
+  await propertyWork?.catch(() => {});
+  propertyWork = undefined;
   vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
   vi.doUnmock('node:fs/promises');
   vi.resetModules();
-});
+}, 300_000);
 
 /** The tags of a fixture: `$number`, `$repeatString` and `$nested`. */
 function nested(levels: number): unknown {
@@ -101,7 +105,8 @@ async function failure(promise: Promise<unknown>): Promise<Error> {
   throw new Error('the call did not throw');
 }
 
-describe('the shared fixtures', () => {
+// The I/O cases have a hang guard, not a speed requirement.
+describe('the shared fixtures', { timeout: 300_000 }, () => {
   it.each(fixture.files)('writes JSON Lines: $why', async ({ rows, jsonl }) => {
     const path = join(newFolder(), 'draft.jsonl');
 
@@ -134,7 +139,7 @@ describe('the shared fixtures', () => {
   });
 });
 
-describe('JSON Lines', () => {
+describe('JSON Lines', { timeout: 300_000 }, () => {
   it('writes UTF-8 with LF, no byte order mark and a final LF', async () => {
     const path = join(newFolder(), 'draft.jsonl');
 
@@ -176,7 +181,7 @@ describe('JSON Lines', () => {
   });
 });
 
-describe('a file that exists', () => {
+describe('a file that exists', { timeout: 300_000 }, () => {
   it.each(['draft.jsonl', 'draft.yaml', 'draft.yml'])(
     'is never overwritten or extended (%s)',
     async (name) => {
@@ -262,7 +267,7 @@ async function writeCasesOnFullDisk(deleteError?: {
   return (await import('../src/write.js')).writeCases;
 }
 
-describe('a write that fails', () => {
+describe('a write that fails', { timeout: 300_000 }, () => {
   it('deletes the file that it made, and no other file', async () => {
     const folder = newFolder();
     const other = join(folder, 'other.yaml');
@@ -308,7 +313,7 @@ describe('a write that fails', () => {
   });
 });
 
-describe('YAML', () => {
+describe('YAML', { timeout: 300_000 }, () => {
   const rows = (): EvalCase<unknown, unknown>[] => [
     {
       id: 'ticket-1',
@@ -636,7 +641,7 @@ describe('YAML', () => {
     const folder = newFolder();
     let count = 0;
 
-    await fc.assert(
+    propertyWork = fc.assert(
       fc.asyncProperty(value, value, async (input, expected) => {
         const path = join(folder, `property-${count++}.yaml`);
         const row = { id: 'a', input, expected: expected ?? undefined };
@@ -649,10 +654,11 @@ describe('YAML', () => {
       }),
       { seed: 20261109, numRuns: 150 },
     );
+    await propertyWork;
   });
 });
 
-describe('YAML with the oldest supported parser', () => {
+describe('YAML with the oldest supported parser', { timeout: 300_000 }, () => {
   let writeWithOldest: typeof writeCases;
   let readWithOldest: typeof readYamlCases;
 
@@ -669,7 +675,7 @@ describe('YAML with the oldest supported parser', () => {
       vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
       vi.resetModules();
     }
-  });
+  }, 300_000);
 
   it('is yaml 2.8.3', () => {
     const manifest = JSON.parse(

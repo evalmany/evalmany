@@ -13,3 +13,5 @@ package = false
 # Match the repository's import mode. These tests use asyncio.run, not pytest-asyncio.
 testpaths = ["test"]
 addopts = ["--import-mode=importlib", "-p", "no:asyncio"]
+# Match the root safety net for a hung ordinary test.
+timeout = 300

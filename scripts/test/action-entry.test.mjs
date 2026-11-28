@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import { withTimeout } from '../child-process.mjs';
+import { CHILD_TIMEOUT_MS, withTimeout } from '../child-process.mjs';
 import { fakeGitHub } from './action-github.mjs';
 import { scratchFolders } from './helpers.mjs';
 
@@ -76,7 +76,10 @@ async function start({
 }
 
 describe('the action started as a process', () => {
-  it('posts the comment, and edits it on the next run, through the real fetch', async () => {
+  // Two action processes each have a 300 s hang guard; 60 s remains for setup and checks.
+  it('posts the comment, and edits it on the next run, through the real fetch', {
+    timeout: 2 * CHILD_TIMEOUT_MS + 60_000,
+  }, async () => {
     const github = fakeGitHub();
     const first = await start({ github, comparison: 'first comparison' });
     const second = await start({ github, comparison: 'second comparison' });

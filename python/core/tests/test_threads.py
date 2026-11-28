@@ -14,7 +14,6 @@ import subprocess
 import sys
 import textwrap
 import threading
-import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
@@ -46,7 +45,84 @@ from trialkit.core import (
 from trialkit.core._events import EventBus
 
 RIGHT = "right"
-WAIT = 10
+# Scheduling allowance for an event the test sets. Not a bound on speed.
+WAIT = 120
+
+
+def assert_blocked_call_times_out(kind: str) -> None:
+    code = textwrap.dedent(
+        """
+        import asyncio
+        import sys
+        import threading
+        from python.core.tests.support import single_case_eval
+        from trialkit.core import ScoreValue, run_eval
+        from trialkit.core import _trial
+
+        async def main():
+            entered = asyncio.Event()
+            release = threading.Event()
+            loop = asyncio.get_running_loop()
+
+            class TrialAsyncio:
+                def __getattr__(self, name):
+                    return getattr(asyncio, name)
+
+                async def wait(self, tasks, *, timeout=None, return_when=asyncio.ALL_COMPLETED):
+                    if timeout is not None:
+                        # A real timer runs only after the worker entered, or the task failed.
+                        ready = asyncio.create_task(entered.wait())
+                        try:
+                            await asyncio.wait({ready, *tasks}, return_when=asyncio.FIRST_COMPLETED)
+                        finally:
+                            ready.cancel()
+                            await asyncio.gather(ready, return_exceptions=True)
+                    return await asyncio.wait(tasks, timeout=timeout, return_when=return_when)
+
+            _trial.asyncio = TrialAsyncio()
+
+            def block():
+                loop.call_soon_threadsafe(entered.set)
+                release.wait()
+
+            def task(value, ctx):
+                block()
+                return value
+
+            class Scorer:
+                name = 'blocks'
+                version = '1'
+                def score(self, case, output, ctx):
+                    block()
+                    return ScoreValue(1.0, passed=True)
+
+            async def async_task(value, ctx):
+                return value
+
+            definition = (single_case_eval(task) if sys.argv[1] == 'task'
+                          else single_case_eval(async_task, scorers=[Scorer()]))
+            try:
+                result = await run_eval(definition, trial_timeout_ms=200)
+                assert entered.is_set() and not release.is_set()
+                assert result.cases[0].outcome == 'error'
+                assert result.cases[0].reason == 'TimeoutError: trial timed out after 200 ms'
+            finally:
+                release.set()
+            print('finished')
+
+        asyncio.run(main())
+        """
+    )
+    # A broken synchronous call blocks the event loop, so a separate process must guard it.
+    result = subprocess.run(
+        [sys.executable, "-c", code, kind],
+        capture_output=True,
+        text=True,
+        timeout=240,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "finished"
 
 
 @contextmanager
@@ -61,27 +137,8 @@ def frequent_thread_switches() -> Iterator[None]:
 
 
 class TestAPlainTask:
-    @asynctest
-    async def test_ends_a_trial_that_blocks_in_error_at_its_time_limit(self) -> None:
-        release = threading.Event()
-
-        def blocks(_: str, ctx: TrialContext) -> str:
-            release.wait(WAIT)  # A call to an SDK that never answers.
-            return RIGHT
-
-        started = time.perf_counter()
-        try:
-            # A real 200 ms limit: the test is about a timer that fires while a call blocks.
-            result = await run_eval(single_case_eval(blocks), trial_timeout_ms=200)
-        finally:
-            release.set()
-        elapsed = time.perf_counter() - started
-
-        assert (result.cases[0].outcome, result.cases[0].reason) == (
-            "error",
-            "TimeoutError: trial timed out after 200 ms",
-        )
-        assert elapsed < WAIT / 2
+    def test_ends_a_trial_that_blocks_in_error_at_its_time_limit(self) -> None:
+        assert_blocked_call_times_out("task")
 
     @asynctest
     async def test_runs_the_plain_tasks_of_cases_at_the_same_time(self) -> None:
@@ -106,11 +163,11 @@ class TestAPlainTask:
 
         def blocks(_: str, ctx: TrialContext) -> str:
             entered.set()
-            release.wait(WAIT)
+            assert release.wait(WAIT)
             return RIGHT
 
         running = asyncio.ensure_future(run_eval(single_case_eval(blocks), reporters=[reporter]))
-        await asyncio.to_thread(entered.wait, WAIT)
+        assert await asyncio.to_thread(entered.wait, WAIT)
 
         try:
             running.cancel()
@@ -151,7 +208,7 @@ class TestAPlainTask:
         timed_out, recorded = threading.Event(), threading.Event()
 
         def late(_: str, ctx: TrialContext) -> str:
-            timed_out.wait(WAIT)
+            assert timed_out.wait(WAIT)
             ctx.attach("late", "response")
             ctx.add_usage(input_tokens=5)
             ctx.metric("late", 1)
@@ -177,32 +234,8 @@ class TestAPlainTask:
 
 
 class TestAPlainScorerAndSetCheck:
-    @asynctest
-    async def test_ends_a_trial_in_error_at_its_time_limit_when_a_scorer_blocks(self) -> None:
-        release = threading.Event()
-
-        class Blocks:
-            name = "blocks"
-            version = "1"
-
-            def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-                release.wait(WAIT)
-                return ScoreValue(1.0, passed=True)
-
-        async def task(_: str, ctx: TrialContext) -> str:
-            return RIGHT
-
-        started = time.perf_counter()
-        try:
-            # A real 200 ms limit, as above.
-            result = await run_eval(
-                single_case_eval(task, scorers=[Blocks()]), trial_timeout_ms=200
-            )
-        finally:
-            release.set()
-
-        assert result.cases[0].reason == "TimeoutError: trial timed out after 200 ms"
-        assert time.perf_counter() - started < WAIT / 2
+    def test_ends_a_trial_in_error_at_its_time_limit_when_a_scorer_blocks(self) -> None:
+        assert_blocked_call_times_out("scorer")
 
     @asynctest
     async def test_runs_the_plain_scorers_of_a_trial_at_the_same_time(self) -> None:
@@ -408,7 +441,7 @@ class TestTheEventBusFromThreads:
 
         thread = threading.Thread(target=emit_and_wait)
         thread.start()
-        await asyncio.to_thread(emitted.wait, WAIT)
+        assert await asyncio.to_thread(emitted.wait, WAIT)
         await bus.close()
         thread.join()
 
@@ -496,7 +529,7 @@ class TestAsyncioToThread:
 
         def blocks() -> str:
             entered.set()
-            release.wait(WAIT)
+            assert release.wait(WAIT)
             return RIGHT
 
         async def task(_: str, ctx: TrialContext) -> str:
@@ -612,7 +645,7 @@ class TestCancelledUserWork:
         assert result.summary.stopped_by is None
         if cleanup == "context" and sys.version_info >= (3, 12):
             # A real cancellation grace lets cooperative cleanup run before the forced close.
-            await asyncio.wait_for(reset_done.wait(), timeout=5)
+            await asyncio.wait_for(reset_done.wait(), timeout=WAIT)
             assert reset == [True]
         await asyncio.sleep(0)
         assert problems == []

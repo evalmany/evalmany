@@ -28,13 +28,17 @@ afterEach(async () => {
   await Promise.all(folders.splice(0).map((folder) => removeFolder(folder)));
 });
 
+/** Observation allowance after a process event. Not a product deadline or a startup speed limit. */
+const PROCESS_OBSERVATION_MS = 60_000;
+
 /**
  * Waits until a process is no longer active. A killed process can stay visible to `kill(pid, 0)`
  * as a zombie until its parent or init reaps it. Poll the OS state: process termination cannot
- * use fake timers, and a process that was never killed keeps running past the 5 s guard.
+ * use fake timers, and a process that was never killed keeps running past this observation window.
  */
 async function exited(pid: number): Promise<boolean> {
-  for (let waited = 0; waited < 5000; waited += 50) {
+  const deadline = Date.now() + PROCESS_OBSERVATION_MS;
+  while (Date.now() < deadline) {
     try {
       process.kill(pid, 0);
       if (process.platform === 'linux') {
@@ -212,17 +216,24 @@ it.each(['inherit', 'ignore'] as const)(
       });
     `);
     const child = superviseAction(childPath, 'ignored', { protocol: 1, action: 'load' });
-    // This is a real process-lifecycle guard, not a bound on normal action speed. The old
-    // supervisor waits forever for an inherited pipe, until this abort reports a failure.
+    // The old supervisor waits forever for an inherited pipe. Arm that abort after the result, so
+    // process startup is not the failure. Sixty seconds only observes the reap.
     let expired = false;
-    const deadline = setTimeout(() => {
-      expired = true;
-      child.abort();
-    }, 5_000);
+    let lifecycle: ReturnType<typeof setTimeout> | undefined;
+    const startup = setTimeout(() => child.abort(), PROCESS_OBSERVATION_MS);
     let pid = 0;
     try {
       const lines = [];
-      for await (const line of child.lines) lines.push(line);
+      for await (const line of child.lines) {
+        lines.push(line);
+        if (lifecycle === undefined && line.type === 'result') {
+          clearTimeout(startup);
+          lifecycle = setTimeout(() => {
+            expired = true;
+            child.abort();
+          }, PROCESS_OBSERVATION_MS);
+        }
+      }
       const done = await child.done;
       expect(expired).toBe(false);
       expect(done.code).toBe(0);
@@ -231,7 +242,8 @@ it.each(['inherit', 'ignore'] as const)(
       expect(pid).toBeGreaterThan(0);
       expect(await exited(pid)).toBe(true);
     } finally {
-      clearTimeout(deadline);
+      clearTimeout(startup);
+      clearTimeout(lifecycle);
       if (pid > 0) {
         try {
           process.kill(pid, 'SIGKILL');

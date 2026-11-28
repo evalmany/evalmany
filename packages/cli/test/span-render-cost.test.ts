@@ -103,7 +103,9 @@ function bestCpu(count: number): number {
 }
 
 describe('span report cost', () => {
-  it('renders four times as many tool calls without quadratic CPU', () => {
+  // CPU ratio only, as in growth.ts. The sample loop stops at 20_000 reps, so Vitest has no
+  // wall-clock deadline: a busy machine makes the same CPU work take longer.
+  it('renders four times as many tool calls without quadratic CPU', { timeout: 0 }, () => {
     const small = bestCpu(250);
     const large = bestCpu(1000);
     expect(large / small).toBeLessThan(8);

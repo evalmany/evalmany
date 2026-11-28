@@ -152,14 +152,15 @@ it('Stop ends the test runner and its descendant through the Studio server', asy
         expect(pids).toHaveLength(2);
         expect(pids.every((pid) => Number.isInteger(pid) && pid > 0)).toBe(true);
       },
-      { interval: 50, timeout: 10_000 },
+      // The pid file is the signal that the runner has started. Stop comes after it.
+      { interval: 50, timeout: 60_000 },
     );
     expect(pids.every(alive)).toBe(true);
     await post('/stop');
     await until('/grid', 'Run stopped.');
     // Process termination and reaping are OS operations, so poll the actual process tree.
     await expect
-      .poll(() => pids.every((pid) => !alive(pid)), { interval: 50, timeout: 5_000 })
+      .poll(() => pids.every((pid) => !alive(pid)), { interval: 50, timeout: 60_000 })
       .toBe(true);
   } finally {
     for (const pid of pids) {

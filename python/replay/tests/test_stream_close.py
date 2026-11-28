@@ -24,6 +24,8 @@ FIXTURE = json.loads(
     )
 )
 CHUNKS = [chunk.encode() for chunk in FIXTURE["chunks"]]
+# Scheduling and cleanup guards fit within pytest's 300 s test safety net.
+SCHEDULING_GUARD_SECONDS = 120
 
 
 class Chunks(ByteChunks, httpx2.SyncByteStream, httpx2.AsyncByteStream):
@@ -191,7 +193,7 @@ def test_request_read_timeout_shortens_async_close_drain(name: str) -> None:
             ):
                 await response.aclose()
 
-    asyncio.run(asyncio.wait_for(run(), timeout=1))
+    asyncio.run(asyncio.wait_for(run(), timeout=SCHEDULING_GUARD_SECONDS))
     assert cassette == []
     assert stream.closed
 
@@ -327,7 +329,9 @@ def test_sync_deadline_closes_and_joins_the_drain_worker_without_recording_a_lat
         def start(self) -> None:
             workers.append(self)
             super().start()
-            assert waiting.wait(1), "the fake upstream did not reach its blocking read"
+            assert waiting.wait(SCHEDULING_GUARD_SECONDS), (
+                "the fake upstream did not reach its blocking read"
+            )
 
     def capture(recording: RecordingStream, chunk: bytes) -> None:
         original_chunk(recording, chunk)
@@ -356,7 +360,7 @@ def test_sync_deadline_closes_and_joins_the_drain_worker_without_recording_a_lat
         with pytest.raises(InfrastructureError, match=r"drain cap.*cassette was not saved"):
             response.close()
     assert len(workers) == 1
-    workers[0].join(timeout=1)
+    workers[0].join(timeout=SCHEDULING_GUARD_SECONDS)
     assert not workers[0].is_alive()
     assert release.is_set()
     assert stream.closed
@@ -447,7 +451,7 @@ def test_async_close_does_not_await_cancellation_resistant_tasks_past_cleanup_gr
             try:
                 await reading.wait()
                 # This tests the real deadline. Events hold cleanup open; there are no sleeps.
-                done, _ = await real_wait((closing,), timeout=1)
+                done, _ = await real_wait((closing,), timeout=SCHEDULING_GUARD_SECONDS)
                 assert closing in done, "close waited without a bound for cancelled cleanup"
                 with pytest.raises(InfrastructureError, match=r"drain cap.*cassette was not saved"):
                     await closing

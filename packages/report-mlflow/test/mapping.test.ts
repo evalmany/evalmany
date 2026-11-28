@@ -5,7 +5,7 @@ import {
   type Score,
   type TrialCompleted,
 } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   assessmentsOf,
   judgeOf,
@@ -98,8 +98,13 @@ describe('millis', () => {
   });
 
   it('gives the current time for text that is no time', () => {
-    const before = Date.now();
-    expect(millis('not a time')).toBeGreaterThanOrEqual(before);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_767_225_600_123);
+    try {
+      expect(millis('not a time')).toBe(1_767_225_600_123);
+      expect(clock).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 

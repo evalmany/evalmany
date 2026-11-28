@@ -107,15 +107,21 @@ def test_look_ahead_keeps_running_while_pytest_sets_up_the_next_test(
         @pytest.fixture(autouse=True)
         def between_tests(request):
             if request.node.callspec.params["trialkit_test"] == "b":
-                assert started.wait(10)
-                suite_loop.call_soon_threadsafe(gate.set)
-                assert finished.wait(10), "look-ahead stopped between pytest tests"
+                # Two 120 s scheduling guards fit within the outer 300 s pytest timeout.
+                assert started.wait(120)
+                try:
+                    suite_loop.call_soon_threadsafe(gate.set)
+                    assert finished.wait(120), "look-ahead stopped between pytest tests"
+                finally:
+                    suite_loop.call_soon_threadsafe(gate.set)
 
         definition = EvalDefinition(
             name="look-ahead", dataset=Dataset(cases=[case("a"), case("b")]),
             task=work, scorers=[exact],
         )
-        test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
+        test_eval = eval_suite(
+            definition, concurrency=2, reporters=[RECORD], trial_timeout_ms=240_000,
+        )
         """,
     )
 

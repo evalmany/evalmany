@@ -5,7 +5,7 @@
   "description": "Example: score a tool-using support agent and detect MCP tool drift with offline recordings.",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=8",
     "record": "node scripts/record.ts",
     "record:fake": "node scripts/record.ts --fake",
     "typecheck": "tsc -p tsconfig.json --noEmit"

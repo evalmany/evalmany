@@ -359,7 +359,8 @@ def test_live_json_and_replayed_json_have_javascript_number_semantics() -> None:
 def test_concurrent_identical_auto_misses_each_record_and_replay_once() -> None:
     import threading
 
-    barrier = threading.Barrier(2)
+    # The barrier proves overlap; 120 s is only a scheduling guard.
+    barrier = threading.Barrier(2, timeout=120)
     cassette: Cassette = []
     calls: list[int] = []
     lock = threading.Lock()
@@ -368,16 +369,19 @@ def test_concurrent_identical_auto_misses_each_record_and_replay_once() -> None:
         with lock:
             calls.append(len(calls) + 1)
             answer = calls[-1]
-        barrier.wait(timeout=10)
+        barrier.wait()
         return httpx.Response(200, json=answer)
 
-    with (
-        httpx.Client(
-            transport=recording_transport(httpx.MockTransport(upstream), cassette, mode="auto")
-        ) as client,
-        ThreadPoolExecutor(max_workers=2) as pool,
-    ):
-        answers = list(pool.map(lambda _: client.post(URL, json={}).json(), range(2)))
+    try:
+        with (
+            httpx.Client(
+                transport=recording_transport(httpx.MockTransport(upstream), cassette, mode="auto")
+            ) as client,
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            answers = list(pool.map(lambda _: client.post(URL, json={}).json(), range(2)))
+    finally:
+        barrier.abort()
     assert sorted(answers) == [1, 2]
     assert len(cassette) == 1
     assert len(cassette[0]["responses"]) == 2

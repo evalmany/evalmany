@@ -51,8 +51,8 @@ from trialkit.core.util import canonical_json, sha256_hex
 
 RIGHT = "right"
 ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
-# The longest that a test waits for something that must happen. A test that passes never waits.
-LOOP_LIMIT_S = 5
+# Scheduling allowance for an event that must happen. A test that passes never waits this long.
+LOOP_LIMIT_S = 120
 
 
 async def never(_: str, ctx: TrialContext) -> str:
@@ -394,9 +394,9 @@ class TestTimeouts:
                 cancelled.set()
             return RIGHT
 
-        # A real 20 ms wait, as above.
+        # A real 20 ms wait, as above. 120 s only waits for the task to record the cancellation.
         await run_eval(single_case_eval(task), trial_timeout_ms=20)
-        await asyncio.wait_for(cancelled.wait(), timeout=5)
+        await asyncio.wait_for(cancelled.wait(), timeout=LOOP_LIMIT_S)
 
     @asynctest
     async def test_drops_what_a_timed_out_task_records_after_its_trial_ended(self) -> None:
@@ -1798,7 +1798,7 @@ class TestTraceId:
 
         # A real 10 ms wait: the trial must time out before the task sets the value.
         result = await run_eval(single_case_eval(task), trial_timeout_ms=10)
-        await asyncio.wait_for(late.wait(), timeout=5)
+        await asyncio.wait_for(late.wait(), timeout=LOOP_LIMIT_S)
         assert errors == []
         assert result.cases[0].trials[0].trace_id is None
 
@@ -1839,7 +1839,7 @@ class TestScorersOfOneTrial:
             "error",
             "ConnectionError: the judge cannot be reached",
         )
-        await asyncio.wait_for(cancelled.wait(), timeout=5)
+        await asyncio.wait_for(cancelled.wait(), timeout=LOOP_LIMIT_S)
 
     @asynctest
     async def test_a_scorer_that_raises_another_error_has_a_failing_score_and_the_others_finish(

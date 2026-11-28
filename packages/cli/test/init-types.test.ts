@@ -35,7 +35,10 @@ async function writeTypeProject(root: string, runner: string, model: string, syn
   expect({ code, error }).toEqual({ code: 0, error: '' });
 }
 
-it('typechecks every generated TypeScript runner and model without paid calls', async () => {
+// The compiler has 120 s; another 120 s covers all project setup and cleanup.
+it('typechecks every generated TypeScript runner and model without paid calls', {
+  timeout: 120_000 + 120_000,
+}, async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-types-')));
   folders.push(root);
   const repo = fileURLToPath(new URL('../../../', import.meta.url));

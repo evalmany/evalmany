@@ -17,8 +17,8 @@ const HISTORY = fileURLToPath(new URL('./history', import.meta.url));
 
 /**
  * The longest that `trialkit compare` may run. A safety net for a CLI that hangs, not a bound on
- * speed. It is shorter than the test limit of vitest.config.ts (60 s), so a hung CLI fails the test
- * with the reason `ETIMEDOUT` and does not leave Vitest waiting for a call that never returns.
+ * speed. It is shorter than the Vitest test limit (one 120 s child plus 60 s), so a hung CLI fails
+ * with ETIMEDOUT.
  */
 const COMPARE_TIMEOUT_MS = 30_000;
 

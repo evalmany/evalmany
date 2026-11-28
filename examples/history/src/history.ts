@@ -10,8 +10,8 @@ import { MODEL_LABEL, triageEval } from './triage.eval.ts';
 
 /**
  * The longest that one call of the `trialkit` CLI may run. A safety net for a CLI that hangs, not a
- * bound on speed. It is shorter than the test limit of vitest.config.ts (60 s), so a hung CLI fails
- * the test with the reason `ETIMEDOUT` and does not leave Vitest waiting for a call that never returns.
+ * bound on speed. It is shorter than the Vitest test limit (one 120 s child plus 60 s), so a hung
+ * CLI fails with ETIMEDOUT.
  */
 const CLI_TIMEOUT_MS = 30_000;
 

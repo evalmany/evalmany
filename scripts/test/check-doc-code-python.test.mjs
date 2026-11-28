@@ -48,7 +48,8 @@ describe('pythonDocs', () => {
   });
 });
 
-describe('pythonDocCodeProblems', () => {
+// The compiler has 300 s; 120 s remains for setup and cleanup.
+describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
   it('finds nothing in a doc whose code type-checks', () => {
     expect(problemsOf({ 'docs/a.md': doc('count: int = 1\nlabel = str(count)') })).toEqual([]);
   });
@@ -73,8 +74,7 @@ describe('pythonDocCodeProblems', () => {
     for (const problem of problems) expect(problem).toMatch(/^docs\/a\.md:5: syntax: /);
   });
 
-  // Slow when the cache of mypy is cold: it reads the library, which no other test here does.
-  it('checks a block against the packages of this repository', { timeout: 180_000 }, () => {
+  it('checks a block against the packages of this repository', () => {
     const code = [
       'from trialkit.core import EvalCase',
       '',
@@ -161,10 +161,7 @@ describe('pythonDocCodeProblems', () => {
     expect(problems[1]).toMatch(/^docs\/a\.md:9: assignment: /);
   });
 
-  // Slow when the cache of mypy is cold: it reads pytest, which the other tests do not import.
-  it('type-checks a test that takes the fixtures with the types of trialkit.pytest', {
-    timeout: 180_000,
-  }, () => {
+  it('type-checks a test that takes the fixtures with the types of trialkit.pytest', () => {
     const code = [
       'from trialkit.pytest import AsyncRunFixture, RunFixture',
       '',
@@ -180,9 +177,7 @@ describe('pythonDocCodeProblems', () => {
     expect(problemsOf({ 'docs/a.md': doc(code) })).toEqual([]);
   });
 
-  it('reports a call of an async fixture that the test does not await', {
-    timeout: 180_000,
-  }, () => {
+  it('reports a call of an async fixture that the test does not await', () => {
     const code = [
       'from trialkit.pytest import AsyncRunFixture',
       '',
@@ -258,7 +253,10 @@ describe('pythonDocCodeProblems', () => {
   });
 });
 
-describe('pythonDocCodeProblems with a mypy that is not mypy', () => {
+// The fake compiler has the same 300 s child guard and 120 s setup/cleanup allowance.
+describe('pythonDocCodeProblems with a mypy that is not mypy', {
+  timeout: 300_000 + 120_000,
+}, () => {
   /** A command that stands for mypy: a script that prints `lines` and exits with `code`. */
   const mypy = (lines, code) => {
     const dir = scratch('check-doc-code-python-mypy-');

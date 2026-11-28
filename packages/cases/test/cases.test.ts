@@ -108,7 +108,8 @@ function checkMappingFixture(
   }
 }
 
-describe('YAML and TOML case-file corpus', () => {
+// Fresh parser imports and filesystem reads have a hang guard, not a speed requirement.
+describe('YAML and TOML case-file corpus', { timeout: 300_000 }, () => {
   it('types case-file inputs and expected values at the read boundary', () => {
     interface Ticket {
       subject: string;
@@ -192,7 +193,7 @@ describe('YAML and TOML case-file corpus', () => {
   });
 });
 
-describe('readYamlMapping', () => {
+describe('readYamlMapping', { timeout: 300_000 }, () => {
   const write = (name: string, text: string): string => {
     const file = join(tempFolder('trialkit-mapping-'), name);
     writeFileSync(file, text);
@@ -257,7 +258,7 @@ describe('readYamlMapping', () => {
   });
 });
 
-describe('YAML and TOML case-file corpus with minimum parsers', () => {
+describe('YAML and TOML case-file corpus with minimum parsers', { timeout: 300_000 }, () => {
   let readMinimumYaml: typeof readYamlCases;
   let readMinimumToml: typeof readTomlCases;
   let readMinimumMapping: typeof readYamlMapping;
@@ -284,7 +285,7 @@ describe('YAML and TOML case-file corpus with minimum parsers', () => {
       vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
       vi.resetModules();
     }
-  });
+  }, 300_000);
 
   it('uses the supported floor of each parser', () => {
     for (const [name, version] of [

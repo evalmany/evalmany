@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { killTree } from '../src/process.js';
 import type { ChildLine, JsonObject, RunValue, StudioRequest } from '../src/protocol.js';
 import { alive, removeFolder } from './harness.js';
 
@@ -20,12 +21,21 @@ const runners = [
   { name: 'jest', cwd: workspace('jest-29') },
   { name: 'node', cwd: workspace('node-test') },
 ] as const;
-// Every test has a folder of its own, because the tests run side by side: each one waits for the
-// runner that it started.
+const active = new Set<() => Promise<void>>();
+const PROCESS_GUARD_MS = 60_000;
+// The whole life of one child, from spawn to exit. Normal children end in seconds (the whole
+// file took about 56 s on a busy machine), and the tests of run limits configure 200-300 ms, so
+// no child waits for the 600 s product default. A child still alive here is killed, and its test
+// fails by name instead of at the suite limit or the CI step limit.
+const CHILD_GUARD_MS = 240_000;
+// Every test has its own app and output folder.
 const test = it.extend<{ dir: string }>({
   dir: async ({ onTestFinished }, use) => {
     const dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-test-form-'));
-    onTestFinished(() => removeFolder(dir));
+    onTestFinished(async () => {
+      await Promise.all([...active].map((stop) => stop()));
+      await removeFolder(dir);
+    });
     // An app folder has a package.json; Jest 30 resolves the working folder as a project even
     // with --config and fails without one (a CI temp folder has no package.json above it).
     await writeFile(join(dir, 'package.json'), '{"private":true}\n');
@@ -33,9 +43,7 @@ const test = it.extend<{ dir: string }>({
   },
 });
 
-// A test whose assertion depends on a real timer firing in time (a run limit, a cleanup deadline,
-// a kill grace period or a guard that aborts a hung runner) runs apart from the other tests of the
-// concurrent suite: their runners must not take its CPU. The timer values stay as they are.
+// Real-timer tests have the same serial scheduling as the other runner tests.
 const alone = { concurrent: false };
 
 interface Output {
@@ -47,7 +55,12 @@ function start(name: string, cwd: string, action: StudioRequest, env: NodeJS.Pro
   const process = spawn(
     globalThis.process.execPath,
     ['--import', loader, child, join(fixtures, `${name}.studio.ts`)],
-    { cwd, stdio: 'pipe', env: { ...globalThis.process.env, ...env } },
+    {
+      cwd,
+      stdio: 'pipe',
+      env: { ...globalThis.process.env, ...env },
+      detached: globalThis.process.platform !== 'win32',
+    },
   );
   const { promise: completion, resolve, reject } = Promise.withResolvers<Output>();
   const { promise: live, resolve: sawEvent } = Promise.withResolvers<void>();
@@ -55,6 +68,29 @@ function start(name: string, cwd: string, action: StudioRequest, env: NodeJS.Pro
   let stdout = '';
   let stderr = '';
   const lines: ChildLine[] = [];
+  let closed = false;
+  const { promise: exited, resolve: resolveExit } = Promise.withResolvers<void>();
+  process.once('close', () => {
+    closed = true;
+    active.delete(stop);
+    resolveExit();
+  });
+  const stop = async () => {
+    if (closed) return;
+    if (process.exitCode === null && process.signalCode === null && !process.stdin.destroyed) {
+      process.stdin.write('{"action":"abort"}\n');
+    }
+    // Only a real hung process needs this cleanup watchdog; completion normally clears it.
+    const guard = setTimeout(() => {
+      killTree(process.pid);
+    }, PROCESS_GUARD_MS);
+    try {
+      await exited;
+    } finally {
+      clearTimeout(guard);
+    }
+  };
+  active.add(stop);
   process.stdout.setEncoding('utf8');
   process.stdout.on('data', (chunk: string) => {
     stdout += chunk;
@@ -78,8 +114,12 @@ function start(name: string, cwd: string, action: StudioRequest, env: NodeJS.Pro
     const match = /RUNNER_TASK_READY (\d+)/.exec(stderr);
     if (match?.[1]) taskReady(Number(match[1]));
   });
+  const guard = setTimeout(() => killTree(process.pid), CHILD_GUARD_MS);
   process.once('error', reject);
-  process.once('close', (code) => resolve({ code, lines, stderr }));
+  process.once('close', (code) => {
+    clearTimeout(guard);
+    resolve({ code, lines, stderr });
+  });
   const requestLine =
     action.action === 'run'
       ? { ...action, tempDir: mkdtempSync(join(action.tempDir, 'draft-')) }
@@ -124,11 +164,11 @@ function events(output: Output) {
   return output.lines.flatMap((line) => (line.type === 'event' ? [line.event] : []));
 }
 
-// Every test starts one or two real runners (Vitest, Jest or Node) and waits for them, and the
-// tests run side by side, so each one gets a share of the CPU. On a loaded machine a test takes
-// many times longer than the 0.3-3 s it takes on an idle one. The limit is a safety net for a
-// hung runner, not a bound on speed.
-describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
+// A test starts at most three children in sequence (the discovery test: load and two runs), each
+// bounded by CHILD_GUARD_MS, plus 120 s of setup and cleanup: 3 * 240 + 120 s = 14 min, inside the
+// 30-minute `pnpm check` step of CI. Serialize the real runners so they do not multiply the root
+// worker cap.
+describe('test-file Studio runs', { timeout: 3 * CHILD_GUARD_MS + 120_000 }, () => {
   test.for(runners)(
     'runs edited and new rows with $name in the app runner',
     async ({ name, cwd }, { dir }) => {
@@ -321,9 +361,14 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
         { id: 'b', input: 'two', expected: 'two' },
       ];
       const running = start('node', workspace('node-test'), changed);
-      // This timer guards a real hung process. It is not a speed assertion on a normal run.
-      const timeout = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 5_000);
+      let timeout: NodeJS.Timeout | undefined;
       try {
+        await Promise.race([running.live, running.completion]);
+        // Bound the real hung runner after it starts, not its startup.
+        timeout = setTimeout(
+          () => running.process.stdin.write('{"action":"abort"}\n'),
+          PROCESS_GUARD_MS,
+        );
         const output = await running.completion;
         expect(output.lines.at(-1)).toMatchObject({
           type: 'result',
@@ -423,13 +468,15 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
         workspace('node-test'),
         request(dir, { prompt: 'draft', mode: 'skip-hang' }),
       );
-      // This guard stops a genuinely hung runner if streaming validation does not reject it.
       let guardFired = false;
-      const guard = setTimeout(() => {
-        guardFired = true;
-        running.process.stdin.write('{"action":"abort"}\n');
-      }, 30_000);
+      let guard: NodeJS.Timeout | undefined;
       try {
+        await Promise.race([running.live, running.completion]);
+        // Bound a real hung runner only after it started.
+        guard = setTimeout(() => {
+          guardFired = true;
+          running.process.stdin.write('{"action":"abort"}\n');
+        }, PROCESS_GUARD_MS);
         const output = await running.completion;
         expect(guardFired).toBe(false);
         expect(events(output)).toContainEqual(
@@ -487,8 +534,13 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
         request(dir, { prompt: 'draft', mode: 'block-runner' }),
         { TRIALKIT_STUDIO_PIDFILE: pidFile },
       );
-      const guard = setTimeout(() => running.process.stdin.write('{"action":"abort"}\n'), 10_000);
+      let guard: NodeJS.Timeout | undefined;
       try {
+        await Promise.race([running.live, running.completion]);
+        guard = setTimeout(
+          () => running.process.stdin.write('{"action":"abort"}\n'),
+          PROCESS_GUARD_MS,
+        );
         const output = await running.completion;
         expect(output.lines.at(-1)).toMatchObject({
           type: 'result',
@@ -497,7 +549,9 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
         });
         const pid = Number(await readFile(pidFile, 'utf8'));
         // Process termination and reaping are OS operations, so poll the actual process.
-        await contextExpect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
+        await contextExpect
+          .poll(() => alive(pid), { interval: 50, timeout: PROCESS_GUARD_MS })
+          .toBe(false);
       } finally {
         clearTimeout(guard);
       }
@@ -622,9 +676,15 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
         workspace('node-test'),
         request(dir, { prompt: 'draft', mode: 'hang' }),
       );
-      const [, pid] = await Promise.all([running.live, running.ready]);
-      expect(alive(pid)).toBe(true);
+      let pid: number | undefined;
       try {
+        [, pid] = await Promise.race([
+          Promise.all([running.live, running.ready]),
+          running.completion.then(() => {
+            throw new Error('runner exited before its task was ready');
+          }),
+        ]);
+        expect(alive(pid)).toBe(true);
         running.process.stdin.write('{"action":"abort"}\n');
         const output = await running.completion;
         expect(output.code).toBe(1);
@@ -634,12 +694,16 @@ describe.concurrent('test-file Studio runs', { timeout: 180_000 }, () => {
           error: { message: 'test run aborted' },
         });
         // This is the actual process-tree grace period, not a timing bound on normal runner work.
-        await contextExpect.poll(() => alive(pid), { interval: 50, timeout: 5000 }).toBe(false);
+        await contextExpect
+          .poll(() => alive(pid as number), { interval: 50, timeout: PROCESS_GUARD_MS })
+          .toBe(false);
       } finally {
-        try {
-          globalThis.process.kill(pid);
-        } catch {
-          // Already stopped.
+        if (pid !== undefined) {
+          try {
+            globalThis.process.kill(pid);
+          } catch {
+            // Already stopped.
+          }
         }
       }
     },

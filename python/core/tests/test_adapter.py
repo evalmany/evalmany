@@ -776,7 +776,8 @@ class TestStartingAndClosing:
 
         await execute(suite, "first")
 
-        await asyncio.wait_for(received.wait(), timeout=10)
+        # The event is the signal. 120 s is the scheduling allowance, not a startup speed limit.
+        await asyncio.wait_for(received.wait(), timeout=120)
         assert types[0] == "RunStarted"
         assert "RunCompleted" not in types
         assert await suite.close() == []

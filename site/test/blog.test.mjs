@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -14,7 +14,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { hasPublicPost } from '../scripts/blog.mjs';
+
+const execFileAsync = promisify(execFile);
 
 function blog() {
   const root = mkdtempSync(join(tmpdir(), 'trialkit-blog-'));
@@ -79,7 +82,11 @@ test('a nested index.md is a post and a draft is not', () => {
   }
 });
 
-test('a watched edit to a lone blog index does not publish a route', async () => {
+// The build has 300 s, the watcher has 180 s, and startup/cleanup have another 180 s.
+// These are hang guards, not speed requirements.
+test('a watched edit to a lone blog index does not publish a route', {
+  timeout: 660_000,
+}, async () => {
   const site = join(import.meta.dirname, '..');
   const root = mkdtempSync(join(site, '.blog-build-'));
   try {
@@ -91,7 +98,7 @@ test('a watched edit to a lone blog index does not publish a route', async () =>
     writeFileSync(
       join(root, 'src/content.config.ts'),
       `
-import { writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { collections } from './collections';
 const loader = collections.docs.loader;
@@ -104,8 +111,10 @@ loader.load = async context => {
     on(event, handler) {
       watcher.on(event, async (file, ...rest) => {
         await handler(file, ...rest);
-        if (event === 'change' && resolve(file) === ${JSON.stringify(join(root, 'src/content/docs/blog/index.mdx'))})
-          writeFileSync(${JSON.stringify(join(root, 'processed'))}, JSON.stringify(context.store.has('blog')));
+        if (event === 'change' && resolve(file) === ${JSON.stringify(join(root, 'src/content/docs/blog/index.mdx'))}) {
+          writeFileSync(${JSON.stringify(join(root, 'processed.tmp'))}, JSON.stringify(context.store.has('blog')));
+          renameSync(${JSON.stringify(join(root, 'processed.tmp'))}, ${JSON.stringify(join(root, 'processed'))});
+        }
       });
     },
   } });
@@ -124,7 +133,11 @@ export default { integrations: [starlight({ title: 'Blog test' })] };`,
       dirname(fileURLToPath(import.meta.resolve('astro/package.json'))),
       'bin/astro.mjs',
     );
-    execFileSync(process.execPath, [cli, 'build'], { cwd: root, stdio: 'pipe' });
+    await execFileAsync(process.execPath, [cli, 'build'], {
+      cwd: root,
+      timeout: 300_000,
+      windowsHide: true,
+    });
     assert.equal(existsSync(join(root, 'dist/guide/index.html')), true);
     assert.equal(existsSync(join(root, 'dist/blog/index.html')), false);
     const { dev } = await import('astro');
@@ -132,15 +145,23 @@ export default { integrations: [starlight({ title: 'Blog test' })] };`,
     try {
       const base = `http://127.0.0.1:${server.address.port}`;
       assert.equal((await fetch(`${base}/guide/`)).status, 200);
-      const events = watch(root, { signal: AbortSignal.timeout(30_000) });
+      const events = watch(root, { signal: AbortSignal.timeout(180_000) });
       try {
         const processed = async () => {
-          for await (const { filename } of events) if (filename === 'processed') return;
+          for await (const { filename } of events) {
+            if (
+              (filename === 'processed' || filename === null) &&
+              existsSync(join(root, 'processed'))
+            ) {
+              const content = readFileSync(join(root, 'processed'), 'utf8');
+              if (content === 'true' || content === 'false') return content;
+            }
+          }
+          throw new Error('the watcher ended before the marker was complete');
         };
         const done = processed();
         writeFileSync(join(root, 'src/content/docs/blog/index.mdx'), '---\ntitle: Edited\n---\n');
-        await done;
-        assert.equal(readFileSync(join(root, 'processed'), 'utf8'), 'false');
+        assert.equal(await done, 'false');
         assert.equal((await fetch(`${base}/blog/`)).status, 404);
       } finally {
         await events.return();

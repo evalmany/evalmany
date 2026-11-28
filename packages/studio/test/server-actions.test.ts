@@ -246,7 +246,8 @@ it('still aborts and ends a child that cannot stop itself at the run deadline', 
   expect(await runFinished()).toContain(`Run timed out after ${timeout / 1_000} seconds.`);
   const { taskPid: pid } = await store();
   if (typeof pid !== 'number') throw new Error('The task did not record its process id');
-  await expect.poll(() => alive(pid), { interval: 50, timeout: 5_000 }).toBe(false);
+  // The deadline message has already arrived. This only observes the OS reap.
+  await expect.poll(() => alive(pid), { interval: 50, timeout: 60_000 }).toBe(false);
 });
 
 it('removes the draft after the action child is killed during a test-file run', async () => {
@@ -328,12 +329,13 @@ it('bounds a test runner that hangs before RunStarted with the announced run dea
         if (!(recorded > 0)) throw new Error('The runner has not recorded its process id');
         return recorded;
       },
-      { interval: 50, timeout: 10_000 },
+      // The pid file is the signal that the runner has started. The deadline check comes after it.
+      { interval: 50, timeout: 60_000 },
     );
     expect(await runFinished()).toContain(`Run timed out after ${limit / 1_000} seconds.`);
     const runner = pid;
-    // Process termination and reaping are OS operations, so poll the actual process.
-    await expect.poll(() => alive(runner), { interval: 50, timeout: 5_000 }).toBe(false);
+    // The timeout message has already arrived. This only observes the OS reap.
+    await expect.poll(() => alive(runner), { interval: 50, timeout: 60_000 }).toBe(false);
   } finally {
     if (pid !== undefined) {
       try {

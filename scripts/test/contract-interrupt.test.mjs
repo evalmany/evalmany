@@ -2,14 +2,35 @@
 // runner exits or is killed. One inherits the runner's stdout once that runner is gone.
 // One drops stdio while its runner is still working. Neither writer exits on its own.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { scratchFolders } from './helpers.mjs';
+import { afterEach, describe, expect, it } from 'vitest';
 
-const scratch = scratchFolders();
+const folders = [];
+const running = new Set();
+const scratch = (prefix) => {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+  folders.push(folder);
+  return folder;
+};
+afterEach(async () => {
+  // Stop the children and drain their pipes before removing their scratch files.
+  await Promise.all([...running].map((stop) => stop()));
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
 const contractHref = pathToFileURL(join(import.meta.dirname, '../contract.mjs')).href;
+const startupLimit = 180_000;
+const stopLimit = 30_000;
 
 const writerSource = `import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 const [pidFile, logFile, lockPath, inherited] = process.argv.slice(2);
@@ -53,7 +74,7 @@ writeFileSync(process.argv[2], 'started');
 `;
 
 function driverSource() {
-  return `import { readFileSync, writeFileSync, existsSync, watch } from 'node:fs';
+  return `import { readFileSync, writeFileSync, writeSync, existsSync, watch } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { acquireWorkspaceLocks, launch } from ${JSON.stringify(contractHref)};
 
@@ -108,6 +129,7 @@ try {
         error: result.error ? { code: result.error.code, message: result.error.message } : null,
       }),
     );
+    writeSync(1, 'INTERRUPT_READY\\n');
     process.emit('SIGINT');
     process.emit('SIGINT');
     throw new Error('signal handler returned');
@@ -124,6 +146,7 @@ try {
         error: result.error ? { code: result.error.code, message: result.error.message } : null,
       }),
     );
+    writeSync(1, 'INTERRUPT_READY\\n');
     process.emit('SIGINT');
     throw new Error('signal handler returned');
   }
@@ -136,6 +159,7 @@ try {
       lockPath,
     ]);
     await waitFor(logFile, 'started');
+    writeSync(1, 'INTERRUPT_READY\\n');
     process.emit('SIGINT');
     process.emit('SIGTERM');
     await launch([join(scriptDir, 'second.mjs'), startedFile]);
@@ -151,7 +175,7 @@ try {
 }
 
 function pipeDriverSource() {
-  return `import { existsSync, readFileSync } from 'node:fs';
+  return `import { existsSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { acquireWorkspaceLocks, launch } from ${JSON.stringify(contractHref)};
@@ -182,6 +206,7 @@ try {
   if (!Number.isInteger(writerPid) || writerPid <= 0 || !alive(writerPid)) {
     throw new Error('writer exited with its parent');
   }
+  writeSync(1, 'INTERRUPT_READY\\n');
   process.emit('SIGINT');
   await pending;
   await new Promise(() => {});
@@ -230,18 +255,18 @@ function stopPid(pid) {
 }
 
 function waitForText(file, text) {
-  return new Promise((resolve, reject) => {
+  let watcher;
+  const ready = new Promise((resolve, reject) => {
     let settled = false;
     const finish = () => {
-      if (settled || !existsSync(file)) return false;
+      if (settled || !existsSync(file)) return;
       const body = readFileSync(file, 'utf8');
-      if (!body.includes(text)) return false;
+      if (!body.includes(text)) return;
       settled = true;
       watcher.close();
       resolve(body);
-      return true;
     };
-    const watcher = watch(dirname(file), finish);
+    watcher = watch(dirname(file), finish);
     watcher.on('error', (error) => {
       if (settled) return;
       settled = true;
@@ -250,19 +275,44 @@ function waitForText(file, text) {
     });
     finish();
   });
+  return { ready, close: () => watcher.close() };
 }
 
-function runNode(script, args, stdio) {
+function runNode(script, args, stdio, pidFiles = []) {
   const child = spawn(process.execPath, [script, ...args], {
     stdio,
     windowsHide: true,
   });
   let stdout = '';
   let stderr = '';
+  let failure;
+  let finished = false;
+  let stopArmed = false;
+  let timer;
+  const kill = () => {
+    for (const file of pidFiles) {
+      if (existsSync(file)) stopPid(Number(readFileSync(file, 'utf8')));
+    }
+    stopPid(child.pid);
+  };
+  const watchdog = (phase) => {
+    failure = new Error(`driver hung during ${phase}\n${stdout}\n${stderr}`);
+    kill();
+  };
+  const armStop = () => {
+    if (stopArmed || finished) return;
+    stopArmed = true;
+    clearTimeout(timer);
+    // This bounds signal handling only; startup has a separate safety net.
+    timer = setTimeout(() => watchdog('interrupt'), stopLimit);
+  };
+  // Startup is not the interrupt operation. This is only a hang safety net.
+  timer = setTimeout(() => watchdog('startup'), startupLimit);
   if (child.stdout) {
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (data) => {
       stdout += data;
+      if (stdout.includes('INTERRUPT_READY\n')) armStop();
     });
   }
   if (child.stderr) {
@@ -272,27 +322,32 @@ function runNode(script, args, stdio) {
     });
   }
   const closed = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new Error(`driver hung\n${stdout}\n${stderr}`));
-    }, 20_000);
     child.once('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
+      failure ??= error;
     });
     child.once('close', (code, signal) => {
+      finished = true;
       clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr });
+      running.delete(stop);
+      if (failure) reject(failure);
+      else resolve({ code, signal, stdout, stderr });
     });
   });
-  return { child, closed };
+  const stop = async () => {
+    if (!finished) kill();
+    await closed.catch(() => {});
+  };
+  running.add(stop);
+  return { child, closed, armStop };
 }
 
 function locksHeld(dirs) {
   return dirs.every((dir) => existsSync(join(dir, '.contract-lock')));
 }
 
-describe('contract driver interrupt', () => {
+// Two sequential starts can each use 180 s for startup and 30 s for interrupt; 60 s remains
+// for setup and cleanup. These are hang guards, not speed requirements.
+describe('contract driver interrupt', { timeout: 2 * (startupLimit + stopLimit) + 60_000 }, () => {
   it('releases every lock when a signal arrives with no runners', async () => {
     const root = scratch('trialkit-contract-signal-');
     const dirs = ['first', 'second'].map((name) => join(root, name));
@@ -313,12 +368,13 @@ process.send('ready');
     );
     for (const signal of ['SIGINT', 'SIGTERM']) {
       for (const dir of dirs) mkdirSync(dir, { recursive: true });
-      const { child, closed } = runNode(script, [], ['ignore', 'pipe', 'pipe', 'ipc']);
+      const { child, closed, armStop } = runNode(script, [], ['ignore', 'pipe', 'pipe', 'ipc']);
       await new Promise((resolve, reject) => {
         child.once('error', reject);
         child.once('message', resolve);
         child.once('exit', (code) => reject(new Error(`child exited before ready: ${code}`)));
       });
+      armStop();
       expect(locksHeld(dirs)).toBe(true);
       child.send(signal);
       const result = await closed;
@@ -340,6 +396,7 @@ process.send('ready');
       join(root, 'driver.mjs'),
       ['interrupt', dirs[0], dirs[1], root, pidFile, logFile, startedFile, resultFile],
       ['ignore', 'pipe', 'pipe'],
+      [pidFile],
     );
     try {
       const result = await closed;
@@ -370,6 +427,7 @@ process.send('ready');
       driver,
       [root, runner, writer, leaderFile, pidFile, logFile],
       ['ignore', 'pipe', 'pipe'],
+      [pidFile],
     );
     try {
       const result = await closed;
@@ -406,26 +464,49 @@ process.send('ready');
         },
       );
       let ready = false;
+      let failure;
+      let timer;
+      const killGroup = () => {
+        if (leader.pid && alive(-leader.pid)) process.kill(-leader.pid, 'SIGKILL');
+      };
+      const stopped = new Promise((resolve, reject) => {
+        leader.once('error', (error) => {
+          failure = error;
+        });
+        leader.once('close', (_code, signal) => {
+          clearTimeout(timer);
+          if (failure) reject(failure);
+          else resolve(signal);
+        });
+      });
+      const stop = async () => {
+        killGroup();
+        await stopped.catch(() => {});
+      };
+      running.add(stop);
+      // The startup guard is separate from the real process-tree termination operation.
+      timer = setTimeout(() => {
+        failure = new Error('supervisor did not start');
+        killGroup();
+      }, startupLimit);
       leader.stdout.once('data', (chunk) => {
         ready = chunk.toString().trim() === 'ready';
+        clearTimeout(timer);
+        // A live worker holds stdout open. Bound only the operation after its ready signal.
+        timer = setTimeout(() => {
+          failure = new Error('worker did not release stdout');
+          killGroup();
+        }, stopLimit);
         if (cause === 'driver pipe closes') leader.stdin.end();
         else leader.kill('SIGKILL');
       });
-      // A live worker holds stdout open; this watchdog bounds a broken supervisor.
-      let timer;
       try {
-        const stopped = new Promise((resolve, reject) => {
-          leader.once('error', reject);
-          leader.once('close', (_code, signal) => resolve(signal));
-          timer = setTimeout(() => {
-            if (leader.pid && alive(-leader.pid)) process.kill(-leader.pid, 'SIGKILL');
-            reject(new Error('worker did not release stdout'));
-          }, 20_000);
-        });
         expect(await stopped).toBe('SIGKILL');
         expect(ready).toBe(true);
       } finally {
         clearTimeout(timer);
+        await stop();
+        running.delete(stop);
       }
     },
   );
@@ -499,13 +580,21 @@ process.send('ready');
     install(root);
     const pidFile = join(root, 'writer.pid');
     const logFile = join(root, 'writer.log');
-    const { child, closed } = runNode(
+    const { child, closed, armStop } = runNode(
       join(root, 'runner.mjs'),
       [join(root, 'writer.mjs'), pidFile, logFile, lock],
       ['ignore', 'pipe', 'pipe'],
+      [pidFile],
     );
+    const writer = waitForText(logFile, 'started');
     try {
-      await waitForText(logFile, 'started');
+      await Promise.race([
+        writer.ready,
+        closed.then(() => {
+          throw new Error('runner exited before writer was ready');
+        }),
+      ]);
+      armStop();
       const writerPid = Number(readFileSync(pidFile, 'utf8'));
       child.kill('SIGKILL');
       const result = await closed;
@@ -513,6 +602,7 @@ process.send('ready');
       expect(alive(writerPid)).toBe(true);
       expect(readFileSync(logFile, 'utf8')).not.toContain('unlocked');
     } finally {
+      writer.close();
       if (existsSync(pidFile)) stopPid(Number(readFileSync(pidFile, 'utf8')));
     }
   });

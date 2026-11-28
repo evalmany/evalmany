@@ -235,7 +235,8 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
 
         # A real 10 ms wait: the trial must time out before the task attaches.
         await run_eval(single_case_eval(task), trial_timeout_ms=10)
-        await asyncio.wait_for(late.wait(), timeout=5)
+        # The 10 ms timer ended the trial. 120 s only waits for the task to record that.
+        await asyncio.wait_for(late.wait(), timeout=120)
 
         assert errors == []
 

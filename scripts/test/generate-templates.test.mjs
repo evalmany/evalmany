@@ -258,7 +258,8 @@ describe('generateTemplates', () => {
         'const entry = process.argv[1]; Object.defineProperty(process, "argv", { get() { throw new Error("import read argv"); } }); await import(entry);',
         pathToFileURL(join(link, 'scripts/generate-templates.mjs')).href,
       ],
-      { cwd: repoRoot, encoding: 'utf8' },
+      // One Node process has a 120 s hang guard. The Vitest limit is longer.
+      { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 },
     );
     // Importing it through a link must not inspect CLI arguments or run generation.
     expect(stdout).toBe('');
@@ -293,6 +294,8 @@ describe('generateTemplates', () => {
       {
         cwd: root,
         encoding: 'utf8',
+        // One generator process has a 120 s hang guard. The Vitest limit is longer.
+        timeout: 120_000,
       },
     );
     expect(result.error).toBeUndefined();

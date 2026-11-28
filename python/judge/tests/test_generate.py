@@ -325,8 +325,10 @@ def test_the_cancellation_and_process_control_pass_through_unwrapped(
 
 def test_cancelling_the_task_cancels_the_model_call() -> None:
     state = {"cancelled": False}
+    entered = asyncio.Event()
 
     async def generate(request: ModelRequest) -> ModelReply:
+        entered.set()
         try:
             await asyncio.Event().wait()
         except asyncio.CancelledError:
@@ -338,10 +340,15 @@ def test_cancelling_the_task_cancels_the_model_call() -> None:
         task = asyncio.ensure_future(
             generate_cases(model=from_function("fake:x", generate), source=SOURCE, count=1)
         )
-        await asyncio.sleep(0.01)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        try:
+            await entered.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     asyncio.run(call())
 

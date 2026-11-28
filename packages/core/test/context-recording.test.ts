@@ -213,6 +213,7 @@ describe('ctx.attach', () => {
   it('does nothing after the trial ended, also for a value that is not JSON', async () => {
     const release = Promise.withResolvers<void>();
     const late = Promise.withResolvers<unknown>();
+    // A real trial timeout ends the task before its late attachment.
     await runEval(
       single(async (_, ctx) => {
         await release.promise;

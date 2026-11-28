@@ -47,6 +47,8 @@ describe('lintWorkflows', () => {
     const { ok, lines, calls } = result;
 
     expect(calls.map(({ options }) => options.cwd)).toEqual([root, root]);
+    // Two 120 s hang guards. The Vitest limit allows both plus 60 s.
+    expect(calls.map(({ options }) => options.timeout)).toEqual([120_000, 120_000]);
     expect(ok).toBe(true);
     expect(lines).toEqual([]);
   });

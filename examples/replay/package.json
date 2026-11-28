@@ -5,7 +5,7 @@
   "description": "Example: record and replay the OpenAI client's HTTP calls against a local server. The default path is offline and calls no hosted model.",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=8",
     "replay": "node scripts/replay.ts",
     "record": "node scripts/record.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"

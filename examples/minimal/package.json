@@ -5,7 +5,7 @@
   "description": "Example app: one model call that classifies and summarizes a support ticket, and one Vitest eval of it in the test form: exact checks and a rubric judge, recorded once and replayed.",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=8",
     "record": "vitest run --mode record",
     "report": "trialkit report eval-results",
     "typecheck": "tsc -p tsconfig.json --noEmit"

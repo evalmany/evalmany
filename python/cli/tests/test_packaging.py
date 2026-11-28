@@ -126,6 +126,8 @@ def test_source_build_rejects_commit_without_the_action(tmp_path: Path) -> None:
     assert not list((tmp_path / "dist").glob("*.whl"))
 
 
+# Two 180 s builds and two 30 s Git probes, plus 60 s for setup and archive inspection.
+@pytest.mark.timeout(2 * 180 + 2 * 30 + 60)
 def test_wheel_and_sdist_embed_release_commit(tmp_path: Path) -> None:
     uv = shutil.which("uv")
     assert uv is not None

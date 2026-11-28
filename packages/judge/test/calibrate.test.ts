@@ -1,5 +1,5 @@
 import { runEval, type Scorer, type Span, wilson } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { calibrate, classifierJudge, type LabeledOutput, rubricJudge } from '../src/index.js';
 import {
   aCase,
@@ -565,8 +565,8 @@ describe('calibrate: signal and time limit', () => {
     expect(calls).toBe(0);
   });
 
-  // This test is about a real timer: a call that never answers ends when the time limit passes.
-  // The limit is 20 ms, so the test stays short.
+  // A real timer ends the blocked call. Freeze the accounting clock so passing calls do not race
+  // a wall-clock deadline while the machine is descheduled.
   it('lists a call that takes longer than trialTimeoutMs, even when it ignores the signal', async () => {
     const judge: Scorer<string, string, string> = {
       name: 'hanging',
@@ -576,7 +576,10 @@ describe('calibrate: signal and time limit', () => {
         return { value: 1, pass: true };
       },
     };
-    const report = await calibrate(judge, humans(3), { trialTimeoutMs: 20 });
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const report = await calibrate(judge, humans(3), { trialTimeoutMs: 20 }).finally(() =>
+      clock.mockRestore(),
+    );
     expect(report.n).toBe(2);
     expect(report.errors).toHaveLength(1);
     expect(report.errors[0]?.caseId).toBe('c2');
@@ -910,6 +913,7 @@ describe('calibrate: repeats', () => {
   });
 
   it('lists a later call that times out, with the timeout, and makes no further call', async () => {
+    // A real timer ends the blocked second call; the controlled clock protects the passing first.
     const calls: number[] = [];
     const judge: Scorer<string, string, string> = {
       name: 'hanging',
@@ -920,10 +924,11 @@ describe('calibrate: repeats', () => {
         return { value: 1, pass: true };
       },
     };
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled, {
       repeats: 3,
       trialTimeoutMs: 20,
-    });
+    }).finally(() => clock.mockRestore());
     expect(calls).toEqual([1, 2]);
     expect(report.n).toBe(1);
     expect(report.stability?.errors).toHaveLength(1);

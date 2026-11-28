@@ -8,12 +8,12 @@ import { main } from '../src/cli.js';
 import type { Comparison, EvalComparison, History, HistoryRun } from '../src/index.js';
 
 /**
- * The limit of a hook that builds a fixture. Vitest stops a hook after 10 s. A fixture is up to 50
- * runs of `runEval` that write files one after the other, because the fake clock is global. That
- * takes about 1 s, and more than 10 s on a CI core that other jobs share. The limit ends a hang; it
- * does not bound the work.
+ * Hang guard for fixture construction and the property checks that use it. A fixture is up to 50
+ * runs of `runEval` that write files one after the other, because the fake clock is global. The
+ * guard matches the root test limit (three 120 s children plus 60 s) so load cannot stop that work
+ * early. It does not bound speed.
  */
-export const FIXTURE_LIMIT_MS = 120_000;
+export const FIXTURE_LIMIT_MS = 3 * 120_000 + 60_000;
 
 /**
  * Makes a temporary directory before the tests of a file, calls `build` with it, and removes it

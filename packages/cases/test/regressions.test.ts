@@ -1,10 +1,12 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { tempFolder } from './helpers.js';
 
 const corpus = new URL('../../../spec/fixtures/read-case-files/', import.meta.url);
+const execFileAsync = promisify(execFile);
 
 describe('case-file bytes and module-relative parser lookup', () => {
   it('keeps real CRLF and lone CR fixture bytes across checkout', () => {
@@ -19,7 +21,10 @@ describe('case-file bytes and module-relative parser lookup', () => {
   });
 
   for (const format of ['esm', 'cjs']) {
-    it(`loads installed peers from the built ${format} module with an empty cwd`, () => {
+    // The child has 120 s; 60 s remains for setup and cleanup.
+    it(`loads installed peers from the built ${format} module with an empty cwd`, {
+      timeout: 120_000 + 60_000,
+    }, async () => {
       const directory = tempFolder('trialkit-parser-cwd-');
       const yaml = new URL(`../dist/${format}/yaml.js`, import.meta.url).href;
       const toml = new URL(`../dist/${format}/toml.js`, import.meta.url).href;
@@ -43,11 +48,13 @@ describe('case-file bytes and module-relative parser lookup', () => {
       `;
       const scriptPath = join(directory, 'read.mjs');
       writeFileSync(scriptPath, script);
-      const output = execFileSync(process.execPath, [scriptPath], {
+      const { stdout } = await execFileAsync(process.execPath, [scriptPath], {
         cwd: directory,
         encoding: 'utf8',
+        timeout: 120_000,
+        killSignal: 'SIGKILL',
       });
-      const rows = JSON.parse(output) as { input: string }[][];
+      const rows = JSON.parse(stdout) as { input: string }[][];
       expect(rows.map((cases) => cases[0]?.input)).toEqual([
         'first line\nsecond line\n',
         'one\ntwo\n',

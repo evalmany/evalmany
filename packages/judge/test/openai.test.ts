@@ -5,7 +5,7 @@ import OpenAI5Min from 'openai5-min';
 import OpenAI6 from 'openai6';
 import OpenAI6Min from 'openai6-min';
 import OpenAI7Min from 'openai7-min';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { type OpenaiChatClient, type OpenaiModelOptions, openaiModel } from '../src/openai.js';
 import {
   chatCompletion,
@@ -326,7 +326,9 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
   });
 
   it('gives the request to the SDK with the signal, and an abort reaches the HTTP call', async () => {
+    const { promise: started, resolve: requestStarted } = Promise.withResolvers<void>();
     const { fetch, requests } = fakeFetch(({ signal }) => {
+      requestStarted();
       const { promise, reject } = Promise.withResolvers<Response>();
       signal?.addEventListener('abort', () =>
         reject(new DOMException('The operation was aborted.', 'AbortError')),
@@ -337,13 +339,23 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     const controller = new AbortController();
 
     const pending = model.generate({ messages }, controller.signal);
-    await vi.waitFor(() => expect(requests).toHaveLength(1));
-    const { signal: requestSignal } = onlyRequest(requests);
-    expect(requestSignal?.aborted).toBe(false);
-    controller.abort();
+    try {
+      await Promise.race([
+        started,
+        pending.then(() => {
+          throw new Error('the model completed before starting the request');
+        }),
+      ]);
+      expect(requests).toHaveLength(1);
+      const { signal: requestSignal } = onlyRequest(requests);
+      expect(requestSignal?.aborted).toBe(false);
+      controller.abort();
 
-    await expect(pending).rejects.toThrow(/aborted/i);
-    expect(requestSignal?.aborted).toBe(true);
+      await expect(pending).rejects.toThrow(/aborted/i);
+      expect(requestSignal?.aborted).toBe(true);
+    } finally {
+      controller.abort();
+    }
   });
 
   it('sends no request when the signal is already aborted', async () => {

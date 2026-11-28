@@ -6,13 +6,14 @@ two languages; these tests name each rule.
 
 from __future__ import annotations
 
-import time
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from trialkit.core import CaseResult, RunCompleted, RunStarted, ScoreEvent, TrialCompleted
 from trialkit.core.internal import utf16_order
+from trialkit.report_mlflow import _mapping as mapping_module
 from trialkit.report_mlflow._mapping import (
     _cut,
     _short_hash,
@@ -264,9 +265,13 @@ class TestMillis:
             "2026-01-01T00:00:00+25:00",
         ],
     )
-    def test_gives_the_current_time_for_text_that_is_no_time(self, text: str) -> None:
-        before = time.time_ns() // 1_000_000
-        assert millis(text) >= before
+    def test_gives_the_current_time_for_text_that_is_no_time(
+        self, text: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            mapping_module, "time", SimpleNamespace(time_ns=lambda: 1_767_225_600_123_456_789)
+        )
+        assert millis(text) == 1_767_225_600_123
 
 
 class TestRunTagsAndParams:

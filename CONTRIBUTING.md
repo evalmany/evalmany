@@ -42,7 +42,7 @@ For workflows written by `trialkit init`, follow [Dataset changes](docs/guide.md
 | lint             | `pnpm lint`             | Biome and ruff, including formatting. Biome warnings fail; informational diagnostics are advice.                                                                |
 | typecheck        | `pnpm typecheck`        | Workspace path mappings and TypeScript checks for packages, examples and the site; strict mypy for Python packages and the pytest example.                      |
 | build            | `pnpm build`            | ESM output for each package, and CommonJS where a `tsconfig.cjs.json` exists.                                                                                   |
-| test             | `pnpm test`             | Vitest for packages and scripts, the example tests and pytest under xdist. Includes action tests, init goldens and actionlint.                                  |
+| test             | `pnpm test`             | Vitest for packages and scripts, serial example tests and pytest under xdist. Includes action tests, init goldens and actionlint.                               |
 | coverage         | `pnpm coverage`         | Vitest and pytest coverage reports, with no threshold. Outside `pnpm check`.                                                                                    |
 | verify:packages  | `pnpm verify:packages`  | Package and Python distribution policy and packed consumers; see the [script header](scripts/verify-packages.mjs).                                              |
 | smoke            | `pnpm smoke`            | Peer-free runtime-neutral entries in Node.js, Bun and Deno, plus file readers.                                                                                  |
@@ -53,6 +53,9 @@ For workflows written by `trialkit init`, follow [Dataset changes](docs/guide.md
 | check:changed    | `pnpm check:changed`    | The expected `vitest run --changed` selection for changes to support-triage.                                                                                    |
 
 There is no task orchestrator: the root scripts run the pnpm and uv workspaces directly.
+
+The examples run one at a time because each caps its own workers; parallel examples would multiply those caps.
+The pytest plugin tests and the other tests that start pytest run serially in a separate session.
 
 - The lowest-runtime jobs also test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
 - A missing Bun, Deno or Python test dependency fails CI; it never skips. The pytest plugin wheel test builds offline.

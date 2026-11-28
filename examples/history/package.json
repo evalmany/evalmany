@@ -5,7 +5,7 @@
   "description": "Example: generate baseline and pull-request histories with @trialkit/core, build a trend report with trialkit report, and gate a pull request with trialkit compare --fail-on-regression.",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=8",
     "history": "node scripts/history.ts",
     "history:pass": "node scripts/history.ts --pass",
     "typecheck": "tsc -p tsconfig.json --noEmit"

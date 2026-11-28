@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,8 +14,12 @@ function pytestTimeout(text) {
 }
 
 describe('the pytest safety net', () => {
-  it('limits a hung test and detects a removed limit', () => {
-    const text = readFileSync(join(root, 'pyproject.toml'), 'utf8');
+  it.each([
+    'pyproject.toml',
+    'examples/metric-recipes/pyproject.toml',
+    'examples/quickstart-pytest/pyproject.toml',
+  ])('%s limits a hung test and detects a removed limit', (file) => {
+    const text = readFileSync(join(root, file), 'utf8');
     expect(pytestTimeout(text)).toBe(300);
     expect(pytestTimeout(text.replace(/^timeout\s*=\s*300\s*$/m, ''))).toBeNaN();
   });
@@ -43,6 +47,56 @@ describe('the pytest worker cap', () => {
       expect(pytest).toMatch(/\s--maxprocesses=8\b/);
     },
   );
+
+  it('runs nested pytest sessions in a serial lane without omitting their files', () => {
+    const { test } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    const commands = test.split('&&').map((command) => command.trim());
+    const pytest = commands.filter((command) => command.startsWith('uv run pytest '));
+    expect(pytest).toHaveLength(2);
+    const [parallel, serial] = pytest;
+    for (const path of [
+      'python/pytest/tests',
+      'python/core/tests/test_boundary_regressions.py',
+      'python/cli/tests/test_init_e2e.py',
+    ]) {
+      expect(parallel.split(' ')).toContain(`--ignore=${path}`);
+      expect(serial.split(' ')).toContain(path);
+    }
+    expect(parallel).toMatch(/\s-n auto\b/);
+    expect(parallel).toMatch(/\s--maxprocesses=8\b/);
+    expect(serial).not.toMatch(/\s(?:-n|--numprocesses)(?:\s|=)/);
+  });
+});
+
+describe('example runner limits', () => {
+  it('runs examples serially so their worker caps do not multiply', () => {
+    const { test } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    const example = test.split('&&').find((command) => command.includes('./examples/*'));
+    expect(example).toMatch(/--workspace-concurrency=1\b/);
+    expect(example.replace('--workspace-concurrency=1', '')).not.toMatch(
+      /--workspace-concurrency=1\b/,
+    );
+  });
+
+  it('caps every example Vitest test command', () => {
+    const examples = readdirSync(join(root, 'examples'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(root, 'examples', entry.name, 'package.json'))
+      .filter(existsSync);
+    const commands = examples
+      .map((file) => JSON.parse(readFileSync(file, 'utf8')).scripts?.test)
+      .filter((command) => typeof command === 'string' && command.includes('vitest run'));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) {
+      expect(command).toMatch(/\bvitest run\s+--maxWorkers=8\b/);
+      expect(command.replace('--maxWorkers=8', '')).not.toMatch(/\bvitest run\s+--maxWorkers=8\b/);
+    }
+  });
+
+  it('runs the nested Studio Vitest fixture in one fork', async () => {
+    const options = await testOptions('packages/studio/test/fixtures/test-form/vitest.config.mjs');
+    expect(options.maxWorkers).toBe(1);
+  });
 });
 
 /** The Vitest configs of the repository that Git tracks or would track, relative to the root. */
@@ -75,14 +129,17 @@ describe('the Vitest configs of the repository', () => {
     expect((await testOptions(file)).pool).toBe('forks');
   });
 
-  // The default limits (5 s for a test, 10 s for a hook) failed tests that take 55 ms when the
-  // machine was busy. The contract workspaces keep their short limits on purpose: they test that
-  // the adapters turn the limits of the runner off.
-  it('the root config has limits that only a hung test or hook reaches', async () => {
-    const { testTimeout, hookTimeout } = await testOptions('vitest.config.ts');
-
-    expect(testTimeout).toBeGreaterThanOrEqual(30_000);
-    expect(hookTimeout).toBeGreaterThanOrEqual(60_000);
+  // Each parent limit is its sequential child hang guards plus 60 s. Contract workspaces retain
+  // their deliberately short limits to test that adapters turn those limits off.
+  it.each([
+    ['vitest.config.ts', 3 * 120_000 + 60_000, 120_000 + 60_000],
+    ['examples/metric-recipes/vitest.config.ts', 3 * 120_000 + 60_000, 120_000],
+    ['examples/history/vitest.config.ts', 120_000 + 60_000, 120_000],
+    ['examples/config-from-db/vitest.config.ts', 120_000 + 60_000, 120_000],
+  ])('%s leaves room for child deadlines', async (file, testLimit, hookLimit) => {
+    const { testTimeout, hookTimeout } = await testOptions(file);
+    expect(testTimeout).toBe(testLimit);
+    expect(hookTimeout).toBe(hookLimit);
   });
 
   // A package that imported another one by name ran the build of that package (`dist`), so after an

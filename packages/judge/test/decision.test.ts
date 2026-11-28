@@ -484,8 +484,10 @@ it('writes a decision score that trialkit report reads', async () => {
     const path = join(dir, 'run.jsonl');
     writeFileSync(path, lines.join(''));
     const cli = fileURLToPath(new URL('../../cli/dist/esm/bin.js', import.meta.url));
+    // The report process has 120 s. The Vitest limit is three such children plus 60 s.
     const report = execFileSync(process.execPath, [cli, 'report', path, '--format', 'json'], {
       encoding: 'utf8',
+      timeout: 120_000,
     });
     expect(report).toContain('decision-report');
   } finally {

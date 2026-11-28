@@ -437,7 +437,10 @@ describe('the files of a tarball', () => {
 });
 
 describe('the packed CLI action pin', () => {
-  it('accepts a commit with the action and rejects bad or absent pins', () => {
+  // Four Git commands and three archives, each limited to 120 s, plus 60 s for the checks.
+  it('accepts a commit with the action and rejects bad or absent pins', {
+    timeout: 4 * 120_000 + 3 * 120_000 + 60_000,
+  }, () => {
     const root = scratch('verify-action-pin-');
     const git = (...args) =>
       execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 120_000 });

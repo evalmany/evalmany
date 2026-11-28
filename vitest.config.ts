@@ -31,12 +31,10 @@ export default defineConfig({
     // run took 519 s, and 16 tests that wait for a child process timed out; with 8 it took 52 s and
     // all passed. So the count stays between 3 and 8.
     maxWorkers: workerCount(availableParallelism()),
-    // Safety nets for a test or a hook that hangs, not bounds on speed. The defaults (5 s and 10 s)
-    // failed on a busy machine: a test that takes 55 ms was stopped at 5 s, and so was the hook that
-    // writes the histories of the CLI tests. Do not rely on these numbers. A test about a limit
-    // sets its own, in the option that the limit belongs to (`trialTimeoutMs`).
-    testTimeout: 60_000,
-    hookTimeout: 120_000,
+    // A test may run three sequential 120 s children; leave 60 s for setup and cleanup. Hooks
+    // get 120 s for their child plus 60 s. These are hang guards, not speed requirements.
+    testTimeout: 3 * 120_000 + 60_000,
+    hookTimeout: 120_000 + 60_000,
     coverage: {
       provider: 'v8',
       reporter: ['text'],

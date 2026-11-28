@@ -7,10 +7,9 @@ export default defineConfig({
     pool: 'forks',
     // The verbose reporter prints the trial counts under each test.
     reporters: ['verbose'],
-    // Safety nets for a test or a hook that hangs, not bounds on speed. The same as the root config:
-    // a busy machine stopped a fast test on the default 5 s. A call of the CLI in src/history.ts has
-    // a shorter limit, so a CLI that hangs fails with a reason before these nets.
-    testTimeout: 60_000,
+    // One test child has a 120 s hang guard; 60 s remains for setup and cleanup.
+    // No hook starts a child. These are hang guards, not speed requirements.
+    testTimeout: 120_000 + 60_000,
     hookTimeout: 120_000,
   },
 });

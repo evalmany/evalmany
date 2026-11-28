@@ -78,7 +78,8 @@ async def test_scorer_usage_in_test_form() -> None:
 
 @asynctest
 async def test_concurrent_scorers_keep_task_and_scorer_usage_separate() -> None:
-    barrier = threading.Barrier(2, timeout=5)
+    # The barrier proves overlap; 120 s is only a scheduling guard.
+    barrier = threading.Barrier(2, timeout=120)
 
     def task(value: str, ctx: TrialContext) -> str:
         ctx.add_usage(input_tokens=5, cost=0.1)
@@ -97,10 +98,14 @@ async def test_concurrent_scorers_keep_task_and_scorer_usage_separate() -> None:
             return ScoreValue(1, passed=True)
 
     reporter = MemoryReporter()
-    result = await run_eval(
-        single_case_eval(task, scorers=[Counting("one"), Counting("two")]),
-        reporters=[reporter],
-    )
+    try:
+        result = await run_eval(
+            single_case_eval(task, scorers=[Counting("one"), Counting("two")]),
+            reporters=[reporter],
+            trial_timeout_ms=240_000,
+        )
+    finally:
+        barrier.abort()
 
     assert result.cases[0].outcome == "pass"
     assert result.cases[0].trials[0].usage == TokenUsage(105, 200)

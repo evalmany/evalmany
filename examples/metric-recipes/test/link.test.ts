@@ -34,10 +34,12 @@ describe('a command started through a linked folder', () => {
     ['real/ifeval.ts', ['--bogus'], 'Unknown option "--bogus"'],
     ['real/ifeval-generate.ts', [], 'needs --paid'],
   ])('%s runs, and refuses %j', (file, args, message) => {
+    // One command has a 120 s hang guard. The file limit allows three of those plus 60 s.
     const result = spawnSync(process.execPath, [join(link, file), ...args], {
       cwd: root,
       encoding: 'utf8',
       env: { ...process.env, CI: '' },
+      timeout: 120_000,
     });
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);

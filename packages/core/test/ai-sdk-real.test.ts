@@ -161,6 +161,8 @@ describe.each(['ai6', 'ai'])('spansOfAiSdk with %s', (packageName) => {
         ).toEqual([1, 2, 1]);
       }
     },
+    // The eval has a 120 s trial limit; imports and stream setup get another 120 s.
+    120_000 + 120_000,
   );
 });
 
@@ -243,5 +245,7 @@ describe('spansOfAiSdk with an ai6 deferred tool', () => {
         { role: 'assistant', parts: [{ type: 'text', content: 'done' }] },
       ]);
     },
+    // SDK imports and stream completion have a 180 s hang guard.
+    180_000,
   );
 });

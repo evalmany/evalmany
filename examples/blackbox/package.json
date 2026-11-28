@@ -5,7 +5,7 @@
   "description": "Example app: a black-box eval of a small HTTP service. A deterministic fake model routes a support note. The eval calls the service over HTTP. A failed setup skips the cases and fails the run.",
   "type": "module",
   "scripts": {
-    "test": "vitest run --project local",
+    "test": "vitest run --maxWorkers=8 --project local",
     "blackbox": "vitest run --project remote",
     "serve": "node src/main.ts",
     "report": "trialkit report eval-results",

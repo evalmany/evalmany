@@ -38,6 +38,7 @@ it.each([
   };
   studio = await startStudio('unused');
   let page = '';
+  // The server is already listening. The wait below is only for the rendered page.
   await vi.waitFor(
     async () => {
       const response = await fetch(`${studio?.address}/workspace`, {
@@ -47,7 +48,7 @@ it.each([
       page = await response.text();
       expect(page).toContain('invalid child load result');
     },
-    { interval: 50, timeout: 5_000 },
+    { interval: 50, timeout: 60_000 },
   );
   expect(page).not.toContain('name="case.0.id"');
 });
@@ -67,6 +68,7 @@ it('accepts the form of a large structured store that loaded successfully', asyn
   };
   studio = await startStudio('unused');
   let page = '';
+  // The server is already listening. The wait below is only for the rendered page.
   await vi.waitFor(
     async () => {
       const response = await fetch(`${studio?.address}/workspace`, {
@@ -75,7 +77,7 @@ it('accepts the form of a large structured store that loaded successfully', asyn
       page = await response.text();
       expect(page).toContain('name="case.2999.id"');
     },
-    { interval: 50, timeout: 20_000 },
+    { interval: 50, timeout: 60_000 },
   );
   const form = new URLSearchParams({ 'config.0': 'candidate', trials: '1' });
   const version = /name="version" value="([^"]+)"/.exec(page)?.[1];

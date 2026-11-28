@@ -20,11 +20,8 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-// `spawnSync` blocks the worker, so Vitest's test timer cannot fire while a runner runs. The
-// `timeout` of each spawn is what stops a hung runner (it kills the process and the test fails with
-// ETIMEDOUT). A test spawns two runners, so two timeouts fit under the 180 s test limit, which is
-// the outer net for everything else. All are far above the 0.3-2 s of a runner on an idle machine
-// and far below a hang: they are not bounds on speed.
+// Each runner has a hang guard. The enclosing test also needs time for both runners, project setup
+// and cleanup; none of these limits is a speed requirement.
 const RUNNER_TIMEOUT_MS = 80_000;
 function response(model: string): object {
   if (model === 'openai') {
@@ -161,6 +158,6 @@ it.each([
     expect(readFileSync(cassettePath, 'utf8')).toBe(cassetteText);
     expect(readFileSync(join(root, 'fetch.log'), 'utf8')).toBe(fetchLog);
   },
-  // The outer net, above the two spawn timeouts: see RUNNER_TIMEOUT_MS.
-  180_000,
+  // Two 80 s runners plus 120 s for setup and cleanup.
+  2 * RUNNER_TIMEOUT_MS + 120_000,
 );

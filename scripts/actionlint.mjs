@@ -31,7 +31,8 @@ export function lintWorkflows(
   files,
   { cwd = repoRoot, env = process.env, spawn = spawnSync, log = console.log } = {},
 ) {
-  const options = { cwd, encoding: 'utf8' };
+  // Two calls, each with a 120 s hang guard. Callers that wait on this function allow both plus 60 s.
+  const options = { cwd, encoding: 'utf8', timeout: 120_000 };
   const probe = spawn('actionlint', ['-version'], options);
   if (probe.error?.code === 'ENOENT') {
     const ci = inCi(env);

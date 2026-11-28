@@ -10,9 +10,16 @@ import { poll, removeFolder } from './harness.js';
 
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url));
+const CLI_LIMIT_MS = 120_000;
 
-it('prints help and refuses invalid invocations with exit code 2', () => {
-  const help = spawnSync(process.execPath, ['--import', loader, bin, '-h'], { encoding: 'utf8' });
+// One help process and six invalid invocations, 120 s each, plus 60 s for the assertions.
+it('prints help and refuses invalid invocations with exit code 2', {
+  timeout: 7 * CLI_LIMIT_MS + 60_000,
+}, () => {
+  const help = spawnSync(process.execPath, ['--import', loader, bin, '-h'], {
+    encoding: 'utf8',
+    timeout: CLI_LIMIT_MS,
+  });
   expect(help.status).toBe(0);
   expect(help.stdout).toContain('trialkit-studio <file> [--port <n>]');
   for (const args of [
@@ -25,6 +32,7 @@ it('prints help and refuses invalid invocations with exit code 2', () => {
   ]) {
     const result = spawnSync(process.execPath, ['--import', loader, bin, ...args], {
       encoding: 'utf8',
+      timeout: CLI_LIMIT_MS,
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('Usage:');
@@ -34,10 +42,10 @@ it('prints help and refuses invalid invocations with exit code 2', () => {
 
 it('rejects a missing studio file without starting a server', () => {
   const missing = join(tmpdir(), `missing-studio-${process.pid}-${Date.now()}.mjs`);
-  // The timeout protects the test from the old behavior, which leaves the server listening.
+  // A missing file must exit. This only stops the old bug that leaves the server listening.
   const result = spawnSync(process.execPath, ['--import', loader, bin, missing], {
     encoding: 'utf8',
-    timeout: 5_000,
+    timeout: CLI_LIMIT_MS,
   });
   expect(result.status).toBe(2);
   expect(result.stderr).toContain(missing);
@@ -55,7 +63,7 @@ it('exits with code 1 when the loopback port is occupied', async () => {
     const result = spawnSync(
       process.execPath,
       ['--import', loader, bin, fixture, '--port', String(address.port)],
-      { encoding: 'utf8', timeout: 10_000 },
+      { encoding: 'utf8', timeout: CLI_LIMIT_MS },
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('EADDRINUSE');
@@ -83,7 +91,7 @@ it('reports a failed temporary-folder cleanup on CLI shutdown', async () => {
     cwd: folder,
     env: { ...process.env, TRIALKIT_STUDIO_TEST_STORE: store },
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout: CLI_LIMIT_MS,
   });
   try {
     expect(result.status).toBe(1);
@@ -111,7 +119,8 @@ it('prints the first load error to stderr', async () => {
       () => {
         expect(stderr).toContain('must default-export');
       },
-      { interval: 50, timeout: 5_000 },
+      // The load error is the signal that the process reached the check.
+      { interval: 50, timeout: 60_000 },
     );
   } finally {
     child.kill();
@@ -149,7 +158,8 @@ it.skipIf(process.platform === 'win32')(
           expect(typeof value.loadPid).toBe('number');
           pid = Number(value.loadPid);
         },
-        { interval: 50, timeout: 10_000 },
+        // loadPid is the signal that the child has started. The interrupt comes after it.
+        { interval: 50, timeout: 60_000 },
       );
       process.kill(pid, 0);
       child.kill('SIGINT');

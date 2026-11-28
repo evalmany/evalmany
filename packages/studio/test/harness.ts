@@ -2,7 +2,11 @@ import { rm } from 'node:fs/promises';
 import { vi } from 'vitest';
 import type { StudioServer } from '../src/server/server.js';
 
-/** Polls an observable condition without flooding the server; failures include the last value. */
+/**
+ * Polls an observable condition without flooding the server. Call it after the server is listening
+ * or the request under test has started. Sixty seconds is the observation allowance, and the
+ * Vitest limit is longer. Failures include the last value.
+ */
 export async function poll<T>(read: () => Promise<T>, ready: (value: T) => boolean): Promise<T> {
   let latest: T | undefined;
   await vi.waitFor(

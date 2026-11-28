@@ -5,7 +5,7 @@
   "description": "Example: draft eval cases from seed cases with generateCases and a fake model, write them to a YAML file for review, and read them back. Offline: no model, API key or network call.",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=8",
     "generate": "node scripts/generate.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

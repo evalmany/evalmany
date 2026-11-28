@@ -751,7 +751,7 @@ class TestCallInThread:
 
         def wait() -> bool:
             # The loop must run the callback; the wait's limit only protects a broken test.
-            return released.wait(10)
+            return released.wait(120)
 
         assert await call_in_thread(wait) is True
 
@@ -798,7 +798,8 @@ class TestCallInThread:
         gate = threading.Event()
 
         def late() -> str:
-            gate.wait(10)
+            if not gate.wait(120):
+                raise TimeoutError("the gate was not released")
             if fails:
                 raise ValueError("late")
             return "late"
@@ -814,7 +815,8 @@ class TestCallInThread:
             await waiter
         (worker,) = workers() - before
         gate.set()
-        await asyncio.to_thread(worker.join, 10)
+        await asyncio.to_thread(worker.join, 120)
+        assert not worker.is_alive()
         # The worker posted its answer before it ended. A future that is done refuses a second
         # answer, and the loop would give the refusal to its exception handler.
         await asyncio.sleep(0)
@@ -865,11 +867,12 @@ class TestCallInThread:
         def work() -> object:
             workers.append(threading.current_thread())
             entered.set()
-            release.wait(10)
+            if not release.wait(120):
+                raise TimeoutError("the release event was not set")
             return answer()  # A coroutine that nobody awaits: the loop must close it.
 
         waiting = asyncio.ensure_future(call_in_thread(work))
-        await asyncio.to_thread(entered.wait, 10)
+        assert await asyncio.to_thread(entered.wait, 120)
         waiting.cancel()
         with pytest.raises(asyncio.CancelledError):
             await waiting
@@ -878,7 +881,7 @@ class TestCallInThread:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             release.set()
-            await asyncio.to_thread(workers[0].join, 10)
+            await asyncio.to_thread(workers[0].join, 120)
             await asyncio.sleep(0)  # The loop closes the coroutine in its next turn.
             gc.collect()
 
@@ -895,19 +898,20 @@ class TestCallInThread:
         def work() -> int:
             workers.append(threading.current_thread())
             entered.set()
-            release.wait(10)
+            if not release.wait(120):
+                raise TimeoutError("the release event was not set")
             return 1
 
         async def abandon() -> None:
             waiting = asyncio.ensure_future(call_in_thread(work))
-            await asyncio.to_thread(entered.wait, 10)
+            assert await asyncio.to_thread(entered.wait, 120)
             waiting.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await waiting
 
         asyncio.run(abandon())  # The loop is closed when this returns.
         release.set()
-        workers[0].join(10)
+        workers[0].join(120)
 
         assert not workers[0].is_alive()
         assert failures == []

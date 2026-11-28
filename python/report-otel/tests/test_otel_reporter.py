@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import functools
 import inspect
 import json
-import threading
+import subprocess
+import sys
+import textwrap
 from collections.abc import Mapping, Sequence
 from typing import Any, TypeVar, cast
 
@@ -24,7 +25,7 @@ import pytest
 from opentelemetry import trace
 from opentelemetry.context import Context
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import Span, StatusCode, Tracer
 
@@ -39,6 +40,56 @@ from trialkit.core import Event, run_eval
 from trialkit.report_otel import otel_reporter
 
 T = TypeVar("T")
+
+# The exporter blocks until the child sets `release`. The parent kills the process if the run waits
+# for that exporter instead of letting the loop set `release` after the export has entered.
+_BLOCKING_EXPORTER = textwrap.dedent(
+    """
+    import asyncio
+    import threading
+
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
+
+    from python.core.tests.support import scripted_eval
+    from trialkit.core import run_eval
+    from trialkit.report_otel import otel_reporter
+
+    entered = threading.Event()
+    release = threading.Event()
+
+
+    class Blocking(SpanExporter):
+        def export(self, spans):
+            entered.set()
+            release.wait()
+            return SpanExportResult.SUCCESS
+
+
+    async def release_when_blocked():
+        await asyncio.get_running_loop().run_in_executor(None, entered.wait)
+        release.set()
+
+
+    async def main():
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(Blocking()))
+        definition, _ = scripted_eval({"a": ["pass"]})
+        try:
+            result, _ = await asyncio.gather(
+                run_eval(
+                    definition, reporters=[otel_reporter(tracer=provider.get_tracer("test"))]
+                ),
+                release_when_blocked(),
+            )
+        finally:
+            release.set()
+        assert result.reporter_errors == ()
+
+
+    asyncio.run(main())
+    """
+)
 
 FIXTURES = SPEC / "fixtures" / "otel-export"
 NAMES = [
@@ -387,37 +438,16 @@ class TestARealRun:
         }
         assert len(set(traces.values())) == 2
 
-    @asynctest
-    async def test_a_span_processor_that_blocks_does_not_stop_the_event_loop(self) -> None:
-        entered = threading.Event()
-        release = threading.Event()
-        released: list[bool] = []
-
-        class Blocking(SpanExporter):
-            def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-                entered.set()
-                # Only a failing test waits for the whole limit: if the reporter ran on the event
-                # loop, nothing could set `release`.
-                released.append(release.wait(timeout=30))
-                return SpanExportResult.SUCCESS
-
-        provider = TracerProvider()
-        provider.add_span_processor(SimpleSpanProcessor(Blocking()))
-        definition, _ = scripted_eval({"a": ["pass"]})
-        loop = asyncio.get_running_loop()
-
-        async def release_when_blocked() -> None:
-            await loop.run_in_executor(None, functools.partial(entered.wait, 30))
-            release.set()
-
-        result, _ = await asyncio.gather(
-            run_eval(definition, reporters=[otel_reporter(tracer=provider.get_tracer("test"))]),
-            release_when_blocked(),
+    def test_a_span_processor_that_blocks_does_not_stop_the_event_loop(self) -> None:
+        # 120 s kills a run whose loop is stuck in the exporter, so the companion never releases it.
+        completed = subprocess.run(
+            [sys.executable, "-c", _BLOCKING_EXPORTER],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
         )
-
-        assert result.reporter_errors == ()
-        assert released
-        assert all(released)
+        assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
 class TestATracerThatFails:

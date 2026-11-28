@@ -137,16 +137,16 @@ describe('the symbolic links of the folder property', () => {
 });
 
 describe('parity.mjs', () => {
-  // These two start the Python oracle (`uv run`) and need `pnpm build` and `uv sync`, as `pnpm
-  // parity` does. The limits are safety nets for a hang.
+  // The oracle has 240 s; another 60 s covers setup and cleanup.
+  const oracleTimeout = 240_000;
   const run = (...parts) =>
     spawnSync(process.execPath, [join(root, 'scripts/parity.mjs'), ...parts], {
       cwd: root,
       encoding: 'utf8',
-      timeout: 240_000,
+      timeout: oracleTimeout,
     });
 
-  it('runs one property in both languages and passes', { timeout: 250_000 }, () => {
+  it('runs one property in both languages and passes', { timeout: oracleTimeout + 60_000 }, () => {
     const child = run('Fisher one-sided tail');
 
     expect(child.error).toBeUndefined();
@@ -155,7 +155,7 @@ describe('parity.mjs', () => {
     expect(child.status).toBe(0);
   });
 
-  it('fails when no property has the part in its name', { timeout: 250_000 }, () => {
+  it('fails when no property has the part in its name', { timeout: oracleTimeout + 60_000 }, () => {
     const child = run('no-such-part');
 
     expect(child.error).toBeUndefined();

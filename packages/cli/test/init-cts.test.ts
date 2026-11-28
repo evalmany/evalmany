@@ -11,10 +11,8 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-// `spawnSync` blocks the worker, so Vitest's test timer cannot fire while the runner runs. The
-// `timeout` of the spawn is what stops a hung runner (it kills the process and the test fails with
-// ETIMEDOUT); the test limit below is the outer net for everything else. Both are far above the
-// 0.3-3 s that a runner takes on an idle machine and far below a hang: they are not bounds on speed.
+// The runner has its own hang guard. The enclosing test also needs time for project setup and
+// cleanup; neither limit is a speed requirement.
 const RUNNER_TIMEOUT_MS = 150_000;
 it.each([
   ['jest', 'cts'],
@@ -68,5 +66,6 @@ it.each([
     });
     expect(result.status, `${result.error ?? ''}${result.stderr}${result.stdout}`).toBe(0);
   },
-  180_000,
+  // 150 s for the runner plus 120 s for setup and cleanup.
+  RUNNER_TIMEOUT_MS + 120_000,
 );
