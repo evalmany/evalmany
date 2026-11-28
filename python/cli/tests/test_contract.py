@@ -14,10 +14,10 @@ from trialkit.cli import main
 from trialkit.cli._args import parse
 from trialkit.cli._history.read import read_history
 from trialkit.cli._history.types import HistoryRun
-from trialkit.cli._main import _utf8_text
 from trialkit.cli._model.compare import compare_runs
 from trialkit.cli._model.gate import gate_failure
 from trialkit.cli._model.types import CompareOptions
+from trialkit.cli._output import _utf8_text
 from trialkit.cli._render.document import Table, escape_markdown, write_text
 from trialkit.cli._time import parse_time
 from trialkit.cli._util import compare_names, names_order

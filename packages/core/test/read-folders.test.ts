@@ -127,3 +127,30 @@ describe('read-folders.json', () => {
     );
   });
 });
+
+it.skipIf(process.platform !== 'win32')(
+  'reads a file once through mixed-case Windows aliases',
+  async (context) => {
+    const folder = await tempDir('trialkit-case-alias-');
+    const file = join(folder, 'MiXeD.jsonl');
+    const alias = join(folder, 'mixed.JSONL');
+    await writeFile(file, cleanRun);
+    const aliasStat = await stat(alias).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return undefined;
+    });
+    if (aliasStat === undefined) {
+      context.skip('this volume is case-sensitive');
+      return;
+    }
+    const original = await stat(file);
+    expect([aliasStat.dev, aliasStat.ino]).toEqual([original.dev, original.ino]);
+
+    const found = [];
+    for await (const item of readRuns([alias, file])) found.push(item);
+
+    expect(found.map((item) => item.file)).toEqual([file]);
+    expect(found[0]?.runs.map((run) => run.runId)).toEqual([CLEAN_RUN_ID]);
+    expect(found[0]?.problems).toEqual([]);
+  },
+);

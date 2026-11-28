@@ -13,14 +13,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from trialkit.cli._init.command import Io
+from trialkit.cli._output import _write
 
 
 def _stdout(text: str) -> None:
-    sys.stdout.write(text)
+    _write(sys.stdout, text)
 
 
 def _stderr(text: str) -> None:
-    sys.stderr.write(text)
+    _write(sys.stderr, text)
 
 
 def _ask(question: str, choices: Sequence[str], default: str) -> str:

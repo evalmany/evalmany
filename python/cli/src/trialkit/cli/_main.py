@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TextIO
 
 from trialkit.cli._args import Arguments, UsageError, parse
 from trialkit.cli._format import eval_text, plural
@@ -21,6 +19,7 @@ from trialkit.cli._model.stats import FisherLimitError
 from trialkit.cli._model.summary import summarize_history
 from trialkit.cli._model.types import Comparison
 from trialkit.cli._model.value import hash_value, show_apart
+from trialkit.cli._output import _utf8_text, _write
 from trialkit.cli._util import names_order
 from trialkit.cli._version import VERSION
 
@@ -38,23 +37,6 @@ compare: --format text|markdown|json, --by, --eval, --base-config, --head-config
          --allow-removed, --min-coverage (default 0.8), --allow-dataset-change
 Use npx trialkit report for HTML. Exit codes: 0 success, 1 failure, 2 invalid arguments.
 """
-
-
-def _utf8_text(text: str) -> str:
-    """Replace lone surrogates as Node's UTF-8 output does, retaining valid pairs."""
-    if re.search(r"[\ud800-\udfff]", text):
-        return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
-    return text
-
-
-def _write(stream: TextIO, text: str) -> None:
-    text = _utf8_text(text)
-    if hasattr(stream, "buffer"):
-        stream.flush()
-        stream.buffer.write(text.encode("utf-8"))
-        stream.buffer.flush()
-    else:
-        stream.write(text)
 
 
 def _stderr(text: str) -> None:

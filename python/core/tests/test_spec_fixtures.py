@@ -491,8 +491,7 @@ _CLEAN_RUN_ID = b"00000000-0000-4000-8000-000000000001"
 
 
 def make_folder(folder: Path, case: dict[str, Any]) -> None:
-    """Writes the files of the case, then makes its symbolic links. A host that cannot make a
-    link skips the case."""
+    """Write the files and links. Only local hosts may skip missing symlink privileges."""
     for name, run_id in case["files"].items():
         file = folder.joinpath(*name.split("/"))
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -504,7 +503,24 @@ def make_folder(folder: Path, case: dict[str, Any]) -> None:
         try:
             os.symlink(goal, link, target_is_directory=goal.is_dir())
         except OSError as error:
+            if os.environ.get("CI", "").lower() not in {"", "0", "false"}:
+                raise
             pytest.skip(f"this host cannot make a symbolic link: {error}")
+
+
+def test_a_folder_symlink_capability_failure_fails_ci(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failure = PermissionError("symlink privilege unavailable")
+
+    def denied(source: Path, target: Path, *, target_is_directory: bool) -> None:
+        raise failure
+
+    monkeypatch.setattr(os, "symlink", denied)
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises((PermissionError, pytest.skip.Exception)) as raised:
+        make_folder(tmp_path, {"files": {}, "links": {"alias": "target"}})
+    assert raised.value is failure
 
 
 def test_the_fixture_of_folders_has_its_cases() -> None:

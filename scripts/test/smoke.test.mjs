@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  exportsOtel,
   generatesCases,
   importsOtel,
   loadsMlflow,
   readsFiles,
   replaysCalls,
   runsAdditionalEntries,
+  runsAiSdk,
   runsModelAdapter,
   runsScorersAndJudges,
   runsSuite,
+  runsTypesafe,
   timesOutHungTask,
   usesUtil,
   writesJsonLines,
@@ -110,6 +113,35 @@ describe('the checks of the smoke test', () => {
     ).rejects.toThrow('spansOfAiSdk');
     await expect(runsAdditionalEntries({ testing, coreAiSdk, anthropic }, LABEL)).rejects.toThrow(
       'anthropicModel',
+    );
+  });
+
+  it('rejects an AI SDK adapter that does not call its provider or preserve the reply', async () => {
+    const aiTesting = { MockLanguageModelV3: class {} };
+    const aiSdk = {
+      aiSdkModel: () => ({ id: 'wrong', generate: async () => ({ json: {}, usage: {} }) }),
+    };
+    await expect(runsAiSdk({ aiSdk, aiTesting }, LABEL)).rejects.toThrow(
+      /^node import: aiSdkModel gave /,
+    );
+  });
+
+  it('rejects a TypeSafe client that skips the request or changes the answer', async () => {
+    const typesafe = {
+      typesafeDecisions: () => ({ id: 'wrong', decide: async () => ({ answers: [] }) }),
+    };
+    await expect(runsTypesafe({ typesafe }, LABEL)).rejects.toThrow(
+      /^node import: typesafeDecisions gave /,
+    );
+  });
+
+  it('rejects an OpenTelemetry reporter that exports no spans', async () => {
+    const core = await import('@trialkit/core');
+    const otel = { otelReporter: () => ({ onEvent: () => {} }) };
+    const otelSdk = await import('@opentelemetry/sdk-trace-base');
+    const { spansOf } = await import('@trialkit/core/otel');
+    await expect(exportsOtel({ ...core, spansOf }, { otel, otelSdk }, LABEL)).rejects.toThrow(
+      /^node import: otelReporter exported /,
     );
   });
 

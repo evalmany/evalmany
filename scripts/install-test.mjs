@@ -425,7 +425,7 @@ export function noModelSdks(dir) {
 }
 
 /** Run a real test through the installed runner and check both its verdict and the JSONL outcome. */
-function runConsumer(dir, runner, verdict) {
+export function runConsumer(dir, runner, verdict) {
   const vitest = runner === 'vitest';
   const native = runner === 'node-test';
   const jest = runner === 'jest';

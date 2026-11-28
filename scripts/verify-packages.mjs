@@ -274,16 +274,26 @@ if (import.meta.main) await main();
 
 async function main() {
   failed = false;
+  await withVerificationScratch(verify);
+  process.exitCode = failed ? 1 : 0;
+}
+
+/** Keep canonical scratch paths and report a folder that remains after removal retries. */
+export async function withVerificationScratch(run) {
   const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-verify-')));
   try {
-    await verify(scratch);
+    return await run(scratch);
   } finally {
-    // The install test removed its links. It never links to a file outside the scratch folder.
-    // Windows can hold a file in a just-used node_modules for a moment (ENOTEMPTY, EBUSY), as in
-    // changed-check.mjs, so the removal retries before it reports the folder.
-    rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeVerificationScratch(scratch);
   }
-  process.exitCode = failed ? 1 : 0;
+}
+
+function removeVerificationScratch(scratch) {
+  try {
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (error) {
+    throw new Error(`could not remove verification scratch folder ${scratch}`, { cause: error });
+  }
 }
 
 async function verify(scratchDir) {

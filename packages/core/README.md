@@ -8,7 +8,7 @@ A dependency-free engine for LLM evals: it repeats each case, decides a verdict,
 npm install --save-dev @trialkit/core
 ```
 
-Node.js 22.23.4 or later and TypeScript 5.4 or later. No dependencies. The root entry also runs in Bun and Deno; file APIs are only in [`@trialkit/core/node`](#node-files).
+Node.js 22.23.4 or later and TypeScript 5.4 or later. No dependencies. The root entry is smoke-tested on Bun 1.3.14 and Deno 2.3.1; file APIs are only in [`@trialkit/core/node`](#node-files).
 
 ## Example
 

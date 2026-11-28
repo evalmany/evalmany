@@ -5,6 +5,9 @@ the installer. The rest of `init` takes an `Io` that a test scripts (`test_init.
 from __future__ import annotations
 
 import builtins
+import io
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -56,6 +59,65 @@ def test_runs_in_the_folder_that_dir_names_and_writes_to_the_process_streams(
     assert output.out.endswith("Dry run: nothing written.\n")
     assert output.err == ""
     assert list(tmp_path.iterdir()) == [tmp_path / ".git"]
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "cp1252"])
+def test_redirected_dry_run_is_utf8_with_a_legacy_stream_encoding(
+    tmp_path: Path, encoding: str
+) -> None:
+    project = tmp_path / "café-漢"
+    project.mkdir()
+    (project / ".git").mkdir()
+    manifest = project / "pyproject.toml"
+    manifest.write_text(
+        "# café 漢\n[project]\nname = 'example'\nversion = '0.0.0'\n", encoding="utf-8"
+    )
+    command = [
+        sys.executable,
+        "-c",
+        "from trialkit.cli import main; raise SystemExit(main())",
+        "init",
+        "--dir",
+        str(project),
+        "--yes",
+        "--dry-run",
+        "--ci",
+        "none",
+        "--pm",
+        "uv",
+    ]
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "utf-8"}
+    expected = subprocess.run(command, env=env, capture_output=True, check=False)
+    assert expected.returncode == 0, expected.stderr
+    assert b"-# caf\xc3\xa9 \xe6\xbc\xa2" in expected.stdout
+    assert b"+# caf\xc3\xa9 \xe6\xbc\xa2" in expected.stdout
+
+    actual = subprocess.run(
+        command, env={**env, "PYTHONIOENCODING": encoding}, capture_output=True, check=False
+    )
+
+    assert actual.returncode == 0, actual.stderr
+    assert actual.stdout == expected.stdout
+    assert actual.stderr == b""
+    assert manifest.read_text(encoding="utf-8").startswith("# café 漢\n")
+
+
+def test_dry_run_writes_exact_utf8_bytes_to_an_ascii_text_wrapper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "pyproject.toml").write_text("# café 漢\n", encoding="utf-8")
+    args = ["init", "--dir", str(tmp_path), "--yes", "--dry-run", "--pm", "uv"]
+    expected = io.StringIO()
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", expected)
+        assert main(args) == 0
+    out_bytes = io.BytesIO()
+    out = io.TextIOWrapper(out_bytes, encoding="ascii")
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", out)
+        assert main(args) == 0
+    assert out_bytes.getvalue() == expected.getvalue().encode("utf-8")
 
 
 def test_a_conflict_returns_one_and_writes_its_message_to_stderr(

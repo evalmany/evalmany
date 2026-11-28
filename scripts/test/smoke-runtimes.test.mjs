@@ -1,13 +1,15 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { inCi, runInOtherRuntimes } from '../smoke-runtimes.mjs';
+import { bunInstallOutsideRepo, inCi, runInOtherRuntimes } from '../smoke-runtimes.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // The real smoke script, so a fake spawn records the arguments of a real run.
 const FILE = join(dirname(dirname(fileURLToPath(import.meta.url))), 'smoke.mjs');
 const CI = { CI: 'true' };
+const scratch = scratchFolders();
 
 const notInstalled = { error: Object.assign(new Error('spawnSync ENOENT'), { code: 'ENOENT' }) };
 const timedOut = { error: Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }) };
@@ -236,4 +238,51 @@ describe('inCi', () => {
   ])('for %j is %s', (env, expected) => {
     expect(inCi(env)).toBe(expected);
   });
+});
+
+it('copies root SDK fixtures, subpath peers and their transport dependencies into Bun scratch', () => {
+  const root = scratch('trialkit-smoke-peers-');
+  const manifest = JSON.stringify({
+    name: '@trialkit/neutral',
+    main: './dist/index.js',
+    peerDependencies: { 'fixture-peer': '^1.0.0' },
+  });
+  const entry = "require('@trialkit/neutral'); require('fixture-sdk/test');";
+  const neutral = "require('fixture-peer/subpath');";
+  writeFiles(root, {
+    'package.json': JSON.stringify({ devDependencies: { 'fixture-sdk': '1.0.0' } }),
+    'scripts/smoke.mjs': entry,
+    'packages/neutral/package.json': manifest,
+    'packages/neutral/dist/index.js': neutral,
+    'node_modules/@trialkit/neutral/package.json': manifest,
+    'node_modules/@trialkit/neutral/dist/index.js': neutral,
+    'node_modules/fixture-peer/package.json': JSON.stringify({
+      name: 'fixture-peer',
+      main: './index.js',
+    }),
+    'node_modules/fixture-peer/index.js': '',
+    'node_modules/fixture-peer/subpath.js': 'module.exports = 1;',
+    'node_modules/fixture-sdk/package.json': JSON.stringify({
+      name: 'fixture-sdk',
+      main: './index.js',
+      dependencies: { 'fixture-transport': '1.0.0' },
+    }),
+    'node_modules/fixture-sdk/index.js': "require('fixture-transport');",
+    'node_modules/fixture-sdk/test.js': 'module.exports = 2;',
+    'node_modules/fixture-transport/package.json': JSON.stringify({
+      name: 'fixture-transport',
+      main: './index.js',
+    }),
+    'node_modules/fixture-transport/index.js': 'module.exports = 3;',
+  });
+  const installed = bunInstallOutsideRepo(root, join(root, 'scripts/smoke.mjs'));
+  try {
+    for (const name of ['fixture-sdk', 'fixture-peer', 'fixture-transport']) {
+      const copied = join(installed.dir, 'node_modules', name);
+      expect(lstatSync(copied).isSymbolicLink(), name).toBe(false);
+      expect(readFileSync(join(copied, 'package.json'), 'utf8')).toContain(`"${name}"`);
+    }
+  } finally {
+    rmSync(installed.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });

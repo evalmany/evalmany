@@ -340,6 +340,9 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.4
         version: 2.6.4
+      '@opentelemetry/api':
+        specifier: 1.9.0
+        version: 1.9.0
       '@opentelemetry/exporter-trace-otlp-proto':
         specifier: 0.223.2
         version: 0.223.2(@opentelemetry/api@1.9.0)
@@ -361,6 +364,9 @@ importers:
       '@trialkit/report-mlflow':
         specifier: workspace:*
         version: link:packages/report-mlflow
+      '@trialkit/report-otel':
+        specifier: workspace:*
+        version: link:packages/report-otel
       '@trialkit/scorers':
         specifier: workspace:*
         version: link:packages/scorers
@@ -370,6 +376,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 5.0.5
         version: 5.0.5(vitest@5.0.5)
+      ai:
+        specifier: ^7.0.159
+        version: 7.0.159(zod@4.6.7)
       ajv:
         specifier: ^8.20.0
         version: 8.20.0

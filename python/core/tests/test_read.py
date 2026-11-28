@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import sys
 from pathlib import Path
 from typing import Any, cast
 
@@ -396,11 +398,12 @@ class TestReadRuns:
 
 
 def link(target: Path, name: Path, *, to_directory: bool = False) -> Path:
-    """A symbolic link at `name` that points to `target`. A host that cannot make one skips the
-    test (Windows without the right to make links)."""
+    """Make a symlink, or skip a local host that lacks the privilege. CI must exercise links."""
     try:
         name.symlink_to(target, target_is_directory=to_directory)
     except (OSError, NotImplementedError) as error:
+        if os.environ.get("CI", "").lower() not in {"", "0", "false"}:
+            raise
         pytest.skip(f"this host cannot make a symbolic link: {error}")
     return name
 
@@ -408,6 +411,36 @@ def link(target: Path, name: Path, *, to_directory: bool = False) -> Path:
 def complete_run(path: Path, run_id: str = "r1") -> Path:
     """A file with one run that started and completed."""
     return write(path, *lines(event("RunStarted", run_id), event("RunCompleted", run_id)))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows case-alias regression")
+def test_reads_a_file_once_through_mixed_case_windows_aliases(tmp_path: Path) -> None:
+    file = complete_run(tmp_path / "MiXeD.jsonl")
+    alias = tmp_path / "mixed.JSONL"
+    if not alias.exists():
+        pytest.skip("this volume is case-sensitive")
+    assert file.samefile(alias), "the mixed-case path must name the same file"
+
+    found = list(read_runs([alias, file]))
+
+    assert [item.file for item in found] == [str(file)]
+    assert [run.run_id for run in found[0].runs] == ["r1"]
+    assert found[0].problems == []
+
+
+def test_a_symlink_capability_failure_fails_ci(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failure = PermissionError("symlink privilege unavailable")
+
+    def denied(self: Path, target: Path, *, target_is_directory: bool = False) -> None:
+        raise failure
+
+    monkeypatch.setattr(Path, "symlink_to", denied)
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises((PermissionError, pytest.skip.Exception)) as raised:
+        link(tmp_path / "target", tmp_path / "alias")
+    assert raised.value is failure
 
 
 class TestTheFilesOfAFolder:

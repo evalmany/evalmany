@@ -44,10 +44,8 @@ const loaders = {
     ...requireModule('@trialkit/core/otel'),
   }),
 };
-// The runtime-neutral packages besides core that the root package depends on. The others need a
-// runner (the adapters), the file system (report-junit, cli), or a peer that the root does not
-// install (the ai-sdk subpath of judge, report-otel). The readers of files load their parser from
-// the folder of @trialkit/cases, as in an app that installs `yaml` next to it.
+// The runtime-neutral packages and their installed SDK peers. Runner adapters and Node-only
+// reporters stay outside this smoke. The file readers resolve their parsers as in an app.
 const packageLoaders = {
   import: async () => ({
     scorers: await import('@trialkit/scorers'),
@@ -56,6 +54,11 @@ const packageLoaders = {
     openai: await import('@trialkit/judge/openai'),
     anthropic: await import('@trialkit/judge/anthropic'),
     coreAiSdk: await import('@trialkit/core/ai-sdk'),
+    aiSdk: await import('@trialkit/judge/ai-sdk'),
+    aiTesting: await import('ai/test'),
+    typesafe: await import('@trialkit/judge/typesafe'),
+    otel: await import('@trialkit/report-otel'),
+    otelSdk: await import('@opentelemetry/sdk-trace-base'),
     testing: await import('@trialkit/core/testing'),
     generate: await import('@trialkit/judge/generate'),
     replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
@@ -76,6 +79,11 @@ const packageLoaders = {
     openai: requireModule('@trialkit/judge/openai'),
     anthropic: requireModule('@trialkit/judge/anthropic'),
     coreAiSdk: requireModule('@trialkit/core/ai-sdk'),
+    aiSdk: requireModule('@trialkit/judge/ai-sdk'),
+    aiTesting: requireModule('ai/test'),
+    typesafe: requireModule('@trialkit/judge/typesafe'),
+    otel: requireModule('@trialkit/report-otel'),
+    otelSdk: requireModule('@opentelemetry/sdk-trace-base'),
     testing: requireModule('@trialkit/core/testing'),
     generate: requireModule('@trialkit/judge/generate'),
     replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
@@ -143,7 +151,14 @@ function runningRuntime() {
 function checkBunInstall() {
   const root = realpathSync.native(process.cwd());
   const parent = fileURLToPath(import.meta.resolve('@trialkit/cases/toml'));
-  for (const spec of ['@trialkit/core', 'yaml', 'smol-toml']) {
+  for (const spec of [
+    '@trialkit/core',
+    'yaml',
+    'smol-toml',
+    'ai',
+    '@opentelemetry/api',
+    '@opentelemetry/sdk-trace-base',
+  ]) {
     const resolved = realpathSync.native(globalThis.Bun.resolveSync(spec, parent));
     const path = relative(root, resolved);
     if (isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`)) {
@@ -180,6 +195,9 @@ async function main() {
     await runsScorersAndJudges(trialkit, packages, running);
     await runsModelAdapter(packages, running);
     await runsAdditionalEntries(packages, running);
+    await runsAiSdk(packages, running);
+    await runsTypesafe(packages, running);
+    await exportsOtel(trialkit, packages, running);
     await generatesCases(packages, running);
     await replaysCalls(packages, running);
     await loadsMlflow(packages, running);
@@ -189,7 +207,7 @@ async function main() {
       `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter, /otel, /ai-sdk and /testing through ${how}`,
     );
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/generate, replay and report-mlflow through ${how}`,
+      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/ai-sdk, judge/typesafe, judge/generate, replay, report-mlflow and report-otel through ${how}`,
     );
     console.log(
       `✓ ${runtime} ${version}: @trialkit/cases/yaml, /toml and @trialkit/judge/yaml through ${how}`,
@@ -541,6 +559,132 @@ export async function runsAdditionalEntries({ testing, coreAiSdk, anthropic }, l
     bodies[0]?.output_config?.format?.type !== 'json_schema'
   ) {
     throw new Error(`${label}: anthropicModel gave ${JSON.stringify({ reply, bodies })}`);
+  }
+}
+
+/** The real AI SDK generates structured output through a fake provider transport. */
+export async function runsAiSdk({ aiSdk, aiTesting }, label) {
+  const calls = [];
+  const provider = new aiTesting.MockLanguageModelV3({
+    modelId: 'smoke-model',
+    doGenerate: async (options) => {
+      calls.push(options);
+      return {
+        content: [{ type: 'text', text: '{"pass":true}' }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 11, noCache: 11, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 7, text: 7, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+  const model = aiSdk.aiSdkModel({ model: provider, id: 'fake:smoke-ai' });
+  const reply = await model.generate({
+    messages: [{ role: 'user', content: 'Return a passing verdict.' }],
+    maxOutputTokens: 128,
+    jsonSchema: {
+      name: 'verdict',
+      schema: {
+        type: 'object',
+        properties: { pass: { type: 'boolean' } },
+        required: ['pass'],
+        additionalProperties: false,
+      },
+    },
+  });
+  if (
+    model.id !== 'fake:smoke-ai' ||
+    reply.json?.pass !== true ||
+    reply.usage?.inputTokens !== 11 ||
+    reply.usage?.outputTokens !== 7 ||
+    calls.length !== 1 ||
+    calls[0]?.maxOutputTokens !== 128 ||
+    calls[0]?.responseFormat?.type !== 'json'
+  ) {
+    throw new Error(`${label}: aiSdkModel gave ${JSON.stringify({ reply, calls })}`);
+  }
+}
+
+/** TypeSafe request serialization and reply parsing use only a local fake fetch. */
+export async function runsTypesafe({ typesafe }, label) {
+  const calls = [];
+  const client = typesafe.typesafeDecisions({
+    apiKey: 'smoke-not-a-secret',
+    model: 'system-one-smoke',
+    baseUrl: 'https://typesafe.invalid',
+    fetch: async (url, options) => {
+      calls.push({ url, method: options.method, body: JSON.parse(options.body) });
+      return new Response(
+        JSON.stringify({
+          model: 'system-one-smoke',
+          answers: { correct: { type: 'noul', noul: 0.9 } },
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      );
+    },
+  });
+  const reply = await client.decide({
+    state: { ticket: 'refund' },
+    questions: [{ name: 'correct', kind: 'yesNo', text: 'Is the answer correct?' }],
+  });
+  if (
+    client.id !== 'typesafe:system-one-smoke' ||
+    reply.model !== 'system-one-smoke' ||
+    reply.answers[0]?.name !== 'correct' ||
+    reply.answers[0]?.probability !== 0.9 ||
+    calls.length !== 1 ||
+    calls[0]?.url !== 'https://typesafe.invalid/v1/systemone' ||
+    calls[0]?.method !== 'POST' ||
+    calls[0]?.body?.state?.ticket !== 'refund' ||
+    calls[0]?.body?.questions?.correct?.type !== 'noul'
+  ) {
+    throw new Error(`${label}: typesafeDecisions gave ${JSON.stringify({ reply, calls })}`);
+  }
+}
+
+/** A local SDK tracer imports a finished span and exports it with the eval's trace hierarchy. */
+export async function exportsOtel({ runEval, spansOf }, { otel, otelSdk }, label) {
+  const exporter = new otelSdk.InMemorySpanExporter();
+  const provider = new otelSdk.BasicTracerProvider({
+    spanProcessors: [new otelSdk.SimpleSpanProcessor(exporter)],
+  });
+  try {
+    const tracer = provider.getTracer('smoke');
+    tracer.startSpan('source-span').end();
+    await provider.forceFlush();
+    const imported = spansOf(exporter.getFinishedSpans());
+    exporter.reset();
+    const result = await runEval(
+      {
+        name: 'otel-smoke',
+        dataset: { cases: [{ id: 'one', input: 'question' }] },
+        task: (_input, ctx) => {
+          for (const span of imported) ctx.span(span);
+          return 'answer';
+        },
+        scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+      },
+      { reporters: [otel.otelReporter({ tracer })] },
+    );
+    await provider.forceFlush();
+    const spans = exporter.getFinishedSpans();
+    const trial = spans.find((span) => span.name.startsWith('trialkit.trial'));
+    const recorded = spans.find((span) => span.name === 'source-span');
+    if (
+      !result.summary.ok ||
+      result.reporterErrors.length !== 0 ||
+      spans.length !== 4 ||
+      trial === undefined ||
+      recorded?.parentSpanContext?.spanId !== trial.spanContext().spanId
+    ) {
+      throw new Error(
+        `${label}: otelReporter exported ${JSON.stringify({ summary: result.summary, spans: spans.map((span) => span.name) })}`,
+      );
+    }
+  } finally {
+    await provider.shutdown();
   }
 }
 

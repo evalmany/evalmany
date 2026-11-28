@@ -75,7 +75,9 @@ function copyClosure(specifier, fromFile, destModules, seen) {
 function peerLiterals(text, peers) {
   const found = new Set();
   for (const match of text.matchAll(/['"]([^'"]+)['"]/g)) {
-    if (peers.has(match[1])) found.add(match[1]);
+    const parts = match[1].split('/');
+    const name = parts.slice(0, parts[0].startsWith('@') ? 2 : 1).join('/');
+    if (peers.has(name)) found.add(name);
   }
   return found;
 }
@@ -188,8 +190,10 @@ function linkDependencies(repoModules, destModules, ownNames) {
  */
 function copyWorkspacePackages(repoRoot, modules) {
   const ownNames = new Set();
-  const peers = new Set();
-  const peerFrom = new Map();
+  const rootManifest = join(repoRoot, 'package.json');
+  const root = JSON.parse(readFileSync(rootManifest, 'utf8'));
+  const peers = new Set(Object.keys({ ...root.dependencies, ...root.devDependencies }));
+  const peerFrom = new Map([...peers].map((name) => [name, rootManifest]));
   for (const entry of readdirSync(join(repoRoot, 'packages'), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const src = join(repoRoot, 'packages', entry.name);

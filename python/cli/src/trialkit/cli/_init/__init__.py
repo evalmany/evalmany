@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from trialkit.cli._init.command import init
 from trialkit.cli._init.options import INIT_USAGE, parse_init
 from trialkit.cli._init.process import process_io
+from trialkit.cli._output import _write
 
 __all__ = ["run_init"]
 
@@ -21,11 +22,11 @@ def run_init(argv: Sequence[str]) -> int:
     """
     args = parse_init(argv)
     if args.help:
-        sys.stdout.write(INIT_USAGE)
+        _write(sys.stdout, INIT_USAGE)
         return 0
     try:
         return init(args, process_io())
     except KeyboardInterrupt as error:
         notes = "".join(f"trialkit: {note}\n" for note in getattr(error, "__notes__", ()))
-        sys.stderr.write(f"\ntrialkit: interrupted\n{notes}")
+        _write(sys.stderr, f"\ntrialkit: interrupted\n{notes}")
         return 130
