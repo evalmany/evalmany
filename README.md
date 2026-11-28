@@ -1,8 +1,8 @@
 # trialkit
 
-**Add LLM regression tests to the Vitest or pytest suite you already run. Gate pull requests.**
+**Run LLM evals as regression tests in the Vitest or pytest suite you already run. Gate pull requests.**
 
-trialkit runs repeated trials with a pass rule in your existing test suite. Use scorers, LLM judges and decision-model judges to check answers, then gate pull requests on regressions. Vitest and pytest are the first-release paths; Jest and `node:test` adapters are also available.
+trialkit runs each eval case as repeated trials with a pass rule in your existing test suite. Use scorers, LLM judges and decision-model judges to check answers, then gate pull requests on regressions. Vitest and pytest are the first-release paths; Jest and `node:test` adapters are also available.
 
 > Pre-release: not published to npm or PyPI yet. Until the first release, [install from a clone](#before-the-first-release).
 
