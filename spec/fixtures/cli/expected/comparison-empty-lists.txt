@@ -7,14 +7,14 @@ Total coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 ad
 - k: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 - pairs: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-1 eval compared; none with a compared regression. 2 series not compared (k, pairs). 2 uncompared series failed the gate. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+1 eval compared; 2 series failed the gate: coverage. 2 series not compared (k, pairs). Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 empty
 -----
 
 Coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-No regression detected. The paired case interval can miss smaller regressions.
+Gate passed. The paired case interval can miss smaller regressions.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
@@ -41,8 +41,8 @@ Name  Base  Head  Change
 Not compared
 ------------
 
-- k: no run in head
-- pairs: no run in head
+- k: gate failed: coverage; no run in head
+- pairs: gate failed: coverage; no run in head
 
 k
 

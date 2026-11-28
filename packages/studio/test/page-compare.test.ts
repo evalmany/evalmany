@@ -50,7 +50,7 @@ function pairState(
 }
 
 describe('Your changes vs saved', () => {
-  it('says No gate regression, lists a flip that the gate ignores, and then shows the rates', async () => {
+  it('says Gate passed, lists a flip that the gate ignores, and then shows the rates', async () => {
     await withRecorder(async (record) => {
       const saved = await record({ time: '2026-11-01T10:00:00Z', script: PASS, config: SAVED });
       const changed = await record({
@@ -61,8 +61,8 @@ describe('Your changes vs saved', () => {
       const text = compare(pairState(compared(saved, changed))).text;
       const document = fragment(text);
       expect(document.querySelector('h2')?.textContent).toBe('Your changes vs saved');
-      expect(document.textContent).toContain('No gate regression.');
-      expect(document.textContent).not.toContain('Regression.');
+      expect(document.textContent).toContain('Gate passed.');
+      expect(document.textContent).not.toContain('Gate failed:');
       expect(document.querySelector('.flip')?.textContent).toContain('a: pass → fail');
       expect(document.querySelector('.kind')?.textContent).toBe('flipped');
       expect(document.textContent).toContain(
@@ -71,7 +71,7 @@ describe('Your changes vs saved', () => {
       expect(
         inOrder(
           order(text, [
-            'No gate regression.',
+            'Gate passed.',
             'class="flips"',
             'Compared 3 of 3 cases.',
             'Case pass rate: 100.0% → 66.7%',
@@ -99,11 +99,11 @@ describe('Your changes vs saved', () => {
       });
       const text = compare(pairState(compared(saved, changed))).text;
       const document = fragment(text);
-      expect(document.textContent).toContain('Regression.');
-      expect(document.textContent).toContain('gated cases changed from pass to fail or error: a');
+      expect(document.textContent).toContain('Gate failed: quality regression.');
+      expect(document.textContent).toContain('gated cases changed from pass to fail: a');
       expect(document.querySelector('.flip')?.textContent).toContain('a: pass → fail');
       expect(document.querySelector('.kind')?.textContent).toBe('regression');
-      expect(text).not.toContain('No gate regression');
+      expect(text).not.toContain('Gate passed');
       expect(text).not.toContain('fails the gate when it goes from pass to fail');
     });
   });
@@ -120,11 +120,11 @@ describe('Your changes vs saved', () => {
     };
     const text = compare(pairState(comparisonOf([], regression))).text;
     for (const reason of [
-      'gated cases changed from pass to fail or error: a, b',
+      'gated cases changed from pass to fail: a, b',
       'cases ended in error: c',
       'gated cases have no result: d',
       'only 2 of 5 cases have a result',
-      'set checks changed to fail or error: e',
+      'set checks changed to fail: e',
       'the trial pass rate fell, with its 95% interval below 0',
       'the run stopped early',
     ]) {
@@ -143,6 +143,30 @@ describe('Your changes vs saved', () => {
     ).text;
     expect(fragment(one).querySelectorAll('li')).toHaveLength(1);
   });
+
+  it.each(['infrastructure', 'misuse'] as const)(
+    'keeps %s errors separate from quality',
+    (errorClass) => {
+      const item = comparisonOf([], {
+        cases: [],
+        errored: ['a'],
+        checks: [],
+        trialPassRate: false,
+        stoppedEarly: false,
+      });
+      const entry = item.comparison.evals[0];
+      if (!entry) throw new Error('comparison has no eval');
+      const category = errorClass === 'infrastructure' ? 'errors-infrastructure' : 'errors-misuse';
+      item.comparison.failureCategories = [category];
+      entry.failureCategories = [category];
+      entry.errors = [{ kind: 'case', name: 'a', errorClass, message: 'HTTP 503 <unavailable>' }];
+      const document = fragment(compare(pairState(item)).text);
+      expect(document.textContent).toContain(`Gate failed: errors (${errorClass}).`);
+      expect(document.textContent).toContain(`${errorClass}: HTTP 503 <unavailable>`);
+      expect(document.textContent).not.toContain('quality regression');
+      expect(document.querySelector('unavailable')).toBeNull();
+    },
+  );
 
   it('names the gate that a flip needs: any case, no case, or a tag', () => {
     const flips = [{ caseId: 'a', kind: 'flipped', base: 'pass', head: 'fail' }];
@@ -163,10 +187,10 @@ describe('Your changes vs saved', () => {
         config: CHANGED,
       });
       const text = compare(pairState(compared(saved, changed))).text;
-      expect(text).toContain('No regression verdict: only 2 of 3 cases were compared.');
+      expect(text).toContain('No gate verdict: only 2 of 3 cases were compared.');
       expect(text).toContain('Compared 2 of 3 cases.');
-      expect(text).not.toContain('No gate regression');
-      expect(text).not.toContain('Regression.');
+      expect(text).not.toContain('Gate passed');
+      expect(text).not.toContain('Gate failed:');
       // The flip and the rates still show.
       expect(text).toContain('b: pass → fail');
       expect(text).toContain('Case pass rate: 100.0% → 50.0%');
@@ -188,7 +212,7 @@ describe('Your changes vs saved', () => {
       const text = compare(
         pairState(compared(saved, changed, { total: 1, selectionEdited: false })),
       ).text;
-      expect(text).toContain('No regression verdict: only 0 of 1 cases were compared.');
+      expect(text).toContain('No gate verdict: only 0 of 1 cases were compared.');
       expect(text).toContain('Compared 0 of 1 cases.');
       expect(text).not.toContain('class="flips"');
       expect(text).not.toContain('Case pass rate');
@@ -206,12 +230,12 @@ describe('Your changes vs saved', () => {
       const edited = compare(
         pairState(compared(saved, changed, { total: 3, selectionEdited: true })),
       ).text;
-      expect(edited).toContain('No regression verdict: the cases differ from the saved cases.');
+      expect(edited).toContain('No gate verdict: the cases differ from the saved cases.');
       expect(edited).toContain('Compared 3 of 3 cases.');
       expect(edited).toContain('a: pass → fail');
       const verdict = compare(pairState(compared(saved, changed))).text;
-      expect(verdict).toContain('No gate regression.');
-      expect(verdict).not.toContain('No regression verdict');
+      expect(verdict).toContain('Gate passed.');
+      expect(verdict).not.toContain('No gate verdict');
     });
   });
 
@@ -285,9 +309,9 @@ describe('the saved side of the comparison', () => {
         savedSide: { runId: saved.runId, time: saved.time, reused: true },
       });
       const text = compare(state).text;
-      expect(
-        inOrder(order(text, ['Saved config: reused the run from', 'No gate regression.'])),
-      ).toBe(true);
+      expect(inOrder(order(text, ['Saved config: reused the run from', 'Gate passed.']))).toBe(
+        true,
+      );
     });
   });
 });

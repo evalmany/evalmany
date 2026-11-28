@@ -326,8 +326,8 @@ class TestTheResultOfASetCheck:
         self, result: object, problem: str
     ) -> None:
         run = await self.run_with(result)
-        assert [(c.name, c.outcome, c.reason) for c in run.checks] == [
-            ("custom", "error", f'check "custom" returned {problem}')
+        assert [(c.name, c.outcome, c.error_class, c.reason) for c in run.checks] == [
+            ("custom", "error", "misuse", f'check "custom" returned {problem}')
         ]
         assert run.reporter_errors == ()
         assert run.summary.ok is False
@@ -337,8 +337,14 @@ class TestTheResultOfASetCheck:
         self,
     ) -> None:
         run = await self.run_with(ScoreValue(450, passed=True, reason="p95 in ms"))
-        assert (run.checks[0].outcome, run.checks[0].value, run.checks[0].reason) == (
+        assert (
+            run.checks[0].outcome,
+            run.checks[0].error_class,
+            run.checks[0].value,
+            run.checks[0].reason,
+        ) == (
             "pass",
+            None,
             450,
             "p95 in ms",
         )
@@ -349,12 +355,20 @@ class TestTheResultOfASetCheck:
     ) -> None:
         run = await self.run_with(ScoreValue(1, passed=False, data={"n": 2}))
         check = run.checks[0]
-        assert (check.name, check.outcome, check.value, check.reason, check.data) == (
+        assert (
+            check.name,
+            check.outcome,
+            check.value,
+            check.reason,
+            check.data,
+            check.error_class,
+        ) == (
             "custom",
             "fail",
             1,
             None,
             {"n": 2},
+            None,
         )
 
     @asynctest
@@ -369,7 +383,12 @@ class TestTheResultOfASetCheck:
         run = await run_eval(definition)
         check = run.checks[0]
         # The message is the reason, with no prefix. A failed check makes the run not `ok`.
-        assert (check.outcome, check.reason, check.value) == ("fail", "no data", None)
+        assert (check.outcome, check.reason, check.value, check.error_class) == (
+            "fail",
+            "no data",
+            None,
+            None,
+        )
         assert run.summary.checks["fail"] == 1
         assert not run.summary.ok
 
@@ -383,7 +402,7 @@ class TestTheResultOfASetCheck:
 
         definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
         check = (await run_eval(definition)).checks[0]
-        assert (check.outcome, check.reason) == ("fail", "KeyError")
+        assert (check.outcome, check.reason, check.error_class) == ("fail", "KeyError", None)
 
     @asynctest
     async def test_ends_in_error_when_evaluate_raises_an_infrastructure_error(self) -> None:
@@ -395,8 +414,9 @@ class TestTheResultOfASetCheck:
 
         definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
         check = (await run_eval(definition)).checks[0]
-        assert (check.outcome, check.reason) == (
+        assert (check.outcome, check.error_class, check.reason) == (
             "error",
+            "infrastructure",
             "the check threw: the store is unreachable",
         )
 
@@ -413,7 +433,11 @@ class TestTheResultOfASetCheck:
 
         definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
         check = (await run_eval(definition)).checks[0]
-        assert (check.outcome, check.reason) == ("error", "the check threw: bad where")
+        assert (check.outcome, check.error_class, check.reason) == (
+            "error",
+            "misuse",
+            "the check threw: bad where",
+        )
 
     @asynctest
     async def test_a_custom_check_may_have_a_where(self) -> None:

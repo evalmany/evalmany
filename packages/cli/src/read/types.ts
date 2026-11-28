@@ -24,6 +24,12 @@ export interface RateEstimate {
   high: number;
 }
 
+/** Error evidence kept before trial details are discarded. Old writers may omit the class. */
+export interface RecordedError {
+  errorClass?: 'infrastructure' | 'misuse';
+  message?: string;
+}
+
 /** One case of a run, from its `CaseStarted` and `CaseCompleted` events. */
 export interface CaseRecord {
   caseId: string;
@@ -34,6 +40,7 @@ export interface CaseRecord {
   failures: number;
   errors: number;
   reason?: string;
+  error?: RecordedError;
   /**
    * `inputHash` of `CaseCompleted`: `sha256:` and the hash of the input of the case. Absent for a
    * case that did not start, for a test body that never called `run`, and in a run that an earlier
@@ -47,6 +54,7 @@ export interface CheckRecord {
   name: string;
   outcome: CheckOutcome;
   reason?: string;
+  errorClass?: 'infrastructure' | 'misuse';
 }
 
 /** The fields of `data.judge` that decide whether two judges compare. */

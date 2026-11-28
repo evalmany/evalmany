@@ -5,14 +5,14 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | Contract                                 | What it fixes                                                                                                         |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | [values.md](values.md)                   | JSON values in events, hashes and messages: canonical JSON, the 500-level limit, fixture tags                         |
-| [errors.md](errors.md)                   | Which thrown values end a trial in `error` and which in `fail`                                                        |
+| [errors.md](errors.md)                   | Thrown failures, infrastructure errors, misuse and their recorded event class                                         |
 | [hashes.md](hashes.md)                   | The dataset hash, the case input hash and the run config hash                                                         |
 | [usage-and-rates.md](usage-and-rates.md) | Usage and cost sums, Wilson intervals and rate differences                                                            |
 | [scenarios.md](scenarios.md)             | Scripted runs that pin the behavior of the runner                                                                     |
 | [validation.md](validation.md)           | What `startRun`, `createSuite` and `runEval` refuse and accept                                                        |
 | [test-form.md](test-form.md)             | Trial outcomes of the test form, and what a runner adapter reports                                                    |
 | [run-files.md](run-files.md)             | How `readRuns` and `read_runs` read JSON Lines files and folders                                                      |
-| [cli.md](cli.md)                         | CLI output order, formatting, local time and shared CLI fixtures, including name order                                |
+| [cli.md](cli.md)                         | CLI output order, formatting, coverage, gate categories, error evidence and shared fixtures                           |
 | [init.md](init.md)                       | `trialkit init` of both CLIs: options, plan states, exit codes, writes, workflow marker                               |
 | [cases.md](cases.md)                     | Case files (JSON Lines, CSV, YAML, TOML) and case rows                                                                |
 | [generated-cases.md](generated-cases.md) | `generateCases` and `writeCases`: options, errors, rows and files                                                     |

@@ -92,7 +92,7 @@ describe('gate honesty', () => {
       expect(output.stdout).toContain('1 case tagged regression removed (guard)');
       expect(output.stderr).toContain('1 case tagged regression removed (guard)');
       const comparison = compareRuns([await run(base)], [await run(head)]);
-      expect(comparison.evals[0]?.regression?.removed).toEqual(['guard']);
+      expect(comparison.evals[0]?.failure?.removed).toEqual(['guard']);
       expect(comparison.evals[0]?.cases.onlyBase).toEqual(['guard']);
       expect(
         (
@@ -173,7 +173,7 @@ describe('gate honesty', () => {
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('broken');
     expect(result.stderr).toContain('no run in head completed');
-    expect(result.stdout).toContain('1 uncompared series failed the gate');
+    expect(result.stdout).toContain('1 series failed the gate');
     expect(result.stdout).not.toContain('1 eval compared; no regression.');
     const first = await cli('compare', join(dir, 'absent-base'), head, '--allow-missing-base');
     expect(first.code).toBe(1);
@@ -198,7 +198,7 @@ describe('gate honesty', () => {
     const head = await history('partial-head-only', [passing('a')], 4);
     const recorded = await run(head);
     const comparison = compareRuns([], [recorded], { gateFlips: 'none', gateRate: false });
-    expect(comparison.regressed).toBe(true);
+    expect(comparison.failed).toBe(true);
     expect(comparison.notCompared[0]?.headPartial).toEqual({ ran: 1, size: 4 });
     expect(renderComparison(comparison)).toContain('1 of 4 cases ran in head');
     for (const flags of [[], ['--fail-on-regression']]) {
@@ -214,7 +214,7 @@ describe('gate honesty', () => {
       expect(result.stderr).not.toContain('lets the command exit with code 0');
     }
     const complete = await history('complete-head-only', [passing('a')]);
-    expect(compareRuns([], [await run(complete)]).regressed).toBe(false);
+    expect(compareRuns([], [await run(complete)]).failed).toBe(false);
     const base = await history('partial-paired-base', [passing('a')]);
     const headEvents = (await readFile(head, 'utf8')).split('\n').map((line) => JSON.parse(line));
     headEvents[0].evalName = 'unmatched';
@@ -284,7 +284,7 @@ describe('gate honesty', () => {
       gateFlips: 'none',
       gateRate: false,
     });
-    expect(comparison.evals[0]?.regression?.partial).toEqual({ ran: 1, size: 4 });
+    expect(comparison.evals[0]?.failure?.partial).toEqual({ ran: 1, size: 4 });
     const output = await cli(
       'compare',
       base,
@@ -305,8 +305,8 @@ describe('gate honesty', () => {
     const base = await run(await history('zero-base', [passing('a')]));
     const head = await run(await history('zero-head', [], 4));
     const comparison = compareRuns([base], [head]);
-    expect(comparison.regressed).toBe(true);
-    expect(comparison.notCompared[0]?.comparison?.regression?.partial).toEqual({ ran: 0, size: 4 });
+    expect(comparison.failed).toBe(true);
+    expect(comparison.notCompared[0]?.comparison?.failure?.partial).toEqual({ ran: 0, size: 4 });
   });
 });
 

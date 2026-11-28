@@ -4,15 +4,16 @@ import { plural } from '@trialkit/core/internal';
 import { evalText } from '../format.js';
 import { compareRuns } from '../model/compare.js';
 import { type ConfigSelector, configAmbiguity, matchesConfig } from '../model/config.js';
-import { gateFailure, headStopped, unpairedRegression } from '../model/gate.js';
+import { gateFailure, headStopped, unpairedFailure } from '../model/gate.js';
 import type { CompareOptions, Comparison } from '../model/types.js';
 import { hashValue, showApart } from '../model/value.js';
 import { readHistory } from '../read/history.js';
 import type { History, HistoryRun } from '../read/types.js';
 import {
+  categoryText,
+  failureText,
   idsText,
   notComparedText,
-  regressionText,
   renderComparison,
 } from '../render/comparison.js';
 import { compareNames } from '../util.js';
@@ -31,12 +32,12 @@ export async function compare(args: CompareArgs, io: Io): Promise<number> {
     return 1;
   }
   const comparison = compareRuns(baseRuns, headRuns, options);
-  if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, io);
+  if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, failOnRegression, io);
   warnAboutGateTags(options, selectedRuns, io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
   await writeOutput(out, text, io);
   const failure = gateFailure(comparison, { failOnRegression, missingBase: noBase !== undefined });
-  if (failure === 'regression') io.stderr(regressionMessage(comparison));
+  if (failure === 'gate failed') io.stderr(failureMessage(comparison));
   if (failure === 'nothing compared') {
     const lines = comparison.notCompared.map(
       (series) => `- ${notComparedText(series, comparison.gate)}\n`,
@@ -53,6 +54,7 @@ function missingBaseNotice(
   noBase: string,
   comparison: Comparison,
   options: CompareOptions,
+  failOnRegression: boolean,
   io: Io,
 ): void {
   let effect = 'lets the command exit with code 0';
@@ -60,6 +62,8 @@ function missingBaseNotice(
     effect = 'permits the missing base; the head must still complete all cases';
   } else if (options.maxCost !== undefined)
     effect = 'permits the missing base; the cost gate still applies';
+  else if (failOnRegression && comparison.failed)
+    effect = 'permits the missing base; the head must still satisfy the gate';
   io.stderr(
     `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base ${effect}.\n`,
   );
@@ -153,18 +157,18 @@ function rejectAmbiguousHashes(
   if (ambiguity !== undefined) throw new UsageError(ambiguity);
 }
 
-/** `trialkit: regression in 2 evals:`, and a line for each of them with its reasons. */
-function regressionMessage({ evals, gate, notCompared }: Comparison): string {
-  const regressed = evals.filter(({ regression }) => regression);
-  const unpaired = notCompared.filter(unpairedRegression);
+/** Gate failures, with categories and one line of reasons for each series. */
+function failureMessage({ evals, gate, notCompared, failureCategories }: Comparison): string {
+  const failed = evals.filter(({ failureCategories: categories }) => categories.length > 0);
+  const unpaired = notCompared.filter(unpairedFailure);
   const lines = [
-    ...regressed.map(
+    ...failed.map(
       (comparison) =>
-        `- ${evalText(comparison.name, comparison.key)}: ${regressionText(comparison, gate)}\n`,
+        `- ${evalText(comparison.name, comparison.key)}: ${categoryText(comparison.failureCategories)}; ${failureText(comparison, gate)}\n`,
     ),
     ...unpaired.map((series) => `- ${notComparedText(series, gate)}\n`),
   ];
-  return `trialkit: regression in ${plural(lines.length, 'eval')}:\n${lines.join('')}`;
+  return `trialkit: gate failed in ${plural(lines.length, 'eval')}: ${categoryText(failureCategories)}:\n${lines.join('')}`;
 }
 
 /**

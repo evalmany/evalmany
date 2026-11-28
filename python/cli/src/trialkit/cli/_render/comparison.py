@@ -23,16 +23,19 @@ from trialkit.cli._format import (
 )
 from trialkit.cli._json import to_json
 from trialkit.cli._model.config import by_text
-from trialkit.cli._model.gate import unpaired_regression
+from trialkit.cli._model.failures import total_categories
+from trialkit.cli._model.gate import _covers
 from trialkit.cli._model.types import (
     CaseFlip,
     CheckFlip,
     Comparison,
     Difference,
+    ErrorEvidence,
     EvalComparison,
+    FailureCategory,
+    GateReasons,
     GateRule,
     NotCompared,
-    Regression,
     RunRef,
 )
 from trialkit.cli._rates import early_stop_warning
@@ -59,7 +62,7 @@ _FLIP_ALPHA = 0.05
 # Four relative machine epsilons allow for floating-point rounding at the exact cutoff.
 _FLIP_THRESHOLD = _FLIP_ALPHA * (1 + 4 * sys.float_info.epsilon)
 
-_WORSE = "changed from pass to fail or error"
+_WORSE = "changed from pass to fail"
 # What a table cell shows for a value that does not exist (an en dash).
 _DASH = "\u2013"
 # The two estimates of pass@k, with the name of each in a table.
@@ -76,7 +79,7 @@ _PAIRWISE_ALIGN = [_LEFT, _LEFT, *[_RIGHT] * len(PAIRWISE_HEADERS)]
 _FLIP_NOTE = (
     "p: the one-sided Fisher exact test of the passed and counted trials of the case, base against "
     "head, which needs fixed trials in both runs. It is the chance of a fall at least this large "
-    "if the case did not change. A flipped case does not fail the gate, whatever its p."
+    "if the case did not change."
 )
 
 
@@ -93,11 +96,11 @@ def render_comparison(model: Comparison, format: str = "text") -> str:
             'render_comparison: format must be "text", "markdown" or "json", '
             f"got {describe_value(format)}"
         )
-    blocks = _comparison_blocks(model)
+    blocks = _comparison_blocks(model, pooled=format == "text")
     return write_markdown(blocks) if format == "markdown" else write_text(blocks)
 
 
-def _comparison_blocks(model: Comparison) -> list[Block]:
+def _comparison_blocks(model: Comparison, *, pooled: bool) -> list[Block]:
     gate = model["gate"]
     return [
         Heading(1, "trialkit compare"),
@@ -109,7 +112,11 @@ def _comparison_blocks(model: Comparison) -> list[Block]:
             ]
         ),
         Paragraph(_summary_text(model["evals"], model["notCompared"], model["by"])),
-        *(block for evaluation in model["evals"] for block in _eval_blocks(evaluation, gate)),
+        *(
+            block
+            for evaluation in model["evals"]
+            for block in _eval_blocks(evaluation, gate, pooled=pooled)
+        ),
         *_not_compared_blocks(model["notCompared"], gate),
     ]
 
@@ -117,17 +124,24 @@ def _comparison_blocks(model: Comparison) -> list[Block]:
 def _summary_text(
     evals: Sequence[EvalComparison], not_compared: Sequence[NotCompared], by: Sequence[str]
 ) -> str:
-    """One paragraph: how many evals were compared and regressed, how the runs were paired, and how
-    to read the changes."""
+    """Count failed series and name the gate categories."""
     pairing = (
         f"Runs are paired by eval name and by {by_text(by)}."
         if by
         else "Runs are paired by eval name."
     )
-    failures = sum(1 for series in not_compared if unpaired_regression(series))
+    series: list[EvalComparison | NotCompared] = [*evals, *not_compared]
+    failures = sum(1 for item in series if item["failureCategories"])
+    categories = total_categories(series)
     names = ", ".join(eval_text(series["name"], series["key"]) for series in not_compared)
     count = f" {len(not_compared)} series not compared ({names})." if not_compared else ""
-    extra = f" {failures} uncompared series failed the gate." if failures > 0 else ""
+    verdict = (
+        f"{failures} series failed the gate: {category_text(categories)}"
+        if failures
+        else "gate passed"
+        if evals or (not_compared and all(item.get("allowedRemoval") for item in not_compared))
+        else "gate not evaluated"
+    )
     removed = [series for series in not_compared if series.get("allowedRemoval")]
     removals = (
         " Allowed removals: "
@@ -136,23 +150,19 @@ def _summary_text(
         if removed
         else ""
     )
-    if not evals:
-        return (
-            "Nothing was compared: no eval has a completed run in both base and head with a case "
-            f"that passed or failed in both runs.{count}{extra}{removals} {pairing}"
-        )
-    regressed = sum(1 for item in evals if item["regression"] is not None)
-    verdict = (
-        "none with a compared regression" if regressed == 0 else f"{regressed} with a regression"
+    empty = (
+        " Nothing was compared: no eval has a completed run in both base and head with a case "
+        "that passed or failed in both runs."
+        if not evals
+        else ""
     )
-    shown = "no regression detected" if regressed == 0 and failures == 0 else verdict
     return (
-        f"{plural(len(evals), 'eval')} compared; {shown}.{count}{extra}{removals} {pairing} "
+        f"{plural(len(evals), 'eval')} compared; {verdict}.{empty}{count}{removals} {pairing} "
         "A change is head minus base, in percentage points (pp), with its 95% interval."
     )
 
 
-def _eval_blocks(evaluation: EvalComparison, gate: GateRule) -> list[Block]:
+def _eval_blocks(evaluation: EvalComparison, gate: GateRule, *, pooled: bool) -> list[Block]:
     differences = evaluation["differences"]
     labels = [item for item in differences if item["kind"] == "label"]
     configs = [item for item in differences if item["kind"] == "config"]
@@ -171,10 +181,11 @@ def _eval_blocks(evaluation: EvalComparison, gate: GateRule) -> list[Block]:
         ),
         *_warning_blocks(warnings),
         *_cases_blocks(evaluation["cases"]),
-        *_flip_blocks(evaluation["flips"]),
+        *_flip_blocks(evaluation["flips"], gate),
         *_check_flip_blocks(evaluation["checkFlips"]),
+        *_error_blocks(evaluation["errors"]),
         *_check_sides_blocks(evaluation.get("checksOnlyBase"), evaluation.get("checksOnlyHead")),
-        *_rate_blocks(evaluation),
+        *_rate_blocks(evaluation, pooled=pooled),
         *_pass_k_blocks(evaluation.get("passK")),
         *_pairwise_blocks(evaluation.get("pairwise")),
         *_value_blocks("Usage", evaluation.get("usage")),
@@ -265,8 +276,10 @@ def _pass_k_rows(estimate: Mapping[str, Any]) -> list[list[str]]:
     return [
         [
             f"{name}{k}",
-            f"{percent(base[measure])} ({included} cases, {base['trials']} trials)",
-            f"{percent(head[measure])} ({included} cases, {head['trials']} trials)",
+            f"{percent(base[measure])} "
+            f"({plural(included, 'case')}, {plural(base['trials'], 'trial')})",
+            f"{percent(head[measure])} "
+            f"({plural(included, 'case')}, {plural(head['trials'], 'trial')})",
             f"{signed_points(change[measure])} pp",
             cases,
         ]
@@ -302,7 +315,7 @@ def _pass_k_cell(values: Mapping[str, Any], measure: str, *, signed: bool = Fals
     return (
         f"{signed_points(value)} pp"
         if signed
-        else f"{percent(value)} (1 case, {values['trials']} trials)"
+        else f"{percent(value)} (1 case, {plural(values['trials'], 'trial')})"
     )
 
 
@@ -327,12 +340,15 @@ def _shown(value: float | None) -> str:
 
 
 def _verdict_text(evaluation: EvalComparison, gate: GateRule) -> str:
-    if evaluation["regression"] is not None:
-        return f"Regression: {regression_text(evaluation, gate)}."
+    if evaluation["failureCategories"]:
+        return (
+            f"Gate failed: {category_text(evaluation['failureCategories'])}. "
+            f"{failure_text(evaluation, gate)}."
+        )
     reason = evaluation["rates"]["paired"].get("reason")
     return " ".join(
         [
-            "No regression detected.",
+            "Gate passed.",
             *(
                 [
                     f"The paired rate rule did not run: {reason}."
@@ -347,10 +363,37 @@ def _verdict_text(evaluation: EvalComparison, gate: GateRule) -> str:
     )
 
 
+def category_text(categories: Sequence[FailureCategory]) -> str:
+    return ", ".join(
+        "quality regression"
+        if category == "quality-regression"
+        else f"errors ({category[7:]})"
+        if category.startswith("errors-")
+        else category
+        for category in categories
+    )
+
+
+def _error_blocks(errors: Sequence[ErrorEvidence]) -> list[Block]:
+    if not errors:
+        return []
+    return [
+        Paragraph("Errors recorded in head:"),
+        Table(
+            ["Case or check", "Error"],
+            [_LEFT, _LEFT],
+            [
+                [f"{error['kind']} {error['name']}", f"{error['errorClass']}: {error['message']}"]
+                for error in errors
+            ],
+        ),
+    ]
+
+
 def _coverage_text(coverage: Mapping[str, Any]) -> str:
     accepted = "; dataset change accepted" if coverage["accepted"] else ""
     return (
-        f"{coverage['compared']} of {coverage['baseline']} baseline cases compared "
+        f"{coverage['compared']} of {plural(coverage['baseline'], 'baseline case')} compared "
         f"({coverage['inputChanged']} input changed, {coverage['removed']} removed, "
         f"{coverage['added']} added, {coverage['uncounted']} uncounted){accepted}"
     )
@@ -375,18 +418,23 @@ def _unlikely_flips_text(flips: Sequence[CaseFlip]) -> list[str]:
     ]
 
 
-def regression_text(evaluation: EvalComparison, gate: GateRule) -> str:
-    """The reasons that an eval regressed, in one text: `1 case tagged regression changed from pass
-    to fail or error (b); 2 cases ended in error in head (c, d); the trial pass rate changed by
-    -66.7 pp (95% CI -80.8 to -45.5)`. Empty for an eval that did not regress."""
-    regression = evaluation["regression"]
+def failure_text(evaluation: EvalComparison, gate: GateRule) -> str:
+    """Detailed gate reasons, with quality separate from errors and coverage."""
+    regression = evaluation["failure"]
     if regression is None:
         return ""
     flips = gate["flips"]
     # A rule that covers some tags names them. `all` covers every case, so it needs no words.
     tagged = "" if isinstance(flips, str) else f"tagged {' or '.join(flips)} "
+    errored_checks = sum(1 for error in evaluation["errors"] if error["kind"] == "check")
     reasons = [
-        *_case_reasons(regression, evaluation["cases"]["onlyBase"], tagged),
+        *_case_reasons(regression, tagged),
+        *(
+            [f"{plural(errored_checks, 'set check')} ended in error in head"]
+            if errored_checks
+            else []
+        ),
+        *_coverage_reasons(regression.get("removed", []), evaluation["cases"]["onlyBase"], tagged),
         *(
             [
                 f"baseline coverage {percent(regression['coverage']['ratio'])} "
@@ -403,9 +451,9 @@ def regression_text(evaluation: EvalComparison, gate: GateRule) -> str:
     return "; ".join(reasons)
 
 
-def _case_reasons(regression: Regression, only_base: Sequence[str], tagged: str) -> list[str]:
+def _case_reasons(regression: GateReasons, tagged: str) -> list[str]:
     cases = regression["cases"]
-    errored = [case_id for case_id in regression["errored"] if case_id not in cases]
+    errored = regression["errored"]
     reasons: list[str] = []
     if cases:
         reasons.append(f"{plural(len(cases), 'case')} {tagged}{_WORSE} ({ids_text(cases)})")
@@ -413,7 +461,7 @@ def _case_reasons(regression: Regression, only_base: Sequence[str], tagged: str)
         reasons.append(
             f"{plural(len(errored), 'case')} ended in error in head ({ids_text(errored)})"
         )
-    return [*reasons, *_coverage_reasons(regression.get("removed", []), only_base, tagged)]
+    return reasons
 
 
 def _coverage_reasons(removed: Sequence[str], only_base: Sequence[str], tagged: str) -> list[str]:
@@ -433,10 +481,9 @@ def _coverage_reasons(removed: Sequence[str], only_base: Sequence[str], tagged: 
     return reasons
 
 
-def _check_reasons(regression: Regression, check_flips: Sequence[CheckFlip]) -> list[str]:
-    worse = {flip["name"] for flip in check_flips if flip["kind"] == "regression"}
-    changed = [name for name in regression["checks"] if name in worse]
-    missing = [name for name in regression["checks"] if name not in worse]
+def _check_reasons(regression: GateReasons, check_flips: Sequence[CheckFlip]) -> list[str]:
+    changed = regression["checks"]
+    missing = regression.get("missingChecks", [])
     reasons = (
         [f"{plural(len(changed), 'set check')} {_WORSE} ({ids_text(changed)})"] if changed else []
     )
@@ -450,7 +497,7 @@ def _lost_check_reasons(checks: Sequence[str]) -> list[str]:
     return [f"{plural(len(checks), 'set check')} lost {possessive} verdict ({ids_text(checks)})"]
 
 
-def _rate_reasons(regression: Regression, change: Mapping[str, float] | None) -> list[str]:
+def _rate_reasons(regression: GateReasons, change: Mapping[str, float] | None) -> list[str]:
     if not regression["trialPassRate"] or change is None:
         return []
     return [
@@ -459,7 +506,7 @@ def _rate_reasons(regression: Regression, change: Mapping[str, float] | None) ->
     ]
 
 
-def _stop_reasons(regression: Regression, head: RunRef) -> list[str]:
+def _stop_reasons(regression: GateReasons, head: RunRef) -> list[str]:
     reasons: list[str] = []
     if regression["stoppedEarly"]:
         stopped_by = head.get("stoppedBy")
@@ -471,7 +518,7 @@ def _stop_reasons(regression: Regression, head: RunRef) -> list[str]:
     return reasons
 
 
-def _cost_reasons(regression: Regression) -> list[str]:
+def _cost_reasons(regression: GateReasons) -> list[str]:
     cost = regression.get("cost")
     if cost is None:
         return []
@@ -556,8 +603,8 @@ def ids_text(ids: Sequence[str]) -> str:
     return ", ".join(ids)
 
 
-def _flip_blocks(flips: Sequence[CaseFlip]) -> list[Block]:
-    """The cases that changed outcome. A `flipped` case does not fail the gate. With fixed trials in
+def _flip_blocks(flips: Sequence[CaseFlip], gate: GateRule) -> list[Block]:
+    """The note follows resolved flip-gate coverage, not the kind. With fixed trials in
     both runs, a case that fell from pass to fail shows its p-value (`CaseFlip.pValue`): `within
     noise` above 0.05, `unlikely by chance` at or below."""
     if not flips:
@@ -570,13 +617,24 @@ def _flip_blocks(flips: Sequence[CaseFlip]) -> list[Block]:
     if more > 0:
         rows.append([f"… {more} more", "", "", ""])
     tested = any(flip.get("pValue") is not None for flip in flips)
+    uncovered = any(
+        flip["base"]["outcome"] == "pass"
+        and flip["head"]["outcome"] == "fail"
+        and not _covers(gate["flips"], flip["base"], flip["head"])
+        for flip in flips
+    )
     return [
         Paragraph(
             f"{plural(len(flips), 'case')} changed outcome (outcome, passed / counted trials), "
-            "regressions first:"
+            "gate failures first:"
         ),
         Table(["Case", "Base", "Head", "Kind"], _FLIP_ALIGN, rows),
         *([Paragraph(_FLIP_NOTE)] if tested else []),
+        *(
+            [Paragraph("A flip that no --gate-flips tag covers does not fail the gate.")]
+            if uncovered
+            else []
+        ),
     ]
 
 
@@ -597,7 +655,7 @@ def _check_flip_blocks(flips: Sequence[CheckFlip]) -> list[Block]:
     if not flips:
         return []
     return [
-        Paragraph(f"{plural(len(flips), 'set check')} changed outcome, regressions first:"),
+        Paragraph(f"{plural(len(flips), 'set check')} changed outcome, gate failures first:"),
         Table(
             ["Set check", "Base", "Head", "Kind"],
             _FLIP_ALIGN,
@@ -618,7 +676,7 @@ def _check_sides_blocks(
     ]
 
 
-def _rate_blocks(evaluation: EvalComparison) -> list[Block]:
+def _rate_blocks(evaluation: EvalComparison, *, pooled: bool) -> list[Block]:
     cases = evaluation["cases"]
     counted = cases["compared"] - len(cases["uncounted"])
     if counted == 0:
@@ -646,8 +704,8 @@ def _rate_blocks(evaluation: EvalComparison) -> list[Block]:
                     _DASH
                     if paired[side] is None
                     else (
-                        f"{percent(paired[side])} ({paired['cases']} cases, "
-                        f"{paired[side + 'Trials']} trials)"
+                        f"{percent(paired[side])} ({plural(paired['cases'], 'case')}, "
+                        f"{plural(paired[side + 'Trials'], 'trial')})"
                     )
                     for side in ("base", "head")
                 ],
@@ -677,8 +735,10 @@ def _rate_blocks(evaluation: EvalComparison) -> list[Block]:
             "95% interval for new cases, not trial noise):"
         ),
         Table(["Scope", "Base", "Head", "Change (95% CI)"], _NUMBER_ALIGN, rows),
-        Paragraph("Descriptive pooled pass rates (no change interval or rate gate):"),
     ]
+    if not pooled:
+        return blocks
+    blocks.append(Paragraph("Descriptive pooled pass rates (no change interval or rate gate):"))
     for measure in ("trials", "cases"):
         rows = []
         for scope, values in scopes:
@@ -689,8 +749,8 @@ def _rate_blocks(evaluation: EvalComparison) -> list[Block]:
                 cells.append(
                     (
                         f"{percent(rate['rate'])} ({rate['passes']}/{rate['n']}; "
-                        f"{case_rate['n'] if case_rate else 0} cases, "
-                        f"{trial_rate['n'] if trial_rate else 0} trials)"
+                        f"{plural(case_rate['n'] if case_rate else 0, 'case')}, "
+                        f"{plural(trial_rate['n'] if trial_rate else 0, 'trial')})"
                     )
                     if rate
                     else _DASH
@@ -706,23 +766,24 @@ def _not_compared_blocks(not_compared: Sequence[NotCompared], gate: GateRule) ->
     return [
         Heading(2, "Not compared"),
         Bullets([not_compared_text(series, gate) for series in not_compared]),
-        *(block for series in not_compared for block in _uncompared_details(series)),
+        *(block for series in not_compared for block in _uncompared_details(series, gate)),
     ]
 
 
 def _estimate_blocks(series: NotCompared) -> list[Block]:
     """The pass@k and pairwise tables of a series that was not compared, under its name."""
     pass_k, pairwise = series.get("passK"), series.get("pairwise")
-    if pass_k is None and pairwise is None:
+    if pass_k is None and pairwise is None and not series["errors"]:
         return []
     return [
         Paragraph(eval_text(series["name"], series["key"])),
+        *_error_blocks(series["errors"]),
         *_pass_k_blocks(pass_k),
         *_pairwise_blocks(pairwise),
     ]
 
 
-def _uncompared_details(series: NotCompared) -> list[Block]:
+def _uncompared_details(series: NotCompared, gate: GateRule) -> list[Block]:
     comparison = series.get("comparison")
     if comparison is None:
         return _estimate_blocks(series)
@@ -742,8 +803,9 @@ def _uncompared_details(series: NotCompared) -> list[Block]:
         ),
         *_warning_blocks(warnings),
         *_cases_blocks(comparison["cases"]),
-        *_flip_blocks(comparison["flips"]),
+        *_flip_blocks(comparison["flips"], gate),
         *_check_flip_blocks(comparison["checkFlips"]),
+        *_error_blocks(series["errors"]),
         *_pass_k_blocks(series.get("passK")),
         *_pairwise_blocks(series.get("pairwise")),
         *_value_blocks("Usage", comparison.get("usage")),
@@ -764,9 +826,11 @@ def not_compared_text(series: NotCompared, gate: GateRule | None = None) -> str:
         ]
     if series.get("allowedRemoval"):
         problems.append("removal allowed")
+    if series["failureCategories"]:
+        problems.insert(0, f"gate failed: {category_text(series['failureCategories'])}")
     has_comparison = "comparison" in series and gate is not None
     if "comparison" in series and gate is not None:
-        reason = regression_text(series["comparison"], gate)
+        reason = failure_text(series["comparison"], gate)
         if reason:
             problems.append(reason)
     stopped_by = series.get("headStoppedBy")

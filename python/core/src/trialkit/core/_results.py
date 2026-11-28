@@ -92,6 +92,7 @@ class TrialResult:
     # keep ErrorInfo instead, so results do not retain user frames. No event records exceptions.
     exception: BaseException | None = field(default=None, repr=False, compare=False)
     usage_by: UsageBy | None = None
+    error_class: Literal["infrastructure", "misuse"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +125,7 @@ class CheckResult:
     value: float | None = None
     reason: str | None = None
     data: Any = None
+    error_class: Literal["infrastructure", "misuse"] | None = None
 
 
 @dataclass(frozen=True, slots=True)

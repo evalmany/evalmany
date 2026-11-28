@@ -161,7 +161,7 @@ it('runs the same edited rows on saved then draft, compares those runs and saves
   const body = form('normal', 'edited');
   const result = await pair(body);
   expect(result).toContain('Compared 2 of 2 cases');
-  expect(result).toContain('No regression verdict');
+  expect(result).toContain('No gate verdict');
   expect(result).toContain('saved:edited');
   expect(result).toContain('candidate:edited');
   expect(result).toContain('a: pass');
@@ -184,7 +184,7 @@ it('runs the same edited rows on saved then draft, compares those runs and saves
     (after) => after.config.prompt === 'candidate' && after.cases[0]?.input === 'edited',
   );
   const afterSave = await finish();
-  expect(afterSave).toContain('No regression verdict');
+  expect(afterSave).toContain('No gate verdict');
   expect(afterSave).toContain('a: pass → fail');
 });
 
@@ -215,7 +215,7 @@ it('reruns the saved side and its set checks when the selected dataset shrinks',
   studio = await startStudio(fixture);
   await until('/workspace', 'value="checks"');
   const full = await pair(form('checks'));
-  expect(full).toContain('set checks changed to fail or error: all');
+  expect(full).toContain('set checks changed to fail: all');
   expect(historyFailure.comparedChecks).toEqual([1, 1]);
   await studio.close();
   const reduced = await readStore();
@@ -229,7 +229,7 @@ it('reruns the saved side and its set checks when the selected dataset shrinks',
   const result = await pair(body);
   expect(result).toContain('Saved config: ran now');
   expect(result).toContain('Compared 1 of 1 cases');
-  expect(result).toContain('Regression.');
+  expect(result).toContain('Gate failed: quality regression.');
   expect(historyFailure.comparedChecks).toEqual([1, 1]);
   expect(result).toContain('Case pass rate:');
   expect(result).toContain('a: pass → fail');
@@ -316,7 +316,7 @@ it('runs a fresh saved side when the selection or a selected case changes', asyn
   const fresh = await pair(editSelected);
   expect(fresh).toContain('Saved config: ran now');
   expect(fresh).toContain('Compared 2 of 2 cases');
-  expect(fresh).toContain('No regression verdict');
+  expect(fresh).toContain('No gate verdict');
   expect((await readStore()).calls?.slice(-4)).toEqual([
     { prompt: 'saved', input: 'changed' },
     { prompt: 'saved', input: 'two' },
@@ -457,7 +457,7 @@ it('keeps flips and rates but no verdict for a partial selection', async () => {
   body.append('selected', '0');
   const result = await pair(body);
   expect(result).toContain('Compared 1 of 2 cases');
-  expect(result).toContain('No regression verdict');
+  expect(result).toContain('No gate verdict');
   expect(result).toContain('a: pass');
   expect((await readStore()).calls).toEqual([
     { prompt: 'saved', input: 'one' },
@@ -474,7 +474,7 @@ it('withholds the verdict when a loaded case was removed, even if all remaining 
   remaining.append('selected', '0');
   const result = await pair(remaining);
   expect(result).toContain('Compared 1 of 1 cases');
-  expect(result).toContain('No regression verdict');
+  expect(result).toContain('No gate verdict');
   expect(result).toContain('a: pass → fail');
 });
 
@@ -511,9 +511,9 @@ it('freezes both sides while the page changes and refuses to save the newer draf
 
 it('serves authenticated trajectory pages and separate one-use reports for both sides', async () => {
   const result = await pair(form());
-  expect(result).toContain('Regression.');
+  expect(result).toContain('Gate failed: quality regression.');
   expect(result).toContain('a: pass → fail');
-  expect(result).not.toContain('No regression verdict');
+  expect(result).not.toContain('No gate verdict');
   const savedLink = new URL(trajectoryLink(result, 'saved'), studio.address);
   savedLink.searchParams.set('from', '16');
   const path = `${savedLink.pathname}${savedLink.search}`;
@@ -640,7 +640,7 @@ it.each([
   const result = await pair(form(mode));
   expect(result).toContain(reason);
   expect(result).not.toContain('Compared 2 of 2 cases');
-  expect(result).not.toContain('No gate regression');
+  expect(result).not.toContain('Gate passed');
   expect((await readStore()).calls?.at(-1)?.prompt).toBe('candidate');
   if (mode === 'throw-saved') {
     expect((await post('/save', form(mode))).status).toBe(200);

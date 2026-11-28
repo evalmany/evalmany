@@ -14,15 +14,23 @@ import copy
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
-from trialkit.cli._model.types import Comparison, EvalComparison, GateRule, NotCompared
+from trialkit.cli._history.read import read_history
+from trialkit.cli._model.compare import compare_runs
+from trialkit.cli._model.types import (
+    CompareOptions,
+    Comparison,
+    EvalComparison,
+    GateRule,
+    NotCompared,
+)
 from trialkit.cli._render.comparison import (
+    failure_text,
     ids_text,
     not_compared_text,
-    regression_text,
     render_comparison,
 )
 
@@ -61,7 +69,7 @@ def test_render_comparison_writes_what_the_typescript_command_line_writes(
 def test_regression_text_names_each_reason(
     evaluation: EvalComparison, gate: GateRule, expected: str
 ) -> None:
-    assert regression_text(evaluation, gate) == expected
+    assert failure_text(evaluation, gate) == expected
 
 
 @pytest.mark.parametrize(("series", "expected"), NOT_COMPARED)
@@ -93,3 +101,19 @@ def test_rendering_does_not_change_the_comparison(
     before = copy.deepcopy(model)
     render_comparison(model, format)
     assert before == model
+
+
+@pytest.mark.parametrize(
+    ("flips", "kind", "show_note"),
+    [("none", "regression", True), ("all", "flipped", False)],
+)
+@pytest.mark.parametrize("format", ["text", "markdown"])
+def test_flip_note_uses_rule_not_display_kind(
+    flips: Literal["all", "none"], kind: str, *, show_note: bool, format: str
+) -> None:
+    before = read_history([str(ROOT / "histories/flip-notes/base.jsonl")])
+    after = read_history([str(ROOT / "histories/flip-notes/head.jsonl")])
+    model = compare_runs(before["runs"], after["runs"], CompareOptions(gate_flips=flips))
+    model["evals"][0]["flips"][0]["kind"] = kind
+    note = "A flip that no --gate-flips tag covers does not fail the gate."
+    assert (note in render_comparison(model, format)) is show_note

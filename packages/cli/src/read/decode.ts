@@ -15,6 +15,7 @@ import {
   type CheckRecord,
   JUDGE_FIELDS,
   type JudgeFields,
+  type RecordedError,
   type RunPolicy,
   type StoppedBy,
   type TrialScore,
@@ -69,6 +70,7 @@ export interface TrialEvent {
   scores: TrialScore[];
   /** `<name>: <message>` of `error`, when the trial has one. */
   error?: string;
+  errorDetail?: RecordedError;
 }
 
 interface DecodedUsage {
@@ -223,6 +225,7 @@ function optionalConfig(value: unknown): Record<string, unknown> | undefined {
 function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
   const { error: errorValue, usage: usageValue, usageBy, metrics } = event;
   const error = trialError(errorValue);
+  const errorDetail = jsonErrorDetail(event);
   const by = usageBy === undefined ? undefined : object(usageBy, 'usageBy');
   const { scorers } = by ?? {};
   const recordedMetrics = metrics === undefined ? {} : object(metrics, 'metrics');
@@ -242,6 +245,7 @@ function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
     ...(metrics !== undefined && { metrics: recordedMetrics as Record<string, number> }),
     scores: field(event, 'scores', isArray).map(trialScore),
     ...(error !== undefined && { error }),
+    ...(errorDetail !== undefined && { errorDetail }),
   };
 }
 
@@ -274,6 +278,24 @@ function trialError(value: unknown): string | undefined {
   const error = object(value, 'error');
   const name = field(error, 'name', isString, 'error.name');
   return `${name}: ${field(error, 'message', isString, 'error.message')}`;
+}
+
+function jsonErrorDetail(event: Json): RecordedError | undefined {
+  const errorClass = recordedErrorClass(event);
+  const { outcome, error } = event;
+  if (outcome !== 'error') return undefined;
+  return {
+    ...(errorClass !== undefined && { errorClass }),
+    ...(isPlainObject(error) &&
+      typeof error['message'] === 'string' && { message: error['message'] }),
+  };
+}
+
+function recordedErrorClass(event: Json): RecordedError['errorClass'] {
+  const value = event['errorClass'];
+  if (value === undefined) return undefined;
+  if (value === 'infrastructure' || value === 'misuse') return value;
+  throw new InvalidEvent('invalid errorClass');
 }
 
 /**
@@ -356,10 +378,12 @@ function checkCaseTotal({
 
 function checkRecord(event: Json): CheckRecord {
   const reason = optionalText(event, 'reason');
+  const errorClass = recordedErrorClass(event);
   return {
     name: field(event, 'name', isString),
     outcome: field(event, 'outcome', isCheckOutcome),
     ...(reason !== undefined && { reason }),
+    ...(errorClass !== undefined && { errorClass }),
   };
 }
 

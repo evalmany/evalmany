@@ -28,16 +28,21 @@ from trialkit.cli._model.config import (
     config_selectors,
     select_configs,
 )
+from trialkit.cli._model.failures import (
+    error_evidence,
+    failure_categories,
+    total_categories,
+    unpaired_categories,
+)
 from trialkit.cli._model.gate import (
     case_flip_kind,
     change_kind,
     fails_cost_limit,
+    failure_of,
     input_differs,
     partial_run,
-    regression_of,
     resolve_gate,
     trial_rates_apart,
-    unpaired_regression,
 )
 from trialkit.cli._model.pairwise import compare_pairwise
 from trialkit.cli._model.series import group_series
@@ -154,7 +159,7 @@ def compare_runs(
             if error.context is None:
                 error.context = eval_text(pairing.name, pairing.key)
             raise
-        if "regression" in result:
+        if "failure" in result:
             evals.append(cast("EvalComparison", result))
         else:
             series = cast("NotCompared", result)
@@ -166,15 +171,17 @@ def compare_runs(
             ):
                 series["allowedRemoval"] = True
                 series["coverage"]["accepted"] = True
+            series["failureCategories"] = unpaired_categories(series)
             not_compared.append(series)
+    categories = total_categories([*evals, *not_compared])
     return {
         "coverage": _total_coverage([*evals, *not_compared], rule["minCoverage"]),
+        "failureCategories": categories,
         "by": list(by),
         "gate": rule,
         "evals": evals,
         "notCompared": not_compared,
-        "regressed": any(item["regression"] is not None for item in evals)
-        or any(unpaired_regression(series) for series in not_compared),
+        "failed": bool(categories),
     }
 
 
@@ -271,6 +278,8 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
             "name": pairing.name,
             "key": pairing.key,
             "coverage": result["coverage"],
+            "failureCategories": result["failureCategories"],
+            "errors": result["errors"],
             "base": "completed",
             "head": "completed",
             "cases": {
@@ -283,7 +292,7 @@ def _compare_series(pairing: _Pairing, rule: GateRule, k: Sequence[int] | None) 
         if any(case["outcome"] in ("pass", "fail") for case in base_latest.run["cases"]):
             series["noComparableCases"] = True
         series["comparison"] = result
-        regression = result["regression"]
+        regression = result["failure"]
         if regression is not None:
             if "cost" in regression:
                 series["cost"] = regression["cost"]
@@ -324,6 +333,8 @@ def _unpaired_series(
             max(pairing.head, key=start_order) if pairing.head else None,
             rule,
         ),
+        "failureCategories": [],
+        "errors": error_evidence(max(pairing.head, key=start_order) if pairing.head else None),
         "base": _side_state(pairing.base, base_latest),
         "head": _side_state(pairing.head, head_latest),
     }
@@ -479,7 +490,18 @@ def _compare_eval(
         result["checksOnlyBase"] = checks_only_base
     if checks_only_head:
         result["checksOnlyHead"] = checks_only_head
-    result["regression"] = regression_of(result, base.run, head.run, rule)
+    failure = failure_of(result, base.run, head.run, rule)
+    errors = error_evidence(head.run)
+    # Put category evidence next to coverage, in the same key order as TypeScript.
+    result = {
+        **{name: result[name] for name in ("name", "key", "coverage")},
+        "failureCategories": failure_categories(failure, errors),
+        "errors": errors,
+        **{
+            name: value for name, value in result.items() if name not in ("name", "key", "coverage")
+        },
+        "failure": failure,
+    }
     return result
 
 

@@ -104,19 +104,15 @@ trialkit compare <base> <head> [options]
   --k <list>             Comma-separated positive integers for pass@k and pass^k.
   --format <format>      text (default), markdown or json.
   --out <file>           The output file, or - for stdout. Default: stdout.
-  --fail-on-regression   Exit with code 1 when an eval regressed. The output says why. An eval
-                         regressed when
-                         - a case that --gate-flips covers changed from pass to fail or error,
-                         - a gated base pass/fail case is absent or loses its verdict,
-                         - a case that passed or failed in base ended in error in head,
-                         - a set check gets worse or loses its base verdict,
-                         - the paired case-mean 95% interval is below 0,
-                         - baseline verdict coverage is below --min-coverage, or
-                         - the head run stopped, is partial, or never completed,
-                         - the base has a verdict, but no head run or comparable case.
-                         Another case that changed from pass to fail is shown as flipped, and
-                         does not fail the gate.
-  --gate-flips <tags>    The cases with one of these tags regress when they get worse or lose a
+  --fail-on-regression   Exit with code 1 when a series fails its gate. The output names
+                         quality regressions, errors, coverage and cost separately:
+                         - a covered pass-to-fail flip, a failed set-check change,
+                           or a paired case-mean 95% interval below 0 is quality,
+                         - any errored head case or check is an error, not quality,
+                         - a missing or lost verdict, low baseline coverage, a partial
+                           or stopped head, or no comparable case is coverage.
+                         Other pass-to-fail flips are listed but do not fail the gate.
+  --gate-flips <tags>    Cases with one of these tags gate on pass-to-fail changes or a lost
                          base verdict. Comma-separated; repeat for more tags.
                          all: every case. none: no case. Default: regression.
   --no-gate-rate         Disable the paired case-mean rate condition, not coverage.
@@ -129,11 +125,11 @@ trialkit compare <base> <head> [options]
   --min-coverage <n>     Minimum compared fraction of baseline verdict cases, in (0, 1]. Default: 0.8.
   --allow-dataset-change Accept changed inputs and removed cases, but never lost verdicts or zero comparisons.
 
-  Exit codes: 0 the comparison is written, and with --fail-on-regression nothing regressed;
-  1 a regression with --fail-on-regression, a side has no completed run (of the --eval and the
+  Exit codes: 0 the comparison is written, and with --fail-on-regression no gate failed;
+  1 a gate failed with --fail-on-regression, a side has no completed run (of the --eval and the
   config options), nothing was compared (no eval has a completed run on both sides with a case
   that passed or failed in both runs), a side has several runs that no --by name tells apart, or
-  an error occurred. The output is written before a code 1 for a regression or for nothing
+  an error occurred. The output is written before a code 1 for a failed gate or for nothing
   compared.
 
 Both commands: -h, --help shows this help. Exit code 2: the arguments are not valid.

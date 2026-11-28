@@ -422,21 +422,21 @@ describe('compareRuns: a series is paired with the series of the same value only
     expect(result.notCompared).toEqual([]);
     // In head, the runs of the number 1, of null and of the missing value break case b. The runs
     // that read like them pass, and they are later, so a merged series would show no regression.
-    const regressed = result.evals.filter(({ regression }) => regression);
+    const regressed = result.evals.filter(({ failure }) => failure);
     expect(regressed.map(({ key }) => key.join(' · ')).sort()).toEqual(['-', '1', 'null']);
-    expect(result.regressed).toBe(true);
+    expect(result.failed).toBe(true);
   });
 
   it('does not pair a run of one value with a run of the value that reads like it', () => {
     const result = comparison('split', ['config.x']);
     expect(result.evals).toEqual([]);
     // The base-only series had verdicts, so its missing head is a regression.
-    expect(result.regressed).toBe(true);
+    expect(result.failed).toBe(true);
     expect(
       Object.fromEntries(result.notCompared.map(({ key, base: b, head: h }) => [key[0], [b, h]])),
     ).toEqual({ null: ['completed', 'none'], '"null"': ['none', 'completed'] });
     // The new head-only series is informational by itself.
-    expect(compareRuns([], runsOf(head, 'split'), { by: ['config.x'] }).regressed).toBe(false);
+    expect(compareRuns([], runsOf(head, 'split'), { by: ['config.x'] }).failed).toBe(false);
   });
 
   it('does not pair a label "-" with a run that has no label', () => {
@@ -464,9 +464,7 @@ describe('compareRuns: a series is paired with the series of the same value only
       [HASH_C]: bothIds('hashes/c'),
       '-': bothIds('hashes/none'),
     });
-    expect(result.evals.filter(({ regression }) => regression).map(({ key }) => key)).toEqual([
-      [HASH_A],
-    ]);
+    expect(result.evals.filter(({ failure }) => failure).map(({ key }) => key)).toEqual([[HASH_A]]);
     // The base run of the first config and the head run of the second config are not a pair.
     const crossed = compareRuns(
       runsOf(base, 'hashes').filter(({ configHash }) => configHash === HASH_A),
@@ -611,7 +609,7 @@ describe('trialkit report and compare: every format shows the names that tell se
     const args = ['compare', baseDir, headDir, '--eval', 'kinds', '--by', 'config.x'];
     const run = await cli(...args, '--fail-on-regression');
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain('trialkit: regression in 3 evals:');
+    expect(run.stderr).toContain('trialkit: gate failed in 3 evals:');
     for (const name of ['1', 'null', '-']) expect(run.stderr).toContain(`\n- kinds · ${name}: `);
     for (const name of ['"1"', '"null"', '"-"'])
       expect(run.stderr).not.toContain(`kinds · ${name}`);
@@ -621,7 +619,7 @@ describe('trialkit report and compare: every format shows the names that tell se
     const run = await cli('compare', baseDir, headDir, '--eval', 'split', '--by', 'config.x');
     expect(run.code).toBe(1);
     for (const text of [run.stdout, run.stderr]) {
-      expect(text).toContain('- split · null: no run in head');
+      expect(text).toContain('- split · null: gate failed: coverage; no run in head');
       expect(text).toContain('- split · "null": no run in base');
     }
   });

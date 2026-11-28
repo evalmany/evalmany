@@ -2993,9 +2993,9 @@
           "verified": false
         },
         "trialkit": {
-          "value": "A trial ends in `error` for infrastructure (SDK HTTP error, timeout, network failure, unreadable judge reply); any other throw is a `fail` with its message. `error` stays out of pass rates, `errorRetries` can retry it, and `trialkit compare` treats a verdict that turns into `error` as a regression",
+          "value": "A trial ends in error for infrastructure or core-classified misuse; any other throw fails with its message. Errors stay out of pass rates. compare fails separately for every errored head case or check and shows the recorded infrastructure or misuse class; old histories are unclassified. An outage is not a quality regression",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures",
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-27",
           "method": "Read the Errors and failures section of docs/guide.md; documented behavior, not a live run",
           "verified": true
         }
@@ -3057,9 +3057,9 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Set checks fail a run on a rate threshold. `trialkit compare --fail-on-regression` gates a head run against a base run: flips of tagged cases, set-check flips, a verdict that turns into `error`, a fall of the trial pass rate whose 95% interval is wholly below zero, an incomplete head run, a missing head series or no comparable cases for a base with pass or fail cases, and an optional cost limit. Other flips are listed, not gated",
+          "value": "Set checks fail a run on a rate threshold. trialkit compare --fail-on-regression names quality regressions (tagged pass-to-fail flips, failed set-check changes or a negative paired case-mean interval), head errors, lost or incomplete coverage, and optional cost failures separately. Comments show recorded error classes and messages. Other flips are listed, not gated",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule",
-          "retrieved": "2026-11-21",
+          "retrieved": "2026-11-27",
           "method": "Read the regression rule in packages/cli/README.md and spec/cli.md; documented behavior, not a live run",
           "verified": true
         }

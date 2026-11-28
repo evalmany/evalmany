@@ -1,0 +1,487 @@
+{
+  "coverage": {
+    "baseline": 5,
+    "compared": 1,
+    "inputChanged": 0,
+    "removed": 4,
+    "added": 5,
+    "uncounted": 0,
+    "ratio": 0.2,
+    "accepted": false
+  },
+  "failureCategories": [
+    "errors-infrastructure",
+    "errors-misuse",
+    "errors-unclassified",
+    "coverage"
+  ],
+  "by": [
+    "model"
+  ],
+  "gate": {
+    "flips": "all",
+    "rate": true,
+    "minCoverage": 0.8,
+    "allowDatasetChange": false
+  },
+  "evals": [
+    {
+      "name": "paired",
+      "key": [
+        "local"
+      ],
+      "coverage": {
+        "baseline": 3,
+        "compared": 1,
+        "inputChanged": 0,
+        "removed": 2,
+        "added": 2,
+        "uncounted": 0,
+        "ratio": 0.3333333333333333,
+        "accepted": false
+      },
+      "failureCategories": [
+        "errors-infrastructure",
+        "errors-misuse",
+        "errors-unclassified",
+        "coverage"
+      ],
+      "errors": [
+        {
+          "kind": "case",
+          "name": "case-2",
+          "errorClass": "infrastructure",
+          "message": "HTTP 503"
+        },
+        {
+          "kind": "case",
+          "name": "case-10",
+          "errorClass": "unclassified",
+          "message": "legacy transport failure"
+        },
+        {
+          "kind": "check",
+          "name": "check-2",
+          "errorClass": "misuse",
+          "message": "check returned an invalid score"
+        },
+        {
+          "kind": "check",
+          "name": "check-10",
+          "errorClass": "infrastructure",
+          "message": "HTTP 503"
+        }
+      ],
+      "base": {
+        "runId": "00000000-0000-4000-8000-000000000910",
+        "time": "2026-11-01T00:00:00.000Z",
+        "labels": {
+          "model": "local"
+        },
+        "file": "histories/reason-order/base.jsonl",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "head": {
+        "runId": "00000000-0000-4000-8000-000000000920",
+        "time": "2026-11-01T00:01:00.000Z",
+        "labels": {
+          "model": "local"
+        },
+        "file": "histories/reason-order/head.jsonl",
+        "runs": 1,
+        "policy": {
+          "trials": 1,
+          "verdict": "all",
+          "earlyStop": false,
+          "errorRetries": 0
+        }
+      },
+      "differences": [
+        {
+          "kind": "dataset",
+          "name": "hash",
+          "base": "sha256:9c0ec2ff91ede942778098654a73d9d13a3e1c912dd2fe4347cf279457007e30",
+          "head": "sha256:6d2de6caf5f62a1b7791652c3b15f2c1b13c25cf200b14da52bf4e5b81f0ae81"
+        }
+      ],
+      "cases": {
+        "compared": 1,
+        "uncounted": [],
+        "inputChanged": [],
+        "onlyBase": [
+          "removed-2",
+          "removed-10"
+        ],
+        "onlyHead": [
+          "case-2",
+          "case-10"
+        ]
+      },
+      "rates": {
+        "cases": {
+          "base": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "head": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "change": null
+        },
+        "trials": {
+          "base": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "head": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "change": null
+        },
+        "paired": {
+          "base": 1,
+          "head": 1,
+          "cases": 1,
+          "baseTrials": 1,
+          "headTrials": 1,
+          "change": {
+            "difference": 0,
+            "low": -1,
+            "high": 1
+          }
+        }
+      },
+      "tags": [],
+      "flips": [],
+      "checkFlips": [
+        {
+          "name": "check-2",
+          "kind": "errored",
+          "base": {
+            "name": "check-2",
+            "outcome": "pass",
+            "reason": "passed"
+          },
+          "head": {
+            "name": "check-2",
+            "outcome": "error",
+            "reason": "check returned an invalid score",
+            "errorClass": "misuse"
+          }
+        },
+        {
+          "name": "check-10",
+          "kind": "errored",
+          "base": {
+            "name": "check-10",
+            "outcome": "pass",
+            "reason": "passed"
+          },
+          "head": {
+            "name": "check-10",
+            "outcome": "error",
+            "reason": "HTTP 503",
+            "errorClass": "infrastructure"
+          }
+        }
+      ],
+      "checksOnlyBase": [
+        "missing-2",
+        "missing-10"
+      ],
+      "failure": {
+        "cases": [],
+        "errored": [
+          "case-2",
+          "case-10"
+        ],
+        "checks": [],
+        "trialPassRate": false,
+        "stoppedEarly": false,
+        "missingChecks": [
+          "missing-2",
+          "missing-10"
+        ],
+        "coverage": {
+          "ratio": 0.3333333333333333,
+          "minimum": 0.8
+        },
+        "removed": [
+          "removed-2",
+          "removed-10"
+        ]
+      }
+    }
+  ],
+  "notCompared": [
+    {
+      "name": "unpaired",
+      "key": [
+        "local"
+      ],
+      "coverage": {
+        "baseline": 2,
+        "compared": 0,
+        "inputChanged": 0,
+        "removed": 2,
+        "added": 3,
+        "uncounted": 0,
+        "ratio": 0,
+        "accepted": false
+      },
+      "failureCategories": [
+        "errors-infrastructure",
+        "errors-misuse",
+        "errors-unclassified",
+        "coverage"
+      ],
+      "errors": [
+        {
+          "kind": "case",
+          "name": "case-2",
+          "errorClass": "infrastructure",
+          "message": "HTTP 503"
+        },
+        {
+          "kind": "case",
+          "name": "case-10",
+          "errorClass": "unclassified",
+          "message": "legacy transport failure"
+        },
+        {
+          "kind": "check",
+          "name": "check-2",
+          "errorClass": "misuse",
+          "message": "check returned an invalid score"
+        },
+        {
+          "kind": "check",
+          "name": "check-10",
+          "errorClass": "infrastructure",
+          "message": "HTTP 503"
+        }
+      ],
+      "base": "completed",
+      "head": "completed",
+      "cases": {
+        "uncounted": [],
+        "inputChanged": [],
+        "onlyBase": [
+          "removed-2",
+          "removed-10"
+        ],
+        "onlyHead": [
+          "added",
+          "case-2",
+          "case-10"
+        ]
+      },
+      "noComparableCases": true,
+      "comparison": {
+        "name": "unpaired",
+        "key": [
+          "local"
+        ],
+        "coverage": {
+          "baseline": 2,
+          "compared": 0,
+          "inputChanged": 0,
+          "removed": 2,
+          "added": 3,
+          "uncounted": 0,
+          "ratio": 0,
+          "accepted": false
+        },
+        "failureCategories": [
+          "errors-infrastructure",
+          "errors-misuse",
+          "errors-unclassified",
+          "coverage"
+        ],
+        "errors": [
+          {
+            "kind": "case",
+            "name": "case-2",
+            "errorClass": "infrastructure",
+            "message": "HTTP 503"
+          },
+          {
+            "kind": "case",
+            "name": "case-10",
+            "errorClass": "unclassified",
+            "message": "legacy transport failure"
+          },
+          {
+            "kind": "check",
+            "name": "check-2",
+            "errorClass": "misuse",
+            "message": "check returned an invalid score"
+          },
+          {
+            "kind": "check",
+            "name": "check-10",
+            "errorClass": "infrastructure",
+            "message": "HTTP 503"
+          }
+        ],
+        "base": {
+          "runId": "00000000-0000-4000-8000-000000000911",
+          "time": "2026-11-01T00:00:00.000Z",
+          "labels": {
+            "model": "local"
+          },
+          "file": "histories/reason-order/base.jsonl",
+          "runs": 1,
+          "policy": {
+            "trials": 1,
+            "verdict": "all",
+            "earlyStop": false,
+            "errorRetries": 0
+          }
+        },
+        "head": {
+          "runId": "00000000-0000-4000-8000-000000000921",
+          "time": "2026-11-01T00:01:00.000Z",
+          "labels": {
+            "model": "local"
+          },
+          "file": "histories/reason-order/head.jsonl",
+          "runs": 1,
+          "policy": {
+            "trials": 1,
+            "verdict": "all",
+            "earlyStop": false,
+            "errorRetries": 0
+          }
+        },
+        "differences": [
+          {
+            "kind": "dataset",
+            "name": "hash",
+            "base": "sha256:8c6e2f7a3ba124cc2b464021d8612025130e88131eb6e305dde5958d5251e8c5",
+            "head": "sha256:6fbe02b5dbc59dd5e53ff1aaf91f5631074864cfb3981f28c64af721245aa8d4"
+          }
+        ],
+        "cases": {
+          "compared": 0,
+          "uncounted": [],
+          "inputChanged": [],
+          "onlyBase": [
+            "removed-2",
+            "removed-10"
+          ],
+          "onlyHead": [
+            "added",
+            "case-2",
+            "case-10"
+          ]
+        },
+        "rates": {
+          "cases": {
+            "base": null,
+            "head": null,
+            "change": null
+          },
+          "trials": {
+            "base": null,
+            "head": null,
+            "change": null
+          },
+          "paired": {
+            "base": null,
+            "head": null,
+            "cases": 0,
+            "baseTrials": 0,
+            "headTrials": 0,
+            "change": null
+          }
+        },
+        "tags": [],
+        "flips": [],
+        "checkFlips": [
+          {
+            "name": "check-2",
+            "kind": "errored",
+            "base": {
+              "name": "check-2",
+              "outcome": "pass",
+              "reason": "passed"
+            },
+            "head": {
+              "name": "check-2",
+              "outcome": "error",
+              "reason": "check returned an invalid score",
+              "errorClass": "misuse"
+            }
+          },
+          {
+            "name": "check-10",
+            "kind": "errored",
+            "base": {
+              "name": "check-10",
+              "outcome": "pass",
+              "reason": "passed"
+            },
+            "head": {
+              "name": "check-10",
+              "outcome": "error",
+              "reason": "HTTP 503",
+              "errorClass": "infrastructure"
+            }
+          }
+        ],
+        "checksOnlyBase": [
+          "missing-2",
+          "missing-10"
+        ],
+        "failure": {
+          "cases": [],
+          "errored": [
+            "case-2",
+            "case-10"
+          ],
+          "checks": [],
+          "trialPassRate": false,
+          "stoppedEarly": false,
+          "missingChecks": [
+            "missing-2",
+            "missing-10"
+          ],
+          "coverage": {
+            "ratio": 0,
+            "minimum": 0.8
+          },
+          "removed": [
+            "removed-2",
+            "removed-10"
+          ]
+        }
+      },
+      "checksOnlyBase": [
+        "missing-2",
+        "missing-10"
+      ]
+    }
+  ],
+  "failed": true
+}

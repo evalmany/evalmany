@@ -74,7 +74,7 @@ it('loads, compares, opens a one-use report and saves config and cases', async (
   await post('/run-pair', draft('one'));
   const compared = await runFinished();
   expect(compared).toContain('Compared 1 of 1 cases');
-  expect(compared).toContain('No gate regression.');
+  expect(compared).toContain('Gate passed.');
   expect(compared).toContain('candidate:one');
   expect(compared).toContain('token budget is not enforced');
 
@@ -110,7 +110,7 @@ it('loads, compares, opens a one-use report and saves config and cases', async (
   await post('/run-pair', draft('changed'));
   const partial = await runFinished();
   expect(partial).toContain('Compared 1 of 1 cases');
-  expect(partial).toContain('No regression verdict');
+  expect(partial).toContain('No gate verdict');
   expect(partial).toContain('candidate:changed');
   const refused = await saveDraft(draft('different'));
   expect(refused).toContain('Complete a run of your current changes before saving');
@@ -148,16 +148,16 @@ it('keeps an edited comparison without a verdict after saving, until a new compa
   await post('/run-pair', edited);
   const comparison = await runFinished();
   expect(comparison).toContain('Compared 1 of 1 cases');
-  expect(comparison).toContain('No regression verdict');
+  expect(comparison).toContain('No gate verdict');
 
   const saved = await saveDraft(edited);
-  expect(saved).toContain('No regression verdict');
-  expect(saved).not.toContain('<p>No gate regression.</p>');
+  expect(saved).toContain('No gate verdict');
+  expect(saved).not.toContain('<p>Gate passed.</p>');
 
   await post('/run-pair', edited);
   const next = await runFinished();
-  expect(next).toContain('<p>No gate regression.</p>');
-  expect(next).not.toContain('No regression verdict');
+  expect(next).toContain('<p>Gate passed.</p>');
+  expect(next).not.toContain('No gate verdict');
 });
 
 it.each(['/run', '/run-pair'])(

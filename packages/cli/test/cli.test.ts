@@ -373,8 +373,9 @@ describe('trialkit compare', () => {
     // changed, but the trial pass rate fell for sure.
     const reasons = {
       classify:
-        '- classify · openai:gpt-5.2: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c)\n',
-      extract: '- extract · m: the paired case mean changed by -66.7 pp (95% CI -77.1 to -34.0)\n',
+        '- classify · openai:gpt-5.2: quality regression, errors (infrastructure); 1 case tagged regression changed from pass to fail (b); 1 case ended in error in head (c)\n',
+      extract:
+        '- extract · m: quality regression; the paired case mean changed by -66.7 pp (95% CI -77.1 to -34.0)\n',
     };
     for (const [evalName, line] of Object.entries(reasons)) {
       const plain = await compare('--eval', evalName);
@@ -382,17 +383,19 @@ describe('trialkit compare', () => {
       const gated = await compare('--eval', evalName, '--fail-on-regression');
       expect(gated.code).toBe(1);
       expect(gated.stdout).toBe(plain.stdout);
-      expect(gated.stderr).toContain(`trialkit: regression in 1 eval:\n${line}`);
+      expect(gated.stderr).toContain(
+        `trialkit: gate failed in 1 eval: ${evalName === 'classify' ? 'quality regression, errors (infrastructure)' : 'quality regression'}:\n${line}`,
+      );
     }
     const gated = await compare('--fail-on-regression');
-    expect(gated.stderr).toContain('trialkit: regression in 4 evals:');
+    expect(gated.stderr).toContain('trialkit: gate failed in 4 evals:');
     expect(gated.stderr).toContain(reasons.classify);
     expect(gated.stderr).toContain(reasons.extract);
-    expect(gated.stderr).toContain('- broken · m: no run in head completed');
-    expect(gated.stderr).toContain('- summarize · m: no run in head');
+    expect(gated.stderr).toContain('- broken · m: gate failed: coverage; no run in head completed');
+    expect(gated.stderr).toContain('- summarize · m: gate failed: coverage; no run in head');
     const stable = await compare('--eval', 'stable', '--fail-on-regression');
     expect(stable.code).toBe(0);
-    expect(stable.stdout).toContain('No regression detected.');
+    expect(stable.stdout).toContain('Gate passed.');
   });
 
   it('does not count an improvement as a regression', async () => {
@@ -406,7 +409,7 @@ describe('trialkit compare', () => {
       '--fail-on-regression',
     );
     expect(code).toBe(0);
-    expect(stdout).toContain('No regression detected.');
+    expect(stdout).toContain('Gate passed.');
   });
 
   it('writes --out, creates its directory, and still exits 1 for a regression', async () => {
@@ -510,11 +513,11 @@ describe('trialkit compare', () => {
       await recordCutOff(head, at('2026-10-03T10:00:00.000Z', 'stable'));
     });
     const lines = [
-      '- classify · m: no run in head',
-      '- stable · m: no run in head completed',
+      '- classify · m: gate failed: coverage; no run in head',
+      '- stable · m: gate failed: coverage; no run in head completed',
       '- triage · m: no run in base',
     ];
-    const reason = '- stable · m: no run in head completed\n';
+    const reason = '- stable · m: gate failed: coverage; no run in head completed\n';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli('compare', base, head, ...flags);
       expect(code).toBe(1);
@@ -527,7 +530,7 @@ describe('trialkit compare', () => {
     }
     const json = await cli('compare', base, head, '--format=json');
     expect(json.code).toBe(1);
-    expect(JSON.parse(json.stdout)).toMatchObject({ evals: [], regressed: true });
+    expect(JSON.parse(json.stdout)).toMatchObject({ evals: [], failed: true });
     const out = join(dir, 'renamed-out', 'comparison.txt');
     const written = await cli('compare', base, head, '--out', out);
     expect(written).toMatchObject({ code: 1, stdout: '' });
@@ -548,7 +551,7 @@ describe('trialkit compare', () => {
       ['model-a'],
       ['model-b'],
     ]);
-    expect(comparison.regressed).toBe(false);
+    expect(comparison.failed).toBe(false);
     const text = (await run()).stdout;
     expect(text).toContain('\nmatrix · model-a\n');
     expect(text).toContain('\nmatrix · model-b\n');
@@ -577,13 +580,17 @@ describe('trialkit compare', () => {
     // A label whose values differ between the sides pairs nothing: the prompt of `classify` changed.
     const prompt = await compare('--eval', 'classify', '--by', 'prompt');
     expect(prompt.code).toBe(1);
-    expect(prompt.stderr).toContain('- classify · triage@4+879b9a: no run in head\n');
-    expect(prompt.stderr).toContain('- classify · triage@5+1c2d3e: no run in base\n');
+    expect(prompt.stderr).toContain(
+      '- classify · triage@4+879b9a: gate failed: coverage; no run in head\n',
+    );
+    expect(prompt.stderr).toContain(
+      '- classify · triage@5+1c2d3e: gate failed: errors (infrastructure); no run in base\n',
+    );
   });
 
   it('exits 1 when two runs have no case in common, also without --fail-on-regression', async () => {
     const line =
-      '- renamed · m: baseline coverage 0.0% is below 80.0%; no case is in both runs (only in base: a, b, c; only in head: a1, b1, c1)';
+      '- renamed · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case is in both runs (only in base: a, b, c; only in head: a1, b1, c1)';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli('compare', renamed.base, renamed.head, ...flags);
       expect(code).toBe(1);
@@ -592,7 +599,7 @@ describe('trialkit compare', () => {
       expect(stdout).not.toContain('No regression');
       const message =
         flags.length > 0
-          ? `trialkit: regression in 1 eval:\n${line}\n`
+          ? `trialkit: gate failed in 1 eval: coverage:\n${line}\n`
           : `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case that passed or failed in both runs:\n${line}\n`;
       expect(stderr).toBe(message);
     }
@@ -613,7 +620,7 @@ describe('trialkit compare', () => {
     const gated = await run('--fail-on-regression');
     expect(gated).toMatchObject({ code: 0, stderr: '' });
     expect(gated.stdout).toContain('Cases whose input changed, so they are not compared: b.');
-    expect(gated.stdout).toContain('No regression detected.');
+    expect(gated.stdout).toContain('Gate passed.');
     const { evals } = JSON.parse((await run('--format=json')).stdout);
     expect(evals[0].cases).toEqual({
       compared: 2,
@@ -626,7 +633,7 @@ describe('trialkit compare', () => {
 
   it('exits 1 when every case that both runs have has another input, and says so', async () => {
     const line =
-      '- reworded · m: baseline coverage 0.0% is below 80.0%; no case is in both runs with the same input (input changed: x, y)';
+      '- reworded · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case is in both runs with the same input (input changed: x, y)';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli(
         'compare',
@@ -641,7 +648,7 @@ describe('trialkit compare', () => {
       expect(stdout).toContain(line);
       const message =
         flags.length > 0
-          ? `trialkit: regression in 1 eval:\n${line}\n`
+          ? `trialkit: gate failed in 1 eval: coverage:\n${line}\n`
           : `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case that passed or failed in both runs:\n${line}\n`;
       expect(stderr).toBe(message);
     }
@@ -651,12 +658,12 @@ describe('trialkit compare', () => {
     const plain = await cli('compare', budgeted.base, budgeted.head);
     expect(plain.code).toBe(0);
     expect(plain.stdout).toContain(
-      'Regression: baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget).',
+      'Gate failed: coverage. baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget).',
     );
     const gated = await cli('compare', budgeted.base, budgeted.head, '--fail-on-regression');
     expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
     expect(gated.stderr).toContain(
-      'trialkit: regression in 1 eval:\n- budgeted · m: baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget)\n',
+      'trialkit: gate failed in 1 eval: coverage:\n- budgeted · m: coverage; baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget)\n',
     );
     // No option turns this reason off: a run that did not run everything is not a pass.
     const lenient = await cli(
@@ -672,7 +679,7 @@ describe('trialkit compare', () => {
     // A base run that stopped early is not a regression.
     const swapped = await cli('compare', budgeted.head, budgeted.base, '--fail-on-regression');
     expect(swapped.code).toBe(0);
-    expect(swapped.stdout).toContain('No regression detected.');
+    expect(swapped.stdout).toContain('Gate passed.');
   });
 
   it('runs as the built bin, and exits 1 for a regression', () => {
@@ -684,7 +691,9 @@ describe('trialkit compare', () => {
       });
     const regression = run('--eval', 'classify', '--fail-on-regression');
     expect(regression.status).toBe(1);
-    expect(regression.stdout).toContain('Regression: ');
+    expect(regression.stdout).toContain(
+      'Gate failed: quality regression, errors (infrastructure). ',
+    );
     expect(run('--eval', 'stable', '--fail-on-regression').status).toBe(0);
     expect(run('--format', 'html').status).toBe(2);
   });
@@ -699,19 +708,21 @@ describe('trialkit compare: the regression rule', () => {
     // `flaky`: one case of 20 fails in head. The trial pass rate goes from 60/60 to 58/60.
     const lenient = await compare('flaky', '--fail-on-regression');
     expect(lenient).toMatchObject({ code: 0, stderr: '' });
-    expect(lenient.stdout).toContain('No regression detected.');
+    expect(lenient.stdout).toContain('Gate passed.');
     expect(lenient.stdout).toMatch(
       /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise \(p = 0\.200\)$/m,
     );
 
     const strict = await compare('flaky', '--fail-on-regression', '--gate-flips', 'all');
     expect(strict.code).toBe(1);
-    expect(strict.stdout).toContain('Regression: 1 case changed from pass to fail or error (f07).');
+    expect(strict.stdout).toContain(
+      'Gate failed: quality regression. 1 case changed from pass to fail (f07).',
+    );
     expect(strict.stdout).toMatch(
       /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression \(p = 0\.200\)$/m,
     );
     expect(strict.stderr).toBe(
-      'trialkit: regression in 1 eval:\n- flaky · m: 1 case changed from pass to fail or error (f07)\n',
+      'trialkit: gate failed in 1 eval: quality regression:\n- flaky · m: quality regression; 1 case changed from pass to fail (f07)\n',
     );
   });
 
@@ -722,10 +733,10 @@ describe('trialkit compare: the regression rule', () => {
     const strict = await compare('tagged', '--fail-on-regression');
     expect(strict).toMatchObject({ code: 1, stdout: plain.stdout });
     expect(strict.stdout).toContain(
-      'Regression: 1 case tagged regression changed from pass to fail or error (t07).',
+      'Gate failed: quality regression. 1 case tagged regression changed from pass to fail (t07).',
     );
     expect(strict.stderr).toBe(
-      'trialkit: regression in 1 eval:\n- tagged · m: 1 case tagged regression changed from pass to fail or error (t07)\n',
+      'trialkit: gate failed in 1 eval: quality regression:\n- tagged · m: quality regression; 1 case tagged regression changed from pass to fail (t07)\n',
     );
 
     const none = await compare('tagged', '--fail-on-regression', '--gate-flips', 'none');
@@ -754,7 +765,7 @@ describe('trialkit compare: the regression rule', () => {
     );
     expect(repeated.code).toBe(1);
     expect(repeated.stdout).toContain(
-      'Regression: 1 case tagged critical or regression changed from pass to fail or error (t07).',
+      'Gate failed: quality regression. 1 case tagged critical or regression changed from pass to fail (t07).',
     );
     expect(repeated.stderr.match(/warning/g)).toHaveLength(1);
     const listed = await compare(
@@ -771,19 +782,19 @@ describe('trialkit compare: the regression rule', () => {
     const strict = await compare('drop', '--fail-on-regression');
     expect(strict.code).toBe(1);
     expect(strict.stdout).toMatch(
-      /^Regression: the paired case mean changed by -40\.0 pp \(95% CI /m,
+      /^Gate failed: quality regression. the paired case mean changed by -40\.0 pp \(95% CI /m,
     );
     // The per-case test is independent of the pooled rate gate.
     expect(strict.stdout).toMatch(
       /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
     );
     expect(strict.stderr).toMatch(
-      /^trialkit: regression in 1 eval:\n- drop · m: the paired case mean changed by -40\.0 pp/,
+      /^trialkit: gate failed in 1 eval: quality regression:\n- drop · m: quality regression; the paired case mean changed by -40\.0 pp/,
     );
 
     const off = await compare('drop', '--fail-on-regression', '--no-gate-rate');
     expect(off.code).toBe(0);
-    expect(off.stdout).toContain('No regression detected.');
+    expect(off.stdout).toContain('Gate passed.');
     expect(off.stdout).toMatch(
       /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
     );
@@ -801,7 +812,7 @@ describe('trialkit compare: the regression rule', () => {
     );
     expect(both.code).toBe(1);
     expect(both.stderr).toContain(
-      '- drop · m: 4 cases changed from pass to fail or error (d01, d02, d03, d04)\n',
+      '- drop · m: quality regression; 4 cases changed from pass to fail (d01, d02, d03, d04)\n',
     );
   });
 
@@ -811,7 +822,7 @@ describe('trialkit compare: the regression rule', () => {
     const strict = await compare('checked', '--fail-on-regression');
     expect(strict.code).toBe(1);
     expect(strict.stdout).toContain(
-      'Regression: 1 set check changed from pass to fail or error (no billing failures).',
+      'Gate failed: quality regression. 1 set check changed from pass to fail (no billing failures).',
     );
     expect(strict.stdout).toMatch(/^no billing failures\s+pass\s+fail\s+regression$/m);
     expect(strict.stdout).toMatch(
@@ -819,7 +830,7 @@ describe('trialkit compare: the regression rule', () => {
     );
     expect(strict.stdout).not.toMatch(/^overall\s/m);
     expect(strict.stderr).toBe(
-      'trialkit: regression in 1 eval:\n- checked · m: 1 set check changed from pass to fail or error (no billing failures)\n',
+      'trialkit: gate failed in 1 eval: quality regression:\n- checked · m: quality regression; 1 set check changed from pass to fail (no billing failures)\n',
     );
 
     const lenient = await compare(
@@ -841,8 +852,8 @@ describe('trialkit compare: the regression rule', () => {
       minCoverage: 0.8,
       allowDatasetChange: false,
     });
-    expect(defaults.regressed).toBe(true);
-    expect(defaults.evals[0].regression).toEqual({
+    expect(defaults.failed).toBe(true);
+    expect(defaults.evals[0].failure).toEqual({
       cases: [],
       errored: [],
       checks: ['no billing failures'],
@@ -869,7 +880,7 @@ describe('trialkit compare: the regression rule', () => {
       allowDatasetChange: false,
     });
     // c02 has the tag `billing`, so it is a regression now, next to the set check.
-    expect(custom.evals[0].regression).toMatchObject({
+    expect(custom.evals[0].failure).toMatchObject({
       cases: ['c02'],
       checks: ['no billing failures'],
     });
@@ -880,7 +891,9 @@ describe('trialkit compare: the regression rule', () => {
   it('changes the verdict with the options, also without --fail-on-regression', async () => {
     const { code, stdout } = await compare('flaky', '--gate-flips', 'all');
     expect(code).toBe(0);
-    expect(stdout).toContain('Regression: 1 case changed from pass to fail or error (f07).');
+    expect(stdout).toContain(
+      'Gate failed: quality regression. 1 case changed from pass to fail (f07).',
+    );
   });
 
   it.each([
@@ -916,7 +929,9 @@ describe('trialkit compare: the regression rule', () => {
     expect((await compare('flaky', '--gate-flips', 'all', '--gate-flips', 'all')).code).toBe(0);
     const { code, stdout } = await compare('tagged', '--gate-flips', ' regression , critical ');
     expect(code).toBe(0);
-    expect(stdout).toContain('Regression: 1 case tagged regression or critical changed');
+    expect(stdout).toContain(
+      'Gate failed: quality regression. 1 case tagged regression or critical changed',
+    );
   });
 
   it('rejects the options of compare for report', async () => {
@@ -972,14 +987,14 @@ describe('trialkit compare: cases that ended in error', () => {
     const gated = await compare('hole', '--fail-on-regression');
     expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
     expect(gated.stderr).toContain(
-      '- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)',
+      '- hole · m: gate failed: errors (infrastructure), coverage; 4 cases ended in error in head (h01, h02, h03, h04)',
     );
   });
 
   it('fails the gate for some cases that ended in error, when no rate changed', async () => {
     // `partial`: p03 and p07 error in head. The other eight cases pass in both runs.
     const { evals } = JSON.parse((await compare('partial', '--format=json')).stdout);
-    expect(evals[0].regression).toEqual({
+    expect(evals[0].failure).toEqual({
       cases: [],
       errored: ['p03', 'p07'],
       checks: [],
@@ -997,16 +1012,20 @@ describe('trialkit compare: cases that ended in error', () => {
     );
     expect(lenient.code).toBe(1);
     expect(lenient.stderr).toBe(
-      'trialkit: regression in 1 eval:\n- partial · m: 2 cases ended in error in head (p03, p07)\n',
+      'trialkit: gate failed in 1 eval: errors (infrastructure):\n- partial · m: errors (infrastructure); 2 cases ended in error in head (p03, p07)\n',
     );
   });
 
   it('fails the gate for the evals with an error, also when others compare', async () => {
     const all = await cli('compare', errors.base, errors.head, '--fail-on-regression');
     expect(all.code).toBe(1);
-    expect(all.stderr).toContain('trialkit: regression in 2 evals:');
-    expect(all.stderr).toContain('- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)');
-    expect(all.stderr).toContain('- partial · m: 2 cases ended in error in head (p03, p07)');
+    expect(all.stderr).toContain('trialkit: gate failed in 2 evals:');
+    expect(all.stderr).toContain(
+      '- hole · m: gate failed: errors (infrastructure), coverage; 4 cases ended in error in head (h01, h02, h03, h04)',
+    );
+    expect(all.stderr).toContain(
+      '- partial · m: errors (infrastructure); 2 cases ended in error in head (p03, p07)',
+    );
     expect((await compare('healthy', '--fail-on-regression')).code).toBe(0);
     expect((await cli('compare', errors.base, errors.head)).code).toBe(0);
   });
@@ -1057,7 +1076,7 @@ describe('trialkit compare: runs that no label tells apart', () => {
   it('compares the latest completed run of each side when --by= asks for it', async () => {
     const { code, stdout } = await compare('--by=', '--fail-on-regression');
     expect(code).toBe(0);
-    expect(stdout).toContain('No regression detected.');
+    expect(stdout).toContain('Gate passed.');
     expect(stdout).toContain(`- Head: run ${unlabeled.ids.head[2]}, `);
   });
 
@@ -1079,7 +1098,7 @@ describe('trialkit compare --allow-missing-base', () => {
   const NOTICE =
     'Nothing was compared, and --allow-missing-base lets the command exit with code 0.';
 
-  it('exits 0 with a notice when the base does not exist, and still writes the comparison', async () => {
+  it('does not waive head errors when the base does not exist, and still writes the comparison', async () => {
     const missing = join(dir, 'first-pull-request', 'history');
     const out = join(dir, 'first-pull-request', 'comparison.md');
     const { code, stdout, stderr } = await cli(
@@ -1093,14 +1112,16 @@ describe('trialkit compare --allow-missing-base', () => {
       '--format=markdown',
       `--out=${out}`,
     );
-    expect(code).toBe(0);
+    expect(code).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).toContain(
-      `trialkit: notice: ${missing}: no such file or directory. ${NOTICE}\n`,
+      `trialkit: notice: ${missing}: no such file or directory. Nothing was compared, and --allow-missing-base permits the missing base; the head must still satisfy the gate.\n`,
     );
     const text = await readFile(out, 'utf8');
     expect(text).toContain('Nothing was compared');
-    expect(text).toContain('- classify · openai:gpt-5.2: no run in base');
+    expect(text).toContain(
+      '- classify · openai:gpt-5.2: gate failed: errors (infrastructure); no run in base',
+    );
     // Without the option, the same command exits 2.
     const strict = await cli('compare', missing, scenario.head);
     expect(strict.code).toBe(2);
@@ -1123,7 +1144,11 @@ describe('trialkit compare --allow-missing-base', () => {
         '--format=json',
       );
       expect(code).toBe(0);
-      expect(JSON.parse(stdout)).toMatchObject({ evals: [], regressed: false });
+      expect(JSON.parse(stdout)).toMatchObject({
+        evals: [],
+        failed: true,
+        failureCategories: ['errors-infrastructure'],
+      });
       expect(stderr).toContain(`trialkit: notice: no runs in ${path}. ${NOTICE}\n`);
       // Without the option, the same command exits 1.
       const strict = await cli('compare', path, scenario.head);
@@ -1203,7 +1228,7 @@ describe('trialkit compare --allow-missing-base', () => {
       '--fail-on-regression',
     );
     expect(regressed.code).toBe(1);
-    expect(regressed.stderr).toContain('trialkit: regression in 4 evals:');
+    expect(regressed.stderr).toContain('trialkit: gate failed in 4 evals:');
     expect(regressed.stderr).not.toContain('notice');
     // Nothing compared, with a base that has runs: still exit 1.
     const same = await cli('compare', renamed.base, renamed.head, '--allow-missing-base');

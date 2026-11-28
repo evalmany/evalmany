@@ -107,7 +107,7 @@ def test_shared_coverage(
         ),
     )
     assert result["coverage"] == row["coverage"]
-    assert result["regressed"] is row["regressed"]
+    assert result["failed"] is row["failed"]
     assert [*result["evals"], *result["notCompared"]][0]["coverage"] == row["coverage"]
     flags: list[str] = []
     if "minCoverage" in options:
@@ -118,7 +118,7 @@ def test_shared_coverage(
         flags.append("--no-gate-rate")
     code = main(["compare", base, head, "--fail-on-regression", "--format", "json", *flags])
     output = capsys.readouterr()
-    assert code == int(row["regressed"]), output.err
+    assert code == int(row["failed"]), output.err
     assert json.loads(output.out)["coverage"] == row["coverage"]
     for fmt in ("text", "markdown"):
         text = render_comparison(result, fmt)
@@ -171,7 +171,7 @@ def test_default_floor_does_not_fail_initial_comparison_with_explicitly_missing_
         "ratio": None,
         "accepted": False,
     }
-    assert result["regressed"] is False
+    assert result["failed"] is False
 
 
 def test_large_series_cannot_hide_low_coverage_and_acceptance_cannot_waive_partial_head(
@@ -189,12 +189,12 @@ def test_large_series_cannot_hide_low_coverage_and_acceptance_cannot_waive_parti
     result = compare_runs([base, large], [head, {**large, "runId": "large-head"}])
     assert result["coverage"]["ratio"] is not None
     assert result["coverage"]["ratio"] > 0.8
-    assert result["regressed"]
+    assert result["failed"]
     partial = compare_runs(
         [base], [{**head, "dataset": base["dataset"]}], CompareOptions(allow_dataset_change=True)
     )
     assert partial["evals"][0]["coverage"]["accepted"]
-    regression = partial["evals"][0]["regression"]
+    regression = partial["evals"][0]["failure"]
     assert regression is not None
     assert regression["partial"] == {"ran": 7, "size": 10}
 
@@ -215,4 +215,4 @@ def test_total_is_not_accepted_while_another_series_fails_coverage(tmp_path: Pat
     )
     assert sorted(e["coverage"]["accepted"] for e in result["evals"]) == [False, True]
     assert result["coverage"]["accepted"] is False
-    assert result["regressed"]
+    assert result["failed"]

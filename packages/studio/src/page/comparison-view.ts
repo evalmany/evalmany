@@ -7,7 +7,7 @@ import type { StudioComparison } from '../comparison-result.js';
 import { clip, oob, splitMessage } from './html.js';
 import { discovering, type PageState, type SavedSide } from './state.js';
 
-type Regression = NonNullable<EvalComparison['regression']>;
+type Failure = NonNullable<EvalComparison['failure']>;
 
 function caseIds(ids: readonly string[]): string {
   return ids.map((id) => clip(id, 200)).join(', ');
@@ -17,26 +17,30 @@ function rate(value: RateEstimate | null): string {
   return value === null ? '—' : `${(value.rate * 100).toFixed(1)}%`;
 }
 
-function reasons(regression: Regression): string[] {
+function reasons(failure: Failure): string[] {
   const list: string[] = [];
-  if (regression.cases.length > 0) {
-    list.push(`gated cases changed from pass to fail or error: ${caseIds(regression.cases)}`);
-  }
-  if (regression.errored.length > 0) {
-    list.push(`cases ended in error: ${caseIds(regression.errored)}`);
-  }
-  if (regression.removed?.length) {
-    list.push(`gated cases have no result: ${caseIds(regression.removed)}`);
-  }
-  if (regression.partial) {
-    list.push(`only ${regression.partial.ran} of ${regression.partial.size} cases have a result`);
-  }
-  if (regression.checks.length > 0) {
-    list.push(`set checks changed to fail or error: ${caseIds(regression.checks)}`);
-  }
-  if (regression.trialPassRate)
-    list.push('the trial pass rate fell, with its 95% interval below 0');
-  if (regression.stoppedEarly) list.push('the run stopped early');
+  if (failure.cases.length > 0)
+    list.push(`gated cases changed from pass to fail: ${caseIds(failure.cases)}`);
+  if (failure.errored.length > 0) list.push(`cases ended in error: ${caseIds(failure.errored)}`);
+  if (failure.removed?.length) list.push(`gated cases have no result: ${caseIds(failure.removed)}`);
+  if (failure.partial)
+    list.push(`only ${failure.partial.ran} of ${failure.partial.size} cases have a result`);
+  if (failure.checks.length > 0)
+    list.push(`set checks changed to fail: ${caseIds(failure.checks)}`);
+  if (failure.missingChecks?.length)
+    list.push(`set checks lost their verdict: ${caseIds(failure.missingChecks)}`);
+  if (failure.trialPassRate) list.push('the trial pass rate fell, with its 95% interval below 0');
+  if (failure.stoppedEarly) list.push('the run stopped early');
+  if (failure.coverage)
+    list.push(
+      `baseline coverage ${failure.coverage.ratio * 100}% is below ${failure.coverage.minimum * 100}%`,
+    );
+  if (failure.cost)
+    list.push(
+      failure.cost.actual === null
+        ? 'head cost is unknown'
+        : `head cost ${failure.cost.actual} USD exceeds ${failure.cost.limit} USD`,
+    );
   return list;
 }
 
@@ -47,10 +51,18 @@ function whyNoVerdict(item: StudioComparison): string {
 }
 
 function verdict(item: StudioComparison, entry: EvalComparison | undefined): Html {
-  if (!item.verdict) return html`<p>No regression verdict: ${whyNoVerdict(item)}.</p>`;
-  if (!item.comparison.regressed) return html`<p>No gate regression.</p>`;
-  const why = entry?.regression ? reasons(entry.regression) : [];
-  return html`<p>Regression.</p><ul class="reasons">${why.map((reason) => html`<li>${reason}</li>`)}</ul>`;
+  if (!item.verdict) return html`<p>No gate verdict: ${whyNoVerdict(item)}.</p>`;
+  if (!item.comparison.failed) return html`<p>Gate passed.</p>`;
+  const categories = item.comparison.failureCategories.map((category) => {
+    if (category === 'quality-regression') return 'quality regression';
+    return category.startsWith('errors-') ? `errors (${category.slice(7)})` : category;
+  });
+  const why = entry?.failure ? reasons(entry.failure) : [];
+  const errors =
+    entry?.errors.map(
+      (error) => `${error.kind} ${error.name}: ${error.errorClass}: ${error.message}`,
+    ) ?? [];
+  return html`<p>Gate failed: ${categories.join(', ')}.</p><ul class="reasons">${[...why, ...errors].map((reason) => html`<li>${reason}</li>`)}</ul>`;
 }
 
 function gateText(gate: GateRule): string {

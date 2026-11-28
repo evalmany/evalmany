@@ -16,7 +16,7 @@ from trialkit.cli._json import to_json
 from trialkit.cli._model._counts import UnsafeCountError
 from trialkit.cli._model.compare import compare_runs
 from trialkit.cli._model.config import ConfigSelector, config_ambiguity, matches_config
-from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_regression
+from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_failure
 from trialkit.cli._model.stats import FisherLimitError
 from trialkit.cli._model.summary import summarize_history
 from trialkit.cli._model.types import Comparison
@@ -198,6 +198,8 @@ def _notices(
             effect = "permits the missing base; the head must still complete all cases"
         elif args.compare.max_cost is not None:
             effect = "permits the missing base; the cost gate still applies"
+        elif args.fail_on_regression and comparison["failed"]:
+            effect = "permits the missing base; the head must still satisfy the gate"
         _stderr(
             f"trialkit: notice: {no_base}. Nothing was compared, "
             f"and --allow-missing-base {effect}.\n"
@@ -211,21 +213,25 @@ def _notices(
 
 
 def _gate_error(args: Arguments, comparison: Comparison, failure: str) -> None:
-    from trialkit.cli._render.comparison import not_compared_text, regression_text
+    from trialkit.cli._render.comparison import category_text, failure_text, not_compared_text
 
-    if failure == "regression":
+    if failure == "gate failed":
         lines = [
             f"- {eval_text(item['name'], item['key'])}: "
-            f"{regression_text(item, comparison['gate'])}\n"
+            f"{category_text(item['failureCategories'])}; "
+            f"{failure_text(item, comparison['gate'])}\n"
             for item in comparison["evals"]
-            if item["regression"] is not None
+            if item["failureCategories"]
         ]
         lines.extend(
             f"- {not_compared_text(item, comparison['gate'])}\n"
             for item in comparison["notCompared"]
-            if unpaired_regression(item)
+            if unpaired_failure(item)
         )
-        _stderr(f"trialkit: regression in {plural(len(lines), 'eval')}:\n{''.join(lines)}")
+        _stderr(
+            f"trialkit: gate failed in {plural(len(lines), 'eval')}: "
+            f"{category_text(comparison['failureCategories'])}:\n{''.join(lines)}"
+        )
     else:
         details = "".join(
             f"- {not_compared_text(item, comparison['gate'])}\n"

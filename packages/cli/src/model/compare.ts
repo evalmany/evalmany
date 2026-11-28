@@ -21,17 +21,22 @@ import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences, configSelectors, selectConfigs } from './config.js';
 import { addCounts, UnsafeCount } from './counts.js';
 import {
+  errorEvidence,
+  failureCategories,
+  totalCategories,
+  unpairedCategories,
+} from './failures.js';
+import {
   caseFlipKind,
   changeKind,
   failsCostLimit,
+  failureOf,
   inputDiffers,
   lostChecks,
   partialRun,
-  regressionOf,
   removedCases,
   resolveGate,
   trialRatesApart,
-  unpairedRegression,
 } from './gate.js';
 import { comparePairwise } from './pairwise.js';
 import { groupSeries } from './series.js';
@@ -187,12 +192,13 @@ export function compareRuns(
   for (const pairing of pairings) {
     try {
       const result = compareSeries(pairing, gate, k);
-      if ('regression' in result) evals.push(result);
+      if ('failure' in result) evals.push(result);
       else {
         if (removalAllowed(result, allowedNames, headNames)) {
           result.allowedRemoval = true;
           result.coverage.accepted = true;
         }
+        result.failureCategories = unpairedCategories(result);
         notCompared.push(result);
       }
     } catch (error) {
@@ -201,14 +207,15 @@ export function compareRuns(
       throw error;
     }
   }
+  const categories = totalCategories([...evals, ...notCompared]);
   return {
     coverage: totalCoverage([...evals, ...notCompared], gate.minCoverage),
+    failureCategories: categories,
     by: [...by],
     gate,
     evals,
     notCompared,
-    regressed:
-      evals.some(({ regression }) => regression !== null) || notCompared.some(unpairedRegression),
+    failed: categories.length > 0,
   };
 }
 
@@ -328,6 +335,8 @@ function compareSeries(
       name,
       key,
       coverage: result.coverage,
+      failureCategories: result.failureCategories,
+      errors: result.errors,
       base: 'completed',
       head: 'completed',
       cases: { uncounted, inputChanged, onlyBase, onlyHead },
@@ -335,9 +344,9 @@ function compareSeries(
         noComparableCases: true as const,
       }),
       comparison: result,
-      ...(result.regression?.cost && { cost: result.regression.cost }),
-      ...(result.regression?.partial && { headPartial: result.regression.partial }),
-      ...(result.regression?.stoppedEarly &&
+      ...(result.failure?.cost && { cost: result.failure.cost }),
+      ...(result.failure?.partial && { headPartial: result.failure.partial }),
+      ...(result.failure?.stoppedEarly &&
         result.head.stoppedBy && {
           headStoppedBy: result.head.stoppedBy,
         }),
@@ -371,6 +380,8 @@ function unpairedSeries(
     name,
     key,
     coverage: caseCoverage(baseLatest?.run, newestHead, gate),
+    failureCategories: [],
+    errors: errorEvidence(newestHead),
     base: sideState(base, baseLatest),
     head: sideState(head, headLatest),
     ...(baseLatest &&
@@ -504,10 +515,23 @@ function compareEval(
   const checksOnlyHead = [...headChecks]
     .filter((checkName) => !baseChecks.has(checkName))
     .sort(compareNames);
+  const errors = errorEvidence(head.run);
+  const failure = failureOf(
+    flips,
+    checkFlips,
+    rates,
+    head.run,
+    gate,
+    removedCases(base.run, head.run, gate),
+    lostChecks(base.run, head.run),
+    coverage,
+  );
   return {
     name,
     key,
     coverage,
+    failureCategories: failureCategories(failure, errors),
+    errors,
     base: runRef(base),
     head: runRef(head),
     differences: differences(base.run, head.run),
@@ -534,16 +558,7 @@ function compareEval(
     checkFlips,
     ...(checksOnlyBase.length > 0 && { checksOnlyBase }),
     ...(checksOnlyHead.length > 0 && { checksOnlyHead }),
-    regression: regressionOf(
-      flips,
-      checkFlips,
-      rates,
-      head.run,
-      gate,
-      removedCases(base.run, head.run, gate),
-      lostChecks(base.run, head.run),
-      coverage,
-    ),
+    failure,
   };
 }
 

@@ -32,6 +32,7 @@ from trialkit.cli._history.types import (
     History,
     HistoryRun,
     PairwiseCase,
+    RecordedError,
     ScorerRecord,
     Tokens,
 )
@@ -79,6 +80,7 @@ class _Builder:
     scores: dict[str, list[float]] = field(default_factory=dict)
     scorers: dict[str, ScorerRecord] = field(default_factory=dict)
     pairwise: dict[tuple[str, str], _Pairwise] | None = None
+    trial_errors: dict[str, RecordedError] = field(default_factory=dict)
 
 
 def read_history(paths: Sequence[str]) -> History:
@@ -159,9 +161,14 @@ def _read_run(run: ReadRun, file: str, warnings: list[str]) -> HistoryRun:
 def _add_event(run: _Builder, event: DecodedEvent) -> None:
     if isinstance(event, CaseStartedEvent):
         run.tags[event.case_id] = event.tags
+        run.trial_errors.pop(event.case_id, None)
     elif isinstance(event, CaseCompletedEvent):
         tags = run.tags.get(event.record["caseId"], [])
-        run.cases.append(cast("CaseRecord", {**event.record, "tags": tags}))
+        record = cast("CaseRecord", {**event.record, "tags": tags})
+        error = run.trial_errors.get(record["caseId"])
+        if record["outcome"] == "error" and error is not None:
+            record["error"] = error
+        run.cases.append(record)
     elif isinstance(event, CheckCompletedEvent):
         run.checks.append(cast("CheckRecord", event.record))
     elif isinstance(event, TrialEvent):
@@ -171,6 +178,8 @@ def _add_event(run: _Builder, event: DecodedEvent) -> None:
 
 
 def _add_trial(run: _Builder, event: TrialEvent) -> None:
+    if event.error_detail is not None:
+        run.trial_errors.setdefault(event.case_id, event.error_detail)
     run.trials += 1
     run.duration_ms += event.duration_ms
     _add_trial_usage(run, event.usage, event.scorer_usage)

@@ -177,10 +177,10 @@ the run. The `fixtures/read-runs/cli-duplicate-results.json` rows pin this rule.
 ## Comparison gate
 
 For each series, the base uses its latest completed run. The head uses its newest run by start
-time: when that run is incomplete, the series is not compared and is a regression, even when an
-older head run completed.
+time: when that run is incomplete, the series is not compared and fails the gate for coverage,
+even when an older head run completed.
 The cost gate separately uses the latest completed head run. If a series has head runs but none
-completed, its cost is unknown. An incomplete newest head still remains a regression.
+completed, its cost is unknown. An incomplete newest head still fails for coverage.
 
 ### Baseline coverage
 
@@ -218,10 +218,12 @@ Its unit is the unique case, not a trial. Each case contributes its head trial p
 its base trial pass rate. Repeating deterministic trials cannot increase the effective sample.
 The gate fires when the interval's upper bound is below zero. Tagged-flip rules do not change.
 Pooled case and trial rates remain descriptive; their independent-sample change intervals are
-not used. Every displayed rate gives unique case and counted trial counts together.
+not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
+table. Every displayed rate gives unique case and counted trial counts together, with singular
+or plural units as needed.
 
 
-A completed base series with a pass or fail case is a regression if it has no head run or no
+A completed base series with a pass or fail case fails the coverage gate if it has no head run or no
 comparable case. A base with no pass or fail case loses no coverage for either reason. These
 series remain listed under `notCompared`; when any exist, the verdict states the number and
 lists their names. For paired runs with no comparable cases, the report still shows the runs and
@@ -257,6 +259,70 @@ The shared `gate-filtered-head-is-not-removed` fixture pins this rule for the co
 The shared [coverage cases](fixtures/cli/coverage.json) pin the default and custom floor, its
 boundary, lost verdicts, dataset-change acceptance, and the fact that disabling the rate rule
 does not disable coverage. Both languages read the same cases through their model and CLI.
+
+### Failure categories and error evidence
+
+`failureCategories` is an ordered, deduplicated list on each compared series, each `notCompared`
+series, and the total comparison. Its values, in order, are `quality-regression`,
+`errors-infrastructure`, `errors-misuse`, `errors-unclassified`, `coverage`, and `cost`.
+An empty list means that the series has no gate failure. The total is the union of all series.
+`failure` holds the detailed reasons for a paired series, or null. `failed` is true when any series
+has a failure category. These replace the former `regression` and `regressed` fields.
+
+Only a covered pass-to-fail case, a failed set check, or a paired rate drop is a quality regression.
+An errored case or set check fails for errors, even when it was already errored in base, was added,
+has a changed input, or has no base. An error never counts as a quality regression. Classify it
+from recorded `errorClass` only: `infrastructure`, `misuse`, or unclassified when absent. Do not
+infer the class from an error name or message. Lost checks without an error, removed or missing
+verdicts, low coverage, partial runs and stopped runs fail for coverage. Cost limits fail for cost.
+Several categories can apply to one series; an outage can also lose baseline coverage.
+
+Human-readable detailed failure clauses use this order in stdout and stderr, including
+stderr for JSON output. The same order applies to the completed comparison inside a
+`notCompared` series. Omit clauses that do not apply:
+
+1. Covered cases that changed from pass to fail.
+2. Cases that ended in error in head.
+3. Set checks that ended in error in head.
+4. Removed gated cases.
+5. Gated cases that lost their verdict.
+6. Baseline coverage below the floor.
+7. Set checks that changed from pass to fail.
+8. Set checks that lost their verdict.
+9. A negative paired case-mean interval.
+10. A stopped head run.
+11. A partial head run.
+12. A failed cost limit.
+
+The case-id and check-name lists in `failure`, including `missingChecks`, use the
+[display order](#display-order). JSON preserves that list order.
+
+The leading summary counts compared evals and series that failed the gate, then names the
+categories. It uses “regression” only for quality regressions. Each series gives the same categories
+and its reasons. `errors` lists errored head cases before errored head checks. Within
+each group, sort `name` by the [display order](#display-order), not by error class or
+event order. Each entry has `kind` (`case` or `check`), `name`, `errorClass` (including
+`unclassified`), and a short `message`. JSON keeps this same order; `failureCategories`
+keeps its fixed order above. Each case uses its first errored trial in recorded trial
+order; when no such trial has a message, use the case reason. A check uses its
+recorded reason. Missing text is `message not recorded`.
+
+Messages show only the first line (CR, LF, U+2028 or U+2029 ends it), at most 200 Unicode code
+points plus `…`. At the first `/` or `\` anywhere in that line, cut and append `[path]`.
+The only exception is an `http://` or `https://` URL at that separator: keep its scheme and
+host only, then append `[path]`. Keep nothing after the cut, including paths, queries, fragments
+or adjacent fields. Other schemes, including `file:`, use the ordinary separator cut.
+Both languages use explicit ASCII letters for HTTP(S) schemes and their boundary, without Unicode
+case folding.
+Never show stacks. Text and Markdown show `<class>: <message>`. Escape Markdown as ordinary
+text. Case error details remain visible when no cases compare. The flip p-value explanation
+says “A flip that no --gate-flips tag covers does not fail the gate.” only when a pass-to-fail
+flip is not covered by the resolved gate rule. This includes tagged cases with `--gate-flips=none`;
+`--gate-flips=all` covers every case.
+
+The shared [error reason cases](fixtures/cli/error-reasons.json) pin recorded classes, old
+unclassified histories, first-line clipping, path removal and Markdown escaping in both languages.
+The shared [error event cases](fixtures/error-events.json) pin the additive event classification.
 
 ## End-to-end fixtures
 

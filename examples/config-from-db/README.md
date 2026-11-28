@@ -24,44 +24,46 @@ Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the ke
 
 ## The promotion check
 
+This excerpt compares the committed recordings. It exits 1, so the promotion script keeps `production`.
+
 ```text
-$ pnpm promote candidate
-ticket-category [model=replay:z-ai/glm-5.3-flash, configName=production]: 7 pass (run 7aa9a121-1f37-4752-b5d8-34142ca5e130)
-ticket-category [model=replay:z-ai/glm-5.3-flash, configName=candidate]: 5 pass, 2 fail (run fefe85ba-a512-4cf0-b551-905b81cc880b)
-  ✗ crash-and-charge  fail  0 of 3 trials passed, needs 2; category: expected "billing", got "bug"
-  ✗ feature-and-login  fail  0 of 3 trials passed, needs 2; category: expected "account", got "other"
+$ trialkit compare history history --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --fail-on-regression
 trialkit compare
 ================
 
-1 eval compared; 1 with a regression. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+Total coverage: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- ticket-category: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+1 eval compared; 1 series failed the gate: quality regression. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 ticket-category
 ---------------
 
-Regression: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); the trial pass rate changed by -23.8 pp (95% CI -45.6 to -0.6).
+Coverage: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-- Base: run 7aa9a121-1f37-4752-b5d8-34142ca5e130, started 2026-11-22 01:17 UTC
-- Head: run fefe85ba-a512-4cf0-b551-905b81cc880b, started 2026-11-22 01:17 UTC
+Gate failed: quality regression. 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login).
+
+- Base: run e81bb33f-e10b-45ed-b49e-3da2bb2d39c5, started 2026-11-02 05:03 UTC, the latest completed of 2 runs
+- Head: run f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04, started 2026-11-02 05:03 UTC, the latest completed of 2 runs
 - Config that differs: effort: medium → low · systemPrompt: sha256:70d45ff02609… → sha256:5765b13da035…
 - Labels that differ: configName production → candidate
 
-2 cases changed outcome (outcome, passed / counted trials), regressions first:
+2 cases changed outcome (outcome, passed / counted trials), gate failures first:
 
 Case               Base        Head        Kind
 -----------------  ----------  ----------  ----------------------
 crash-and-charge   pass (3/3)  fail (0/3)  regression (p = 0.050)
 feature-and-login  pass (2/3)  fail (0/3)  regression (p = 0.200)
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
 
 …
-trialkit: regression in 1 eval:
-- ticket-category: 2 cases tagged regression changed from pass to fail or error (crash-and-charge, feature-and-login); the trial pass rate changed by -23.8 pp (95% CI -45.6 to -0.6)
-
-Do not promote "candidate": trialkit compare exited with code 1. "production" stays as it is.
+trialkit: gate failed in 1 eval: quality regression:
+- ticket-category: quality regression; 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login)
 ```
 
-The run ids change in each run. `…` cuts the pass-rate tables. A recording keeps its runs in `history/`; any other mode uses a temporary folder. On `history/`, this command, with the short hashes that a report shows, gives the same decision:
+`…` cuts the rate tables. The paired mean falls by 23.8 pp, but its interval is -50.3 to +13.3 pp, so only the tagged cases fail the gate. A recording keeps its runs in `history/`; other modes use a temporary folder. On `history/`, the command above gives the same decision as replaying the promotion check.
 
 ```sh
 trialkit compare history history --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --fail-on-regression

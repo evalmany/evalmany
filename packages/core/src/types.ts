@@ -212,6 +212,8 @@ export interface TrialResult {
    * threw (not about infrastructure), so no scorer ran.
    */
   error?: ErrorInfo;
+  /** Recorded classification for an error outcome; absent on ordinary failures. */
+  errorClass?: 'infrastructure' | 'misuse';
   traceId?: string;
   attachments: Attachment[];
 }
@@ -244,6 +246,8 @@ export interface CheckResult {
   outcome: CheckOutcome;
   value?: number;
   reason?: string;
+  /** Recorded classification when the check ended in error. */
+  errorClass?: 'infrastructure' | 'misuse';
   data?: unknown;
 }
 

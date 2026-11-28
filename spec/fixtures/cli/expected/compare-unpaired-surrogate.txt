@@ -1,45 +1,45 @@
 trialkit compare
 ================
 
-Total coverage: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+Total coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-- lone�-pair😀 · fake:model: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- lone�-pair😀 · fake:model: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+1 eval compared; 1 series failed the gate: quality regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 lone�-pair😀 · fake:model
 -------------------------
 
-Coverage: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+Coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-Regression: 1 case tagged regression changed from pass to fail or error (one).
+Gate failed: quality regression. 1 case tagged regression changed from pass to fail (one).
 
 - Base: run surrogate-base, started 2026-11-01 10:00 UTC
 - Head: run surrogate-head, started 2026-11-02 10:00 UTC
 
-1 case changed outcome (outcome, passed / counted trials), regressions first:
+1 case changed outcome (outcome, passed / counted trials), gate failures first:
 
 Case  Base        Head        Kind
 ----  ----------  ----------  ----------------------
 one   pass (1/1)  fail (0/1)  regression (p = 0.500)
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
 
 Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope                                 Base                      Head               Change (95% CI)
---------------  --------------------------  ------------------------  ----------------------------
-All cases       100.0% (1 cases, 1 trials)  0.0% (1 cases, 1 trials)  -100.0 pp (-100.0 to +100.0)
-Tag regression  100.0% (1 cases, 1 trials)  0.0% (1 cases, 1 trials)  -100.0 pp (-100.0 to +100.0)
+Scope                               Base                    Head               Change (95% CI)
+--------------  ------------------------  ----------------------  ----------------------------
+All cases       100.0% (1 case, 1 trial)  0.0% (1 case, 1 trial)  -100.0 pp (-100.0 to +100.0)
+Tag regression  100.0% (1 case, 1 trial)  0.0% (1 case, 1 trial)  -100.0 pp (-100.0 to +100.0)
 
 Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope                                              Base                           Head
-----------------------  -------------------------------  -----------------------------
-All cases: trials       100.0% (1/1; 1 cases, 1 trials)  0.0% (0/1; 1 cases, 1 trials)
-Tag regression: trials  100.0% (1/1; 1 cases, 1 trials)  0.0% (0/1; 1 cases, 1 trials)
+Scope                                            Base                         Head
+----------------------  -----------------------------  ---------------------------
+All cases: trials       100.0% (1/1; 1 case, 1 trial)  0.0% (0/1; 1 case, 1 trial)
+Tag regression: trials  100.0% (1/1; 1 case, 1 trial)  0.0% (0/1; 1 case, 1 trial)
 
-Scope                                             Base                           Head
----------------------  -------------------------------  -----------------------------
-All cases: cases       100.0% (1/1; 1 cases, 1 trials)  0.0% (0/1; 1 cases, 1 trials)
-Tag regression: cases  100.0% (1/1; 1 cases, 1 trials)  0.0% (0/1; 1 cases, 1 trials)
+Scope                                           Base                         Head
+---------------------  -----------------------------  ---------------------------
+All cases: cases       100.0% (1/1; 1 case, 1 trial)  0.0% (0/1; 1 case, 1 trial)
+Tag regression: cases  100.0% (1/1; 1 case, 1 trial)  0.0% (0/1; 1 case, 1 trial)

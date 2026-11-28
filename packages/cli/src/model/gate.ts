@@ -9,10 +9,10 @@ import type {
   Comparison,
   Coverage,
   FlipKind,
+  GateReasons,
   GateRule,
   NotCompared,
   PassRateChanges,
-  Regression,
 } from './types.js';
 
 const DEFAULT_FLIPS = ['regression'];
@@ -31,17 +31,8 @@ export function headStopped({ head, headStoppedBy, headPartial }: NotCompared): 
 }
 
 /** Gate reasons for a series that has no paired completed runs. */
-export function unpairedRegression(series: NotCompared): boolean {
-  return (
-    headStopped(series) ||
-    series.cost !== undefined ||
-    series.noComparableCases === true ||
-    series.comparison?.regression != null ||
-    (series.base === 'completed' &&
-      series.head === 'none' &&
-      !series.baseNoVerdicts &&
-      !series.allowedRemoval)
-  );
+export function unpairedFailure(series: NotCompared): boolean {
+  return series.failureCategories.length > 0;
 }
 
 /**
@@ -51,17 +42,17 @@ export function unpairedRegression(series: NotCompared): boolean {
  * the base was not allowed to be missing.
  */
 export function gateFailure(
-  { evals, notCompared, regressed }: Comparison,
+  { evals, notCompared, failed }: Comparison,
   { failOnRegression, missingBase }: { failOnRegression: boolean; missingBase: boolean },
-): 'regression' | 'nothing compared' | undefined {
+): 'gate failed' | 'nothing compared' | undefined {
   const costFailed =
-    evals.some(({ regression }) => regression?.cost !== undefined) ||
+    evals.some(({ failure }) => failure?.cost !== undefined) ||
     notCompared.some(({ cost }) => cost !== undefined);
   const compared = evals.some(({ cases }) => cases.compared > cases.uncounted.length);
   const stopped =
-    evals.some(({ regression }) => regression?.stoppedEarly || regression?.partial !== undefined) ||
+    evals.some(({ failure }) => failure?.stoppedEarly || failure?.partial !== undefined) ||
     notCompared.some(headStopped);
-  if (costFailed || (failOnRegression && regressed) || (!compared && stopped)) return 'regression';
+  if (costFailed || (failOnRegression && failed) || (!compared && stopped)) return 'gate failed';
   const onlyRemovals =
     notCompared.length > 0 && notCompared.every((series) => series.allowedRemoval === true);
   if (evals.length === 0 && !missingBase && !onlyRemovals) return 'nothing compared';
@@ -140,39 +131,27 @@ function checkedFlips(value: unknown): GateRule['flips'] {
 const isTag = (tag: unknown): tag is string => typeof tag === 'string' && tag !== '';
 
 /**
- * How an outcome changed. `regression`: pass to fail or error. `improvement`: fail or error to pass.
- * `change`: any other change.
+ * How an outcome changed. Errors are not quality regressions.
  */
-export function changeKind(base: string, head: string): Exclude<FlipKind, 'errored' | 'flipped'> {
-  const failed = (outcome: string) => outcome === 'fail' || outcome === 'error';
-  if (base === 'pass' && failed(head)) return 'regression';
-  if (head === 'pass' && failed(base)) return 'improvement';
+export function changeKind(base: string, head: string): Exclude<FlipKind, 'flipped'> {
+  if (head === 'error') return 'errored';
+  if (base === 'pass' && head === 'fail') return 'regression';
+  if (head === 'pass' && (base === 'fail' || base === 'error')) return 'improvement';
   return 'change';
 }
 
 /**
- * True when a case that passed or failed in the base run ended in `error` in the head run. The
- * pass rates leave such a case out of both sides, so only this test shows that the head run lost
- * the verdict of the case.
- */
-function endedInError(base: CaseRecord, head: CaseRecord): boolean {
-  return (base.outcome === 'pass' || base.outcome === 'fail') && head.outcome === 'error';
-}
-
-/**
- * The kind of a case flip. A case that changed from pass to fail or error is a `regression` when
- * the rule covers it. A case that passed or failed and ended in `error` is `errored` when the rule
- * does not cover it, and a case that changed from pass to fail is `flipped` then.
+ * A covered pass-to-fail case is a quality regression. Every error has its own kind.
  */
 export function caseFlipKind(base: CaseRecord, head: CaseRecord, { flips }: GateRule): FlipKind {
   const kind = changeKind(base.outcome, head.outcome);
   if (kind === 'regression' && covers(flips, base, head)) return 'regression';
-  if (endedInError(base, head)) return 'errored';
+  if (head.outcome === 'error') return 'errored';
   return kind === 'regression' ? 'flipped' : kind;
 }
 
 /** True when the rule covers the case: it has one of the tags in the base run or in the head run. */
-function covers(flips: GateRule['flips'], base: CaseRecord, head: CaseRecord): boolean {
+export function covers(flips: GateRule['flips'], base: CaseRecord, head: CaseRecord): boolean {
   if (flips === 'all') return true;
   if (flips === 'none') return false;
   return [...base.tags, ...head.tags].some((tag) => flips.includes(tag));
@@ -207,26 +186,22 @@ export function removedCases(base: HistoryRun, head: HistoryRun, { flips }: Gate
 /** Set checks with a base verdict which are absent or no longer have a head verdict. */
 export function lostChecks(base: HistoryRun, head: HistoryRun): string[] {
   const present = new Map(head.checks.map((check) => [check.name, check]));
-  return base.checks.flatMap((check) => {
-    if (check.outcome !== 'pass' && check.outcome !== 'fail') return [];
-    const after = present.get(check.name);
-    return !after || after.outcome === 'skip' || after.outcome === 'error' ? [check.name] : [];
-  });
+  return base.checks
+    .flatMap((check) => {
+      if (check.outcome !== 'pass' && check.outcome !== 'fail') return [];
+      const after = present.get(check.name);
+      return !after || after.outcome === 'skip' ? [check.name] : [];
+    })
+    .sort(compareNames);
 }
 
 /** A completed run can still lack cases, for example after a runner name filter. */
-export function partialRun({ cases, dataset }: HistoryRun): Regression['partial'] {
+export function partialRun({ cases, dataset }: HistoryRun): GateReasons['partial'] {
   return cases.length < dataset.size ? { ran: cases.length, size: dataset.size } : undefined;
 }
 
-/**
- * Why the eval regressed, or null. The reasons: a case that the rule covers changed from pass to
- * fail or error; a case that passed or failed in the base run ended in `error` in the head run,
- * whatever its tags; a set check changed from pass to fail or error; the rule counts the trial pass
- * rate and its 95% interval is below 0; a gated case with a verdict was removed; or head stopped
- * early or has fewer case results than its recorded dataset size.
- */
-export function regressionOf(
+/** Detailed reasons for a failed series; errors never become quality regressions. */
+export function failureOf(
   flips: readonly CaseFlip[],
   checkFlips: readonly CheckFlip[],
   rates: PassRateChanges,
@@ -235,18 +210,16 @@ export function regressionOf(
   removed: string[] = [],
   missingChecks: string[] = [],
   coverage?: Coverage,
-): Regression | null {
+): GateReasons | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
-  const errored = flips
-    .filter(({ base, head: after }) => endedInError(base, after))
+  const errored = head.cases
+    .filter(({ outcome }) => outcome === 'error')
     .map(({ caseId }) => caseId)
     .sort(compareNames);
-  const checks = [
-    ...new Set([
-      ...checkFlips.filter(({ kind }) => kind === 'regression').map(({ name }) => name),
-      ...missingChecks,
-    ]),
-  ].sort(compareNames);
+  const checks = checkFlips
+    .filter(({ kind }) => kind === 'regression')
+    .map(({ name }) => name)
+    .sort(compareNames);
   const trialPassRate = rate && trialRateFell(rates);
   const lowCoverage =
     coverage?.ratio !== null &&
@@ -266,6 +239,8 @@ export function regressionOf(
     errored.length > 0 ||
     removed.length > 0 ||
     checks.length > 0 ||
+    missingChecks.length > 0 ||
+    head.checks.some(({ outcome }) => outcome === 'error') ||
     trialPassRate ||
     stoppedEarly ||
     partial !== undefined ||
@@ -278,6 +253,7 @@ export function regressionOf(
         checks,
         trialPassRate,
         stoppedEarly,
+        ...(missingChecks.length > 0 && { missingChecks }),
         ...(lowCoverage && { coverage: lowCoverage }),
         ...(removed.length > 0 && { removed }),
         ...(partial !== undefined && { partial }),

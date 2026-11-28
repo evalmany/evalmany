@@ -182,7 +182,7 @@ class CheckFlip(TypedDict):
     head: CheckRecord
 
 
-class Regression(TypedDict):
+class GateReasons(TypedDict):
     cases: list[str]
     errored: list[str]
     checks: list[str]
@@ -192,6 +192,24 @@ class Regression(TypedDict):
     coverage: NotRequired[dict[str, float]]
     partial: NotRequired[dict[str, int]]
     cost: NotRequired[dict[str, Any]]
+    missingChecks: NotRequired[list[str]]
+
+
+FailureCategory = Literal[
+    "quality-regression",
+    "errors-infrastructure",
+    "errors-misuse",
+    "errors-unclassified",
+    "coverage",
+    "cost",
+]
+
+
+class ErrorEvidence(TypedDict):
+    kind: Literal["case", "check"]
+    name: str
+    errorClass: Literal["infrastructure", "misuse", "unclassified"]
+    message: str
 
 
 class Coverage(TypedDict):
@@ -207,6 +225,8 @@ class Coverage(TypedDict):
 
 class NotCompared(TypedDict):
     coverage: Coverage
+    failureCategories: list[FailureCategory]
+    errors: list[ErrorEvidence]
     name: str
     key: list[str]
     base: str
@@ -228,6 +248,8 @@ class NotCompared(TypedDict):
 
 class EvalComparison(TypedDict):
     coverage: Coverage
+    failureCategories: list[FailureCategory]
+    errors: list[ErrorEvidence]
     name: str
     key: list[str]
     base: RunRef
@@ -244,13 +266,14 @@ class EvalComparison(TypedDict):
     checkFlips: list[CheckFlip]
     checksOnlyBase: NotRequired[list[str]]
     checksOnlyHead: NotRequired[list[str]]
-    regression: Regression | None
+    failure: GateReasons | None
 
 
 class Comparison(TypedDict):
     coverage: Coverage
+    failureCategories: list[FailureCategory]
     by: list[str]
     gate: GateRule
     evals: list[EvalComparison]
     notCompared: list[NotCompared]
-    regressed: bool
+    failed: bool

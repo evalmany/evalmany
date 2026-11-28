@@ -29,7 +29,7 @@ On Linux and Windows, run `uv sync` before `pnpm test:contract`. The contract dr
 
 ## Pull-request eval gate
 
-The Linux Node.js 26 job replays the example evals on the base and the head commit, then runs `trialkit compare --fail-on-regression`. The gate fails for a failed baseline preparation, no base run, nothing compared, a regression, or a case that lost its verdict to `error`. A head series without a base is `notCompared`; at least one series must compare. The `comment` job runs the [comment action](action/README.md) from `action/`, in a checkout of the commit under test. The action posts one comment and updates it on each push; a missing comparison replaces the comment with a "Not compared" notice. The job does not run for a pull request from a fork, whose token cannot write.
+The Linux Node.js 26 job replays the example evals on the base and the head commit, then runs `trialkit compare --fail-on-regression`. The gate fails for a failed baseline preparation, no base run, nothing compared, a quality regression, any errored head case or check, lost coverage, or an enabled cost limit. The comparison names these categories separately and shows recorded error classes and first-line messages. A head series without a base is `notCompared`; at least one series must compare. The `comment` job runs the [comment action](action/README.md) from `action/`, in a checkout of the commit under test. The action posts one comment and updates it on each push; a missing comparison replaces the comment with a "Not compared" notice. The job does not run for a pull request from a fork, whose token cannot write.
 
 ## Checks
 

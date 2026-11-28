@@ -104,7 +104,9 @@ async def test_the_data_of_a_set_check_gives_the_problem_of_the_fixture(
     if "problem" not in row:
         assert check.outcome == "pass"
         assert check.data == revive(row["data"])
+        assert check.error_class is None
         return
     assert check.outcome == "error"
     assert check.value is None
     assert check.reason == f'check "rich" returned {row["problem"]}'
+    assert check.error_class == "misuse"

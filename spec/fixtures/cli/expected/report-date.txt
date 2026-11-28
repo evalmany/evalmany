@@ -54,7 +54,10 @@
                   "reason": "InfrastructureError: timeout",
                   "tags": [
                     "plain"
-                  ]
+                  ],
+                  "error": {
+                    "message": "timeout"
+                  }
                 },
                 {
                   "caseId": "case-10",

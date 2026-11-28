@@ -292,7 +292,7 @@ describe('pairwise reports', () => {
     });
     const { pairwise: _ignoredBase, ...withoutBase } = before;
     const { pairwise: _ignoredHead, ...withoutHead } = changed;
-    expect(comparison.regressed).toBe(compareRuns([withoutBase], [withoutHead]).regressed);
+    expect(comparison.failed).toBe(compareRuns([withoutBase], [withoutHead]).failed);
   });
 
   it('reads a test-form run with the real pairwise scorer', async () => {

@@ -4,6 +4,7 @@
       "name": "regressed",
       "format": "text",
       "model": {
+        "failureCategories": ["quality-regression", "errors-unclassified", "coverage", "cost"],
         "coverage": {
           "baseline": 28,
           "compared": 18,
@@ -24,6 +25,15 @@
         },
         "evals": [
           {
+            "failureCategories": ["quality-regression", "errors-unclassified", "coverage", "cost"],
+            "errors": [
+              {
+                "kind": "case",
+                "name": "case-2",
+                "errorClass": "unclassified",
+                "message": "message not recorded"
+              }
+            ],
             "coverage": {
               "baseline": 28,
               "compared": 18,
@@ -149,15 +159,27 @@
               {
                 "caseId": "😀",
                 "kind": "regression",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": {
+                  "outcome": "pass",
+                  "passes": 3,
+                  "failures": 0,
+                  "errors": 0,
+                  "tags": ["regression"]
+                },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.0004
               },
               {
                 "caseId": "é",
                 "kind": "regression",
-                "base": { "outcome": "pass", "passes": 2, "failures": 1, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 2, "failures": 1, "errors": 0, "tags": [] },
+                "head": {
+                  "outcome": "fail",
+                  "passes": 0,
+                  "failures": 3,
+                  "errors": 0,
+                  "tags": ["billing"]
+                },
                 "pValue": 0.0625
               },
               {
@@ -169,15 +191,15 @@
               {
                 "caseId": "case-10",
                 "kind": "flipped",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0, "tags": [] },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.05
               },
               {
                 "caseId": "case-11",
                 "kind": "flipped",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 1, "failures": 2, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0, "tags": [] },
+                "head": { "outcome": "fail", "passes": 1, "failures": 2, "errors": 0, "tags": [] },
                 "pValue": 0.0625
               },
               {
@@ -213,10 +235,11 @@
                 "head": { "outcome": "fail" }
               }
             ],
-            "regression": {
+            "failure": {
+              "missingChecks": ["latency"],
               "cases": ["😀", "é"],
               "errored": ["case-2"],
-              "checks": ["quality", "latency"],
+              "checks": ["quality"],
               "trialPassRate": true,
               "stoppedEarly": true,
               "removed": ["b1", "b2", "lost-1"],
@@ -242,7 +265,7 @@
           }
         ],
         "notCompared": [],
-        "regressed": true
+        "failed": true
       },
       "expected": "expected/comparison-regressed.txt"
     },
@@ -250,6 +273,7 @@
       "name": "estimates",
       "format": "text",
       "model": {
+        "failureCategories": ["coverage"],
         "coverage": {
           "baseline": 6,
           "compared": 5,
@@ -269,6 +293,8 @@
         },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 5,
               "compared": 5,
@@ -326,22 +352,22 @@
               {
                 "caseId": "a",
                 "kind": "flipped",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0, "tags": [] },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.05
               },
               {
                 "caseId": "b",
                 "kind": "flipped",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0, "tags": [] },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.050000000000000044
               },
               {
                 "caseId": "c",
                 "kind": "flipped",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0, "tags": [] },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.05000000000000005
               },
               {
@@ -353,7 +379,7 @@
               }
             ],
             "checkFlips": [],
-            "regression": null,
+            "failure": null,
             "passK": [
               {
                 "k": 1,
@@ -601,6 +627,8 @@
         ],
         "notCompared": [
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -630,6 +658,8 @@
             ]
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 1,
               "compared": 0,
@@ -688,6 +718,8 @@
             ]
           },
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -704,7 +736,7 @@
             "head": "completed"
           }
         ],
-        "regressed": false
+        "failed": true
       },
       "expected": "expected/comparison-estimates.txt"
     },
@@ -712,6 +744,7 @@
       "name": "nothing-compared",
       "format": "markdown",
       "model": {
+        "failureCategories": ["coverage", "cost"],
         "coverage": {
           "baseline": 5,
           "compared": 0,
@@ -727,6 +760,8 @@
         "evals": [],
         "notCompared": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -743,6 +778,8 @@
             "head": "completed"
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -759,6 +796,8 @@
             "head": "incomplete"
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 1,
               "compared": 0,
@@ -776,6 +815,8 @@
             "cases": { "uncounted": [], "inputChanged": [], "onlyBase": ["a"], "onlyHead": ["b"] }
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 0,
@@ -793,6 +834,8 @@
             "cases": { "uncounted": [], "inputChanged": ["a", "b"], "onlyBase": [], "onlyHead": [] }
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 0,
@@ -810,6 +853,8 @@
             "cases": { "uncounted": ["a", "b"], "inputChanged": [], "onlyBase": [], "onlyHead": [] }
           },
           {
+            "failureCategories": ["coverage", "cost"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -831,6 +876,8 @@
             "cost": { "limit": 1, "actual": null, "runId": "run-9" }
           },
           {
+            "failureCategories": ["cost"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -848,6 +895,8 @@
             "cost": { "limit": 0.25, "actual": 0.30000000000000004 }
           },
           {
+            "failureCategories": ["cost"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -865,7 +914,7 @@
             "cost": { "limit": 1, "actual": null }
           }
         ],
-        "regressed": false
+        "failed": true
       },
       "expected": "expected/comparison-nothing-compared.txt"
     },
@@ -873,6 +922,7 @@
       "name": "gate-one-series",
       "format": "text",
       "model": {
+        "failureCategories": ["coverage"],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -893,6 +943,8 @@
         "evals": [],
         "notCompared": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -909,6 +961,8 @@
             "head": "completed"
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -925,7 +979,7 @@
             "head": "incomplete"
           }
         ],
-        "regressed": false
+        "failed": true
       },
       "expected": "expected/comparison-gate-one-series.txt"
     },
@@ -933,6 +987,7 @@
       "name": "gate-two-series",
       "format": "text",
       "model": {
+        "failureCategories": ["coverage"],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -953,6 +1008,8 @@
         "evals": [],
         "notCompared": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -969,6 +1026,8 @@
             "head": "completed"
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -985,6 +1044,8 @@
             "head": "incomplete"
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -1001,7 +1062,7 @@
             "head": "incomplete"
           }
         ],
-        "regressed": false
+        "failed": true
       },
       "expected": "expected/comparison-gate-two-series.txt"
     },
@@ -1009,6 +1070,7 @@
       "name": "quiet",
       "format": "text",
       "model": {
+        "failureCategories": [],
         "coverage": {
           "baseline": 3,
           "compared": 2,
@@ -1023,6 +1085,8 @@
         "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": false },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 2,
@@ -1078,9 +1142,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           },
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 1,
               "compared": 0,
@@ -1128,11 +1194,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           }
         ],
         "notCompared": [],
-        "regressed": false
+        "failed": false
       },
       "expected": "expected/comparison-quiet.txt"
     },
@@ -1140,6 +1206,7 @@
       "name": "rate-rule",
       "format": "text",
       "model": {
+        "failureCategories": [],
         "coverage": {
           "baseline": 2,
           "compared": 2,
@@ -1154,6 +1221,8 @@
         "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 2,
@@ -1209,9 +1278,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           },
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -1259,9 +1330,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           },
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -1313,11 +1386,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           }
         ],
         "notCompared": [],
-        "regressed": false
+        "failed": false
       },
       "expected": "expected/comparison-rate-rule.txt"
     },
@@ -1325,6 +1398,7 @@
       "name": "large-trial-counts",
       "format": "text",
       "model": {
+        "failureCategories": ["quality-regression"],
         "coverage": {
           "baseline": 4,
           "compared": 4,
@@ -1344,6 +1418,8 @@
         },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 2,
@@ -1401,15 +1477,17 @@
               {
                 "caseId": "a",
                 "kind": "flipped",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0, "tags": [] },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.01
               }
             ],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           },
           {
+            "failureCategories": ["quality-regression"],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 2,
@@ -1467,13 +1545,19 @@
               {
                 "caseId": "b",
                 "kind": "regression",
-                "base": { "outcome": "pass", "passes": 3, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0 },
+                "base": {
+                  "outcome": "pass",
+                  "passes": 3,
+                  "failures": 0,
+                  "errors": 0,
+                  "tags": ["regression"]
+                },
+                "head": { "outcome": "fail", "passes": 0, "failures": 3, "errors": 0, "tags": [] },
                 "pValue": 0.01
               }
             ],
             "checkFlips": [],
-            "regression": {
+            "failure": {
               "cases": ["b"],
               "errored": [],
               "checks": [],
@@ -1483,7 +1567,7 @@
           }
         ],
         "notCompared": [],
-        "regressed": true
+        "failed": true
       },
       "expected": "expected/comparison-large-trial-counts.txt"
     },
@@ -1491,6 +1575,7 @@
       "name": "large-trial-counts-no-gate-rate",
       "format": "markdown",
       "model": {
+        "failureCategories": [],
         "coverage": {
           "baseline": 2,
           "compared": 2,
@@ -1510,6 +1595,8 @@
         },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 2,
@@ -1565,11 +1652,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           }
         ],
         "notCompared": [],
-        "regressed": false
+        "failed": false
       },
       "expected": "expected/comparison-large-trial-counts-no-gate-rate.txt"
     },
@@ -1577,6 +1664,7 @@
       "name": "large-trial-counts-json",
       "format": "json",
       "model": {
+        "failureCategories": [],
         "coverage": {
           "baseline": 2,
           "compared": 2,
@@ -1596,6 +1684,8 @@
         },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 2,
               "compared": 2,
@@ -1651,11 +1741,11 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           }
         ],
         "notCompared": [],
-        "regressed": false
+        "failed": false
       },
       "expected": "expected/comparison-large-trial-counts-json.txt"
     },
@@ -1663,6 +1753,7 @@
       "name": "empty-lists",
       "format": "text",
       "model": {
+        "failureCategories": ["coverage"],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -1682,6 +1773,8 @@
         },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -1729,7 +1822,7 @@
             "tags": [],
             "flips": [],
             "checkFlips": [],
-            "regression": null,
+            "failure": null,
             "passK": [],
             "pairwise": [],
             "usage": {},
@@ -1740,6 +1833,8 @@
         ],
         "notCompared": [
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -1757,6 +1852,8 @@
             "passK": []
           },
           {
+            "failureCategories": ["coverage"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -1774,7 +1871,7 @@
             "pairwise": []
           }
         ],
-        "regressed": false
+        "failed": true
       },
       "expected": "expected/comparison-empty-lists.txt"
     },
@@ -1782,6 +1879,7 @@
       "name": "rates-do-not-compare",
       "format": "text",
       "model": {
+        "failureCategories": [],
         "coverage": {
           "baseline": 3,
           "compared": 3,
@@ -1801,6 +1899,8 @@
         },
         "evals": [
           {
+            "failureCategories": [],
+            "errors": [],
             "coverage": {
               "baseline": 3,
               "compared": 3,
@@ -1880,11 +1980,11 @@
             ],
             "flips": [],
             "checkFlips": [],
-            "regression": null
+            "failure": null
           }
         ],
         "notCompared": [],
-        "regressed": false
+        "failed": false
       },
       "expected": "expected/comparison-rates-do-not-compare.txt"
     },
@@ -1892,6 +1992,7 @@
       "name": "many-flips",
       "format": "markdown",
       "model": {
+        "failureCategories": ["quality-regression"],
         "coverage": {
           "baseline": 22,
           "compared": 22,
@@ -1906,6 +2007,8 @@
         "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
         "evals": [
           {
+            "failureCategories": ["quality-regression"],
+            "errors": [],
             "coverage": {
               "baseline": 22,
               "compared": 22,
@@ -2095,7 +2198,7 @@
               }
             ],
             "checkFlips": [],
-            "regression": {
+            "failure": {
               "cases": ["m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08"],
               "errored": [],
               "checks": [],
@@ -2105,7 +2208,7 @@
           }
         ],
         "notCompared": [],
-        "regressed": true
+        "failed": true
       },
       "expected": "expected/comparison-many-flips.txt"
     },
@@ -2113,6 +2216,7 @@
       "name": "escapes",
       "format": "markdown",
       "model": {
+        "failureCategories": ["quality-regression"],
         "coverage": {
           "baseline": 4,
           "compared": 1,
@@ -2132,6 +2236,8 @@
         },
         "evals": [
           {
+            "failureCategories": ["quality-regression"],
+            "errors": [],
             "coverage": {
               "baseline": 4,
               "compared": 1,
@@ -2211,13 +2317,25 @@
               {
                 "caseId": "case_<1>",
                 "kind": "regression",
-                "base": { "outcome": "pass", "passes": 1, "failures": 0, "errors": 0 },
-                "head": { "outcome": "fail", "passes": 0, "failures": 1, "errors": 0 },
+                "base": {
+                  "outcome": "pass",
+                  "passes": 1,
+                  "failures": 0,
+                  "errors": 0,
+                  "tags": ["v_1|x"]
+                },
+                "head": {
+                  "outcome": "fail",
+                  "passes": 0,
+                  "failures": 1,
+                  "errors": 0,
+                  "tags": ["v_1|x"]
+                },
                 "pValue": 0.5
               }
             ],
             "checkFlips": [],
-            "regression": {
+            "failure": {
               "cases": ["case_<1>"],
               "errored": [],
               "checks": [],
@@ -2227,7 +2345,7 @@
           }
         ],
         "notCompared": [],
-        "regressed": true
+        "failed": true
       },
       "expected": "expected/comparison-escapes.txt"
     },
@@ -2235,6 +2353,7 @@
       "name": "json",
       "format": "json",
       "model": {
+        "failureCategories": ["coverage", "cost"],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2256,6 +2375,8 @@
         "evals": [],
         "notCompared": [
           {
+            "failureCategories": ["coverage", "cost"],
+            "errors": [],
             "coverage": {
               "baseline": 0,
               "compared": 0,
@@ -2274,7 +2395,7 @@
             "cases": { "uncounted": [], "inputChanged": [], "onlyBase": [], "onlyHead": [] }
           }
         ],
-        "regressed": true
+        "failed": true
       },
       "expected": "expected/comparison-json.txt"
     }
@@ -2283,7 +2404,9 @@
     {
       "name": "no-regression",
       "evaluation": {
-        "regression": null,
+        "failureCategories": [],
+        "errors": [],
+        "failure": null,
         "cases": { "onlyBase": [] },
         "checkFlips": [],
         "rates": { "paired": { "change": null }, "trials": { "change": null } },
@@ -2300,7 +2423,9 @@
     {
       "name": "case-with-tag",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression"],
+        "errors": [],
+        "failure": {
           "cases": ["b"],
           "errored": [],
           "checks": [],
@@ -2318,13 +2443,28 @@
         "flips": ["regression"],
         "rate": true
       },
-      "expected": "1 case tagged regression changed from pass to fail or error (b)"
+      "expected": "1 case tagged regression changed from pass to fail (b)"
     },
     {
       "name": "tagged-error-is-not-repeated",
       "evaluation": {
-        "regression": {
-          "cases": ["b"],
+        "failureCategories": ["errors-unclassified"],
+        "errors": [
+          {
+            "kind": "case",
+            "name": "b",
+            "errorClass": "unclassified",
+            "message": "message not recorded"
+          },
+          {
+            "kind": "case",
+            "name": "c",
+            "errorClass": "unclassified",
+            "message": "message not recorded"
+          }
+        ],
+        "failure": {
+          "cases": [],
           "errored": ["b", "c"],
           "checks": [],
           "trialPassRate": false,
@@ -2341,12 +2481,14 @@
         "flips": ["regression"],
         "rate": true
       },
-      "expected": "1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c)"
+      "expected": "2 cases ended in error in head (b, c)"
     },
     {
       "name": "cases-of-every-tag",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression"],
+        "errors": [],
+        "failure": {
           "cases": ["b", "c"],
           "errored": [],
           "checks": [],
@@ -2359,12 +2501,21 @@
         "head": {}
       },
       "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "all", "rate": true },
-      "expected": "2 cases changed from pass to fail or error (b, c)"
+      "expected": "2 cases changed from pass to fail (b, c)"
     },
     {
       "name": "rule-none",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression", "errors-unclassified"],
+        "errors": [
+          {
+            "kind": "case",
+            "name": "c",
+            "errorClass": "unclassified",
+            "message": "message not recorded"
+          }
+        ],
+        "failure": {
           "cases": ["b"],
           "errored": ["c"],
           "checks": [],
@@ -2377,12 +2528,14 @@
         "head": {}
       },
       "gate": { "allowDatasetChange": false, "minCoverage": 0.8, "flips": "none", "rate": true },
-      "expected": "1 case changed from pass to fail or error (b); 1 case ended in error in head (c)"
+      "expected": "1 case changed from pass to fail (b); 1 case ended in error in head (c)"
     },
     {
       "name": "cases-of-two-tags",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression"],
+        "errors": [],
+        "failure": {
           "cases": ["b"],
           "errored": [],
           "checks": [],
@@ -2400,12 +2553,27 @@
         "flips": ["a", "b"],
         "rate": true
       },
-      "expected": "1 case tagged a or b changed from pass to fail or error (b)"
+      "expected": "1 case tagged a or b changed from pass to fail (b)"
     },
     {
       "name": "errored",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["errors-unclassified"],
+        "errors": [
+          {
+            "kind": "case",
+            "name": "c",
+            "errorClass": "unclassified",
+            "message": "message not recorded"
+          },
+          {
+            "kind": "case",
+            "name": "d",
+            "errorClass": "unclassified",
+            "message": "message not recorded"
+          }
+        ],
+        "failure": {
           "cases": [],
           "errored": ["c", "d"],
           "checks": [],
@@ -2423,7 +2591,9 @@
     {
       "name": "removed-and-lost",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2447,7 +2617,9 @@
     {
       "name": "lost-two",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2471,7 +2643,9 @@
     {
       "name": "removed-one",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2490,10 +2664,13 @@
     {
       "name": "set-check-changed-and-lost",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression", "coverage"],
+        "errors": [],
+        "failure": {
+          "missingChecks": ["l"],
           "cases": [],
           "errored": [],
-          "checks": ["q", "l"],
+          "checks": ["q"],
           "trialPassRate": false,
           "stoppedEarly": false
         },
@@ -2521,15 +2698,18 @@
         "flips": ["regression"],
         "rate": true
       },
-      "expected": "1 set check changed from pass to fail or error (q); 1 set check lost its verdict (l)"
+      "expected": "1 set check changed from pass to fail (q); 1 set check lost its verdict (l)"
     },
     {
       "name": "set-checks-lost",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
+          "missingChecks": ["l1", "l2"],
           "cases": [],
           "errored": [],
-          "checks": ["l1", "l2"],
+          "checks": [],
           "trialPassRate": false,
           "stoppedEarly": false
         },
@@ -2549,7 +2729,9 @@
     {
       "name": "trial-pass-rate",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2579,7 +2761,9 @@
     {
       "name": "trial-pass-rate-without-change",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression"],
+        "errors": [],
+        "failure": {
           "cases": ["b"],
           "errored": [],
           "checks": [],
@@ -2597,12 +2781,14 @@
         "flips": ["regression"],
         "rate": true
       },
-      "expected": "1 case tagged regression changed from pass to fail or error (b)"
+      "expected": "1 case tagged regression changed from pass to fail (b)"
     },
     {
       "name": "stopped-early-by",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2625,7 +2811,9 @@
     {
       "name": "stopped-early",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2648,7 +2836,9 @@
     {
       "name": "stopped-early-by-nothing",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2671,7 +2861,9 @@
     {
       "name": "partial",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["coverage"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2695,7 +2887,9 @@
     {
       "name": "cost-unknown",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["cost"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2719,7 +2913,9 @@
     {
       "name": "cost-exceeds",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["cost"],
+        "errors": [],
+        "failure": {
           "cases": [],
           "errored": [],
           "checks": [],
@@ -2743,7 +2939,9 @@
     {
       "name": "seven-ids",
       "evaluation": {
-        "regression": {
+        "failureCategories": ["quality-regression"],
+        "errors": [],
+        "failure": {
           "cases": ["c1", "c2", "c3", "c4", "c5", "c6", "c7"],
           "errored": [],
           "checks": [],
@@ -2761,13 +2959,15 @@
         "flips": ["regression"],
         "rate": true
       },
-      "expected": "7 cases tagged regression changed from pass to fail or error (c1, c2, c3, c4, c5, … 2 more)"
+      "expected": "7 cases tagged regression changed from pass to fail (c1, c2, c3, c4, c5, … 2 more)"
     }
   ],
   "notComparedTexts": [
     {
       "name": "no-base",
       "series": {
+        "failureCategories": [],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2788,6 +2988,8 @@
     {
       "name": "series-values",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2803,11 +3005,13 @@
         "base": "completed",
         "head": "none"
       },
-      "expected": "triage · gpt-5.2 · low: no run in head"
+      "expected": "triage · gpt-5.2 · low: gate failed: coverage; no run in head"
     },
     {
       "name": "no-run",
       "series": {
+        "failureCategories": [],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2828,6 +3032,8 @@
     {
       "name": "no-completed-run",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2843,11 +3049,13 @@
         "base": "incomplete",
         "head": "incomplete"
       },
-      "expected": "triage: no run in base completed; no run in head completed"
+      "expected": "triage: gate failed: coverage; no run in base completed; no run in head completed"
     },
     {
       "name": "head-stopped",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2864,11 +3072,13 @@
         "head": "completed",
         "headStoppedBy": "tokenBudget"
       },
-      "expected": "triage: head run stopped early (tokenBudget)"
+      "expected": "triage: gate failed: coverage; head run stopped early (tokenBudget)"
     },
     {
       "name": "head-partial",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2885,11 +3095,13 @@
         "head": "completed",
         "headPartial": { "ran": 3, "size": 9 }
       },
-      "expected": "triage: 3 of 9 cases ran in head"
+      "expected": "triage: gate failed: coverage; 3 of 9 cases ran in head"
     },
     {
       "name": "cases-in-one-run",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 1,
           "compared": 0,
@@ -2906,11 +3118,13 @@
         "head": "completed",
         "cases": { "uncounted": [], "inputChanged": [], "onlyBase": ["a"], "onlyHead": ["b", "c"] }
       },
-      "expected": "triage: no case is in both runs (only in base: a; only in head: b, c)"
+      "expected": "triage: gate failed: coverage; no case is in both runs (only in base: a; only in head: b, c)"
     },
     {
       "name": "input-changed",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 2,
           "compared": 0,
@@ -2927,11 +3141,13 @@
         "head": "completed",
         "cases": { "uncounted": [], "inputChanged": ["a", "b"], "onlyBase": [], "onlyHead": [] }
       },
-      "expected": "triage: no case is in both runs with the same input (input changed: a, b)"
+      "expected": "triage: gate failed: coverage; no case is in both runs with the same input (input changed: a, b)"
     },
     {
       "name": "not-counted",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 3,
           "compared": 0,
@@ -2948,11 +3164,13 @@
         "head": "completed",
         "cases": { "uncounted": ["u"], "inputChanged": ["i"], "onlyBase": ["a"], "onlyHead": [] }
       },
-      "expected": "triage: no case passed or failed in both runs (in both runs: u; input changed: i; only in base: a)"
+      "expected": "triage: gate failed: coverage; no case passed or failed in both runs (in both runs: u; input changed: i; only in base: a)"
     },
     {
       "name": "no-case-at-all",
       "series": {
+        "failureCategories": [],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -2974,6 +3192,8 @@
     {
       "name": "seven-ids",
       "series": {
+        "failureCategories": ["coverage"],
+        "errors": [],
         "coverage": {
           "baseline": 7,
           "compared": 0,
@@ -2995,11 +3215,13 @@
           "onlyHead": []
         }
       },
-      "expected": "triage: no case is in both runs (only in base: b1, b2, b3, b4, b5, … 2 more)"
+      "expected": "triage: gate failed: coverage; no case is in both runs (only in base: b1, b2, b3, b4, b5, … 2 more)"
     },
     {
       "name": "set-checks-in-base",
       "series": {
+        "failureCategories": [],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -3021,6 +3243,8 @@
     {
       "name": "set-checks-in-head",
       "series": {
+        "failureCategories": [],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -3042,6 +3266,8 @@
     {
       "name": "set-checks-in-both",
       "series": {
+        "failureCategories": [],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -3064,6 +3290,8 @@
     {
       "name": "cost-unknown-run",
       "series": {
+        "failureCategories": ["cost"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -3080,11 +3308,13 @@
         "head": "completed",
         "cost": { "limit": 1, "actual": null, "runId": "run-9" }
       },
-      "expected": "triage: head cost is unknown (run run-9)"
+      "expected": "triage: gate failed: cost; head cost is unknown (run run-9)"
     },
     {
       "name": "cost-unknown-no-run",
       "series": {
+        "failureCategories": ["cost"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -3101,11 +3331,13 @@
         "head": "completed",
         "cost": { "limit": 1, "actual": null }
       },
-      "expected": "triage: head cost is unknown (no completed run)"
+      "expected": "triage: gate failed: cost; head cost is unknown (no completed run)"
     },
     {
       "name": "cost-exceeds",
       "series": {
+        "failureCategories": ["cost"],
+        "errors": [],
         "coverage": {
           "baseline": 0,
           "compared": 0,
@@ -3122,11 +3354,13 @@
         "head": "completed",
         "cost": { "limit": 0.25, "actual": 0.30000000000000004 }
       },
-      "expected": "triage: head cost 0.3 USD exceeds 0.25 USD"
+      "expected": "triage: gate failed: cost; head cost 0.3 USD exceeds 0.25 USD"
     },
     {
       "name": "every-problem",
       "series": {
+        "failureCategories": ["coverage", "cost"],
+        "errors": [],
         "coverage": {
           "baseline": 1,
           "compared": 0,
@@ -3148,7 +3382,7 @@
         "checksOnlyHead": ["r"],
         "cost": { "limit": 1, "actual": 2 }
       },
-      "expected": "all · m: no run in base completed; no run in head; head run stopped early (tokenBudget); 3 of 9 cases ran in head; no case passed or failed in both runs (in both runs: u; only in head: h); set checks only in base: q; set checks only in head: r; head cost 2 USD exceeds 1 USD"
+      "expected": "all · m: gate failed: coverage, cost; no run in base completed; no run in head; head run stopped early (tokenBudget); 3 of 9 cases ran in head; no case passed or failed in both runs (in both runs: u; only in head: h); set checks only in base: q; set checks only in head: r; head cost 2 USD exceeds 1 USD"
     }
   ],
   "idsTexts": [

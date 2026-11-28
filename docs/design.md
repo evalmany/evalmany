@@ -292,18 +292,23 @@ JSON Lines is the canonical history; reporters and backends derive other views f
 
 Every event has `type`, `schemaVersion`, `runId` and an ISO 8601 `time`. The [event schema](../spec/schemas/events.schema.json) lists every field and the order of events in a run.
 
-| Event             | Marks                                                 |
-| ----------------- | ----------------------------------------------------- |
-| `RunStarted`      | The eval, dataset, policy, labels and optional config |
-| `CaseStarted`     | A case begins                                         |
-| `TrialStarted`    | A trial begins                                        |
-| `TrialCompleted`  | A trial's outcome, scores, usage, error and spans     |
-| `AttachmentAdded` | A value that a trial attached: the `run` call, logs   |
-| `CaseCompleted`   | A case's outcome, counts, reason and input hash       |
-| `CheckCompleted`  | A set check's outcome                                 |
-| `RunCompleted`    | The summary, with the first `stoppedBy` cause         |
+| Event             | Marks                                                                     |
+| ----------------- | ------------------------------------------------------------------------- |
+| `RunStarted`      | The eval, dataset, policy, labels and optional config                     |
+| `CaseStarted`     | A case begins                                                             |
+| `TrialStarted`    | A trial begins                                                            |
+| `TrialCompleted`  | A trial's outcome, scores, usage, error, optional `errorClass`, and spans |
+| `AttachmentAdded` | A value that a trial attached: the `run` call, logs                       |
+| `CaseCompleted`   | A case's outcome, counts, reason and input hash                           |
+| `CheckCompleted`  | A set check's outcome, reason and optional `errorClass`                   |
+| `RunCompleted`    | The summary, with the first `stoppedBy` cause                             |
 
 Schema version 1 covers additive fields: bump it for a breaking change, not for an added optional field, and readers ignore unknown fields. Event times come from a monotonic clock anchored at one wall-time origin, so changing the calendar clock cannot reorder events.
+
+An error records its classification as `infrastructure` or `misuse` before serialization drops
+brands and status fields. Old histories without the optional class remain unclassified.
+Comparisons keep quality regressions, errors, coverage and cost separate, so an outage cannot
+be reported as a quality regression.
 
 ### Reporters and JSON Lines
 

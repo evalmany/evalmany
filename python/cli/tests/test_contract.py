@@ -42,6 +42,33 @@ def test_shared_case(
     assert output.out.encode("utf-8") == (ROOT / row["expected"]).read_bytes()
 
 
+@pytest.mark.parametrize("format", ["text", "markdown"])
+@pytest.mark.parametrize(
+    ("flips", "show_note"),
+    [("default", False), ("all", False), ("none", True), ("regression", False), ("other", True)],
+)
+def test_flip_note_follows_gate_coverage(
+    flips: str, *, show_note: bool, format: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    flags = [] if flips == "default" else [f"--gate-flips={flips}"]
+    code = main(
+        [
+            "compare",
+            str(ROOT / "histories/flip-notes/base.jsonl"),
+            str(ROOT / "histories/flip-notes/head.jsonl"),
+            *flags,
+            "--format",
+            format,
+            "--fail-on-regression",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == (0 if show_note else 1), captured.err
+    note = "A flip that no --gate-flips tag covers does not fail the gate."
+    assert (note in captured.out) is show_note
+    assert "An untagged flipped case" not in captured.out
+
+
 @pytest.mark.parametrize("selector", ["cohort=selected", 'cohort="selected"'])
 @pytest.mark.parametrize("completed", [True, False])
 def test_model_selects_head_configs_without_allowing_hidden_removals(
@@ -60,8 +87,10 @@ def test_model_selects_head_configs_without_allowing_hidden_removals(
     assert [item["name"] for item in result["evals"]] == ["A"]
     (missing,) = result["notCompared"]
     assert (missing["name"], missing["base"], missing["head"]) == ("B", "completed", "none")
+    assert missing["failureCategories"] == ["coverage"]
+    assert missing["errors"] == []
     assert "allowedRemoval" not in missing
-    assert result["regressed"] is True
+    assert result["failed"] is True
 
 
 def test_model_keeps_genuine_removals_without_an_extra_history_argument() -> None:
@@ -70,11 +99,13 @@ def test_model_keeps_genuine_removals_without_an_extra_history_argument() -> Non
     assert compare_runs(base["runs"], head["runs"]) == compare_runs(
         base["runs"], head["runs"], CompareOptions()
     )
-    assert compare_runs(base["runs"], head["runs"])["regressed"] is True
+    assert compare_runs(base["runs"], head["runs"])["failed"] is True
     removed = compare_runs(base["runs"], head["runs"], CompareOptions(allow_removed=["B"]))
     assert removed["notCompared"][0]["allowedRemoval"] is True
     assert removed["notCompared"][0]["coverage"]["accepted"] is True
-    assert removed["regressed"] is False
+    assert removed["notCompared"][0]["failureCategories"] == []
+    assert removed["notCompared"][0]["errors"] == []
+    assert removed["failed"] is False
 
 
 def test_model_selects_base_configs_too() -> None:
@@ -93,7 +124,7 @@ def test_model_selects_base_configs_too() -> None:
     )
     assert [item["name"] for item in result["evals"]] == ["A"]
     assert result["notCompared"] == []
-    assert result["regressed"] is False
+    assert result["failed"] is False
 
 
 @pytest.mark.parametrize(
@@ -169,7 +200,7 @@ def test_model_cannot_recover_caller_discarded_runs() -> None:
     head = read_history([str(ROOT / "histories/gate/head-configured.jsonl")])
     discarded = [run for run in head["runs"] if run["evalName"] != "B"]
     result = compare_runs(base["runs"], discarded, CompareOptions(allow_removed=["B"]))
-    assert result["regressed"] is False
+    assert result["failed"] is False
 
 
 @pytest.mark.parametrize("format", ["text", "markdown"])
@@ -243,14 +274,14 @@ def test_many_trials_of_one_case_are_not_independent_cases(
     assert output.err == ""
     if format == "json":
         comparison = json.loads(output.out)
-        assert comparison["regressed"] is False
+        assert comparison["failed"] is False
         paired = comparison["evals"][0]["rates"]["paired"]
         assert paired["cases"] == 1
         assert paired["change"]["low"] == -1
         assert paired["change"]["high"] == 1
     else:
-        assert "1 cases, 10000000 trials" in output.out
-        assert "No regression detected." in output.out
+        assert "1 case, 10000000 trials" in output.out
+        assert "Gate passed." in output.out
 
 
 @pytest.mark.parametrize(

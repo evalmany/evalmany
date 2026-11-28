@@ -156,6 +156,7 @@ class TrialCompleted(_EventBase):
     usageBy: NotRequired[UsageByEvent]
     metrics: NotRequired[dict[str, float]]
     error: NotRequired[ErrorEvent]
+    errorClass: NotRequired[Literal["infrastructure", "misuse"]]
     traceId: NotRequired[str]
     spans: NotRequired[list[Span]]
 
@@ -188,6 +189,7 @@ class CheckCompleted(_EventBase):
     outcome: Literal["pass", "fail", "error", "skip"]
     value: NotRequired[float]
     reason: NotRequired[str]
+    errorClass: NotRequired[Literal["infrastructure", "misuse"]]
     data: NotRequired[Any]
 
 
@@ -283,6 +285,8 @@ def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
     }
     if trial.error is not None:
         fields["error"] = error_event(trial.error)
+    if trial.error_class is not None:
+        fields["errorClass"] = trial.error_class
     if trial.usage is not None:
         fields["usage"] = usage_event(trial.usage)
     if trial.usage_by is not None:

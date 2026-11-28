@@ -9,6 +9,10 @@
     "ratio": 0.8,
     "accepted": false
   },
+  "failureCategories": [
+    "quality-regression",
+    "errors-unclassified"
+  ],
   "by": [
     "model"
   ],
@@ -36,6 +40,18 @@
         "ratio": 0.8,
         "accepted": false
       },
+      "failureCategories": [
+        "quality-regression",
+        "errors-unclassified"
+      ],
+      "errors": [
+        {
+          "kind": "case",
+          "name": "case-2",
+          "errorClass": "unclassified",
+          "message": "timeout"
+        }
+      ],
       "base": {
         "runId": "00000000-0000-4000-8000-000000000101",
         "time": "2026-11-01T10:00:00.000Z",
@@ -322,7 +338,10 @@
             "reason": "InfrastructureError: timeout",
             "tags": [
               "plain"
-            ]
+            ],
+            "error": {
+              "message": "timeout"
+            }
           }
         },
         {
@@ -391,7 +410,7 @@
           }
         }
       ],
-      "regression": {
+      "failure": {
         "cases": [
           "😀"
         ],
@@ -407,5 +426,5 @@
     }
   ],
   "notCompared": [],
-  "regressed": true
+  "failed": true
 }

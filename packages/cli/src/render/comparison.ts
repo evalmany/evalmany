@@ -2,14 +2,17 @@ import { percent, plural } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { caseText, evalText, shortCommit, shortHashes, signedPoints, timeText } from '../format.js';
 import { byText } from '../model/config.js';
-import { unpairedRegression } from '../model/gate.js';
+import { totalCategories } from '../model/failures.js';
+import { covers } from '../model/gate.js';
 import type {
   CaseFlip,
   CheckFlip,
   Comparison,
   Coverage,
   Difference,
+  ErrorEvidence,
   EvalComparison,
+  FailureCategory,
   GateRule,
   NotCompared,
   PassKComparison,
@@ -43,11 +46,14 @@ export function renderComparison(
       `renderComparison: format must be "text" or "markdown", got ${describeValue(format)}`,
     );
   }
-  const blocks = comparisonBlocks(comparison);
+  const blocks = comparisonBlocks(comparison, format === 'text');
   return format === 'markdown' ? writeMarkdown(blocks) : writeText(blocks);
 }
 
-function comparisonBlocks({ coverage, by, gate, evals, notCompared }: Comparison): Block[] {
+function comparisonBlocks(
+  { coverage, by, gate, evals, notCompared }: Comparison,
+  pooled: boolean,
+): Block[] {
   return [
     { type: 'heading', level: 1, text: 'trialkit compare' },
     { type: 'paragraph', text: `Total coverage: ${coverageText(coverage)}.` },
@@ -58,12 +64,12 @@ function comparisonBlocks({ coverage, by, gate, evals, notCompared }: Comparison
       ),
     },
     { type: 'paragraph', text: summaryText(evals, notCompared, by) },
-    ...evals.flatMap((comparison) => evalBlocks(comparison, gate)),
+    ...evals.flatMap((comparison) => evalBlocks(comparison, gate, pooled)),
     ...notComparedBlocks(notCompared, gate),
   ];
 }
 
-/** One paragraph: how many evals were compared and regressed, how the runs were paired, and how to read the changes. */
+/** Count gate failures, not just quality regressions, and name their categories. */
 function summaryText(
   evals: readonly EvalComparison[],
   notCompared: readonly NotCompared[],
@@ -73,26 +79,31 @@ function summaryText(
     by.length === 0
       ? 'Runs are paired by eval name.'
       : `Runs are paired by eval name and by ${byText(by)}.`;
-  const failures = notCompared.filter(unpairedRegression).length;
+  const series = [...evals, ...notCompared];
+  const failures = series.filter(({ failureCategories }) => failureCategories.length > 0).length;
+  const categories = totalCategories(series);
   const names = notCompared.map(({ name, key }) => evalText(name, key)).join(', ');
   const count =
     notCompared.length > 0 ? ` ${notCompared.length} series not compared (${names}).` : '';
-  const extra = failures > 0 ? ` ${failures} uncompared series failed the gate.` : '';
+  let verdict = 'gate not evaluated';
+  if (
+    evals.length > 0 ||
+    (notCompared.length > 0 && notCompared.every((item) => item.allowedRemoval))
+  )
+    verdict = 'gate passed';
+  if (failures > 0) verdict = `${failures} series failed the gate: ${categoryText(categories)}`;
   const removed = notCompared.filter(({ allowedRemoval }) => allowedRemoval);
   const removals = removed.length
     ? ` Allowed removals: ${removed.map(({ name, key }) => evalText(name, key)).join(', ')}.`
     : '';
-  if (evals.length === 0) {
-    return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.${count}${extra}${removals} ${pairing}`;
-  }
-  const regressed = evals.filter(({ regression }) => regression).length;
-  const verdict =
-    regressed === 0 ? 'none with a compared regression' : `${regressed} with a regression`;
-  const shownVerdict = regressed === 0 && failures === 0 ? 'no regression detected' : verdict;
-  return `${plural(evals.length, 'eval')} compared; ${shownVerdict}.${count}${extra}${removals} ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
+  const empty =
+    evals.length === 0
+      ? ' Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.'
+      : '';
+  return `${plural(evals.length, 'eval')} compared; ${verdict}.${empty}${count}${removals} ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
 }
 
-function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
+function evalBlocks(comparison: EvalComparison, gate: GateRule, pooled: boolean): Block[] {
   const { name, key, base, head, differences, cases, flips, checkFlips } = comparison;
   const labels = differences.filter(({ kind }) => kind === 'label');
   const configs = differences.filter(({ kind }) => kind === 'config');
@@ -112,10 +123,11 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
     },
     ...warningBlocks(warnings),
     ...casesBlocks(cases),
-    ...flipBlocks(flips),
+    ...flipBlocks(flips, gate),
     ...checkFlipBlocks(checkFlips),
+    ...errorBlocks(comparison.errors),
     ...checkSidesBlocks(comparison.checksOnlyBase, comparison.checksOnlyHead),
-    ...rateBlocks(comparison),
+    ...rateBlocks(comparison, pooled),
     ...passKBlocks(comparison.passK),
     ...pairwiseBlocks(comparison.pairwise),
     ...valueBlocks('Usage', comparison.usage),
@@ -165,6 +177,12 @@ function pairwiseBlocks(results: EvalComparison['pairwise']): Block[] {
   ];
 }
 
+function rateWithCounts(value: number, cases: number | null, trials: number | undefined): string {
+  const caseCount = cases === null ? 'unknown cases' : plural(cases, 'case');
+  const trialCount = trials === undefined ? 'unknown trials' : plural(trials, 'trial');
+  return `${percent(value)} (${caseCount}, ${trialCount})`;
+}
+
 function passKBlocks(estimates: EvalComparison['passK']): Block[] {
   if (estimates === undefined) return [];
   const rows = estimates.flatMap(({ k, included, excluded, base, head, change, reason }) => {
@@ -188,15 +206,15 @@ function passKBlocks(estimates: EvalComparison['passK']): Block[] {
     return [
       [
         `pass@${k}`,
-        `${percent(base.passAtK)} (${included} cases, ${base.trials} trials)`,
-        `${percent(head.passAtK)} (${included} cases, ${head.trials} trials)`,
+        rateWithCounts(base.passAtK, included, base.trials),
+        rateWithCounts(head.passAtK, included, head.trials),
         `${signedPoints(change.passAtK)} pp`,
         cases,
       ],
       [
         `pass^${k}`,
-        `${percent(base.passHatK)} (${included} cases, ${base.trials} trials)`,
-        `${percent(head.passHatK)} (${included} cases, ${head.trials} trials)`,
+        rateWithCounts(base.passHatK, included, base.trials),
+        rateWithCounts(head.passHatK, included, head.trials),
         `${signedPoints(change.passHatK)} pp`,
         cases,
       ],
@@ -221,7 +239,7 @@ function casePassKBlocks({ k, cases }: PassKComparison): Block[] {
     if (value === null) return `not computed: ${values.reason}`;
     return change
       ? `${signedPoints(value)} pp`
-      : `${percent(value)} (1 case, ${values.trials} trials)`;
+      : `${percent(value)} (1 case, ${plural(values.trials ?? 0, 'trial')})`;
   };
   return [
     { type: 'paragraph', text: `Per-case estimates for k=${k}:` },
@@ -263,10 +281,11 @@ function valueBlocks(title: string, values: EvalComparison['usage']): Block[] {
 
 /** A verdict is evidence about the compared cases, not proof that smaller regressions are absent. */
 function verdictText(comparison: EvalComparison, gate: GateRule): string {
-  if (comparison.regression) return `Regression: ${regressionText(comparison, gate)}.`;
+  if (comparison.failureCategories.length > 0)
+    return `Gate failed: ${categoryText(comparison.failureCategories)}. ${failureText(comparison, gate)}.`;
   const reason = comparison.rates.paired.reason;
   return [
-    'No regression detected.',
+    'Gate passed.',
     ...(gate.rate
       ? [
           reason
@@ -278,8 +297,34 @@ function verdictText(comparison: EvalComparison, gate: GateRule): string {
   ].join(' ');
 }
 
+export function categoryText(categories: readonly FailureCategory[]): string {
+  return categories
+    .map((category) => {
+      if (category === 'quality-regression') return 'quality regression';
+      if (category.startsWith('errors-')) return `errors (${category.slice(7)})`;
+      return category;
+    })
+    .join(', ');
+}
+
+function errorBlocks(errors: readonly ErrorEvidence[]): Block[] {
+  if (errors.length === 0) return [];
+  return [
+    { type: 'paragraph', text: 'Errors recorded in head:' },
+    {
+      type: 'table',
+      header: ['Case or check', 'Error'],
+      align: ['left', 'left'],
+      rows: errors.map((error) => [
+        `${error.kind} ${error.name}`,
+        `${error.errorClass}: ${error.message}`,
+      ]),
+    },
+  ];
+}
+
 function coverageText(coverage: Coverage): string {
-  return `${coverage.compared} of ${coverage.baseline} baseline cases compared (${coverage.inputChanged} input changed, ${coverage.removed} removed, ${coverage.added} added, ${coverage.uncounted} uncounted)${coverage.accepted ? '; dataset change accepted' : ''}`;
+  return `${coverage.compared} of ${plural(coverage.baseline, 'baseline case')} compared (${coverage.inputChanged} input changed, ${coverage.removed} removed, ${coverage.added} added, ${coverage.uncounted} uncounted)${coverage.accepted ? '; dataset change accepted' : ''}`;
 }
 
 /** The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate covers. */
@@ -296,41 +341,30 @@ function unlikelyFlipsText(flips: readonly CaseFlip[]): string[] {
   ];
 }
 
-/**
- * The reasons that an eval regressed, in one text: `1 case tagged regression changed from pass to
- * fail or error (b); 2 cases ended in error in head (c, d); the trial pass rate changed by -66.7 pp
- * (95% CI -80.8 to -45.5)`. Empty for an eval that did not regress.
- */
-export function regressionText(
-  { regression, rates, head, cases: caseSet, checkFlips }: EvalComparison,
+/** Detailed gate reasons, with quality regressions separate from errors and lost coverage. */
+export function failureText(
+  { failure: regression, rates, head, cases: caseSet, errors }: EvalComparison,
   { flips }: GateRule,
 ): string {
   if (!regression) return '';
   const { change } = rates.paired;
-  const { cases, checks, removed = [], partial } = regression;
-  const errored = regression.errored.filter((id) => !cases.includes(id));
-  const changedChecks = checks.filter((name) =>
-    checkFlips.some((check) => check.name === name && check.kind === 'regression'),
-  );
-  const missingChecks = checks.filter((name) => !changedChecks.includes(name));
-  const worse = 'changed from pass to fail or error';
+  const { cases, checks, removed = [], partial, missingChecks = [] } = regression;
+  const worse = 'changed from pass to fail';
   // A rule that covers some tags names them. `all` covers every case, so it needs no words.
   const tagged = typeof flips === 'string' ? '' : `tagged ${flips.join(' or ')} `;
   const reasons = [
     ...(cases.length > 0
       ? [`${plural(cases.length, 'case')} ${tagged}${worse} (${idsText(cases)})`]
       : []),
-    ...(errored.length > 0
-      ? [`${plural(errored.length, 'case')} ended in error in head (${idsText(errored)})`]
-      : []),
+    ...errorReasons(regression.errored, errors),
     ...coverageReasons(removed, caseSet.onlyBase, tagged),
     ...(regression.coverage
       ? [
           `baseline coverage ${percent(regression.coverage.ratio)} is below ${percent(regression.coverage.minimum)}`,
         ]
       : []),
-    ...(changedChecks.length > 0
-      ? [`${plural(changedChecks.length, 'set check')} ${worse} (${idsText(changedChecks)})`]
+    ...(checks.length > 0
+      ? [`${plural(checks.length, 'set check')} ${worse} (${idsText(checks)})`]
       : []),
     ...lostCheckReasons(missingChecks),
     ...(regression.trialPassRate && change
@@ -352,6 +386,16 @@ export function regressionText(
   ];
   return reasons.join('; ');
 }
+
+function errorReasons(cases: readonly string[], errors: readonly ErrorEvidence[]): string[] {
+  const reasons: string[] = [];
+  if (cases.length > 0)
+    reasons.push(`${plural(cases.length, 'case')} ended in error in head (${idsText(cases)})`);
+  const checks = errors.filter(({ kind }) => kind === 'check').length;
+  if (checks > 0) reasons.push(`${plural(checks, 'set check')} ended in error in head`);
+  return reasons;
+}
+
 function coverageReasons(
   removed: readonly string[],
   onlyBase: readonly string[],
@@ -445,21 +489,24 @@ export function idsText(ids: readonly string[]): string {
 }
 
 /**
- * The cases that changed outcome. A `flipped` case does not fail the gate. With fixed trials in both
- * runs, a case that fell from pass to fail shows its p-value (`CaseFlip.pValue`): `within noise`
- * above 0.05, `unlikely by chance` at or below.
+ * The cases that changed outcome. The note follows the resolved flip-gate coverage, not the kind.
+ * With fixed trials in both runs, pass-to-fail cases show their one-sided Fisher p-values.
  */
-function flipBlocks(flips: readonly CaseFlip[]): Block[] {
+function flipBlocks(flips: readonly CaseFlip[], gate: GateRule): Block[] {
   if (flips.length === 0) return [{ type: 'paragraph', text: 'No case changed outcome.' }];
   const rows = flips
     .slice(0, MAX_FLIP_ROWS)
     .map((flip) => [flip.caseId, caseText(flip.base), caseText(flip.head), flipKindText(flip)]);
   const more = flips.length - rows.length;
   const tested = flips.some(({ pValue }) => pValue !== undefined);
+  const uncovered = flips.some(
+    ({ base, head }) =>
+      base.outcome === 'pass' && head.outcome === 'fail' && !covers(gate.flips, base, head),
+  );
   return [
     {
       type: 'paragraph',
-      text: `${plural(flips.length, 'case')} changed outcome (outcome, passed / counted trials), regressions first:`,
+      text: `${plural(flips.length, 'case')} changed outcome (outcome, passed / counted trials), gate failures first:`,
     },
     {
       type: 'table',
@@ -471,7 +518,15 @@ function flipBlocks(flips: readonly CaseFlip[]): Block[] {
       ? [
           {
             type: 'paragraph' as const,
-            text: 'p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.',
+            text: 'p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.',
+          },
+        ]
+      : []),
+    ...(uncovered
+      ? [
+          {
+            type: 'paragraph' as const,
+            text: 'A flip that no --gate-flips tag covers does not fail the gate.',
           },
         ]
       : []),
@@ -494,7 +549,7 @@ function checkFlipBlocks(flips: readonly CheckFlip[]): Block[] {
   return [
     {
       type: 'paragraph',
-      text: `${plural(flips.length, 'set check')} changed outcome, regressions first:`,
+      text: `${plural(flips.length, 'set check')} changed outcome, gate failures first:`,
     },
     {
       type: 'table',
@@ -515,7 +570,7 @@ function checkSidesBlocks(onlyBase: string[] = [], onlyHead: string[] = []): Blo
   ];
 }
 
-function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[] {
+function rateBlocks({ cases, rates, tags, base, head }: EvalComparison, pooled: boolean): Block[] {
   const counted = cases.compared - cases.uncounted.length;
   if (counted === 0)
     return [
@@ -549,7 +604,9 @@ function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[]
       align: ['left', 'right', 'right', 'right'],
       rows: scopes.map(({ scope, rates: { paired } }) => {
         const cell = (value: number | null, trials: number) =>
-          value === null ? '–' : `${percent(value)} (${paired.cases} cases, ${trials} trials)`;
+          value === null
+            ? '–'
+            : `${percent(value)} (${plural(paired.cases, 'case')}, ${plural(trials, 'trial')})`;
         const change = paired.change;
         return [
           scope,
@@ -561,23 +618,32 @@ function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[]
         ];
       }),
     },
-    { type: 'paragraph', text: 'Descriptive pooled pass rates (no change interval or rate gate):' },
-    ...(['trials', 'cases'] as const).map(
-      (measure): Block => ({
-        type: 'table',
-        header: ['Scope', 'Base', 'Head'],
-        align: ['left', 'right', 'right'],
-        rows: scopes.map(({ scope, rates: values }) => {
-          const cell = (side: 'base' | 'head') => {
-            const rate = values[measure][side];
-            return rate
-              ? `${percent(rate.rate)} (${rate.passes}/${rate.n}; ${values.cases[side]?.n ?? 0} cases, ${values.trials[side]?.n ?? 0} trials)`
-              : '–';
-          };
-          return [`${scope}: ${measure}`, cell('base'), cell('head')];
-        }),
-      }),
-    ),
+    ...(pooled
+      ? [
+          {
+            type: 'paragraph' as const,
+            text: 'Descriptive pooled pass rates (no change interval or rate gate):',
+          },
+        ]
+      : []),
+    ...(pooled
+      ? (['trials', 'cases'] as const).map(
+          (measure): Block => ({
+            type: 'table',
+            header: ['Scope', 'Base', 'Head'],
+            align: ['left', 'right', 'right'],
+            rows: scopes.map(({ scope, rates: values }) => {
+              const cell = (side: 'base' | 'head') => {
+                const rate = values[measure][side];
+                return rate
+                  ? `${percent(rate.rate)} (${rate.passes}/${rate.n}; ${plural(values.cases[side]?.n ?? 0, 'case')}, ${plural(values.trials[side]?.n ?? 0, 'trial')})`
+                  : '–';
+              };
+              return [`${scope}: ${measure}`, cell('base'), cell('head')];
+            }),
+          }),
+        )
+      : []),
   ];
 }
 
@@ -586,16 +652,17 @@ function notComparedBlocks(notCompared: readonly NotCompared[], gate: GateRule):
   return [
     { type: 'heading', level: 2, text: 'Not compared' },
     { type: 'list', items: notCompared.map((series) => notComparedText(series, gate)) },
-    ...notCompared.flatMap(notComparedDetails),
+    ...notCompared.flatMap((series) => notComparedDetails(series, gate)),
   ];
 }
 
-function notComparedDetails(series: NotCompared): Block[] {
+function notComparedDetails(series: NotCompared, gate: GateRule): Block[] {
   const comparison = series.comparison;
   if (!comparison) {
-    if (!(series.passK || series.pairwise)) return [];
+    if (!(series.passK || series.pairwise || series.errors.length)) return [];
     return [
       { type: 'paragraph', text: evalText(series.name, series.key) },
+      ...errorBlocks(series.errors),
       ...passKBlocks(series.passK),
       ...pairwiseBlocks(series.pairwise),
     ];
@@ -617,8 +684,9 @@ function notComparedDetails(series: NotCompared): Block[] {
     },
     ...warningBlocks(warnings),
     ...casesBlocks(cases),
-    ...flipBlocks(flips),
+    ...flipBlocks(flips, gate),
     ...checkFlipBlocks(checkFlips),
+    ...errorBlocks(series.errors),
     ...passKBlocks(series.passK),
     ...pairwiseBlocks(series.pairwise),
     ...valueBlocks('Usage', comparison.usage),
@@ -637,6 +705,7 @@ export function notComparedText(
     name,
     key,
     base,
+    failureCategories: categories,
     head,
     headStoppedBy,
     headPartial,
@@ -664,9 +733,10 @@ export function notComparedText(
     ];
   });
   if (allowedRemoval) problems.push('removal allowed');
+  if (categories.length > 0) problems.unshift(`gate failed: ${categoryText(categories)}`);
   const hasComparison = comparison !== undefined && gate !== undefined;
   if (hasComparison) {
-    const reason = regressionText(comparison, gate);
+    const reason = failureText(comparison, gate);
     if (reason) problems.push(reason);
   }
   if (!hasComparison && headStoppedBy !== undefined)

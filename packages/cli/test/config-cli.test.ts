@@ -189,7 +189,9 @@ describe('trialkit compare: the config of two runs', () => {
     const text = await compare('--eval', 'adopted', '--fail-on-regression');
     expect(text.code).toBe(0);
     expect(text.stdout).toContain(`- Config that differs: hash: - → ${shown(CANDIDATE_HASH)}\n`);
-    expect(text.stdout).toContain('No regression detected.');
+    expect(text.stdout).toContain(
+      'Gate passed. The paired case interval can miss smaller regressions.',
+    );
     expect(text.stdout).not.toContain('may not compare');
 
     const markdown = await compare('--eval', 'changed', '--format', 'markdown');
@@ -212,7 +214,9 @@ describe('trialkit compare: the config of two runs', () => {
   it('fails the gate for a case, not for the config', async () => {
     const { code, stderr } = await compare('--eval', 'changed', '--fail-on-regression');
     expect(code).toBe(1);
-    expect(stderr).toContain('1 case tagged regression changed from pass to fail or error (b)');
+    expect(stderr).toContain(
+      'quality regression; 1 case tagged regression changed from pass to fail (b)',
+    );
     expect(stderr).not.toMatch(/config/i);
   });
 
@@ -265,7 +269,9 @@ describe('trialkit compare: candidate against production in one history', () => 
     );
     expect(bad.code).toBe(1);
     expect(bad.stdout).toContain('Config that differs: model: gpt-5.2 → gpt-5.3');
-    expect(bad.stderr).toContain('1 case tagged regression changed from pass to fail or error (b)');
+    expect(bad.stderr).toContain(
+      'quality regression; 1 case tagged regression changed from pass to fail (b)',
+    );
     // Another config of the history passes the same gate.
     const shared = { ...PRODUCTION, effort: 'high' };
     const good = await cli(
@@ -277,7 +283,9 @@ describe('trialkit compare: candidate against production in one history', () => 
       '--fail-on-regression',
     );
     expect(good).toMatchObject({ code: 0, stderr: '' });
-    expect(good.stdout).toContain('No regression detected.');
+    expect(good.stdout).toContain(
+      'Gate passed. The paired case interval can miss smaller regressions.',
+    );
     expect(good.stdout).toContain('Config that differs: effort: low → high');
   });
 
@@ -348,6 +356,8 @@ describe('trialkit compare: candidate against production in one history', () => 
         key: ['gpt-5.3'],
         base: 'none',
         head: 'completed',
+        failureCategories: [],
+        errors: [],
         coverage: {
           baseline: 0,
           compared: 0,
@@ -400,6 +410,8 @@ describe('trialkit compare: candidate against production in one history', () => 
           key: [shown(CANDIDATE_HASH)],
           base: 'none',
           head: 'completed',
+          failureCategories: [],
+          errors: [],
           coverage: {
             baseline: 0,
             compared: 0,
@@ -416,6 +428,8 @@ describe('trialkit compare: candidate against production in one history', () => 
           key: [shown(PRODUCTION_HASH)],
           base: 'completed',
           head: 'none',
+          failureCategories: ['coverage'],
+          errors: [],
           coverage: {
             baseline: 3,
             compared: 0,

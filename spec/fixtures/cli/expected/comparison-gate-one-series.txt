@@ -6,10 +6,10 @@ Total coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 ad
 - triage · m: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 - broken · m: 0 of 0 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 2 series not compared (triage · m, broken · m). 1 uncompared series failed the gate. Runs are paired by eval name and by the label model.
+0 evals compared; 1 series failed the gate: coverage. Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 2 series not compared (triage · m, broken · m). Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 Not compared
 ------------
 
 - triage · m: no run in base
-- broken · m: no run in head completed
+- broken · m: gate failed: coverage; no run in head completed

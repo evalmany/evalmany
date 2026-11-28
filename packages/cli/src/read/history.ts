@@ -30,6 +30,7 @@ import {
   type HistoryRun,
   JUDGE_FIELDS,
   type PairwiseCase,
+  type RecordedError,
   type ScorerRecord,
   type TrialRecord,
   type TrialRecordsByRun,
@@ -44,6 +45,7 @@ interface RunBuilder {
   tags: Map<string, string[]>;
   cases: CaseRecord[];
   checks: CheckRecord[];
+  trialErrors?: Map<string, RecordedError>;
   /** The `RunCompleted` event, when the run has one. */
   completion: CompletedEvent | undefined;
   trials: number;
@@ -323,9 +325,18 @@ function readRun({ events }: ReadRun, file: string, warnings: string[]): History
 }
 
 function addEvent(run: RunBuilder, event: DecodedEvent): void {
-  if (event.type === 'CaseStarted') run.tags.set(event.caseId, event.tags);
+  if (event.type === 'CaseStarted') {
+    run.tags.set(event.caseId, event.tags);
+    run.trialErrors?.delete(event.caseId);
+  }
   if (event.type === 'CaseCompleted') {
-    run.cases.push({ ...event.record, tags: run.tags.get(event.record.caseId) ?? [] });
+    const error =
+      event.record.outcome === 'error' ? run.trialErrors?.get(event.record.caseId) : undefined;
+    run.cases.push({
+      ...event.record,
+      tags: run.tags.get(event.record.caseId) ?? [],
+      ...(error !== undefined && { error }),
+    });
   }
   if (event.type === 'CheckCompleted') run.checks.push(event.record);
   if (event.type === 'TrialCompleted') addTrial(run, event);
@@ -334,8 +345,12 @@ function addEvent(run: RunBuilder, event: DecodedEvent): void {
 
 function addTrial(
   run: RunBuilder,
-  { caseId, durationMs, usage, scorerUsage, metrics, scores }: TrialEvent,
+  { caseId, durationMs, usage, scorerUsage, metrics, scores, errorDetail }: TrialEvent,
 ): void {
+  if (errorDetail !== undefined) {
+    run.trialErrors ??= new Map();
+    if (!run.trialErrors.has(caseId)) run.trialErrors.set(caseId, errorDetail);
+  }
   run.trials++;
   run.durationMs += durationMs;
   addTrialUsage(run, usage, scorerUsage);

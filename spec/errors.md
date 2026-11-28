@@ -18,3 +18,15 @@ Replay misses and used-up recordings return HTTP 404 in both languages. SDKs and
 TypeScript network codes are `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and `UND_ERR_BODY_TIMEOUT`. Python recognizes `asyncio.CancelledError`, `ConnectionError`, `TimeoutError`, `socket.gaierror`, `socket.herror` and `ssl.SSLError`, including subclasses. It also recognizes an `OSError` with an available `errno` or Windows `WSA` counterpart for `ECONNABORTED`, `ECONNREFUSED`, `ECONNRESET`, `EHOSTDOWN`, `EHOSTUNREACH`, `ENETDOWN`, `ENETRESET`, `ENETUNREACH`, `EPIPE` or `ETIMEDOUT`.
 
 `RetryError` and `AI_RetryError` count by name only when `reason` is `maxRetriesExceeded`; their linked errors count regardless of `reason`. A status such as `503.0` counts as an integer. The trial records only the `cause` chain, not `lastError` or `errors`. Core-branded misuse also ends in `error`, while `ctx.skip` ends the case in `skip`. Every other thrown value is a `fail`, with its message as the reason; an aborted trial is an `error` regardless of the value.
+
+## Recorded error class
+
+`TrialCompleted` and `CheckCompleted` record optional `errorClass: "infrastructure" | "misuse"`
+when their outcome is `error`. The core writes it where it classifies the error, before it discards
+status fields and non-enumerable brands. A deadline or abort is infrastructure unless core has
+classified a misuse. Validation of a scorer or check result, and a thrown check filter, are misuse.
+Passes, ordinary failures and skips do not have this field. This is additive in schema version 1.
+
+The trial's `error.name` and `error.message` and the check's `reason` keep their existing text.
+Older histories may lack the class; readers must call them unclassified, not guess from text.
+[error-events.json](fixtures/error-events.json) pins task and check errors in both languages.

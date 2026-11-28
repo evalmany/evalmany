@@ -205,12 +205,10 @@ export interface CompareOptions {
    */
   by?: readonly string[] | undefined;
   /**
-   * Which cases fail the gate when they change from `pass` to `fail` or `error`, or had a verdict
+   * Which cases fail the quality gate when they change from `pass` to `fail`, or had a verdict
    * in base and lose it in head: cases with one of these tags, `'all'` for every case, or
-   * `'none'` for no case. A list needs at least one non-empty tag. Any other case that
-   * changed from `pass` to `fail` is `flipped`: the comparison lists it, and it does not make the
-   * eval regress. A case that ended in `error` makes the eval regress whatever this option says
-   * (see `Regression.errored`). Default: `['regression']`.
+   * `'none'` for no case. Any other pass-to-fail case is `flipped` and does not fail this rule.
+   * Errors fail separately, whatever this option says. Default: `['regression']`.
    */
   gateFlips?: 'all' | 'none' | readonly string[] | undefined;
   /**
@@ -341,10 +339,9 @@ export interface TagRates extends PassRateChanges {
 }
 
 /**
- * `regression`: a case that `gateFlips` covers changed from pass to fail or error. `errored`: any
- * other case that passed or failed in the base run and ended in `error` in the head run; it fails
- * the gate too. `flipped`: any other case that changed from pass to fail. `improvement`: fail or
- * error to pass. `change`: any other change.
+ * `regression`: a case that `gateFlips` covers changed from pass to fail. `errored`: a case
+ * ended in error; it fails separately from quality. `flipped`: any other pass-to-fail case.
+ * `improvement`: fail or error to pass. `change`: any other change.
  */
 export type FlipKind = 'regression' | 'errored' | 'flipped' | 'improvement' | 'change';
 
@@ -365,15 +362,15 @@ export interface CaseFlip {
 /** A set check in both runs whose outcome differs. */
 export interface CheckFlip {
   name: string;
-  /** `regression`: pass to fail or error. `improvement`: fail or error to pass. `change`: any other change. */
-  kind: Exclude<FlipKind, 'errored' | 'flipped'>;
+  /** `regression`: pass to fail. `errored`: head error. Other changes are informational. */
+  kind: Exclude<FlipKind, 'flipped'>;
   base: CheckRecord;
   head: CheckRecord;
 }
 
-/** Why an eval counts as a regression. At least one of the reasons applies. */
-export interface Regression {
-  /** The ids of the cases that changed from pass to fail or error and that `gateFlips` covers (the `regression` flips), sorted. */
+/** Why an eval failed the gate. Quality, errors, coverage and cost remain distinct. */
+export interface GateReasons {
+  /** Covered pass-to-fail cases, sorted. */
   cases: string[];
   /**
    * The ids of the cases that passed or failed in the base run and ended in `error` in the head
@@ -385,8 +382,9 @@ export interface Regression {
   removed?: string[];
   /** Fewer case results than RunStarted.dataset.size. Absent when every case has a result. */
   partial?: { ran: number; size: number };
-  /** Set checks that regressed or lost a base verdict, sorted. */
+  /** Set checks that changed from pass to fail, sorted. */
   checks: string[];
+  missingChecks?: string[];
   /** True when the rate gate is on and the paired case-mean interval is wholly below zero. */
   trialPassRate: boolean;
   /** True when the head run stopped early (`head.stoppedBy`): the cases that did not run cannot show a regression. */
@@ -407,6 +405,22 @@ export interface Coverage {
   accepted: boolean;
 }
 
+export type FailureCategory =
+  | 'quality-regression'
+  | 'errors-infrastructure'
+  | 'errors-misuse'
+  | 'errors-unclassified'
+  | 'coverage'
+  | 'cost';
+
+export interface ErrorEvidence {
+  kind: 'case' | 'check';
+  name: string;
+  errorClass: 'infrastructure' | 'misuse' | 'unclassified';
+  /** First line, clipped and with absolute local paths removed. */
+  message: string;
+}
+
 /** The comparison of one series of an eval: the latest completed base and newest head run. */
 export interface EvalComparison {
   /** The name of the eval. */
@@ -414,6 +428,8 @@ export interface EvalComparison {
   /** The values of the `by` names that the two runs share, in order, as in `SeriesSummary`; `-` for a missing value. Empty when `by` is empty. */
   key: string[];
   coverage: Coverage;
+  failureCategories: FailureCategory[];
+  errors: ErrorEvidence[];
   base: RunRef;
   head: RunRef;
   /** What differs between the two runs: the dataset, the trial policy, the scorers, the judges, the config and the labels. */
@@ -458,8 +474,8 @@ export interface EvalComparison {
   /** Set checks present only in base or only in head, when nonempty. */
   checksOnlyBase?: string[];
   checksOnlyHead?: string[];
-  /** Null when the eval did not regress. */
-  regression: Regression | null;
+  /** Null when the series has no gate failure. */
+  failure: GateReasons | null;
 }
 
 /**
@@ -472,6 +488,8 @@ export interface NotCompared {
   /** As in `EvalComparison`. */
   key: string[];
   coverage: Coverage;
+  failureCategories: FailureCategory[];
+  errors: ErrorEvidence[];
   base: SideState;
   head: SideState;
   /**
@@ -507,6 +525,7 @@ export interface NotCompared {
 export interface Comparison {
   /** Total coverage, including explicit exceptions. */
   coverage: Coverage;
+  failureCategories: FailureCategory[];
   /** The names whose values paired the runs: labels, `config` and `config.<path>`. */
   by: string[];
   /** The rule that decided which evals regressed. */
@@ -515,6 +534,6 @@ export interface Comparison {
   evals: EvalComparison[];
   /** The other series, sorted in the same way. */
   notCompared: NotCompared[];
-  /** True for an eval regression, incomplete or partial head, stopped head, or failed cost limit. */
-  regressed: boolean;
+  /** True when any series failed the gate, in any category. */
+  failed: boolean;
 }

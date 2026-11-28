@@ -1,5 +1,5 @@
 import { misuse } from './brands.js';
-import { failureReason, isFailure, isSkipSignal, toErrorInfo } from './errors.js';
+import { failureReason, isFailure, isMisuse, isSkipSignal, toErrorInfo } from './errors.js';
 import { eventText, NotJson, RUN_LEVELS } from './json.js';
 import { RUN_ATTACHMENT, startRecorder, type TrialRecorder } from './recorder.js';
 import { parseScore } from './score.js';
@@ -207,6 +207,7 @@ export async function runTrial<I, E>(
     result.error = deadline.timedOut
       ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
       : toErrorInfo(reason);
+    result.errorClass = isMisuse(reason) ? 'misuse' : 'infrastructure';
   } finally {
     recorder.end();
     // Work that outlives the trial stops with it, including a scorer's pending model call.
@@ -223,6 +224,7 @@ export async function runTrial<I, E>(
 function applyVerdict(result: TrialResult, verdict: TrialVerdict): void {
   if ('stop' in verdict) {
     result.error = toErrorInfo(verdict.stop);
+    result.errorClass = isMisuse(verdict.stop) ? 'misuse' : 'infrastructure';
     return;
   }
   result.outcome = verdict.outcome;

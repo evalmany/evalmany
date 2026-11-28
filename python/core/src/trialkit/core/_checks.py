@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from trialkit.core._definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
-from trialkit.core._errors import error_class, to_error_info
+from trialkit.core._errors import error_class, is_misuse, to_error_info
 from trialkit.core._jsontext import describe_value, exceeds_doubles, whole_number
 from trialkit.core._results import CaseResult, CheckResult
 from trialkit.core._score import parse_score
@@ -193,6 +193,7 @@ def evaluate_check(
             name=check.name,
             outcome="error",
             reason=f"the check threw: {to_error_info(error).message}",
+            error_class="misuse" if is_misuse(error) else "infrastructure",
         )
 
 
@@ -234,14 +235,24 @@ def _decide(
     name = check.name
     where: CasePredicate | None = getattr(check, "where", None)
     # Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
-    covered = [
-        case
-        for case in cases
-        if case.skip is None
-        and (where is None or bool(plain_result(f'check "{name}".where', where(case))))
-    ]
+    try:
+        covered = [
+            case
+            for case in cases
+            if case.skip is None
+            and (where is None or bool(plain_result(f'check "{name}".where', where(case))))
+        ]
+    except Exception as error:
+        return CheckResult(
+            name=name,
+            outcome="error",
+            error_class="misuse",
+            reason=f"the check threw: {to_error_info(error).message}",
+        )
     if not covered:
-        return CheckResult(name=name, outcome="error", reason="no cases match")
+        return CheckResult(
+            name=name, outcome="error", error_class="misuse", reason="no cases match"
+        )
 
     ran = [
         result
@@ -277,7 +288,10 @@ def _check_result(check: SetCheck, result: object) -> CheckResult:
     parsed = parse_score(result, "finite")
     if isinstance(parsed, str):
         return CheckResult(
-            name=check.name, outcome="error", reason=f'check "{check.name}" returned {parsed}'
+            name=check.name,
+            outcome="error",
+            error_class="misuse",
+            reason=f'check "{check.name}" returned {parsed}',
         )
     return CheckResult(
         name=check.name,

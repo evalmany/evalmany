@@ -366,6 +366,8 @@ class Run(Generic[InputT, ExpectedT]):
                 completed["value"] = check.value
             if check.reason is not None:
                 completed["reason"] = check.reason
+            if check.error_class is not None:
+                completed["errorClass"] = check.error_class
             if check.data is not None:
                 completed["data"] = check.data
             self._bus.emit(completed)

@@ -9,6 +9,9 @@
     "ratio": 1,
     "accepted": false
   },
+  "failureCategories": [
+    "quality-regression"
+  ],
   "by": [
     "model"
   ],
@@ -36,6 +39,10 @@
         "ratio": 1,
         "accepted": false
       },
+      "failureCategories": [
+        "quality-regression"
+      ],
+      "errors": [],
       "base": {
         "runId": "surrogate-base",
         "time": "2026-11-01T10:00:00.000Z",
@@ -201,7 +208,7 @@
         }
       ],
       "checkFlips": [],
-      "regression": {
+      "failure": {
         "cases": [
           "one"
         ],
@@ -213,5 +220,5 @@
     }
   ],
   "notCompared": [],
-  "regressed": true
+  "failed": true
 }

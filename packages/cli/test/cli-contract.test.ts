@@ -59,6 +59,43 @@ describe('shared CLI fixtures', () => {
     }
   });
 
+  it.each([
+    ['default', false],
+    ['all', false],
+    ['none', true],
+    ['regression', false],
+    ['other', true],
+  ] as const)('shows the flip note only outside gate coverage: %s', async (flips, showNote) => {
+    for (const format of ['text', 'markdown']) {
+      let stdout = '';
+      let stderr = '';
+      const code = await main(
+        [
+          'compare',
+          fileURLToPath(new URL('histories/flip-notes/base.jsonl', root)),
+          fileURLToPath(new URL('histories/flip-notes/head.jsonl', root)),
+          ...(flips === 'default' ? [] : [`--gate-flips=${flips}`]),
+          '--format',
+          format,
+          '--fail-on-regression',
+        ],
+        {
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: (text) => {
+            stderr += text;
+          },
+        },
+      );
+      expect(code, stderr).toBe(showNote ? 0 : 1);
+      expect(
+        stdout.includes('A flip that no --gate-flips tag covers does not fail the gate.'),
+      ).toBe(showNote);
+      expect(stdout).not.toContain('An untagged flipped case');
+    }
+  });
+
   it('selects head configs inside the public API without allowing hidden removals', async () => {
     const [base, head] = await Promise.all([
       readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
@@ -74,7 +111,7 @@ describe('shared CLI fixtures', () => {
         expect(result.evals.map(({ name }) => name)).toEqual(['A']);
         expect(result.notCompared).toMatchObject([{ name: 'B', base: 'completed', head: 'none' }]);
         expect(result.notCompared[0]?.allowedRemoval).toBeUndefined();
-        expect(result.regressed).toBe(true);
+        expect(result.failed).toBe(true);
       }
     }
     expect(compareRuns(base.runs, head.runs)).toEqual(compareRuns(base.runs, head.runs, {}));
@@ -88,11 +125,11 @@ describe('shared CLI fixtures', () => {
       readHistory([fileURLToPath(new URL('histories/gate/base.jsonl', root))]),
       readHistory([fileURLToPath(new URL('histories/gate/head.jsonl', root))]),
     ]);
-    expect(compareRuns(base.runs, head.runs).regressed).toBe(true);
+    expect(compareRuns(base.runs, head.runs).failed).toBe(true);
     const removed = compareRuns(base.runs, head.runs, { allowRemoved: ['B'] });
     expect(removed.notCompared[0]?.allowedRemoval).toBe(true);
     expect(removed.notCompared[0]?.coverage.accepted).toBe(true);
-    expect(removed.regressed).toBe(false);
+    expect(removed.failed).toBe(false);
   });
 
   it('selects base configs within the comparison too', async () => {
@@ -111,7 +148,7 @@ describe('shared CLI fixtures', () => {
     });
     expect(result.evals.map(({ name }) => name)).toEqual(['A']);
     expect(result.notCompared).toEqual([]);
-    expect(result.regressed).toBe(false);
+    expect(result.failed).toBe(false);
   });
 
   it.each(['baseConfig', 'headConfig'] as const)('validates %s selectors', (option) => {
@@ -156,7 +193,7 @@ describe('shared CLI fixtures', () => {
       readHistory([fileURLToPath(new URL('histories/gate/head-configured.jsonl', root))]),
     ]);
     const discarded = head.runs.filter((run) => run.evalName !== 'B');
-    expect(compareRuns(base.runs, discarded, { allowRemoved: ['B'] }).regressed).toBe(false);
+    expect(compareRuns(base.runs, discarded, { allowRemoved: ['B'] }).failed).toBe(false);
     expect(() =>
       // @ts-expect-error The old selected-head plus fourth-history API is no longer supported.
       compareRuns(base.runs, discarded, { allowRemoved: ['B'] }, head.runs),
@@ -229,14 +266,14 @@ describe('shared CLI fixtures', () => {
         expect(stderr).toBe('');
         if (format === 'json') {
           const comparison = JSON.parse(stdout);
-          expect(comparison.regressed).toBe(false);
+          expect(comparison.failed).toBe(false);
           expect(comparison.evals[0].rates.paired).toMatchObject({
             cases: 1,
             change: { low: -1, high: 1 },
           });
         } else {
-          expect(stdout).toContain('1 cases, 10000000 trials');
-          expect(stdout).toContain('No regression detected.');
+          expect(stdout).toContain('1 case, 10000000 trials');
+          expect(stdout).toContain('Gate passed.');
         }
       }
     },

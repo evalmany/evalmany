@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   type Comparison,
@@ -47,7 +48,7 @@ describe('renderComparison', () => {
     expect(text).toContain('| Scope | Base | Head | Change (95% CI) |');
     expect(text).toContain(scenario.ids.classifyBase);
     expect(text).toContain(scenario.ids.classifyHead);
-    expect(comparison.evals.map(({ name, regression }) => [name, regression !== null])).toEqual([
+    expect(comparison.evals.map(({ name, failure }) => [name, failure !== null])).toEqual([
       ['classify', true],
       ['extract', true],
       ['stable', false],
@@ -65,7 +66,7 @@ describe('renderComparison', () => {
     expect(text.startsWith('trialkit compare\n================\n')).toBe(true);
     expect(text).toContain('\nclassify · openai:gpt-5.2\n');
     expect(text).toContain(
-      'Regression: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c).',
+      'Gate failed: quality regression, errors (infrastructure). 1 case tagged regression changed from pass to fail (b); 1 case ended in error in head (c).',
     );
     expect(text).toMatch(/^b\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression \(p = 0\.200\)$/m);
     expect(text).toMatch(/^c\s+pass \(2\/3\)\s+error \(0\/0, 1 error\)\s+errored$/m);
@@ -81,7 +82,7 @@ describe('renderComparison', () => {
     const text = renderComparison(compareRuns(base.runs, head.runs, { by: [] }), 'markdown');
     expect(text).toContain('\n### classify\n');
     expect(text).toContain('Runs are paired by eval name.');
-    expect(text).toContain('- summarize: no run in head\n');
+    expect(text).toContain('- summarize: gate failed: coverage; no run in head\n');
     const two = renderComparison(
       compareRuns(base.runs, head.runs, { by: ['model', 'prompt'] }),
       'markdown',
@@ -123,7 +124,7 @@ describe('renderComparison', () => {
     expect(text).toContain('### esc\\_eval \\<1\\>');
     expect(text).toContain('| case\\_\\<1\\> | pass (3/3) | fail (0/3) | regression (p = 0.050) |');
     expect(text).toContain(
-      'Regression: 1 case tagged v\\_1\\|x changed from pass to fail or error (case\\_\\<1\\>)',
+      'Gate failed: quality regression. 1 case tagged v\\_1\\|x changed from pass to fail (case\\_\\<1\\>)',
     );
     const tagRow = text.split('\n').find((line) => line.startsWith('| Tag '));
     expect(tagRow).toMatch(/^\| Tag v\\_1\\\|x \|/);
@@ -168,6 +169,29 @@ describe('renderComparison', () => {
     expect(text).toContain('| … 5 more |  |  |  |');
     expect(text).toContain('Cases in the head run only: n01, n02, n03, n04, n05, … 3 more.');
   });
+
+  it.each([
+    ['none', 'regression', true],
+    ['all', 'flipped', false],
+  ] as const)(
+    'uses gate coverage rather than the display kind: %s',
+    async (gateFlips, kind, showNote) => {
+      const root = new URL('../../../spec/fixtures/cli/histories/flip-notes/', import.meta.url);
+      const before = await readHistory([fileURLToPath(new URL('base.jsonl', root))]);
+      const after = await readHistory([fileURLToPath(new URL('head.jsonl', root))]);
+      const model = compareRuns(before.runs, after.runs, { gateFlips });
+      const flip = model.evals[0]?.flips[0];
+      if (!flip) throw new Error('tagged-flip fixture has no flipped case');
+      flip.kind = kind;
+      for (const format of ['text', 'markdown'] as const) {
+        expect(
+          renderComparison(model, format).includes(
+            'A flip that no --gate-flips tag covers does not fail the gate.',
+          ),
+        ).toBe(showNote);
+      }
+    },
+  );
 
   it('says so when nothing can be compared', () => {
     const empty = renderComparison(compareRuns([], head.runs), 'markdown');

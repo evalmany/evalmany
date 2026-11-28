@@ -1,4 +1,4 @@
-import { failureReason, isFailure, toErrorInfo } from './errors.js';
+import { failureReason, isFailure, isMisuse, toErrorInfo } from './errors.js';
 import { trialRateChecks } from './policy.js';
 import { parseScore } from './score.js';
 import { passRates, type Rate, rateDifference, wilson } from './stats.js';
@@ -129,6 +129,7 @@ export function evaluateCheck(
       name: check.name,
       outcome: 'error',
       reason: `the check threw: ${toErrorInfo(error).message}`,
+      errorClass: isMisuse(error) ? 'misuse' : 'infrastructure',
     };
   }
 }
@@ -141,10 +142,20 @@ function decideCheck(
 ): Omit<CheckResult, 'name'> {
   // Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
   // A mark that is `null` is not given.
-  const covered = cases.filter(
-    (c) => c.skip == null && (check.where === undefined || Boolean(check.where(c))),
-  );
-  if (covered.length === 0) return { outcome: 'error', reason: 'no cases match' };
+  let covered: readonly EvalCase<unknown, unknown>[];
+  try {
+    covered = cases.filter(
+      (c) => c.skip == null && (check.where === undefined || Boolean(check.where(c))),
+    );
+  } catch (error) {
+    return {
+      outcome: 'error',
+      errorClass: 'misuse',
+      reason: `the check threw: ${toErrorInfo(error).message}`,
+    };
+  }
+  if (covered.length === 0)
+    return { outcome: 'error', errorClass: 'misuse', reason: 'no cases match' };
 
   const ran = covered.flatMap((c) => {
     const result = results.get(c.id);
@@ -200,7 +211,11 @@ export function skippedWhileRunning<C extends Pick<CaseResult, 'caseId' | 'outco
 function checkResult(check: SetCheck, result: unknown): Omit<CheckResult, 'name'> {
   const parsed = parseScore(result, 'finite');
   if ('problem' in parsed) {
-    return { outcome: 'error', reason: `check "${check.name}" returned ${parsed.problem}` };
+    return {
+      outcome: 'error',
+      errorClass: 'misuse',
+      reason: `check "${check.name}" returned ${parsed.problem}`,
+    };
   }
   const { pass, ...score } = parsed.score;
   return { outcome: pass ? 'pass' : 'fail', ...score };

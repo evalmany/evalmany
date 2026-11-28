@@ -5,14 +5,14 @@ Total coverage: 18 of 28 baseline cases compared (1 input changed, 7 removed, 1 
 
 - classify · gpt-5.2 · low: 18 of 28 baseline cases compared (1 input changed, 7 removed, 1 added, 2 uncounted).
 
-1 eval compared; 1 with a regression. Runs are paired by eval name and by the label model and the config field effort. A change is head minus base, in percentage points (pp), with its 95% interval.
+1 eval compared; 1 series failed the gate: quality regression, errors (unclassified), coverage, cost. Runs are paired by eval name and by the label model and the config field effort. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 classify · gpt-5.2 · low
 ------------------------
 
 Coverage: 18 of 28 baseline cases compared (1 input changed, 7 removed, 1 added, 2 uncounted).
 
-Regression: 2 cases tagged regression or billing changed from pass to fail or error (😀, é); 1 case ended in error in head (case-2); 2 cases tagged regression or billing removed (b1, b2); 1 case tagged regression or billing lost its verdict (lost-1); 1 set check changed from pass to fail or error (quality); 1 set check lost its verdict (latency); the paired case mean changed by -31.3 pp (95% CI -50.0 to -6.3); the head run stopped early (tokenBudget); 18 of 20 cases ran in head; head cost 3 USD exceeds 2.5 USD.
+Gate failed: quality regression, errors (unclassified), coverage, cost. 2 cases tagged regression or billing changed from pass to fail (😀, é); 1 case ended in error in head (case-2); 2 cases tagged regression or billing removed (b1, b2); 1 case tagged regression or billing lost its verdict (lost-1); 1 set check changed from pass to fail (quality); 1 set check lost its verdict (latency); the paired case mean changed by -31.3 pp (95% CI -50.0 to -6.3); the head run stopped early (tokenBudget); 18 of 20 cases ran in head; head cost 3 USD exceeds 2.5 USD.
 
 - Base: run run-1111, started 2026-11-01 10:00 UTC, the latest completed of 3 runs
 - Head: run run-2222, started 2026-11-02 10:30 UTC, stopped early (tokenBudget)
@@ -28,7 +28,7 @@ Regression: 2 cases tagged regression or billing changed from pass to fail or er
 
 Cases in the base run only: b1, b2, b3, b4, b5, … 2 more. Cases in the head run only: h1. Cases whose input changed, so they are not compared: i1. Cases that did not pass or fail in both runs, so the rates leave them out: u2, u10.
 
-7 cases changed outcome (outcome, passed / counted trials), regressions first:
+7 cases changed outcome (outcome, passed / counted trials), gate failures first:
 
 Case     Base        Head                   Kind
 -------  ----------  ---------------------  ---------------------------------------
@@ -40,15 +40,23 @@ case-11  pass (3/3)  fail (1/3)             flipped, within noise (p = 0.063)
 case-3   fail (0/3)  pass (3/3)             improvement
 case-4   skip (0/0)  pass (1/1, 1 error)    change
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change. A flipped case does not fail the gate, whatever its p.
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
 
-3 set checks changed outcome, regressions first:
+A flip that no --gate-flips tag covers does not fail the gate.
+
+3 set checks changed outcome, gate failures first:
 
 Set check  Base   Head  Kind
 ---------  -----  ----  -----------
 quality    pass   fail  regression
 tone       error  pass  improvement
 length     skip   fail  change
+
+Errors recorded in head:
+
+Case or check  Error
+-------------  ----------------------------------
+case case-2    unclassified: message not recorded
 
 Set checks in base only: c1, c2, c3, c4, c5, … 2 more.
 

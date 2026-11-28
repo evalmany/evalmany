@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol
 
 from trialkit.core._context import TrialContext
 from trialkit.core._definitions import EvalCase, Scorer
-from trialkit.core._errors import SkipSignal, error_class, misuse, to_error_info
+from trialkit.core._errors import SkipSignal, error_class, is_misuse, misuse, to_error_info
 from trialkit.core._events import EventBus
 from trialkit.core._hashing import input_hash
 from trialkit.core._results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult, UsageBy
@@ -178,6 +178,9 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         usage_by=ctx._usage_by(),
         metrics=dict(ctx._metrics) if ctx._metrics else None,
         error=error,
+        error_class=(
+            ("misuse" if is_misuse(exception) else "infrastructure") if outcome == "error" else None
+        ),
         trace_id=ctx.trace_id,
         attachments=tuple(ctx._attachments),
         spans=ctx.spans,

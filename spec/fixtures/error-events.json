@@ -1,0 +1,27 @@
+{
+  "description": "A task and a set check throw each error. Both cores record errorClass only for outcome error, before serialization removes the brand and status.",
+  "cases": [
+    {
+      "name": "outage",
+      "message": "HTTP 503",
+      "kind": "infrastructure",
+      "outcome": "error",
+      "errorClass": "infrastructure"
+    },
+    {
+      "name": "replay-miss",
+      "message": "replay: no recorded reply for POST /chat/completions",
+      "kind": "infrastructure",
+      "outcome": "error",
+      "errorClass": "infrastructure"
+    },
+    {
+      "name": "misuse",
+      "message": "scorer: value must be finite",
+      "kind": "misuse",
+      "outcome": "error",
+      "errorClass": "misuse"
+    },
+    { "name": "wrong-answer", "message": "wrong answer", "kind": "failure", "outcome": "fail" }
+  ]
+}

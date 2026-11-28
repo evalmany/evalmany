@@ -4,13 +4,13 @@ Total coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 ad
 
 - not regressed: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-1 eval compared; no regression detected. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
+1 eval compared; gate passed. Runs are paired by eval name. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 ### not regressed
 
 Coverage: 2 of 2 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-No regression detected.
+Gate passed.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
@@ -22,13 +22,3 @@ Paired mean case trial pass rate (equal case weights; 95% interval for new cases
 | Scope | Base | Head | Change (95% CI) |
 | :-- | --: | --: | --: |
 | All cases | 100.0% (2 cases, 12000000 trials) | 100.0% (2 cases, 12000000 trials) | 0.0 pp (0.0 to 0.0) |
-
-Descriptive pooled pass rates (no change interval or rate gate):
-
-| Scope | Base | Head |
-| :-- | --: | --: |
-| All cases: trials | 100.0% (12000000/12000000; 2 cases, 12000000 trials) | 100.0% (12000000/12000000; 2 cases, 12000000 trials) |
-
-| Scope | Base | Head |
-| :-- | --: | --: |
-| All cases: cases | 100.0% (2/2; 2 cases, 12000000 trials) | 100.0% (2/2; 2 cases, 12000000 trials) |

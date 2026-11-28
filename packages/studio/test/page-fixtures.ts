@@ -2,6 +2,7 @@
 
 import type { Span, TrialCompleted, TrialkitEvent } from '@trialkit/core';
 import { JSDOM } from 'jsdom';
+import type { Comparison, EvalComparison } from 'trialkit';
 import type { StudioComparison } from '../src/comparison-result.js';
 import type { PageState, RunView } from '../src/page/state.js';
 import type { JsonObject } from '../src/protocol.js';
@@ -181,15 +182,37 @@ interface FlipSpec {
  */
 export function comparisonOf(
   flips: FlipSpec[],
-  regression: unknown = null,
+  failure: EvalComparison['failure'] = null,
   gateFlips: unknown = ['regression'],
 ): StudioComparison {
   const rates = { base: null, head: null, change: null };
+  const errors: EvalComparison['errors'] = (failure?.errored ?? []).map((name) => ({
+    kind: 'case',
+    name,
+    errorClass: 'unclassified',
+    message: 'message not recorded',
+  }));
+  const categories: Comparison['failureCategories'] = [];
+  if (failure) {
+    if (failure.cases.length || failure.checks.length || failure.trialPassRate)
+      categories.push('quality-regression');
+    if (errors.length) categories.push('errors-unclassified');
+    if (
+      failure.removed?.length ||
+      failure.partial ||
+      failure.stoppedEarly ||
+      failure.coverage ||
+      failure.missingChecks?.length
+    )
+      categories.push('coverage');
+    if (failure.cost) categories.push('cost');
+  }
   const result = {
     comparison: {
       by: [],
       gate: { flips: gateFlips, rate: true },
-      regressed: regression !== null,
+      failed: categories.length > 0,
+      failureCategories: categories,
       notCompared: [],
       evals: [
         {
@@ -200,7 +223,9 @@ export function comparisonOf(
             head: { outcome: head },
           })),
           rates: { cases: rates, trials: rates },
-          regression,
+          failure,
+          failureCategories: categories,
+          errors,
         },
       ],
     },

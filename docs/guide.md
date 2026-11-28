@@ -181,7 +181,7 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 
 ## Errors and failures
 
-Use this rule whenever a task, scorer, set check or test body throws. A `fail` lowers the pass rate. An `error` stays out of the pass rate, may use `errorRetries`, and turns a former verdict into an error regression in `trialkit compare`.
+Use this rule whenever a task, scorer, set check or test body throws. A `fail` lowers the pass rate. An `error` stays out of the pass rate, may use `errorRetries`, and fails `trialkit compare` separately from quality regressions.
 
 ### The rule
 
@@ -429,7 +429,7 @@ npx trialkit compare eval-history eval-results --format markdown --out compariso
 - Keep one file per run in a branch, bucket or CI artifact. Label runs with `model`: `trialkit compare` pairs runs by eval name and `--by` series (default `model`), and leaves out a case whose input changed. [`examples/compare-models`](../examples/compare-models) compares models this way.
 - Tag the cases that must not get worse: `it(name, { tags: ['regression'] }, body)` (Python: `@eval_case(tags=["regression"])`). The gate fails when a tagged case stops passing.
 - Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes. The HTML report holds case inputs and outputs: without `--out`, it lands in the project folder as `trialkit-report.html`, so write it under the ignored `eval-results/`.
-- `--fail-on-regression` gates regression-tag flips, set-check flips, a former verdict that becomes `error`, a negative paired case-mean interval, coverage below 80% of baseline verdict cases, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. If either side stops cases early, the paired interval is unavailable; the other rules still gate.
+- `--fail-on-regression` gates tagged pass-to-fail flips, failed set-check changes and a negative paired case-mean interval for quality. It fails separately for any errored head case or check, coverage below 80% of baseline verdict cases, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. If either side stops cases early, the paired interval is unavailable; the other rules still gate.
 
 A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request. The [comment action](../action/README.md) posts `comparison.md` to the pull request as one comment that each push updates; pin it by commit SHA.
 
@@ -439,13 +439,19 @@ the floor (default `0.8`, finite and in `(0, 1]`). Use `--allow-dataset-change` 
 input changes or removals; the retained cases must meet the floor. It never accepts no compared
 cases, lost verdicts, errors, tagged removals or partial runs.
 
+The comment counts failed series and names the causes: quality regression, errors
+(infrastructure, misuse or unclassified), coverage and cost. Each error shows its recorded class
+and a short first-line message, without stacks or local paths. An outage or replay miss is an
+error, not a quality regression. Old histories without `errorClass` stay unclassified.
+
 The rate gate gives each unique case one observation: its head-minus-base trial pass rate.
 Its deterministic, approximate 95% paired interval concerns new independent cases from this
 dataset, not trial noise on the fixed cases. Repeating six deterministic cases three times still
 gives six observations, not 18. Rates show cases and trials together. The
 [CLI statistics reference](../packages/cli/README.md#the-regression-rule) gives the Agresti–Min
 method, the fractional-rate extension and the correlated-trial simulation's coverage and power.
-Pooled pass rates are descriptive; they do not control the rate gate.
+Pooled pass rates are descriptive; they do not control the rate gate. Text and JSON keep them;
+Markdown comments show only the paired rate table.
 
 ### Gate a pull request
 

@@ -1,4 +1,5 @@
 {
+  "failureCategories": [],
   "coverage": {
     "baseline": 2,
     "compared": 2,
@@ -20,6 +21,8 @@
   },
   "evals": [
     {
+      "failureCategories": [],
+      "errors": [],
       "coverage": {
         "baseline": 2,
         "compared": 2,
@@ -105,9 +108,9 @@
       "tags": [],
       "flips": [],
       "checkFlips": [],
-      "regression": null
+      "failure": null
     }
   ],
   "notCompared": [],
-  "regressed": false
+  "failed": false
 }

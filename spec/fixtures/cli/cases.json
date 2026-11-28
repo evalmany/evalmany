@@ -151,8 +151,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- classify · fake:small: 1 case tagged regression changed from pass to fail or error (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail or error (quality)"
+      "trialkit: gate failed in 1 eval: quality regression, errors (unclassified):",
+      "- classify · fake:small: quality regression, errors (unclassified); 1 case tagged regression changed from pass to fail (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail (quality)"
     ],
     "expected": "expected/compare-json.txt"
   },
@@ -200,8 +200,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- classify · fake:small: 1 case tagged regression changed from pass to fail or error (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail or error (quality); head cost is unknown (limit 1 USD)"
+      "trialkit: gate failed in 1 eval: quality regression, errors (unclassified), cost:",
+      "- classify · fake:small: quality regression, errors (unclassified), cost; 1 case tagged regression changed from pass to fail (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail (quality); head cost is unknown (limit 1 USD)"
     ],
     "expected": "expected/compare-cost-gate.txt"
   },
@@ -421,7 +421,10 @@
       "--fail-on-regression"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: regression in 1 eval:", "- B · m: no run in head"],
+    "stderr": [
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; no run in head"
+    ],
     "expected": "expected/gate-missing-series.txt"
   },
   {
@@ -448,8 +451,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- B · m: newest run in head did not complete; head cost 1 USD exceeds 0.5 USD"
+      "trialkit: gate failed in 1 eval: coverage, cost:",
+      "- B · m: gate failed: coverage, cost; newest run in head did not complete; head cost 1 USD exceeds 0.5 USD"
     ],
     "expected": "expected/gate-cost-fails-on-completed-head.txt"
   },
@@ -494,7 +497,10 @@
       "B"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: regression in 1 eval:", "- B · m: no run in head"],
+    "stderr": [
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; no run in head"
+    ],
     "expected": "expected/gate-filtered-head-is-not-removed.txt"
   },
   {
@@ -526,7 +532,10 @@
       "A"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: regression in 1 eval:", "- B · m: no run in head"],
+    "stderr": [
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; no run in head"
+    ],
     "expected": "expected/gate-only-unapproved-removal.txt"
   },
   {
@@ -541,8 +550,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-uncompared-evidence-text.txt"
   },
@@ -560,8 +569,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-uncompared-evidence-markdown.txt"
   },
@@ -575,8 +584,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-no-comparable-cases.txt"
   },
@@ -604,8 +613,8 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: regression in 1 eval:",
-      "- B \u00b7 m: baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-no-comparable-cases.txt"
   },
@@ -618,7 +627,10 @@
       "--fail-on-regression"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: regression in 1 eval:", "- B · m: newest run in head did not complete"],
+    "stderr": [
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; newest run in head did not complete"
+    ],
     "expected": "expected/gate-newest-incomplete.txt"
   },
   {
@@ -632,7 +644,10 @@
       "B"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: regression in 1 eval:", "- B · m: newest run in head did not complete"],
+    "stderr": [
+      "trialkit: gate failed in 1 eval: coverage:",
+      "- B · m: gate failed: coverage; newest run in head did not complete"
+    ],
     "expected": "expected/gate-newest-incomplete.txt"
   },
   {
@@ -662,5 +677,65 @@
       "Run \"trialkit --help\" for usage."
     ],
     "expected": "expected/empty.txt"
+  },
+  {
+    "name": "compare-reason-order-text",
+    "args": [
+      "compare",
+      "histories/reason-order/base.jsonl",
+      "histories/reason-order/head.jsonl",
+      "--gate-flips",
+      "all",
+      "--fail-on-regression",
+      "--format",
+      "text"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
+      "- paired · local: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10)",
+      "- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10"
+    ],
+    "expected": "expected/compare-reason-order-text.txt"
+  },
+  {
+    "name": "compare-reason-order-markdown",
+    "args": [
+      "compare",
+      "histories/reason-order/base.jsonl",
+      "histories/reason-order/head.jsonl",
+      "--gate-flips",
+      "all",
+      "--fail-on-regression",
+      "--format",
+      "markdown"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
+      "- paired · local: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10)",
+      "- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10"
+    ],
+    "expected": "expected/compare-reason-order-markdown.txt"
+  },
+  {
+    "name": "compare-reason-order-json",
+    "args": [
+      "compare",
+      "histories/reason-order/base.jsonl",
+      "histories/reason-order/head.jsonl",
+      "--gate-flips",
+      "all",
+      "--fail-on-regression",
+      "--format",
+      "json"
+    ],
+    "exitCode": 1,
+    "stderr": [
+      "trialkit: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
+      "- paired · local: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10)",
+      "- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10"
+    ],
+    "expected": "expected/compare-reason-order-json.txt"
   }
 ]

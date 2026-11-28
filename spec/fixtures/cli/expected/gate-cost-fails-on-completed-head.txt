@@ -3,17 +3,17 @@ trialkit compare
 
 Total coverage: 1 of 2 baseline cases compared (0 input changed, 1 removed, 0 added, 0 uncounted).
 
-- A · m: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
-- B · m: 0 of 1 baseline cases compared (0 input changed, 1 removed, 0 added, 0 uncounted).
+- A · m: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+- B · m: 0 of 1 baseline case compared (0 input changed, 1 removed, 0 added, 0 uncounted).
 
-1 eval compared; none with a compared regression. 1 series not compared (B · m). 1 uncompared series failed the gate. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+1 eval compared; 1 series failed the gate: coverage, cost. 1 series not compared (B · m). Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 A · m
 -----
 
-Coverage: 1 of 1 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+Coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-No regression detected. The paired case interval can miss smaller regressions.
+Gate passed. The paired case interval can miss smaller regressions.
 
 - Base: run a-base, started 2026-11-01 10:00 UTC
 - Head: run a-head, started 2026-11-02 10:00 UTC
@@ -22,19 +22,19 @@ No case changed outcome.
 
 Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 
-Scope                            Base                        Head            Change (95% CI)
----------  --------------------------  --------------------------  -------------------------
-All cases  100.0% (1 cases, 1 trials)  100.0% (1 cases, 1 trials)  0.0 pp (-100.0 to +100.0)
+Scope                          Base                      Head            Change (95% CI)
+---------  ------------------------  ------------------------  -------------------------
+All cases  100.0% (1 case, 1 trial)  100.0% (1 case, 1 trial)  0.0 pp (-100.0 to +100.0)
 
 Descriptive pooled pass rates (no change interval or rate gate):
 
-Scope                                         Base                             Head
------------------  -------------------------------  -------------------------------
-All cases: trials  100.0% (1/1; 1 cases, 1 trials)  100.0% (1/1; 1 cases, 1 trials)
+Scope                                       Base                           Head
+-----------------  -----------------------------  -----------------------------
+All cases: trials  100.0% (1/1; 1 case, 1 trial)  100.0% (1/1; 1 case, 1 trial)
 
-Scope                                        Base                             Head
-----------------  -------------------------------  -------------------------------
-All cases: cases  100.0% (1/1; 1 cases, 1 trials)  100.0% (1/1; 1 cases, 1 trials)
+Scope                                      Base                           Head
+----------------  -----------------------------  -----------------------------
+All cases: cases  100.0% (1/1; 1 case, 1 trial)  100.0% (1/1; 1 case, 1 trial)
 
 Usage (head minus base):
 
@@ -49,4 +49,4 @@ tokens reasoning  unknown  unknown  unknown
 Not compared
 ------------
 
-- B · m: newest run in head did not complete; head cost 1 USD exceeds 0.5 USD
+- B · m: gate failed: coverage, cost; newest run in head did not complete; head cost 1 USD exceeds 0.5 USD

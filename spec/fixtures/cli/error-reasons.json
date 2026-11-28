@@ -1,0 +1,144 @@
+{
+  "description": "Both CLIs read each error from TrialCompleted or CheckCompleted. Class comes only from errorClass, not the name or message. Tests expand synthetic path and file-URL tokens. Redaction cuts at the first separator, retaining only an HTTP(S) scheme and host when applicable.",
+  "cases": [
+    {
+      "name": "outage",
+      "errorClass": "infrastructure",
+      "message": "HTTP 503",
+      "expectedMessage": "HTTP 503",
+      "category": "errors-infrastructure",
+      "tagged": true
+    },
+    {
+      "name": "replay-miss",
+      "errorClass": "infrastructure",
+      "message": "replay: no recorded reply for request abc123",
+      "expectedMessage": "replay: no recorded reply for request abc123",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "misuse",
+      "errorClass": "misuse",
+      "message": "scorer: value must be finite",
+      "expectedMessage": "scorer: value must be finite",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "old-history",
+      "message": "HTTP 503",
+      "expectedMessage": "HTTP 503",
+      "category": "errors-unclassified"
+    },
+    {
+      "name": "no-message",
+      "errorClass": "infrastructure",
+      "expectedMessage": "message not recorded",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "first-line",
+      "errorClass": "infrastructure",
+      "message": "HTTP 503\n    at task (eval.ts:42)",
+      "expectedMessage": "HTTP 503",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "unicode-line",
+      "errorClass": "misuse",
+      "message": "invalid result private stack",
+      "expectedMessage": "invalid result",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "windows-path-with-spaces",
+      "errorClass": "misuse",
+      "message": "cannot read {windows-spaces-path}",
+      "expectedMessage": "cannot read C:[path]",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "posix-path-with-spaces",
+      "errorClass": "misuse",
+      "message": "cannot read {posix-spaces-path}",
+      "expectedMessage": "cannot read [path]",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "unc-path",
+      "errorClass": "misuse",
+      "message": "cannot read {unc-path}",
+      "expectedMessage": "cannot read [path]",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "file-url",
+      "errorClass": "misuse",
+      "message": "cannot read {file-url}",
+      "expectedMessage": "cannot read file:[path]",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "https-url-with-path",
+      "errorClass": "infrastructure",
+      "message": "request https://api.example.com/v1/chat failed",
+      "expectedMessage": "request https://api.example.com[path]",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "http-url-with-path",
+      "errorClass": "infrastructure",
+      "message": "request http://api.example.com/v1/chat failed",
+      "expectedMessage": "request http://api.example.com[path]",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "unicode-url-boundary",
+      "errorClass": "infrastructure",
+      "message": "İhttps://api.example.com/v1/chat",
+      "expectedMessage": "İhttps://api.example.com[path]",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "ascii-url-scheme-case",
+      "errorClass": "infrastructure",
+      "message": "request HtTpS://api.example.com/v1/chat",
+      "expectedMessage": "request HtTpS://api.example.com[path]",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "https-adjacent-field",
+      "errorClass": "misuse",
+      "message": "https://x/y;file={adjacent-windows-path}",
+      "expectedMessage": "https://x[path]",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "first-separator-wins",
+      "errorClass": "misuse",
+      "message": "read {windows-spaces-path} before https://api.example.com/v1/chat",
+      "expectedMessage": "read C:[path]",
+      "category": "errors-misuse"
+    },
+    {
+      "name": "separator-free",
+      "errorClass": "infrastructure",
+      "message": "provider unavailable; retry later",
+      "expectedMessage": "provider unavailable; retry later",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "markdown",
+      "errorClass": "infrastructure",
+      "message": "HTTP 503: <unavailable> | **retry** [link] & `code`",
+      "expectedMessage": "HTTP 503: <unavailable> | **retry** [link] & `code`",
+      "category": "errors-infrastructure"
+    },
+    {
+      "name": "bounded-unicode",
+      "errorClass": "infrastructure",
+      "message": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "expectedMessage": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+      "category": "errors-infrastructure"
+    }
+  ]
+}

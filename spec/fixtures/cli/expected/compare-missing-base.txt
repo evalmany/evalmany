@@ -4,8 +4,16 @@ Total coverage: 0 of 0 baseline cases compared (0 input changed, 0 removed, 5 ad
 
 - classify · fake:small: 0 of 0 baseline cases compared (0 input changed, 0 removed, 5 added, 0 uncounted).
 
-Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 1 series not compared (classify · fake:small). Runs are paired by eval name and by the label model.
+0 evals compared; 1 series failed the gate: errors (unclassified). Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. 1 series not compared (classify · fake:small). Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
 
 ### Not compared
 
-- classify · fake:small: no run in base
+- classify · fake:small: gate failed: errors (unclassified); no run in base
+
+classify · fake:small
+
+Errors recorded in head:
+
+| Case or check | Error |
+| :-- | :-- |
+| case case-2 | unclassified: timeout |

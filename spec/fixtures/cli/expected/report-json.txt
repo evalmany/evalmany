@@ -208,7 +208,10 @@
                   "reason": "InfrastructureError: timeout",
                   "tags": [
                     "plain"
-                  ]
+                  ],
+                  "error": {
+                    "message": "timeout"
+                  }
                 },
                 {
                   "caseId": "case-10",
@@ -430,7 +433,10 @@
                   "reason": "InfrastructureError: timeout",
                   "tags": [
                     "plain"
-                  ]
+                  ],
+                  "error": {
+                    "message": "timeout"
+                  }
                 }
               },
               {

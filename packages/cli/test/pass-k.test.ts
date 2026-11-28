@@ -163,7 +163,7 @@ describe('pass@k and pass^k reports', () => {
       caseId: '4',
       base: { passAtK: null, reason: expect.stringContaining('outcome') },
     });
-    expect(result.regressed).toBe(compareRuns([before], [after]).regressed);
+    expect(result.failed).toBe(compareRuns([before], [after]).failed);
     for (const format of ['text', 'markdown'] as const) {
       const output = renderComparison(result, format);
       expect(output).toContain('pass@2');

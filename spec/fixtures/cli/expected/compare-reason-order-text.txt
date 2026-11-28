@@ -1,0 +1,96 @@
+trialkit compare
+================
+
+Total coverage: 1 of 5 baseline cases compared (0 input changed, 4 removed, 5 added, 0 uncounted).
+
+- paired · local: 1 of 3 baseline cases compared (0 input changed, 2 removed, 2 added, 0 uncounted).
+- unpaired · local: 0 of 2 baseline cases compared (0 input changed, 2 removed, 3 added, 0 uncounted).
+
+1 eval compared; 2 series failed the gate: errors (infrastructure), errors (misuse), errors (unclassified), coverage. 1 series not compared (unpaired · local). Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+paired · local
+--------------
+
+Coverage: 1 of 3 baseline cases compared (0 input changed, 2 removed, 2 added, 0 uncounted).
+
+Gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage. 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10).
+
+- Base: run 00000000-0000-4000-8000-000000000910, started 2026-11-01 00:00 UTC
+- Head: run 00000000-0000-4000-8000-000000000920, started 2026-11-01 00:01 UTC
+
+⚠ The runs may not compare:
+
+- dataset hash: sha256:9c0ec2ff91ed… → sha256:6d2de6caf5f6…
+
+Cases in the base run only: removed-2, removed-10. Cases in the head run only: case-2, case-10.
+
+No case changed outcome.
+
+2 set checks changed outcome, gate failures first:
+
+Set check  Base  Head   Kind
+---------  ----  -----  -------
+check-2    pass  error  errored
+check-10   pass  error  errored
+
+Errors recorded in head:
+
+Case or check   Error
+--------------  ---------------------------------------
+case case-2     infrastructure: HTTP 503
+case case-10    unclassified: legacy transport failure
+check check-2   misuse: check returned an invalid score
+check check-10  infrastructure: HTTP 503
+
+Set checks in base only: missing-2, missing-10.
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+Scope                          Base                      Head            Change (95% CI)
+---------  ------------------------  ------------------------  -------------------------
+All cases  100.0% (1 case, 1 trial)  100.0% (1 case, 1 trial)  0.0 pp (-100.0 to +100.0)
+
+Descriptive pooled pass rates (no change interval or rate gate):
+
+Scope                                       Base                           Head
+-----------------  -----------------------------  -----------------------------
+All cases: trials  100.0% (1/1; 1 case, 1 trial)  100.0% (1/1; 1 case, 1 trial)
+
+Scope                                      Base                           Head
+----------------  -----------------------------  -----------------------------
+All cases: cases  100.0% (1/1; 1 case, 1 trial)  100.0% (1/1; 1 case, 1 trial)
+
+Not compared
+------------
+
+- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10
+
+unpaired · local
+----------------
+
+- Base: run 00000000-0000-4000-8000-000000000911, started 2026-11-01 00:00 UTC
+- Head: run 00000000-0000-4000-8000-000000000921, started 2026-11-01 00:01 UTC
+
+⚠ The runs may not compare:
+
+- dataset hash: sha256:8c6e2f7a3ba1… → sha256:6fbe02b5dbc5…
+
+Cases in the base run only: removed-2, removed-10. Cases in the head run only: added, case-2, case-10.
+
+No case changed outcome.
+
+2 set checks changed outcome, gate failures first:
+
+Set check  Base  Head   Kind
+---------  ----  -----  -------
+check-2    pass  error  errored
+check-10   pass  error  errored
+
+Errors recorded in head:
+
+Case or check   Error
+--------------  ---------------------------------------
+case case-2     infrastructure: HTTP 503
+case case-10    unclassified: legacy transport failure
+check check-2   misuse: check returned an invalid score
+check check-10  infrastructure: HTTP 503

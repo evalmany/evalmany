@@ -89,7 +89,7 @@ describe('history and CLI gate', () => {
     ['priority', 0, false],
   ] as const)(
     'gates the %s candidate by its recorded quality',
-    async (revision, status, regressed) => {
+    async (revision, status, failed) => {
       await withIsolatedDir(async (rootDir) => {
         const { baseDir, headDir, baseRuns, headRun } = await generateHistories(rootDir, revision);
         const compared = invokeCli([
@@ -103,7 +103,8 @@ describe('history and CLI gate', () => {
         expect(compared.status).toBe(status);
         expect(compared.stderr).not.toContain('trialkit: wrote ');
         const result = JSON.parse(compared.stdout);
-        expect(result.regressed).toBe(regressed);
+        expect(result.failed).toBe(failed);
+        expect(result.failureCategories).toEqual(failed ? ['quality-regression'] : []);
         expect(result.coverage).toMatchObject({ baseline: 6, compared: 6, ratio: 1 });
         expect(result.evals[0].rates.paired).toMatchObject({
           cases: 6,
@@ -117,16 +118,13 @@ describe('history and CLI gate', () => {
           head: { runId: headRun.runId },
         });
         expect(baseRuns.map((run) => run.runId)).toContain(result.evals[0].base.runId);
-        if (regressed) {
-          expect(result.evals[0].regression.cases).toEqual([
-            'crash-and-charge',
-            'feature-and-login',
-          ]);
-          expect(result.evals[0].regression.checks).toEqual(['regression-cases']);
-          expect(result.evals[0].regression.trialPassRate).toBe(false);
+        if (failed) {
+          expect(result.evals[0].failure.cases).toEqual(['crash-and-charge', 'feature-and-login']);
+          expect(result.evals[0].failure.checks).toEqual(['regression-cases']);
+          expect(result.evals[0].failure.trialPassRate).toBe(false);
           expect(result.evals[0].rates.paired.change.high).toBeGreaterThan(0);
         } else {
-          expect(result.evals[0].regression).toBeNull();
+          expect(result.evals[0].failure).toBeNull();
         }
       });
     },

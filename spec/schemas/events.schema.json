@@ -46,6 +46,7 @@
     },
     "caseOutcome": { "enum": ["pass", "fail", "error", "skip", "xfail", "xpass"] },
     "checkOutcome": { "enum": ["pass", "fail", "error", "skip"] },
+    "errorClass": { "enum": ["infrastructure", "misuse"] },
     "error": {
       "type": "object",
       "required": ["name", "message"],
@@ -191,6 +192,7 @@
           "additionalProperties": { "type": "number" }
         },
         "error": { "$ref": "#/$defs/error" },
+        "errorClass": { "$ref": "#/$defs/errorClass" },
         "traceId": { "type": "string" }
       }
     },
@@ -233,6 +235,7 @@
         "outcome": { "$ref": "#/$defs/checkOutcome" },
         "value": { "type": "number" },
         "reason": { "type": "string" },
+        "errorClass": { "$ref": "#/$defs/errorClass" },
         "data": {}
       }
     },

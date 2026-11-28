@@ -6,7 +6,7 @@
     "uncounted": 0,
     "added": 0,
     "options": {},
-    "regressed": false,
+    "failed": false,
     "coverage": {
       "baseline": 10,
       "compared": 10,
@@ -25,7 +25,7 @@
     "uncounted": 0,
     "added": 1,
     "options": {},
-    "regressed": false,
+    "failed": false,
     "coverage": {
       "baseline": 10,
       "compared": 8,
@@ -44,7 +44,7 @@
     "uncounted": 0,
     "added": 0,
     "options": {},
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -63,7 +63,7 @@
     "uncounted": 0,
     "added": 0,
     "options": {},
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -82,7 +82,7 @@
     "uncounted": 3,
     "added": 0,
     "options": {},
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -103,7 +103,7 @@
     "options": {
       "minCoverage": 0.7
     },
-    "regressed": false,
+    "failed": false,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -124,7 +124,7 @@
     "options": {
       "allowDatasetChange": true
     },
-    "regressed": false,
+    "failed": false,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -145,7 +145,7 @@
     "options": {
       "allowDatasetChange": true
     },
-    "regressed": false,
+    "failed": false,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -166,7 +166,7 @@
     "options": {
       "allowDatasetChange": true
     },
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -187,7 +187,7 @@
     "options": {
       "allowDatasetChange": true
     },
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 0,
@@ -208,7 +208,7 @@
     "options": {
       "gateRate": false
     },
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 7,
@@ -229,7 +229,7 @@
     "options": {
       "minCoverage": 1
     },
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 9,
@@ -250,7 +250,7 @@
     "options": {
       "allowDatasetChange": true
     },
-    "regressed": true,
+    "failed": true,
     "coverage": {
       "baseline": 10,
       "compared": 7,

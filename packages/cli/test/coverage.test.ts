@@ -18,7 +18,7 @@ const rows = JSON.parse(
   uncounted: number;
   added: number;
   options: CompareOptions;
-  regressed: boolean;
+  failed: boolean;
   coverage: Coverage;
 }[];
 let dir: string;
@@ -84,7 +84,7 @@ describe('baseline verdict coverage', () => {
       row.options,
     );
     expect(result.coverage).toEqual(row.coverage);
-    expect(result.regressed).toBe(row.regressed);
+    expect(result.failed).toBe(row.failed);
     expect([...result.evals, ...result.notCompared][0]?.coverage).toEqual(row.coverage);
     const flags = [
       ...(row.options.minCoverage === undefined
@@ -102,7 +102,7 @@ describe('baseline verdict coverage', () => {
       'json',
       ...flags,
     );
-    expect(output.code, output.stderr).toBe(row.regressed ? 1 : 0);
+    expect(output.code, output.stderr).toBe(row.failed ? 1 : 0);
     expect(JSON.parse(output.stdout).coverage).toEqual(row.coverage);
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(result, format);
@@ -155,7 +155,7 @@ describe('baseline verdict coverage', () => {
       ratio: null,
       accepted: false,
     });
-    expect(result.regressed).toBe(false);
+    expect(result.failed).toBe(false);
   });
 
   it('does not let a large series hide a small series below the floor or acceptance waive a partial head', async () => {
@@ -174,12 +174,12 @@ describe('baseline verdict coverage', () => {
     };
     const result = compareRuns([base, large], [head, { ...large, runId: 'large-head' }]);
     expect(result.coverage.ratio).toBeGreaterThan(0.8);
-    expect(result.regressed).toBe(true);
+    expect(result.failed).toBe(true);
     const partial = compareRuns([base], [{ ...head, dataset: base.dataset }], {
       allowDatasetChange: true,
     });
     expect(partial.evals[0]?.coverage.accepted).toBe(true);
-    expect(partial.evals[0]?.regression?.partial).toEqual({ ran: 7, size: 10 });
+    expect(partial.evals[0]?.failure?.partial).toEqual({ ran: 7, size: 10 });
   });
 
   it('does not report the total as accepted while another series fails coverage', async () => {
@@ -206,6 +206,6 @@ describe('baseline verdict coverage', () => {
     });
     expect(result.evals.map(({ coverage }) => coverage.accepted).sort()).toEqual([false, true]);
     expect(result.coverage.accepted).toBe(false);
-    expect(result.regressed).toBe(true);
+    expect(result.failed).toBe(true);
   });
 });

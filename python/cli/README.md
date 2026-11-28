@@ -96,7 +96,7 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 
 ## Compare
 
-`compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A newest incomplete head is a regression. It lists cases and series that it cannot compare.
+`compare` supports text, Markdown and JSON. It pairs the latest completed base run with the newest head run by eval and series, and compares cases with the same input. A newest incomplete head fails for coverage, not quality. It lists cases and series that it cannot compare.
 
 - `--by <names>`: series labels, `config` or `config.<path>`; default `model`. `--by=` pairs by eval only.
 - `--base-config <match>`, `--head-config <match>`: repeatable config hash prefix or `<field>=<value>` selectors; default all.
@@ -104,7 +104,7 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - `--k <list>`: compare pass@k and pass^k over eligible cases; default off.
 - `--format <format>`: `text` (default), `markdown` or `json`.
 - `--out <file>`: write a file, or use `-` for stdout; default stdout.
-- `--fail-on-regression`: exit 1 when a gate detects a regression; default off.
+- `--fail-on-regression`: exit 1 when a series fails for quality, errors, coverage or cost; default off.
 - `--gate-flips <tags>`: repeatable comma-separated case tags, or `all` or `none`; default `regression`.
 - `--no-gate-rate`: disable the paired case-mean rate condition, not coverage; default off.
 - `--min-coverage <fraction>`: finite minimum compared fraction of baseline verdict cases in `(0, 1]`; default `0.8`.
@@ -113,7 +113,7 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - `--allow-missing-base`: allow a missing base path or absent base eval, with a notice; default off.
 - `--allow-removed <eval>`: permit an eval with no head runs to be removed deliberately; repeatable.
 
-`--max-cost` can fail even without `--fail-on-regression`. An allowed missing base does not waive head completion or the cost gate. A completed base series with a pass or fail case is a regression if it has no head run or no comparable cases; `--allow-removed` permits only an eval absent from the unfiltered head history, not one hidden by `--head-config`. With no compared series, all selected series must be allowed removals for that option to let the command pass. The [CLI reference](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) explains the gate, selectors, statistics and output.
+`--max-cost` can fail even without `--fail-on-regression`. An allowed missing base does not waive head completion or the cost gate. A completed base series with verdicts fails for coverage when it has no head or comparable case. `--allow-removed` permits only an eval absent from the unfiltered head history, not one hidden by `--head-config`. With no compared series, all selected series must be allowed removals for that option to let the command pass. The [CLI reference](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) explains the gate, selectors, statistics and output.
 
 Every format starts with numeric baseline coverage, in total and per series. The denominator is
 unique baseline cases with a verdict, not trials. Below the floor, `--fail-on-regression` fails.
@@ -122,12 +122,30 @@ and requires the retained cases to meet the floor. It does not waive partial or 
 errors, tagged removals or nothing compared. Removal and missing-base options retain their
 separate rules.
 
+The summary counts failed series and names quality regression, errors, coverage and cost.
+Only covered pass-to-fail cases, failed set-check changes and paired rate drops are quality
+regressions. Every errored head case or check fails separately, including added cases and errors
+already present in base. Recorded `errorClass` splits infrastructure from misuse; old histories
+are unclassified. Each error shows its first-line message, clipped to 200 characters. At the first
+`/` or `\`, the CLI cuts and appends `[path]`. For an HTTP(S) URL at that separator, it keeps
+only the scheme and host before `[path]`. Nothing after the cut is retained, including URL paths
+or adjacent fields. The comment has no stack. Missing text says `message not recorded`.
+
+JSON has `failureCategories` per series and in total, `errors` per series, detailed paired
+`failure`, and total `failed`. These replace `regression` and `regressed`. Category values are
+`quality-regression`, `errors-infrastructure`, `errors-misuse`, `errors-unclassified`, `coverage`
+and `cost`, in that order. An outage or replay miss is an error, not a quality regression.
+
 The rate gate uses one equally weighted head-minus-base trial pass rate per case, with the
 Agresti–Min Wald+2 paired interval ([2005, equation (2)](https://doi.org/10.1002/sim.1781)).
 It reduces to the matched-binary method with one trial per case; the fractional-rate extension
 uses the first two moments. This approximate 95% interval measures generalization to new
 independent cases of this dataset, not repeated-trial noise. One case gets `[-1, 1]`, and
 repeated deterministic trials do not increase the sample size. Each rate shows cases and trials.
+Markdown compare comments show only the paired rate table used by the gate. Text and JSON keep
+the descriptive pooled tables too. The note “A flip that no --gate-flips tag covers does not fail
+the gate.” appears only for a flip outside the resolved flip-gate coverage. A tagged case with
+`--gate-flips=none` is not covered.
 If either side stops cases early, the paired interval is unavailable; other gate rules still apply.
 The [shared formula and fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#paired-case-change)
 and the [simulation table](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule)
@@ -147,4 +165,4 @@ Hash prefixes must identify at most one distinct full hash after all selectors h
 Several runs with the same full hash are allowed. Ambiguity errors name `base_config` or
 `head_config` in the model, and the flag and input path in the CLI.
 
-All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, regression or operational error; exit 2 means invalid arguments, an unsafe count sum or a comparison that exceeds the Fisher computation limit.
+All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, failed gate or operational error; exit 2 means invalid arguments, an unsafe count sum or a comparison that exceeds the Fisher computation limit.

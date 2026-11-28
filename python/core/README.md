@@ -196,6 +196,12 @@ A JSON line has at most 500 nested arrays and objects, and the event around a va
 
 Events are dicts with the camelCase fields of the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json). Exports: `Event`, `RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, `ScoreEvent`, `ErrorEvent` and `SCHEMA_VERSION`. The library version is in `RunStarted.library`.
 
+Error outcomes record optional `errorClass: "infrastructure" | "misuse"` on `TrialCompleted` and
+`CheckCompleted`, before serialization loses exception brands and HTTP status fields. Results
+expose `TrialResult.error_class` and `CheckResult.error_class` (`None` when absent). Ordinary
+failures do not have a class. Older histories without it remain unclassified. This additive field
+keeps schema version 1.
+
 | Export                                           | Options and defaults                  | Meaning                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Reporter`                                       | `on_event(event)`, optional `close()` | Events are ordered; async methods run on the event loop. Synchronous callbacks, including `close()`, share one daemon worker thread per run and run in reporter list order. A reporter error is recorded once in `RunResult.reporter_errors`, stops its events, and never changes a verdict. |

@@ -12,10 +12,10 @@ from trialkit.cli._model.types import (
     CheckFlip,
     CompareOptions,
     Comparison,
+    GateReasons,
     GateRule,
     NotCompared,
     PassRateChanges,
-    Regression,
 )
 from trialkit.cli._rates import stops_early
 from trialkit.cli._util import names_order
@@ -34,21 +34,9 @@ def head_stopped(series: NotCompared) -> bool:
     return series["head"] == "incomplete" or "headStoppedBy" in series or "headPartial" in series
 
 
-def unpaired_regression(series: NotCompared) -> bool:
-    """Gate reasons for a series that has no paired completed runs."""
-    comparison = series.get("comparison")
-    return (
-        head_stopped(series)
-        or "cost" in series
-        or series.get("noComparableCases", False)
-        or (comparison is not None and comparison["regression"] is not None)
-        or (
-            series["base"] == "completed"
-            and series["head"] == "none"
-            and not series.get("baseNoVerdicts", False)
-            and not series.get("allowedRemoval", False)
-        )
-    )
+def unpaired_failure(series: NotCompared) -> bool:
+    """True when an uncompared series failed any gate category."""
+    return bool(series["failureCategories"])
 
 
 def gate_failure(
@@ -62,20 +50,16 @@ def gate_failure(
     """
     evals, not_compared = comparison["evals"], comparison["notCompared"]
     cost_failed = any(
-        item["regression"] is not None and "cost" in item["regression"] for item in evals
+        item["failure"] is not None and "cost" in item["failure"] for item in evals
     ) or any("cost" in series for series in not_compared)
     compared = any(item["cases"]["compared"] > len(item["cases"]["uncounted"]) for item in evals)
     stopped = any(
-        item["regression"] is not None
-        and (item["regression"]["stoppedEarly"] or "partial" in item["regression"])
+        item["failure"] is not None
+        and (item["failure"]["stoppedEarly"] or "partial" in item["failure"])
         for item in evals
     ) or any(head_stopped(series) for series in not_compared)
-    if (
-        cost_failed
-        or (fail_on_regression and comparison["regressed"])
-        or (not compared and stopped)
-    ):
-        return "regression"
+    if cost_failed or (fail_on_regression and comparison["failed"]) or (not compared and stopped):
+        return "gate failed"
     only_removals = bool(not_compared) and all(
         series.get("allowedRemoval") is True for series in not_compared
     )
@@ -114,32 +98,22 @@ def resolve_gate(options: CompareOptions) -> GateRule:
 
 
 def change_kind(base: str, head: str) -> str:
-    """How an outcome changed. `regression`: pass to fail or error. `improvement`: fail or error to
-    pass. `change`: any other change."""
-    if base == "pass" and head in ("fail", "error"):
+    """Errors are not quality regressions."""
+    if head == "error":
+        return "errored"
+    if base == "pass" and head == "fail":
         return "regression"
     if head == "pass" and base in ("fail", "error"):
         return "improvement"
     return "change"
 
 
-def ended_in_error(base: CaseRecord, head: CaseRecord) -> bool:
-    """True when a case that passed or failed in the base run ended in `error` in the head run.
-
-    The pass rates leave such a case out of both sides, so only this test shows that the head run
-    lost the verdict of the case.
-    """
-    return base["outcome"] in ("pass", "fail") and head["outcome"] == "error"
-
-
 def case_flip_kind(base: CaseRecord, head: CaseRecord, rule: GateRule) -> str:
-    """The kind of a case flip. A case that changed from pass to fail or error is a `regression`
-    when the rule covers it. A case that passed or failed and ended in `error` is `errored` when
-    the rule does not cover it, and a case that changed from pass to fail is `flipped` then."""
+    """A covered pass-to-fail case is a quality regression. Errors have their own kind."""
     kind = change_kind(base["outcome"], head["outcome"])
     if kind == "regression" and _covers(rule["flips"], base, head):
         return "regression"
-    if ended_in_error(base, head):
+    if head["outcome"] == "error":
         return "errored"
     return "flipped" if kind == "regression" else kind
 
@@ -185,8 +159,9 @@ def lost_checks(base: HistoryRun, head: HistoryRun) -> list[str]:
         if check["outcome"] not in ("pass", "fail"):
             continue
         after = present.get(check["name"])
-        if after is None or after["outcome"] in ("skip", "error"):
+        if after is None or after["outcome"] == "skip":
             lost.append(check["name"])
+    lost.sort(key=names_order)
     return lost
 
 
@@ -196,33 +171,21 @@ def partial_run(run: Mapping[str, Any]) -> dict[str, int] | None:
     return {"ran": ran, "size": size} if ran < size else None
 
 
-def regression_of(
+def failure_of(
     evaluation: Mapping[str, Any], base: HistoryRun, head: HistoryRun, rule: GateRule
-) -> Regression | None:
-    """Why the eval regressed, or `None`.
-
-    The reasons: a case that the rule covers changed from pass to fail or error; a case that passed
-    or failed in the base run ended in `error` in the head run, whatever its tags; a set check
-    changed from pass to fail or error; the rule counts the trial pass rate and its 95% interval is
-    below 0; a gated case with a verdict was removed; or head stopped early or has fewer case
-    results than its recorded dataset size.
-    """
+) -> GateReasons | None:
+    """Detailed reasons for a failed series; errors are not quality regressions."""
     flips: Sequence[CaseFlip] = evaluation["flips"]
     check_flips: Sequence[CheckFlip] = evaluation["checkFlips"]
     removed = removed_cases(base, head, rule)
     missing_checks = lost_checks(base, head)
     cases = [item["caseId"] for item in flips if item["kind"] == "regression"]
     errored = sorted(
-        (item["caseId"] for item in flips if ended_in_error(item["base"], item["head"])),
+        (item["caseId"] for item in head["cases"] if item["outcome"] == "error"),
         key=names_order,
     )
     checks = sorted(
-        dict.fromkeys(
-            [
-                *(item["name"] for item in check_flips if item["kind"] == "regression"),
-                *missing_checks,
-            ]
-        ),
+        (item["name"] for item in check_flips if item["kind"] == "regression"),
         key=names_order,
     )
     rate_fell = rule["rate"] and trial_rate_fell(evaluation["rates"])
@@ -246,6 +209,8 @@ def regression_of(
         or errored
         or removed
         or checks
+        or missing_checks
+        or any(check["outcome"] == "error" for check in head["checks"])
         or rate_fell
         or stopped_early
         or partial
@@ -261,6 +226,8 @@ def regression_of(
         "trialPassRate": rate_fell,
         "stoppedEarly": stopped_early,
     }
+    if missing_checks:
+        result["missingChecks"] = missing_checks
     if low_coverage is not None:
         result["coverage"] = low_coverage
     if removed:

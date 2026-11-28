@@ -298,7 +298,12 @@ describe('the result of a set check', () => {
     const reporter = memoryReporter(); // The event must still match the schema.
     const { checks, reporterErrors, summary } = await run(returning(result), reporter);
     expect(checks).toEqual([
-      { name: 'custom', outcome: 'error', reason: `check "custom" returned ${problem}` },
+      {
+        name: 'custom',
+        outcome: 'error',
+        errorClass: 'misuse',
+        reason: `check "custom" returned ${problem}`,
+      },
     ]);
     expect(reporterErrors).toEqual([]);
     expect(summary.ok).toBe(false);
@@ -342,7 +347,12 @@ describe('the result of a set check', () => {
     };
     const { checks } = await run(throwing);
     expect(checks).toEqual([
-      { name: 'custom', outcome: 'error', reason: 'the check threw: metrics store returned 503' },
+      {
+        name: 'custom',
+        outcome: 'error',
+        errorClass: 'infrastructure',
+        reason: 'the check threw: metrics store returned 503',
+      },
     ]);
   });
 
@@ -356,7 +366,12 @@ describe('the result of a set check', () => {
     };
     const { checks } = await run(check);
     expect(checks).toEqual([
-      { name: 'custom', outcome: 'error', reason: 'the check threw: no such tag' },
+      {
+        name: 'custom',
+        outcome: 'error',
+        errorClass: 'misuse',
+        reason: 'the check threw: no such tag',
+      },
     ]);
   });
 });

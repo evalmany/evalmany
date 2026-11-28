@@ -44,6 +44,11 @@ class DatasetRef(TypedDict):
     size: int
 
 
+class RecordedError(TypedDict):
+    errorClass: NotRequired[Literal["infrastructure", "misuse"]]
+    message: NotRequired[str]
+
+
 class CaseRecord(TypedDict):
     """One case of a run, from its `CaseStarted` and `CaseCompleted` events."""
 
@@ -53,6 +58,7 @@ class CaseRecord(TypedDict):
     failures: int
     errors: int
     reason: NotRequired[str]
+    error: NotRequired[RecordedError]
     # `sha256:` and the hash of the input, when the case ran and its writer recorded it.
     inputHash: NotRequired[str]
     # The tags of the case. Empty for a case that was skipped before it started.
@@ -65,6 +71,7 @@ class CheckRecord(TypedDict):
     name: str
     outcome: CheckOutcome
     reason: NotRequired[str]
+    errorClass: NotRequired[Literal["infrastructure", "misuse"]]
 
 
 class Tokens(TypedDict):

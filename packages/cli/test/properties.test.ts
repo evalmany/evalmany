@@ -12,7 +12,7 @@ import { withClock } from './compare-history.js';
 import { cli, FIXTURE_LIMIT_MS, withTempDir } from './helpers.js';
 import { type Recording, record } from './history.js';
 
-// Independently recorded copies have no regression unless a run stopped early or is partial.
+// Independently recorded copies have no quality regression; errors and incomplete coverage still fail.
 // The runs have cases that pass, fail and error, tags, set checks, a token budget, several models
 // and evals, and several runs of one series. The seed and run count are fixed, and a failure
 // prints the seed and the smallest history.
@@ -97,7 +97,7 @@ function expectSameResults(found: EvalComparison, runs: readonly HistoryRun[]): 
   expect(found.differences).toEqual([]);
   expect(found.cases).toMatchObject({ inputChanged: [], onlyBase: [], onlyHead: [] });
   expectNoRateChange(found);
-  // Stopped or partial runs are regressions even when the two results match.
+  // Identical errors, stops and partial runs still fail their own categories.
   const original = runs.find(({ runId }) => runId === found.base.runId);
   if (!original) throw new Error(`run ${found.base.runId} not found`);
   const stopped = original.stoppedBy !== undefined;
@@ -105,11 +105,16 @@ function expectSameResults(found: EvalComparison, runs: readonly HistoryRun[]): 
     original.cases.length < original.dataset.size
       ? { ran: original.cases.length, size: original.dataset.size }
       : undefined;
-  expect(found.regression).toEqual(
-    stopped || partial
+  const errored = original.cases
+    .filter(({ outcome }) => outcome === 'error')
+    .map(({ caseId }) => caseId)
+    .sort();
+  const checkError = original.checks.some(({ outcome }) => outcome === 'error');
+  expect(found.failure).toEqual(
+    stopped || partial || errored.length > 0 || checkError
       ? {
           cases: [],
-          errored: [],
+          errored,
           checks: [],
           trialPassRate: false,
           stoppedEarly: stopped,
@@ -155,7 +160,7 @@ function expectUncompared(
 
 describe('a history and independent runs with the same results', () => {
   // A case writes up to 5 runs, as a fixture does. The limit ends a hang; it does not bound the work.
-  it('regresses only for stopped or partial runs, including uncomparable series', {
+  it('fails only for errors, stopped or partial runs, including uncomparable series', {
     timeout: FIXTURE_LIMIT_MS,
   }, async () => {
     await fc.assert(
@@ -181,9 +186,13 @@ describe('a history and independent runs with the same results', () => {
             expectUncompared(found, original, runs);
           }
           const stopped = [...latest.values()].some(
-            (run) => run.stoppedBy !== undefined || run.cases.length < run.dataset.size,
+            (run) =>
+              run.stoppedBy !== undefined ||
+              run.cases.length < run.dataset.size ||
+              run.cases.some(({ outcome }) => outcome === 'error') ||
+              run.checks.some(({ outcome }) => outcome === 'error'),
           );
-          expect(comparison.regressed).toBe(stopped);
+          expect(comparison.failed).toBe(stopped);
 
           // A history compared with itself is not evidence, whatever its verdicts.
           expect((await cli('compare', dir, dir, '--fail-on-regression')).code).toBe(1);

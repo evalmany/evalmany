@@ -375,6 +375,7 @@ describe('event-values.json', () => {
       expect(only).toEqual({
         name: 'rich',
         outcome: 'error',
+        errorClass: 'misuse',
         reason: `check "rich" returned ${row.problem}`,
       });
     },

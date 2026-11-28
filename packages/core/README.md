@@ -209,15 +209,20 @@ Every `TrialkitEvent` has `schemaVersion`, `runId` and an ISO-8601 `time`. Event
 | `RunStarted`      | Eval, dataset id, hash and size, library version, resolved policy, labels, optional config and config hash.                                                                                  |
 | `CaseStarted`     | Case id and tags.                                                                                                                                                                            |
 | `TrialStarted`    | Case id and trial number.                                                                                                                                                                    |
-| `TrialCompleted`  | `TrialResult` without attachments, plus the case id.                                                                                                                                         |
+| `TrialCompleted`  | `TrialResult` without attachments, plus the case id; optional `errorClass` for error outcomes.                                                                                               |
 | `AttachmentAdded` | Case id, trial, name and value.                                                                                                                                                              |
 | `CaseCompleted`   | Case outcome, optional reason and input hash, and counts.                                                                                                                                    |
-| `CheckCompleted`  | A `CheckResult`.                                                                                                                                                                             |
+| `CheckCompleted`  | A `CheckResult`, including optional `errorClass` for an error outcome.                                                                                                                       |
 | `RunCompleted`    | The `RunSummary`.                                                                                                                                                                            |
 | `Reporter`        | `onEvent(event)` and optional `close()`. `close()` runs once per run after its last event, unless the event queue times out. A reporter error is recorded once and never changes an outcome. |
 | `SCHEMA_VERSION`  | `1`; bump it only for a breaking event-shape change. Readers must ignore unknown fields.                                                                                                     |
 
 `time` comes from a monotonic clock (`performance.timeOrigin` plus `performance.now()`), so a changed system clock cannot reorder events. The schema does not require `summary.usage`, so a reader must accept a `RunCompleted` without it, although `RunSummary` always has `usage` in TypeScript.
+
+`TrialResult.errorClass` and `CheckResult.errorClass` are `infrastructure` or `misuse` when core
+classifies an error. They are absent for passes and ordinary failures. Core records the class
+before serialization removes brands and HTTP status fields. Older histories without it remain
+unclassified; compare does not infer it from text. Schema version 1 is unchanged.
 
 A reporter runs beside the trials, on the same thread: an `onEvent` that blocks it (a synchronous call) delays the trials, and their time limits keep running. After the run finishes, a reporter gets `trialTimeoutMs` (120 s when that is shorter) to finish its queued events and `close()`; `runTimeoutMs` bounds case execution, not reporter closing. A timeout appears in `reporterErrors` and changes no outcome: check `reporterErrors` as well as `summary.ok`.
 

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { toJson } from '../src/commands/output.js';
 import type { Comparison, EvalComparison, GateRule, NotCompared } from '../src/model/types.js';
 import {
+  failureText,
   idsText,
   notComparedText,
-  regressionText,
   renderComparison,
 } from '../src/render/comparison.js';
 
@@ -32,7 +32,7 @@ describe('shared comparison fixtures', () => {
   it.each(fixtures.regressionTexts)(
     'names the reasons: $name',
     ({ evaluation, gate, expected }) => {
-      expect(regressionText(evaluation as EvalComparison, gate)).toBe(expected);
+      expect(failureText(evaluation as EvalComparison, gate)).toBe(expected);
     },
   );
 

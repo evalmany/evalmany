@@ -10,9 +10,9 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
-from trialkit.cli._history.types import CASE_OUTCOMES, RunPolicy
+from trialkit.cli._history.types import CASE_OUTCOMES, RecordedError, RunPolicy
 from trialkit.cli._model._counts import UnsafeCountError, add_counts, safe_count
 from trialkit.cli._time import parse_time
 from trialkit.core.internal import json_text
@@ -73,6 +73,7 @@ class TrialEvent:
     scorer_usage: DecodedUsage | None
     metrics: dict[str, float] | None
     scores: list[TrialScore]
+    error_detail: RecordedError | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,7 +221,6 @@ def _trial_completed(event: Mapping[str, Any]) -> TrialEvent:
     usage = _usage(event.get("usage", _MISSING))
     scorer_usage = None if by is None else _usage(by.get("scorers", _MISSING))
     scores = [_trial_score(item) for item in _field(event, "scores", _array)]
-    # A trial keeps no more of the error than its validity; `TrialEvent` has no field for it.
     return TrialEvent(
         case_id=case_id,
         trial=trial,
@@ -230,6 +230,7 @@ def _trial_completed(event: Mapping[str, Any]) -> TrialEvent:
         scorer_usage=scorer_usage,
         metrics=None if metrics is _MISSING else dict(recorded),
         scores=scores,
+        error_detail=_error_detail(event),
     )
 
 
@@ -265,6 +266,30 @@ def _trial_error(value: Any) -> str | None:
     error = _object(value, "error")
     name = _field(error, "name", _string, "error.name")
     return f"{name}: {_field(error, 'message', _string, 'error.message')}"
+
+
+def _recorded_error_class(event: Mapping[str, Any]) -> Literal["infrastructure", "misuse"] | None:
+    if "errorClass" not in event:
+        return None
+    value = event["errorClass"]
+    if value == "infrastructure":
+        return "infrastructure"
+    if value == "misuse":
+        return "misuse"
+    raise InvalidEvent("invalid errorClass")
+
+
+def _error_detail(event: Mapping[str, Any]) -> RecordedError | None:
+    classification = _recorded_error_class(event)
+    if event.get("outcome") != "error":
+        return None
+    detail: RecordedError = {}
+    if classification == "infrastructure" or classification == "misuse":
+        detail["errorClass"] = classification
+    error = event.get("error")
+    if isinstance(error, dict) and isinstance(error.get("message"), str):
+        detail["message"] = error["message"]
+    return detail
 
 
 def _judge_fields(data: Any) -> dict[str, str]:
@@ -349,6 +374,9 @@ def _check_record(event: Mapping[str, Any]) -> dict[str, Any]:
     }
     if reason is not None:
         record["reason"] = reason
+    classification = _recorded_error_class(event)
+    if classification is not None:
+        record["errorClass"] = classification
     return record
 
 
