@@ -30,6 +30,20 @@ describe('the lint gate', () => {
   });
 });
 
+// `-n auto` starts one worker per logical CPU: 32 on a 32-thread machine, the same load as the 31
+// Vitest workers that starved tests waiting for a child process. The cap matches the Vitest one.
+describe('the pytest worker cap', () => {
+  it.each(['package.json', 'examples/metric-recipes/package.json'])(
+    '%s runs pytest with at most 8 xdist workers',
+    (file) => {
+      const { test } = JSON.parse(readFileSync(join(root, file), 'utf8')).scripts;
+      const pytest = test.slice(test.indexOf('pytest'));
+      expect(pytest).toMatch(/\s-n auto\b/);
+      expect(pytest).toMatch(/\s--maxprocesses=8\b/);
+    },
+  );
+});
+
 /** The Vitest configs of the repository that Git tracks or would track, relative to the root. */
 function configFiles() {
   const listed = execFileSync(

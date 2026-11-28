@@ -5,7 +5,7 @@
   "description": "Example: calibrate the optional metric recipes of @trialkit/judge and trialkit-judge against fictional human labels or public labeled datasets, with a model that a person supplies. The tests use fake models only: no model, API key or network call.",
   "type": "module",
   "scripts": {
-    "test": "vitest run && uv run --project ../.. pytest -c pyproject.toml -n auto",
+    "test": "vitest run && uv run --project ../.. pytest -c pyproject.toml -n auto --maxprocesses=8",
     "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases recipes.py calibrate.py conftest.py test"
   },
   "devDependencies": {
