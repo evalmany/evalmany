@@ -107,7 +107,9 @@ export function workflow(p: Project, pm: PackageManager, path: string, sha: stri
       ?.replace(/\.yml$/, '') ?? BRAND;
   const cmd = commands(pm, p);
   const content = `name: ${identity}
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 permissions:
   contents: read
 concurrency:
@@ -161,6 +163,7 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
           BASE: ${expression('steps.base.outcome')}
           FIRST: ${expression('steps.base.outputs.first')}
           BASE_RESULTS: ${yaml(baseResults)}
+          ALLOW_DATASET_CHANGE: ${expression("contains(github.event.pull_request.labels.*.name, 'dataset-change')")}
         run: |
           out="$RUNNER_TEMP/comparison.md"
           reason=''
@@ -171,10 +174,14 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
             exit 1
           fi
           status=0
+          dataset_change=()
+          if [ "$ALLOW_DATASET_CHANGE" = true ]; then
+            dataset_change+=(--allow-dataset-change)
+          fi
           if [ "$FIRST" = true ]; then
-            ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression --allow-missing-base --format markdown --out "$out" || status=$?
+            ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression "\${dataset_change[@]}" --allow-missing-base --format markdown --out "$out" || status=$?
           else
-            ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression --format markdown --out "$out" || status=$?
+            ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression "\${dataset_change[@]}" --format markdown --out "$out" || status=$?
           fi
           if [ -f "$out" ]; then cat "$out" >> "$GITHUB_STEP_SUMMARY"; fi
           exit "$status"

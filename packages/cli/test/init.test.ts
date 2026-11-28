@@ -668,12 +668,15 @@ describe('generated workflows', () => {
       const content = files(root)['.github/workflows/trialkit.yml'] ?? '';
       const workflow = parseYaml(content);
       expect(workflow.permissions).toEqual({ contents: 'read' });
-      expect(workflow.on).toBe('pull_request');
+      expect(workflow.on).toEqual({
+        pull_request: { types: ['opened', 'synchronize', 'reopened', 'labeled', 'unlabeled'] },
+      });
       const compare = workflow.jobs.compare.steps as {
         uses?: string;
         name?: string;
         run?: string;
         with?: Record<string, unknown>;
+        env?: Record<string, string>;
       }[];
       const comment = workflow.jobs.comment.steps as {
         uses?: string;
@@ -683,6 +686,11 @@ describe('generated workflows', () => {
         compare.findIndex((step) => step.name === 'Replay the base evals'),
       );
       expect(compare.some((step) => step.run?.includes('--fail-on-regression'))).toBe(true);
+      expect(
+        compare.find((step) => step.name === 'Compare with the base')?.env?.[
+          'ALLOW_DATASET_CHANGE'
+        ],
+      ).toBe(`\${{ contains(github.event.pull_request.labels.*.name, 'dataset-change') }}`);
       expect(comment.every((step) => !step.uses?.startsWith('actions/checkout'))).toBe(true);
       expect(comment.at(-1)?.uses).toBe(`${ACTION_REPOSITORY}@${SHA}`);
       expect(content).not.toMatch(/API_KEY|pull_request_target/);

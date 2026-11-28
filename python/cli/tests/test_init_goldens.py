@@ -312,7 +312,9 @@ def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
     workflow: Any = YAML(typ="safe").load(text)
     steps = [*workflow["jobs"]["compare"]["steps"], *workflow["jobs"]["comment"]["steps"]]
 
-    assert workflow["on"] == "pull_request"
+    assert workflow["on"] == {
+        "pull_request": {"types": ["opened", "synchronize", "reopened", "labeled", "unlabeled"]}
+    }
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["jobs"]["comment"]["permissions"] == {"pull-requests": "write"}
     assert workflow["jobs"]["comment"]["needs"] == "compare"
@@ -324,6 +326,31 @@ def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
             assert step["with"]["persist-credentials"] is False
     assert f"lzehrung/trialkit/action@{SHA} # v0.1.0\n" in text
     assert re.search(r"API_KEY|pull_request_target|secrets\.", text) is None
+
+
+@pytest.mark.parametrize("path", golden_workflows(), ids=lambda path: path.parts[-5])
+def test_a_golden_workflow_accepts_dataset_changes_only_with_the_pr_label(path: Path) -> None:
+    workflow: Any = YAML(typ="safe").load(path.read_bytes().decode("utf-8"))
+    compare = next(
+        step
+        for step in workflow["jobs"]["compare"]["steps"]
+        if step.get("name") == "Compare with the base"
+    )
+    assert compare["env"]["ALLOW_DATASET_CHANGE"] == (
+        "${{ contains(github.event.pull_request.labels.*.name, 'dataset-change') }}"
+    )
+    script = compare["run"]
+    assert (
+        "dataset_change=()\n"
+        'if [ "$ALLOW_DATASET_CHANGE" = true ]; then\n'
+        "  dataset_change+=(--allow-dataset-change)\n"
+        "fi\n"
+    ) in script
+    assert script.count("--allow-dataset-change") == 1
+    commands = [line for line in script.splitlines() if " --fail-on-regression " in line]
+    assert len(commands) == 2
+    assert all('--fail-on-regression "${dataset_change[@]}"' in line for line in commands)
+    assert "${{" not in script
 
 
 def test_every_golden_workflow_passes_actionlint() -> None:

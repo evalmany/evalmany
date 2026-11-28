@@ -734,7 +734,9 @@ def test_the_workflow_pins_its_actions_replays_before_the_base_and_gates_on_comp
     comment = steps(workflow, "comment")
 
     assert workflow["permissions"] == {"contents": "read"}
-    assert workflow["on"] == "pull_request"
+    assert workflow["on"] == {
+        "pull_request": {"types": ["opened", "synchronize", "reopened", "labeled", "unlabeled"]}
+    }
     assert workflow["jobs"]["comment"]["permissions"] == {"pull-requests": "write"}
     assert workflow["jobs"]["comment"]["needs"] == "compare"
     names = [step.get("name") for step in compare]
@@ -743,6 +745,10 @@ def test_the_workflow_pins_its_actions_replays_before_the_base_and_gates_on_comp
         "uvx trialkit@0.1.0 compare" in step.get("run", "")
         and "--fail-on-regression" in step["run"]
         for step in compare
+    )
+    compare_step = next(step for step in compare if step.get("name") == "Compare with the base")
+    assert compare_step["env"]["ALLOW_DATASET_CHANGE"] == (
+        "${{ contains(github.event.pull_request.labels.*.name, 'dataset-change') }}"
     )
     assert all(not step.get("uses", "").startswith("actions/checkout") for step in comment)
     assert comment[-1]["uses"] == f"lzehrung/trialkit/action@{SHA}"

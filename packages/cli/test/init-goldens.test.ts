@@ -90,7 +90,9 @@ describe('init golden matrix', () => {
     const content = readFileSync(path, 'utf8');
     const workflow = parseYaml(content);
     expect(workflow.permissions).toEqual({ contents: 'read' });
-    expect(workflow.on).toBe('pull_request');
+    expect(workflow.on).toEqual({
+      pull_request: { types: ['opened', 'synchronize', 'reopened', 'labeled', 'unlabeled'] },
+    });
     expect(workflow.jobs.comment.permissions).toEqual({ 'pull-requests': 'write' });
     expect(workflow.jobs.comment.needs).toBe('compare');
     for (const job of Object.values(workflow.jobs) as { 'timeout-minutes'?: number }[]) {
@@ -108,6 +110,32 @@ describe('init golden matrix', () => {
     }
     expect(content).toContain(`${ACTION_REPOSITORY}@${SHA} # v${VERSION}`);
     expect(content).not.toMatch(/pull_request_target|API_KEY|secrets\./);
+  });
+
+  it.each(cases)('%s accepts dataset changes only with the PR label', (name) => {
+    const path = new URL(`${name}/expected/.github/workflows/trialkit.yml`, ROOT);
+    const workflow = parseYaml(readFileSync(path, 'utf8'));
+    const compare = workflow.jobs.compare.steps.find(
+      (step: { name?: string }) => step.name === 'Compare with the base',
+    );
+    expect(compare.env.ALLOW_DATASET_CHANGE).toBe(
+      `\${{ contains(github.event.pull_request.labels.*.name, 'dataset-change') }}`,
+    );
+    expect(compare.run).toContain(
+      'dataset_change=()\n' +
+        'if [ "$ALLOW_DATASET_CHANGE" = true ]; then\n' +
+        '  dataset_change+=(--allow-dataset-change)\n' +
+        'fi\n',
+    );
+    expect(compare.run.match(/--allow-dataset-change/g)).toHaveLength(1);
+    const commands = compare.run
+      .split('\n')
+      .filter((line: string) => line.includes(' --fail-on-regression '));
+    expect(commands).toHaveLength(2);
+    for (const command of commands) {
+      expect(command).toContain(`--fail-on-regression "\${dataset_change[@]}"`);
+    }
+    expect(compare.run).not.toContain('${{');
   });
 
   // One call for every workflow. scripts/actionlint.mjs fails in CI when actionlint is not

@@ -35,6 +35,7 @@ _BASE_READY = "steps.base.outcome == 'success' && steps.base.outputs.first != 't
 _SAME_REPOSITORY = (
     "!cancelled() && github.event.pull_request.head.repo.full_name == github.repository"
 )
+_DATASET_CHANGE = "contains(github.event.pull_request.labels.*.name, 'dataset-change')"
 
 
 def content_hash(text: str) -> str:
@@ -180,14 +181,19 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
     identity = workflow_file.rsplit("/", 1)[-1].removesuffix(".yml")
     install = _install(pm, p)
     evals = "uv run pytest evals"
-    compare = f'uvx {BRAND}@{VERSION} compare "$BASE_RESULTS" eval-results --fail-on-regression'
+    compare = (
+        f'uvx {BRAND}@{VERSION} compare "$BASE_RESULTS" eval-results --fail-on-regression'
+        ' "${dataset_change[@]}"'
+    )
     output = '--format markdown --out "$out" || status=$?'
     not_compared = (
         f"printf '## {BRAND} compare\\n\\nNot compared: %s.\\n' \"$reason\""
         ' | tee "$out" >> "$GITHUB_STEP_SUMMARY"'
     )
     content = f"""name: {identity}
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 permissions:
   contents: read
 concurrency:
@@ -242,6 +248,7 @@ jobs:
           BASE: {_expression("steps.base.outcome")}
           FIRST: {_expression("steps.base.outputs.first")}
           BASE_RESULTS: {_quote(base_results)}
+          ALLOW_DATASET_CHANGE: {_expression(_DATASET_CHANGE)}
         run: |
           out="$RUNNER_TEMP/comparison.md"
           reason=''
@@ -252,6 +259,10 @@ jobs:
             exit 1
           fi
           status=0
+          dataset_change=()
+          if [ "$ALLOW_DATASET_CHANGE" = true ]; then
+            dataset_change+=(--allow-dataset-change)
+          fi
           if [ "$FIRST" = true ]; then
             {compare} --allow-missing-base {output}
           else

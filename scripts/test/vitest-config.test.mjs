@@ -30,8 +30,9 @@ describe('the lint gate', () => {
   });
 });
 
-// `-n auto` starts one worker per logical CPU: 32 on a 32-thread machine, the same load as the 31
-// Vitest workers that starved tests waiting for a child process. The cap matches the Vitest one.
+// With psutil, pytest-xdist `-n auto` uses physical cores; otherwise it uses logical CPUs.
+// This repository has no psutil, so it started 32 workers on a 32-thread machine, the same load
+// as the 31 Vitest workers that starved child processes. The cap matches the Vitest one.
 describe('the pytest worker cap', () => {
   it.each(['package.json', 'examples/metric-recipes/package.json'])(
     '%s runs pytest with at most 8 xdist workers',
