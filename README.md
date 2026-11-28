@@ -112,6 +112,8 @@ npx trialkit compare eval-history eval-results --fail-on-regression
 
 `compare` pairs runs by the `model` label. See [the regression rule](packages/cli/README.md#the-regression-rule) and [how to gate a pull request](docs/guide.md#gate-a-pull-request).
 
+See [what a reviewer sees on a pull request](docs/guide.md#what-a-reviewer-sees-on-a-pull-request): a quality regression, a provider outage and a replay miss, with the next step for each.
+
 Without Node.js, use `uvx trialkit report eval-results --format markdown` and `uvx trialkit compare eval-history eval-results --fail-on-regression`. The Python CLI writes Markdown and JSON; HTML needs the npm CLI.
 
 ## Packages

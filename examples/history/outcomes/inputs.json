@@ -1,0 +1,22 @@
+{
+  "prompt": "Return the support category.",
+  "cases": [
+    {
+      "id": "refund",
+      "input": "Refund my duplicate charge.",
+      "expected": "billing",
+      "tags": ["regression"]
+    },
+    {
+      "id": "login",
+      "input": "I cannot sign in.",
+      "expected": "account"
+    },
+    {
+      "id": "greeting",
+      "input": "Hello.",
+      "expected": "other"
+    }
+  ],
+  "editedPrompt": "Return only the support category, without an explanation."
+}

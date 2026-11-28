@@ -10,14 +10,15 @@ import { BASE } from '../scripts/repo.mjs';
 import {
   blockEdits,
   HISTORY_PAGE,
-  publishReport,
+  publishReports,
   reportFrame,
   reportUrl,
   withBackLink,
 } from '../scripts/report-pages.mjs';
 
-/** The smallest history: the one real report smoke renders it, not the whole corpus. */
+/** One published report gets the detailed HTML smoke assertions below. */
 const smallest = 'config-from-db';
+const comparisons = Object.keys(REPORTS).filter((name) => REPORTS[name].command === 'compare');
 
 /** Runs `use` with a temporary folder, and removes the folder. */
 function inTempDir(use) {
@@ -46,7 +47,13 @@ const { paths, pages } = inTempDir((dir) => {
 
 test('the HTML report of a history is one file with a link back to the docs', () => {
   inTempDir((out) => {
-    publishReport(smallest, out);
+    assert.deepEqual(publishReports(out), [
+      'support-triage',
+      'compare-models',
+      'compare-models-routing',
+      'config-from-db',
+    ]);
+    for (const name of comparisons) assert.ok(!existsSync(join(out, `${name}.html`)));
     const file = join(out, `${smallest}.html`);
     assert.ok(existsSync(file), `${smallest}.html is written`);
     const html = readFileSync(file, 'utf8');
@@ -78,7 +85,8 @@ test('the report pages link back to a page that the site makes', () => {
 test('the page "History and reports" shows one report, and the page of each example shows its own', () => {
   const shown = framedReports(pages.get(`${HISTORY_PAGE}.md`));
   assert.deepEqual(shown, [reportUrl('compare-models')]);
-  for (const [name, { history }] of Object.entries(REPORTS)) {
+  for (const [name, { history, command }] of Object.entries(REPORTS)) {
+    if (command === 'compare') continue;
     // The example that holds a history shows its report: `examples/<example>/<history folder>`.
     const example = history.split('/')[1];
     const page = pages.get(`examples/${example}.md`);
@@ -108,6 +116,22 @@ test('a block gets a box around its text and a frame after it, and nothing else 
     frame,
     /<iframe class="report-frame" src="\/trialkit\/reports\/support-triage\.html" title="[^"]+" loading="lazy" sandbox="[^"]+"><\/iframe>/,
   );
+});
+
+test('comparison comments keep their text box but get no HTML link or iframe', () => {
+  const page = pages.get('guide/what-a-reviewer-sees-on-a-pull-request.md');
+  assert.ok(page, 'the reviewer outcomes section has a stable page');
+  assert.deepEqual(framedReports(page), []);
+  for (const name of comparisons) {
+    const source = `<!-- report:start ${name} -->\ncomment\n<!-- report:end -->\n`;
+    const rendered = applyEdits(source, blockEdits(source, 'doc.md'));
+    assert.equal(
+      rendered,
+      `<!-- report:start ${name} -->\n<div class="report-text">\ncomment\n</div>\n<!-- report:end -->\n`,
+    );
+    assert.ok(page.includes(`report:start ${name}`), `${name} is shown on the page`);
+    assert.ok(!page.includes(reportUrl(name)), `${name} has no nonexistent HTML link`);
+  }
 });
 
 test('a report without one body line cannot get a link back', () => {

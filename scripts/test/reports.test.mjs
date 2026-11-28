@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   findBlocks,
+  REPORTS,
   refreshReports,
   renderBlock,
   reportArgs,
+  runReport,
   shiftHeadings,
   updateReports,
   withoutSourceLines,
@@ -14,6 +16,7 @@ import { scratchFolders } from './helpers.mjs';
 
 const START = '<!-- report:start support-triage -->';
 const END = '<!-- report:end -->';
+const known = Object.keys(REPORTS).join(', ');
 
 /** A render function with no CLI and no Biome: the content says where the block is. */
 const render = (name, depth, file) => `${name} at depth ${depth} in ${file}\n`;
@@ -80,7 +83,7 @@ describe('findBlocks', () => {
   it.each([
     [
       '<!-- report:start nope -->\n<!-- report:end -->',
-      'doc.md:1: unknown report "nope" (known: support-triage, compare-models, compare-models-routing, config-from-db)',
+      `doc.md:1: unknown report "nope" (known: ${known})`,
     ],
     [START, 'doc.md:1: report "support-triage" has no report:end'],
     [END, 'doc.md:1: report:end has no report:start'],
@@ -154,6 +157,21 @@ describe('renderBlock', () => {
       ].join('\n'),
     );
   });
+
+  it('keeps a comparison comment complete and names both histories', () => {
+    const output = '## trialkit compare\n\nTotal coverage: 3 of 3 baseline cases compared.\n';
+    const block = renderBlock('pr-regression', 3, 'docs/x.md', output);
+    expect(block).toContain(
+      'from examples/history/outcomes/base and examples/history/outcomes/regression.',
+    );
+    expect(block).toContain(
+      'trialkit compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression',
+    );
+    expect(block).toContain(
+      '#### trialkit compare\n\nTotal coverage: 3 of 3 baseline cases compared.',
+    );
+    expect(block).not.toContain('without its `Source JSONL` lines');
+  });
 });
 
 describe('withoutSourceLines', () => {
@@ -186,6 +204,162 @@ describe('reportArgs', () => {
       'model',
     ]);
   });
+
+  it('compares base and head histories and rejects HTML for a comparison', () => {
+    expect(reportArgs('pr-regression', 'markdown')).toEqual([
+      'compare',
+      'examples/history/outcomes/base',
+      'examples/history/outcomes/regression',
+      '--by',
+      'model',
+      '--format',
+      'markdown',
+      '--fail-on-regression',
+    ]);
+    expect(() => reportArgs('pr-regression', 'html')).toThrow('has no HTML format');
+  });
+});
+
+describe('runReport comparisons', () => {
+  const scratch = scratchFolders();
+
+  const headHistory = (model) => {
+    const file = join(scratch('trialkit-doc-head-'), 'head.jsonl');
+    const events = readFileSync(
+      new URL('../../examples/history/outcomes/base/pr-outcomes-base.jsonl', import.meta.url),
+      'utf8',
+    )
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const event = JSON.parse(line);
+        return {
+          ...event,
+          runId: 'generated-head',
+          ...(event.type === 'RunStarted' && { labels: { model } }),
+        };
+      });
+    writeFileSync(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
+    return file;
+  };
+
+  it.each([
+    ['pr-regression', 'quality regression', null],
+    ['pr-provider-outage', 'errors (infrastructure), coverage', 'HTTP 503'],
+    ['pr-replay-miss', 'errors (infrastructure), coverage', 'No recording matches'],
+  ])('returns the complete Markdown when %s fails the gate', (name, category, message) => {
+    const markdown = runReport(name);
+    expect(markdown).toMatch(/^## trialkit compare\n\nTotal coverage:/);
+    expect(markdown).toContain(`Gate failed: ${category}.`);
+    if (message) {
+      expect(markdown).toContain('| case login | infrastructure:');
+      expect(markdown).toContain(`HTTP ${name === 'pr-provider-outage' ? '503' : '404'}`);
+      expect(markdown).toContain(message);
+    }
+    expect(markdown).not.toContain('Descriptive pooled pass rates');
+    expect(markdown).toContain('Paired mean case trial pass rate');
+    expect(markdown).toMatch(/\(\d cases, \d trials\)/);
+  });
+
+  it('writes a completed comparison to the requested output file', () => {
+    const out = join(scratch('trialkit-doc-comment-'), 'comparison.md');
+    expect(runReport('pr-regression', { out })).toBe('');
+    expect(readFileSync(out, 'utf8')).toMatch(/^## trialkit compare\n\nTotal coverage:/);
+  });
+
+  it('accepts a failed JSON comparison that compared cases', () => {
+    const comparison = JSON.parse(runReport('pr-regression', { format: 'json' }));
+    expect(comparison.failed).toBe(true);
+    expect(comparison.coverage.compared).toBe(3);
+  });
+
+  it.each(['markdown', 'json'])('rejects valid but unmatched histories in %s', (format) => {
+    const report = REPORTS['pr-regression'];
+    const originalHead = report.head;
+    const head = headHistory('local:unmatched-model');
+    try {
+      report.head = head;
+      expect(() => runReport('pr-regression', { format })).toThrow('trialkit: gate failed');
+    } finally {
+      report.head = originalHead;
+    }
+  });
+
+  it('still returns a passing comparison', () => {
+    const report = REPORTS['pr-regression'];
+    const head = report.head;
+    try {
+      report.head = headHistory('local:fake-model');
+      const comparison = JSON.parse(runReport('pr-regression', { format: 'json' }));
+      expect(comparison.failed).toBe(false);
+      expect(comparison.coverage.compared).toBe(3);
+    } finally {
+      report.head = head;
+    }
+  });
+
+  it('does not treat a CLI startup failure as a generated comparison', () => {
+    const report = REPORTS['pr-regression'];
+    const head = report.head;
+    try {
+      report.head = 'examples/history/outcomes/no-such-history';
+      expect(() => runReport('pr-regression')).toThrow('the report "pr-regression" failed');
+    } finally {
+      report.head = head;
+    }
+  });
+});
+
+describe('reviewer outcome summary', () => {
+  const source = readFileSync(new URL('../../docs/guide.md', import.meta.url), 'utf8');
+  const blocks = findBlocks(source, 'docs/guide.md');
+
+  it.each([
+    {
+      outcome: 'Regression',
+      report: 'pr-regression',
+      evidence: 'Tagged `refund`: pass to fail.',
+      recorded: ['refund', 'fail (0/3)', 'case tagged regression changed from pass to fail'],
+      next: 'Fix or justify; do not re-run hoping for green.',
+    },
+    {
+      outcome: 'Provider outage',
+      report: 'pr-provider-outage',
+      evidence: 'HTTP 503 from the provider.',
+      recorded: ['HTTP 503', 'Provider unavailable', 'case login'],
+      next: 'Re-run when the provider is back.',
+    },
+    {
+      outcome: 'Replay miss after a prompt edit',
+      report: 'pr-replay-miss',
+      evidence: 'HTTP 404: no matching recording; inputs unchanged.',
+      recorded: [
+        'HTTP 404',
+        'No recording matches',
+        '0 input changed',
+        'Config that differs: loginPrompt',
+      ],
+      next: 'A person records the new request, commits the cassette and compares again.',
+    },
+  ])(
+    'keeps $outcome consistent with its generated comment',
+    ({ outcome, report, evidence, recorded, next }) => {
+      const row = source.split('\n').find((line) => line.startsWith(`| ${outcome} `));
+      expect(row).toBeDefined();
+      const cells = row
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+      expect(cells).toHaveLength(4);
+      expect(cells[2]).toBe(evidence);
+      expect(cells[3]).toBe(next);
+      const block = blocks.find(({ name }) => name === report);
+      expect(block).toBeDefined();
+      const comment = source.slice(block.from, block.to);
+      expect(comment).toContain(`Gate failed: ${cells[1].replaceAll('`', '')}.`);
+      for (const text of recorded) expect(comment).toContain(text);
+    },
+  );
 });
 
 describe('updateReports', () => {
@@ -237,7 +411,11 @@ describe('refreshReports', () => {
     write('a.md', `# A\n\n${START}\n${END}\n`);
     write(
       'b.md',
-      '# B\n\n<!-- report:start compare-models -->\n<!-- report:end -->\n\n<!-- report:start compare-models-routing -->\n<!-- report:end -->\n\n<!-- report:start config-from-db -->\n<!-- report:end -->\n',
+      '# B\n\n' +
+        Object.keys(REPORTS)
+          .filter((name) => name !== 'support-triage')
+          .map((name) => `<!-- report:start ${name} -->\n${END}\n`)
+          .join('\n'),
     );
     write('c.md', '# C\n\nNo block.\n');
     const files = ['a.md', 'b.md', 'c.md'];
@@ -246,9 +424,9 @@ describe('refreshReports', () => {
     expect(check).toEqual({
       stale: [
         'a.md:3: report "support-triage"',
-        'b.md:3: report "compare-models"',
-        'b.md:6: report "compare-models-routing"',
-        'b.md:9: report "config-from-db"',
+        ...Object.keys(REPORTS)
+          .filter((name) => name !== 'support-triage')
+          .map((name, index) => `b.md:${3 + index * 3}: report "${name}"`),
       ],
       problems: [],
     });
@@ -256,9 +434,9 @@ describe('refreshReports', () => {
 
     refreshReports({ root, files, render, write: true });
     expect(read('a.md')).toContain('support-triage at depth 1 in a.md');
-    expect(read('b.md')).toContain('compare-models at depth 1 in b.md');
-    expect(read('b.md')).toContain('compare-models-routing at depth 1 in b.md');
-    expect(read('b.md')).toContain('config-from-db at depth 1 in b.md');
+    for (const reportName of Object.keys(REPORTS).filter((name) => name !== 'support-triage')) {
+      expect(read('b.md')).toContain(`${reportName} at depth 1 in b.md`);
+    }
     expect(read('c.md')).toBe('# C\n\nNo block.\n');
     expect(refreshReports({ root, files, render })).toEqual({ stale: [], problems: [] });
   });
@@ -268,10 +446,10 @@ describe('refreshReports', () => {
     write('bad.md', '# Bad\n\n<!-- report:start nope -->\n');
     const { problems } = refreshReports({ root, files: ['a.md', 'bad.md'], render });
     expect(problems).toEqual([
-      'bad.md:3: unknown report "nope" (known: support-triage, compare-models, compare-models-routing, config-from-db)',
-      'scripts/reports.mjs: no file shows the report "compare-models"',
-      'scripts/reports.mjs: no file shows the report "compare-models-routing"',
-      'scripts/reports.mjs: no file shows the report "config-from-db"',
+      `bad.md:3: unknown report "nope" (known: ${known})`,
+      ...Object.keys(REPORTS)
+        .filter((name) => name !== 'support-triage')
+        .map((name) => `scripts/reports.mjs: no file shows the report "${name}"`),
     ]);
   });
 });

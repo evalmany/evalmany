@@ -1,11 +1,11 @@
 // Generates documentation reports between these Markdown markers:
 //
 //   <!-- report:start support-triage -->
-//   ...generated `trialkit report` output...
+//   ...generated `trialkit report` or `trialkit compare` output...
 //   <!-- report:end -->
 //
 // The marker name selects history and grouping from REPORTS.
-// GitHub shows Markdown; the site adds an HTML frame (site/scripts/report-pages.mjs).
+// GitHub shows Markdown; the site adds an HTML frame for reports (site/scripts/report-pages.mjs).
 //
 //   node scripts/reports.mjs            # write the blocks that are out of date (pnpm docs:reports)
 //   node scripts/reports.mjs --check    # list them, and exit with code 1 when there is one
@@ -13,21 +13,40 @@
 // Change the history, not the generated block. Run `pnpm build`, then this script.
 // Biome formats each block. `pnpm check:docs` rejects stale blocks.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { formatMarkdown } from './format-markdown.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
 
 /**
- * The reports. `history` is a path in the repository, and `by` the labels that make a series
- * (`--by` of `trialkit report`). The key is the name that a `report:start` marker uses.
+ * `history` and `by` select a report. `command: 'compare'` selects base/head histories instead.
+ * The key is the name that a `report:start` marker uses.
  */
 export const REPORTS = {
   'support-triage': { history: 'examples/support-triage/history-sample', by: 'model,prompt' },
   'compare-models': { history: 'examples/compare-models/history/compare-classify', by: 'model' },
   'compare-models-routing': { history: 'examples/compare-models/history/routing', by: 'model' },
   'config-from-db': { history: 'examples/config-from-db/history', by: 'config,configName' },
+  'pr-regression': {
+    command: 'compare',
+    base: 'examples/history/outcomes/base',
+    head: 'examples/history/outcomes/regression',
+    by: 'model',
+  },
+  'pr-provider-outage': {
+    command: 'compare',
+    base: 'examples/history/outcomes/base',
+    head: 'examples/history/outcomes/provider-outage',
+    by: 'model',
+  },
+  'pr-replay-miss': {
+    command: 'compare',
+    base: 'examples/history/outcomes/base',
+    head: 'examples/history/outcomes/replay-miss',
+    by: 'model',
+  },
 };
 
 const cli = join(repoRoot, 'packages', 'cli', 'dist', 'esm', 'bin.js');
@@ -40,27 +59,74 @@ const HEADING = /^(#{1,6})[ \t]/;
 
 /** The arguments of `trialkit` that make the report `name` in `format` (`html` or `markdown`). */
 export function reportArgs(name, format) {
-  const { history, by } = REPORTS[name];
+  const { command = 'report', history, base, head, by } = REPORTS[name];
+  if (command === 'compare') {
+    if (format === 'html') throw new Error(`the comparison "${name}" has no HTML format`);
+    return ['compare', base, head, '--by', by, '--format', format, '--fail-on-regression'];
+  }
   return ['report', history, '--by', by, ...(format === 'html' ? [] : ['--format', format])];
 }
 
 /**
- * Runs the built `trialkit report` for `name` and returns what it writes to stdout. With `out`, the
- * command writes its file there instead (the HTML report).
+ * Runs the built CLI for `name` and returns what it writes. A comparison can fail its gate and
+ * still produce a valid comment. With `out`, the command writes its file there instead.
  */
 export function runReport(name, { format = 'markdown', out } = {}) {
   if (!existsSync(cli)) throw new Error(`${relative(repoRoot, cli)} is missing: run "pnpm build"`);
-  const args = [...reportArgs(name, format), ...(out === undefined ? [] : ['--out', out])];
+  const args = reportArgs(name, format);
   try {
-    return execFileSync(process.execPath, [cli, ...args], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
+    if (REPORTS[name].command === 'compare') return runComparison(args, format, out);
+    return execFileSync(
+      process.execPath,
+      [cli, ...args, ...(out === undefined ? [] : ['--out', out])],
+      {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      },
+    );
   } catch (error) {
     throw new Error(`the report "${name}" failed: ${error.message}`, { cause: error });
   }
+}
+
+/** Exit 1 is publishable only when cases were compared and the comparison failed its gate. */
+function runComparison(args, format, out) {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-doc-compare-'));
+  const file = join(dir, 'comparison.md');
+  try {
+    let exitError;
+    try {
+      execFileSync(process.execPath, [cli, ...args, '--out', file], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      if (error.status !== 1 || !existsSync(file)) throw error;
+      exitError = error;
+    }
+    const output = readFileSync(file, 'utf8');
+    if (exitError && !comparedGateFailure(output, format)) throw exitError;
+    if (out === undefined) return output;
+    writeFileSync(out, output);
+    return '';
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function comparedGateFailure(output, format) {
+  if (format === 'json') {
+    const comparison = JSON.parse(output);
+    return comparison.failed === true && comparison.coverage.compared > 0;
+  }
+  return (
+    /^Total coverage: [1-9]\d* of \d+ baseline cases compared\b/m.test(output) &&
+    /^[1-9]\d* evals? compared; [1-9]\d* series failed the gate:/m.test(output)
+  );
 }
 
 const opensFence = (mark) => mark && !(mark[1][0] === '`' && mark[2].includes('`'));
@@ -157,19 +223,21 @@ export function withoutSourceLines(markdown) {
 }
 
 /**
- * The content of the block of `name`, under a heading `depth` levels deep in `file`: a comment, the
- * command, and the output of the command without its source lines (`withoutSourceLines`), with its
- * headings moved below the heading of the block, formatted as `file` is. `markdown` is that output;
- * it comes from `runReport` by default.
+ * The content of a report or comparison block under a heading `depth` levels deep in `file`.
+ * Reports omit their source lines. Comparisons keep the complete comment. Both move headings
+ * below the heading of the block and use the Markdown format of `file`.
  */
 export function renderBlock(name, depth, file, markdown = runReport(name)) {
   const command = `trialkit ${reportArgs(name, 'markdown').join(' ')}`;
+  const report = REPORTS[name];
+  const comparison = report.command === 'compare';
+  const source = comparison ? `${report.base} and ${report.head}` : report.history;
   const text = [
-    `<!-- Written by pnpm docs:reports from ${REPORTS[name].history}. Do not edit it: change the history. -->`,
+    `<!-- Written by pnpm docs:reports from ${source}. Do not edit it: change the history. -->`,
     '',
-    `The output of \`${command}\`, without its \`Source JSONL\` lines:`,
+    `The output of \`${command}\`${comparison ? '' : ', without its `Source JSONL` lines'}:`,
     '',
-    shiftHeadings(withoutSourceLines(markdown), depth - 1),
+    shiftHeadings(comparison ? markdown : withoutSourceLines(markdown), depth - 1),
   ].join('\n');
   return formatMarkdown(text, file);
 }
@@ -192,7 +260,7 @@ export function updateReports(text, file, render) {
   return { text: out + text.slice(at), blocks, stale };
 }
 
-/** `render` for `updateReports`, with one run of `trialkit report` for each report. */
+/** `render` for `updateReports`, with one CLI invocation for each report or comparison. */
 function renderer() {
   const outputs = new Map();
   return (name, depth, file) => {

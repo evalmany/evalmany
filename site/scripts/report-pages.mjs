@@ -54,7 +54,7 @@ export function publishReport(name, out = reportsDir) {
 
 /** Makes the HTML report of each history (see `publishReport`). It returns the names. */
 export function publishReports(out = reportsDir) {
-  const names = Object.keys(REPORTS);
+  const names = Object.keys(REPORTS).filter((name) => REPORTS[name].command !== 'compare');
   for (const name of names) publishReport(name, out);
   return names;
 }
@@ -78,6 +78,8 @@ export function blockEdits(source, file) {
   return findBlocks(source, file).flatMap(({ name, from, to, end }) => [
     { start: from, end: from, text: '<div class="report-text">\n' },
     { start: to, end: to, text: '</div>\n' },
-    { start: end, end, text: `\n\n${reportFrame(name)}\n` },
+    ...(REPORTS[name].command === 'compare'
+      ? []
+      : [{ start: end, end, text: `\n\n${reportFrame(name)}\n` }]),
   ]);
 }

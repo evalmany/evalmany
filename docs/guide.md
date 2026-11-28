@@ -414,6 +414,8 @@ Use replay when required CI must exercise the real request builder, SDK and pars
 
 Use the same wrapper for task and judge calls. The [replay reference](../packages/replay/README.md) covers cassette matching, redaction, streams and files, and [`examples/replay`](../examples/replay) runs a whole eval offline.
 
+See [what a reviewer sees on a pull request](#what-a-reviewer-sees-on-a-pull-request) for a prompt edit that misses its recording, beside a quality regression and a provider outage.
+
 Python's [`trialkit-replay`](../python/replay/README.md) shares these cassettes. Use `trialkit.replay.httpx2` for the current OpenAI and Anthropic SDKs, or `trialkit.replay.httpx` for older SDKs: give `recording_transport` or `replay_transport` to that technology's client. For `trialkit.judge`, give the stdlib `recording_http` or `replay_http` as `transport`. See the [pytest recipe](../python/pytest/README.md#record-and-replay). A miss or used-up recording is a trial `error`; plain HTTPX callers must call `raise_for_status()`.
 
 ## History and reports
@@ -508,6 +510,162 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 No flips since the previous completed run of each series.
 
 <!-- report:end -->
+
+## What a reviewer sees on a pull request
+
+The pull-request comment uses the Markdown from `trialkit compare --format markdown`. These examples use the same baseline and three different heads, generated [offline from a fake provider and a cassette](../examples/history/outcomes/README.md); none makes a paid call.
+
+| Outcome                         | `Gate failed:` categories           | Key evidence                                       | What to do next                                                            |
+| ------------------------------- | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
+| Regression                      | `quality regression`                | Tagged `refund`: pass to fail.                     | Fix or justify; do not re-run hoping for green.                            |
+| Provider outage                 | `errors (infrastructure), coverage` | HTTP 503 from the provider.                        | Re-run when the provider is back.                                          |
+| Replay miss after a prompt edit | `errors (infrastructure), coverage` | HTTP 404: no matching recording; inputs unchanged. | A person records the new request, commits the cassette and compares again. |
+
+### Regression
+
+<!-- report:start pr-regression -->
+
+<!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/regression. Do not edit it: change the history. -->
+
+The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression`:
+
+#### trialkit compare
+
+Total coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- pr-outcomes · local:fake-model: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+1 eval compared; 1 series failed the gate: quality regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+##### pr-outcomes · local:fake-model
+
+Coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+Gate failed: quality regression. 1 case tagged regression changed from pass to fail (refund).
+
+- Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
+- Head: run pr-outcomes-regression, started 2026-11-27 00:01 UTC
+
+1 case changed outcome (outcome, passed / counted trials), gate failures first:
+
+| Case   | Base       | Head       | Kind                   |
+| :----- | :--------- | :--------- | :--------------------- |
+| refund | pass (3/3) | fail (0/3) | regression (p = 0.050) |
+
+p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+| Scope          |                       Base |                      Head |              Change (95% CI) |
+| :------------- | -------------------------: | ------------------------: | ---------------------------: |
+| All cases      | 100.0% (3 cases, 9 trials) | 66.7% (3 cases, 9 trials) |    -33.3 pp (-72.6 to +32.6) |
+| Tag regression |  100.0% (1 case, 3 trials) |   0.0% (1 case, 3 trials) | -100.0 pp (-100.0 to +100.0) |
+
+<!-- report:end -->
+
+`quality regression` means the tagged `refund` case now fails, even though the paired interval alone does not fail the gate. Fix the change or justify the regression in review; do not re-run hoping for green.
+
+### Provider outage
+
+<!-- report:start pr-provider-outage -->
+
+<!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/provider-outage. Do not edit it: change the history. -->
+
+The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/provider-outage --by model --format markdown --fail-on-regression`:
+
+#### trialkit compare
+
+Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+- pr-outcomes · local:fake-model: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+1 eval compared; 1 series failed the gate: errors (infrastructure), coverage. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+##### pr-outcomes · local:fake-model
+
+Coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+Gate failed: errors (infrastructure), coverage. 1 case ended in error in head (login); baseline coverage 66.7% is below 80.0%.
+
+- Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
+- Head: run pr-outcomes-provider-outage, started 2026-11-27 00:01 UTC
+
+Cases that did not pass or fail in both runs, so the rates leave them out: login.
+
+1 case changed outcome (outcome, passed / counted trials), gate failures first:
+
+| Case  | Base       | Head                 | Kind    |
+| :---- | :--------- | :------------------- | :------ |
+| login | pass (3/3) | error (0/0, 1 error) | errored |
+
+Errors recorded in head:
+
+| Case or check | Error                                                 |
+| :------------ | :---------------------------------------------------- |
+| case login    | infrastructure: Error: HTTP 503: Provider unavailable |
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+| Scope          |                       Base |                       Head |           Change (95% CI) |
+| :------------- | -------------------------: | -------------------------: | ------------------------: |
+| All cases      | 100.0% (2 cases, 6 trials) | 100.0% (2 cases, 6 trials) |   0.0 pp (-49.0 to +49.0) |
+| Tag regression |  100.0% (1 case, 3 trials) |  100.0% (1 case, 3 trials) | 0.0 pp (-100.0 to +100.0) |
+
+<!-- report:end -->
+
+`errors (infrastructure)` names the HTTP 503 recorded for `login`: the former verdict became `error`, not `fail`, and the lost verdict also lowers coverage. Re-run when the provider is back; this is not a quality regression.
+
+### Replay miss after a prompt edit
+
+<!-- report:start pr-replay-miss -->
+
+<!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/replay-miss. Do not edit it: change the history. -->
+
+The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/replay-miss --by model --format markdown --fail-on-regression`:
+
+#### trialkit compare
+
+Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+- pr-outcomes · local:fake-model: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+1 eval compared; 1 series failed the gate: errors (infrastructure), coverage. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+##### pr-outcomes · local:fake-model
+
+Coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
+
+Gate failed: errors (infrastructure), coverage. 1 case ended in error in head (login); baseline coverage 66.7% is below 80.0%.
+
+- Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
+- Head: run pr-outcomes-replay-miss, started 2026-11-27 00:01 UTC
+- Config that differs: loginPrompt: Return the support category. → sha256:90af85a144c0…
+
+Cases that did not pass or fail in both runs, so the rates leave them out: login.
+
+1 case changed outcome (outcome, passed / counted trials), gate failures first:
+
+| Case  | Base       | Head                 | Kind    |
+| :---- | :--------- | :------------------- | :------ |
+| login | pass (3/3) | error (0/0, 1 error) | errored |
+
+Errors recorded in head:
+
+| Case or check | Error                                                                                                            |
+| :------------ | :--------------------------------------------------------------------------------------------------------------- |
+| case login    | infrastructure: Error: HTTP 404: {"error":{"message":"No recording matches POST https://outcomes.invalid\[path\] |
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+| Scope          |                       Base |                       Head |           Change (95% CI) |
+| :------------- | -------------------------: | -------------------------: | ------------------------: |
+| All cases      | 100.0% (2 cases, 6 trials) | 100.0% (2 cases, 6 trials) |   0.0 pp (-49.0 to +49.0) |
+| Tag regression |  100.0% (1 case, 3 trials) |  100.0% (1 case, 3 trials) | 0.0 pp (-100.0 to +100.0) |
+
+<!-- report:end -->
+
+`errors (infrastructure)` names the replay 404: the app's login prompt changed, but the case input and its hash did not, so the new model request has no recorded reply. Have a person run the app's documented `pnpm record` command with its provider key ([the paid command in `examples/minimal`](../examples/minimal/README.md)), commit the cassette and let the comparison run again.
+
 
 ## Python
 

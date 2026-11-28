@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://outcomes.invalid/v1/classify",
+        "body": {
+          "prompt": "Return the support category.",
+          "ticket": "Refund my duplicate charge."
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "category": "billing"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "category": "billing"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "category": "billing"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://outcomes.invalid/v1/classify",
+        "body": {
+          "prompt": "Return the support category.",
+          "ticket": "I cannot sign in."
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "category": "account"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "category": "account"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "category": "account"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://outcomes.invalid/v1/classify",
+        "body": {
+          "prompt": "Return the support category.",
+          "ticket": "Hello."
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "category": "other"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "category": "other"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "category": "other"
+          }
+        }
+      ]
+    }
+  ]
+}
