@@ -400,6 +400,12 @@ def rubric_judge(  # noqa: PLR0913 - documented options
     expected: str | Callable[[Any], str | None] | None = None,
     temperature: float | None = None,
 ) -> Scorer[Any, Any, Any]:
+    """Make a pass/fail scorer for a rubric.
+
+    Use `rubric_v1` by default and `rubric_v2` when `context` is supplied, unless `template` is
+    explicit. Unreadable replies and failed model calls are infrastructure errors.
+    See python/judge/README.md for the common picker and default rules.
+    """
     selected = (rubric_v2 if context is not None else rubric_v1) if template is None else template
     return _make(
         Options(

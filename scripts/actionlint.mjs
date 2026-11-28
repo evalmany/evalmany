@@ -12,7 +12,6 @@ import { inCi } from './smoke-runtimes.mjs';
 
 const repoRoot = join(import.meta.dirname, '..');
 
-/** True for a finished call that exited with 0. */
 const passed = ({ error, status }) => !error && status === 0;
 
 /** What a failed call shows: its output, or the error of the spawn, or the exit code. */

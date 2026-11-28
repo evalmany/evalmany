@@ -121,9 +121,9 @@ export interface Stability {
 }
 
 /**
- * The judge that gave the verdicts, as each score records it in `data.judge`: the fields that tell
- * one configuration from another. The model that replied is not one of them, because a provider
- * may answer with a dated snapshot of the model that you asked for.
+ * The judge that gave the verdicts, as each score records it in `data.judge`. Text-model identities
+ * use the requested client id, not the returned model snapshot: a provider may return a dated
+ * snapshot. Decision identities also compare `replyModel` and `questionsHash`.
  */
 export interface JudgeIdentity {
   /** `<id>@<version>` of the template, for example `faithfulness@1`. */
@@ -235,7 +235,8 @@ interface Scored {
  * change the agreement. A judge with no calibration result is advisory: its verdicts may differ
  * from what people decide. All verdicts must come from one judge: after the calls, `calibrate`
  * rejects with a `TypeError` when two verdicts differ in the `template`, `model`, `promptHash`,
- * `settingsHash` or `promptSource` of `data.judge`, or when only some of their scores record it.
+ * `settingsHash`, `promptSource`, `replyModel` or `questionsHash` of `data.judge`, or when only some
+ * of their scores record it.
  *
  * With `repeats` above 1 the judge scores each output that many times, and the report has a
  * `stability` block. Everything else in the report comes from the first call, so the `agreement`

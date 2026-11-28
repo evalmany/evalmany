@@ -17,7 +17,7 @@ from trialkit.core._jsontext import (
 
 # The value of a scorer is from 0 to 1, as the event schema says. The value of a set check is any
 # finite number, as the event schema says. The last number is how many levels of its event hold the
-# `data` of the score, for the limit of the depth (see `jsontext.py`): a scorer's score is in the
+# `data` of the score, for the depth limit (see `_jsontext.py`): a scorer's score is in the
 # `scores` of a `TrialCompleted` event, and the score of a set check is in a `CheckCompleted` event.
 _RULES: dict[str, tuple[str, Callable[[float], bool], int]] = {
     "unit": ("from 0 to 1", lambda value: 0 <= value <= 1, SCORER_DATA_LEVELS),

@@ -20,6 +20,11 @@ def numeric(
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
+    """Pass when the absolute difference is at most `tolerance` (default: 0).
+
+    Without `scale`, the score is binary. With positive `scale`, score
+    `max(0, 1 - difference / scale)`; tolerance still decides pass.
+    """
     try:
         valid_tolerance = finite(name, "tolerance", tolerance) >= 0
     except (TypeError, OverflowError):
@@ -91,6 +96,12 @@ def set_match(
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
+    """Compare iterables of strings and finite numbers as sets; duplicates count once.
+
+    Default metric: `f1`. Pass at `threshold` or above (default: 1).
+    With `f1`, 1 requires equal sets. Two empty sets score 1.
+    Strings, bytes and mappings are not item iterables for this scorer.
+    """
     if metric not in ("f1", "jaccard", "precision", "recall"):
         raise TypeError(
             f"{name}: metric must be one of f1, jaccard, precision, recall, "

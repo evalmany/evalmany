@@ -18,10 +18,12 @@ _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21}
 
 
 def query_key(name: str) -> str:
+    """Ignore case, `_` and `-` for both credential detection and query redaction, not bodies."""
     return name.lower().replace("_", "").replace("-", "")
 
 
 def credential(name: str) -> bool:
+    """Match whole `auth`/`sig` keys, or credential-word substrings, after normalization."""
     key = query_key(name)
     return key in ("auth", "sig") or any(word in key for word in _WORDS)
 

@@ -33,6 +33,11 @@ export interface TraceWhere {
 }
 
 export interface CasesFromTracesOptions {
+  /**
+   * Required. Redact input, output, spans, provenance and score names before export.
+   * `null` deliberately retains the original data. Review the result before committing it.
+   * Skipped trace ids bypass `redact`. Scrub them before logging or export.
+   */
   redact: ((content: TraceContent) => TraceContent | Promise<TraceContent>) | null;
   where?: TraceWhere;
   input?: string | ((trace: Trace) => unknown);
@@ -55,6 +60,7 @@ export interface TraceCasesResult {
   evidence: TraceEvidence[];
   matched: number;
   discarded: number;
+  /** Original trace ids that bypass `redact`. Scrub them before logging or export. */
   skipped: { traceId: string; reason: string }[];
   stoppedBy?: 'limit';
 }
@@ -64,7 +70,11 @@ interface Picked {
   spanId: string;
 }
 
-/** Selects and redacts traces before hashing their inputs into draft cases. */
+/**
+ * Selects traces and redacts their contents before hashing their inputs into draft cases.
+ * `redact: null` deliberately retains the original data. Review the result before committing it.
+ * Skipped trace ids bypass `redact`. Scrub them before logging or export.
+ */
 export async function casesFromTraces(
   traces: readonly Trace[],
   options: CasesFromTracesOptions,

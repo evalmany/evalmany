@@ -87,7 +87,13 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
     existing: Sequence[EvalCase[Any, Any]] = (),
     limit: int = 50,
 ) -> TraceCasesResult:
-    """Select traces and redact their contents before hashing their inputs into draft cases."""
+    """Select traces and redact their contents before hashing their inputs into draft cases.
+
+    `redact` is required. Redact input, output, spans, provenance and score names before export.
+    `None` deliberately retains the original data. Review the result before committing it.
+    Skipped trace ids bypass `redact`. Scrub them before logging or export.
+    Picker functions return `MISSING` for absence; `None` is a JSON null value.
+    """
     _check_options(traces, redact, where, input, output, existing, limit)
     previous = (
         cases_from_rows(

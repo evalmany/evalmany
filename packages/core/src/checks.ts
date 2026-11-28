@@ -29,6 +29,9 @@ const RATE_OPTIONS = optionNames<RateOptions>({ name: true, where: true, over: t
  * `TypeError` for an unknown option and a `RangeError` when `over` is not `'cases'` or `'trials'`,
  * `atLeast` throws one when the threshold is not a number from 0 to 1, and `notWorseThan` when
  * the baseline is not whole numbers `0 <= passes <= n` with `n >= 1`.
+ * `notWorseThan` fails when the upper bound of the 95% Newcombe interval for the rate change is
+ * below zero. This check assumes independent observations. The CLI uses a paired case-mean
+ * interval instead.
  */
 export function rate(options: RateOptions): {
   atLeast(threshold: number): SetCheck;

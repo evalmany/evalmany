@@ -17,7 +17,11 @@ import {
 } from '@trialkit/core/util';
 import { askDecisions, confidenceOf, decisionClientOf, probability } from './decision-run.js';
 
-/** A question and its local scoring rule. */
+/**
+ * A question and its local scoring rule. `weight` is positive and finite; default: 1.
+ * Score `levels` run from worst to best. Choice `options` map labels to credits in [0, 1];
+ * `null` excludes a label from scoring. See `spec/decisions.md` for the full policy.
+ */
 export type DecisionJudgeQuestion =
   | { kind: 'yesNo'; text: string; weight?: number | undefined }
   | { kind: 'score'; text: string; levels: readonly string[]; weight?: number | undefined }
@@ -29,12 +33,22 @@ export type DecisionJudgeQuestion =
     };
 
 export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
+  /** The app-owned decision client that answers the questions. */
   client: DecisionClient;
+  /** Nonempty questions with local weights and scoring rules; weights are not sent to the client. */
   questions: readonly DecisionJudgeQuestion[];
+  /** Scorer name. Default: `decision`. */
   name?: string | undefined;
+  /** Scorer version. Default: `1`. Change it when the state picker changes. */
   version?: string | undefined;
+  /** Select JSON state. Default: `{ input, output }`; expected data is not sent by default. */
   state?: ((evalCase: EvalCase<I, E>, output: O, spans: readonly Span[]) => unknown) | undefined;
+  /** The weighted score needed to pass, from 0 to 1. Default: 0.5. Ignored in strict mode. */
   threshold?: number | undefined;
+  /**
+   * Require the best modal answer for every applicable question and return 0 or 1.
+   * Default: false.
+   */
   strict?: boolean | undefined;
 }
 
@@ -150,12 +164,15 @@ function choiceBreakdown(
     else {
       mass += p;
       credited += p * credit;
+      // Strict mode uses the modal applicable label; ties keep the first UTF-16-sorted label.
       if (p > best) {
         best = p;
         bestCredit = credit;
       }
     }
   }
+  // At least half the mass on excluded labels makes the question not applicable.
+  // Otherwise renormalize over applicable labels.
   const value = excluded >= 0.5 ? null : credited / mass;
   return {
     value,
@@ -174,12 +191,14 @@ function breakdown(q: Question, answer: Record<string, unknown>, strict: boolean
     const p = yes as number;
     value = p;
     probabilities = { yes: p, no: 1 - p };
+    // Strict mode accepts yes at probability 0.5, including a tie.
     passed = p >= 0.5;
   } else if (q.kind === 'score') {
     const ps = distribution as number[];
     probabilities = [...ps];
     value = Math.min(1, ps.reduce((sum, p, index) => sum + index * p, 0) / (ps.length - 1));
     const top = Math.max(...ps);
+    // Strict mode uses the modal level; ties keep the first (lowest-index) level.
     passed = ps.indexOf(top) === ps.length - 1;
   } else {
     const choice = choiceBreakdown(q, distribution as Record<string, number>);
@@ -219,6 +238,7 @@ function grade(
     total += (row.value as number) * weight;
     weights += weight;
   }
+  // No applicable question has no failed requirement, so its score is 1.
   let value = weights === 0 ? 1 : Math.min(1, total / weights);
   if (strict) value = Number(applicable.every((row) => row.passed));
   const pass = strict ? value === 1 : value >= threshold;
@@ -228,7 +248,7 @@ function grade(
   return { value, pass, reason, confidence };
 }
 
-/** Scores one bounded decision request per trial. */
+/** Scores one bounded decision request per trial, then applies the local question weights. */
 export function decisionJudge<I = unknown, O = unknown, E = unknown>(
   options: DecisionJudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {

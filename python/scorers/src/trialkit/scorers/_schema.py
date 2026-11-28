@@ -20,6 +20,12 @@ def schema(
     name: str = "schema",
     output: Callable[[Any], Any] | None = None,
 ) -> Scorer[Any, Any, Any]:
+    """Validate the selected output with a plain or async callable.
+
+    A result with `issues=None`, or a `value` and no `issues`, passes.
+    A list or tuple of valid issues in `issues` fails. Read results by mapping keys or attributes;
+    any other result is misuse. Validator exceptions use the normal infrastructure/quality rule.
+    """
     if not callable(schema):
         raise TypeError(f"{name}: schema must be a validator callable")
     validator = schema

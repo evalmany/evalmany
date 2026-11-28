@@ -48,7 +48,16 @@ def recording_transport(  # noqa: PLR0913 - one keyword per documented recording
     mode: str = "record",
     save: Save | None = None,
 ) -> _Transport:
-    """Wrap a sync or async upstream; record successful JSON and text-stream replies."""
+    """Wrap a sync or async upstream; record successful JSON and supported text streams.
+
+    `mode="record"` always calls upstream; `auto` consumes saved replies once before recording more.
+    Query redaction does not redact bodies. Call `save` after each complete reply is recorded.
+    An early close drains the complete stream before save, up to 16 MiB and the smaller of 30 s
+    or the read timeout. The drain cap bounds the wait for upstream reads, not the whole `close()`
+    call. Synchronous upstream `response.close()` has no deadline and can still block.
+    A failed native save closes the recorder to later attempts.
+    See python/replay/README.md for the full option table and storage limits.
+    """
     state = State(
         cassette, recording=True, match_headers=match_headers, redact_query=redact_query, mode=mode
     )
@@ -62,7 +71,11 @@ def replay_transport(
     redact_query: Sequence[str] = (),
     hint: str | None = None,
 ) -> _Transport:
-    """Return a network-free transport for both httpx2.Client and httpx2.AsyncClient."""
+    """Return a network-free transport for both httpx2.Client and httpx2.AsyncClient.
+
+    Consume each saved reply once. A missing or exhausted recording returns HTTP 404.
+    See python/replay/README.md for the full option table.
+    """
     state = State(
         cassette, recording=False, match_headers=match_headers, redact_query=redact_query, hint=hint
     )

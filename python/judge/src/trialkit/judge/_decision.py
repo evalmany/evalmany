@@ -31,12 +31,16 @@ from ._decision_run import (
 
 
 class YesNoDecision(TypedDict):
+    """A yes/no requirement. `weight` is positive and finite; default: 1."""
+
     kind: Literal["yesNo"]
     text: str
     weight: NotRequired[float]
 
 
 class ScoreDecision(TypedDict):
+    """Score levels run from worst to best. `weight` is positive and finite; default: 1."""
+
     kind: Literal["score"]
     text: str
     levels: Sequence[str]
@@ -44,6 +48,11 @@ class ScoreDecision(TypedDict):
 
 
 class ChoiceDecision(TypedDict):
+    """Map labels to credits in [0, 1]; `None` excludes a label from scoring.
+
+    `weight` is positive and finite; default: 1.
+    """
+
     kind: Literal["choice"]
     text: str
     options: Mapping[str, float | None]
@@ -153,6 +162,7 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
         p = answer["probability"]
         value: float | None = p
         probabilities: Any = {"yes": p, "no": 1 - p}
+        # Strict mode accepts yes at probability 0.5, including a tie.
         passed: bool | None = p >= 0.5
     elif kind == "score":
         ps = list(answer["probabilities"])
@@ -162,6 +172,7 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
             total += index * p
         value = min(1.0, total / (len(ps) - 1))
         top = max(ps)
+        # Strict mode uses the modal level; ties keep the first (lowest-index) level.
         passed = ps.index(top) == len(ps) - 1
     else:
         ps = answer["probabilities"]
@@ -176,8 +187,12 @@ def _breakdown(q: dict[str, Any], answer: dict[str, Any], *, strict: bool) -> di
             else:
                 mass += p
                 credited += p * credit
+                # Strict mode uses the modal applicable label.
+                # Ties keep the first UTF-16-sorted label.
                 if p > best:
                     best, best_credit = p, credit
+        # At least half the mass on excluded labels makes the question not applicable.
+        # Otherwise renormalize over applicable labels.
         value = None if excluded >= 0.5 else credited / mass
         passed = None if value is None else best_credit == 1
     result = {
@@ -205,7 +220,16 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     threshold: float = 0.5,
     strict: bool = False,
 ) -> Scorer[Any, Any, Any]:
-    """Score one decision request per trial."""
+    """Score one bounded decision request per trial, then apply the local question weights.
+
+    Default state: `{"input": case.input, "output": output}`; expected data is not sent by default.
+    Questions are nonempty, with positive finite weights (default 1) that stay local.
+    Score levels run from worst to best. Choice credits are in [0, 1]; `None` excludes a label.
+    Default threshold: 0.5. Strict mode (default `False`) ignores the threshold, requires the best
+    modal answer for every applicable question, and returns 0 or 1.
+    Default name/version: `decision`/`1`. Change version when the state picker changes.
+    See `spec/decisions.md` for the full policy.
+    """
     client = decision_client_of(client, "decision_judge: client")
     _nonblank(name, "name")
     _nonblank(version, "version")
@@ -250,6 +274,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
             weight = row["weight"] / scale
             total += row["value"] * weight
             weights += weight
+        # No applicable question has no failed requirement, so its score is 1.
         value = (
             (1.0 if all(row["passed"] for row in applicable) else 0.0)
             if strict

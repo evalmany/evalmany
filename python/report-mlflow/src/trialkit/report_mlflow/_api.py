@@ -397,7 +397,7 @@ def _redact(text: str, token: str | None) -> str:
 
 
 def _redacted_cause(value: BaseException, token: str, depth: int = 0) -> Exception:
-    """A copy of an error and of its chain of causes (the first 3 levels) with redacted messages.
+    """Copy the root error and up to three cause links, with redacted messages.
 
     The original can hold the token in its message or its arguments, and a traceback prints the
     chain. The copy keeps what a reader needs: the texts.

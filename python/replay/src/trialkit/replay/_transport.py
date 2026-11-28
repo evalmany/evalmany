@@ -205,6 +205,10 @@ class RecordingStream:
                 ended = False
                 errors: list[BaseException] = []
 
+                # The drain cap bounds the wait for upstream reads, not the whole close() call.
+                # Upstream response.close() has no deadline and can still block.
+                # The daemon may finish later. Check `ended` and store each chunk under the lock
+                # so work that finishes after the deadline cannot change the recording.
                 def drain() -> None:
                     try:
                         while True:
@@ -250,6 +254,11 @@ class RecordingStream:
             self.response.close()
 
     async def _close_failed(self) -> None:
+        """Close upstream before cancelling the pending read so the transport can release it.
+
+        Wait at most 0.25 s for cleanup, then observe late exceptions without awaiting the task.
+        This cannot stop a task that ignores cancellation or bound event-loop shutdown.
+        """
         pending = self.pending_read
         self.pending_read = None
 
@@ -333,6 +342,8 @@ class Transport:
         self.state = state
         self.inner = inner
         self.save = save
+        # A save failure closes this recorder to later requests. SDKs can retry transport errors;
+        # raise the same error before upstream access to prevent paying for a successful call again.
         self.save_error: InfrastructureError | None = None
 
     def _save_failure(self, error: BaseException) -> InfrastructureError:

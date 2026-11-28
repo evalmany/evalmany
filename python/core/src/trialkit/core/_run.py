@@ -559,8 +559,9 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
     `RunCompleted` (`ok` is false and `stoppedBy` is `"error"`) and closes its reporters, and
     then `run_eval` raises the error again. When the asyncio task that runs `run_eval` is
     cancelled, the asyncio tasks of the trials are cancelled, the run emits `RunCompleted` (`ok`
-    is false and `stoppedBy` is `"signal"`), and the cancellation propagates. A set check that
-    raises ends in `error`: `run_eval` does not raise for it.
+    is false and `stoppedBy` is `"signal"`), and the cancellation propagates. An exception from a
+    set check's `evaluate` is `fail`, unless it is infrastructure or misuse (`error`).
+    The exception does not propagate from `run_eval`.
     """
     __tracebackhide__ = True
     limit = resolve_concurrency(concurrency)

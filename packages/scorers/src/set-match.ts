@@ -13,7 +13,7 @@ export interface SetMatchOptions<O, E> {
   name?: string | undefined;
   /** The metric that is the value. Default: `f1`. */
   metric?: SetMetric | undefined;
-  /** The value needed to pass, from 0 to 1. Default: 1 (an exact match). */
+  /** The value needed to pass, from 0 to 1. Default: 1. With `f1`, 1 requires equal sets. */
   threshold?: number | undefined;
   /** Picks the items of the output. Default: the output itself. */
   output?: ((output: O) => Iterable<SetItem> | undefined) | undefined;

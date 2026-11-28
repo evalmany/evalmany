@@ -117,11 +117,10 @@ class RateBuilder:
         return RateCheck(name=self.name, where=self.where, over=self.over, threshold=threshold)
 
     def not_worse_than(self, baseline: Rate) -> NotWorseCheck:
-        """The check fails only when the rate fell for sure from the rate of a baseline run.
+        """Fail when the upper bound of the 95% Newcombe interval for the rate change is below zero.
 
-        It fails when the whole 95% interval of the change from `baseline` (`rate_difference`) is
-        below 0, the rule of `trialkit compare`; an unchanged system fails it in about 2.5% of
-        runs. `baseline` is a `Rate(passes, n)` with whole numbers `0 <= passes <= n` and
+        This check assumes independent observations. The CLI uses a paired case-mean interval
+        instead. `baseline` is a `Rate(passes, n)` with whole numbers `0 <= passes <= n` and
         `n >= 1` that fit finite double-precision numbers, or the call raises a `ValueError`.
         """
         __tracebackhide__ = True

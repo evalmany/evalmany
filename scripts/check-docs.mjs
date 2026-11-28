@@ -23,7 +23,6 @@ const repoRoot = join(import.meta.dirname, '..');
 /** Folders that no table of the docs has to list: Git itself and installed packages. */
 const NOT_LISTED = new Set(['.git', 'node_modules']);
 
-/** The problem `text` when `ok` is false: a list of one text, or of none. */
 const problem = (ok, text) => (ok ? [] : [text]);
 
 /** The most bytes of AGENTS.md files that Codex reads together (`project_doc_max_bytes`, 32 KiB). */

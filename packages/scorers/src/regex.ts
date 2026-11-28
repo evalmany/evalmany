@@ -23,13 +23,14 @@ export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O,
   if (Object.prototype.toString.call(source) !== '[object RegExp]') {
     throw new TypeError(`${name}: pattern must be a RegExp, got ${describeValue(source)}`);
   }
-  // A copy has its own lastIndex, so a global or sticky pattern keeps its state here.
+  // Copy the pattern so scoring cannot change the caller's `lastIndex`.
   const pattern = new RegExp(source);
   return {
     name,
     version: '2',
     score({ output: raw }) {
       const text = requireString(name, 'output', pickOutput(raw, output));
+      // Reset the copy before each score so repeated calls give the same result.
       pattern.lastIndex = 0;
       const matched = pattern.test(text);
       return {

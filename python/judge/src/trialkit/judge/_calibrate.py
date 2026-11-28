@@ -113,8 +113,9 @@ class JudgeIdentity:
     hash of the system prompt (it holds the rubric and the labels) and `settings_hash` is the hash
     of the settings. `prompt_source` is `override` when the caller replaced the text of the
     template (the `prompt` option of `metric_judge`), else `built-in`; a score that records none has
-    `built-in`. The model that replied is not part of it: a provider may answer with a dated
-    snapshot of the model that you asked for.
+    `built-in`. Text-model identities use the requested client id, not the returned model snapshot:
+    a provider may return a dated snapshot. Decision identities also compare `reply_model` and
+    `questions_hash` (`replyModel` and `questionsHash` in `data["judge"]`).
     """
 
     template: str
@@ -197,6 +198,10 @@ async def calibrate(
     repeats: int | float = 1,
 ) -> CalibrationReport:
     """Runs the judge on outputs that people labeled, and tells how well the two agree.
+
+    All verdicts must have the same judge identity, or all omit it. A mix raises `TypeError`.
+    Compare `template`, `model`, `promptHash`, `settingsHash`, `promptSource` and, for decisions,
+    `replyModel` and `questionsHash` in `data["judge"]`.
 
     With `repeats` above 1 the judge scores each output that many times, and the report has a
     `stability` block. Everything else in the report comes from the first call, so the agreement

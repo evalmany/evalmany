@@ -16,11 +16,17 @@ export type DecisionQuestion =
   | { kind: 'score'; name: string; text: string; levels: readonly string[] }
   | { kind: 'choice'; name: string; text: string; options: readonly string[] };
 
+/** JSON state and named questions sent to the decision client. Question names must be distinct. */
 export interface DecisionRequest {
   state: JsonValue;
   questions: readonly DecisionQuestion[];
 }
 
+/**
+ * An answer with the requested question name and kind. Score probabilities follow `levels` order.
+ * Choice probabilities have exactly the requested option keys. Probabilities and optional
+ * confidence are finite values in [0, 1]. A distribution sums to 1 within `1e-6`.
+ */
 export type DecisionAnswer =
   | { kind: 'yesNo'; name: string; probability: number }
   | { kind: 'score'; name: string; probabilities: readonly number[]; confidence?: number }
@@ -31,14 +37,18 @@ export type DecisionAnswer =
       confidence?: number;
     };
 
+/** The reply model and exactly one answer per question name; answer order does not matter. */
 export interface DecisionReply {
   model: string;
   answers: readonly DecisionAnswer[];
   usage?: TokenUsage;
 }
 
+/** An app-owned decision client. See `spec/decisions.md` for the full protocol. */
 export interface DecisionClient {
+  /** The requested client identity; the reply records the model that answered separately. */
   readonly id: string;
+  /** Stop work when `signal` aborts and reject the call. */
   decide(request: DecisionRequest, signal?: AbortSignal): Promise<DecisionReply>;
 }
 

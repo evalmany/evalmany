@@ -69,6 +69,12 @@ def exact(
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
+    """Compare JSON values, with at most 500 container levels.
+
+    `trim=False` and `ignore_case=False` affect string values, not keys.
+    Trimming uses ECMAScript whitespace. `output` defaults to the task output; `expected`
+    defaults to the case reference. An explicit `expected=None` means JSON null.
+    """
     wanted = expected_from(name, expected, lambda value: value)
 
     @scorer(name=name, version="2")
@@ -103,6 +109,11 @@ def includes(
     ignore_case: bool = False,
     output: Callable[[Any], Any] | None = None,
 ) -> Scorer[Any, Any, Any]:
+    """Find a non-empty expected string or list of non-empty strings in the output.
+
+    Default mode `all` scores the fraction found and passes when all occur.
+    Mode `any` scores 1 when any occurs, else 0. `ignore_case` defaults to `False`.
+    """
     if mode not in ("all", "any"):
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
@@ -128,6 +139,11 @@ def includes(
 def regex(
     *, pattern: re.Pattern[str], name: str = "regex", output: Callable[[Any], Any] | None = None
 ) -> Scorer[Any, Any, Any]:
+    r"""Pass when a compiled string pattern matches anywhere in the selected output.
+
+    The scorer does not trim. Use `\A(?:pattern)\Z` for a whole-string match.
+    Python character classes are Unicode-aware unless `re.ASCII` is set.
+    """
     if not isinstance(pattern, re.Pattern) or not isinstance(pattern.pattern, str):
         raise TypeError(
             f"{name}: pattern must be a compiled regular expression, got {describe_value(pattern)}"
@@ -194,6 +210,12 @@ def edit_distance(
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
+    """Score `1 - Levenshtein distance / longest length` over code points.
+
+    Two empty strings score 1. Pass at `threshold` or above; default: 0.8.
+    After optional lowercasing, strings are limited to 10,000 code points.
+    `ignore_case` defaults to `False`.
+    """
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: string(name, "expected", value))
 

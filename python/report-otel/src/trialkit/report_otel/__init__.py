@@ -5,6 +5,7 @@ of your app.
 spans that a task recorded with `ctx.span`, and the entries of `ctx.log` as span events. It never
 registers a provider. This is the Python twin of `@trialkit/report-otel`: the files in
 `spec/fixtures/otel-export` pin the spans that both export.
+Recorded attributes and log data can contain application data; redact them before recording.
 """
 
 from ._reporter import otel_reporter

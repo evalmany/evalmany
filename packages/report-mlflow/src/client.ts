@@ -388,9 +388,9 @@ function redact(text: string, token: string | undefined): string {
 }
 
 /**
- * A copy of a thrown value and of its chain of causes (the first 3 levels, as core records them)
- * as new errors with redacted messages. The original can hold the token in its message, its stack
- * or its own fields, and a log prints all of them. The copy keeps what a reader needs: the texts.
+ * Copies the root error and up to three cause links, with redacted messages.
+ * The original can hold the token in its message, its stack or its own fields, and a log prints
+ * all of them. The copy keeps what a reader needs: the texts.
  */
 function redactedCause(value: unknown, token: string, depth = 0): Error {
   const message = redact(errorMessage(value), token);

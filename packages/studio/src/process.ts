@@ -43,7 +43,7 @@ export function killTree(pid: number | undefined): ChildProcess | undefined {
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
-    // The process group already ended.
+    // Best-effort cleanup. A process group may already be gone; kill failures are ignored here.
   }
   return undefined;
 }

@@ -17,6 +17,12 @@ __all__ = ["HttpRequest", "HttpResponse", "HttpTransport", "urllib_transport"]
 
 @dataclass(frozen=True, slots=True)
 class HttpRequest:
+    """One buffered request. `timeout` is in seconds; default: 120.
+
+    A transport sends one attempt, does not follow redirects, and returns HTTP error statuses
+    without raising for them. See the module contract.
+    """
+
     method: str
     url: str
     headers: Mapping[str, str] = field(repr=False)
@@ -26,12 +32,16 @@ class HttpRequest:
 
 @dataclass(frozen=True, slots=True)
 class HttpResponse:
+    """One buffered HTTP response, including error statuses. See the module contract."""
+
     status: int
     headers: Mapping[str, str]
     body: bytes
 
 
 class HttpTransport(Protocol):
+    """Send one attempt without redirects, retries or status exceptions. See the module contract."""
+
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
         """Send one synchronous request without retries or status-to-error mapping."""
         ...

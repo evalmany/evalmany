@@ -141,6 +141,7 @@ class State:
                 self.served[key] = count + 1
                 return entry["responses"][count]
             if self.recording:
+                # Reserve this call before upstream completes; its saved reply is already consumed.
                 self.served[key] = count + 1
                 return None
         return self._miss(request, entry)

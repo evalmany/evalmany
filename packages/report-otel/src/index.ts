@@ -91,9 +91,10 @@ const OPERATION = 'gen_ai.operation.name';
 const METADATA = '_dd.ml_obs.metadata';
 
 /**
- * Writes one span per run, case and trial, with the times of the events. Each run keeps its own
- * spans, so runs that share the reporter never mix. The reporter never registers a provider. A key
- * of `options` that is not an option throws a `TypeError`.
+ * Exports run, case and trial spans, task-recorded spans, and trial logs as span events.
+ * Recorded attributes and log data can contain application data; redact them before recording.
+ * Each run keeps its own spans, so runs that share the reporter never mix. The reporter never
+ * registers a provider. An unknown option throws a `TypeError`.
  */
 export function otelReporter(options: OtelReporterOptions = {}): Reporter {
   rejectUnknownKeys('otelReporter', options, OPTIONS);
