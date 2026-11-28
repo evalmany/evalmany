@@ -1,6 +1,6 @@
 # Example: compare models
 
-Compare models on one eval, and keep a wrong answer in the record as a result. Two sets: `compare-classify` (the default) and `routing` ([Routing](#routing)). Each set runs as a script, replays a recording in `pnpm test`, and keeps a history of runs for a report.
+Compare models on the same cases and retain wrong answers as results. Use `compare-classify` by default, or select [`routing`](#routing) for the router comparison. Each set runs as a script, replays recordings in `pnpm test` and keeps JSON Lines history.
 
 Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 

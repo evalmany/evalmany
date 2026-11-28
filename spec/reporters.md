@@ -9,7 +9,10 @@ The cases pin these rules:
 - A test suite for the run, with a `testcase` for each case, then one for each set check (`set checks > <name>`). A set check has no `time`.
 - `fail` is a `failure` and `error` an `error`. `skip` and `xfail` are `skipped`. `pass` and `xpass` have no child; `xpass` and the logs of a case go to `system-out`.
 - A run that stopped early, or that did not pass with no failed or errored test case, adds the test case `run` as a `failure`, with the class `<eval> [run verdict]`.
-- `time` is the sum of the trial durations of a case, added one by one in the order of the trials as doubles, from 0 (a compensated sum can round the other way: `[29.03, 61.61, 69.53, 173.52, 22.81]` is `0.357`, not `0.356`), and the duration of the run for the suite: seconds with three decimals, rounded as `toFixed` rounds. A tie goes up: 62.5 ms is `0.063`.
+- For a case's `time`, add trial durations in trial order, starting at 0. Use ordinary double-precision addition, not compensated summation. For the suite, use run duration. Convert milliseconds to seconds and format three decimals with `toFixed` rounding. Ties round up: 62.5 ms becomes `0.063`.
+
+  Regression example: `[29.03, 61.61, 69.53, 173.52, 22.81]` gives `0.357`, not `0.356`.
+
 - Text and attributes drop the characters that XML 1.0 forbids, including lone surrogates. An attribute writes a tab, a line break and a carriage return as references; text writes a carriage return as a reference.
 - A trial that did not pass writes its failing scores and its error. A cause chain writes one `caused by` line for each cause, then the stacks, from the innermost cause.
 - The reporter builds the XML at `RunCompleted` and then creates the file, so an error while it builds leaves no file (with `path`, an empty file would stop the next run).

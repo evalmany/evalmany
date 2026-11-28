@@ -17,6 +17,7 @@ const REPO = fileURLToPath(new URL('../../', import.meta.url));
 import { test } from 'node:test';
 import { generate } from '../scripts/generate.mjs';
 import { parse, toText, walk } from '../scripts/markdown.mjs';
+import { sidebar } from '../scripts/navigation.mjs';
 import { BASE, GITHUB_URL, siteUrl } from '../scripts/repo.mjs';
 
 /** Makes the pages of this repository in a temporary folder, and returns what it made. */
@@ -47,6 +48,13 @@ test('the Markdown of this repository makes the pages of the site', () => {
     'reference/python/pytest.md',
     'examples/minimal.md',
     'examples/support-triage.md',
+    'guide/gate-a-pull-request.md',
+    'evidence/pr-outcomes.md',
+    'evidence/calibration/wave-1-results.md',
+    'evidence/calibration/wave-2-results.md',
+    'reference/typescript/judge/index.md',
+    'reference/python/judge/index.md',
+    'spec.md',
   ]) {
     assert.ok(paths.includes(path), `${path} is a page`);
     assert.match(pages.get(path), /^---\ntitle: ".+"\n/);
@@ -57,7 +65,8 @@ test('the Markdown of this repository makes the pages of the site', () => {
     readdirSync(join(REPO, root)).filter((name) => existsSync(join(REPO, root, name, 'README.md')));
   const packages = ['packages', 'python'].flatMap(readmes);
   assert.equal(
-    paths.filter((path) => /^reference\/(typescript|python)\//.test(path)).length,
+    paths.filter((path) => /^reference\/(typescript|python)\/[^/]+(?:\/index)?\.md$/.test(path))
+      .length,
     packages.length,
   );
   assert.equal(
@@ -137,7 +146,21 @@ test('the home page has the words of the README', () => {
     '';
   assert.equal(landing.why.length, why.split('\n').filter((line) => line.startsWith('- ')).length);
   assert.ok(landing.why.length > 0);
-  assert.ok(landing.install.startsWith('npm install'));
+  assert.ok(landing.install.startsWith('git clone'));
+  assert.match(landing.install, /^pnpm install && pnpm build$/m);
+  assert.match(landing.install, /^pnpm test\s+# offline:/m);
+  assert.doesNotMatch(landing.install, /\bcorepack\b/);
+  for (const setup of [
+    'Node.js 22.23.4–24',
+    '<code>corepack enable pnpm</code>',
+    'Node.js 25 or later',
+    '<code>npm install --global pnpm@12.16.1</code>',
+  ]) {
+    assert.ok(landing.prerelease.includes(setup), `the landing page retains ${setup}`);
+  }
+  for (const note of ['earlyStop', 'labels', 'regression', 'watch mode', 'eval-results/']) {
+    assert.ok(landing.caption.includes(note), `the landing page retains ${note}`);
+  }
   assert.ok(landing.example.code.includes('describeEval'));
 });
 
@@ -158,6 +181,41 @@ test('install, reports and the example stay on the site', () => {
     /^npx trialkit report eval-results --out eval-results\/report\.html$/m,
   );
   assert.ok(landing.start.some((item) => item.includes(siteUrl('examples/minimal'))));
+});
+
+test('navigation targets exist, quickstarts come first, and evidence is separate from procedures', () => {
+  const { pages } = generateHere();
+  const check = (items) => {
+    for (const item of items) {
+      if (item.slug) {
+        assert.ok(
+          pages.has(`${item.slug}.md`) || pages.has(`${item.slug}/index.md`),
+          `${item.slug} has a page`,
+        );
+      }
+      if (item.items) check(item.items);
+    }
+  };
+  check(sidebar);
+  const ordered = [...pages.entries()]
+    .filter(([path]) => path.startsWith('examples/'))
+    .sort(
+      ([, a], [, b]) => Number(/order: (\d+)/.exec(a)?.[1]) - Number(/order: (\d+)/.exec(b)?.[1]),
+    )
+    .map(([path]) => path);
+  assert.deepEqual(ordered.slice(0, 6), [
+    'examples/minimal.md',
+    'examples/quickstart-pytest.md',
+    'examples/replay.md',
+    'examples/history.md',
+    'examples/blackbox.md',
+    'examples/agent.md',
+  ]);
+  assert.ok(!pages.get('guide/what-a-reviewer-sees-on-a-pull-request.md').includes('report:start'));
+  assert.ok(pages.get('evidence/pr-outcomes.md').includes('HTTP 503'));
+  assert.ok(pages.get('evidence/pr-outcomes.md').includes('No recording matches'));
+  assert.ok(pages.get('evidence/calibration/wave-1-results.md').includes('ifeval-1713'));
+  assert.ok(pages.get('evidence/calibration/wave-2-results.md').includes('constructed'));
 });
 
 test('a page that no source makes any more is removed, and other files stay', () => {
@@ -255,6 +313,9 @@ function smallRepository(root, source) {
     'docs/migrating.md': page('Migrating'),
     'docs/comparison.json': JSON.stringify(comparison),
     'CONTRIBUTING.md': page('Contributing'),
+    'spec/README.md': page('Shared contracts'),
+    'examples/history/outcomes/README.md': page('Full PR comments'),
+    'examples/metric-recipes/results/README.md': page('Metric calibration evidence'),
     'packages/core/README.md': page('@trialkit/core'),
     'python/core/README.md': page('trialkit-core'),
     'examples/minimal/README.md': page('Example: minimal'),

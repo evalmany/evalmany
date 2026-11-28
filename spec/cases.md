@@ -37,7 +37,22 @@ The definition form, test form and case rows use the same mark validator. Metada
 
 YAML uses the 1.2 core schema. A `%YAML` directive must name 1.2. `no` and `on` are strings, `010` is decimal 10, and aliases are refused. A bare timestamp starts with an ASCII year (four digits), month and day (one or two digits each), separated by `-`, then ends or continues with `T`, `t`, space or tab. Quote it to keep it as a string. Explicit tags, binary values, sets, non-string mapping keys, non-finite numbers, integers not exactly representable as doubles, and multiple documents fail. A repeated mapping key is refused at the repeat, before any other document problem. Keys repeat when they resolve to the same value: `1` and `0x1`, `true` and `True`, `null` and `~`, escaped and literal characters, and `1` and `1.0` each match. `1` and `true` are different; `.nan` equals nothing, including another `.nan`.
 
-Both readers read three forms the same way, although the parsers they use differ on them. A block scalar whose first line holds only spaces reads that line as empty. A quoted scalar that wraps to a line that is not indented more than its parent collection (a mapping value needs more spaces than its key has before it, a sequence item more than its dash) is refused at the line where the scalar starts. In a flow collection, `?` before a character that is no space belongs to a plain scalar: `[?x]` is `["?x"]`, and `{?a: b}` has the key `"?a"`. The corpus pins each form (`block-scalar-blank-first-line.yaml`, `quoted-scalar-under-indented.yaml`, `quoted-scalar-wrapped.yaml`, `flow-question-mark.yaml`). The readers promise no reading for other flow items that YAML 1.2 forbids or YAML 1.1 reads differently: an item that is only `-` or `:`, a plain item that ends with `:` before a comma or a closing bracket, a `#` right after a closing bracket, and a directive other than `%YAML` or `%TAG`. Write such items in quotes.
+Both readers handle these forms the same way:
+
+- A block scalar whose first line contains only spaces reads that line as empty.
+- A wrapped quoted scalar must be indented more than its parent collection: more than the key for a mapping value, or the dash for a sequence item. Otherwise it is refused at its starting line.
+- In a flow collection, `?` before a non-space character belongs to a plain scalar. `[?x]` is `["?x"]`, and `{?a: b}` has the key `"?a"`.
+
+The corpus pins these forms in `block-scalar-blank-first-line.yaml`, `quoted-scalar-under-indented.yaml`, `quoted-scalar-wrapped.yaml` and `flow-question-mark.yaml`.
+
+Reader behavior is unspecified for these flow items and directives:
+
+- A lone `-` or `:`.
+- A plain item ending in `:` before a comma or closing bracket.
+- `#` immediately after a closing bracket.
+- Directives other than `%YAML` or `%TAG`.
+
+Quote values that use these forms.
 
 `skip` and `xfail` each take a non-empty reason string, not a boolean. Under the YAML 1.2 core schema `no`, `off` and `N` are strings, so `skip: no` skips the case with the reason `no` (`marks-take-a-reason.yaml` pins it), and `skip: false` is refused.
 

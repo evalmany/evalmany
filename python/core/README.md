@@ -211,7 +211,7 @@ keeps schema version 1.
 
 Each reporter has at most the greater of `trial_timeout_ms` and 120 seconds to deliver its events and close after the run. A reporter that does not settle is recorded as an error; a synchronous callback that outlives the limit continues in its daemon thread.
 
-Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events. With `dir`, `jsonl_file` writes `<slug>.<run id>.jsonl`; the slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 characters, as in [TypeScript](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files). The run id keeps each name unique, so pytest-xdist workers never share a file.
+Event `time` comes from a monotonic clock (`perf_counter_ns` plus a captured wall-time offset), so a changed system clock cannot reorder events. With `dir`, `jsonl_file` writes `<slug>.<run id>.jsonl`. The slug is the eval name with each run of characters other than Unicode letters, digits, `_`, `.` and `-` replaced by `-`, cut to 100 characters. The [TypeScript writer](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#node-files) has a separate byte limit. The run id keeps each name unique, so pytest-xdist workers never share a file.
 
 ## Statistics and hashing
 

@@ -38,9 +38,13 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 | `--force`                 | Off                     | Replace conflicting generated files or scripts.                                 |
 | `--yes`                   | Off                     | Do not ask questions.                                                           |
 
-The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job. The head installs with the frozen form (`npm ci`, `--frozen-lockfile`) only when the package manager reads a lockfile for the project: one in the project folder, or, for pnpm, Yarn and Bun, one in a folder above it whose workspace lists the project (`packages` of `pnpm-workspace.yaml`, or `workspaces` of the root `package.json`). Otherwise it runs a plain install, and the base always does. For a real model, first record the cassette with `TRIALKIT_RECORD=1` and the provider key; this can cost money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its own gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; setting a key alone does not enable live calls. A real model with `--no-replay` gets no workflow, because pull-request jobs must not have a key.
+The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job.
 
-For deliberate input changes or case removals, a reviewer reads the coverage line, then adds the PR label `dataset-change`. The generated workflow adds `--allow-dataset-change` only with that label and reruns when it is added or removed. The report still prints coverage and says when the dataset change was accepted. The label never waives lost verdicts or the other comparison gates.
+The head uses a frozen install (`npm ci` or `--frozen-lockfile`) when a lockfile applies to the project. A lockfile in the project folder applies. For pnpm, Yarn and Bun, a workspace lockfile also applies when that workspace lists the project in `pnpm-workspace.yaml` `packages` or root `package.json` `workspaces`. Otherwise the head uses a plain install. The base always uses a plain install.
+
+For a real model, record the cassette first with `TRIALKIT_RECORD=1` and the provider key. This costs money. OpenAI uses `OPENROUTER_API_KEY` and an editable OpenRouter base URL. AI SDK uses its gateway and `AI_GATEWAY_API_KEY`. A replay requires the cassette; a key alone does not enable live calls. A real model with `--no-replay` gets no workflow because pull-request jobs must not have a key.
+
+Follow [Dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) when reviewing deliberate input edits or case removals. The [regression rule](#the-regression-rule) defines acceptance conditions.
 
 If a workflow exists at the generated path when CI is disabled or a real model no longer uses replay, init reports a conflict. `--force` removes it only if its generated marker and content hash still match. An edited or unrecognized workflow must be removed or edited manually; even a line-ending change counts as an edit.
 
@@ -292,16 +296,14 @@ Several runs with the same full hash are allowed. An ambiguous prefix throws an 
 history **before** config selection. For example,
 `compareRuns(base, head, { headConfig: ['cohort=selected'], allowRemoved: ['B'] })`
 does not permit removing B if head contains a B run with another config. Both the CLI and the
-library use this rule. Ordinary calls need no extra history argument.
-The former selected-head plus fourth-history argument is rejected; migrate to complete histories
-and config options.
+library use this rule.
 
 The library cannot recover data a caller discarded outside it. If the caller filters arrays
 first, those arrays define the complete histories for the call; a discarded eval is
 indistinguishable from a genuine removal. Use the config options rather than prefiltering arrays
 to preserve this evidence. Without config options, a genuinely absent eval can still be allowed.
 
-`Comparison` has numeric `coverage`, `failureCategories`, `by`, resolved `gate`, `evals`, `notCompared`, and `failed`. Each compared or uncompared series has `coverage`, `failureCategories`, and `errors`. Categories are ordered: `quality-regression`, `errors-infrastructure`, `errors-misuse`, `errors-unclassified`, `coverage`, `cost`. The total is their union; `failed` is true when it is nonempty. Each error has `kind` (`case` or `check`), `name`, `errorClass`, and a bounded `message`. A compared eval also exposes runs, differences, descriptive `rates.cases` and `rates.trials`, gated `rates.paired`, tags, flips, checks, optional usage and metric changes, and detailed `failure` (null when none). These names replace `regressed` and `regression`. A paired `notCompared` series keeps its nested `comparison` even when no case is comparable; it can also carry `noComparableCases`, `baseNoVerdicts`, `allowedRemoval`, `headNewestIncomplete`, `cost`, `headStoppedBy`, or `headPartial`.
+`Comparison` has numeric `coverage`, `failureCategories`, `by`, resolved `gate`, `evals`, `notCompared` and `failed`. Each compared or uncompared series has `coverage`, `failureCategories` and `errors`. Categories are ordered: `quality-regression`, `errors-infrastructure`, `errors-misuse`, `errors-unclassified`, `coverage`, `cost`. The total is their union; `failed` is true when it is nonempty. Each error has `kind` (`case` or `check`), `name`, `errorClass` and a bounded `message`. A compared eval also exposes runs, differences, descriptive `rates.cases` and `rates.trials`, gated `rates.paired`, tags, flips, checks, optional usage and metric changes, and detailed `failure` (null when none). A paired `notCompared` series keeps its nested `comparison` even when no case is comparable; it can also carry `noComparableCases`, `baseNoVerdicts`, `allowedRemoval`, `headNewestIncomplete`, `cost`, `headStoppedBy` or `headPartial`.
 
 `compareRuns` and `summarizeHistory` reject option keys they do not declare.
 

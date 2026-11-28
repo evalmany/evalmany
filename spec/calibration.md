@@ -9,7 +9,23 @@
 Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the label given to that case. An unstable case has `judgeLabels` (`judge_labels`) in call order. These are labels, not the report's `judge` identity.
 
 - `agreementInterval` is `{ low, high }`: `wilson(T, n)` of core, where `n` is the number of cases that have a verdict and `T` the number where judge and human agree. A case in `errors` is in neither. With no verdict `n` is 0 and the interval is `{ low: 0, high: 1 }`, the rule of core for `n = 0`, while `agreement` and `kappa` are `NaN` (`null` in JSON). A gate on `low` therefore fails when every case errored.
-- `kappaInterval` is `{ low, high }`, the 95% interval of `kappa`. With `S` the sum over the labels of (cases the human gave the label) × (cases the judge gave it), `kappa` is `(n T - S) / (n² - S)`, and each end of `agreementInterval` goes through the same map: `low` is `max(-1, (n² × agreementInterval.low - S) / (n² - S))` and `high` is `(n² × agreementInterval.high - S) / (n² - S)`, computed in this order, so both languages give the same bits. It takes the share of each label as fixed, so it leaves out their spread. When `kappa` is `NaN` (no verdict, or one label for every case on both sides), the interval is `{ low: -1, high: 1 }`. A judge that gives one label to every output has `kappa` 0, and its interval reaches below 0, so a gate on `low` refuses it where a gate on `agreementInterval.low` can pass it on labels that are mostly that one label.
+
+  Six agreements from six cases give an interval of 0.61 to 1. Even an always-agree judge reaches `low >= t` only from `n >= 3.84 × t / (1 - t)`: at least 9 cases for 0.7, 16 for 0.8 and 35 for 0.9.
+
+- `kappaInterval` is `{ low, high }`, the 95% interval of `kappa`. Let `S` be the sum of human-count × judge-count over all labels, and `T` the agreements among `n` scored cases:
+
+  ```text
+  kappa = (n × T - S) / (n² - S)
+  low = max(-1, (n² × agreementInterval.low - S) / (n² - S))
+  high = (n² × agreementInterval.high - S) / (n² - S)
+  ```
+
+  Preserve this evaluation order in both languages. The calculation treats observed label shares as fixed and excludes their uncertainty.
+
+  Kappa is undefined with no verdicts, or one label on every case on both sides. Then `kappa` is `NaN` and its interval is `{ low: -1, high: 1 }`. An always-one-label judge has kappa 0 and an interval below 0, even when agreement alone is high.
+
+  In the documented simulations of 12 to 120 binary and three-class labels, this mapped interval covered true kappa in 92% to 99.9% of runs, more often when one label dominated. The large-sample Fleiss–Cohen–Everitt interval covered as few as 22% at 12 to 30 labels and gave 1 to 1 for six agreements from six cases. These are simulation results, not a guarantee for application data.
+
 - `orderFlips` (Python `order_flips`, a tuple) lists, in the order of `labeled`, the cases with a verdict whose first score has `data.orderConsistent` `false`: the two orders of a pairwise judge disagreed, so its `tie` records a disagreement, not equal responses. Position bias is one cause; a judge whose replies vary is another. A case in `errors` is never in it, a judge that records no `orderConsistent` has none, and with `repeats` only the first call counts, as for the agreement.
 - `judge` is `{ template, model, promptHash, settingsHash, promptSource }`, or `null`. Each value is the string of the same key in `data.judge` of the score of a case that has a verdict.
   - A score has a record when `data.judge` is an object whose first four keys hold strings and whose `promptSource` is `built-in` or `override`. `promptSource` is optional: a record without it (or with `null`), also one of a judge that is older than the field, has the source `built-in`. A missing `data`, a missing `judge`, a missing or non-text key of the four, another `promptSource` value and any other value are no record.
@@ -27,7 +43,10 @@ Each result and disagreement has a `judgeLabel` (`judge_label` in Python), the l
 
 `calibrate(judge, labeled, { repeats })` (`repeats=` in Python) scores each labeled output `repeats` times, to measure how much the judge repeats itself on outputs that do not change. An eval trial re-runs the task, so its spread mixes the task and the judge. A calibration holds the outputs fixed, so the spread is the judge's. `fixtures/calibration-report.json` pins the rules below in both languages: its rows have `repeats`, one entry in `calls` for each call, and the expected `stability` and number of `calls`, and its `refusals` list the values that `calibrate` refuses.
 
-- **The option.** `repeats` is an integer from 1 to 20, default 1. Python also accepts a whole `float` such as `3.0`, as core does for its integer options; a `bool`, `null`/`None`, text, `NaN`, `Infinity` and a fraction are refused. 20 is the cap because the interval of the stability narrows with the number of outputs, not with the repeats: a larger count only multiplies the cost (n outputs make at most n × `repeats` scorer calls, and a pairwise judge asks the model twice per scorer call, so at most 2 × n × `repeats` model calls; an error stops the calls of its case early), and a mistyped one must not spend it. A value out of range rejects `calibrate` before any call with a `RangeError` (`ValueError` in Python) and the message `repeats must be an integer from 1 to 20, got <value>`, where `<value>` is the `describeValue` text.
+- **The option.** `repeats` defaults to 1 and accepts integers from 1 through 20. The cap limits accidental spending. Stability precision depends on the number of outputs, not the repeat count. With `n` outputs, calibration makes at most `n × repeats` scorer calls. A pairwise scorer makes twice as many model calls. An error ends further calls for that case.
+
+  Python also accepts an integral `float`, such as `3.0`. Both languages reject booleans, `null`/`None`, text, `NaN`, `Infinity` and fractions. An invalid value fails before any call with `RangeError` in TypeScript or `ValueError` in Python. The message is `repeats must be an integer from 1 to 20, got <value>`, where `<value>` is the `describeValue` text.
+
 - **No stability for 1.** With `repeats` of 1, or none, the report has no `stability` (the key is absent; `None` in Python) and each output gets one call, as before.
 - **The calls.** Each call is a trial of the internal run, with `trials: repeats` and `earlyStop: false`: a decided verdict does not end the calls, and each call replays the saved spans through `ctx.span` and gets its own trial number from 1. There is no cache and no seed, so repeated calls measure the variance of the judge. Providers support a seed only in part, and an eval does not send one: a seed would hide the variance that an eval has.
 - **The first call.** `agreement`, `agreementInterval`, `kappa`, `confusion`, `results`, `disagreements` and `errors` come from the first call of each output, as without `repeats`. A pooled count of correlated calls would narrow the interval falsely. `usage` and the check of the judge cover every call.
@@ -166,7 +185,42 @@ A converter writes these files:
 
 - **License.** A license allows redistribution when its SPDX id is `MIT`, `Apache-2.0`, `CC0-1.0`, `CC-BY-<n>.0` or `CC-BY-SA-<n>.0` and it covers the text. A non-commercial, no-derivatives, gated or unstated license does not, and neither does a source without a license: such a set stays manifest-only, and the converter rebuilds it into `eval-results/real/`. The converter reads the license from the dataset that it declares, so no option moves a set.
 - **Bytes.** A file is UTF-8 with LF line ends and one final newline. JSON has two-space indentation, and each object keeps the key order that the converter wrote. The `fixtureHash` of a freeze is the SHA-256 of the bytes of a fixture, so Biome does not format `real/manifests/` and `real/samples/`.
-- **Manifest.** It holds what a person needs to rebuild and verify a fixture without its text: `name`, `seed` and `sample` (`committed` or `manifest-only`); `datasets`, each with `id`, `name`, `host` (`huggingface`, `github` or `web`), `repo`, `revision`, `license`, `licenseUrl`, `attribution` and `files` (`{ path, sha256, bytes }` of each file read); and `fixtures`, each with `recipe`, `version` (the version of the template, as text), `mapping`, `rubricSha256`, `fixtureSha256`, `rules` (the filters, caps and counts, as JSON) and `cases`. A case has `id`, `split`, `group`, `label` and `fields`: the SHA-256 of each text of the case, a string in `evalCase.input`, `evalCase.expected`, `output`, `spans` or `rationale`, by its path (`output.retrievedContexts.0`). Hashes are lowercase hexadecimal without a prefix.
+- **Manifest.** The manifest supports fixture verification without dataset text.
+
+  | Root field | Meaning                         |
+  | ---------- | ------------------------------- |
+  | `name`     | Dataset-conversion name.        |
+  | `seed`     | Split-selection seed.           |
+  | `sample`   | `committed` or `manifest-only`. |
+  | `datasets` | Dataset records below.          |
+  | `fixtures` | Fixture records below.          |
+
+  | Dataset field                          | Meaning                                |
+  | -------------------------------------- | -------------------------------------- |
+  | `id`, `name`                           | Source identity and name.              |
+  | `host`                                 | `huggingface`, `github` or `web`.      |
+  | `repo`, `revision`                     | Source repository and pinned revision. |
+  | `license`, `licenseUrl`, `attribution` | Source terms and credit.               |
+  | `files`                                | Input-file records.                    |
+  | `files[].path`                         | Source file path.                      |
+  | `files[].sha256`, `files[].bytes`      | File hash and byte count.              |
+
+  | Fixture field                   | Meaning                           |
+  | ------------------------------- | --------------------------------- |
+  | `recipe`                        | Metric recipe ID.                 |
+  | `version`                       | Template version as text.         |
+  | `mapping`                       | Mapping identity.                 |
+  | `rubricSha256`, `fixtureSha256` | Rubric and fixture hashes.        |
+  | `rules`                         | Filters, caps and counts as JSON. |
+  | `cases`                         | Case records below.               |
+
+  | Case field                      | Meaning                                          |
+  | ------------------------------- | ------------------------------------------------ |
+  | `id`, `split`, `group`, `label` | Case identity, split, grouping and stored label. |
+  | `fields`                        | SHA-256 of each text field, keyed by its path.   |
+
+  Text fields can be strings in `evalCase.input`, `evalCase.expected`, `output`, `spans` or `rationale`. Paths include indexes, such as `output.retrievedContexts.0`. Hashes are lowercase hexadecimal without a prefix.
+
 - **Notice.** `NOTICE` is plain text. It says that the texts belong to their authors under the licenses below, and lists each dataset with its name, source URL, revision, license, license URL and credit line.
 - **Verification.** A run refuses a manifest that differs from the committed one, unless it has `--rewrite-manifest`. `--check` rebuilds everything and compares it with the committed manifest and samples, byte for byte, and writes nothing.
 

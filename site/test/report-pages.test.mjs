@@ -82,8 +82,9 @@ test('the report pages link back to a page that the site makes', () => {
   assert.match(withBackLink('<body>\n<main>\n'), new RegExp(`href="${BASE}/${HISTORY_PAGE}/"`));
 });
 
-test('the page "History and reports" shows one report, and the page of each example shows its own', () => {
-  const shown = framedReports(pages.get(`${HISTORY_PAGE}.md`));
+test('report evidence and each example show their HTML reports; the procedure stays short', () => {
+  assert.deepEqual(framedReports(pages.get(`${HISTORY_PAGE}.md`)), []);
+  const shown = framedReports(pages.get('guide/an-example-report.md'));
   assert.deepEqual(shown, [reportUrl('compare-models')]);
   for (const [name, { history, command }] of Object.entries(REPORTS)) {
     if (command === 'compare') continue;
@@ -119,8 +120,12 @@ test('a block gets a box around its text and a frame after it, and nothing else 
 });
 
 test('comparison comments keep their text box but get no HTML link or iframe', () => {
-  const page = pages.get('guide/what-a-reviewer-sees-on-a-pull-request.md');
-  assert.ok(page, 'the reviewer outcomes section has a stable page');
+  assert.ok(
+    pages.has('guide/what-a-reviewer-sees-on-a-pull-request.md'),
+    'the reviewer outcome summary has a stable page',
+  );
+  const page = pages.get('evidence/pr-outcomes.md');
+  assert.ok(page, 'the full comments have an evidence page');
   assert.deepEqual(framedReports(page), []);
   for (const name of comparisons) {
     const source = `<!-- report:start ${name} -->\ncomment\n<!-- report:end -->\n`;

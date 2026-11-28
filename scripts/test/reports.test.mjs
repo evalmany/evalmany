@@ -311,8 +311,11 @@ describe('runReport comparisons', () => {
 });
 
 describe('reviewer outcome summary', () => {
+  // The guide holds the summary table; the generated comments live on the evidence page.
   const source = readFileSync(new URL('../../docs/guide.md', import.meta.url), 'utf8');
-  const blocks = findBlocks(source, 'docs/guide.md');
+  const OUTCOMES = 'examples/history/outcomes/README.md';
+  const page = readFileSync(new URL(`../../${OUTCOMES}`, import.meta.url), 'utf8');
+  const blocks = findBlocks(page, OUTCOMES);
 
   it.each([
     {
@@ -355,7 +358,7 @@ describe('reviewer outcome summary', () => {
       expect(cells[3]).toBe(next);
       const block = blocks.find(({ name }) => name === report);
       expect(block).toBeDefined();
-      const comment = source.slice(block.from, block.to);
+      const comment = page.slice(block.from, block.to);
       expect(comment).toContain(`Gate failed: ${cells[1].replaceAll('`', '')}.`);
       for (const text of recorded) expect(comment).toContain(text);
     },

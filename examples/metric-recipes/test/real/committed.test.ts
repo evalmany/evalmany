@@ -119,7 +119,7 @@ describe('the committed manifests', () => {
 });
 
 describe('the commands of the README', () => {
-  const readmeFile = fileURLToPath(new URL('../../README.md', import.meta.url));
+  const readmeFile = fileURLToPath(new URL('../../results/README.md', import.meta.url));
 
   it('read each set where its converter writes it: committed sets from real/samples, manifest-only sets from eval-results/real', async () => {
     const readme = await readFile(readmeFile, 'utf8');
@@ -146,7 +146,7 @@ describe('the commands of the README', () => {
 });
 
 describe('the numbers of the README', () => {
-  const readmeFile = fileURLToPath(new URL('../../README.md', import.meta.url));
+  const readmeFile = fileURLToPath(new URL('../../results/README.md', import.meta.url));
   const formatted = (value: number) => value.toLocaleString('en-US');
 
   /** Items, calls and splits of only the datasets of the requested wave. */

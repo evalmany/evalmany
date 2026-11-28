@@ -45,7 +45,7 @@ The tagged cases and the set check still fail it. The former pooled-trial interv
 
 - `priority` checks categories in the order billing, account, bug, other. `first-match` takes the keyword that appears first, so it routes `crash-and-charge` and `feature-and-login` to the wrong category.
 - The eval runs three trials and does not stop early. Each run records the routing rule as `config.revision`. The command writes to a temporary folder and deletes it when it ends: these runs never enter `eval-results/` or the pull-request gate.
-- [check.yml](../../.github/workflows/check.yml) makes the same comparison for each pull request: the replayed evals of the pull request against those of its base. [evals.yml](../../.github/workflows/evals.yml) runs manually, saves live histories on the `eval-history` branch, and costs money. See [History and reports](../../docs/guide.md#history-and-reports) and the [regression rule](../../packages/cli/README.md#the-regression-rule).
+- When enabled, [check.yml](../../.github/workflows/check.yml) compares the replayed head and base runs for each pull request. See [Development](../../CONTRIBUTING.md#development) for the repository's current CI status. [evals.yml](../../.github/workflows/evals.yml) runs manually, saves live histories on the `eval-history` branch, and costs money. See [History and reports](../../docs/guide.md#history-and-reports) and the [regression rule](../../packages/cli/README.md#the-regression-rule).
 
 For the complete generated comments and the next reviewer action, see [What a reviewer sees on a pull request](../../docs/guide.md#what-a-reviewer-sees-on-a-pull-request). The [offline outcomes fixtures](outcomes/README.md) include a quality regression, HTTP 503 and a replay miss after a prompt edit.
 

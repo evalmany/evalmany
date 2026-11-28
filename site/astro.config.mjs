@@ -8,6 +8,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 import { hasPublicPost } from './scripts/blog.mjs';
 import { repoContent } from './scripts/integration.mjs';
 import { taglineOf } from './scripts/landing.mjs';
+import { sidebar } from './scripts/navigation.mjs';
 import { BASE, BRANCH, GITHUB_URL, SITE_URL, siteUrl } from './scripts/repo.mjs';
 
 // The description of the site is the tagline of the README, so the words live in one place.
@@ -40,35 +41,7 @@ export default defineConfig({
       editLink: { baseUrl: `${GITHUB_URL}/edit/${BRANCH}/site/` },
       customCss: ['./src/styles/custom.css'],
       components: { SiteTitle: './src/components/SiteTitle.astro' },
-      sidebar: [
-        { slug: 'requirements-and-install', label: 'Requirements and install' },
-        { slug: 'before-the-first-release', label: 'Before the first release' },
-        { label: 'Guide', collapsed: true, items: [{ autogenerate: { directory: 'guide' } }] },
-        {
-          label: 'Examples',
-          collapsed: true,
-          items: [{ autogenerate: { directory: 'examples' } }],
-        },
-        { slug: 'migrating', label: 'Migrating' },
-        { slug: 'comparison', label: 'Tool comparison' },
-        { slug: 'comparison/deepeval-checklist', label: 'DeepEval metric checklist' },
-        {
-          label: 'Reference',
-          collapsed: true,
-          items: [
-            { slug: 'reference', label: 'Packages' },
-            {
-              label: 'TypeScript',
-              items: [{ autogenerate: { directory: 'reference/typescript' } }],
-            },
-            { label: 'Python', items: [{ autogenerate: { directory: 'reference/python' } }] },
-          ],
-        },
-        { label: 'Design', collapsed: true, items: [{ autogenerate: { directory: 'design' } }] },
-        { slug: 'reports-and-ci', label: 'Reports and CI' },
-        { slug: 'use-something-else-when', label: 'When to use something else' },
-        { slug: 'contributing', label: 'Contributing' },
-      ],
+      sidebar,
       plugins: [
         // Starlight cannot inspect the custom home page. Exclude only its known link targets.
         starlightLinksValidator({

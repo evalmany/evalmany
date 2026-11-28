@@ -67,7 +67,7 @@ A first pull-request gate, in order:
 4. [Set checks](#set-checks-and-thresholds): requirements on the whole run.
 5. [History and reports](#history-and-reports), then [Gate a pull request](#gate-a-pull-request): compare each pull request with its base.
 
-[Advanced](#advanced) has cases from files, a database or a model, agent sessions and black-box evals.
+Advanced procedures cover [case files](#cases-from-a-file), [database rows](#cases-from-a-database-or-api), [agent sessions](#agent-sessions) and [black-box evals](#level-3-a-black-box-eval).
 
 ## The levels
 
@@ -202,11 +202,11 @@ Infrastructure is `error`; every other throw is `fail` with its message as the r
 
 Use a trial policy when output can vary between otherwise identical calls.
 
-- Four fields set the policy, at the top level of `defineEval` or `describeEval` (there is no `policy` key): `trials`, `verdict`, `earlyStop` and `errorRetries`. The [core reference](../packages/core/README.md#trialpolicy) has the defaults and the validation rules.
+- Set `trials`, `verdict`, `earlyStop` and `errorRetries` at the top level of `defineEval` or `describeEval`; there is no `policy` key. The [core reference](../packages/core/README.md#trialpolicy) has defaults and validation rules.
 - `verdict` is `'all'`, `'majority'` or `{ atLeast: n }`, counted over `trials`. `earlyStop` stops when the remaining trials cannot change the verdict. `errorRetries` adds trials for infrastructure errors only; errors never count toward `trials`.
 - `ctx.skip(reason)` is not a trial. Before a verdict it skips the case; after a verdict it keeps the verdict. Its tokens still count toward a token budget.
 - A case that needs another bar gets its own eval with a distinct name, not a per-case policy: `describeEval('support-triage-strict', { task, trials: 20, verdict: { atLeast: 16 } }, declare)`. Each eval is its own run and report series. To compare runs, use the same `trials` and `earlyStop: false`: early stop biases multi-trial rates.
-- pass@k (at least one of k trials passes) and pass^k (all k pass) come from the trials that a run recorded: `npx trialkit report <dir> --k 1,3` and `npx trialkit compare <base> <head> --k 1,3` show them for each case and in total. They need fixed trials: with `earlyStop` on and `trials` above 1 the CLI prints "not computed" instead of a number, because where a case stops depends on its outcomes. They are not a gate. To gate at k = `trials`, use the verdict: `verdict: 'all'` is pass^k and `verdict: { atLeast: 1 }` is pass@k. The [CLI reference](../packages/cli/README.md) has the output, and the estimators are `passAtK` and `passHatK` of `@trialkit/core` (`pass_at_k`, `pass_hat_k` in Python).
+- Use `--k 1,3` with `report` or `compare` to show pass@k and pass^k. pass@k estimates whether any of k trials pass. pass^k estimates whether all k pass. These estimates require fixed trials; for multiple trials, set `earlyStop: false`. The CLI does not gate on them. Use the case verdict to gate at k = `trials`: `'all'` for pass^k or `{ atLeast: 1 }` for pass@k. The [statistics reference](../packages/core/README.md#statistics) lists estimator functions.
 
 ### What a majority verdict tells you
 
@@ -320,7 +320,7 @@ export const preference = pairwiseJudge({
 - Score it with `await score(preference, { request, baseline, candidate })`. The judge asks twice, with each response first once; when the two answers disagree, the result is a `tie`, and `data.orderConsistent` is `false`.
 - The score is 1 when the candidate wins, 0.5 for a tie and 0 when the baseline wins. By default a tie passes, including an order-flip tie; `passLabel` (`pass_label` in Python) changes the rule. A judge that always prefers one position gives only passing ties, inflating trial pass rates. Calibrate it on labeled pairs and read `orderConsistent`. The CLI's separate not-worse rate excludes recorded order flips.
 
-### Calibrate before you trust a judge
+## Calibrate before you trust a judge
 
 Use calibration before a judge affects an engineering decision.
 
@@ -344,14 +344,14 @@ expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
 ```
 
 - Labels are human decisions: a boolean for a rubric judge, a string for a classifier. They are not case `expected` values.
-- Read agreement with Cohen's kappa: a judge that always passes can agree often and still have kappa 0. Read `agreementInterval`, the 95% interval of `agreement`, next to it: 6 of 6 agree gives 0.61 to 1, so a small set cannot show 100%. A gate on its `low` bound fails when few cases ran, and when every case errored: a judge that agrees on every case needs 9 of them for 0.7 and 35 for 0.9. Gate on `kappaInterval.low` too: an always-pass judge on labels that are 19 of 20 passes has an agreement interval from 0.76, but kappa 0 and a kappa interval that starts below 0.
-- `report.judge` records the `template`, `model`, `promptHash`, `settingsHash` and `promptSource` of the judge. Compare it with `data.judge` of the scores of your eval to check that they came from the calibrated configuration. `calibrate` rejects verdicts that come from more than one judge.
+- Read agreement and Cohen's kappa together. An always-pass judge can have high agreement and kappa 0. Gate on `agreementInterval.low` and `kappaInterval.low`. See the [calibration contract](../spec/calibration.md#calibration-report) for sample-size examples and interval assumptions.
+- Compare `report.judge` with the eval scores before reusing calibration. The [judge reference](../packages/judge/README.md#calibrate) lists text and decision identity fields.
 - Label real outputs with the judge hidden, include boundary cases, reserve a holdout set and calibrate again after a rubric, template or judge-model change.
-- `calibrate(judge, labeled, { repeats: 3 })` scores each output three times and adds `report.stability`: the share of outputs whose verdicts were all the same, with a 95% interval, and the cases that flipped. Agreement still uses the first call. A judge that flips on the same output makes a trial verdict noisy before the task is.
+- Use `calibrate(judge, labeled, { repeats: 3 })` to check variance on fixed outputs. Inspect `report.stability`; its [contract](../spec/calibration.md#stability) defines the counts and error rules.
 
 Use recorded judge replies in CI. The [judge reference](../packages/judge/README.md#calibrate) explains calibration reports and classifier labels.
 
-### Optional metric recipes
+## Optional metric recipes
 
 Use a built-in metric when code cannot decide entailment, relevance, observed completion or a conversational obligation. The metric fixes the prompt and you supply typed evidence. These are trialkit definitions, not DeepEval-compatible numbers.
 
@@ -428,42 +428,29 @@ npx trialkit report eval-history --by model --format markdown
 npx trialkit compare eval-history eval-results --format markdown --out comparison.md --fail-on-regression
 ```
 
-- Keep one file per run in a branch, bucket or CI artifact. Label runs with `model`: `trialkit compare` pairs runs by eval name and `--by` series (default `model`), and leaves out a case whose input changed. [`examples/compare-models`](../examples/compare-models) compares models this way.
-- Tag the cases that must not get worse: `it(name, { tags: ['regression'] }, body)` (Python: `@eval_case(tags=["regression"])`). The gate fails when a tagged case stops passing.
-- Reports show run trends with 95% intervals, case consistency, score histograms and flips, and warn when a dataset, policy, scorer version or judge changes. The HTML report holds case inputs and outputs: without `--out`, it lands in the project folder as `trialkit-report.html`, so write it under the ignored `eval-results/`.
-- `--fail-on-regression` gates tagged pass-to-fail flips, failed set-check changes and a negative paired case-mean interval for quality. It fails separately for any errored head case or check, coverage below 80% of baseline verdict cases, incomplete head runs and removed gated cases. Untagged flips are shown but do not gate; fixed-trial flips get a per-case Fisher p-value. If either side stops cases early, the paired interval is unavailable; the other rules still gate.
+Keep one JSONL file per run in a branch, bucket or CI artifact. Label runs with `model` so reports and comparisons can group them. [`examples/compare-models`](../examples/compare-models) shows a model comparison.
 
-A missing base fails the command unless you pass `--allow-missing-base`, which suits the first run of a history. A head series without a base is `notCompared`, and `compare` exits 1 when nothing compared. See the [CLI reference](../packages/cli/README.md) and [`examples/history`](../examples/history), which gates a pull request. The [comment action](../action/README.md) posts `comparison.md` to the pull request as one comment that each push updates; pin it by commit SHA.
+Reports show trends, case consistency, score histograms and flips. They warn when a dataset, policy, scorer version or judge changes. Keep HTML private: it contains case inputs and outputs. Write it under the ignored `eval-results/` folder.
 
-The comparison starts with coverage per eval and in total: compared baseline verdict cases,
-changed inputs, removed cases, added cases and uncounted head verdicts. `--min-coverage` sets
-the floor (default `0.8`, finite and in `(0, 1]`). Use `--allow-dataset-change` only for deliberate
-input changes or removals; the retained cases must meet the floor. It never accepts no compared
-cases, lost verdicts, errors, tagged removals or partial runs.
+Read [An example report](#an-example-report) for a complete generated report and its interpretation.
 
-The comment counts failed series and names the causes: quality regression, errors
-(infrastructure, misuse or unclassified), coverage and cost. Each error shows its recorded class
-and a short first-line message, without stacks or local paths. An outage or replay miss is an
-error, not a quality regression. Old histories without `errorClass` stay unclassified.
+Read the comparison's coverage line before its rates. The summary separates quality regression, errors, coverage and cost. An outage or replay miss is an error, not a quality regression. The [regression rule](../packages/cli/README.md#the-regression-rule) owns the exact conditions, exceptions and statistical limits.
 
-The rate gate gives each unique case one observation: its head-minus-base trial pass rate.
-Its deterministic, approximate 95% paired interval concerns new independent cases from this
-dataset, not trial noise on the fixed cases. Repeating six deterministic cases three times still
-gives six observations, not 18. Rates show cases and trials together. The
-[CLI statistics reference](../packages/cli/README.md#the-regression-rule) gives the Agresti–Min
-method, the fractional-rate extension and the correlated-trial simulation's coverage and power.
-Pooled pass rates are descriptive; they do not control the rate gate. Text and JSON keep them;
-Markdown comments show only the paired rate table.
+To require a case to keep passing, tag it with `it(name, { tags: ['regression'] }, body)` or Python's `@eval_case(tags=["regression"])`. See the [offline history example](../examples/history).
 
-### Gate a pull request
+## Gate a pull request
 
 `npx trialkit init` writes a GitHub workflow with these choices ([what it writes](../packages/cli/README.md#init)). Make the same ones in another CI system:
 
-- **Base.** `compare` needs runs of the base commit. Replay its evals in the same job, from its own recordings: no key and no stored history. Or keep past runs in a branch or an artifact, and name that folder as the base. The first run has no base: `--allow-missing-base`, above.
-- **Head.** Run the evals with `continue-on-error` (`|| true` in a shell), then run `compare` even when they failed (`if: ${{ !cancelled() }}` on GitHub). A failed case fails the eval step, and the job would stop before `compare`.
-- **Gate.** The `compare` step decides, not the eval step. Any failed case fails the eval step, an untagged flip included; `compare` lists that flip and passes. Mark a known failure with `xfail` to keep the eval step green.
+- **Base.** Replay the base commit's evals from its own recordings in the same job. No API key or stored history is needed. Or name saved base runs from a branch or artifact. Baseline preparation must succeed.
+- **Head.** Run the evals with `continue-on-error` (`|| true` in a shell), then run `compare` even when they failed (`if: ${{ !cancelled() }}` on GitHub).
+- **Gate.** Make the `compare --fail-on-regression` step required, not the eval step. Use the [regression rule](../packages/cli/README.md#the-regression-rule) to choose tags and options.
 
-### Gate a config change
+### Dataset changes
+
+Read the coverage line before accepting an intentional input edit or case removal. In the generated workflow, add the PR label `dataset-change`; this supplies `--allow-dataset-change` and reruns the comparison. The [regression rule](../packages/cli/README.md#the-regression-rule) defines what this option accepts.
+
+## Gate a config change
 
 Use `config` when the setting under test lives outside the code.
 
@@ -473,7 +460,7 @@ npx trialkit compare history history --by config --base-config sha256:<12-hex> -
 
 `config` is a JSON record in `RunStarted`, not an applied setting. Group reports with `--by config` or a field such as `--by config.effort`; a comparison lists changed config fields without treating them as a regression. Keep secrets out of it. [`examples/config-from-db`](../examples/config-from-db) shows the pattern, and its [studio](../packages/studio/README.md) (alpha, parked) edits the candidate before the gate sees it.
 
-### An example report
+## An example report
 
 The report below is generated from the committed history of [`examples/compare-models`](../examples/compare-models). The example READMEs show the other reports: [`support-triage`](../examples/support-triage/README.md), [`config-from-db`](../examples/config-from-db/README.md) and the [routing report](../examples/compare-models/README.md#routing) of `compare-models`.
 
@@ -485,11 +472,11 @@ The `replay:` rows track judge tokens and cost only. Their 100% judge share excl
 
 The output of `trialkit report examples/compare-models/history/compare-classify --by model --format markdown`, without its `Source JSONL` lines:
 
-#### trialkit report
+### trialkit report
 
 1 eval, 6 runs, from 2026-11-02 03:28 to 2026-11-23 10:48 UTC. Series by model.
 
-##### compare-classify
+#### compare-classify
 
 | Series                            | prompt | Runs | Cases           |                    Case pass rate (95% CI) |                   Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-------------------------------- | :----- | ---: | :-------------- | -----------------------------------------: | -----------------------------------------: | :---- | -----------: | ---------: | :--------------- |
@@ -513,7 +500,7 @@ No flips since the previous completed run of each series.
 
 ## What a reviewer sees on a pull request
 
-The pull-request comment uses the Markdown from `trialkit compare --format markdown`. These examples use the same baseline and three different heads, generated [offline from a fake provider and a cassette](../examples/history/outcomes/README.md); none makes a paid call.
+The pull-request comment uses the Markdown from `trialkit compare --format markdown`. The [complete comments and reproduction commands](../examples/history/outcomes/README.md) use one baseline and three heads from a fake provider and a cassette. No command makes a paid call.
 
 | Outcome                         | `Gate failed:` categories           | Key evidence                                       | What to do next                                                            |
 | ------------------------------- | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -521,152 +508,8 @@ The pull-request comment uses the Markdown from `trialkit compare --format markd
 | Provider outage                 | `errors (infrastructure), coverage` | HTTP 503 from the provider.                        | Re-run when the provider is back.                                          |
 | Replay miss after a prompt edit | `errors (infrastructure), coverage` | HTTP 404: no matching recording; inputs unchanged. | A person records the new request, commits the cassette and compares again. |
 
-For a coverage failure caused by deliberate input changes or removals, a reviewer reads the coverage line and adds the PR label `dataset-change` in workflows generated by `trialkit init`; this enables `--allow-dataset-change` without hiding coverage or waiving lost verdicts.
+For intentional dataset edits, follow [Dataset changes](#dataset-changes). Read the [full comments](../examples/history/outcomes/README.md#regression) for the evidence behind each outcome.
 
-### Regression
-
-<!-- report:start pr-regression -->
-
-<!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/regression. Do not edit it: change the history. -->
-
-The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression`:
-
-#### trialkit compare
-
-Total coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
-
-- pr-outcomes · local:fake-model: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
-
-1 eval compared; 1 series failed the gate: quality regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
-
-##### pr-outcomes · local:fake-model
-
-Coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
-
-Gate failed: quality regression. 1 case tagged regression changed from pass to fail (refund).
-
-- Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
-- Head: run pr-outcomes-regression, started 2026-11-27 00:01 UTC
-
-1 case changed outcome (outcome, passed / counted trials), gate failures first:
-
-| Case   | Base       | Head       | Kind                   |
-| :----- | :--------- | :--------- | :--------------------- |
-| refund | pass (3/3) | fail (0/3) | regression (p = 0.050) |
-
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
-
-Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
-
-| Scope          |                       Base |                      Head |              Change (95% CI) |
-| :------------- | -------------------------: | ------------------------: | ---------------------------: |
-| All cases      | 100.0% (3 cases, 9 trials) | 66.7% (3 cases, 9 trials) |    -33.3 pp (-72.6 to +32.6) |
-| Tag regression |  100.0% (1 case, 3 trials) |   0.0% (1 case, 3 trials) | -100.0 pp (-100.0 to +100.0) |
-
-<!-- report:end -->
-
-`quality regression` means the tagged `refund` case now fails, even though the paired interval alone does not fail the gate. Fix the change or justify the regression in review; do not re-run hoping for green.
-
-### Provider outage
-
-<!-- report:start pr-provider-outage -->
-
-<!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/provider-outage. Do not edit it: change the history. -->
-
-The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/provider-outage --by model --format markdown --fail-on-regression`:
-
-#### trialkit compare
-
-Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
-
-- pr-outcomes · local:fake-model: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
-
-1 eval compared; 1 series failed the gate: errors (infrastructure), coverage. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
-
-##### pr-outcomes · local:fake-model
-
-Coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
-
-Gate failed: errors (infrastructure), coverage. 1 case ended in error in head (login); baseline coverage 66.7% is below 80.0%.
-
-- Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
-- Head: run pr-outcomes-provider-outage, started 2026-11-27 00:01 UTC
-
-Cases that did not pass or fail in both runs, so the rates leave them out: login.
-
-1 case changed outcome (outcome, passed / counted trials), gate failures first:
-
-| Case  | Base       | Head                 | Kind    |
-| :---- | :--------- | :------------------- | :------ |
-| login | pass (3/3) | error (0/0, 1 error) | errored |
-
-Errors recorded in head:
-
-| Case or check | Error                                                 |
-| :------------ | :---------------------------------------------------- |
-| case login    | infrastructure: Error: HTTP 503: Provider unavailable |
-
-Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
-
-| Scope          |                       Base |                       Head |           Change (95% CI) |
-| :------------- | -------------------------: | -------------------------: | ------------------------: |
-| All cases      | 100.0% (2 cases, 6 trials) | 100.0% (2 cases, 6 trials) |   0.0 pp (-49.0 to +49.0) |
-| Tag regression |  100.0% (1 case, 3 trials) |  100.0% (1 case, 3 trials) | 0.0 pp (-100.0 to +100.0) |
-
-<!-- report:end -->
-
-`errors (infrastructure)` names the HTTP 503 recorded for `login`: the former verdict became `error`, not `fail`, and the lost verdict also lowers coverage. Re-run when the provider is back; this is not a quality regression.
-
-### Replay miss after a prompt edit
-
-<!-- report:start pr-replay-miss -->
-
-<!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/replay-miss. Do not edit it: change the history. -->
-
-The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/replay-miss --by model --format markdown --fail-on-regression`:
-
-#### trialkit compare
-
-Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
-
-- pr-outcomes · local:fake-model: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
-
-1 eval compared; 1 series failed the gate: errors (infrastructure), coverage. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
-
-##### pr-outcomes · local:fake-model
-
-Coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
-
-Gate failed: errors (infrastructure), coverage. 1 case ended in error in head (login); baseline coverage 66.7% is below 80.0%.
-
-- Base: run pr-outcomes-base, started 2026-11-27 00:00 UTC
-- Head: run pr-outcomes-replay-miss, started 2026-11-27 00:01 UTC
-- Config that differs: loginPrompt: Return the support category. → sha256:90af85a144c0…
-
-Cases that did not pass or fail in both runs, so the rates leave them out: login.
-
-1 case changed outcome (outcome, passed / counted trials), gate failures first:
-
-| Case  | Base       | Head                 | Kind    |
-| :---- | :--------- | :------------------- | :------ |
-| login | pass (3/3) | error (0/0, 1 error) | errored |
-
-Errors recorded in head:
-
-| Case or check | Error                                                                                                            |
-| :------------ | :--------------------------------------------------------------------------------------------------------------- |
-| case login    | infrastructure: Error: HTTP 404: {"error":{"message":"No recording matches POST https://outcomes.invalid\[path\] |
-
-Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
-
-| Scope          |                       Base |                       Head |           Change (95% CI) |
-| :------------- | -------------------------: | -------------------------: | ------------------------: |
-| All cases      | 100.0% (2 cases, 6 trials) | 100.0% (2 cases, 6 trials) |   0.0 pp (-49.0 to +49.0) |
-| Tag regression |  100.0% (1 case, 3 trials) |  100.0% (1 case, 3 trials) | 0.0 pp (-100.0 to +100.0) |
-
-<!-- report:end -->
-
-`errors (infrastructure)` names the replay 404: the app's login prompt changed, but the case input and its hash did not, so the new model request has no recorded reply. Have a person run the app's documented `pnpm record` command with its provider key ([the paid command in `examples/minimal`](../examples/minimal/README.md)), commit the cassette and let the comparison run again.
 
 
 ## Python
@@ -681,11 +524,7 @@ Use pytest when your app is Python and you want the same trial policies, JSON Li
 
 See [`pytest-trialkit`](../python/pytest/README.md), [`trialkit-core`](../python/core/README.md), [`trialkit-scorers`](../python/scorers/README.md) and [`trialkit-judge`](../python/judge/README.md) for options, defaults and fake-model tests.
 
-## Advanced
-
-A first gate does not need these topics.
-
-### Cases from a file
+## Cases from a file
 
 Use a reviewed file when a test and a script share cases.
 
@@ -711,7 +550,7 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 });
 ```
 
-### Cases from a database or API
+## Cases from a database or API
 
 Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases for `it.for`, as above. It reads no file.
 
@@ -724,12 +563,12 @@ const cases = casesFromRows(await db.query('select id, input, expected from eval
 ```
 
 - `source` names the origin in error messages (`tickets table: row 3: <reason>`); `lines` (one for each row) gives `source:line` instead.
-- Query before `describeEval`: Vitest, `node:test` and Jest in ESM mode (`node --experimental-vm-modules`) accept top-level `await`. Jest in CommonJS mode has none, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file before the tests start (a Jest `globalSetup` module, or a script that runs before pytest) and read it with a synchronous reader: `readCases`, `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
+- Load rows before declaring the eval. Vitest, `node:test` and ESM Jest can use top-level `await`; ESM Jest needs `node --experimental-vm-modules`. CommonJS Jest and pytest need a file snapshot before collection. Create it in Jest `globalSetup` or a script before pytest. Read it with a synchronous case reader.
 - Select only case fields in the query: any other column is an error.
 
 See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). The alpha [studio](../packages/studio/README.md) can edit these cases on a page and run them.
 
-### Draft cases with a model
+## Draft cases with a model
 
 Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real cases and want more to review. It asks a model once for `count` new candidates, from seed cases, source documents or a description, and returns rows. `writeCases` (from `@trialkit/cases/write`) saves them as a YAML or JSON Lines draft. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
 
@@ -738,13 +577,13 @@ Use `generateCases` (from `@trialkit/judge/generate`) when you have a few real c
 
 The [TypeScript](../packages/judge/README.md#generate-cases) and [Python](../python/judge/README.md#generate-cases) references have the code, options, limits and errors.
 
-### Draft cases from production traces
+## Draft cases from production traces
 
 Use `trialkit cases from-traces --error` to select traces that have an error span from an OTLP/JSON, Phoenix or Langfuse export. Without a filter, every trace matches, up to the default limit of 50. For exports with GenAI evaluation events, `--score-below` also selects low scores. Langfuse scores are a separate export and are not read by this option. Supply a redaction module, or explicitly opt out with `--no-redact`. The command writes a draft and a separate evidence file with the observed output and spans; it does not turn a potentially wrong answer into `expected`. Review both before committing.
 
 The [CLI reference](../packages/cli/README.md#cases-from-trace-exports) lists the flags. The [TypeScript](../packages/cases/README.md#cases-from-traces) and [Python](../python/cases/README.md#cases-from-traces) APIs also accept custom pickers and redactors.
 
-### Agent sessions
+## Agent sessions
 
 Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.
 
@@ -787,7 +626,7 @@ export const policy = toolPolicy({
 
 Use it like any scorer: `await score(policy, await run('Where is order 42?'))`. A missing span list is missing evidence, not a passing policy; a recorded model-only session has zero tool calls. Compare `toolCallsOf(ctx.spans)` and `modelCallsOf(ctx.spans)` by their `index` values only after confirming that both calls exist: order proves recording order, not semantic use. See the [scorers](../packages/scorers/README.md) and [judge](../packages/judge/README.md) references.
 
-#### Import existing OpenTelemetry spans
+### Import existing OpenTelemetry spans
 
 Use the converter when your app already collects finished SDK spans locally.
 
@@ -804,7 +643,7 @@ Give the app's tracer provider a local span collector: trialkit registers no glo
 
 To send eval spans through your app's tracer, use the OpenTelemetry reporter. The [TypeScript](../packages/report-otel/README.md#send-to-langfuse) and [Python](../python/report-otel/README.md#send-to-langfuse) references show Langfuse and Arize Phoenix exporter setup. Outcomes and scores remain custom span attributes, not backend evaluation records; keep JSONL for trialkit reports and comparisons.
 
-### Level 3: a black-box eval
+## Level 3: a black-box eval
 
 Use a black-box eval when a change crosses steps, or when you need what users see: measure the product through the same interface as a user.
 
@@ -835,7 +674,7 @@ async function callTriage(url: string, ticket: string, ctx: TrialContext) {
 
 [`examples/blackbox`](../examples/blackbox) and the [support-triage black-box eval](../examples/support-triage/evals/triage.blackbox.ts) show health checks, shape validation and replay.
 
-### Choose the level
+## Choose the level
 
 Use this path when a black-box failure needs a durable fix.
 

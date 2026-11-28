@@ -53,13 +53,15 @@ test_capital_cities.py::set checks PASSED
 
 - `eval_run` and `eval_score` are fixtures; no asyncio plugin is needed. [Annotate them](#the-fixtures-eval_run-and-eval_score) with `RunFixture` and `AsyncRunFixture`.
 - Each run writes a JSON Lines file to `eval-results/`, the default of `reporters`. The file holds every input and output: add the folder to `.gitignore`.
-- `early_stop=False` runs every trial, so that runs compare like with like. `labels` name the series that the `trialkit` CLI reports and compares by. Run `uvx trialkit report eval-results --format markdown` without Node.js ([Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md)). HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
-- pytest counts the cases before the plugin adds `set checks`, so its header says `collected 2 items` while its summary says `3 passed`.
-- Coming from TypeScript? See [Differences from TypeScript](#differences-from-typescript).
+- `early_stop=False` runs every trial. `labels` identify the series that reports and comparisons group together.
 
 ## The test form: `describe_eval`
 
 `describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. A marked module or class is one eval with one run; each test function in it is a case. The closest mark wins, so a nested class with its own mark is a separate eval. A mark on a function, two marks on one scope, or a marked scope with no test fails collection. Two evals in one file need different names or labels, in both forms (`config` and the `name` option of `eval_suite` do not count).
+
+pytest counts cases before the plugin adds `set checks`. In the example, the header says `collected 2 items` and the summary says `3 passed`. See [Differences from TypeScript](#differences-from-typescript) for runner differences.
+
+Run `uvx trialkit report eval-results --format markdown` without Node.js ([Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md)). HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
 
 - `name` is the eval name and the dataset id. `task` is a plain or async function of `(input)` or `(input, ctx)`.
 - Policy, as in [`EvalDefinition`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#definitions): `trials=1`, `verdict="all"` (`"majority"`, or `AtLeast(n)` from `trialkit.core`), `early_stop=True`, `error_retries=0`, `checks=()`. Check names must be unique, and checks add a `set checks` test.

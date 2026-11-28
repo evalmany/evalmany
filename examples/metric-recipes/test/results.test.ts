@@ -37,7 +37,7 @@ const summaries = [summary, wave2];
 const currentEntries = summaries.flatMap(({ entries }) =>
   entries.filter(({ status }) => status !== 'superseded'),
 );
-const readme = await read('../README.md');
+const readme = await read('../results/README.md');
 const modelModule = await read('../model-module.md');
 const comparison = JSON.parse(await read('../../../docs/comparison.json')) as {
   checklists: Record<string, Record<string, { trialkit: { value: string; also?: string[] } }>>;
@@ -647,7 +647,12 @@ describe('the numbers of the README results', () => {
       const heading = /^\*\*(Judge errors|Label\/definition problems) \((\d+)\)\.\*\*/.exec(
         paragraph,
       );
-      const ids = [...paragraph.matchAll(/`(ifeval-[\w-]+)`/g)].map(([, id]) => id as string);
+      const detail =
+        kind === 'Judge errors'
+          ? (review.split('#### Judge-error cases')[1]?.split('**Label/definition problems')[0] ??
+            '')
+          : paragraph;
+      const ids = [...detail.matchAll(/`(ifeval-[\w-]+)`/g)].map(([, id]) => id as string);
       expect(Number(heading?.[2])).toBe(expected);
       expect(ids).toHaveLength(expected);
       if (kind === 'Label/definition problems') {
@@ -923,7 +928,7 @@ describe('the numbers of the comparison data', () => {
         recipes.map((recipe) => (entryOf(recipe, 'haiku') as Entry).holdoutCases).sort(),
       );
       expect(row?.also).toContain(
-        'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#wave-1-results',
+        'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-1-results',
       );
       expect(row?.also).toContain(
         'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json',

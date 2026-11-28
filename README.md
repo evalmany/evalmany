@@ -4,10 +4,15 @@
 
 trialkit runs each eval case as repeated trials with a pass rule in your existing test suite. Use scorers, LLM judges and decision-model judges to check answers, then gate pull requests on regressions. Vitest and pytest are the first-release paths; Jest and `node:test` adapters are also available.
 
-> Pre-release: not published to npm or PyPI yet. Until the first release, [install from a clone](#before-the-first-release).
+> Pre-release: not published to npm or PyPI yet. Run the recorded example from a clone below, or [install built packages in your app](#before-the-first-release).
+> Node.js 22.23.4–24: run `corepack enable pnpm`.
+> Node.js 25 or later: run `npm install --global pnpm@12.16.1`.
 
 ```sh
-npm install --save-dev @trialkit/core @trialkit/vitest vitest
+git clone https://github.com/lzehrung/trialkit && cd trialkit
+pnpm install && pnpm build
+cd examples/minimal
+pnpm test  # offline: replays recorded replies; no API key
 ```
 
 ```ts
@@ -35,7 +40,7 @@ describeEval(
 );
 ```
 
-Run with `npx vitest run --reporter=verbose`: the default reporter shows trial counts for failing cases only.
+Run with `npx vitest run --reporter=verbose`: the default reporter shows trial counts for failing cases only. A majority decides the case; `earlyStop: false` runs all three trials. `labels` identify comparison series, and the `regression` tag marks a case that must keep passing. Use run mode, not watch mode, to avoid repeating evals on each save. Add the results folder, `eval-results/`, to `.gitignore`.
 
 ```text
  ✓ classify.eval.test.ts > classify > double-charge 9ms
@@ -44,13 +49,10 @@ Run with `npx vitest run --reporter=verbose`: the default reporter shows trial c
      ↳ 3/3 trials passed
 ```
 
-Three trials run and a majority (two passes) decides. `earlyStop: false` runs all three, so that runs compare like with like. `labels` name the series that `report` and `compare` pair runs by, and the `regression` tag marks a case that the pull-request gate must not lose.
-
-Use `vitest run`: watch mode repeats every eval on each save. A run writes `eval-results/`; add that folder to `.gitignore`. [`examples/minimal`](examples/minimal) calls a real model with recorded replies.
 
 ## Why trialkit
 
-- **Test and gate.** Keep LLM regression tests in Vitest or pytest. Repeat trials, separate `error` from `fail`, replay recorded model replies in CI, and compare results on pull requests. The gate fails on a regression: for example a tagged case that flips to fail, a former verdict that becomes `error`, a failed set check, a paired case-mean drop whose 95% interval is wholly below zero, or fewer than 80% of baseline verdict cases compared unless the dataset change is accepted. Untagged pass-to-fail flips are listed without failing it. See [the regression rule](packages/cli/README.md#the-regression-rule).
+- **Test and gate.** Keep LLM evals in Vitest or pytest. Replay model replies in CI and compare each pull request with its base. The gate reports quality regressions, errors, coverage and cost separately. Tag cases that must keep passing. See [the regression rule](packages/cli/README.md#the-regression-rule) for the exact conditions.
 - **Choose how to score.** Use scorers, LLM judges or decision-model judges such as TypeSafe Jev and OpenAI Decisions. Use your own model client, or run core without a test runner.
 - **No extra dependencies or platform.** Packages use the tools you already install as peers or Python dependencies. No account, hosted service or telemetry is required. Results are JSON Lines files; reporters are optional. See [Packages](#packages) and [when to use something else](#use-something-else-when).
 
@@ -90,9 +92,9 @@ The [examples](examples) run in the clone, after `pnpm install && pnpm build` fo
 
 ## Start here
 
-- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The other [examples](examples) cover replay, a pull-request gate, an HTTP service, model comparison, drafted cases, metric calibration, [agent sessions](examples/agent), configs from a database and all three levels ([support-triage](examples/support-triage)).
-- [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
-- Leaving OpenAI Evals, [Evalite](docs/migrating.md#from-evalite), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
+- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). The [guide](docs/guide.md) explains scoring and trial policies.
+- Required CI: [replay model replies](docs/guide.md#record-and-replay-model-replies), then [gate a pull request](docs/guide.md#gate-a-pull-request).
+- [Read the first report](#reports-and-ci), then explore [examples](examples) or the [migration notes](docs/migrating.md).
 
 ## Reports and CI
 

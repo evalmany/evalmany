@@ -31,10 +31,8 @@ describeEval(
 ```
 
 - Declare at the top level; run `vitest run`, or select a case with `vitest run -t billing`. Bare `vitest` watches your files and repeats every eval, with its model calls, on each save.
-- `--reporter=verbose` prints the trial counts of every case; the default reporter prints them only for a failing case.
 - The default reporter writes `eval-results/<eval name>.<run id>.jsonl`, with every input and output: add `eval-results/` to `.gitignore`. `reporters: []` writes nothing.
 - `task` gets `(input, ctx)`: pass `ctx.signal` to your model call and send its usage to `ctx.addUsage`. If the task calls an HTTP API by hand, throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`.
-- `evalSuite` runs a reusable `defineEval` definition. Jest and node:test share the test form below.
 
 To type-check with `tsc`, this `tsconfig.json` is enough:
 
@@ -53,6 +51,8 @@ To type-check with `tsc`, this `tsconfig.json` is enough:
 ## Reference
 
 Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
+
+`evalSuite` runs a reusable `defineEval` definition. Jest and `node:test` share the test form. With `--reporter=verbose`, Vitest prints trial counts for every case; the default reporter prints them only for failing cases.
 
 ## Options of `describeEval`
 
@@ -95,7 +95,7 @@ Each block has its own policy, run and report series. Errors do not count toward
 | `it.for(rows)(name, body)` | One case per row; `$key` or `$a.b` expands fields, row marks apply, and the body receives `(row, ctx)`.                              |
 | `it.only`, `it.skip`       | Runner selection; excluded cases can make checks partial.                                                                            |
 
-A new context is passed on each trial, with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run`, and `score`.
+Each trial receives a new context with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run` and `score`.
 
 - `await run(input)` calls the task and records a `run` attachment. Input must be JSON; the first call sets the case input, which must stay the same across trials. An unawaited or unsettled call makes the trial an error even if the body also fails.
 - `await score(scorer, output, expected?)` records a score and throws on failure. `output` has the output type of the scorer: the output of the task, or evidence that the body builds from it (for example the object that `metricJudge` reads). An unawaited or unsettled call is an error.

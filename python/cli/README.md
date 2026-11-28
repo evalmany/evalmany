@@ -115,56 +115,10 @@ result = asyncio.run(run_eval(definition, reporters=[jsonl_file(dir="eval-result
 - `--allow-missing-base`: allow a missing base path or absent base eval, with a notice; default off.
 - `--allow-removed <eval>`: permit an eval with no head runs to be removed deliberately; repeatable.
 
-`--max-cost` can fail even without `--fail-on-regression`. An allowed missing base does not waive head completion or the cost gate. A completed base series with verdicts fails for coverage when it has no head or comparable case. `--allow-removed` permits only an eval absent from the unfiltered head history, not one hidden by `--head-config`. With no compared series, all selected series must be allowed removals for that option to let the command pass. The [CLI reference](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) explains the gate, selectors, statistics and output.
+The [regression rule](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule) defines gate categories, coverage, exceptions, cost limits and statistical assumptions for both CLIs. The [shared CLI contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) fixes exact output and selection rules.
 
-Every format starts with numeric baseline coverage, in total and per series. The denominator is
-unique baseline cases with a verdict, not trials. Below the floor, `--fail-on-regression` fails.
-Dataset-change acceptance keeps the original coverage visible, says `dataset change accepted`,
-and requires the retained cases to meet the floor. It does not waive partial or incomplete runs,
-errors, tagged removals or nothing compared. Removal and missing-base options retain their
-separate rules.
+Read coverage before rates. The summary separates quality regression, errors, coverage and cost. JSON exposes `coverage`, `failureCategories`, `errors`, paired `failure` and total `failed`. Markdown comments show the paired rate table; text and JSON also include descriptive pooled rates.
 
-The summary counts failed series and names quality regression, errors, coverage and cost.
-Only covered pass-to-fail cases, failed set-check changes and paired rate drops are quality
-regressions. Every errored head case or check fails separately, including added cases and errors
-already present in base. Recorded `errorClass` splits infrastructure from misuse; old histories
-are unclassified. Each error shows its first-line message, clipped to 200 characters. At the first
-`/` or `\`, the CLI cuts and appends `[path]`. For an HTTP(S) URL at that separator, it keeps
-only the scheme and host before `[path]`. Nothing after the cut is retained, including URL paths
-or adjacent fields. The comment has no stack. Missing text says `message not recorded`.
-
-JSON has `failureCategories` per series and in total, `errors` per series, detailed paired
-`failure`, and total `failed`. These replace `regression` and `regressed`. Category values are
-`quality-regression`, `errors-infrastructure`, `errors-misuse`, `errors-unclassified`, `coverage`
-and `cost`, in that order. An outage or replay miss is an error, not a quality regression.
-
-The rate gate uses one equally weighted head-minus-base trial pass rate per case, with the
-Agresti–Min Wald+2 paired interval ([2005, equation (2)](https://doi.org/10.1002/sim.1781)).
-It reduces to the matched-binary method with one trial per case; the fractional-rate extension
-uses the first two moments. This approximate 95% interval measures generalization to new
-independent cases of this dataset, not repeated-trial noise. One case gets `[-1, 1]`, and
-repeated deterministic trials do not increase the sample size. Each rate shows cases and trials.
-Markdown compare comments show only the paired rate table used by the gate. Text and JSON keep
-the descriptive pooled tables too. The note “A flip that no --gate-flips tag covers does not fail
-the gate.” appears only for a flip outside the resolved flip-gate coverage. A tagged case with
-`--gate-flips=none` is not covered.
-If either side stops cases early, the paired interval is unavailable; other gate rules still apply.
-The [shared formula and fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#paired-case-change)
-and the [simulation table](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule)
-state the method's assumptions and limits. No independent-trial power estimate is printed.
-Fisher tails still have a 10,000,000-table limit; exceeding it exits 2 with a named error.
-
-The Python implementation reports a count above `2^53 - 1` as an invalid line. Its history reader, summary and comparison raise an internal `UnsafeCountError` (an `Exception` subclass) when a count sum exceeds that limit. The CLI catches it, prints the run or series, and exits 2; the Python distribution does not expose those functions as a library API.
-
-The internal Python comparison model follows the same rule as the public TypeScript API:
-it takes complete histories and applies `CompareOptions.base_config` and `head_config` inside
-`compare_runs`, before comparing selected runs. These lists use CLI selector syntax and default
-to no filtering. `min_coverage` defaults to `0.8`; `allow_dataset_change` defaults to `False` and both validate at creation. Removal eligibility uses the supplied head before filtering; no fourth history
-argument is needed. Both forms, with omitted or supplied options, use that history as the
-evidence. The library cannot recover runs discarded by a caller before the call. A genuinely
-absent eval remains eligible for `allow_removed` without config filtering.
-Hash prefixes must identify at most one distinct full hash after all selectors have matched.
-Several runs with the same full hash are allowed. Ambiguity errors name `base_config` or
-`head_config` in the model, and the flag and input path in the CLI.
+The CLI reports a count above `2^53 - 1` as an invalid line. A count sum above that limit stops the command with exit 2 and names the run or series. This distribution has no public comparison library API; the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) defines comparison-model rules.
 
 All commands support `--help`. `trialkit --version` prints the release version. Exit 0 means success; exit 1 means a conflict, failed gate or operational error; exit 2 means invalid arguments, an unsafe count sum or a comparison that exceeds the Fisher computation limit.

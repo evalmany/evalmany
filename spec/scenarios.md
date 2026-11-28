@@ -11,7 +11,37 @@
   `runTimeoutMs` (a whole-run case deadline in milliseconds) and `maxErrors` (error trials including retries) are optional too; both default to off. The `run-timeout.json` and `max-errors.json` scenarios pin their reasons, partial checks and `stoppedBy: "runTimeout" | "maxErrors"`. The schema change is additive; `SCHEMA_VERSION` stays 1.
   `trialTimeoutMs` defaults to 120000. `trial-deadline.json` pins late task and scorer settlement, plus `boundary` rows (`elapsedMs`, `outcome`, `scorerCalls`) for a controlled monotonic clock and `testForm` (`blockMs`, `outcome`, `reason`) for a blocking body. Settlement exactly at the deadline is on time; settlement after it is `TimeoutError: trial timed out after <n> ms`, and no scorer starts for that trial (`scorerCalls` is how many times the scorer started: 1 on time, 0 late, and no scorer usage counts). An already-reported run abort wins.
 - `checks` (optional): each one is `rate(name, where=tag(where.tag), over).atLeast(atLeast)`. `where` and `over` (`"cases"` or `"trials"`) are optional.
-- `expected`: `datasetId` (the dataset id that the `RunStarted` event and the result record; when `expected` has none, it is the `id` of the `dataset`), `policy` (the policy of the `RunStarted` event, after the defaults), `config` and `configHash` (the fields of the `RunStarted` event; a scenario with no `options.config` has neither, and its event must have neither), `labels` (the `labels` of the `RunStarted` event; `{}` when `expected` has none), `datasetHash`, `cases` (`caseId`, `outcome`, `reason`, `passes`, `failures`, `errors` and `trials`, the number of recorded trials), `checks` (`name`, `outcome`, `value`, `reason`), `summary` (`cases`, `checks`, `ok`, `stoppedBy`, `usage`), `peak` (the most trials that ran at the same time; none means 1) and `events`. A field that the result does not have (`reason`, `value`, `stoppedBy`) is not in the file. `events` lists the event types in order, as strings of words, for example one string for each case. The words of all strings together are the events, grouped by case: `RunStarted` first, then the events of each case in dataset order, then the rest in order (`CheckCompleted`, `RunCompleted`). Cases that run together interleave their events, and no scenario pins that mix.
+
+## Expected values
+
+The `expected` object defines the values that the harness compares. Omit a field absent from the result.
+
+| Field                                                  | Compared value or default                                                                 |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `datasetId`                                            | Dataset ID in `RunStarted` and the result; defaults to `dataset.id`.                      |
+| `policy`                                               | Resolved trial policy in `RunStarted`.                                                    |
+| `config`                                               | `RunStarted.config`. Absent, including in the event, when `options.config` is absent.     |
+| `configHash`                                           | `RunStarted.configHash`. Absent, including in the event, when `options.config` is absent. |
+| `labels`                                               | `RunStarted.labels`; defaults to `{}`.                                                    |
+| `datasetHash`                                          | Hash of the dataset.                                                                      |
+| `cases`                                                | Case results in dataset order.                                                            |
+| `cases[].caseId`                                       | Case ID.                                                                                  |
+| `cases[].outcome`                                      | Case outcome.                                                                             |
+| `cases[].reason`                                       | Outcome reason, when present.                                                             |
+| `cases[].passes`, `cases[].failures`, `cases[].errors` | Trial counts by outcome.                                                                  |
+| `cases[].trials`                                       | Number of recorded trials.                                                                |
+| `checks`                                               | Set-check results.                                                                        |
+| `checks[].name`, `checks[].outcome`                    | Check identity and outcome.                                                               |
+| `checks[].value`, `checks[].reason`                    | Check value and reason, when present.                                                     |
+| `summary.cases`, `summary.checks`                      | Case and check outcome counts.                                                            |
+| `summary.ok`                                           | Run verdict.                                                                              |
+| `summary.stoppedBy`, `summary.usage`                   | Stop cause and recorded usage, when present.                                              |
+| `peak`                                                 | Most concurrent trials; defaults to 1.                                                    |
+| `events`                                               | Event types as strings of words. All strings together form the sequence below.            |
+
+Record `RunStarted` first, then each case's events in dataset order, then `CheckCompleted` and `RunCompleted` in order. Do not pin concurrent interleaving.
+
+## Harness rules
 
 The harness follows these rules, so that the two languages build the same run:
 

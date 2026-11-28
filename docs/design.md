@@ -26,7 +26,7 @@ trialkit keeps ideas from other tools and avoids their couplings; the [compariso
 
 **Kept:** scorers as plain functions, a dataset, task and scorer shape with a repeat count, evals as ordinary tests in the app's runner, and results linked to traces.
 
-**Avoided:** a second copy of a shared SDK, hoisting churn, a constrained test framework, a second telemetry SDK, native binaries, servers and bundlers in a test dependency, vendor SDKs and agent frameworks that the app does not use, a high Node.js floor (the [dependency policy](#dependency-policy) answers each); a judge cache on by default, lenient reply parsing, a 100% pass-rate threshold for a nondeterministic task, a fixed prompt for each named scorer, and reporting from hooks.
+Integrations use the app's SDK and test runner. Runtime-neutral packages add no server, bundler or native binary. Judges use strict reply parsing and no default response cache. Trial policies handle nondeterministic output instead of a default 100% pass-rate threshold. See the [dependency policy](#dependency-policy) and [trial-policy decision](#trial-policy).
 
 ## 3. Goals and non-goals
 
@@ -148,18 +148,18 @@ One bounded classifier keeps unavailable infrastructure out of quality rates. An
 
 Both languages give a function the same name, in `camelCase` or `snake_case`. A few names exist in one language only, because of the language: Python has `call_in_thread` (JavaScript has no threads) and `whole_number` (JavaScript has one kind of number); TypeScript has `fromStream` and the AI SDK converter `spansOfAiSdk`. Both provide an OpenTelemetry span converter.
 
-| Topic                       | TypeScript                                                                               | Python                                                                                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Score verdict               | `pass`                                                                                   | `passed`                                                                                                                                     |
-| Misuse and infrastructure   | `misuseError`, `infrastructureError`                                                     | `misuse`, `InfrastructureError`                                                                                                              |
-| Events                      | `TrialkitEvent`                                                                          | `Event`; `ErrorEvent` and `ScoreEvent` are explicit types                                                                                    |
-| Model port                  | `@trialkit/core`; `@trialkit/judge/anthropic` re-exports the `ModelClient` type          | `trialkit.core`, also re-exported by `trialkit.judge`                                                                                        |
-| Reporters and readers       | `jsonlSink`, `LineSink`; `readRuns` has a `check` callback                               | `jsonl_file`; no sink or reader callback. A reporter may implement `close`, though the `Reporter` protocol declares `on_event` only.         |
-| Statistics and declarations | `passRates` returns the two rates                                                        | `PassRates`, `AtLeast`, `PartialChecks` and the `scorer` decorator have no TypeScript type or value twin. `dataset_hash` is Python-only.     |
-| Judge typing                | `Scorer`, `Span`, `Interval`, and case-generation option types are exported by the judge | The judge re-exports `Scorer`; it does not export the generation option types or re-export `Span` and `Interval`.                            |
-| Cancellation                | `TrialContext`, `calibrate` and `generateCases` expose `signal`                          | asyncio task cancellation is authoritative; these APIs have no `signal`.                                                                     |
-| Model transport retries     | The app's SDK owns retries; the adapters add none                                        | Standard-library clients retry connection errors and HTTP 408, 409, 429 and 5xx twice, subject to `x-should-retry` and the request deadline. |
-| MLflow                      | Inject a `fetch`; upload results contain arrays of objects                               | Inject a `transport`; upload results contain tuples of dataclasses.                                                                          |
+| Topic                       | TypeScript                                                                               | Python                                                                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Score verdict               | `pass`                                                                                   | `passed`                                                                                                                                              |
+| Misuse and infrastructure   | `misuseError`, `infrastructureError`                                                     | `misuse`, `InfrastructureError`                                                                                                                       |
+| Events                      | `TrialkitEvent`                                                                          | `Event`; `ErrorEvent` and `ScoreEvent` are explicit types                                                                                             |
+| Model port                  | `@trialkit/core`; `@trialkit/judge/anthropic` re-exports the `ModelClient` type          | `trialkit.core`, also re-exported by `trialkit.judge`                                                                                                 |
+| Reporters and readers       | `jsonlSink`, `LineSink`; `readRuns` has a `check` callback                               | `jsonl_file`; no sink. `read_runs` has a `check` callback. A reporter may implement `close`, though the `Reporter` protocol declares `on_event` only. |
+| Statistics and declarations | `passRates` returns the two rates                                                        | `PassRates`, `AtLeast`, `PartialChecks` and the `scorer` decorator have no TypeScript type or value twin. `dataset_hash` is Python-only.              |
+| Judge typing                | `Scorer`, `Span`, `Interval`, and case-generation option types are exported by the judge | The judge re-exports `Scorer`; it does not export the generation option types or re-export `Span` and `Interval`.                                     |
+| Cancellation                | `TrialContext`, `calibrate` and `generateCases` expose `signal`                          | asyncio task cancellation is authoritative; these APIs have no `signal`.                                                                              |
+| Model transport retries     | The app's SDK owns retries; the adapters add none                                        | Standard-library clients retry connection errors and HTTP 408, 409, 429 and 5xx twice, subject to `x-should-retry` and the request deadline.          |
+| MLflow                      | Inject a `fetch`; upload results contain arrays of objects                               | Inject a `transport`; upload results contain tuples of dataclasses.                                                                                   |
 
 The MLflow and case-generation request deadlines use `requestTimeoutMs`; calibration bounds a trial with `trialTimeoutMs`. Python uses `request_timeout_ms` and `trial_timeout_ms`. Python MLflow accepts an integer or `None` for its request timeout, while its OpenAI client accepts a float. Add the missing parity APIs when a caller needs them.
 
@@ -202,7 +202,7 @@ A judge is a scorer that asks a `ModelClient` ([§9](#9-model-port)) to grade an
 
 ### Judge scorers
 
-A judge is a core `Scorer` that takes `reason` from the reply. Each judge except `pairwiseJudge` calls the model once; the pairwise judge asks in both orders. `metricJudge` asks one fixed, built-in question about typed evidence, and its `prompt` option replaces the text of that question; the other judges take your rubric. A judge decides `pass` itself, so it has no threshold argument. Judges are optional and for free text only: expected values and reference-based scorers come first, because a reference-free metric cannot see a wrong total that the context supports.
+A judge is a core `Scorer` that takes `reason` from the reply. Rubric, classifier and text-metric judges normally make one model call. Pairwise judges make two. Decision graphs call only the selected nodes. Decision and steps judges apply a score threshold. Use deterministic scorers before model-based judges: a reference-free metric cannot see a wrong total that the context supports.
 
 ### Prompt templates
 
@@ -242,19 +242,19 @@ Behavior classifiers separate what the response did from whether that behavior w
 
 ### Calibration
 
-`repeats` scores each labeled output several times and reports stability (the share with identical verdicts, with a Wilson interval); agreement stays on the first call, so a run with repeats agrees with one without. Calibration measures how well a judge agrees with people; treat a judge with no calibration result as advisory ([reference](../packages/judge/README.md#calibrate), [guide](guide.md#calibrate-before-you-trust-a-judge)). `agreementInterval` is the 95% Wilson interval of `agreement`: 6 of 6 agree gives 0.61 to 1. **Why:** 6 of 6 is a small-sample result, and a gate on the interval's low bound passes only when enough cases ran. `kappaInterval` maps that interval through kappa with the observed label shares held fixed. **Why:** a judge that passes everything agrees as often as the labels pass, so only kappa tells it from a useful judge, and kappa from 30 labels spreads about ±0.3; the large-sample interval of Fleiss, Cohen and Everitt held the true kappa in as few as 22% of simulated runs at 12 to 30 labels and is 1 to 1 for 6 of 6, while this map held it in 92% to 99.9%. The report's `judge` identity comes from the scores of the verdicts. **Why:** `calibrate` takes any scorer, and the scores are the only record of the configuration that gave the verdicts. `calibrate` rejects a mix of configurations, because a report over two of them calibrates neither. A judge that threw gave no verdict: it is in `errors`, not in `n`.
+Calibration measures judge agreement with human labels. Agreement alone can favor an always-pass judge, so the report also includes kappa. Its interval maps the agreement interval with observed label shares held fixed. The [calibration contract](../spec/calibration.md#calibration-report) records the formula and simulation results. Calibration excludes calls that gave no verdict and rejects mixed judge identities. Repeats hold outputs fixed to distinguish judge variance from task variance. Use the [calibration procedure](guide.md#calibrate-before-you-trust-a-judge) before trusting a judge in a gate.
 
 ## 9. Model port
 
 `ModelClient` is the small port between judges and a model provider: an `id` (`<provider>:<model>`, recorded in every judge score), `generate(request, signal?)`, and `fromFunction` for any other client or a test fake ([reference](../packages/core/README.md#model-port)). The port carries text only: a message `content` is a string, so a judge cannot inspect pixels or audio, and media support would need a media-aware port first. Only judges and model-based scorers use the port. The task calls the app's own client, so the eval tests the app's real call path.
 
-`DecisionClient` is a separate provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions, and records the questions and model identity for calibration. Versioned decision question sets for built-in metrics are planned. A hybrid extract-then-decide mode is not offered: built-in metric templates are single-call verdicts, not extract/decide pipelines.
+`DecisionClient` is a separate provider-neutral port for bounded probability answers. `decisionJudge` scores one request with TypeSafe Jev or OpenAI Decisions, and records the questions and model identity for calibration. Built-in metrics have versioned decision question sets ([contract](../spec/decisions.md#built-in-metric-questions)). A hybrid extract-then-decide mode is not offered: text-metric templates ask for a verdict in one call, not an extract/decide pipeline.
 
 - `openaiModel`, `anthropicModel` and `aiSdkModel` are subpaths of `@trialkit/judge`, not packages. OpenAI and Anthropic use structural clients; Anthropic has an optional SDK peer from 0.91.1 and for 1.x. None adds retries or streaming; the SDK owns transport retries. A judge wraps an SDK error, so the trial ends in `error`.
 - OpenAI defaults to Chat Completions. `api: 'responses'` needs `openai` 4.87.0 and always sends `store: false`: Responses otherwise stores replies by default. Anthropic Messages uses native strict JSON output and joins leading system messages. The port maps cached and reasoning tokens as stated in [model clients](../spec/model-clients.md).
 - Each client rejects a cut, refused, filtered, failed or empty reply as infrastructure, even when it contains partial text. **Why:** a model-based scorer must not treat half an answer as an answer.
 - Databricks Unity Gateway needs no package. It is OpenAI-compatible, so `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway ([setup](../packages/judge/README.md#databricks-unity-gateway)). The app gives the token to the client, and the adapter reads no `DATABRICKS_TOKEN`. CI runs this path against a fake `fetch`; a person checks a live workspace before a release.
-- Python's OpenAI and Anthropic clients live in `trialkit-judge` and use the standard library. They retry connection errors and transient HTTP errors twice, subject to the server's retry hint and the request deadline ([transport rules](../python/judge/README.md#model-clients)). Python pins Anthropic API version `2026-10-21` and refuses a temperature; the TypeScript adapter passes it to the app's SDK.
+- Python's OpenAI and Anthropic clients live in `trialkit-judge` and use the standard library. They retry connection errors and transient HTTP errors twice, subject to the server's retry hint and the request deadline ([transport rules](../python/judge/README.md#model-clients)). Both languages reject Anthropic temperature settings before a request ([model-client contract](../spec/model-clients.md)).
 - Not built: media inputs, streaming, batches, provider reasoning settings, and one `trialkit-model-*` distribution for each provider.
 
 ## 10. Runner adapters
@@ -326,29 +326,17 @@ A dataset hash or trial-policy change marks a run as not comparable to the previ
 
 Comparison pairs runs and cases by identity before it computes changes ([reference](../packages/cli/README.md#compare)).
 
-- A series is an eval plus the selected label, `config` hash or `config.<path>` values, by default `model`. `compare` pairs the latest completed base run with the newest head run. An incomplete newest head is a regression. **Why:** a matrix eval (one run per model) compared by eval name alone paired different models, and an older successful head must not hide an incomplete newer run.
+- A series is an eval plus the selected label, `config` hash or `config.<path>` values, by default `model`. `compare` pairs the latest completed base run with the newest head run. An incomplete newest head fails the gate for coverage. **Why:** a matrix eval (one run per model) compared by eval name alone paired different models, and an older successful head must not hide an incomplete newer run.
 - A case is left out only when both runs have an input hash for it and the hashes differ, so the first comparison after an upgrade, and a case that did not start, still count for the gate.
 - Rates count only cases that passed or failed on both sides. **Why:** rates over different case sets make a new hard case look like a regression.
 
 ### Regression gate
 
-The [regression rule](../packages/cli/README.md#the-regression-rule) defines the gate. A flip of a case without a gating tag does not fail it (`--gate-flips` and `--no-gate-rate` change the rule). **Why:** a gate that fails on any single flip fails an unchanged prompt often. Tagged flips are strict, so tag cases that must pass even on a noisy run. With fixed trials, the report shows a per-case Fisher test for a pass-to-fail flip, but does not gate on it.
+The [regression rule](../packages/cli/README.md#the-regression-rule) owns the gate conditions and exceptions. Tag cases that must keep passing. Ordinary flips remain evidence rather than an automatic veto: nondeterministic output can flip without a code change.
 
-The rate rule uses the Agresti–Min Wald+2 paired interval, extended through the first two
-moments of the equal-weight case trial-rate differences ([contract](../spec/usage-and-rates.md#paired-case-change)).
-**Why:** independent pooled trials overstate evidence when a deterministic case runs repeatedly.
-One trial per case reduces to the published paired-binary method. The fractional extension is
-approximate, checked by shared fixtures and a seeded correlated-trial simulation in both languages.
-The interval describes generalization to new independent cases, not trial noise. Outcome-dependent
-early stopping disables the paired interval even when the policies match. Each series is tested
-separately, without multiplicity correction. Tagged flips and infrastructure errors remain strict.
+The rate estimate gives each unique case equal weight. Repeated deterministic trials do not create new independent cases. The [rate contract](../spec/usage-and-rates.md#paired-case-change) defines the paired interval and its limits.
 
-Every comparison leads with baseline verdict coverage, per series and in total. Below 80% fails
-with the regression gate; `--min-coverage` sets another finite floor in `(0, 1]`.
-**Why:** changed inputs could previously leave only a few passing cases and a green gate.
-`--allow-dataset-change` accepts changed inputs and removals only when retained cases meet the
-floor; it keeps the raw coverage visible. It never accepts lost verdicts or zero comparisons.
-The named-eval removal, missing-base and head-completion rules remain independent.
+Coverage is independent of measured quality. A comparison over a small retained subset must not hide lost evidence. Dataset-change acceptance therefore remains explicit and visible in the report.
 
 ### JUnit and OpenTelemetry
 

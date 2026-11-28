@@ -18,7 +18,19 @@ The fixture's `expected` records trial outcomes and scores, the case verdict and
 
 `fixtures/adapter-reports.json` has these lists:
 
-- `cases`: `title`, `result` (a `CaseResult` as JSON: `caseId`, `outcome`, `reason`, `trials` with `trial`, `outcome`, `scores` and `error`, `passes`, `failures` and `errors`) and the answer of the test of the case: `report`, or `error`. A `report` is `{ "status": "pass", "warning"? }` or `{ "status": "skip", "message" }`. An `error` is a test that fails: `kind` is `failure` (an `Error` in TypeScript, an `AssertionError` in Python) or `infrastructure` (an `InfrastructureError`), and `message` is its whole message. (The kind `misuse` needs to know where the trial error came from, which the JSON of a result does not say: `trial-outcomes.json` has it.) The test error of a case in error takes its stack, its cause and its class from the error of the last trial, and only when that trial ended in `error`. A case row also has `needs` (the passes that the policy needs) and `trials` (the trial counts that its test shows), and the message of a failed or errored case starts with them.
+- `cases`: each row has `title`, `result`, and either `report` or `error`. `result` is a JSON `CaseResult` with `caseId`, `outcome`, `reason`, `trials`, `passes`, `failures` and `errors`. Each recorded trial has `trial`, `outcome`, `scores` and `error`. A `report` is `{ "status": "pass", "warning"? }` or `{ "status": "skip", "message" }`.
+
+  A case with outcome `error` fails its runner test. The test error's `kind` distinguishes an ordinary failure from infrastructure:
+
+  | `kind`           | TypeScript exception  | Python exception      |
+  | ---------------- | --------------------- | --------------------- |
+  | `failure`        | `Error`               | `AssertionError`      |
+  | `infrastructure` | `InfrastructureError` | `InfrastructureError` |
+
+  `message` is the whole test error message. Use the last trial's stack, cause and class only when that trial ended in `error`. `trial-outcomes.json` records misuse origin, which result JSON alone cannot identify.
+
+  A case row also has `needs` (required passes) and `trials` (the displayed trial counts). A failed or errored case's message starts with these counts.
+
 - `checks`: `title`, `checks` (the `CheckResult` of each set check) and the answer of the test of the set checks, as above.
 - `close`: `title`, `summary` (`cases` and `checks` with the counts that are not zero, `ok`, `stoppedBy` when it is set, and `usage` when a line needs it), `reporterErrors` (`name` and `message`), and when a line needs them `dataset` (the cases of the eval: `id`, and `skip` for a case with a skip mark), `cases` (the results of the cases: `caseId`, `outcome` and `reason`), `checks` (the `CheckResult` of each set check) and `tokenBudget` (the option of the run). `lines` are what `close()` raises for the suite, one line each, in this order:
   - `reporter error: <name>: <message>` for each reporter error.

@@ -50,6 +50,8 @@ const generatedPaths = [
   'design',
   'reference',
   'examples',
+  'evidence',
+  'spec.md',
   'migrating.md',
   'contributing.md',
   'comparison.md',
@@ -107,10 +109,21 @@ function comparisonSources(root) {
   }));
 }
 
-/**
- * The sources that become pages. `rank` follows the README package tables; the examples
- * come in the order of their names.
- */
+const EXAMPLE_ORDER = [
+  'minimal',
+  'quickstart-pytest',
+  'replay',
+  'history',
+  'blackbox',
+  'agent',
+  'support-triage',
+  'compare-models',
+  'config-from-db',
+  'generate-cases',
+  'metric-recipes',
+];
+
+/** Package order follows the README tables; examples follow the learning path. */
 function sourcesOf(root, rank = []) {
   const sources = [
     { file: 'docs/guide.md', route: 'guide', split: true, label: 'Overview' },
@@ -118,24 +131,48 @@ function sourcesOf(root, rank = []) {
     { file: 'docs/migrating.md', route: 'migrating', label: 'Migrating' },
     ...comparisonSources(root),
     { file: 'CONTRIBUTING.md', route: 'contributing', label: 'Contributing' },
+    { file: 'spec/README.md', route: 'spec', label: 'Shared contracts' },
+    {
+      file: 'examples/history/outcomes/README.md',
+      route: 'evidence/pr-outcomes',
+      label: 'Full PR comments',
+    },
+    {
+      file: 'examples/metric-recipes/results/README.md',
+      route: 'evidence/calibration',
+      split: true,
+      label: 'Overview',
+    },
   ];
   for (const [dir, group, labelled] of [
     ['packages', 'reference/typescript', false],
     ['python', 'reference/python', false],
     ['examples', 'examples', true],
   ]) {
-    const found = readdirSync(join(root, dir))
-      .sort()
-      .map((name) => ({ name, file: `${dir}/${name}/README.md` }))
-      .filter(({ file }) => existsSync(join(root, file)));
-    for (const [position, { name, file }] of found.entries()) {
-      const listed = rank.indexOf(file);
-      const order = listed === -1 ? rank.length + position : listed;
-      // An example's title starts with "Example:", so the sidebar shows its folder name instead.
-      sources.push({ file, route: `${group}/${name}`, order, label: labelled ? name : undefined });
-    }
+    sources.push(...folderSources(root, dir, group, labelled ? EXAMPLE_ORDER : rank, labelled));
   }
   return sources;
+}
+
+/**
+ * The README of each subfolder of `dir`. Examples are ordered by name in `EXAMPLE_ORDER` and
+ * labelled; packages by their file in `rank`. Unlisted ones follow in name order.
+ */
+function folderSources(root, dir, group, ordered, labelled) {
+  const found = readdirSync(join(root, dir))
+    .sort()
+    .map((name) => ({ name, file: `${dir}/${name}/README.md` }))
+    .filter(({ file }) => existsSync(join(root, file)));
+  return found.map(({ name, file }, position) => {
+    const listed = ordered.indexOf(labelled ? name : file);
+    return {
+      file,
+      route: `${group}/${name}`,
+      split: dir !== 'examples' && name === 'judge',
+      order: listed === -1 ? ordered.length + position : listed,
+      label: labelled ? name : undefined,
+    };
+  });
 }
 
 /** The repository files that the site reads. A change to one of them changes the site. */

@@ -130,10 +130,10 @@ A guard keeps a decided verdict. `RunSummary.stoppedBy` is `tokenBudget`, `runTi
 
 `TrialOutcome` is `pass | fail | error`; `CaseOutcome` adds `skip | xfail | xpass`; `CheckOutcome` is `pass | fail | error | skip`.
 
-| Subject | Outcome rule                                                                                                                                                                                                  |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trial   | `pass` when every score passes; `fail` when a score fails or code throws a non-infrastructure value; `error` for infrastructure, a timeout, an abort or trialkit misuse.                                      |
-| Case    | `pass` or `fail` when the counted trials decide the policy; `error` when no verdict can be reached; `skip` for a mark, filter, budget, signal or `ctx.skip`; `xfail` and `xpass` transform a decided verdict. |
+| Subject | Outcome rule                                                                                                                                                                                                                                                           |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trial   | `pass` when every score passes; `fail` when a score fails or code throws a non-infrastructure value; `error` for infrastructure, a timeout, an abort or trialkit misuse.                                                                                               |
+| Case    | `pass` or `fail` when counted trials decide the policy; `error` when no verdict can be reached, including an interrupted, undecided case; `skip` for a mark, filter, budget, `ctx.skip` or a case that never started; `xfail` and `xpass` transform a decided verdict. |
 
 A non-infrastructure throw from a task, scorer, set check or test body is a quality `fail`; an infrastructure signal or a misuse error is an `error`, never a pass or a fail. A case that skips later keeps its trial counts. `RunSummary.ok` is false for a failure, an error, an early stop, a run with no case verdict, or a partial check that a case caused by skipping while it ran. [Set checks](#set-checks) lists the outcome rules of a check.
 
@@ -411,8 +411,6 @@ The context keeps `attachments` (each `attach` and `log`, in call order), `usage
 | `SuiteTest`                                                         | A case id or `set checks`, an optional `mode: 'only' \| 'skip'`, and a one-shot `run(signal?, hooks?)`.                                                                                                                                                                              |
 | `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }` or `{ status: 'fail'; error }`; a case report also has its outcome, trial-count text and, for a failed case, bounded logs.                                                                                             |
 | `createTrialHooks(options)`                                         | Builds the shared assertion-count and snapshot checks. Pass `expect` with the runner's `getState()` and `setState()` methods, plus optional `withinTrial` and `refused()`.                                                                                                           |
-
-`createTrialHooks` now takes `expect` in place of separate `getState` and `resetAssertions` options; adapters using the old signature must update.
 
 `caller` is the adapter function that the app called (`evalSuite`, `describeEval`): a failure that has no frame in the app's code gets that call's frames, so the runner points at it.
 
