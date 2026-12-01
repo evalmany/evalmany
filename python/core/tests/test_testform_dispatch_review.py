@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import threading
 from collections.abc import Callable, Coroutine, Generator
 from types import SimpleNamespace
 from typing import Any
@@ -330,3 +331,69 @@ async def test_refused_other_awaitable_is_not_awaited(stage: str) -> None:
     with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
         await _callback_program(stage, mark(factory)).execute(ctx)
     assert awaited == []
+
+
+@pytest.mark.parametrize("stage", ["body", "scorer"])
+@pytest.mark.parametrize("kind", ["task", "pending future", "failed future"])
+@asynctest
+async def test_worker_returned_task_or_future_is_refused_after_the_deadline(
+    stage: str, kind: str
+) -> None:
+    now = 0.0
+    loop_thread = threading.get_ident()
+    entries: list[str] = []
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    exception_reads = 0
+
+    async def work() -> ScoreValue:
+        entries.append("entered")
+        entered.set()
+        await release.wait()
+        entries.append("finished")
+        return ScoreValue(1, passed=True)
+
+    class ObservedFuture(asyncio.Future[ScoreValue]):
+        def exception(self) -> BaseException | None:
+            nonlocal exception_reads
+            exception_reads += 1
+            return super().exception()
+
+    returned: asyncio.Future[ScoreValue]
+    if kind == "task":
+        returned = asyncio.create_task(work())
+        await entered.wait()
+    else:
+        returned = ObservedFuture()
+        if kind == "failed future":
+            returned.set_exception(RuntimeError("worker returned a failed future"))
+
+    def factory(*_: Any) -> asyncio.Future[ScoreValue]:
+        nonlocal now
+        assert threading.get_ident() != loop_thread
+        now = 0.051
+        return returned
+
+    ctx = TrialContext("a", 1)
+    ctx._deadline = 0.05
+    ctx._dispatch_clock = lambda: now
+    try:
+        with pytest.raises(asyncio.CancelledError, match="stopped before callback dispatch"):
+            await _callback_program(stage, factory).execute(ctx)
+        if kind == "task":
+            release.set()
+            await asyncio.gather(returned, return_exceptions=True)
+            assert entries == ["entered"]
+            assert returned.cancelled()
+        else:
+            loop = asyncio.get_running_loop()
+            observed: asyncio.Future[None] = loop.create_future()
+            loop.call_soon(observed.set_result, None)
+            await observed
+            if kind == "failed future":
+                assert exception_reads == 1
+            else:
+                assert returned.cancelled()
+    finally:
+        returned.cancel()
+        await asyncio.gather(returned, return_exceptions=True)
