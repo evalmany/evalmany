@@ -36,3 +36,40 @@ it('serves only validated seeded data instead of invoking a hidden root-sensitiv
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it.each(['record', 'auto'] as const)(
+  'uses the validated seeded request key when %s appends a distinct prompt',
+  async (mode) => {
+    const body = { x: 'alpha' };
+    Object.defineProperty(body, 'toJSON', {
+      value: (key: string) => ({ x: key === 'body' ? 'alpha' : 'bravo' }),
+    });
+    const url = 'https://model.test/';
+    const rows: Cassette = [
+      { request: { method: 'POST', url, body }, responses: [{ status: 200, body: 'seed-alpha' }] },
+    ];
+    const root = mkdtempSync(join(tmpdir(), 'replay-request-key-'));
+    const path = join(root, 'cassette.json');
+    try {
+      const record = recordingFetch(
+        async (input, given) => {
+          expect(await new Request(input, given).json()).toEqual({ x: 'bravo' });
+          return Response.json('answer-bravo');
+        },
+        rows,
+        { mode, save: () => writeCassette(path, rows) },
+      );
+      const init = (x: string): RequestInit => ({ method: 'POST', body: JSON.stringify({ x }) });
+      expect(await (await record(url, init('bravo'))).json()).toBe('answer-bravo');
+      expect(rows).toHaveLength(2);
+      for (const cassette of [rows, readCassette(path)]) {
+        const replay = replayFetch(cassette);
+        expect(await (await replay(url, init('alpha'))).json()).toBe('seed-alpha');
+        expect((await replay(url, init('alpha'))).status).toBe(404);
+        expect(await (await replay(url, init('bravo'))).json()).toBe('answer-bravo');
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

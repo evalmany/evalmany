@@ -17,7 +17,7 @@ import {
   recordingMode,
   redactedNames,
 } from './options.js';
-import { isRequest, orderedRequests } from './request.js';
+import { orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
 type RecordingChunk =
@@ -140,7 +140,6 @@ export function recordingFetch(
 
   return async (input, init) => {
     if (saveFailure !== undefined) throw saveFailure;
-    (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
     const {
       request,
       key,
@@ -148,11 +147,10 @@ export function recordingFetch(
       input: upstreamInput,
       init: upstreamInit,
     } = await read(input, init);
-    if (saveFailure !== undefined) throw saveFailure;
-    const signal =
-      upstreamInit.signal ?? (isRequest(upstreamInput) ? upstreamInput.signal : undefined);
-    signal?.throwIfAborted();
     if (recorded !== undefined) return responseFrom(recorded);
+    if (saveFailure !== undefined) throw saveFailure;
+    const signal = upstreamInit.signal ?? undefined;
+    signal?.throwIfAborted();
     const response = await fetch(upstreamInput, upstreamInit);
     return recordResponse(response, request, key, entries, cassette, save, signal);
   };

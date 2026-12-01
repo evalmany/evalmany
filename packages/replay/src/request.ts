@@ -7,6 +7,25 @@ import { isCredentialName, queryKey } from './credentials.js';
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_REQUEST_READ_MS = 30_000;
 
+const INIT_FIELDS = new Set<PropertyKey>([
+  'body',
+  'cache',
+  'credentials',
+  'dispatcher',
+  'duplex',
+  'headers',
+  'integrity',
+  'keepalive',
+  'method',
+  'mode',
+  'priority',
+  'redirect',
+  'referrer',
+  'referrerPolicy',
+  'signal',
+  'window',
+]);
+
 /** The request of one call, in the form that the key uses, and its key. */
 export interface ReadRequest {
   request: CassetteRequest;
@@ -29,7 +48,8 @@ export function orderedRequests<T>(
     const source = isRequest(input) ? input : undefined;
     const text = source === undefined ? String(input) : source.url;
     const snapshot = snapshotInit(init, source);
-    const signal = snapshot.signal ?? source?.signal;
+    const signal = snapshot.signal;
+    signal?.throwIfAborted();
     const url = canonicalUrl(text, redacted);
     if (url === undefined) {
       throw misuseError(`${who}: the request URL ${urlProblem(text)}`);
@@ -37,9 +57,11 @@ export function orderedRequests<T>(
     refuseCredentials(url, redacted, who);
     const method = (snapshot.method ?? source?.method ?? 'GET').toUpperCase();
     const target = `${method} ${url}`;
+    let committed = false;
     const current = (queues.get(target) ?? idle).then(async () => {
       const read = await readRequest({ method, url }, source, snapshot, names, who);
       signal?.throwIfAborted();
+      committed = true;
       return reserve({ ...read, input: source ?? text, init: snapshot });
     });
     const finished = () => {
@@ -47,15 +69,21 @@ export function orderedRequests<T>(
     };
     const tail = current.then(finished, finished);
     queues.set(target, tail);
-    return observeAbort(current, signal);
+    return observeAbort(current, signal, () => committed);
   };
 }
 
 /** Reject a queued call promptly, but leave its queue slot ordered behind the predecessor. */
-function observeAbort<T>(pending: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+function observeAbort<T>(
+  pending: Promise<T>,
+  signal: AbortSignal | null | undefined,
+  committed: () => boolean,
+): Promise<T> {
   if (signal == null) return pending;
   const result = Promise.withResolvers<T>();
-  const abort = () => result.reject(signal.reason);
+  const abort = () => {
+    if (!committed()) result.reject(signal.reason);
+  };
   signal.addEventListener('abort', abort, { once: true });
   if (signal.aborted) abort();
   void pending.then(
@@ -73,8 +101,12 @@ function observeAbort<T>(pending: Promise<T>, signal: AbortSignal | null | undef
 
 /** Copy caller-owned mutable values once; retain the unread original opaque Request body. */
 function snapshotInit(init: RequestInit | undefined, source: Request | undefined): RequestInit {
-  const snapshot = { ...init, headers: new Headers(init?.headers ?? source?.headers) };
-  const body = init?.body;
+  const snapshot = copyInit(init);
+  snapshot.headers = new Headers(
+    snapshot.headers === undefined ? source?.headers : snapshot.headers,
+  );
+  if (snapshot.signal === undefined && source !== undefined) snapshot.signal = source.signal;
+  const body = snapshot.body;
   if (ArrayBuffer.isView(body)) {
     snapshot.body = new Uint8Array(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
   } else if (Object.prototype.toString.call(body) === '[object ArrayBuffer]') {
@@ -82,12 +114,30 @@ function snapshotInit(init: RequestInit | undefined, source: Request | undefined
   } else if (Object.prototype.toString.call(body) === '[object URLSearchParams]') {
     snapshot.body = new URLSearchParams(String(body));
   }
-  if (!snapshot.headers.has('content-type')) {
-    if (typeof snapshot.body === 'string') {
-      snapshot.headers.set('content-type', 'text/plain;charset=UTF-8');
-    } else if (Object.prototype.toString.call(snapshot.body) === '[object URLSearchParams]') {
-      snapshot.headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-    }
+  if (snapshot.headers.has('content-type')) return snapshot;
+  if (typeof snapshot.body === 'string') {
+    snapshot.headers.set('content-type', 'text/plain;charset=UTF-8');
+  } else if (Object.prototype.toString.call(snapshot.body) === '[object URLSearchParams]') {
+    snapshot.headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+  }
+  return snapshot;
+}
+
+function copyInit(init: RequestInit | undefined): RequestInit {
+  const snapshot: RequestInit = {};
+  if (init == null) return snapshot;
+  for (const name of INIT_FIELDS) {
+    const value: unknown = Reflect.get(init, name);
+    if (value !== undefined) Reflect.set(snapshot, name, value);
+  }
+  for (const name of Reflect.ownKeys(init)) {
+    if (INIT_FIELDS.has(name) || !Object.prototype.propertyIsEnumerable.call(init, name)) continue;
+    Object.defineProperty(snapshot, name, {
+      value: Reflect.get(init, name),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   }
   return snapshot;
 }
@@ -100,7 +150,7 @@ async function readRequest(
   headerNames: readonly string[],
   who: string,
 ): Promise<Pick<ReadRequest, 'request' | 'key'>> {
-  const signal = init?.signal ?? source?.signal;
+  const signal = init?.signal;
   signal?.throwIfAborted();
   const effectiveHeaders = new Headers(init?.headers ?? source?.headers);
   if (effectiveHeaders.get('content-type')?.toLowerCase().startsWith('multipart/')) {
@@ -155,7 +205,7 @@ async function bodyText(
   const given = init?.body;
   if (given !== undefined && given !== null) return textOf(given, who);
   if (source === undefined || source.body === null) return '';
-  return bufferedRequestText(source, init?.signal ?? source.signal, who);
+  return bufferedRequestText(source, init?.signal ?? undefined, who);
 }
 
 /** Buffer an opaque Request body with finite memory and time, without consuming its original. */

@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
 import {
   type Cassette,
   checkCassetteFields,
@@ -60,13 +60,13 @@ export function writeCassette(path: string, cassette: Cassette): void {
   checkPath(path, who);
   const checked = checkCassetteFields(cassette, who);
   const envelope = { version: 1, entries: checked };
-  const expected = jsonSnapshot(envelope);
-  indexCheckedCassette(checked, who);
+  const expected = jsonSnapshot(envelope) as typeof envelope;
+  indexCheckedCassette(expected.entries, who);
   const text = `${stringifyJson(envelope, true)}\n`;
   const parsed: unknown = JSON.parse(text);
   cassetteFrom(parsed, who);
   if (!(sameJson(expected, parsed) && sameJson(expected, envelope))) {
-    throw new TypeError(
+    throw misuseError(
       `${who}: serialization changed cassette data; remove serialization hooks and use parsed JSON values before writing`,
     );
   }
@@ -106,7 +106,9 @@ export function writeCassette(path: string, cassette: Cassette): void {
 function cassetteFrom(parsed: unknown, who: string): Cassette {
   const version = isPlainObject(parsed) ? parsed['version'] : undefined;
   if (version !== 1) {
-    throw new TypeError(`${who}: unsupported cassette version ${describeValue(version)}`);
+    throw misuseError(
+      `${who}: unsupported cassette version ${describeValue(version)}; use a version-1 cassette or record it again`,
+    );
   }
   const { entries } = parsed as Record<string, unknown>;
   indexCassetteData(entries, who);
@@ -115,6 +117,8 @@ function cassetteFrom(parsed: unknown, who: string): Cassette {
 
 function checkPath(path: unknown, who: string): void {
   if (typeof path !== 'string' || path === '') {
-    throw new TypeError(`${who}: path must be a non-empty string, got ${describeValue(path)}`);
+    throw misuseError(
+      `${who}: path must be a non-empty string, got ${describeValue(path)}; pass a non-empty file path`,
+    );
   }
 }

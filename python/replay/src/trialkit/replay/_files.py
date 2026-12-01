@@ -41,8 +41,9 @@ def read_cassette(path: str | os.PathLike[str]) -> Cassette:
         raise ValueError(f"read_cassette: {target} is not valid JSON: {error}") from error
     version = value.get("version") if isinstance(value, dict) else None
     if isinstance(version, bool) or version != 1:
-        raise TypeError(
-            f"read_cassette: {target}: unsupported cassette version {describe_value(version)}"
+        raise misuse_error(
+            f"read_cassette: {target}: unsupported cassette version {describe_value(version)}; "
+            "use a version-1 cassette or record it again"
         )
     entries = value.get("entries")
     index_cassette(entries, f"read_cassette: {target}")

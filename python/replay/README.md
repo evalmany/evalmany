@@ -237,21 +237,21 @@ Only eligible JSON media types are read eagerly. If that read fails or is cancel
 
 Already buffered native streams use the cached decoded bytes, not the exhausted transport stream. Live bytes and headers remain intact. Save still runs at the final read or close; a save failure does not discard unread bytes.
 
-TypeScript snapshots mutable Fetch inputs at invocation and uses the same unredacted values for matching and forwarding. Python transports receive the native client's already constructed request.
+TypeScript reads effective Fetch fields before enumerable own init extensions, once per property, and respects an explicit null signal override; other getter side effects are not supported. Python transports receive the native client's already constructed request.
 
 When selected, content-type matching uses the native client's effective header. TypeScript also includes Fetch's inferred text or form media type for URL/init calls; explicit headers win and byte bodies remain untyped.
 
-Replay-generated option, cassette, credential, and request-body validation errors are misuse `TypeError`s. Evals report `error` and no quality failure. Exceptions from the supplied upstream keep their original classification.
+Replay-generated option, cassette (including unsupported file versions), credential, and request-body validation errors are misuse `TypeError`s. Evals report `error` and no quality failure. Exceptions from the supplied upstream keep their original classification.
 
 JSON recording strictly decodes UTF-8. Corrupt live bytes pass through without saving. Corrupt cassette encoding raises a path-naming `ValueError`; one leading BOM and valid U+FFFD text remain accepted.
 
-TypeScript observes cancellation while queued and after asynchronous preflight, before reservation or upstream access. Python propagates cancellation through its async transport.
+TypeScript cancellation before a queue slot commits consumes no saved reply; a committed hit is delivered even if its signal then aborts. Python propagates cancellation through its async transport.
 
 Malformed request and cassette URL errors name the field and failed rule: absolute URL, valid host, or valid port. They never echo the original URL, query, or user information. Non-ASCII host refusals retain their host-only diagnostic.
 
 Both languages serialize accepted deep responses without recursion at factory, replay, and file-write boundaries. The request-key depth limit does not apply to responses.
 
-TypeScript serves seeded replies from validated parsed data. Replay and auto hits do not invoke caller conversion hooks again; recording still appends to the public cassette.
+TypeScript serves seeded replies from validated parsed data and uses the same request key for appending to the public cassette. Replay and auto hits do not invoke caller conversion hooks again.
 
 All Python factories validate every seeded response body at creation, even for unused requests. Unsupported values, cycles, and non-string object keys raise a misuse `TypeError` with the response field path before upstream or save. Repeated acyclic references remain valid.
 
@@ -259,7 +259,7 @@ IPv6 keys use WHATWG's compressed lowercase hexadecimal form, including IPv4-map
 
 Native stream `close()` and `aclose()` wrap upstream `Exception` failures as `InfrastructureError`, with the close exception as cause. Cancellation, `KeyboardInterrupt`, and `SystemExit` propagate unchanged. A note always names any stored iteration error's type and message. `__context__` contains that earlier error only while it is active; the note remains after it was handled.
 
-Stream header values map each raw octet to the same Latin-1 code point in the cassette. Native replay reconstructs byte headers, so non-ASCII parameters survive without ASCII encoding errors. TypeScript reads the same representation.
+Selected request and stream response header values map raw octets to the same Latin-1 code points, also at the stdlib boundary. Repeated request values combine with `, ` in order; ignored names and values are not decoded for matching.
 
 The fixed 16 MiB recording cap counts decoded response bytes incrementally. A separate 16 MiB raw-read cap bounds native transport input when available. Cached bodies and Fetch expose decoded bytes only; compressed content cannot bypass the stored-response cap.
 

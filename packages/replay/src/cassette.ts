@@ -178,7 +178,7 @@ export function indexCassette(
 ): CassetteIndex & { snapshot: CassetteIndex } {
   const checked = checkCassetteFields(cassette, who);
   const expected = jsonSnapshot(checked);
-  const index = indexCheckedCassette(checked, who);
+  indexCheckedCassette(expected as Cassette, who);
   const text = stringifyJson(checked);
   const parsed: unknown = JSON.parse(text);
   const snapshot = indexCassetteData(parsed, who);
@@ -188,7 +188,13 @@ export function indexCassette(
       'serialization changed cassette data; remove serialization hooks and use parsed JSON values',
     );
   }
-  return { ...index, snapshot };
+  const entries = new Map(
+    Array.from(snapshot.entries.keys(), (key, position) => [
+      key,
+      checked[position] as CassetteEntry,
+    ]),
+  );
+  return { ...snapshot, entries, snapshot };
 }
 
 /** Validate and index data, including the parsed output of a cassette reader. */

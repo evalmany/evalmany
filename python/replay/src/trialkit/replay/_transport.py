@@ -451,6 +451,9 @@ class Transport:
         self.replay_stream = replay_stream
         self.recording_stream = recording_stream
         self.state = state
+        self.request_header_names = {
+            name.encode("ascii"): name for name in (*state.header_names, "content-type")
+        }
         self.inner = inner
         self.save = save
         # A save failure closes this recorder to later requests. SDKs can retry transport errors;
@@ -526,7 +529,14 @@ class Transport:
             raise misuse_error(
                 "replay transport: cannot read an unbuffered request stream"
             ) from error
-        return self.state.request(request.method, str(request.url), request.headers, content)
+        headers: dict[str, str] = {}
+        for raw_name, raw_value in request.headers.raw:
+            name = self.request_header_names.get(raw_name.lower())
+            if name is None:
+                continue
+            value = raw_value.decode("latin-1")
+            headers[name] = f"{headers[name]}, {value}" if name in headers else value
+        return self.state.request(request.method, str(request.url), headers, content)
 
     def _stream(
         self,

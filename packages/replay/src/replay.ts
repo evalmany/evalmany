@@ -8,7 +8,7 @@ import {
   nextResponse,
 } from './cassette.js';
 import { headerNames, optionsObject, redactedNames } from './options.js';
-import { isRequest, orderedRequests } from './request.js';
+import { orderedRequests } from './request.js';
 import { responseFrom } from './response.js';
 
 export interface ReplayOptions {
@@ -71,7 +71,6 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
     return notRecorded(request, index, names.length > 0, hint);
   });
   return async (input, init) => {
-    (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
     return read(input, init);
   };
 }

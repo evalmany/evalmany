@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from python.core.tests.support import equals
 from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
 from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import cassette_saver, recording_http, replay_http
+from trialkit.replay import cassette_saver, read_cassette, recording_http, replay_http
 
 
 @pytest.mark.parametrize("kind", ["credential", "body"])
@@ -112,3 +113,30 @@ def test_invalid_file_saver_path_is_misuse(path: Any) -> None:
     assert case.trials[0].error_class == "misuse"
     assert case.reason is not None
     assert "cassette_saver: path" in case.reason
+
+
+def test_shared_invalid_version_is_misuse_through_public_core() -> None:
+    path = Path(__file__).parents[3] / "spec/fixtures/replay/version.json"
+
+    def task(_: str) -> str:
+        read_cassette(path)
+        return ""
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="invalid cassette version",
+                dataset=Dataset(cases=[EvalCase("one", "")]),
+                task=task,
+                scorers=[equals],
+            )
+        )
+    )
+    case = result.cases[0]
+    assert case.outcome == "error"
+    assert case.failures == 0
+    assert case.errors == 1
+    assert case.trials[0].error_class == "misuse"
+    assert case.trials[0].error is not None
+    assert case.trials[0].error.name == "TypeError"
+    assert "unsupported cassette version 2" in case.trials[0].error.message

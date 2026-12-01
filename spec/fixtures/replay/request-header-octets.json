@@ -1,0 +1,9 @@
+{
+  "url": "https://model.test/tenant",
+  "name": "x-tenant",
+  "ignored": { "name": "x-ignored", "octets": [255] },
+  "cases": [
+    { "octets": [[233], [97]], "value": "é, a", "reply": "e9,61" },
+    { "octets": [[195, 169], [97]], "value": "Ã©, a", "reply": "c3a9,61" }
+  ]
+}

@@ -540,21 +540,21 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
 
 TypeScript buffers a native `Request` clone before matching, with fixed 16 MiB and 30 s preflight caps and the request's abort signal. Explicit text or UTF-8 byte `init.body` avoids that buffering. Multipart bodies are refused before upstream access.
 
-TypeScript captures mutable Fetch inputs when each call starts. Matching and upstream forwarding share that snapshot; query redaction never changes the URL sent upstream.
+TypeScript reads Fetch fields before enumerable own init extensions, once per property, including inherited fields and a null signal override.
 
 Selecting `content-type` also matches Fetch's inferred text and form media types. A URL/init call and an equivalent native `Request` select the same recording.
 
-Replay configuration and request-body refusals are misuse `error`s, not quality failures. Errors thrown by the app's upstream keep the normal core classification.
+Replay configuration, cassette-file validation, and request-body refusals are misuse `error`s, not quality failures. Errors thrown by the app's upstream keep the normal core classification.
 
 Corrupt UTF-8 JSON is not recorded as a successful replacement string. Live bytes pass through unchanged; corrupt cassette files raise a read error with their path.
 
-A Fetch call aborted while queued or normalizing rejects without consuming a saved reply or starting upstream. Later calls keep their invocation order.
+A cancelled Fetch call consumes no saved reply unless that hit is committed for delivery.
 
 Malformed replay URLs identify the field and failed rule: absolute URL, valid host, or valid port. Raw URLs, user information, and query values do not enter those errors.
 
 Deep response bodies accepted by the cassette reader remain replayable and writable without using the language call stack.
 
-TypeScript replay and auto hits serve the data validated at factory creation, without running caller serialization hooks again.
+TypeScript replay and append use the same validated request key; replay and auto hits do not run caller serialization hooks again.
 
 Both languages validate unused seeded response bodies before a recorder can call upstream or save. Invalid fixture data is setup misuse, not a late replay miss.
 
@@ -562,7 +562,7 @@ Expanded and compressed IPv6 addresses share a portable key in both languages, i
 
 Python wraps ordinary upstream stream-close exceptions as `InfrastructureError`, with the close exception as cause. Cancellation and process-control exceptions propagate unchanged. A note always names any stored iteration error; `__context__` contains it only while it is active, not after it was handled.
 
-Stream header octets use a portable Latin-1 code-point representation. Non-ASCII content-type parameters survive native Python and Fetch replay.
+Selected header octets use portable Latin-1 code points; Python does not decode ignored names or values for matching.
 
 The stream recording cap is 16 MiB after content decoding in both languages. Python also caps raw transport reads separately when available. Compression cannot make an oversized recording valid.
 

@@ -66,3 +66,48 @@ it('rejects a cancelled queued slot before its predecessor finishes without cons
   }
   expect(await (await replay(url, { method: 'POST', body: 'one' })).json()).toBe('saved');
 });
+
+it.each(['replay', 'auto'] as const)(
+  'consumes a saved %s reply only when the call can receive it',
+  async (mode) => {
+    for (let turn = 0; turn < 10; turn++) {
+      let calls = 0;
+      const upstream: typeof globalThis.fetch = async () => {
+        calls++;
+        return Response.json('live');
+      };
+      const fetch =
+        mode === 'replay' ? replayFetch(seeded()) : recordingFetch(upstream, seeded(), { mode });
+      const controller = new AbortController();
+      const reason = new Error(`cancelled at turn ${turn}`);
+      const pending = fetch(url, { method: 'POST', body: 'one', signal: controller.signal });
+      const aborted = Promise.withResolvers<void>();
+      let remaining = turn;
+      const abort = () => {
+        if (remaining-- > 0) {
+          queueMicrotask(abort);
+        } else {
+          controller.abort(reason);
+          aborted.resolve();
+        }
+      };
+      queueMicrotask(abort);
+      const outcome = await pending.then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      );
+      await aborted.promise;
+      expect(calls).toBe(0);
+      if ('error' in outcome) {
+        expect(outcome.error).toBe(reason);
+        expect(await (await fetch(url, { method: 'POST', body: 'one' })).json()).toBe('saved');
+        expect(calls).toBe(0);
+      } else {
+        expect(await outcome.response.json()).toBe('saved');
+      }
+      if (mode === 'replay') {
+        expect((await fetch(url, { method: 'POST', body: 'one' })).status).toBe(404);
+      }
+    }
+  },
+);

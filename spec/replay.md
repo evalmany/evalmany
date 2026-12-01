@@ -14,7 +14,7 @@ A file is UTF-8 JSON with this envelope:
 
 The in-memory cassette is the `entries` array. A reader allows one leading U+FEFF byte order mark. It rejects malformed JSON, a missing or unsupported version, invalid entries, and duplicate equivalent requests. A writer validates first, creates parent directories, writes a unique temporary file beside the target, and atomically replaces the target. It uses two-space indentation, LF, and one final newline. The TypeScript writer parses the exact JSON text it will write and compares it structurally with the cassette, allowing documented number normalization but rejecting omitted or changed data from serialization hooks. Validation or a failed write leaves the previous file intact. Failed temporary-file cleanup reports the temporary path and retains the original error as its cause.
 
-A missing file and invalid JSON are file-read errors. Invalid versions and cassette fields raise `TypeError`. The shared fixture manifest names the exact exception class in each language; filesystem errors retain their native class where applicable. Unknown cassette fields are permitted and preserved when writing. They do not enter request matching.
+A missing file and invalid JSON are file-read errors. Invalid versions, cassette fields, file paths, and changed serialization raise misuse `TypeError`s, so public eval cores record `error` / `misuse` with no quality failure. The shared fixture manifest names the exact exception class in each language; filesystem errors retain their native class where applicable. Unknown cassette fields are permitted and preserved when writing. They do not enter request matching.
 
 TypeScript recorder and replay factories validate serialization at creation, before any upstream or save call. They compare parsed output against an independent snapshot captured before hooks run. The file writer uses the reader's envelope and response validation on its exact parsed output, then compares it with a pre-hook snapshot. Hooks cannot hide a missing response body by mutating the in-memory cassette, or replace response values during serialization.
 
@@ -37,7 +37,7 @@ The canonical request-key limit counts only containers in the body. The key and 
 
 A native TypeScript `Request` does not expose its original body type. TypeScript therefore supports it by reading a clone, including when its original source was a stream. This preflight has a fixed 16 MiB raw-request cap and 30-second deadline, shortened by the effective request abort signal. Aborted or over-limit preflight fails before matching or upstream access. Use a buffered text or UTF-8 byte `init.body` to avoid clone buffering. The forwarded original body stays unread.
 
-TypeScript snapshots the unredacted URL, init fields, headers, URLSearchParams, and byte bodies at invocation. Matching and upstream forwarding use that same snapshot. Redaction changes only the stored key. The original opaque Request body remains unread.
+TypeScript snapshots the unredacted URL, effective Fetch init fields (including inherited and accessor-backed members), headers, URLSearchParams, and byte bodies at invocation. It reads each init property once, capturing known Fetch fields before copying other enumerable own extensions; extensions cannot overwrite captured Fetch fields and do not enter the key. Other getter side effects are not supported. An explicit null signal disables the source Request's signal, while an omitted signal inherits it. Matching and upstream forwarding use that same snapshot. Redaction changes only the stored key. The original opaque Request body remains unread.
 
 Selected Fetch headers include the effective `content-type`: a string body defaults to `text/plain;charset=UTF-8`, and URLSearchParams defaults to `application/x-www-form-urlencoded;charset=UTF-8`. An explicit header wins. Byte bodies have no inferred type. Equivalent native Request and URL/init forms match.
 
@@ -45,13 +45,13 @@ Replay-generated option, cassette, credential, and request-body validation error
 
 JSON recording strictly decodes UTF-8. Invalid response encoding passes through unchanged without appending or saving. File readers refuse invalid UTF-8 as a file-read error naming the path. One leading file BOM and a correctly encoded U+FFFD remain accepted. `fixtures/replay/utf8.json` pins these bytes at both boundaries.
 
-TypeScript observes the effective signal while a call waits in its normalization queue and after asynchronous preflight. A cancelled call rejects promptly, reserves no saved reply, and starts no upstream call. Removing its caller wait does not reorder later queue slots.
+TypeScript observes the effective signal while a call waits in its normalization queue and after asynchronous preflight. Each queue slot commits once: cancellation before delivery rejects promptly without consuming a saved reply or starting upstream; cancellation after that commit does not reject the saved hit. Removing its caller wait does not reorder later queue slots.
 
 Malformed URL diagnostics name the request or cassette field and the failed rule: `must be an absolute URL`, `has an invalid host`, or `has an invalid port`. They never echo the raw URL, query, or user information, even when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
 
 TypeScript uses stack-independent JSON serialization at factory, response, and file-write boundaries. It preserves ECMAScript scalar spelling, two-space file formatting, and the independent pre-hook snapshot comparison. Reader-accepted deep responses do not depend on the JavaScript stack size.
 
-TypeScript serves seeded replies from the validated parsed snapshot. It does not invoke caller serialization hooks again during a replay or auto hit. The public recording cassette remains the append target for new replies.
+TypeScript serves seeded replies from the validated parsed snapshot and uses its request keys for both replay and appending. It does not invoke caller serialization hooks again during a replay or auto hit. The public recording cassette remains the append target for new replies.
 
 Python factories validate every seeded response JSON body at creation, including unused entries. Unsupported values, cycles, and non-string object keys raise a misuse TypeError naming the response body before upstream or save. Repeated acyclic references and deep valid responses remain accepted.
 
@@ -90,7 +90,7 @@ The 500-level limit applies to request-key bodies only, not response JSON or the
 
 ## Matching options and credentials
 
-`matchHeaders` / `match_headers` defaults to no names. Only the named request headers are stored and matched. Names must be HTTP header tokens, compare in lowercase, and are deduplicated. Use the same names for recording and replay.
+`matchHeaders` / `match_headers` defaults to no names. Only the named request headers are stored and matched. Names must be HTTP header tokens, compare in lowercase, and are deduplicated. Use the same names for recording and replay. Selected values map raw octets to Latin-1 code points and combine repeated values with `, ` in order; ignored headers cannot affect their decoding. Native Python selects raw header names before decoding values; only `content-type` is also inspected for multipart refusal. `fixtures/replay/request-header-octets.json` pins distinct octets and repeated values across native, stdlib, and Fetch adapters.
 
 `redactQuery` / `redact_query` defaults to no names. It replaces every named query value with `REDACTED` before storage and matching. Names compare in lowercase with `_` and `-` removed. A name must be a string that is non-empty after that normalization. Use the same names for recording and replay.
 

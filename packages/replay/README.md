@@ -78,21 +78,21 @@ Python cassette-key change before the first release: literal HTTP(S) authority/p
 
 Requests accept a string, `URL`, or `Request` plus fetch `init`; explicit `init.body` accepts strings, `URLSearchParams`, or UTF-8 bytes. Effective multipart headers, `FormData`, `Blob`, streams, iterables, and non-UTF-8 bytes are refused before network access. A native `Request` hides its original body type, so its clone is buffered instead, including streamed sources, with fixed **16 MiB** and **30 s** preflight caps and the effective abort signal. Use buffered `init.body` to avoid clone buffering. The forwarded original body stays unread.
 
-Each call snapshots mutable URLs, init fields, headers, form parameters, and byte bodies before awaiting. The same unredacted snapshot goes upstream; only cassette keys are redacted. Opaque original `Request` bodies remain unread.
+Each call reads effective Fetch fields before copying other enumerable own init extensions, once per property, then snapshots mutable URLs, headers, form parameters, and byte bodies before awaiting. Other getter side effects are not supported. The same unredacted snapshot goes upstream; only cassette keys are redacted. An explicit null signal disables a source Request's signal; omission inherits it. Opaque original `Request` bodies remain unread.
 
 With `matchHeaders: ['content-type']`, matching includes Fetch's inferred text or form media type. Explicit headers win; byte bodies remain untyped. Native `Request` and URL/init forms use the same rule.
 
-Replay-generated validation errors are misuse `TypeError`s: evals report `error`, not a model quality failure. Exceptions from your upstream keep their original classification.
+Replay-generated validation errors, including invalid cassette versions, file paths, and changed serialization, are misuse `TypeError`s: evals report `error`, not a model quality failure. Exceptions from your upstream keep their original classification.
 
 Invalid UTF-8 JSON responses pass through unchanged and are not saved. Cassette files use strict UTF-8; a corrupt file raises a path-naming read error. A leading BOM and a correctly encoded replacement character remain valid.
 
-Abort during queued or asynchronous preflight rejects promptly without reserving a reply or starting upstream. Later calls keep their invocation order and can still use the first saved reply.
+Abort before a queue slot commits rejects promptly without consuming a saved reply or starting upstream. A committed saved hit is delivered even if the signal then aborts; later calls keep their invocation order.
 
 Malformed URL errors name the field and failed rule: absolute URL, valid host, or valid port. They never echo the original URL, query, or user information, including values selected for redaction.
 
 Factory validation, replay, and file writing serialize deep responses without recursion. The request's 500-level key limit never limits response bodies.
 
-Seeded replay and auto hits use validated parsed data, not caller serialization hooks. New recordings still append to the public cassette.
+Seeded replay and auto hits use validated parsed data, not caller serialization hooks. Appending uses the same validated request key and still updates the public cassette.
 
 Python also validates every seeded JSON response at factory creation, including unused entries, before upstream or save. Cycles, unsupported values, and non-string object keys are refused.
 
@@ -100,7 +100,7 @@ Both languages compress equivalent IPv6 spellings, including IPv4-mapped address
 
 Python native stream close wraps ordinary upstream exceptions as `InfrastructureError`, preserving the close exception as cause. Cancellation, `KeyboardInterrupt`, and `SystemExit` propagate unchanged. A note always names a stored iteration error's type and message; exception context contains that earlier error only while it is active.
 
-Stream header values use Latin-1 code points for their original octets, as Fetch byte strings do. Python reconstructs native headers from those bytes, including non-ASCII parameters.
+Selected request and stream response header values use Latin-1 code points for their original octets, as Fetch byte strings do. Repeated request values combine with `, ` in order; Python ignores unmatched raw names without decoding them.
 
 The fixed 16 MiB stream cap measures decoded bytes, before UTF-8 text decoding. Python also applies a separate 16 MiB raw-read bound when raw bytes remain available. Compressed content cannot bypass the recording cap.
 
