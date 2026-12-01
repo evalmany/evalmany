@@ -6,7 +6,14 @@ import type { PageState } from '../page/state.js';
 import type { JsonObject, LoadValue, RunValue } from '../protocol.js';
 import { normalizeCases } from '../value-diff.js';
 import { type Actions, TempCleanupError } from './actions.js';
-import { ensureFormFits, formCases, formConfig, formSelection, formTrials } from './forms.js';
+import {
+  ensureFormFits,
+  formCaseId,
+  formCases,
+  formConfig,
+  formSelection,
+  formTrials,
+} from './forms.js';
 import type { History, SavedSelection } from './history.js';
 import { comparePair, completionProblem } from './saved-run.js';
 
@@ -653,11 +660,16 @@ export function createWorkspace(
   async function reset(form: URLSearchParams): Promise<void> {
     if (!state.loaded) return;
     const selected = new Set(
-      formSelection(form, state.cases.length).map((index) =>
-        state.loaded?.casesEditable
-          ? (form.get(`case.${index}.id`) ?? state.cases[index]?.['id'])
-          : state.cases[index]?.['id'],
-      ),
+      formSelection(form, state.cases.length).map((index) => {
+        const previous = state.cases[index]?.['id'];
+        if (!state.loaded?.casesEditable) return previous;
+        try {
+          return formCaseId(form, index, previous) ?? previous;
+        } catch {
+          // Reset must still recover when the posted ID is not a valid JSON string.
+          return previous;
+        }
+      }),
     );
     state.version++;
     discoveredVersion = undefined;

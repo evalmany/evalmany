@@ -1,5 +1,12 @@
 import type { IncomingMessage } from 'node:http';
 import { describeValue } from '@trialkit/core/util';
+import {
+  caseExpectsJson,
+  configExpectsJson,
+  fieldText,
+  fieldUsesJson,
+  preserveFormText,
+} from '../form-field.js';
 import type { JsonObject } from '../protocol.js';
 import { normalizeCases } from '../value-diff.js';
 
@@ -32,13 +39,9 @@ function formConfigValue(
   }
   if (text === null) throw new Error(`${key} is missing`);
   if (typeof value === 'string' && !json) {
-    return formText(value, text);
+    return preserveFormText(value, text);
   }
   return JSON.parse(text) as unknown;
-}
-
-function formText(previous: string, text: string): string {
-  return text.replace(/\r\n?/g, '\n') === previous.replace(/\r\n?/g, '\n') ? previous : text;
 }
 
 export function formCases(
@@ -53,11 +56,28 @@ export function formCases(
   return cases.length === 0 && !editable ? [] : normalizeCases(cases);
 }
 
+export function formCaseId(
+  form: URLSearchParams,
+  index: number,
+  previous: unknown,
+): string | undefined {
+  const name = `case.${index}.id`;
+  const text = form.get(name);
+  if (text === null) return undefined;
+  if (!form.has(`${name}.json`)) {
+    return typeof previous === 'string' ? preserveFormText(previous, text) : text;
+  }
+  const id = JSON.parse(text) as unknown;
+  if (typeof id !== 'string' || id.length === 0) {
+    throw new Error(`${name} must be a non-empty string, got ${describeValue(id)}`);
+  }
+  return id;
+}
+
 function updateCase(row: JsonObject, index: number, form: URLSearchParams): void {
-  const id = form.get(`case.${index}.id`);
-  if (id === null) throw new Error('Case id is missing');
-  const previousId = row['id'];
-  row['id'] = typeof previousId === 'string' ? formText(previousId, id) : id;
+  const id = formCaseId(form, index, row['id']);
+  if (id === undefined) throw new Error('Case id is missing');
+  row['id'] = id;
   for (const part of ['input', 'expected', 'tags']) {
     const text = form.get(`case.${index}.${part}`);
     if (text === null) throw new Error(`Case ${id}: ${part} is missing`);
@@ -67,7 +87,7 @@ function updateCase(row: JsonObject, index: number, form: URLSearchParams): void
       part !== 'tags' &&
       !form.has(`case.${index}.${part}.json`)
     ) {
-      row[part] = formText(previous, text);
+      row[part] = preserveFormText(previous, text);
     } else if (text.trim() === '' && part !== 'input') delete row[part];
     else row[part] = JSON.parse(text) as unknown;
   }
@@ -109,31 +129,24 @@ export function ensureFormFits(
     if (bytes > BODY_LIMIT) throw new Error('Loaded data produces a form larger than 16 MiB');
   };
   for (const [index, value] of Object.values(config).entries()) {
-    const text = configFormText(value);
-    if (text !== undefined) add(`config.${index}`, text);
-    if (!['string', 'number', 'boolean'].includes(typeof value)) add(`config.${index}.json`, '1');
+    const name = `config.${index}`;
+    const json = fieldUsesJson(value, configExpectsJson(value));
+    if (typeof value !== 'boolean') add(name, fieldText(value, json));
+    else if (value) add(name, 'on');
+    if (json) add(`${name}.json`, '1');
   }
   add('trials', String(trials));
   for (const [index, row] of cases.entries()) {
     add('selected', String(index));
     if (!editable) continue;
-    add(`case.${index}.id`, String(row['id'] ?? ''));
-    for (const part of ['input', 'expected', 'tags']) {
-      add(`case.${index}.${part}`, caseFormText(part, row[part]));
-      if (typeof row[part] !== 'string' || part === 'tags') add(`case.${index}.${part}.json`, '1');
+    for (const part of ['id', 'input', 'expected', 'tags']) {
+      const name = `case.${index}.${part}`;
+      const value = row[part];
+      const json = fieldUsesJson(value, caseExpectsJson(part, value));
+      add(name, fieldText(value, json));
+      if (json) add(`${name}.json`, '1');
     }
   }
-}
-
-function configFormText(value: unknown): string | undefined {
-  if (typeof value === 'boolean') return value ? 'on' : undefined;
-  if (typeof value === 'string' || typeof value === 'number') return String(value);
-  return JSON.stringify(value, null, 2) ?? '';
-}
-
-function caseFormText(part: string, value: unknown): string {
-  if (typeof value === 'string' && part !== 'tags') return value;
-  return JSON.stringify(value, null, 2) ?? '';
 }
 
 export async function readForm(request: IncomingMessage): Promise<URLSearchParams> {

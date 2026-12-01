@@ -425,3 +425,10 @@ it('refuses loaded data whose encoded form exceeds the request limit', async () 
   studio = await startStudio('unused');
   expect(await studio.initialLoad).toContain('Loaded data produces a form larger than 16 MiB');
 });
+
+it('counts escaped NUL text in the loaded form size', async () => {
+  await studio.close();
+  loadState.text = '\u0000'.repeat(2 * 1024 * 1024);
+  studio = await startStudio('unused');
+  expect(await studio.initialLoad).toBe('Loaded data produces a form larger than 16 MiB');
+});

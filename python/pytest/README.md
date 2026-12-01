@@ -58,10 +58,11 @@ test_capital_cities.py::set checks PASSED
 ## The test form: `describe_eval`
 
 `describe_eval(name, *, task, ...)` makes a mark. Put it in `pytestmark` of a module, or on a class as a decorator. A marked module or class is one eval with one run; each test function in it is a case. The closest mark wins, so a nested class with its own mark is a separate eval. A mark on a function, two marks on one scope, or a marked scope with no test fails collection. Two evals in one file need different names or labels, in both forms (`config` and the `name` option of `eval_suite` do not count).
+Both forms copy `labels` at declaration.
 
 Each marked scope must own a case before user deselection; cases in a separately marked nested class do not count for its outer scope.
 
-pytest counts cases before the plugin adds `set checks`. In the example, the header says `collected 2 items` and the summary says `3 passed`. See [Differences from TypeScript](#differences-from-typescript) for runner differences.
+pytest counts `set checks` as a test. In the example, the header says `collected 3 items` and the summary says `3 passed`. See [Differences from TypeScript](#differences-from-typescript) for runner differences.
 
 Run `uvx trialkit report eval-results --format markdown` without Node.js ([Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md)). HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
 
@@ -122,7 +123,8 @@ test_capital_cities = eval_suite(definition)
 
 `eval_suite(definition, *, name=None, reporters=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a pytest test function. Each keyword accepts `None` for its default and means what it means above. `name` is the suite name in adapter messages (default: the eval name). `concurrency` is the number of concurrent cases, an integer ≥ 1 or `math.inf`.
 
-pytest collects one test per case id and, with checks, a last `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, the options and the case ids at declaration. Each session starts a fresh run when its first selected test runs. With `concurrency` above 1, eligible cases start ahead of their tests, excluding `skip` marks. A `skipif` mark or an application fixture makes the suite serial, so setup admits each case before its task starts. Results stay in dataset order, and concurrent token use can overshoot the budget.
+pytest collects one test per case id and, with checks, a last `set checks` test. Do not call the returned function or add fixtures or parametrization to it; pytest marks work. The adapter validates the definition, the options and the case ids at declaration. Each session starts a fresh run when its first selected test runs. With `concurrency` above 1, eligible cases start ahead of their tests, excluding `skip` marks. A native `skipif` or `xfail` mark or an application fixture makes the suite serial, so setup admits each case before its task starts. pytest still applies `--runxfail`. Results stay in dataset order, and concurrent token use can overshoot the budget.
+The adapter checks the marks when the first admitted test starts the run, after all collection hooks finish.
 A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
 
 ## Record and replay
@@ -184,11 +186,12 @@ def test_double_charge(eval_run: RunFixture) -> None:
 
 Verbose output and the JUnit `trials` property show the counted passes and trials, and any errors. The last failing assertion of the test form keeps its traceback. A failed or errored case adds bounded trial logs to a `trialkit logs` section; passing cases keep theirs in the reporters. `set checks` fails if a check fails or errors, skips if every check skips, and passes otherwise; a mix of passed and skipped checks warns.
 
-Select tests with `-k`, node ids, `--deselect` or `--lf`. A deselected case can leave a check partial; that does not fail the session, and `partial_checks="fail"` fails the check. A case that pytest skips with a mark or a fixture is also a user choice. A case that skips while it runs, or that `filter` drops, is no pytest selection: its partial check fails the session when the run closes. A `skip` in `eval_case` or in an `EvalCase` leaves the case out of the checks on purpose. To run only the set checks, use `-k checks` or the node id; `-k "set checks"` is a usage error of pytest.
+Select tests with `-k`, node IDs, `--deselect` or `--lf`. Selection does not change the declared dataset, including its size, hash and case marks. A deselected case can leave a check partial; by default the check skips, and `partial_checks="fail"` fails it. A case that pytest skips with a mark or a fixture is also a user choice. A case that skips while it runs, or that `filter` drops, is no pytest selection: its partial check fails the session when the run closes. A `skip` in `eval_case` or in an `EvalCase` leaves the case out of the checks on purpose. To run only the set checks, use `-k checks` or their node ID (for example, `'test_tickets.py::TestTickets::set checks'`); `-k "set checks"` is a usage error of pytest.
+An eval with a collection failure in its own cases does not run, even with `--continue-on-collection-errors`. If a custom collector yields a test function directly instead of returning it from `pytest_pycollect_makeitem`, collection fails and names the function. This prevents set checks from counting only the cases the plugin saw.
 
 A check that skips because all its covered cases are `xfail` or `xpass` is not partial. An unrelated runtime skip outside its `where` does not fail the closing step.
 
-The plugin moves `set checks` after the last case of its eval, also with random-order plugins, `--ff` and `--lf`; a case that still runs after it fails. A runner retry reports the first result and does not rerun trials. `unittest.TestCase` tests in a marked module stay ordinary tests.
+The plugin moves `set checks` after the last case of its eval, also with random-order plugins, `--ff` and `--lf`; a case that still runs after it fails. A runner retry reports the first result and does not rerun trials. Python module and class collector subclasses work the same way. Unmarked custom collectors outside an eval, doctests and `unittest.TestCase` tests stay ordinary tests.
 
 ## The closing step
 

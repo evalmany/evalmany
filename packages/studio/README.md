@@ -160,6 +160,8 @@ Trials that finish by skipping show an ended attempt and its reason, not a perma
 
 Mounted JSON fields keep their JSON format through repeated edits, Run and Save, even when their value becomes a string or boolean.
 Case IDs keep accepted line breaks, including the original CRLF when a browser normalizes textarea endings.
+Strings with a NUL character, including case IDs, use a JSON field. Keep the quotes and edit `\u0000` as a JSON escape. A literal replacement character (`�`) and literal escape text are not NUL.
+If a form has an error, a plain-text edit stays text, even if it looks like a JSON number.
 
 The trial-attempt bound is selected cases × (`trials` + `errorRetries`) using the saved policy, doubled when the saved side must run too. Early stop can reduce attempts. Provider calls can differ: a body, scorer or judge can make several calls per attempt. For a test file, the policy comes from its last run.
 

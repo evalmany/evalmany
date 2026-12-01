@@ -140,7 +140,7 @@ describeEval(
 - `it(name, marks, body)` declares one case, with the marks `tags`, `metadata`, `skip` and `xfail`; `it.for(rows)` declares a table. Mark held-out cases and cases that the prompt quotes in `metadata`.
 - A failed `expect` or score fails the trial. A body can catch a task error to assert a refusal, but it owns the verdict and can pass if it swallows an infrastructure error: rethrow it with `if (isInfrastructureError(error)) throw error`. A scorer's infrastructure error and misuse still end the trial in `error` when caught.
 - A task that calls an HTTP API by hand must throw `infrastructureError(message)` for a reply that is not 2xx: a plain `Error` is a `fail`, and it lowers the pass rate on every outage. See [Errors and failures](#errors-and-failures).
-- `trials`, `verdict` and `earlyStop` decide each case ([Trial policies](#trial-policies)). `labels: { model }` names the series that [reports and `compare`](#history-and-reports) group by.
+- `trials`, `verdict` and `earlyStop` decide each case ([Trial policies](#trial-policies)). `labels: { model }` names the series that [reports and `compare`](#history-and-reports) group by. Runner adapters copy labels at declaration.
 
 Recorded spans validate IDs incrementally, without rescanning the earlier spans on every append. An invalid append reserves neither its ID nor a parent.
 
@@ -182,8 +182,8 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 - `runEval` runs the same definition outside a test runner. It has no default file reporter: give a script one, such as `jsonlFile({ dir: 'eval-results' })`.
   Run registration snapshots ordered case membership; later list edits cannot remove a recorded failure or change check coverage.
 
-pytest definition suites exclude `skip` marks from look-ahead and run serially when `skipif` or an application fixture can decide admission during setup.
-Each marked pytest scope must own a case; a separately marked descendant cannot supply it.
+pytest definition suites exclude `skip` marks from look-ahead and run serially when a native `skipif` or `xfail` mark or an application fixture can decide admission during setup.
+Each marked pytest scope must own a case; a separately marked descendant cannot supply it. Selecting a pytest case by name or node ID does not reduce the dataset that set checks cover.
 Vitest and Jest `.not.toPass()` refusals stay misuse errors even when caught, without calling a scorer.
 pytest-xdist partial-check diagnostics name only missing covered cases, after excluding pytest skips from every worker.
 Empty native pytest tables skip by default; set `empty_parameter_set_mark=fail_at_collect` to gate on missing data while preserving explicit skips.

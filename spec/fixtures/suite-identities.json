@@ -61,5 +61,10 @@
       "head": { "name": "shared", "labels": { "model": "\ud800" } },
       "duplicate": true
     }
-  ]
+  ],
+  "reusedLabels": {
+    "name": "reused labels",
+    "base": { "revision": "A" },
+    "head": { "revision": "B" }
+  }
 }

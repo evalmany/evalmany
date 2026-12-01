@@ -57,14 +57,33 @@ def test_definition_cases_overlap_but_filtered_cases_never_start(
     assert [event["caseId"] for event in run.of_type("CaseStarted")] == expected
 
 
-@pytest.mark.parametrize("skip_kind", ["skip", "skipif", "fixture"])
-def test_pytest_skips_never_start_speculative_tasks(
+@pytest.mark.parametrize(
+    "skip_kind", ["skip", "skipif", "fixture", "xfail", "runxfail", "late-xfail", "late-runxfail"]
+)
+def test_pytest_admission_controls_speculative_tasks(
     pytester: pytest.Pytester, skip_kind: str
 ) -> None:
-    marker = (
-        'skip(reason="do not call this service")'
-        if skip_kind == "skip"
-        else 'skipif(True, reason="do not call this service")'
+    markers = {
+        "skip": 'skip(reason="do not call this service")',
+        "skipif": 'skipif(True, reason="do not call this service")',
+        "xfail": 'xfail(run=False, reason="do not call this service")',
+        "runxfail": 'xfail(run=False, reason="do not call this service")',
+    }
+    late = skip_kind.startswith("late-")
+    kind = skip_kind.removeprefix("late-")
+    runxfail = kind == "runxfail"
+    marking_hook = (
+        """
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_collection_finish(session):
+    yield
+    mark_dropped(session.items)
+"""
+        if late
+        else """
+def pytest_collection_modifyitems(items):
+    mark_dropped(items)
+"""
     )
     result = run_module(
         pytester,
@@ -83,6 +102,7 @@ def test_pytest_skips_never_start_speculative_tasks(
         )
         test_eval = eval_suite(definition, concurrency=2, reporters=[RECORD])
         """,
+        *(("--runxfail",) if runxfail else ()),
         conftest=(
             """
 import pytest
@@ -96,19 +116,27 @@ def admission(request):
             else f"""
 import pytest
 
-def pytest_collection_modifyitems(items):
+def mark_dropped(items):
     for item in items:
         if item.callspec.params["trialkit_test"] == "drop":
-            item.add_marker(pytest.mark.{marker})
+            item.add_marker(pytest.mark.{markers[kind]})
 """
+            + marking_hook
         ),
     )
-    result.assert_outcomes(passed=1, skipped=1)
-    assert result.ret == 0
-    assert (pytester.path / "calls.txt").read_text() == "keep"
+    result.assert_outcomes(
+        passed=1,
+        skipped=int(kind in {"skip", "skipif", "fixture"}),
+        xfailed=int(kind == "xfail"),
+        failed=int(runxfail),
+    )
+    assert result.ret == (pytest.ExitCode.TESTS_FAILED if runxfail else pytest.ExitCode.OK)
+    assert (pytester.path / "calls.txt").read_text() == ("keep,drop" if runxfail else "keep")
     run = read_run(pytester)
-    assert [event["caseId"] for event in run.of_type("CaseCompleted")] == ["keep"]
-    assert run.summary["ok"]
+    assert {event["caseId"]: event["outcome"] for event in run.of_type("CaseCompleted")} == (
+        {"keep": "pass", "drop": "fail"} if runxfail else {"keep": "pass"}
+    )
+    assert run.summary["ok"] is not runxfail
 
 
 def test_setup_hook_skips_never_start_speculative_tasks(pytester: pytest.Pytester) -> None:

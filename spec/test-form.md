@@ -3,6 +3,10 @@
 The test form is `describeEval` in the runner adapters: each case is a test, and the set checks are one more test. These fixtures pin what a trial of a test body records, what the test of a case reports, and what `close()` raises for a suite. The hashes of a test-form case are in [Hashes](hashes.md).
 
 A marked pytest module or class must own at least one case before user deselection. A separately marked descendant owns its own cases and cannot satisfy that requirement for an outer scope.
+Python module and class collector subclasses follow the same rules. Custom collectors outside an eval, doctests and `unittest.TestCase` tests remain ordinary tests.
+
+Pytest selection changes which tests run, not the cases and marks in the owner's dataset. An exact node ID, `-k` and `--lf` keep the same dataset size and hash for that owner. The `set checks` test, when present, has its own selectable node ID.
+An eval with an incomplete inventory does not run, even with `--continue-on-collection-errors`. A failed report for an owned collector or a Python test function collected without case metadata makes the inventory incomplete. The collection error names the failed collector or the unbound function.
 
 Python retains pytest's native empty-parameter-table policy: the default skips the synthetic case and records no eval if no case runs, unlike TypeScript's empty `it.for` refusal. Set `empty_parameter_set_mark=fail_at_collect` for an empty-table gate; explicit skip marks remain skips.
 
@@ -59,7 +63,8 @@ A suite test runs once. Concurrent callers join its in-flight execution and rece
 
 pytest-xdist attributes a partial set check only to its covered cases missing from that worker, after removing pytest skips learned from all workers. A deliberate skip because every covered case is `xfail` or `xpass` is not partial; unrelated worker cases never explain it.
 
-pytest definition suites omit cases with a `skip` mark from look-ahead. A `skipif` mark or an application fixture makes the suite serial, so pytest completes setup and admits each case before its task starts.
+pytest definition suites omit cases with a `skip` mark from look-ahead. A native `skipif` or `xfail` mark or an application fixture makes the suite serial, so pytest completes setup and admits each case before its task starts. pytest still applies `--runxfail`.
+The adapter reads the selected items' marks when the first admitted test starts the run, after collection hooks finish.
 A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
 
 With node:test programmatic name filters and `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there.
@@ -74,7 +79,7 @@ node:test `mock.timers` is not detected and can hold the trial deadline until it
 
 - `trial-counts.json`: the trial counts that the test of a case shows: `<passes>/<passes + failures> trials passed`, then `, 1 error` or `, <n> errors` when trials ended in `error`. The message of a failed or errored case adds the verdict, `, needs <k>`. Each row has `passes`, `failures`, `errors`, an optional `needs` and `text`.
 - `run-attachment.json`: a task that settles before the trial ends records `run` as `{ input, output }`, or `{ input }` if it threw. The input is snapshotted at settlement, after the task's mutations. If the task threw and its input is not JSON, record `not JSON: <reason>` and keep the task's error. An unreadable value uses `the value could not be read`. If the task returned, an invalid input is misuse. An output that is not valid event JSON becomes its `describeValue` text. A task that calls `ctx.skip` records none. `ctx.attach` reserves the name `run`.
-- `suite-identities.json`: two suite declarations in one test file (`base`, `head`) and whether their eval name and full label mappings are equal (`duplicate`). Both languages check all definition/test-form pairings. Label key order does not matter; a missing label is not a literal `-` or an empty string. Lone surrogates remain valid label strings. Separate test files may reuse an identity.
+- `suite-identities.json`: two suite declarations in one test file (`base`, `head`) and whether their eval name and full label mappings are equal (`duplicate`). Both languages check all definition/test-form pairings. Label key order does not matter; a missing label is not a literal `-` or an empty string. Lone surrogates remain valid label strings. Separate test files may reuse an identity. Both forms capture labels at declaration, before the TypeScript `declare` callback. Registration and `RunStarted` use those captured values. `reusedLabels` uses one mapping for two declarations and edits it between them.
 
 ## Real-runner contracts
 

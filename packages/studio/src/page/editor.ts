@@ -3,17 +3,38 @@
 // `selected`, `trials`) and posts when it changes.
 
 import { type Html, html } from '@trialkit/core/internal';
+import {
+  caseExpectsJson,
+  configExpectsJson,
+  fieldText,
+  fieldUsesJson,
+  preserveFormText,
+} from '../form-field.js';
 import type { JsonObject } from '../protocol.js';
 import { type CaseMark, changeSummary, type SavedChanges } from './changes-view.js';
 import { clip, excerpt, flag, oob } from './html.js';
 import { discovering, type PageState, rowId } from './state.js';
 
-function json(value: unknown): string {
-  return JSON.stringify(value, null, 2) ?? '';
+function editableField(
+  form: URLSearchParams | undefined,
+  name: string,
+  previous: unknown,
+  expectsJson: boolean,
+): { text: string; json: boolean } {
+  const submitted = form?.get(name);
+  if (expectsJson && submitted != null) return { text: submitted, json: true };
+  const value = submitted ?? previous;
+  const json = fieldUsesJson(value, expectsJson);
+  // When a mounted text control posted NUL, escape that submission, not the last accepted value.
+  const exact =
+    json && submitted != null && typeof previous === 'string'
+      ? preserveFormText(previous, submitted)
+      : value;
+  return { text: fieldText(exact, json), json };
 }
 
-function field(state: PageState, name: string, fallback: string): string {
-  return state.form?.get(name) ?? fallback;
+function jsonMarker(name: string): Html {
+  return html`<input type="hidden" name="${name}.json" value="1">`;
 }
 
 /** The saved value of a config field, on one line. */
@@ -40,21 +61,22 @@ function savedNote(
 function configControl(state: PageState, key: string, value: unknown, index: number): Html {
   const name = `config.${index}`;
   const note = html` aria-describedby="config-note-${index}"`;
-  const jsonControl = state.form?.has(`${name}.json`) === true;
-  if (typeof value === 'boolean' && !jsonControl) {
-    const selected = state.form ? state.form.has(name) : value;
+  const form = state.form;
+  const markedJson = form?.has(`${name}.json`) === true;
+  if (typeof value === 'boolean' && !markedJson) {
+    const selected = form ? form.has(name) : value;
     return html`<label><input type="checkbox" name="${name}"${note}${flag('checked', selected)}> ${key}</label>`;
   }
-  if (typeof value === 'string' && /[\r\n]/.test(value) && !jsonControl) {
+  if (typeof value === 'number' && !markedJson) {
+    return html`<label>${key}<input type="number" name="${name}" value="${form?.get(name) ?? String(value)}" step="any"${note}></label>`;
+  }
+  const { text, json } = editableField(form, name, value, markedJson || configExpectsJson(value));
+  if (json || /[\r\n]/.test(text)) {
     // HTML discards one leading newline in a textarea; add one before the actual value.
-    return html`<label>${key}<textarea name="${name}" rows="4"${note}>
-${field(state, name, value)}</textarea></label>`;
+    return html`${json && jsonMarker(name)}<label>${key}<textarea name="${name}" rows="4"${note}>
+${text}</textarea></label>`;
   }
-  if ((typeof value === 'number' || typeof value === 'string') && !jsonControl) {
-    const type = typeof value === 'number' ? 'number' : 'text';
-    return html`<label>${key}<input type="${type}" name="${name}" value="${field(state, name, String(value))}"${typeof value === 'number' && html` step="any"`}${note}></label>`;
-  }
-  return html`<input type="hidden" name="${name}.json" value="1"><label>${key}<textarea name="${name}" rows="4"${note}>${field(state, name, json(value))}</textarea></label>`;
+  return html`<label>${key}<input type="text" name="${name}" value="${text}"${note}></label>`;
 }
 
 function configFields(state: PageState, changes: SavedChanges | undefined): Html[] {
@@ -64,7 +86,7 @@ function configFields(state: PageState, changes: SavedChanges | undefined): Html
   );
 }
 
-/** A string is edited as text, any other value as JSON; the server parses by the same rule. */
+/** Edit a case value as text or marked JSON, matching the posted control format. */
 function valueField(
   state: PageState,
   row: JsonObject,
@@ -74,22 +96,31 @@ function valueField(
 ): Html {
   const name = `case.${index}.${part}`;
   const value = row[part];
-  const text =
-    typeof value === 'string' && part !== 'tags' && state.form?.has(`${name}.json`) !== true;
-  const kind = text ? 'text' : 'JSON';
-  const shown = field(state, name, text ? value : json(value));
+  const { text, json } = editableField(
+    state.form,
+    name,
+    value,
+    state.form?.has(`${name}.json`) === true || caseExpectsJson(part, value),
+  );
+  const kind = json ? 'JSON' : 'text';
   // HTML discards one leading newline in a textarea; add one before the actual value.
-  return html`${!text && html`<input type="hidden" name="${name}.json" value="1">`}<label>${part} (${kind})<textarea name="${name}" rows="3" aria-label="${label}: ${part} (${kind})">
-${shown}</textarea></label>`;
+  return html`${json && jsonMarker(name)}<label>${part} (${kind})<textarea name="${name}" rows="3" aria-label="${label}: ${part} (${kind})">
+${text}</textarea></label>`;
 }
 
 function caseEditor(state: PageState, row: JsonObject, index: number, label: string): Html {
   const idName = `case.${index}.id`;
+  const id = editableField(
+    state.form,
+    idName,
+    rowId(row),
+    state.form?.has(`${idName}.json`) === true,
+  );
   const { input, expected } = row;
   const blank = input === null && expected === undefined;
   return html`<details${flag('open', blank)}><summary aria-label="Edit ${label}">Edit</summary>
-    <label>id<textarea name="${idName}" rows="1" aria-label="${label}: id">
-${field(state, idName, rowId(row))}</textarea></label>
+    ${id.json && jsonMarker(idName)}<label>id${id.json ? ' (JSON)' : ''}<textarea name="${idName}" rows="1" aria-label="${label}: id">
+${id.text}</textarea></label>
     ${['input', 'expected', 'tags'].map((part) => valueField(state, row, index, part, label))}
     <button type="button" name="remove" value="${index}" aria-label="Remove ${label}" hx-post="/case/remove" hx-include="#editor" hx-target="#workspace" hx-swap="outerHTML" hx-sync="#editor:queue last"${flag('disabled', state.cases.length <= 1)}>Remove</button>
   </details>`;
@@ -136,7 +167,7 @@ function caseRow(
   const details =
     state.loaded?.casesEditable === true
       ? caseEditor(state, row, index, label)
-      : html`<details><summary aria-label="View ${label}">View</summary><pre>${json(row)}</pre></details>`;
+      : html`<details><summary aria-label="View ${label}">View</summary><pre>${fieldText(row, true)}</pre></details>`;
   return html`<li class="case">
     <div class="case-row"><label class="pick"><input type="checkbox" name="selected" value="${index}" aria-describedby="case-badge-${index}"${flag('checked', selected)}> ${idSpan(row, index, false)}</label> ${caseBadge(changes?.marks[index], index, false)} ${excerptSpan(row, index, false)}</div>
     ${details}
@@ -209,7 +240,7 @@ export function editor(state: PageState, changes: SavedChanges | undefined): Htm
     ${formVersion(state)}
     <section><h3>Config</h3><p class="muted">Config is recorded in each run. Do not put secrets here.</p>${configFields(state, changes)}</section>
     <section><h3>Cases</h3>
-      <label class="trials">Trials per case<input type="number" name="trials" min="1" step="1" value="${field(state, 'trials', String(state.trials))}"></label>
+      <label class="trials">Trials per case<input type="number" name="trials" min="1" step="1" value="${state.form?.get('trials') ?? String(state.trials)}"></label>
       ${caseList(state, changes)}
       ${state.loaded?.casesEditable === true && html`<button type="button" hx-post="/case/add" hx-include="#editor" hx-target="#workspace" hx-swap="outerHTML" hx-sync="#editor:queue last">Add case</button>`}
     </section>

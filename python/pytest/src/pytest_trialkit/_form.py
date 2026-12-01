@@ -17,7 +17,8 @@ import inspect
 import types
 from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass
-from typing import Any, NoReturn, cast
+from typing import Any, NoReturn, TypeGuard, cast
+from unittest import TestCase
 
 import pytest
 
@@ -68,13 +69,20 @@ class Case:
 
     # The module or the class that carries the mark. It is the eval: one eval, one run.
     owner: pytest.Collector
-    declaration: EvalDeclaration
     case_id: str
     marks: CaseMarks
 
 
 # The place of the `Case` in the stash of a test item of the test form.
 CASE = pytest.StashKey[Case]()
+# Only the Python collector visits test functions; a doctest module can share its node ID.
+TEST_MODULE = pytest.StashKey[bool]()
+# The class object pytest gave the collection hook. A synthetic collector name need not name it.
+CLASS_SOURCE = pytest.StashKey[type[object]]()
+# The unfiltered children of an eval's collector; None means that collection failed.
+COLLECTED = pytest.StashKey[tuple[pytest.Item | pytest.Collector, ...] | None]()
+# A marked scope's settings and its selectable set-check test, if any.
+OWNER = pytest.StashKey[tuple[EvalDeclaration, pytest.Function | None]]()
 
 
 def eval_mark(settings: EvalSettings, location: tuple[str, int]) -> pytest.MarkDecorator:
@@ -132,35 +140,68 @@ def read_marks(collector: pytest.Collector, name: str, obj: object, result: obje
     replaced an item by an item of a subclass of `pytest.Function` (pytest-asyncio does that for a
     coroutine function), so the check is `isinstance`.
     """
+    if isinstance(collector, pytest.Module) and TEST_MODULE not in collector.stash:
+        collector.stash[TEST_MODULE] = True
     _refuse_on_function(collector, name, obj)
     items = result if isinstance(result, list) else [result]
     for item in items:
         if isinstance(item, pytest.Function):
             _read_marks(collector, item)
+        elif isinstance(item, pytest.Class) and isinstance(obj, type):
+            item.stash[CLASS_SOURCE] = obj
 
 
 def check_collected(collector: pytest.Collector, report: pytest.CollectReport) -> None:
-    """Fails the collection of a module or class that `describe_eval` marks wrongly.
-
-    A module or a class is one eval, so it takes one mark: with two, the tests would belong to the
-    last one, and the first eval would never run. An eval with no case ran nothing, so it must not
-    pass: a marked module or class with no test fails too. A class inside the module may hold the
-    tests, so the check looks for a test function or a class, not for a case of the eval. It reads
-    the collectors of Python modules and classes only: `--doctest-modules` collects the same file
-    again, as a module of doctests, and that module has no test function.
-    """
-    if type(collector) not in (pytest.Module, pytest.Class) or report.outcome != "passed":
+    """Capture the native children and expose `set checks` before node-ID matching."""
+    if not isinstance(collector, pytest.Module | pytest.Class):
         return
-    marks = _eval_marks(cast("pytest.Module | pytest.Class", collector).obj)
+    # Native collectors load their marks during collection. Do not access `obj` for a file
+    # that --lf did not collect: that would import the file and mistake it for an empty eval.
+    found = closest_mark(collector, EVAL_MARK)
+    if found is None:
+        return
+    if isinstance(collector, pytest.Module):
+        if TEST_MODULE not in collector.stash:
+            return
+    elif not _is_case_class(collector):
+        return
+    carrier, mark = found
+    if report.passed:
+        for child in report.result:
+            if isinstance(child, pytest.Function) and CASE not in child.stash:
+                _fail(
+                    report,
+                    f"{child.nodeid}: function collected for describe_eval without a case. "
+                    "Return the function from pytest_pycollect_makeitem to expose its marks",
+                )
+                break
+        if report.passed and carrier is collector:
+            _check_owner(collector, report)
+    collector.stash[COLLECTED] = None if report.failed else tuple(report.result)
+    if report.passed and carrier is collector:
+        declared = cast("EvalDeclaration", mark.kwargs["declaration"])
+        checks = _checks_item(collector, declared.location) if declared.settings.checks else None
+        collector.stash[OWNER] = (declared, checks)
+        if checks is not None:
+            report.result.append(checks)
+
+
+def _is_case_class(collector: pytest.Collector) -> TypeGuard[pytest.Class]:
+    return isinstance(collector, pytest.Class) and not issubclass(
+        collector.stash.get(CLASS_SOURCE, object), TestCase
+    )
+
+
+def _check_owner(collector: pytest.Module | pytest.Class, report: pytest.CollectReport) -> None:
+    """Refuse duplicate marks or a marked scope without any tests."""
+    marks = _eval_marks(collector.obj)
     if len(marks) > 1:
         _fail(
             report,
             f"describe_eval marks {collector.nodeid} {len(marks)} times. A module or a class is "
             "one eval, so it takes one mark. Put each other eval in a class of its own",
         )
-    elif any(mark.name == EVAL_MARK for mark in collector.own_markers) and not any(
-        isinstance(node, pytest.Function | pytest.Class) for node in report.result
-    ):
+    elif not any(isinstance(node, pytest.Function | pytest.Class) for node in report.result):
         _fail(
             report,
             f"describe_eval marks {collector.nodeid}, and it has no test function. An eval with "
@@ -225,7 +266,7 @@ def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
         create_eval_suite(declaration.settings, [(case_id, marks)])
     except (TypeError, ValueError) as error:
         raise collector.CollectError(f"{item.nodeid}: {error}") from None
-    item.stash[CASE] = Case(owner, declaration, case_id, marks)
+    item.stash[CASE] = Case(owner, case_id, marks)
 
 
 def _marks_of(item: pytest.Function) -> CaseMarks:
@@ -256,64 +297,103 @@ def _marks_of(item: pytest.Function) -> CaseMarks:
     return CaseMarks()
 
 
-def bind_cases(items: list[pytest.Item]) -> None:
-    """Makes the declaration of each eval from its cases, binds the tests, and adds `set checks`.
-
-    pytest-xdist workers collect the same items, so each worker makes the same declarations.
-    This runs before the other hooks that change the list, so the cases are in the order of
-    collection, with every case that the module or class has: a name filter drops tests later.
-    """
-    groups: dict[pytest.Collector, list[pytest.Function]] = {}
-    for item in items:
-        case = item.stash.get(CASE, None)
-        if case is not None and isinstance(item, pytest.Function):
-            groups.setdefault(case.owner, []).append(item)
+def bind_cases(items: list[pytest.Item], failed_nodes: set[str]) -> None:
+    """Bind the tests pytest can run to the complete inventory of their marked scope."""
     scopes = dict.fromkeys(
         node
         for item in items
         for node in item.listchain()
-        if type(node) in (pytest.Module, pytest.Class)
-        and any(mark.name == EVAL_MARK for mark in node.own_markers)
+        if isinstance(node, pytest.Collector) and OWNER in node.stash
     )
-    for scope in scopes:
-        if scope not in groups:
+    incomplete: set[pytest.Collector] = set()
+    for owner in scopes:
+        members = _owned_cases(owner, failed_nodes)
+        if members is None:
+            incomplete.add(owner)
+            continue
+        if not members:
             raise pytest.UsageError(
-                f"describe_eval marks {scope.nodeid}, and it has no case owned by that scope. "
+                f"describe_eval marks {owner.nodeid}, and it has no case owned by that scope. "
                 "Add a test outside separately marked descendants, or remove the outer mark"
             )
-    # The `set checks` test goes after the last case of its eval.
-    after: dict[int, pytest.Item] = {}
-    for owner, members in groups.items():
-        first = members[0].stash[CASE]
-        settings = first.declaration.settings
+        declared, checks = owner.stash[OWNER]
+        settings = declared.settings
         cases = [(member.stash[CASE].case_id, member.stash[CASE].marks) for member in members]
-        has_checks = len(settings.checks) > 0
         declaration = Declaration(
             name=settings.name,
             eval_name=settings.name,
-            labels=dict(settings.options.labels),
+            labels=settings.options.labels,
             cases=tuple(case_id for case_id, marks in cases if marks.skip is None),
-            location=first.declaration.location,
+            location=declared.location,
             make_suite=functools.partial(_make_suite, settings, cases),
         )
         for member in members:
-            case = member.stash[CASE]
-            function = member.obj
-            member.stash[BINDING] = Binding(
-                declaration,
-                case.case_id,
-                is_async=inspect.iscoroutinefunction(function),
-                function=function,
-            )
-        if has_checks:
-            after[id(members[-1])] = _checks_item(owner, declaration)
-    if after:
-        ordered: list[pytest.Item] = []
-        for item in items:
-            ordered.append(item)
-            if id(item) in after:
-                ordered.append(after[id(item)])
-        items[:] = ordered
+            _bind(member, declaration, member.stash[CASE].case_id)
+        if checks is not None:
+            _bind(checks, declaration, CHECKS_TEST)
+    if incomplete:
+        _deselect_incomplete(items, incomplete)
+
+
+def _owned_cases(owner: pytest.Collector, failed_nodes: set[str]) -> list[pytest.Function] | None:
+    """Read the owner's native tree, collecting only unopened classes that belong to it."""
+    members: list[pytest.Function] = []
+    pending: list[pytest.Item | pytest.Collector] = [owner]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, pytest.Function):
+            case = node.stash.get(CASE, None)
+            if case is not None and case.owner is owner:
+                members.append(node)
+        elif isinstance(node, pytest.Collector) and (node is owner or _is_case_class(node)):
+            if node is not owner and any(mark.name == EVAL_MARK for mark in node.own_markers):
+                continue
+            if isinstance(node, pytest.Class) and node.nodeid in failed_nodes:
+                return None
+            if COLLECTED not in node.stash:
+                # A separately marked class is not part of the inventory, even when pytest
+                # has not opened it and its own_markers are not populated yet.
+                source = node.stash.get(CLASS_SOURCE, None)
+                if source is not None and _eval_marks(source):
+                    continue
+                node.ihook.pytest_collectstart(collector=node)
+                report = node.ihook.pytest_make_collect_report(collector=node)
+                if not report.passed:
+                    node.ihook.pytest_collectreport(report=report)
+                if report.failed:
+                    return None
+            children = node.stash.get(COLLECTED, None)
+            if children is None:
+                return None
+            pending.extend(reversed(children))
+    return members
+
+
+def _deselect_incomplete(items: list[pytest.Item], incomplete: set[pytest.Collector]) -> None:
+    """Even with --continue-on-collection-errors, do not run a truncated eval."""
+    kept: list[pytest.Item] = []
+    dropped: list[pytest.Item] = []
+    for item in items:
+        case = item.stash.get(CASE, None)
+        owner = case.owner if case is not None else item.parent
+        if (
+            owner is not None
+            and owner in incomplete
+            and (case is not None or item is owner.stash[OWNER][1])
+        ):
+            dropped.append(item)
+        else:
+            kept.append(item)
+    if dropped:
+        items[:] = kept
+        dropped[0].config.hook.pytest_deselected(items=dropped)
+
+
+def _bind(item: pytest.Function, declaration: Declaration, name: str) -> None:
+    function = item.obj
+    item.stash[BINDING] = Binding(
+        declaration, name, is_async=inspect.iscoroutinefunction(function), function=function
+    )
 
 
 def _make_suite(
@@ -322,7 +402,7 @@ def _make_suite(
     return create_eval_suite(settings, cases, reporters=[outcomes])
 
 
-def _checks_item(owner: pytest.Collector, declaration: Declaration) -> pytest.Function:
+def _checks_item(owner: pytest.Collector, location: tuple[str, int]) -> pytest.Function:
     """The test for the set checks of an eval: a test of its module or class, named `set checks`."""
 
     def checks() -> None:
@@ -330,11 +410,9 @@ def _checks_item(owner: pytest.Collector, declaration: Declaration) -> pytest.Fu
 
     # pytest takes the location of a test from the code of its function: the line of the call of
     # `describe_eval`, as for the tests of `eval_suite`.
-    filename, lineno = declaration.location
+    filename, lineno = location
     checks.__code__ = checks.__code__.replace(co_filename=filename, co_firstlineno=lineno)
-    item = pytest.Function.from_parent(owner, name=CHECKS_TEST, callobj=checks)
-    item.stash[BINDING] = Binding(declaration, CHECKS_TEST, is_async=False, function=checks)
-    return item
+    return pytest.Function.from_parent(owner, name=CHECKS_TEST, callobj=checks)
 
 
 # --- running ---------------------------------------------------------------------------------

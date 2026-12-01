@@ -103,13 +103,21 @@ def _set_checks_last(items: list[pytest.Item]) -> None:
 class _BindCases:
     """Groups the tests of each module or class that `describe_eval` marks into one eval.
 
-    It runs before the other implementations of the hook, so it sees the tests in the order of
-    collection, with every test that the module or class has: `-k` and a node id drop tests later.
+    pytest can match a node ID before this hook. Bind from the saved collection, not from the
+    tests that matched. Other implementations of this hook can then deselect or reorder tests.
     """
+
+    def __init__(self) -> None:
+        self.failed_nodes: set[str] = set()
+
+    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+        # Other wrappers can reject a report after the inventory snapshot.
+        if report.failed:
+            self.failed_nodes.add(report.nodeid)
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
-        form.bind_cases(items)
+        form.bind_cases(items, self.failed_nodes)
         check_declarations(
             (str(item.path), found[0]) for item in items if (found := test_of(item)) is not None
         )
@@ -136,6 +144,15 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_configure_node(node: Any) -> None:
     """Tells a worker whether xdist sends all tests of a file to one worker."""
     node.workerinput[_WORKER_DIST] = node.config.getoption("dist")
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_pycollect_makemodule() -> Generator[None, pytest.Module | None, pytest.Module | None]:
+    """Identify Python test modules, which can share a node ID with a doctest module."""
+    module = yield
+    if module is not None:
+        module.stash[form.TEST_MODULE] = True
+    return module
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
@@ -171,11 +188,11 @@ def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str)
     return val.id.encode("unicode_escape").decode("ascii")
 
 
-@pytest.hookimpl(wrapper=True)
+@pytest.hookimpl(wrapper=True, trylast=True)
 def pytest_make_collect_report(
     collector: pytest.Collector,
 ) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
-    """Fails a module or class that `describe_eval` marks when it has no test."""
+    """Keep the native case inventory before wrappers such as `--lf` can filter the report."""
     report = yield
     form.check_collected(collector, report)
     return report

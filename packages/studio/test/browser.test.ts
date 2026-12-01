@@ -293,13 +293,26 @@ it('keeps mounted JSON controls typed across Draft, Run and Save', async () => {
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-  expect(observed).toEqual([{ input: 'hello', config: { prompt: 'saved', nullable: false } }]);
+  expect(observed).toEqual([
+    {
+      caseId: 'case-3',
+      input: 'hello',
+      config: {
+        prompt: 'saved',
+        nullable: false,
+        embedded: 'config\u0000end',
+        literal: 'literal \uFFFD \\u0000',
+      },
+    },
+  ]);
   element<HTMLButtonElement>('button[hx-post="/save"]').click();
   await saw('/save');
   await vi.waitFor(async () => {
     expect(JSON.parse(await readFile(join(folder, 'saved-config.json'), 'utf8'))).toEqual({
       prompt: 'saved',
       nullable: false,
+      embedded: 'config\u0000end',
+      literal: 'literal \uFFFD \\u0000',
     });
     expect(JSON.parse(await readFile(join(folder, 'saved-cases.json'), 'utf8'))[2]).toEqual({
       id: 'case-3',
@@ -307,6 +320,128 @@ it('keeps mounted JSON controls typed across Draft, Run and Save', async () => {
       expected: 'hello',
     });
   }, WAIT);
+});
+
+it('preserves NUL, replacement characters and escape text through browser Run and Save', async () => {
+  element<HTMLInputElement>('[name="selected"][value="1"]').checked = false;
+  element<HTMLTextAreaElement>('[name="case.0.tags"]').value = '["edited"]';
+  const version = element<HTMLInputElement>('#form-version').value;
+  changePrompt('edited');
+  await vi.waitFor(
+    () => expect(element<HTMLInputElement>('#form-version').value).not.toBe(version),
+    WAIT,
+  );
+  let saveReady = false;
+  dom.window.document.addEventListener('htmx:afterSettle', () => {
+    saveReady = !element<HTMLButtonElement>('button[hx-post="/save"]').disabled;
+  });
+  element<HTMLButtonElement>('button[hx-post="/run"]').click();
+  await vi.waitFor(() => expect(saveReady).toBe(true), WAIT);
+  element<HTMLButtonElement>('button[hx-post="/save"]').click();
+  await saw('/save');
+  const saved = await vi.waitFor(
+    async () => ({
+      config: JSON.parse(await readFile(join(folder, 'saved-config.json'), 'utf8')),
+      cases: JSON.parse(await readFile(join(folder, 'saved-cases.json'), 'utf8')),
+    }),
+    WAIT,
+  );
+  const config = {
+    prompt: 'edited',
+    nullable: null,
+    embedded: 'config\u0000end',
+    literal: 'literal \uFFFD \\u0000',
+  };
+  const observed = JSON.parse(await readFile(join(folder, 'observed.jsonl'), 'utf8'));
+  expect(observed).toEqual({ caseId: 'a\u0000end', input: 'first\u0000end', config });
+  expect(saved.config).toEqual(config);
+  expect(saved.cases).toEqual([
+    {
+      id: 'a\u0000end',
+      input: 'first\u0000end',
+      expected: 'expected\u0000end',
+      tags: ['edited'],
+    },
+    { id: 'b', input: 'second' },
+  ]);
+});
+
+it('preserves submitted string controls after an unrelated validation error', async () => {
+  element<HTMLInputElement>('[name="selected"][value="0"]').checked = false;
+  const id = 'b\u0000end';
+  const prompt = 'draft\u0000end';
+  element<HTMLTextAreaElement>('[name="case.1.id"]').value = id;
+  element<HTMLTextAreaElement>('[name="case.1.input"]').value = 'input\u0000end';
+  element<HTMLInputElement>('[name="config.3"]').value = 'literal\u0000end';
+  const version = element<HTMLInputElement>('#form-version').value;
+  changePrompt(prompt);
+  await vi.waitFor(
+    () => expect(element<HTMLInputElement>('#form-version').value).not.toBe(version),
+    WAIT,
+  );
+
+  element<HTMLTextAreaElement>('[name="case.1.input"]').value = '123';
+  element<HTMLInputElement>('[name="config.3"]').value = '123';
+  element<HTMLTextAreaElement>('[name="config.1"]').value = '{';
+  const editor = element<HTMLFormElement>('#editor');
+  let redisplayed = false;
+  dom.window.document.addEventListener('htmx:afterSettle', () => {
+    redisplayed = !editor.isConnected;
+  });
+  element<HTMLButtonElement>('button[hx-post="/case/add"]').click();
+  await saw('/case/add');
+  await vi.waitFor(() => expect(redisplayed).toBe(true), WAIT);
+  const posted = new dom.window.FormData(element<HTMLFormElement>('#editor'));
+  expect({
+    id: posted.get('case.1.id'),
+    idJson: posted.has('case.1.id.json'),
+    input: posted.get('case.1.input'),
+    inputJson: posted.has('case.1.input.json'),
+    prompt: posted.get('config.0'),
+    promptJson: posted.has('config.0.json'),
+    literal: posted.get('config.3'),
+    literalJson: posted.has('config.3.json'),
+    invalidJson: posted.get('config.1'),
+  }).toEqual({
+    id: '"b\\u0000end"',
+    idJson: true,
+    input: '123',
+    inputJson: false,
+    prompt: '"draft\\u0000end"',
+    promptJson: true,
+    literal: '123',
+    literalJson: false,
+    invalidJson: '{',
+  });
+
+  let saveReady = false;
+  let runReady = false;
+  dom.window.document.addEventListener('htmx:afterSettle', () => {
+    runReady = !element<HTMLButtonElement>('button[hx-post="/run"]').disabled;
+    saveReady = !element<HTMLButtonElement>('button[hx-post="/save"]').disabled;
+  });
+  const nullable = element<HTMLTextAreaElement>('[name="config.1"]');
+  nullable.value = 'null';
+  nullable.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(runReady).toBe(true), WAIT);
+  element<HTMLButtonElement>('button[hx-post="/run"]').click();
+  await vi.waitFor(() => expect(saveReady).toBe(true), WAIT);
+  const observed = JSON.parse(await readFile(join(folder, 'observed.jsonl'), 'utf8'));
+  expect(observed).toEqual({
+    caseId: id,
+    input: '123',
+    config: { prompt, nullable: null, embedded: 'config\u0000end', literal: '123' },
+  });
+});
+
+it.each([false, true])('keeps a selected NUL ID on Reset (invalid edit: %s)', async (invalid) => {
+  element<HTMLInputElement>('[name="selected"][value="1"]').checked = false;
+  if (invalid) element<HTMLTextAreaElement>('[name="case.0.id"]').value = '"unclosed';
+  element<HTMLButtonElement>('#reset').click();
+  await saw('/reset');
+  await vi.waitFor(() => expect(element('#status').textContent).toContain('Reset to saved.'), WAIT);
+  expect(element<HTMLInputElement>('[name="selected"][value="0"]').checked).toBe(true);
+  expect(element<HTMLInputElement>('[name="selected"][value="1"]').checked).toBe(false);
 });
 
 it('keeps an open trial disclosure through two real htmx polls', async () => {

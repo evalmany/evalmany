@@ -96,8 +96,9 @@ export interface Validated {
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
+  captureSuiteLabels = false,
 ): Validated {
-  const checkedConfig = validateRunOptions(options);
+  const checkedConfig = validateRunOptions(options, captureSuiteLabels);
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
   }
@@ -245,7 +246,7 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
     StartRunOptions,
     'signal'
   >;
-  validateRunOptions(run);
+  validateRunOptions(run, true);
   requireText('name', name);
   requireFunction('task', task);
   validateChecks(checks);
@@ -333,12 +334,20 @@ export function resolveConcurrency(value: number | undefined): number {
   return concurrency;
 }
 
-function validateRunOptions(options: StartRunOptions): string | undefined {
+function validateRunOptions(
+  options: StartRunOptions,
+  captureSuiteLabels: boolean,
+): string | undefined {
   let config: string | undefined;
   for (const [name, check] of Object.entries(RUN_CHECKS)) {
-    const value = options[name as keyof StartRunOptions];
-    if (name === 'config') config = validateConfig(value);
-    else check(value);
+    if (name === 'labels' && captureSuiteLabels) {
+      const original = options.labels;
+      // Copy only a plain object so validation still refuses arrays and instances.
+      const labels = isPlainObject(original) ? { ...original } : original;
+      check(labels);
+      options.labels = labels;
+    } else if (name === 'config') config = validateConfig(options.config);
+    else check(options[name as keyof StartRunOptions]);
   }
   return config;
 }

@@ -80,7 +80,7 @@ Exports: `describeEval`, `evalSuite`, `evalMatchers`, and the types `EvalOptions
 
 In `describeEval`, `filter` receives a case with its id and marks, but its input is `undefined`.
 
-Invalid options, unknown keys, duplicate eval name and value-equal labels in one file, no tests, `it.for([])`, and async declaration callbacks throw at declaration. Label key order, display name, and config do not distinguish duplicates; load data before declaring.
+Invalid options, unknown keys, duplicate eval name and value-equal labels in one file, no tests, `it.for([])`, and async declaration callbacks throw at declaration. Label key order, display name, and config do not distinguish duplicates. Both forms copy `labels` at declaration.
 
 ### One trial policy for each block
 

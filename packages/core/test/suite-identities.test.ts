@@ -2,7 +2,8 @@ import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as adapter from '../src/adapter.js';
 import type { Suite } from '../src/adapter.js';
-import { readSpec, scriptedEval } from './helpers.js';
+import type { Reporter } from '../src/index.js';
+import { memoryReporter, readSpec, scriptedEval } from './helpers.js';
 
 interface Identity {
   name: string;
@@ -10,6 +11,7 @@ interface Identity {
 }
 const fixture = readSpec<{
   cases: { title: string; base: Identity; head: Identity; duplicate: boolean }[];
+  reusedLabels: { name: string; base: { revision: string }; head: { revision: string } };
 }>('fixtures/suite-identities.json');
 let createSuite: typeof adapter.createSuite;
 let createTestSuite: typeof adapter.createTestSuite;
@@ -20,8 +22,8 @@ beforeEach(async () => {
 });
 
 type Form = 'definition' | 'test';
-function declare(form: Form, identity: Identity): Suite {
-  const options = identity.labels === undefined ? {} : { labels: identity.labels };
+function declare(form: Form, identity: Identity, reporters?: readonly Reporter[]): Suite {
+  const options = { labels: identity.labels, reporters };
   if (form === 'definition') {
     return createSuite({ ...scriptedEval({ a: ['pass'] }), name: identity.name }, options);
   }
@@ -33,23 +35,91 @@ function declare(form: Form, identity: Identity): Suite {
 }
 
 const forms: Form[] = ['definition', 'test'];
+const pairs = forms.flatMap((first) => forms.map((second) => ({ first, second })));
 describe('suite-identities.json', () => {
-  it.each(
-    fixture.cases.flatMap((row) =>
-      forms.flatMap((first) => forms.map((second) => ({ ...row, first, second }))),
-    ),
-  )('$title: $first then $second', ({ base, head, duplicate, first, second }) => {
-    declare(first, base);
-    const next = () => declare(second, head);
-    if (duplicate) {
-      expect(next).toThrow(TypeError);
-      expect(next).toThrow(`eval "${head.name}" has two suites with the same labels`);
-      for (const [key, value] of Object.entries(head.labels ?? {})) {
-        expect(next).toThrow(JSON.stringify(key));
-        expect(next).toThrow(JSON.stringify(value));
+  it.each(fixture.cases.flatMap((row) => pairs.map((pair) => ({ ...row, ...pair }))))(
+    '$title: $first then $second',
+    ({ base, head, duplicate, first, second }) => {
+      declare(first, base);
+      const next = () => declare(second, head);
+      if (duplicate) {
+        expect(next).toThrow(TypeError);
+        expect(next).toThrow(`eval "${head.name}" has two suites with the same labels`);
+        for (const [key, value] of Object.entries(head.labels ?? {})) {
+          expect(next).toThrow(JSON.stringify(key));
+          expect(next).toThrow(JSON.stringify(value));
+        }
+      } else {
+        expect(next).not.toThrow();
       }
-    } else {
-      expect(next).not.toThrow();
+    },
+  );
+
+  it.each(pairs)('records reused labels: $first then $second', async ({ first, second }) => {
+    const { name, base, head } = fixture.reusedLabels;
+    const labels = { ...base };
+    const reporter = memoryReporter();
+    const baseSuite = declare(first, { name, labels }, [reporter]);
+    Object.assign(labels, head);
+    const headSuite = declare(second, { name, labels }, [reporter]);
+    for (const suite of [baseSuite, headSuite]) {
+      expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+      await suite.close();
+    }
+    const recorded = reporter.events.filter((event) => event.type === 'RunStarted');
+    expect(recorded.map((event) => event.labels)).toEqual([base, head]);
+  });
+
+  it('captures and validates labels before the declaration callback', async () => {
+    const { name, base, head } = fixture.reusedLabels;
+    let revision = base.revision;
+    let reads = 0;
+    const labels = {
+      get revision() {
+        reads++;
+        return revision;
+      },
+    };
+    const reporter = memoryReporter();
+    const suite = createTestSuite(
+      name,
+      { task: (input: string) => input, labels, reporters: [reporter] },
+      (evalIt) => {
+        revision = head.revision;
+        evalIt('a', () => {});
+      },
+    );
+    expect(await suite.tests[0]?.run()).toMatchObject({ status: 'pass' });
+    await suite.close();
+    expect(reporter.events.find((event) => event.type === 'RunStarted')?.labels).toEqual(base);
+    expect(reads).toBe(1);
+  });
+
+  it.each(forms)('validates earlier run options before reading labels in the %s form', (form) => {
+    const labels = {
+      get revision(): string {
+        throw new Error('read labels before maxErrors');
+      },
+    };
+    const options = { labels, maxErrors: 0 };
+    const declareSuite = () =>
+      form === 'definition'
+        ? createSuite(scriptedEval({ a: ['pass'] }), options)
+        : createTestSuite('precedence', { task: (input: string) => input, ...options }, (evalIt) =>
+            evalIt('a', () => {}),
+          );
+    expect(declareSuite).toThrow('maxErrors must be a positive integer, got 0');
+  });
+
+  it.each(forms)('refuses non-plain labels in the %s form', (form) => {
+    class Labels {
+      revision = 'A';
+    }
+    for (const value of [['A'], new Labels()]) {
+      const labels = value as unknown as Record<string, string>;
+      expect(() => declare(form, { name: 'bad labels', labels })).toThrow(
+        'labels must be an object of strings',
+      );
     }
   });
 

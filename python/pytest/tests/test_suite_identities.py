@@ -11,20 +11,28 @@ import pytest
 from python.core.tests.support import read_spec
 from python.pytest.tests.support import run_module
 
-ROWS = read_spec("fixtures/suite-identities.json")["cases"]
+FIXTURE = read_spec("fixtures/suite-identities.json")
+ROWS = FIXTURE["cases"]
 FORMS = list(itertools.product(("definition", "test"), repeat=2))
 
 
-def source(form: str, variable: str, identity: dict[str, Any]) -> str:
+def source(
+    form: str,
+    variable: str,
+    identity: dict[str, Any],
+    *,
+    reporters: str = "[]",
+    labels_expression: str | None = None,
+) -> str:
     name = repr(identity["name"])
-    labels = repr(identity.get("labels", {}))
+    labels = repr(identity.get("labels", {})) if labels_expression is None else labels_expression
     if form == "definition":
         return (
             f"test_{variable} = eval_suite(define(case('a'), name={name}), "
-            f"reporters=[], labels={labels})\n"
+            f"reporters={reporters}, labels={labels})\n"
         )
     return (
-        f"@describe_eval({name}, task=task, reporters=[], labels={labels})\n"
+        f"@describe_eval({name}, task=task, reporters={reporters}, labels={labels})\n"
         f"class Test{variable}:\n"
         "    def test_a(self, run):\n"
         "        assert run('ok') == 'ok'\n"
@@ -54,6 +62,49 @@ def test_suite_identities_fixture(
     else:
         assert result.ret == pytest.ExitCode.OK
         assert "2 tests collected" in result.stdout.str()
+
+
+@pytest.mark.parametrize("forms", FORMS)
+def test_reused_labels_record_the_revision_at_declaration(
+    pytester: pytest.Pytester, forms: tuple[str, str]
+) -> None:
+    row = FIXTURE["reusedLabels"]
+    result = run_module(
+        pytester,
+        """
+import json
+from collections import UserDict
+from pathlib import Path
+from trialkit.pytest import describe_eval
+
+class RecordLabels:
+    def on_event(self, event):
+        if event["type"] == "RunStarted":
+            with Path("labels.jsonl").open("a") as stream:
+                print(json.dumps(event["labels"]), file=stream)
+
+record = RecordLabels()
+"""
+        + f"labels = UserDict({row['base']!r})\n"
+        + source(forms[0], "First", row, reporters="[record]", labels_expression="labels")
+        + f"labels.update({row['head']!r})\n"
+        + source(forms[1], "Second", row, reporters="[record]", labels_expression="labels"),
+    )
+    result.assert_outcomes(passed=2)
+    recorded = (pytester.path / "labels.jsonl").read_text().splitlines()
+    assert [json.loads(line) for line in recorded] == [row["base"], row["head"]]
+
+
+def test_labels_do_not_accept_a_list_of_pairs(pytester: pytest.Pytester) -> None:
+    result = run_module(
+        pytester,
+        """
+        test_invalid = eval_suite(define(case("a")), labels=[("revision", "A")], reporters=[])
+        """,
+        "--collect-only",
+    )
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(["*labels must be a dict of strings*"])
 
 
 def test_display_names_and_configs_do_not_hide_duplicates(pytester: pytest.Pytester) -> None:

@@ -509,7 +509,7 @@ A check that skips because all its covered cases are `xfail` or `xpass` is not p
 | `runTimeoutMs`       | Off       | As above.                                                                                                                                |
 | `maxErrors`          | Off       | As above.                                                                                                                                |
 | `filter`             | All cases | As above.                                                                                                                                |
-| `labels`             | `{}`      | As above.                                                                                                                                |
+| `labels`             | `{}`      | String-valued run labels. Both suite forms copy them at declaration, for identity and for `RunStarted`.                                  |
 | `config`             | None      | As above.                                                                                                                                |
 | `partialChecks`      | `'skip'`  | As above.                                                                                                                                |
 | `tokenBudget`        | No budget | As above.                                                                                                                                |

@@ -16,6 +16,9 @@ Editor posts identify JSON controls independently of the latest parsed values. U
 
 Case-id controls preserve accepted line breaks. If a browser changes only textarea line endings, the server retains the original id, including CRLF.
 
+The editor uses a marked JSON string control for a string containing `U+0000`, including a case ID. Form size checks count the escaped text and its marker. Reset decodes a posted ID before matching it against the saved rows.
+When the editor shows a rejected submission, a posted text value stays a string. If it contains `U+0000`, the editor escapes that text and adds the JSON marker together.
+
 Load resolves the saved config's run labels, including `studio: "true"`. Saved-run reuse requires full label equality, ignoring key order; missing label identity disables reuse. The fresh load before reuse rechecks these labels. Draft-side labels can differ.
 If load cannot resolve run options, it omits label identity and cannot authorize reuse; the run action reports the options error.
 

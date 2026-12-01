@@ -51,6 +51,7 @@ from trialkit.core.adapter import (
     create_suite,
     eval_settings,
 )
+from trialkit.core.util import is_plain_object
 
 __all__ = [
     "AsyncRunFixture",
@@ -241,6 +242,11 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
     # The file and line of this call: the location that pytest reports for each test.
     caller = sys._getframe(1)
     recording = _recorded(reporters)
+    # Use one copy for collection and both run factories. Leave invalid containers for validation.
+    if labels is None:
+        labels = {}
+    elif is_plain_object(labels):
+        labels = dict(labels)
     build = functools.partial(
         create_suite,
         definition,
@@ -269,7 +275,7 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
     declaration = Declaration(
         name=names.name,
         eval_name=definition.name,
-        labels={} if labels is None else dict(labels),
+        labels=labels,
         cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,

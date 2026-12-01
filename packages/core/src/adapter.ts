@@ -122,7 +122,7 @@ export function createSuite<I, O, E>(
   const { name: suiteName, concurrency, ...runOptions } = options as SuiteOptions;
   const limit = resolveConcurrency(concurrency);
   if (suiteName != null) requireText('name', suiteName);
-  const { datasetId, policy } = validate(definition, runOptions);
+  const { datasetId, policy } = validate(definition, runOptions, true);
   canonicalCases(definition.dataset);
   const { cases } = definition.dataset;
   const hasChecks = Boolean(definition.checks?.length);

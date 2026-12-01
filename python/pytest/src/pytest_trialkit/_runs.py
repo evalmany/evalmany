@@ -381,34 +381,44 @@ class Registry:
         self.problems: list[str] = []
         self._worker = worker
         self._grouped_files = grouped_files
-        self._selected: dict[Declaration, list[str]] = {}
+        self._selected: dict[Declaration, list[tuple[str, pytest.Item]]] = {}
         self._skipped: dict[Declaration, set[str]] = {}
-        self._nodeids: dict[Declaration, dict[str, str]] = {}
         self.skipped_nodes: set[str] = set()
         self.partials: list[Partial] = []
         self._worker_partials: list[tuple[str, Partial]] = []
-        self._serial: set[Declaration] = set()
+        self._has_custom_setup: bool | None = None
 
     def select(self, items: Iterable[pytest.Item]) -> None:
-        """Takes the tests that the session will run. pytest has dropped the others on purpose."""
-        custom_setup: bool | None = None
+        """Keep the admitted candidates in order without reading marks during collection."""
         for item in items:
             found = test_of(item)
             if found is not None:
                 declaration, name = found
-                if custom_setup is None:
-                    custom_setup = _custom_setup(item.config)
-                self._selected.setdefault(declaration, [])
-                if item.get_closest_marker("skip") is not None:
-                    continue
-                self._selected[declaration].append(name)
-                if isinstance(item, pytest.Function) and (
-                    item.get_closest_marker("skipif") is not None
-                    or set(item.fixturenames) - {TEST_PARAMETER, "pytestconfig", "request"}
-                    or custom_setup
-                ):
-                    self._serial.add(declaration)
-                self._nodeids.setdefault(declaration, {})[name] = item.nodeid
+                self._selected.setdefault(declaration, []).append((name, item))
+
+    def _selection(self, declaration: Declaration) -> tuple[list[str] | None, bool]:
+        """Read final marks when an admitted test first starts its suite."""
+        items = self._selected.get(declaration)
+        look_ahead = not self._worker or self._grouped_files
+        if items is None:
+            return None, look_ahead
+        if look_ahead and self._has_custom_setup is None:
+            self._has_custom_setup = _custom_setup(items[0][1].config)
+        look_ahead = look_ahead and not self._has_custom_setup
+        names: list[str] = []
+        for name, item in items:
+            if item.get_closest_marker("skip") is not None:
+                continue
+            names.append(name)
+            if not look_ahead or not isinstance(item, pytest.Function):
+                continue
+            if (
+                item.get_closest_marker("skipif") is not None
+                or item.get_closest_marker("xfail") is not None
+                or set(item.fixturenames) - {TEST_PARAMETER, "pytestconfig", "request"}
+            ):
+                look_ahead = False
+        return names, look_ahead
 
     def skip(self, declaration: Declaration, name: str, nodeid: str) -> None:
         """Records a case that pytest skipped before it could reach a verdict."""
@@ -419,13 +429,13 @@ class Registry:
         """The run of the declared suite in this session. The first call makes it, and its suite."""
         run = self.runs.get(declaration)
         if run is None:
+            selected, look_ahead = self._selection(declaration)
             run = self.runs[declaration] = SuiteRun(
                 declaration,
-                selected=self._selected.get(declaration),
+                selected=selected,
                 skipped=self._skipped.setdefault(declaration, set()),
                 worker=self._worker,
-                look_ahead=declaration not in self._serial
-                and (not self._worker or self._grouped_files),
+                look_ahead=look_ahead,
             )
         return run
 
@@ -440,7 +450,9 @@ class Registry:
                 if self._worker:
                     counted, missing = run.missing()
                     if missing:
-                        nodeids = self._nodeids.get(declaration, {})
+                        nodeids = {
+                            name: item.nodeid for name, item in self._selected.get(declaration, ())
+                        }
                         self.partials.append(
                             (
                                 declaration.name,
