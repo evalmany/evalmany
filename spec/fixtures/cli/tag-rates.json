@@ -20,13 +20,49 @@
       "headTags": ["different"],
       "basePasses": 1,
       "headPasses": 1
+    },
+    {
+      "caseId": "changed-input",
+      "baseTags": ["changed-only", "shared"],
+      "headTags": ["changed-only", "shared"],
+      "basePasses": 3,
+      "headPasses": 0,
+      "inputChanged": true
+    },
+    {
+      "caseId": "removed",
+      "baseTags": ["old"],
+      "headTags": [],
+      "basePasses": 3,
+      "headPasses": 0,
+      "headPresent": false
+    },
+    {
+      "caseId": "added",
+      "baseTags": [],
+      "headTags": ["new"],
+      "basePasses": 0,
+      "headPasses": 3,
+      "basePresent": false
+    },
+    {
+      "caseId": "uncounted",
+      "baseTags": ["uncounted"],
+      "headTags": ["uncounted"],
+      "basePasses": 0,
+      "headPasses": 0,
+      "uncounted": true
     }
   ],
+  "renderedTags": ["shared"],
   "expected": [
     { "tag": "base-only", "cases": 0 },
     { "tag": "different", "cases": 0 },
     { "tag": "head-only", "cases": 0 },
     { "tag": "moved", "cases": 0 },
-    { "tag": "shared", "cases": 2, "baseTrials": 6, "headTrials": 6, "base": 0.5, "head": 0.5 }
+    { "tag": "new", "cases": 0, "base": null, "head": null, "change": null },
+    { "tag": "old", "cases": 0, "base": null, "head": null, "change": null },
+    { "tag": "shared", "cases": 2, "baseTrials": 6, "headTrials": 6, "base": 0.5, "head": 0.5 },
+    { "tag": "uncounted", "cases": 0, "base": null, "head": null, "change": null }
   ]
 }

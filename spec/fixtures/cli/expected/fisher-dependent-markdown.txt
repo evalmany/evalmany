@@ -1,0 +1,32 @@
+## trialkit compare
+
+Total coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+- repeated outcomes · -: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+1 eval compared; gate passed. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+### repeated outcomes · -
+
+Coverage: 1 of 1 baseline case compared (0 input changed, 0 removed, 0 added, 0 uncounted).
+
+Gate passed. The paired case interval can miss smaller regressions. 1 flipped case has low Fisher p (exchangeable trials under the null; p ≤ 0.05; not gated): five-repeats.
+
+- Base: run base, started 2026-11-02 10:00 UTC
+- Head: run head, started 2026-11-02 10:00 UTC
+
+1 case changed outcome (outcome, passed / counted trials), gate failures first:
+
+| Case | Base | Head | Kind |
+| :-- | :-- | :-- | :-- |
+| five-repeats | pass (5/5) | fail (0/5) | flipped, low Fisher p (p = 0.004) |
+
+p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.
+
+A flip that no --gate-flips tag covers does not fail the gate.
+
+Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
+
+| Scope | Base | Head | Change (95% CI) |
+| :-- | --: | --: | --: |
+| All cases | 100.0% (1 case, 5 trials) | 0.0% (1 case, 5 trials) | -100.0 pp (-100.0 to +100.0) |

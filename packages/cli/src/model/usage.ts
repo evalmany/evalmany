@@ -100,6 +100,26 @@ function countTotal(
   return values && sumCounts(what, values, (value) => value);
 }
 
+function mean(samples: readonly number[]): number {
+  const sum = samples.reduce((total, value) => total + value, 0);
+  if (Number.isFinite(sum)) return sum / samples.length;
+  let scale = 0;
+  for (const value of samples) scale = Math.max(scale, Math.abs(value));
+  let scaled = 0;
+  for (const value of samples) scaled += value / scale / samples.length;
+  return Math.max(-1, Math.min(1, scaled)) * scale;
+}
+
+function finiteChange(name: string, base: number | null, head: number | null): number | null {
+  if (base === null || head === null) return null;
+  const change = head - base;
+  if (!Number.isFinite(change))
+    throw new RangeError(
+      `change for ${JSON.stringify(name)} is outside finite binary64 range (base ${base}, head ${head}); rescale metric values`,
+    );
+  return change;
+}
+
 /** Mean of each named metric across all trials that recorded that metric. */
 export function metricMeans(runs: readonly HistoryRun[]): Record<string, number> {
   const values = new Map<string, number[]>();
@@ -114,10 +134,7 @@ export function metricMeans(runs: readonly HistoryRun[]): Record<string, number>
     [...values]
       .sort(([a], [b]) => compareNames(a, b))
       .filter(([, samples]) => samples.length > 0)
-      .map(([name, samples]) => [
-        name,
-        samples.reduce((sum, value) => sum + value, 0) / samples.length,
-      ]),
+      .map(([name, samples]) => [name, mean(samples)]),
   );
 }
 
@@ -133,7 +150,7 @@ export function changes(base: Record<string, number | null>, head: Record<string
         {
           base: before,
           head: after,
-          change: before === null || after === null ? null : after - before,
+          change: finiteChange(name, before, after),
         },
       ];
     }),

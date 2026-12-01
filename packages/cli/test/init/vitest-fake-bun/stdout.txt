@@ -1,0 +1,6 @@
+Detected: bun (--pm), vitest, mjs (default)
+create    evals/example.eval.test.mjs
+create    .github/workflows/trialkit.yml
+create    .gitignore
+update    package.json
+install   bun add --dev @trialkit/core@^0.1.0 @trialkit/vitest@^0.1.0 trialkit@^0.1.0 vitest@^5.0.3

@@ -27,7 +27,7 @@ import { PAIRWISE_HEADERS, PAIRWISE_NOTE, pairwiseCells } from './pairwise.js';
 
 /** The case ids that a sentence lists; one more word counts the rest. */
 const MAX_LISTED_IDS = 5;
-/** A flipped case with a p-value at or below this is unlikely to have flipped by chance. */
+/** Descriptive low-p display cutoff, conditional on exchangeable trials; never a gate. */
 const FLIP_ALPHA = 0.05;
 
 /** Four relative machine epsilons allow for floating-point rounding at the exact cutoff. */
@@ -327,7 +327,7 @@ function coverageText(coverage: Coverage): string {
   return `${coverage.compared} of ${plural(coverage.baseline, 'baseline case')} compared (${coverage.inputChanged} input changed, ${coverage.removed} removed, ${coverage.added} added, ${coverage.uncounted} uncounted)${coverage.accepted ? '; dataset change accepted' : ''}`;
 }
 
-/** The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate covers. */
+/** Descriptive low-p flips outside gate coverage, conditional on exchangeable trials. */
 function unlikelyFlipsText(flips: readonly CaseFlip[]): string[] {
   const ids = flips
     .filter(
@@ -335,9 +335,9 @@ function unlikelyFlipsText(flips: readonly CaseFlip[]): string[] {
     )
     .map(({ caseId }) => caseId);
   if (ids.length === 0) return [];
-  const verb = ids.length === 1 ? 'is' : 'are';
+  const verb = ids.length === 1 ? 'has' : 'have';
   return [
-    `${plural(ids.length, 'flipped case')} ${verb} unlikely to be chance (p ≤ ${FLIP_ALPHA}; not gated): ${idsText(ids)}.`,
+    `${plural(ids.length, 'flipped case')} ${verb} low Fisher p (exchangeable trials under the null; p ≤ ${FLIP_ALPHA}; not gated): ${idsText(ids)}.`,
   ];
 }
 
@@ -380,7 +380,7 @@ export function failureText(
       ? [
           regression.cost.actual === null
             ? `head cost is unknown (limit ${numberText(regression.cost.limit)} USD)`
-            : `head cost ${numberText(regression.cost.actual)} USD exceeds ${numberText(regression.cost.limit)} USD`,
+            : exceededCostText(regression.cost.actual, regression.cost.limit),
         ]
       : []),
   ];
@@ -518,7 +518,7 @@ function flipBlocks(flips: readonly CaseFlip[], gate: GateRule): Block[] {
       ? [
           {
             type: 'paragraph' as const,
-            text: 'p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.',
+            text: 'p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.',
           },
         ]
       : []),
@@ -533,14 +533,14 @@ function flipBlocks(flips: readonly CaseFlip[], gate: GateRule): Block[] {
   ];
 }
 
-/** `flipped, within noise (p = 0.200)`: the kind of a flip, with its p-value when it has one. */
+/** The flip kind and descriptive Fisher p-value, without a chance/noise attribution. */
 function flipKindText({ kind, pValue }: CaseFlip): string {
   if (pValue === undefined) return kind;
   const p = pValue < 0.001 ? 'p < 0.001' : `p = ${pValue.toFixed(3)}`;
   if (kind !== 'flipped') return `${kind} (${p})`;
   return pValue <= FLIP_THRESHOLD
-    ? `flipped, unlikely by chance (${p})`
-    : `flipped, within noise (${p})`;
+    ? `flipped, low Fisher p (${p})`
+    : `flipped, Fisher p above cutoff (${p})`;
 }
 
 /** The set checks that changed outcome, or nothing. */
@@ -580,10 +580,9 @@ function rateBlocks({ cases, rates, tags, base, head }: EvalComparison, pooled: 
       },
     ];
   const warning = earlyStopWarning(base.policy) ?? earlyStopWarning(head.policy);
-  const scopes = [
-    { scope: 'All cases', rates },
-    ...tags.map((tag) => ({ scope: `Tag ${tag.tag}`, rates: tag })),
-  ];
+  const scopes = [{ scope: 'All cases', rates }];
+  for (const tag of tags)
+    if (tag.paired.cases > 0) scopes.push({ scope: `Tag ${tag.tag}`, rates: tag });
   return [
     ...(warning ? [{ type: 'paragraph' as const, text: warning }] : []),
     ...(rates.paired.reason
@@ -751,13 +750,21 @@ export function notComparedText(
   return `${evalText(name, key)}: ${[...problems, ...(cases ? [noCaseText(cases)] : []), ...checks, ...costText].join('; ')}`;
 }
 
+function exceededCostText(actual: number, limit: number): string {
+  const value = numberText(actual);
+  const ceiling = numberText(limit);
+  return value === ceiling
+    ? `head cost ${actual} USD exceeds ${limit} USD`
+    : `head cost ${value} USD exceeds ${ceiling} USD`;
+}
+
 function unpairedCostText(cost: NotCompared['cost']): string[] {
   if (!cost) return [];
   if (cost.actual === null) {
     const source = cost.runId ? `run ${cost.runId}` : 'no completed run';
     return [`head cost is unknown (${source})`];
   }
-  return [`head cost ${numberText(cost.actual)} USD exceeds ${numberText(cost.limit)} USD`];
+  return [exceededCostText(cost.actual, cost.limit)];
 }
 
 function noCaseText({

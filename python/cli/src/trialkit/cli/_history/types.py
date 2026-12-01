@@ -176,15 +176,21 @@ class HistoryRun(TypedDict):
     scorerCost: float | None
     metrics: dict[str, list[float]]
     meanTrialMs: float | None
-    scores: dict[str, list[float]]
+    scores: dict[str, dict[str, list[float]]]
     pairwise: NotRequired[list[PairwiseSummary]]
     scorers: list[ScorerRecord]
+
+
+class HistoryFile(TypedDict):
+    file: str
+    status: Literal["unreadable", "empty", "unusable"] | None
 
 
 class History(TypedDict):
     runs: list[HistoryRun]
     # The files and lines that were skipped, and why.
     warnings: list[str]
+    files: NotRequired[list[HistoryFile]]
 
 
 class LogEntry(TypedDict):

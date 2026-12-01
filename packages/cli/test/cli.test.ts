@@ -710,7 +710,7 @@ describe('trialkit compare: the regression rule', () => {
     expect(lenient).toMatchObject({ code: 0, stderr: '' });
     expect(lenient.stdout).toContain('Gate passed.');
     expect(lenient.stdout).toMatch(
-      /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise \(p = 0\.200\)$/m,
+      /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, Fisher p above cutoff \(p = 0\.200\)$/m,
     );
 
     const strict = await compare('flaky', '--fail-on-regression', '--gate-flips', 'all');
@@ -742,7 +742,7 @@ describe('trialkit compare: the regression rule', () => {
     const none = await compare('tagged', '--fail-on-regression', '--gate-flips', 'none');
     expect(none.code).toBe(0);
     expect(none.stdout).toMatch(
-      /^t07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise \(p = 0\.200\)$/m,
+      /^t07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, Fisher p above cutoff \(p = 0\.200\)$/m,
     );
 
     // A tag that no case has gates nothing, so the command warns, once for each such tag.
@@ -786,7 +786,7 @@ describe('trialkit compare: the regression rule', () => {
     );
     // The per-case test is independent of the pooled rate gate.
     expect(strict.stdout).toMatch(
-      /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
+      /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, low Fisher p \(p = 0\.050\)$/m,
     );
     expect(strict.stderr).toMatch(
       /^trialkit: gate failed in 1 eval: quality regression:\n- drop · m: quality regression; the paired case mean changed by -40\.0 pp/,
@@ -796,7 +796,7 @@ describe('trialkit compare: the regression rule', () => {
     expect(off.code).toBe(0);
     expect(off.stdout).toContain('Gate passed.');
     expect(off.stdout).toMatch(
-      /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
+      /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, low Fisher p \(p = 0\.050\)$/m,
     );
     // The rate table still shows the fall.
     expect(off.stdout).toMatch(
@@ -826,7 +826,7 @@ describe('trialkit compare: the regression rule', () => {
     );
     expect(strict.stdout).toMatch(/^no billing failures\s+pass\s+fail\s+regression$/m);
     expect(strict.stdout).toMatch(
-      /^c02\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, unlikely by chance \(p = 0\.050\)$/m,
+      /^c02\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, low Fisher p \(p = 0\.050\)$/m,
     );
     expect(strict.stdout).not.toMatch(/^overall\s/m);
     expect(strict.stderr).toBe(

@@ -99,7 +99,7 @@ describe('the shared rules of trialkit init', () => {
   it.each(nameRows)('names the workflow file $file', ({ folder, file }) => {
     // No file system: only the names of the folders count.
     const root = join(tmpdir(), 'project-root');
-    const dir = folder === null ? root : join(root, 'apps', folder);
+    const dir = folder === null ? root : join(root, folder);
     const project: Project = { dir, root, packageJson: {}, packageText: undefined };
     const path = workflowPath(project);
     expect(basename(path)).toBe(file);

@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { VERSION } from '../version.js';
 import { UsageError } from './args.js';
 import { ACTION_COMMIT } from './init/action-commit.js';
@@ -8,6 +7,7 @@ import { installedRunner, packageManager, project, runners, syntax } from './ini
 import type { InitArgs, Model, PackageManager, Runner, Syntax } from './init/options.js';
 import { diff, type FilePlan, filePlan, writePlan } from './init/plan.js';
 import type { Io } from './output.js';
+import { runManager } from './package-manager.js';
 
 async function ask<T extends string>(
   io: Io,
@@ -110,18 +110,7 @@ function installArgs(pm: PackageManager, packages: string[]): string[] {
 
 async function install(io: Io, pm: PackageManager, args: string[], cwd: string): Promise<void> {
   if (io.install) return io.install(pm, args, cwd);
-  // Windows package-manager shims are .cmd files. Quote each argument inside cmd's outer quotes
-  // so that metacharacters such as the caret of a version range reach the shim unchanged.
-  const windows = process.platform === 'win32';
-  const command = windows ? (process.env['ComSpec'] ?? 'cmd.exe') : pm;
-  const argv = windows
-    ? ['/d', '/s', '/c', `"${pm} ${args.map((arg) => `"${arg}"`).join(' ')}"`]
-    : args;
-  const result = spawnSync(command, argv, {
-    cwd,
-    stdio: 'inherit',
-    windowsVerbatimArguments: windows,
-  });
+  const result = runManager(pm, args, cwd);
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw new Error(`${pm} install failed (${result.status ?? result.signal})`);
@@ -169,7 +158,8 @@ function printDiff(io: Io, files: FilePlan[]): void {
     if (
       file.action !== 'unchanged' &&
       file.before !== file.after &&
-      file.workflowRemoval !== 'manual'
+      file.workflowRemoval !== 'manual' &&
+      !file.manual
     )
       io.stdout(diff(file));
   }
@@ -197,9 +187,11 @@ function printPlan(
   }
   const conflicts = files.filter((file) => file.action === 'conflict');
   if (conflicts.length) {
-    const hint = conflicts.some((file) => file.workflowRemoval === 'manual')
-      ? 'Remove or edit the workflow manually.'
-      : 'Run again with --force to replace them.';
+    const manual = conflicts.find((file) => file.manual);
+    let hint = 'Run again with --force to replace them.';
+    if (manual) hint = `Remove or edit ${manual.display} manually.`;
+    if (conflicts.some((file) => file.workflowRemoval === 'manual'))
+      hint = 'Remove or edit the workflow manually.';
     io.stderr(`${BRAND}: ${conflicts.length} conflict(s); nothing written. ${hint}\n`);
     return 1;
   }

@@ -713,3 +713,23 @@ describe('the inputs and the environment of the step', () => {
     expect(github.comments).toHaveLength(1);
   });
 });
+
+const summaryBudget = JSON.parse(
+  readFileSync(
+    new URL('../../spec/fixtures/cli/summary-byte-budget.json', import.meta.url),
+    'utf8',
+  ),
+);
+it.each(summaryBudget.cases)('caps the standalone UTF-8 summary: $name', async (row) => {
+  const comparison = row.character.repeat(row.repeat) + row.suffix;
+  const step = await act({ comparison });
+  const summary = step.summary();
+  expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(summaryBudget.limit);
+  expect(summary.endsWith('\n')).toBe(true);
+  expect(summary).not.toContain('\uFFFD');
+  expect(readFileSync(step.file, 'utf8')).toBe(comparison);
+  if (row.cut) {
+    expect(summary).toContain('does not upload a full-report artifact');
+    expect(step.github.comments[0].body).not.toContain('has all of it');
+  } else expect(summary).toBe(`${comparison}\n`);
+});

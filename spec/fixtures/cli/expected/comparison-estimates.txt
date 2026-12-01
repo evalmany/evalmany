@@ -15,7 +15,7 @@ extract
 
 Coverage: 5 of 5 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
-Gate passed. The paired case interval can miss smaller regressions. 2 flipped cases are unlikely to be chance (p ≤ 0.05; not gated): a, b.
+Gate passed. The paired case interval can miss smaller regressions. 2 flipped cases have low Fisher p (exchangeable trials under the null; p ≤ 0.05; not gated): a, b.
 
 - Base: run base-run, started 2026-11-01 10:00 UTC
 - Head: run head-run, started 2026-11-02 10:00 UTC
@@ -23,13 +23,13 @@ Gate passed. The paired case interval can miss smaller regressions. 2 flipped ca
 4 cases changed outcome (outcome, passed / counted trials), gate failures first:
 
 Case  Base        Head        Kind
-----  ----------  ----------  ---------------------------------------
-a     pass (3/3)  fail (0/3)  flipped, unlikely by chance (p = 0.050)
-b     pass (3/3)  fail (0/3)  flipped, unlikely by chance (p = 0.050)
-c     pass (3/3)  fail (0/3)  flipped, within noise (p = 0.050)
+----  ----------  ----------  ------------------------------------------
+a     pass (3/3)  fail (0/3)  flipped, low Fisher p (p = 0.050)
+b     pass (3/3)  fail (0/3)  flipped, low Fisher p (p = 0.050)
+c     pass (3/3)  fail (0/3)  flipped, Fisher p above cutoff (p = 0.050)
 d     fail (0/3)  pass (3/3)  improvement (p = 0.010)
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
+p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.
 
 A flip that no --gate-flips tag covers does not fail the gate.
 

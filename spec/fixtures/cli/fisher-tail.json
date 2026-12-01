@@ -54,10 +54,10 @@
     "pValue": 1
   },
   {
-    "name": "one-term-above-limit",
+    "name": "exact-tail-above-limit",
     "base": { "passes": 0, "failures": 10000000 },
     "head": { "passes": 10000000, "failures": 0 },
-    "error": "Fisher test has 10000001 terms (limit 10000000); base 0 pass + 10000000 fail; head 10000000 pass + 0 fail"
+    "pValue": 1
   },
   {
     "name": "unsafe-four-count-total",

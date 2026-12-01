@@ -10,7 +10,7 @@ import { evalTemplate } from './eval-template.js';
 import { updateGitignore } from './gitignore.js';
 import type { Model, PackageManager, Runner, Syntax } from './options.js';
 import { packageScripts } from './package-json.js';
-import { workflow, workflowStatus } from './workflow.js';
+import { ownsWorkflow, workflow, workflowStatus } from './workflow.js';
 
 export interface Settings {
   runner: Runner;
@@ -30,6 +30,7 @@ export interface FilePlan {
   after: string;
   detail?: string;
   workflowRemoval?: 'force' | 'manual';
+  manual?: boolean;
 }
 
 function existing(path: string): string | undefined {
@@ -56,7 +57,7 @@ function omittedWorkflow(p: Project, settings: Settings): FilePlan | undefined {
   const before = existing(path);
   if (before === undefined) return undefined;
   const status = workflowStatus(before);
-  const generated = status === 'intact';
+  const generated = status === 'intact' && ownsWorkflow(before, p);
   const reason =
     settings.model !== 'fake' && !settings.replay
       ? 'live model calls require a key'
@@ -96,6 +97,41 @@ export function scripts(
   };
 }
 
+function generatedExample(text: string, syntax: Syntax): boolean {
+  return (['vitest', 'jest', 'node-test'] as const).some((runner) =>
+    (['fake', 'openai', 'ai-sdk'] as const).some((model) =>
+      [true, false].some((replay) =>
+        ['module', undefined].some(
+          (moduleType) => text === evalTemplate({ runner, model, replay, syntax, moduleType }),
+        ),
+      ),
+    ),
+  );
+}
+
+function oldExamples(p: Project, settings: Settings): FilePlan[] {
+  const rows: FilePlan[] = [];
+  for (const syntax of ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'] as const) {
+    if (syntax === settings.syntax) continue;
+    const path = join(p.dir, 'evals', `example.eval.test.${syntax}`);
+    const before = existing(path);
+    if (before === undefined) continue;
+    const generated = generatedExample(before, syntax);
+    rows.push({
+      path,
+      display: relative(p.root, path).split(sep).join('/'),
+      action: generated && settings.force ? 'remove' : 'conflict',
+      before,
+      after: '',
+      detail: generated
+        ? 'retire the old generated example with --force'
+        : 'old example is edited or unrecognized; remove or edit it manually',
+      manual: !generated,
+    });
+  }
+  return rows;
+}
+
 export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const evalPath = join(p.dir, 'evals', `example.eval.test.${settings.syntax}`);
   const evalFile = planned(
@@ -106,19 +142,25 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
     false,
     settings.force,
   );
-  const files = [evalFile];
+  const files = [evalFile, ...oldExamples(p, settings)];
   if (settings.ci === 'github' && (settings.model === 'fake' || settings.replay)) {
     const path = workflowPath(p);
-    files.push(
-      planned(
-        p,
-        path,
-        existing(path),
-        workflow(p, settings.pm, path, settings.sha),
-        false,
-        settings.force,
-      ),
+    const before = existing(path);
+    const owned = before === undefined || ownsWorkflow(before, p);
+    const row = planned(
+      p,
+      path,
+      before,
+      workflow(p, settings.pm, path, settings.sha, settings.runner),
+      false,
+      settings.force && owned,
     );
+    if (!owned) {
+      row.action = 'conflict';
+      row.detail = 'workflow owner is missing or different; remove or edit it manually';
+      row.workflowRemoval = 'manual';
+    }
+    files.push(row);
   } else {
     const omitted = omittedWorkflow(p, settings);
     if (omitted) files.push(omitted);
@@ -143,7 +185,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
 
 export function diff(file: FilePlan): string {
   const oldLines = file.before === undefined ? [] : file.before.replace(/\n$/, '').split('\n');
-  const removing = file.workflowRemoval !== undefined;
+  const removing = file.action === 'remove' || file.workflowRemoval !== undefined;
   const newLines = removing ? [] : file.after.replace(/\n$/, '').split('\n');
   const target = removing ? '/dev/null' : `b/${file.display}`;
   return `--- ${file.before === undefined ? '/dev/null' : `a/${file.display}`}\n+++ ${target}\n@@ -1,${oldLines.length} +${removing ? 0 : 1},${newLines.length} @@\n${oldLines.map((line) => `-${line}\n`).join('')}${newLines.map((line) => `+${line}\n`).join('')}`;
@@ -178,7 +220,9 @@ async function commitFiles(staged: StagedFile[], removals: FilePlan[], progress:
   for (const file of removals) {
     progress.current = file.display;
     if ((await readFile(file.path, 'utf8')) !== file.before)
-      throw new Error(`workflow ${file.display} changed since planning; remove it manually`);
+      throw new Error(
+        `${file.display.includes('example.eval.test.') ? 'generated file' : 'workflow'} ${file.display} changed since planning; remove it manually`,
+      );
     await unlink(file.path);
     progress.removed.push(file.display);
   }

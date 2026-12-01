@@ -70,7 +70,7 @@
       "role": "workflow",
       "state": "different",
       "force": true,
-      "action": "update"
+      "action": "conflict"
     },
     {
       "role": "ignore",

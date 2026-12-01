@@ -1,6 +1,20 @@
 # trialkit
 
 `trialkit report` turns recorded eval JSON Lines into HTML, Markdown, or JSON. `trialkit compare` compares a base history with a head history and can gate regressions. For outcome rules, see [@trialkit/core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes).
+With `--fail-on-regression`, an unreadable or nonempty unusable input file fails preparation. `--allow-missing-base` does not waive it. Informational reports remain tolerant.
+`--out` cannot replace a source file, including a discovered file or a filesystem alias. Choose a separate report path; `eval-results/report.html` is valid.
+Nested projects use workflow identities derived from the full repo-relative path, so matching basenames do not collide. A workflow must record this project's owner before init replaces or removes it. Ambiguous legacy workflows stay for manual review.
+Config selectors remove whole `config` from pairing in both the CLI and `compareRuns`; `config.<field>` remains, and no selector preserves whole-config pairing.
+When changing runners changes the example extension, `--force` retires unedited generated variants. An edited old variant blocks the change until you remove or edit it manually.
+Metric means remain finite when the raw sum overflows. An unrepresentable known delta is an explicit rescaling error, not a missing measurement.
+Reports separate known input changes from outcome flips and do not pool different known inputs as case variability. Missing hashes retain legacy matching.
+Score samples retain raw names and versions (`run.scores[name][version]`). Distribution labels normally show the original `name@version`; only collisions require escaping `%` and `@` within the components.
+JSON retains tags found only on removed, added or uncounted cases, with unavailable rates rather than measured zeros. Human rate tables omit empty cohorts. Known input changes contribute no tags.
+Fisher work is reserved across the whole comparison before any tail is enumerated. The 10,000,000-term limit exits 2 with the series and case; immediate exact tails consume no budget.
+The generated workflow evaluates the exact PR head and base commits named in its comment, not GitHub's default merge ref.
+Generated summaries stay within GitHub's 1 MiB UTF-8 limit, including the final newline. Truncated summaries direct readers to the complete comparison artifact.
+Cost failures show extra digits when rounding would make the unequal operands look equal. The USD gate itself remains unrounded.
+Score histograms snap only binary64-scale roundoff near bin boundaries; a genuinely sub-boundary score such as `0.09999999995` stays below `0.1`.
 
 ## Install
 
@@ -15,6 +29,7 @@ Before installing the npm CLI in a folder without `package.json`, run `npm init 
 ## Init
 
 `trialkit init` creates an example eval, portable npm scripts, an `eval-results/` ignore rule and a GitHub pull-request comparison workflow. The default fake model runs offline without a key.
+The workflow forwards runner report options directly with pnpm, Yarn and Bun. Only npm gets a `--` separator before those options.
 
 ```sh
 npx trialkit init --yes --install
@@ -39,6 +54,8 @@ Vitest always gets an ESM eval: `.ts` for TypeScript, `.mjs` otherwise, even in 
 | `--yes`                   | Off                     | Do not ask questions.                                                           |
 
 The workflow replays the head and base without a key, compares their results, and posts a comment from a separate job.
+The workflow checks replay status and native runner reports separately from installation, and refuses interrupted or unrecorded evals while allowing ordinary recorded failures. A runner-failure notice follows the comparison in the comment and artifact. Vitest JSON omits unrelated unhandled errors; the workflow accepts such an error when every test finished and recorded.
+The installed head CLI detects the base checkout's runner at replay time and checks its matching report, so a runner change does not reuse the head's reporter flags. Missing or ambiguous runner detection fails preparation and names the project and cause.
 
 The head uses a frozen install (`npm ci` or `--frozen-lockfile`) when a lockfile applies to the project. A lockfile in the project folder applies. For pnpm, Yarn and Bun, a workspace lockfile also applies when that workspace lists the project in `pnpm-workspace.yaml` `packages` or root `package.json` `workspaces`. Otherwise the head uses a plain install. The base always uses a plain install.
 
@@ -230,10 +247,11 @@ including flips in a series with no comparable cases. Reasons for other outcomes
 Flips covered by `--gate-flips` have no noise allowance. Tag cases that must pass even in a sampled run; for `k`
 independent tagged cases with case-pass probability `P`, the chance of at least one pass-to-fail
 flip under no change is `1 - (1 - P * (1 - P)) ** k`. A flip that no `--gate-flips` tag covers does not fail the gate.
-With fixed trials on both sides, each pass-to-fail flip shows a one-sided Fisher exact p-value.
-A flip with p ≤ 0.05 is called unlikely by chance, but is not gated unless its tag covers it. The
-cutoff allows four relative machine epsilons for floating-point rounding at the boundary. These
-per-case tests are not adjusted for the number of cases.
+With fixed trials on both sides, each pass-to-fail flip shows a one-sided Fisher exact p-value,
+conditional on exchangeable trials under the null. Replayed or dependent trials need not satisfy
+that assumption. A low p-value is descriptive, not a gate; a large p-value does not establish noise.
+The 0.05 display cutoff allows four relative machine epsilons for rounding. These per-case tests
+are not adjusted for the number of cases.
 
 Every format leads with baseline coverage, in total and for each series: compared, input changed,
 removed (base only), added (head only), and uncounted (a baseline verdict with no head verdict).

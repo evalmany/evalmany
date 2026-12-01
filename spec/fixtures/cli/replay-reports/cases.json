@@ -1,0 +1,314 @@
+[
+  {
+    "runner": "vitest",
+    "version": "4.1.12",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "vitest-4.1.12-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "vitest",
+    "version": "4.1.12",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "vitest-4.1.12-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "4.1.12",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "vitest-4.1.12-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "4.1.12",
+    "kind": "interrupted",
+    "exitCode": 1,
+    "report": "vitest-4.1.12-interrupted.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.3",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "vitest-5.0.3-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.3",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "vitest-5.0.3-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.3",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "vitest-5.0.3-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.3",
+    "kind": "interrupted",
+    "exitCode": 1,
+    "report": "vitest-5.0.3-interrupted.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.5",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "vitest-5.0.5-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.5",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "vitest-5.0.5-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.5",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "vitest-5.0.5-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.5",
+    "kind": "interrupted",
+    "exitCode": 1,
+    "report": "vitest-5.0.5-interrupted.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "29.0.0",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "jest-29.0.0-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "jest",
+    "version": "29.0.0",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "jest-29.0.0-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "29.0.0",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "jest-29.0.0-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "29.0.0",
+    "kind": "interrupted",
+    "exitCode": 3,
+    "report": "missing.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "29.7.0",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "jest-29.7.0-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "jest",
+    "version": "29.7.0",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "jest-29.7.0-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "29.7.0",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "jest-29.7.0-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "29.7.0",
+    "kind": "interrupted",
+    "exitCode": 3,
+    "report": "missing.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.0.0",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "jest-30.0.0-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "jest",
+    "version": "30.0.0",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "jest-30.0.0-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.0.0",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "jest-30.0.0-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.0.0",
+    "kind": "interrupted",
+    "exitCode": 3,
+    "report": "missing.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.5.2",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "jest-30.5.2-ordinary-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "jest",
+    "version": "30.5.2",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "jest-30.5.2-collection-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.5.2",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "jest-30.5.2-suite-error.json",
+    "accepted": false
+  },
+  {
+    "runner": "jest",
+    "version": "30.5.2",
+    "kind": "interrupted",
+    "exitCode": 3,
+    "report": "missing.json",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "22.23.4",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "node-test-22.23.4-ordinary-failure.tap",
+    "accepted": true
+  },
+  {
+    "runner": "node-test",
+    "version": "22.23.4",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "node-test-22.23.4-collection-error.tap",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "22.23.4",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "node-test-22.23.4-suite-error.tap",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "22.23.4",
+    "kind": "interrupted",
+    "exitCode": 1,
+    "report": "node-test-22.23.4-interrupted.tap",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "26.13.0",
+    "kind": "ordinary-failure",
+    "exitCode": 1,
+    "report": "node-test-26.13.0-ordinary-failure.tap",
+    "accepted": true
+  },
+  {
+    "runner": "node-test",
+    "version": "26.13.0",
+    "kind": "collection-error",
+    "exitCode": 1,
+    "report": "node-test-26.13.0-collection-error.tap",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "26.13.0",
+    "kind": "suite-error",
+    "exitCode": 1,
+    "report": "node-test-26.13.0-suite-error.tap",
+    "accepted": false
+  },
+  {
+    "runner": "node-test",
+    "version": "26.13.0",
+    "kind": "interrupted",
+    "exitCode": 1,
+    "report": "node-test-26.13.0-interrupted.tap",
+    "accepted": false
+  },
+  {
+    "runner": "vitest",
+    "version": "4.1.12",
+    "kind": "unhandled-with-recorded-failure",
+    "exitCode": 1,
+    "report": "vitest-4.1.12-unhandled-with-recorded-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.3",
+    "kind": "unhandled-with-recorded-failure",
+    "exitCode": 1,
+    "report": "vitest-5.0.3-unhandled-with-recorded-failure.json",
+    "accepted": true
+  },
+  {
+    "runner": "vitest",
+    "version": "5.0.5",
+    "kind": "unhandled-with-recorded-failure",
+    "exitCode": 1,
+    "report": "vitest-5.0.5-unhandled-with-recorded-failure.json",
+    "accepted": true
+  }
+]

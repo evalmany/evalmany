@@ -5,7 +5,7 @@ import { VERSION } from '../../version.js';
 import { ACTION_REPOSITORY, BRAND } from './branding.js';
 import type { Project } from './detect.js';
 import { usesLockfile } from './lockfile.js';
-import type { PackageManager } from './options.js';
+import type { PackageManager, Runner } from './options.js';
 
 const expression = (value: string): string => `\${{ ${value} }}`;
 const slash = (value: string): string => value.split(sep).join('/');
@@ -24,6 +24,11 @@ export function workflowStatus(text: string): 'intact' | 'edited' | 'unrecognize
   const hash = text.slice(WORKFLOW_MARKER.length, end);
   if (!/^[a-f0-9]{64}$/.test(hash)) return 'edited';
   return hash === contentHash(text.slice(end + 1)) ? 'intact' : 'edited';
+}
+
+export function ownsWorkflow(text: string, p: Project): boolean {
+  const owner = slash(relative(p.root, p.dir)) || '.';
+  return text.split(/\r?\n/).includes(`# Project: ${yaml(owner)}`);
 }
 
 function rootManager(p: Project): unknown {
@@ -94,11 +99,18 @@ function commands(
   };
 }
 
-export function workflow(p: Project, pm: PackageManager, path: string, sha: string): string {
+export function workflow(
+  p: Project,
+  pm: PackageManager,
+  path: string,
+  sha: string,
+  runner: Runner,
+): string {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('the CLI build has no valid action commit');
   const dir = slash(relative(p.root, p.dir)) || '.';
   const baseDir = dir === '.' ? '.trialkit-base' : `.trialkit-base/${dir}`;
-  const baseResults = slash(relative(p.dir, join(p.root, baseDir, 'eval-results')));
+  const baseProject = slash(relative(p.dir, join(p.root, baseDir)));
+  const baseResults = `${baseProject}/eval-results`;
   const workflowFile = slash(relative(p.root, path));
   const identity =
     workflowFile
@@ -106,7 +118,20 @@ export function workflow(p: Project, pm: PackageManager, path: string, sha: stri
       .at(-1)
       ?.replace(/\.yml$/, '') ?? BRAND;
   const cmd = commands(pm, p);
+  const replay = (side: string) => {
+    const report = `"$RUNNER_TEMP/${side}-replay.${runner === 'node-test' ? 'tap' : 'json'}"`;
+    const extra =
+      runner === 'vitest'
+        ? `--reporter=json --outputFile=${report}`
+        : `--json --outputFile=${report}`;
+    const command =
+      runner === 'node-test'
+        ? `${cmd.eval} > ${report} 2>&1`
+        : `${cmd.eval}${pm === 'npm' ? ' --' : ''} ${extra}`;
+    return `|\n          status=0\n          ${command} || status=$?\n          ${runner === 'node-test' ? `cat ${report}\n          ` : ''}echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"`;
+  };
   const content = `name: ${identity}
+# Project: ${yaml(dir)}
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -122,6 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${expression('github.event.pull_request.head.sha')}
           persist-credentials: false
 ${setup(pm, p)}      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -130,9 +156,10 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
         working-directory: ${yaml(dir)}
         run: ${cmd.install}
       - name: Replay the head evals
+        id: head_replay
         continue-on-error: true
         working-directory: ${yaml(dir)}
-        run: ${cmd.eval}
+        run: ${replay('head')}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${expression('github.event.pull_request.base.sha')}
@@ -152,16 +179,25 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
           cd -- "$PROJECT"
           ${cmd.plain}
       - name: Replay the base evals
+        id: base_replay
         if: ${expression("steps.base.outcome == 'success' && steps.base.outputs.first != 'true'")}
         continue-on-error: true
-        working-directory: ${yaml(baseDir)}
-        run: ${cmd.eval}
+        working-directory: ${yaml(dir)}
+        env:
+          BASE_PROJECT: ${yaml(baseProject)}
+        run: |
+          status=0
+          ${cmd.compare} ${BRAND} _replay ${pm} "$BASE_PROJECT" "$RUNNER_TEMP/base-replay" "$RUNNER_TEMP/base-replay-status.json" || status=$?
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
       - name: Compare with the base
         if: ${expression('!cancelled()')}
         working-directory: ${yaml(dir)}
         env:
           BASE: ${expression('steps.base.outcome')}
           FIRST: ${expression('steps.base.outputs.first')}
+          HEAD_EXIT: ${expression('steps.head_replay.outputs.exit_code')}
+          BASE_EXIT: ${expression('steps.base_replay.outputs.exit_code')}
           BASE_RESULTS: ${yaml(baseResults)}
           ALLOW_DATASET_CHANGE: ${expression("contains(github.event.pull_request.labels.*.name, 'dataset-change')")}
         run: |
@@ -183,7 +219,11 @@ ${pm === 'yarn' ? '      - run: corepack enable\n' : ''}      - name: Install th
           else
             ${cmd.compare} ${BRAND} compare "$BASE_RESULTS" eval-results --fail-on-regression "\${dataset_change[@]}" --format markdown --out "$out" || status=$?
           fi
-          if [ -f "$out" ]; then cat "$out" >> "$GITHUB_STEP_SUMMARY"; fi
+          ${cmd.compare} ${BRAND} _check-replay ${runner} "$HEAD_EXIT" "$RUNNER_TEMP/head-replay.${runner === 'node-test' ? 'tap' : 'json'}" eval-results head "$out" || status=1
+          if [ "$FIRST" != true ]; then
+            ${cmd.compare} ${BRAND} _check-replay recorded "$BASE_EXIT" "$RUNNER_TEMP/base-replay-status.json" "$BASE_RESULTS" base "$out" || status=1
+          fi
+          if [ -f "$out" ]; then ${cmd.compare} ${BRAND} _write-summary "$out" "$GITHUB_STEP_SUMMARY"; fi
           exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${expression('!cancelled()')}

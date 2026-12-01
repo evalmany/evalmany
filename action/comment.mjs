@@ -12,6 +12,7 @@ export const BRAND = 'trialkit';
 
 /** GitHub refuses a comment of more characters than this (HTTP 422, "Body is too long"). */
 export const MAX_COMMENT_CHARS = 65_536;
+const MAX_SUMMARY_BYTES = 1024 * 1024;
 
 /**
  * What the marker must leave of a comment: the comparison, the notice of a cut, the line with the
@@ -143,14 +144,28 @@ function cutAtLine(text, limit) {
   return text.slice(0, lineEnd > 0 ? lineEnd : end);
 }
 
-/**
- * The comment: the marker, the comparison and the footer. A body over the limit gets the start of
- * the comparison, a notice and the link to the run, where the whole text is.
- */
-function commentBody({ marker, comparison, footer, runUrl }) {
+/** A summary has its own UTF-8 byte limit, including the final newline and truncation notice. */
+function stepSummary(comparison) {
+  const text = `${comparison}\n`;
+  if (Buffer.byteLength(text) <= MAX_SUMMARY_BYTES) return { text, cut: false };
+  const notice =
+    "\n\nSummary truncated to GitHub's 1 MiB limit. This action does not upload a full-report artifact; publish the comparison file separately.\n";
+  const room = MAX_SUMMARY_BYTES - Buffer.byteLength(notice);
+  const buffer = Buffer.allocUnsafe(room);
+  const written = buffer.write(comparison, 0, room, 'utf8');
+  let prefix = buffer.toString('utf8', 0, written);
+  const line = prefix.lastIndexOf('\n');
+  if (line > 0) prefix = prefix.slice(0, line);
+  return { text: prefix + notice, cut: true };
+}
+
+/** A bounded comment, with a notice that accurately describes the separate step summary. */
+function commentBody({ marker, comparison, footer, runUrl, summaryCut }) {
   const whole = joinBlocks([marker, comparison, footer]);
   if (whole.length <= MAX_COMMENT_CHARS) return { body: whole, cut: false };
-  const notice = `The comparison is longer than a comment can hold, so it is cut here. The summary of [the workflow run](${runUrl}) has all of it.`;
+  const notice = summaryCut
+    ? `The comparison is longer than a comment or step summary can hold. See [the workflow run](${runUrl}) for the truncated summary. This action does not upload a full-report artifact.`
+    : `The comparison is longer than a comment can hold, so it is cut here. The summary of [the workflow run](${runUrl}) has all of it.`;
   const room = MAX_COMMENT_CHARS - joinBlocks([marker, notice, footer]).length - 2;
   return { body: joinBlocks([marker, cutAtLine(comparison, room), notice, footer]), cut: true };
 }
@@ -284,13 +299,15 @@ export async function run(env, io) {
   }
   const runUrl = `${requireEnv(env, 'GITHUB_SERVER_URL')}/${repository}/actions/runs/${requireEnv(env, 'GITHUB_RUN_ID')}`;
   const comparison = (await readComparison(inputs.file)) ?? notCompared(runUrl);
+  const summary = stepSummary(comparison);
   const { body, cut } = commentBody({
     marker: inputs.marker,
     comparison,
     footer: footerOf(pull),
     runUrl,
+    summaryCut: summary.cut,
   });
-  if (cut) await appendTo(env.GITHUB_STEP_SUMMARY, `${comparison}\n`);
+  if (cut) await appendTo(env.GITHUB_STEP_SUMMARY, summary.text);
   const api = {
     fetch: io.fetch,
     url: requireEnv(env, 'GITHUB_API_URL').replace(/\/+$/, ''),

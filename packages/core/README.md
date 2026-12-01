@@ -414,6 +414,7 @@ A directory gets `<slug>.<run id>.<extension>`. The slug is the eval name with e
 `readRuns(paths, options?)` returns an `AsyncIterable<FileRuns>`. It takes non-empty file paths, scans `.jsonl` files below named directories at any depth, reads each physical file once, and reports bad lines in `problems` instead of stopping. A named path that does not exist throws when the iteration starts. The [run-file contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md) has the line, schema and duplicate-run rules.
 
 `FileRuns` has `file`, fresh `runs` and `problems`. A `ReadRun` has `runId`, `events` (every `TrialkitEvent` except `AttachmentAdded`, typed `ReadEvent`, beginning with `RunStarted`), the selected `attachments` and `complete`. A `ReadProblem` has `reason` and an optional one-based `line`.
+`FileRuns.status` defaults to absent: `unreadable` means reading failed, `empty` means no nonblank line, and `unusable` means nonempty rejected content with no usable run. Duplicate-only files stay usable.
 
 | `ReadRunsOptions` field | Default | Meaning                                                                                                                                         |
 | ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |

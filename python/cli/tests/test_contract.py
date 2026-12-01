@@ -435,7 +435,7 @@ def test_output_file(
     assert json.loads(output.read_text(encoding="utf-8"))["evals"]
 
 
-def test_by_selectors_remove_whole_config() -> None:
+def test_parser_preserves_by_for_model_normalization() -> None:
     args = parse(
         [
             "compare",
@@ -447,7 +447,7 @@ def test_by_selectors_remove_whole_config() -> None:
         ]
     )
     assert args.compare is not None
-    assert args.compare.by == ["model", "config.temperature"]
+    assert args.compare.by == ["config", "model", "config.temperature"]
 
 
 @pytest.mark.parametrize("value", ["1,2", " 1", "0", "1.2", "9" * 5000])

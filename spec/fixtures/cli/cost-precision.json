@@ -1,0 +1,14 @@
+{
+  "limit": "0.30",
+  "message": "head cost 0.30000000000000004 USD exceeds 0.3 USD",
+  "scenarios": [
+    {
+      "name": "paired",
+      "paired": true
+    },
+    {
+      "name": "unpaired",
+      "paired": false
+    }
+  ]
+}

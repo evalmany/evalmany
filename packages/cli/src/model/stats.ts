@@ -2,7 +2,7 @@ import type { CaseRecord } from '../read/types.js';
 import { addCounts } from './counts.js';
 import type { PairedRateChange } from './types.js';
 
-/** Maximum terms in a Fisher tail. */
+/** Maximum enumerated terms across one comparison. */
 const MAX_TERMS = 10_000_000;
 
 /**
@@ -58,13 +58,35 @@ type Counts = Pick<CaseRecord, 'passes' | 'failures'>;
 export class FisherLimitError extends Error {
   context?: string;
 
-  constructor(base: Counts, head: Counts, terms: number) {
+  constructor(base: Counts, head: Counts, terms: number, limit = MAX_TERMS, used?: number) {
     super(
-      `Fisher test has ${terms} terms (limit ${MAX_TERMS}); ` +
+      (used === undefined
+        ? `Fisher test has ${terms} terms (limit ${limit}); `
+        : `Fisher work needs ${terms} more terms (${used} used; limit ${limit}); `) +
         `base ${base.passes} pass + ${base.failures} fail; ` +
         `head ${head.passes} pass + ${head.failures} fail`,
     );
     this.name = 'FisherLimitError';
+  }
+}
+
+/** Preflight work shared by every selected series; exact constant tails cost nothing. */
+export class FisherBudget {
+  private used = 0;
+
+  constructor(private readonly limit = MAX_TERMS) {}
+
+  reserve(base: Counts, head: Counts, context: string): void {
+    addCounts('Fisher counts', base.passes, base.failures, head.passes, head.failures);
+    const most = Math.min(base.passes + head.passes, head.passes + head.failures);
+    if (head.passes === most) return;
+    const terms = most - Math.max(0, head.passes - base.failures) + 1;
+    if (terms > this.limit - this.used) {
+      const error = new FisherLimitError(base, head, terms, this.limit, this.used);
+      error.context = context;
+      throw error;
+    }
+    this.used += terms;
   }
 }
 
@@ -80,8 +102,8 @@ export function fallPValue(base: Counts, head: Counts): number {
   const fewest = Math.max(0, headTrials - failures);
   const most = Math.min(passes, headTrials);
   const terms = most - fewest + 1;
-  if (terms > MAX_TERMS) throw new FisherLimitError(base, head, terms);
   if (head.passes === most) return 1;
+  if (terms > MAX_TERMS) throw new FisherLimitError(base, head, terms);
 
   const mode = Math.max(
     fewest,

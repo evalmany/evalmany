@@ -1,0 +1,59 @@
+{
+  "numFailedTestSuites": 1,
+  "numFailedTests": 1,
+  "numPassedTestSuites": 0,
+  "numPassedTests": 0,
+  "numPendingTestSuites": 0,
+  "numPendingTests": 0,
+  "numRuntimeErrorTestSuites": 0,
+  "numTodoTests": 0,
+  "numTotalTestSuites": 1,
+  "numTotalTests": 1,
+  "openHandles": [],
+  "snapshot": {
+    "added": 0,
+    "didUpdate": false,
+    "failure": false,
+    "filesAdded": 0,
+    "filesRemoved": 0,
+    "filesRemovedList": [],
+    "filesUnmatched": 0,
+    "filesUpdated": 0,
+    "matched": 0,
+    "total": 0,
+    "unchecked": 0,
+    "uncheckedKeysByFile": [],
+    "unmatched": 0,
+    "updated": 0
+  },
+  "startTime": 1796119341892,
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "duration": 1,
+          "failing": false,
+          "failureDetails": [{}],
+          "failureMessages": ["Error: suite setup stopped"],
+          "fullName": "A",
+          "invocations": 1,
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "startAt": 1796119342081,
+          "status": "failed",
+          "title": "A"
+        }
+      ],
+      "endTime": 1796119342090,
+      "message": "  ● A\n\n    suite setup stopped\n\n    > 1 | beforeAll(() => { throw new Error('suite setup stopped'); });\n        |                         ^\n      2 | test('A', () => {});\n      3 |\n\n      at Object.<anonymous> (probe.test.mjs:1:25)\n",
+      "name": "<project>\\probe.test.mjs",
+      "startTime": 1796119341947,
+      "status": "failed",
+      "summary": ""
+    }
+  ],
+  "wasInterrupted": false
+}

@@ -7,6 +7,7 @@ import type {
   TrialOutcome,
 } from '@trialkit/core';
 import type { LogEntry } from '@trialkit/core/internal';
+import type { FileRuns } from '@trialkit/core/node';
 
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
 export type RunPolicy = RunStarted['policy'];
@@ -226,8 +227,8 @@ export interface HistoryRun {
   metrics?: Record<string, number[]>;
   /** The mean trial duration in ms. Null when the run has no trials. */
   meanTrialMs: number | null;
-  /** The score values per scorer, keyed by `<name>@<version>`, in event order. */
-  scores: Record<string, number[]>;
+  /** Recorded score values nested by raw scorer name, then raw version. */
+  scores: Record<string, Record<string, number[]>>;
   /** The scorers of the run, sorted by name. */
   scorers: ScorerRecord[];
   /** Pairwise scorer summaries, absent when the run has no recognized pairwise verdicts. */
@@ -239,4 +240,6 @@ export interface History {
   runs: HistoryRun[];
   /** The files and lines that were skipped, and why. */
   warnings: string[];
+  /** Input files and their preparation status, before run deduplication. */
+  files?: Pick<FileRuns, 'file' | 'status'>[];
 }

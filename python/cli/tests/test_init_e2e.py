@@ -340,7 +340,9 @@ def test_the_lock_of_the_member_golden_is_current_and_serves_the_locked_install(
 
     current = run_uv(binary, "lock", "--check", "--offline", cwd=before)
     init_project(after / "apps" / "demo", capsys)
-    command, folder = head_install(after, "trialkit-demo.yml")
+    command, folder = head_install(
+        after, "trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml"
+    )
     # Init adds `pytest-trialkit` to the dev group. The lock lacks it (the `uv sync` that init
     # prints locks it) and no index serves it offline, so the install of the head runs on the
     # input, as it was before that edit.
@@ -380,7 +382,10 @@ def test_a_project_outside_the_workspace_installs_without_the_flag_that_uv_refus
     plain = run_uv(binary, "sync", "--dry-run", "--offline", cwd=project)
     locked = run_uv(binary, "sync", "--locked", "--dry-run", "--offline", cwd=project)
     init_project(project, capsys, "--pm", "uv")
-    command, _folder = head_install(tmp_path, "trialkit-demo.yml")
+    command, _folder = head_install(
+        tmp_path,
+        "trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml",
+    )
 
     assert lock.returncode == 0, lock.stdout + lock.stderr
     assert plain.returncode == 0, plain.stdout + plain.stderr

@@ -1,7 +1,6 @@
 import { parseArgs } from 'node:util';
 import { errorMessage } from '@trialkit/core/util';
 import {
-  CONFIG,
   type ConfigSelector,
   configPath,
   configSelectors as parseConfigSelectors,
@@ -251,14 +250,12 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
   if (allowRemoved?.some((name) => name === '')) {
     throw new UsageError('--allow-removed must be a non-empty eval name, got ""');
   }
-  // The two sides differ in config on purpose, so the hash of the whole config cannot pair runs.
-  const configChosen = baseConfig.length + headConfig.length > 0;
   return {
     command: 'compare',
     base,
     head,
     options: {
-      ...byOption(values, configChosen ? [CONFIG] : []),
+      ...byOption(values),
       ...gateOptions(values),
       ...(values.k !== undefined && { k: parseK(values.k) }),
       ...(allowRemoved !== undefined && { allowRemoved }),
@@ -288,9 +285,9 @@ function rejectOptions(
 
 /**
  * The names of `--by`, comma-separated: labels, `config` and `config.<path>`. A name that is
- * listed twice counts once. `leftOut` names are dropped.
+ * listed twice counts once.
  */
-function byOption({ by }: Values, leftOut: readonly string[] = []): { by?: string[] } {
+function byOption({ by }: Values): { by?: string[] } {
   if (by === undefined) return {};
   const names = [...new Set(splitList(by))];
   for (const name of names) {
@@ -300,7 +297,7 @@ function byOption({ by }: Values, leftOut: readonly string[] = []): { by?: strin
       );
     }
   }
-  return { by: names.filter((name) => !leftOut.includes(name)) };
+  return { by: names };
 }
 
 /** The selectors of `--base-config` or `--head-config`: each option that was given, in order. */

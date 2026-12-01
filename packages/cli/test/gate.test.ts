@@ -107,7 +107,7 @@ describe('the regression rule', () => {
     );
     const comparison = compareRuns([before], [after], { gateRate: false });
     expect(comparison.evals[0]?.flips[0]).toMatchObject({ caseId: 'f01', pValue: 0 });
-    expect(renderComparison(comparison)).toContain('flipped, unlikely by chance (p < 0.001)');
+    expect(renderComparison(comparison)).toContain('flipped, low Fisher p (p < 0.001)');
   });
 
   it('classifies the exact Fisher boundary for unequal fixed-trial counts', () => {
@@ -115,8 +115,10 @@ describe('the regression rule', () => {
     const comparison = compareRuns([before], [after], { gateRate: false });
     expect(comparison.evals[0]?.flips[0]?.pValue).toBeCloseTo(0.05, 14);
     const text = renderComparison(comparison);
-    expect(text).toContain('flipped, unlikely by chance (p = 0.050)');
-    expect(text).toContain('1 flipped case is unlikely to be chance (p ≤ 0.05; not gated)');
+    expect(text).toContain('flipped, low Fisher p (p = 0.050)');
+    expect(text).toContain(
+      '1 flipped case has low Fisher p (exchangeable trials under the null; p ≤ 0.05; not gated)',
+    );
     const evaluation = comparison.evals[0];
     const flip = evaluation?.flips[0];
     if (!(evaluation && flip)) throw new Error('no flip in comparison');
@@ -125,7 +127,7 @@ describe('the regression rule', () => {
       evals: [{ ...evaluation, flips: [{ ...flip, pValue: 0.050000000001 }] }],
     };
     const aboveText = renderComparison(above);
-    expect(aboveText).toContain('flipped, within noise (p = 0.050)');
+    expect(aboveText).toContain('flipped, Fisher p above cutoff (p = 0.050)');
     expect(aboveText).not.toContain('unlikely to be chance (p ≤ 0.05; not gated)');
   });
 
@@ -566,7 +568,9 @@ describe('the regression rule', () => {
     expect(text).toContain(
       '### flaky · m\n\nCoverage: 20 of 20 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).\n\nGate passed.',
     );
-    expect(text).toContain('| f07 | pass (3/3) | fail (1/3) | flipped, within noise (p = 0.200) |');
+    expect(text).toContain(
+      '| f07 | pass (3/3) | fail (1/3) | flipped, Fisher p above cutoff (p = 0.200) |',
+    );
     expect(text).toContain(
       'Gate failed: quality regression. 1 case tagged regression changed from pass to fail (t07).',
     );
@@ -574,9 +578,7 @@ describe('the regression rule', () => {
     expect(text).toContain(
       'Gate failed: quality regression. the paired case mean changed by -40.0 pp (95% CI ',
     );
-    expect(text).toContain(
-      '| d01 | pass (3/3) | fail (0/3) | flipped, unlikely by chance (p = 0.050) |',
-    );
+    expect(text).toContain('| d01 | pass (3/3) | fail (0/3) | flipped, low Fisher p (p = 0.050) |');
     // `checked`: the set check regressed.
     expect(text).toContain(
       'Gate failed: quality regression. 1 set check changed from pass to fail (no billing failures).',
@@ -584,9 +586,7 @@ describe('the regression rule', () => {
     expect(text).toContain('1 set check changed outcome, gate failures first:');
     expect(text).toContain('| Set check | Base | Head | Kind |\n| :-- | :-- | :-- | :-- |');
     expect(text).toContain('| no billing failures | pass | fail | regression |');
-    expect(text).toContain(
-      '| c02 | pass (3/3) | fail (0/3) | flipped, unlikely by chance (p = 0.050) |',
-    );
+    expect(text).toContain('| c02 | pass (3/3) | fail (0/3) | flipped, low Fisher p (p = 0.050) |');
     expect(text).toContain('4 evals compared; 3 series failed the gate: quality regression.');
     // An eval without a set check that changed has no table for them.
     expect(text.match(/set check changed outcome/g)).toHaveLength(1);

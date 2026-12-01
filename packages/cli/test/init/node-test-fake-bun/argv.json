@@ -1,0 +1,1 @@
+["--yes", "--pm", "bun", "--runner", "node-test", "--model", "fake"]

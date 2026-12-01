@@ -22,6 +22,8 @@ import { writePlan } from '../src/commands/init/plan.js';
 import type { Io } from '../src/commands/output.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
+const APP_WORKFLOW = `.github/workflows/trialkit-demo-${createHash('sha256').update('apps/demo').digest('hex')}.yml`;
+const PACKAGE_WORKFLOW = `.github/workflows/trialkit-demo-${createHash('sha256').update('packages/demo').digest('hex')}.yml`;
 const folders: string[] = [];
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
@@ -119,8 +121,9 @@ describe('trialkit init', () => {
       expect(conflict.code).toBe(1);
       expect(conflict.stdout).toContain(`conflict  ${path}`);
       expect(files(root)).toEqual(before);
-      expect((await run(root, ['--yes', '--force'])).code).toBe(0);
-      expect((await run(root, ['--yes'])).stdout.match(/^unchanged/gm)).toHaveLength(4);
+      expect((await run(root, ['--yes', '--force'])).code).toBe(path.includes('workflows') ? 1 : 0);
+      if (path.includes('workflows')) expect(files(root)).toEqual(before);
+      else expect((await run(root, ['--yes'])).stdout.match(/^unchanged/gm)).toHaveLength(4);
     },
   );
 
@@ -289,12 +292,12 @@ describe('trialkit init', () => {
     const project = join(root, 'packages', 'demo');
     mkdirSync(project, { recursive: true });
     expect((await run(project, ['--yes'])).code).toBe(0);
-    const path = join(root, '.github/workflows/trialkit-demo.yml');
+    const path = join(root, PACKAGE_WORKFLOW);
     const changed = readFileSync(path, 'utf8').replaceAll('\n', '\r\n');
     writeFileSync(path, changed);
     const result = await run(project, ['--yes', '--ci', 'none', '--force']);
     expect(result.code).toBe(1);
-    expect(result.stdout).toContain('conflict  .github/workflows/trialkit-demo.yml');
+    expect(result.stdout).toContain(`conflict  ${PACKAGE_WORKFLOW}`);
     expect(result.stdout).toContain('edited');
     expect(readFileSync(path, 'utf8')).toBe(changed);
   });
@@ -653,7 +656,7 @@ describe('generated workflows', () => {
     put(root, 'apps/demo/package.json', '{}');
     const result = await run(join(root, 'apps/demo'), ['--yes', '--runner', 'node-test']);
     expect(result.code).toBe(0);
-    const text = readFileSync(join(root, '.github/workflows/trialkit-demo.yml'), 'utf8');
+    const text = readFileSync(join(root, APP_WORKFLOW), 'utf8');
     const workflow = parseYaml(text);
     const steps = workflow.jobs.compare.steps as {
       uses?: string;
@@ -667,7 +670,7 @@ describe('generated workflows', () => {
     const base = steps.find((step) => step.name === 'Install the base');
     expect(base?.['working-directory']).toBe('.trialkit-base');
     expect(base?.env?.['PROJECT']).toBe('apps/demo');
-    expect(base?.env?.['WORKFLOW']).toBe('.github/workflows/trialkit-demo.yml');
+    expect(base?.env?.['WORKFLOW']).toBe(APP_WORKFLOW);
   });
 
   it('pins the nested project pnpm version when the root has no packageManager', async () => {
@@ -676,7 +679,7 @@ describe('generated workflows', () => {
     put(root, 'package.json', '{}');
     put(root, 'apps/demo/package.json', '{"packageManager":"pnpm@9.15.0"}');
     expect((await run(join(root, 'apps/demo'), ['--yes', '--runner', 'node-test'])).code).toBe(0);
-    const text = readFileSync(join(root, '.github/workflows/trialkit-demo.yml'), 'utf8');
+    const text = readFileSync(join(root, APP_WORKFLOW), 'utf8');
     const steps = parseYaml(text).jobs.compare.steps as { uses?: string; with?: unknown }[];
     const setup = steps.find((step) => step.uses?.startsWith('pnpm/action-setup@'));
     expect(setup?.with).toEqual({ version: '9.15.0' });
@@ -722,3 +725,45 @@ describe('generated workflows', () => {
     },
   );
 });
+
+it.each([
+  ['applications/api', 'services/api'],
+  ['my app', 'my.app'],
+])('keeps workflows owned by %s separate from %s', async (first, second) => {
+  const root = scratch();
+  mkdirSync(join(root, '.git'));
+  const one = join(root, first);
+  const two = join(root, second);
+  expect((await run(one, ['--yes'])).code).toBe(0);
+  const directory = join(root, '.github/workflows');
+  const [filename] = readdirSync(directory);
+  const path = join(directory, filename ?? '');
+  const before = readFileSync(path, 'utf8');
+  expect((await run(two, ['--yes', '--ci', 'none', '--force'])).code).toBe(0);
+  expect(readFileSync(path, 'utf8')).toBe(before);
+  expect((await run(two, ['--yes'])).code).toBe(0);
+  expect(readdirSync(directory)).toHaveLength(2);
+  expect((await run(two, ['--yes', '--ci', 'none', '--force'])).code).toBe(0);
+  expect(readFileSync(path, 'utf8')).toBe(before);
+});
+
+it.each([false, true])(
+  'retires only an unedited old runner example, edited: %s',
+  async (edited) => {
+    const root = scratch();
+    expect((await run(root, ['--yes', '--runner', 'jest'])).code).toBe(0);
+    const old = join(root, 'evals/example.eval.test.cjs');
+    if (edited) writeFileSync(old, `${readFileSync(old, 'utf8')}\n// user edit\n`);
+    const before = files(root);
+    const result = await run(root, ['--yes', '--runner', 'vitest', '--force']);
+    expect(result.code).toBe(edited ? 1 : 0);
+    expect(result.stdout).toContain('evals/example.eval.test.cjs');
+    if (edited) {
+      expect(result.stderr).toContain('manually');
+      expect(files(root)).toEqual(before);
+    } else {
+      expect(readdirSync(join(root, 'evals'))).toEqual(['example.eval.test.mjs']);
+      expect(readFileSync(join(root, 'package.json'), 'utf8')).toContain('vitest run evals');
+    }
+  },
+);

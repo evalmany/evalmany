@@ -18,6 +18,25 @@ Every cumulative sum must remain a finite double, including input plus output to
 
 The usage/token-budget parity property generates task and scorer usage, missing and zero cost, and compares trial and summary usage in both languages.
 
+## CLI metric means
+
+The CLI keeps a representable mean finite even when summing finite samples overflows. Its scaled fallback and operation order are fixed in [CLI output](cli.md); [finite-metrics.json](fixtures/cli/finite-metrics.json) pins the result. A known delta outside finite binary64 range is an explicit rescaling error, never an unknown measurement.
+
+## CLI cost diagnostics
+
+The USD cost gate remains unrounded. If its normal ten-significant-digit display makes a failed
+comparison's operands look equal, both cost diagnostics use shortest round-trip binary64 text
+instead. This applies to paired and unpaired series and preserves their original gate verdict.
+`fixtures/cli/cost-precision.json` pins `0.1 + 0.2 > 0.30` in both CLIs.
+
+## CLI score histograms
+
+For ten score bins, let `x = value * 10` and use
+`min(9, floor(x + 2 * Number.EPSILON * max(1, x)))` (Python uses `sys.float_info.epsilon`).
+This decimal-friendly adjustment is only a few binary64 ULPs near a bin boundary: it retains
+`0.1 + 0.7` in `[0.8, 0.9)` but keeps `0.09999999995` below `0.1`.
+`fixtures/cli/histogram-boundaries.json` pins exact boundaries and the small snapping band.
+
 ## Rates
 
 The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its counts are integers with `0 <= passes <= n`; `n = 0` returns `[0, 1]`. `rateDifference` / `rate_difference` computes the difference `a - b` of independent pass rates and its 95% Newcombe hybrid-score interval from the two Wilson intervals. Each rate must have `n > 0`. Case rates count only `pass` and `fail` cases; trial rates count their passing and failing trials, excluding errors.
@@ -85,6 +104,12 @@ For fixed trial counts, a case that changes from pass to fail reports the one-si
 p-value. It is the probability that the head has at most its observed number of passes, given the
 same total passes and failures and the head's trial count. This is a lower tail, not a two-sided
 sum of tables ordered by probability.
+This probability is conditional on exchangeable trials under the null, not merely fixed counts.
+Replayed or otherwise dependent trials need not satisfy that sampling assumption. Five repeated
+copies of one fair outcome per side can give a 5-versus-5 table with Fisher p = 1/252 even though
+the conditional allocation probability for those two dependent observations is 1/2. The p-value
+is descriptive and never gates the comparison; a large p-value does not establish noise.
+
 
 Let `P` and `F` be the combined passes and failures, `H` the head trial count, and `h` the head
 passes. The possible head passes run from `lo = max(0, H - F)` to `hi = min(P, H)`. Set the
@@ -97,16 +122,16 @@ Evaluate operations in the stated order using binary64 arithmetic, without logar
 exponentials or powers. Tail weights may underflow to zero.
 
 Add the four input counts with the exact count rule in [CLI output](cli.md#count-safety). Refuse a
-sum above `2^53 - 1` before computing the test. Enumerate at most `10,000,000` possible tables
-(`hi - lo + 1`). Check this bound before the tail or an early return: above it, `compare` exits 2,
-without writing a verdict, and names the series, both counts, the number of terms and the limit.
-This bounds the time and memory that an untrusted history can demand. When `h == hi`, the tail
-contains every table, so the p-value is exactly 1 without enumeration.
+sum above `2^53 - 1` before computing the test. Before enumerating any tail, reserve the sum of
+possible-table counts (`hi - lo + 1`) across every selected eligible flip, in display order.
+The comparison-wide limit is `10,000,000` terms; exhaustion exits 2 before writing a verdict and
+names the series, case, counts, used work and limit. When `h == hi`, the exact tail is 1 without
+enumeration and reserves zero work, even when the table range is larger than the limit.
 
 Start the total with the mode weight, then add weights in the same order they are computed: first
 downward, then upward. Start the tail with the mode weight when `m <= h`, otherwise zero; add each
 weight with `k <= h` in that same order. The p-value is `tail / total`. Both accumulations are
-left-to-right additions, not compensated sums. The display calls a flip unlikely by chance when
+left-to-right additions, not compensated sums. The display calls a p-value low when
 `p <= 0.05 * (1 + 4 * Number.EPSILON)`; this relative tolerance only applies to that cutoff.
 The `fisher-tail.json` fixture pins exact binary64 results in both languages.
 

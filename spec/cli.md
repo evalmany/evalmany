@@ -6,6 +6,13 @@ This contract covers output shared by `trialkit compare` and the Markdown and JS
 HTML. The CLI options, exit codes and gate rules are in the
 [CLI README](../packages/cli/README.md).
 
+Reports list known changed inputs in `flips.inputChanged`, separately from same-input outcome flips. Case consistency starts a new input segment when two known hashes differ; an absent hash alone does not prove a change. The shared `fixtures/cli/case-input-change.jsonl` history pins report and comparison behavior.
+Score samples keep raw names and versions separate: each run's `scores` maps name to version to values. Distribution labels normally join the original name and version with `@`. When labels collide, escape `%` as `%25` and `@` as `%40` within both components of each conflicting identity. Also escape a literal label shadowed by an escaped one, until labels are unique. Other labels keep their original characters. `fixtures/cli/scorer-identity.jsonl` and `fixtures/cli/scorer-labels.json` pin aggregation and collision-aware labels.
+Tag names come from cases in the two selected runs except known input changes, including removed, added and uncounted cases. Only counted comparable cases carrying a tag on both sides contribute observations. JSON retains empty cohorts with unavailable rates; human rate tables omit them. `fixtures/cli/tag-rates.json` pins these cases.
+Generated-workflow summaries use at most 1 MiB of UTF-8, including the final newline. `_write-summary <input> <summary>` keeps whole lines where possible, never splits a UTF-8 character, and reserves a truncation notice directing readers to the separately uploaded comparison artifact. The full input file is unchanged. `fixtures/cli/summary-byte-budget.json` pins multi-byte boundaries for both CLIs and the standalone action.
+Failed cost comparisons whose normally rounded operands look equal instead show shortest round-trip binary64 values, in both paired and unpaired diagnostics.
+Score histogram snapping is limited to a few binary64 ULPs near a boundary, as specified in `usage-and-rates.md`; it is not a decimal tolerance band.
+
 ## Display order
 
 Sort display names with this order, independent of locale and operating system. Compare from left
@@ -89,6 +96,8 @@ When `report` or `compare` writes UTF-8 output, replace each unpaired UTF-16 sur
 A valid surrogate pair is encoded as its Unicode character. This applies to stdout, stderr and
 `--out` files. JSON escapes unpaired surrogates, so it preserves them as JSON values instead of
 replacing them. The `surrogate` histories and their report and comparison cases pin these bytes.
+`--out` must not name an input file, including a file discovered below an input directory, a symlink or a hard-link alias. Refuse it with exit 2 before writing, and keep the source bytes unchanged. Compare filesystem identities, not path spellings. A separate report file inside an input directory is valid. [output-aliases.json](fixtures/cli/output-aliases.json) pins the alias cases.
+Metric means must remain finite when their samples are finite, even if the raw sum overflows. Sum left to right; if that sum is nonfinite, scale each sample by the largest absolute sample, divide by the count, sum in input order, clamp the scaled mean to `[-1, 1]`, and multiply by the scale. A known head-minus-base delta outside finite binary64 range is an explicit error naming the metric and asking the user to rescale, not `null`. [finite-metrics.json](fixtures/cli/finite-metrics.json) pins the two-value overflow.
 
 For plain Markdown text, escape `\`, backtick, `*`, `_`, `[`, `]`, `<`, `>`, `|`, `#`, `~` and `&`
 with a backslash. Replace each run matching ECMAScript `/\s*[\r\n]+\s*/g` with one ASCII space.
@@ -221,6 +230,7 @@ The total is marked accepted only when some series is accepted and no series sta
 floor without acceptance.
 For an initial comparison permitted by `--allow-missing-base`, the absent base has a null ratio,
 not zero coverage, and cannot trigger this floor.
+With `--fail-on-regression`, an `unreadable` or `unusable` input file is a preparation error, even beside usable runs or with `--allow-missing-base`. It is not evidence of absence or a new series. Informational reports remain tolerant; empty files, duplicate runs and omitted optional evidence do not trigger this rule. [Input preparation fixtures](fixtures/cli/input-preparation.json) pin the distinction.
 
 ### Paired case interval
 
@@ -251,6 +261,7 @@ The TypeScript `compareRuns(base, head, options?)` API and the Python comparison
 complete histories. Config selection belongs to the comparison: `baseConfig` and `headConfig`
 (`base_config` and `head_config` in Python) are lists of the same selectors as the CLI flags,
 with no selection by default. Both CLIs pass histories before config selection to this rule.
+When either selector list is nonempty, both models remove whole `config` from the effective `by` names before pairing. They preserve `config.<field>`, and preserve whole `config` without selectors. Commands and direct model calls return the same effective `by`, selected run ids, coverage and verdict. [config-promotion.json](fixtures/cli/config-promotion.json) pins it.
 Removal eligibility uses the supplied head history before applying selectors, whether options
 are omitted or supplied. It never uses only the selected head runs. A genuinely absent eval
 can still be allowed without a filter or an extra history argument.

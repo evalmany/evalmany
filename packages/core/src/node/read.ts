@@ -42,6 +42,8 @@ export interface FileRuns {
   runs: ReadRun[];
   /** The lines, the runs and the file that the reader left out. */
   problems: ReadProblem[];
+  /** Why a file has no usable run, before cross-file deduplication. Absent for usable files. */
+  status?: 'unreadable' | 'empty' | 'unusable';
 }
 
 export interface ReadRunsOptions {
@@ -165,7 +167,7 @@ async function* read(
 ): AsyncGenerator<FileRuns> {
   const firstFileOf = new Map<string, string>();
   for (const file of await findFiles(paths)) {
-    const { runs, problems } = await readFileRuns(file, options, runIds);
+    const { runs, problems, status } = await readFileRuns(file, options, runIds);
     const fresh: ReadRun[] = [];
     for (const run of runs) {
       const first = firstFileOf.get(run.runId);
@@ -176,7 +178,7 @@ async function* read(
         problems.push({ reason: `run ${run.runId} is also in ${first}` });
       }
     }
-    yield { file, runs: fresh, problems };
+    yield { file, runs: fresh, problems, ...(status !== undefined && { status }) };
   }
 }
 
@@ -245,9 +247,13 @@ async function readFileRuns(
     }
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
-    return { runs: [], problems: [{ reason: `cannot read the file (${error.message})` }] };
+    return {
+      runs: [],
+      problems: [{ reason: `cannot read the file (${error.message})` }],
+      status: 'unreadable',
+    };
   }
-  if (last === 0) return { runs: [], problems: [{ reason: 'the file is empty' }] };
+  if (last === 0) return { runs: [], problems: [{ reason: 'the file is empty' }], status: 'empty' };
 
   // A writer that stops in the middle of a line leaves the last line cut off.
   const lastProblem = problems.at(-1);
@@ -259,7 +265,11 @@ async function readFileRuns(
     if (startsRun(events)) runs.push({ runId, events, attachments, complete });
     else problems.push({ reason: `run ${runId} has no RunStarted event` });
   }
-  return { runs, problems };
+  return {
+    runs,
+    problems,
+    ...(runs.length === 0 && problems.length > 0 && { status: 'unusable' as const }),
+  };
 }
 
 /**

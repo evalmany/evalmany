@@ -52,9 +52,12 @@ export function evalRows(
     latest: latestTable(series, mark, k),
     warnings: {
       *[Symbol.iterator]() {
-        for (const { name, runs } of series) {
+        for (const { name, runs, flips } of series) {
           const warning = seriesEarlyStopWarning(runs);
           if (warning) yield `${name}: ${warning}`;
+          const changed = flips?.inputChanged;
+          if (changed?.length)
+            yield `${name}: Input changed: ${changed.slice(0, MAX_FLIP_ROWS).join(', ')}. Not same-input flips.`;
         }
       },
     },

@@ -25,10 +25,10 @@ Cases that did not pass or fail in both runs, so the rates leave them out: case-
 | :-- | :-- | :-- | :-- |
 | 😀 | pass (1/1) | fail (0/1) | regression (p = 0.500) |
 | case-2 | pass (1/1) | error (0/0, 1 error) | errored |
-| é | pass (1/1) | fail (0/1) | flipped, within noise (p = 0.500) |
+| é | pass (1/1) | fail (0/1) | flipped, Fisher p above cutoff (p = 0.500) |
 | case-10 | fail (0/1) | pass (1/1) | improvement |
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
+p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.
 
 A flip that no --gate-flips tag covers does not fail the gate.
 

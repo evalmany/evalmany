@@ -146,13 +146,15 @@
               },
               "meanTrialMs": 100,
               "scores": {
-                "category@1": [
-                  1,
-                  0,
-                  1,
-                  1,
-                  1
-                ]
+                "category": {
+                  "1": [
+                    1,
+                    0,
+                    1,
+                    1,
+                    1
+                  ]
+                }
               },
               "scorers": [
                 {
@@ -304,12 +306,14 @@
               },
               "meanTrialMs": 100,
               "scores": {
-                "category@1": [
-                  1,
-                  0,
-                  0,
-                  1
-                ]
+                "category": {
+                  "1": [
+                    1,
+                    0,
+                    0,
+                    1
+                  ]
+                }
               },
               "scorers": [
                 {

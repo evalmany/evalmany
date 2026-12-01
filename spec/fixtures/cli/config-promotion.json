@@ -1,0 +1,23 @@
+[
+  {
+    "by": ["config", "model"],
+    "baseConfig": ["side=blue"],
+    "headConfig": ["side=green"],
+    "expectedBy": ["model"],
+    "compared": 1
+  },
+  {
+    "by": ["config", "config.cohort", "model"],
+    "baseConfig": ["side=blue"],
+    "headConfig": ["side=green"],
+    "expectedBy": ["config.cohort", "model"],
+    "compared": 1
+  },
+  {
+    "by": ["config", "model"],
+    "baseConfig": [],
+    "headConfig": [],
+    "expectedBy": ["config", "model"],
+    "compared": 0
+  }
+]

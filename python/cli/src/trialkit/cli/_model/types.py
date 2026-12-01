@@ -97,6 +97,7 @@ class Flips(TypedDict):
     previousRunId: str
     latestRunId: str
     cases: list[dict[str, Any]]
+    inputChanged: NotRequired[list[str]]
 
 
 class SeriesSummary(TypedDict):

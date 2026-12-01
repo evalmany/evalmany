@@ -2,7 +2,7 @@ import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import { evalText } from '../format.js';
 import { countedTrials, PassKBudget, passKs, summarizePassK } from '../rates.js';
-import type { HistoryRun } from '../read/types.js';
+import type { CaseRecord, HistoryRun } from '../read/types.js';
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
 import { addCounts, inContext } from './counts.js';
@@ -39,8 +39,8 @@ const OPTIONS = optionNames<SummaryOptions>({
 });
 const CONSISTENCY_LABELS = ['0%', '(0, 25%]', '(25%, 50%]', '(50%, 75%]', '(75%, 100%)', '100%'];
 const SCORE_BINS = 10;
-// Score values such as 0.1 + 0.7 (0.7999…) belong in the bin of the decimal value that they stand for.
-const BIN_EPSILON = 1e-9;
+// Two relative machine epsilons of the scaled score retain decimal-boundary roundoff only.
+const BIN_EPSILON = 2 * Number.EPSILON;
 
 /** The runs of the series of a summary, in the order of the report: by eval, by series, oldest first. */
 export function summaryRuns({ evals }: HistorySummary): SeriesRun[] {
@@ -155,14 +155,29 @@ function markChanges(runs: readonly HistoryRun[], mark: readonly string[]): Seri
   });
 }
 
+function caseKey(
+  record: CaseRecord,
+  states: Map<string, { hash: string | undefined; generation: number }>,
+): string {
+  const state = states.get(record.caseId) ?? { hash: record.inputHash, generation: 0 };
+  if (record.inputHash !== undefined) {
+    if (state.hash !== undefined && state.hash !== record.inputHash) state.generation++;
+    state.hash = record.inputHash;
+  }
+  states.set(record.caseId, state);
+  return JSON.stringify([record.caseId, state.generation]);
+}
+
 /** Per case, `Σ passes / Σ (passes + failures)` over the runs, counted in 6 bins. */
 function caseConsistency(runs: readonly SeriesRun[]): HistogramBin[] {
   const trials = new Map<string, { passes: number; n: number }>();
+  const identities = new Map<string, { hash: string | undefined; generation: number }>();
   for (const run of runs) {
     for (const record of run.cases) {
       const quoted = JSON.stringify(record.caseId);
-      const total = trials.get(record.caseId) ?? { passes: 0, n: 0 };
-      trials.set(record.caseId, {
+      const key = caseKey(record, identities);
+      const total = trials.get(key) ?? { passes: 0, n: 0 };
+      trials.set(key, {
         passes: addCounts(`passes of case ${quoted}`, total.passes, record.passes),
         n: addCounts(`counted trials of case ${quoted}`, total.n, countedTrials(record)),
       });
@@ -193,22 +208,84 @@ function consistencyBin(passes: number, n: number): number {
   return 4;
 }
 
-/** Per scorer, its score values over the runs, in 10 bins: [0, 0.1), [0.1, 0.2), …, [0.9, 1]. */
-function scoreDistributions(runs: readonly SeriesRun[]): ScoreDistribution[] {
-  const counts = new Map<string, number[]>();
-  for (const run of runs) {
-    for (const [scorer, values] of Object.entries(run.scores)) {
-      const bins = counts.get(scorer) ?? Array.from({ length: SCORE_BINS }, () => 0);
-      for (const value of values) {
-        const bin = Math.min(SCORE_BINS - 1, Math.floor(value * SCORE_BINS + BIN_EPSILON));
-        bins[bin] = (bins[bin] ?? 0) + 1;
-      }
-      counts.set(scorer, bins);
+interface ScoreGroup {
+  name: string;
+  version: string;
+  bins: number[];
+  label: string;
+  escaped: boolean;
+}
+
+/** An escaped label can also shadow another scorer's literal name. */
+function scoreLabels(groups: ScoreGroup[]): void {
+  const byLabel = new Map<string, ScoreGroup>();
+  const pending: ScoreGroup[] = [];
+  for (const group of groups) {
+    const first = byLabel.get(group.label);
+    if (!first) {
+      byLabel.set(group.label, group);
+      continue;
+    }
+    if (!first.escaped) {
+      first.escaped = true;
+      pending.push(first);
+    }
+    group.escaped = true;
+    pending.push(group);
+  }
+  // The array iterator also visits collisions appended to this work list.
+  for (const group of pending) {
+    const name = group.name.replaceAll('%', '%25').replaceAll('@', '%40');
+    const version = group.version.replaceAll('%', '%25').replaceAll('@', '%40');
+    group.label = `${name}@${version}`;
+    const other = byLabel.get(group.label);
+    if (other && !other.escaped) {
+      other.escaped = true;
+      pending.push(other);
     }
   }
-  return [...counts]
-    .sort(([a], [b]) => compareNames(a, b))
-    .map(([scorer, bins]) => ({
+}
+
+function countScores(bins: number[], values: readonly number[]): void {
+  for (const value of values) {
+    const scaled = value * SCORE_BINS;
+    const bin = Math.min(SCORE_BINS - 1, Math.floor(scaled + BIN_EPSILON * Math.max(1, scaled)));
+    bins[bin] = (bins[bin] ?? 0) + 1;
+  }
+}
+
+/** Per scorer, its score values over the runs, in 10 bins: [0, 0.1), [0.1, 0.2), …, [0.9, 1]. */
+function scoreDistributions(runs: readonly SeriesRun[]): ScoreDistribution[] {
+  const counts = new Map<string, Map<string, ScoreGroup>>();
+  const groups: ScoreGroup[] = [];
+  for (const run of runs) {
+    for (const [name, versions] of Object.entries(run.scores)) {
+      let perVersion = counts.get(name);
+      if (!perVersion) {
+        perVersion = new Map();
+        counts.set(name, perVersion);
+      }
+      for (const [version, values] of Object.entries(versions)) {
+        let group = perVersion.get(version);
+        if (!group) {
+          group = {
+            name,
+            version,
+            bins: Array.from({ length: SCORE_BINS }, () => 0),
+            label: `${name}@${version}`,
+            escaped: false,
+          };
+          perVersion.set(version, group);
+          groups.push(group);
+        }
+        countScores(group.bins, values);
+      }
+    }
+  }
+  scoreLabels(groups);
+  return groups
+    .sort((a, b) => compareNames(a.label, b.label))
+    .map(({ label: scorer, bins }) => ({
       scorer,
       bins: bins.map((count, index) => ({ label: scoreLabel(index), count })),
     }));
@@ -226,13 +303,27 @@ function flips(runs: readonly SeriesRun[], latest: SeriesRun | undefined): Flips
   const previous = runs.slice(0, runs.indexOf(latest)).findLast((run) => run.completed);
   if (!previous) return null;
   const before = new Map(previous.cases.map((record) => [record.caseId, record]));
+  const inputChanged: string[] = [];
   const cases = latest.cases
     .flatMap((record): Flip[] => {
       const prior = before.get(record.caseId);
+      if (
+        prior?.inputHash !== undefined &&
+        record.inputHash !== undefined &&
+        prior.inputHash !== record.inputHash
+      ) {
+        inputChanged.push(record.caseId);
+        return [];
+      }
       return prior && prior.outcome !== record.outcome
         ? [{ caseId: record.caseId, previous: prior, latest: record }]
         : [];
     })
     .sort((a, b) => compareNames(a.caseId, b.caseId));
-  return { previousRunId: previous.runId, latestRunId: latest.runId, cases };
+  return {
+    previousRunId: previous.runId,
+    latestRunId: latest.runId,
+    cases,
+    ...(inputChanged.length > 0 && { inputChanged: inputChanged.sort(compareNames) }),
+  };
 }

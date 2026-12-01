@@ -63,6 +63,26 @@ describe('the workflows that trialkit init writes', () => {
   const goldens = join(root, 'packages', 'cli', 'test', 'init');
   // `owner/repo/action@<40-hex SHA>`, whatever the name of the repository is.
   const RELEASED_ACTION = /^[^@]+\/action@[0-9a-f]{40}$/;
+  const expression = (value) => `\${{ ${value} }}`;
+
+  it('checks out the head and base commits named by the comment', () => {
+    for (const matrix of [goldens, join(root, 'python', 'cli', 'tests', 'init')]) {
+      const folders = readdirSync(matrix, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(matrix, entry.name, 'expected', '.github', 'workflows'))
+        .filter(existsSync);
+      for (const folder of folders)
+        for (const { file, workflow } of readWorkflows(folder)) {
+          const checkouts = using(workflow.jobs.compare, 'actions/checkout@');
+          expect(checkouts[0].with.ref, file).toBe(
+            expression('github.event.pull_request.head.sha'),
+          );
+          expect(checkouts[1].with.ref, file).toBe(
+            expression('github.event.pull_request.base.sha'),
+          );
+        }
+    }
+  });
 
   it('pass inputs that the manifest has, and each input that it requires', () => {
     const { inputs } = parse(readFileSync(join(root, 'action', 'action.yml'), 'utf8'));

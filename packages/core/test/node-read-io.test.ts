@@ -71,6 +71,7 @@ describe('readRuns and the file system', () => {
 
     expect(files.map((found) => found.file)).toEqual([locked.file, open.file]);
     expect(files[0]?.runs).toEqual([]);
+    expect(files[0]?.status).toBe('unreadable');
     expect(files[0]?.problems).toEqual([
       { reason: 'cannot read the file (EACCES: permission denied)' },
     ]);

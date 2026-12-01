@@ -1,0 +1,1 @@
+["--yes", "--pm", "bun", "--runner", "vitest", "--model", "fake"]

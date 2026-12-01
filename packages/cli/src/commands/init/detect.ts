@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { UsageError } from '../args.js';
@@ -201,9 +202,15 @@ export function syntax(p: Project, runner: Runner): { value: Syntax; source: str
 }
 
 export function workflowPath(p: Project): string {
-  const filename =
-    p.dir === p.root
-      ? `${BRAND}.yml`
-      : `${BRAND}-${basename(p.dir).replace(/[^A-Za-z0-9_-]/g, '-')}.yml`;
-  return join(p.root, '.github', 'workflows', filename);
+  const path = relative(p.root, p.dir).replaceAll('\\', '/');
+  const slug = basename(p.dir)
+    .replace(/[^A-Za-z0-9_-]/g, '-')
+    .slice(0, 48);
+  const hash = createHash('sha256').update(path, 'utf8').digest('hex');
+  return join(
+    p.root,
+    '.github',
+    'workflows',
+    path === '' ? `${BRAND}.yml` : `${BRAND}-${slug}-${hash}.yml`,
+  );
 }

@@ -48,11 +48,17 @@ def _warn(message: str) -> None:
     _stderr(f"trialkit: warning: {message}\n")
 
 
-def _output(path: str, text: str) -> None:
+def _output(path: str, text: str, inputs: Sequence[str] = ()) -> None:
     if path == "-":
         _write(sys.stdout, text)
         return
     output = Path(path)
+    if output.exists():
+        for source in inputs:
+            if output.samefile(source):
+                raise UsageError(
+                    f"--out {path!r} is input file {source!r}; choose a separate output path"
+                )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(_utf8_text(text), encoding="utf-8", newline="\n")
     _stderr(f"trialkit: wrote {path}\n")
@@ -86,7 +92,7 @@ def _report(args: Arguments) -> int:
         from trialkit.cli._render.report import render_report
 
         text = render_report(summary, _warn)
-    _output(args.out, text)
+    _output(args.out, text, [item["file"] for item in history.get("files", [])])
     return 0
 
 
@@ -135,7 +141,7 @@ def _reject_ambiguous(path: str, runs: list[HistoryRun], configs: list[ConfigSel
 
 def _read_sides(
     args: Arguments,
-) -> tuple[_Selection, _Selection, list[str], str | None]:
+) -> tuple[_Selection, _Selection, list[str], str | None, list[str]]:
     base, head = args.paths
     if not base:
         raise UsageError(f"{base}: no such file or directory")
@@ -164,7 +170,20 @@ def _read_sides(
     no_base = base_lack[0] if args.allow_missing_base and base_lack and base_lack[1] else None
     lacks = (None if no_base is not None else base_lack, head_lack)
     problems = [lack[0] for lack in lacks if lack is not None]
-    return before, after, problems, no_base
+    if args.fail_on_regression:
+        problems[:0] = [
+            f"{item['file']}: input is {item['status']}; fix the result file and run compare again"
+            for history in (first, second)
+            for item in history.get("files", [])
+            if item["status"] in ("unreadable", "unusable")
+        ]
+    return (
+        before,
+        after,
+        problems,
+        no_base,
+        [item["file"] for history in (first, second) for item in history.get("files", [])],
+    )
 
 
 def _notices(
@@ -228,7 +247,7 @@ def _gate_error(args: Arguments, comparison: Comparison, failure: str) -> None:
 
 
 def _compare(args: Arguments) -> int:
-    before, after, problems, no_base = _read_sides(args)
+    before, after, problems, no_base, input_files = _read_sides(args)
     if problems:
         for problem in problems:
             _stderr(f"trialkit: {problem}\n")
@@ -239,7 +258,7 @@ def _compare(args: Arguments) -> int:
     from trialkit.cli._render.comparison import render_comparison
 
     text = render_comparison(comparison, args.format)
-    _output(args.out, text)
+    _output(args.out, text, input_files)
     failure = gate_failure(
         comparison, fail_on_regression=args.fail_on_regression, missing_base=no_base is not None
     )
@@ -249,6 +268,21 @@ def _compare(args: Arguments) -> int:
 
 
 def _dispatch(arguments: list[str]) -> int:
+    if arguments and arguments[0] == "_write-summary":
+        from trialkit.cli._summary import summary_text
+
+        if len(arguments) != 3 or not arguments[1] or not arguments[2]:
+            raise UsageError("_write-summary requires input and summary paths")
+        text = Path(arguments[1]).read_text(encoding="utf-8", errors="replace")
+        _output(arguments[2], summary_text(text), [arguments[1]])
+        return 0
+    if arguments and arguments[0] == "_check-replay":
+        from trialkit.cli._replay_check import check_replay
+
+        code, message = check_replay(arguments[1:])
+        if message:
+            _stderr(message)
+        return code
     if arguments and arguments[0] == "init":
         from trialkit.cli._init import run_init
 

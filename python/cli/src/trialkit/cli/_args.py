@@ -105,7 +105,7 @@ def _list(value: str) -> list[str]:
     return list(dict.fromkeys(item for part in value.split(",") if (item := trim_text(part))))
 
 
-def _by(value: str | None, *, config_selected: bool = False) -> list[str] | None:
+def _by(value: str | None) -> list[str] | None:
     if value is None:
         return None
     names = _list(value)
@@ -114,7 +114,7 @@ def _by(value: str | None, *, config_selected: bool = False) -> list[str] | None
             raise UsageError(
                 f'--by "{name}" needs a field name after "config.", for example config.model'
             )
-    return [name for name in names if name != "config" or not config_selected]
+    return names
 
 
 def _integers(value: str, flag: str) -> list[int]:
@@ -279,7 +279,7 @@ def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:
     if allow_removed is not None and any(name == "" for name in allow_removed):
         raise UsageError('--allow-removed must be a non-empty eval name, got ""')
     options = CompareOptions(
-        by=_by(values.get("by"), config_selected=bool(base or head)),
+        by=_by(values.get("by")),
         gate_flips=flips,
         gate_rate=not values.get("no-gate-rate", False),
         max_cost=_max_cost(values.get("max-cost")),

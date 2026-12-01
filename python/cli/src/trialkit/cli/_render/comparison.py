@@ -53,6 +53,7 @@ from trialkit.cli._render.limits import MAX_FLIP_ROWS
 from trialkit.cli._render.pairwise import PAIRWISE_HEADERS, PAIRWISE_NOTE, pairwise_cells
 from trialkit.cli._time import time_text
 from trialkit.cli._util import js_items
+from trialkit.core.internal import json_text
 from trialkit.core.util import describe_value, to_fixed
 
 # The case ids that a sentence lists; one more word counts the rest.
@@ -77,9 +78,9 @@ _CASE_PASS_K_ALIGN = [_LEFT, _LEFT, _RIGHT, _RIGHT, _RIGHT]
 _PAIRWISE_ALIGN = [_LEFT, _LEFT, *[_RIGHT] * len(PAIRWISE_HEADERS)]
 
 _FLIP_NOTE = (
-    "p: the one-sided Fisher exact test of the passed and counted trials of the case, base against "
-    "head, which needs fixed trials in both runs. It is the chance of a fall at least this large "
-    "if the case did not change."
+    "p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under "
+    "the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, "
+    "not a gate; a large p-value does not establish noise."
 )
 
 
@@ -400,8 +401,7 @@ def _coverage_text(coverage: Mapping[str, Any]) -> str:
 
 
 def _unlikely_flips_text(flips: Sequence[CaseFlip]) -> list[str]:
-    """The `flipped` cases whose own trials make chance unlikely: a fall of one case that no gate
-    covers."""
+    """Descriptive low-p flips outside gate coverage, conditional on exchangeable trials."""
     ids = [
         flip["caseId"]
         for flip in flips
@@ -411,10 +411,10 @@ def _unlikely_flips_text(flips: Sequence[CaseFlip]) -> list[str]:
     ]
     if not ids:
         return []
-    verb = "is" if len(ids) == 1 else "are"
+    verb = "has" if len(ids) == 1 else "have"
     return [
-        f"{plural(len(ids), 'flipped case')} {verb} unlikely to be chance "
-        f"(p ≤ {_FLIP_ALPHA}; not gated): {ids_text(ids)}."
+        f"{plural(len(ids), 'flipped case')} {verb} low Fisher p "
+        f"(exchangeable trials under the null; p ≤ {_FLIP_ALPHA}; not gated): {ids_text(ids)}."
     ]
 
 
@@ -518,6 +518,13 @@ def _stop_reasons(regression: GateReasons, head: RunRef) -> list[str]:
     return reasons
 
 
+def _exceeded_cost_text(actual: float, limit: float) -> str:
+    value, ceiling = number_text(actual), number_text(limit)
+    if value == ceiling:
+        value, ceiling = json_text(actual), json_text(limit)
+    return f"head cost {value} USD exceeds {ceiling} USD"
+
+
 def _cost_reasons(regression: GateReasons) -> list[str]:
     cost = regression.get("cost")
     if cost is None:
@@ -525,7 +532,7 @@ def _cost_reasons(regression: GateReasons) -> list[str]:
     limit = number_text(cost["limit"])
     if cost["actual"] is None:
         return [f"head cost is unknown (limit {limit} USD)"]
-    return [f"head cost {number_text(cost['actual'])} USD exceeds {limit} USD"]
+    return [_exceeded_cost_text(cost["actual"], cost["limit"])]
 
 
 def _run_text(side: str, run: RunRef) -> str:
@@ -604,9 +611,7 @@ def ids_text(ids: Sequence[str]) -> str:
 
 
 def _flip_blocks(flips: Sequence[CaseFlip], gate: GateRule) -> list[Block]:
-    """The note follows resolved flip-gate coverage, not the kind. With fixed trials in
-    both runs, a case that fell from pass to fail shows its p-value (`CaseFlip.pValue`): `within
-    noise` above 0.05, `unlikely by chance` at or below."""
+    """The note follows gate coverage. Fixed-count pass-to-fail flips show conditional p-values."""
     if not flips:
         return [Paragraph("No case changed outcome.")]
     rows = [
@@ -639,14 +644,14 @@ def _flip_blocks(flips: Sequence[CaseFlip], gate: GateRule) -> list[Block]:
 
 
 def _flip_kind_text(flip: CaseFlip) -> str:
-    """`flipped, within noise (p = 0.200)`: the kind of a flip, with its p-value when it has one."""
+    """The flip kind and descriptive Fisher p-value, without a chance/noise attribution."""
     kind, p_value = flip["kind"], flip.get("pValue")
     if p_value is None:
         return kind
     p = "p < 0.001" if p_value < 0.001 else f"p = {to_fixed(p_value, 3)}"
     if kind != "flipped":
         return f"{kind} ({p})"
-    chance = "unlikely by chance" if p_value <= _FLIP_THRESHOLD else "within noise"
+    chance = "low Fisher p" if p_value <= _FLIP_THRESHOLD else "Fisher p above cutoff"
     return f"flipped, {chance} ({p})"
 
 
@@ -691,7 +696,7 @@ def _rate_blocks(evaluation: EvalComparison, *, pooled: bool) -> list[Block]:
     )
     scopes: list[tuple[str, Mapping[str, Any]]] = [
         ("All cases", rates),
-        *((f"Tag {tag['tag']}", tag) for tag in evaluation["tags"]),
+        *((f"Tag {tag['tag']}", tag) for tag in evaluation["tags"] if tag["paired"]["cases"] > 0),
     ]
     rows: list[list[str]] = []
     for scope, values in scopes:
@@ -863,7 +868,7 @@ def _head_cost_text(cost: Mapping[str, Any] | None) -> list[str]:
     if cost["actual"] is None:
         source = f"run {cost['runId']}" if cost.get("runId") else "no completed run"
         return [f"head cost is unknown ({source})"]
-    return [f"head cost {number_text(cost['actual'])} USD exceeds {number_text(cost['limit'])} USD"]
+    return [_exceeded_cost_text(cost["actual"], cost["limit"])]
 
 
 def _no_case_text(cases: Mapping[str, Sequence[str]]) -> str:

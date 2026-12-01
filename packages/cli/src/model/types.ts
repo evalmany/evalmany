@@ -141,6 +141,8 @@ export interface Flips {
   latestRunId: string;
   /** Sorted by case id. Only cases that are in both runs. */
   cases: Flip[];
+  /** Known changed inputs, excluded from same-input flips. Absent when none changed. */
+  inputChanged?: string[];
 }
 
 export interface Flip {
@@ -353,8 +355,8 @@ export interface CaseFlip {
   head: CaseRecord;
   /**
    * For a case that changed from pass to fail when neither run stops early: the one-sided Fisher
-   * exact p-value of its passed and counted trials, base against head. It is the chance of a fall
-   * at least this large if the pass rate of the case did not change. Absent otherwise.
+   * exact p-value conditional on fixed counts and exchangeable trials under the null.
+   * Descriptive only; dependent or replayed trials need not satisfy that assumption. Absent otherwise.
    */
   pValue?: number;
 }

@@ -260,8 +260,8 @@ describe('readHistory', () => {
     ]);
     expect(a2.cases[3]?.reason).toBe('Error: scripted error in d');
     expect(a2.scores).toEqual({
-      'exact@1': [1, 1, 1, 0, 0, 1, 0, 1, 0],
-      'closeness@1': [0.95, 0.95, 0.95, 0.35, 0.35, 0.95, 0.35, 0.95, 0.35],
+      exact: { '1': [1, 1, 1, 0, 0, 1, 0, 1, 0] },
+      closeness: { '1': [0.95, 0.95, 0.95, 0.35, 0.35, 0.95, 0.35, 0.95, 0.35] },
     });
     expect(a2.meanTrialMs).toBeGreaterThanOrEqual(0);
   });

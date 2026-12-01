@@ -5,6 +5,8 @@ inputs:
     description: >-
       The --out file of `trialkit compare --format markdown`. A relative path starts in the
       workspace. A missing or empty file makes the comment say that nothing was compared.
+      Step summaries are capped at 1 MiB of UTF-8; upload this file separately to preserve a
+      complete report when the summary is truncated. This action does not upload an artifact.
     required: true
   marker:
     description: >-

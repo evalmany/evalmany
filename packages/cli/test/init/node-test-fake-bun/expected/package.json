@@ -1,0 +1,8 @@
+{
+  "name": "init-example",
+  "private": true,
+  "scripts": {
+    "eval": "node --test \"evals/**/*.test.mjs\"",
+    "eval:report": "trialkit report eval-results --out eval-results/report.html"
+  }
+}

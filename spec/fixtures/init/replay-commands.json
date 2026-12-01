@@ -1,0 +1,42 @@
+[
+  {
+    "pm": "npm",
+    "runner": "vitest",
+    "command": "npm run eval -- --reporter=json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "npm",
+    "runner": "jest",
+    "command": "npm run eval -- --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "pnpm",
+    "runner": "vitest",
+    "command": "pnpm run eval --reporter=json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "pnpm",
+    "runner": "jest",
+    "command": "pnpm run eval --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "yarn",
+    "runner": "vitest",
+    "command": "yarn eval --reporter=json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "yarn",
+    "runner": "jest",
+    "command": "yarn eval --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "bun",
+    "runner": "vitest",
+    "command": "bun run eval --reporter=json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  },
+  {
+    "pm": "bun",
+    "runner": "jest",
+    "command": "bun run eval --json --outputFile=\"$RUNNER_TEMP/head-replay.json\""
+  }
+]

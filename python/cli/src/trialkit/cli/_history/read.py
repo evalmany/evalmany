@@ -30,6 +30,7 @@ from trialkit.cli._history.types import (
     CaseRecord,
     CheckRecord,
     History,
+    HistoryFile,
     HistoryRun,
     PairwiseCase,
     RecordedError,
@@ -77,7 +78,7 @@ class _Builder:
     missing_scorer_cost: bool = False
     missing_scorer: bool = False
     metrics: dict[str, list[float]] = field(default_factory=dict)
-    scores: dict[str, list[float]] = field(default_factory=dict)
+    scores: dict[str, dict[str, list[float]]] = field(default_factory=dict)
     scorers: dict[str, ScorerRecord] = field(default_factory=dict)
     pairwise: dict[tuple[str, str], _Pairwise] | None = None
     trial_errors: dict[str, RecordedError] = field(default_factory=dict)
@@ -89,7 +90,9 @@ def read_history(paths: Sequence[str]) -> History:
     two files (a copy) is read from the first file only. A path that does not exist raises."""
     warnings: list[str] = []
     runs: list[HistoryRun] = []
+    files: list[HistoryFile] = []
     for found in read_runs(list(paths), check=invalid_fields):
+        files.append({"file": found.file, "status": found.status})
         warnings.extend(_file_warnings(found.file, found.problems))
         for run in found.runs:
             warnings.extend(
@@ -98,7 +101,7 @@ def read_history(paths: Sequence[str]) -> History:
             )
             with in_context(f"{found.file}: run {run.run_id}"):
                 runs.append(_read_run(run, found.file, warnings))
-    return {"runs": runs, "warnings": warnings}
+    return {"runs": runs, "warnings": warnings, "files": files}
 
 
 def _evidence_warnings(run: ReadRun) -> list[str]:
@@ -186,7 +189,7 @@ def _add_trial(run: _Builder, event: TrialEvent) -> None:
     for name, value in (event.metrics or {}).items():
         run.metrics.setdefault(name, []).append(value)
     for score in event.scores:
-        run.scores.setdefault(f"{score.name}@{score.version}", []).append(score.value)
+        run.scores.setdefault(score.name, {}).setdefault(score.version, []).append(score.value)
         _add_pairwise(run, event.case_id, score)
         _add_scorer(run, score)
 

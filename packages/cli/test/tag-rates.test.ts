@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { compareRuns, readHistory } from '../src/index.js';
+import { compareRuns, readHistory, renderComparison } from '../src/index.js';
 import type { CaseRecord, HistoryRun } from '../src/read/types.js';
 
 const root = new URL('../../../spec/fixtures/cli/', import.meta.url);
@@ -12,6 +12,10 @@ const fixture = JSON.parse(readFileSync(new URL('tag-rates.json', root), 'utf8')
     headTags: string[];
     basePasses: number;
     headPasses: number;
+    basePresent?: boolean;
+    headPresent?: boolean;
+    uncounted?: boolean;
+    inputChanged?: boolean;
   }[];
   expected: {
     tag: string;
@@ -21,6 +25,7 @@ const fixture = JSON.parse(readFileSync(new URL('tag-rates.json', root), 'utf8')
     base?: number;
     head?: number;
   }[];
+  renderedTags: string[];
 };
 let base: HistoryRun;
 let head: HistoryRun;
@@ -91,22 +96,32 @@ function bestCpu(count: number): number {
 }
 
 describe('tag rates', () => {
-  it('uses shared tags, deduplicates and retains empty tag groups', () => {
+  it.each(['text', 'markdown'] as const)('uses shared tags and omits empty %s rows', (format) => {
     const template = base.cases[0];
     if (!template) throw new Error('missing case');
-    const records = (side: 'base' | 'head') =>
-      fixture.pairs.map((row) => {
-        const passes = side === 'base' ? row.basePasses : row.headPasses;
-        return {
-          ...template,
-          caseId: row.caseId,
-          tags: side === 'base' ? row.baseTags : row.headTags,
-          passes,
-          failures: 3 - passes,
-        };
-      });
+    const records = (side: 'base' | 'head'): CaseRecord[] =>
+      fixture.pairs
+        .filter((row) => row[`${side}Present`] !== false)
+        .map((row) => {
+          const passes = row[`${side}Passes`];
+          return {
+            ...template,
+            caseId: row.caseId,
+            tags: row[`${side}Tags`],
+            passes,
+            failures: row.uncounted ? 0 : 3 - passes,
+            ...(row.uncounted && { outcome: 'skip' as const }),
+            ...(row.inputChanged && {
+              inputHash: `sha256:${(side === 'base' ? 'a' : 'b').repeat(64)}`,
+            }),
+          };
+        });
     const result = compareRuns(...runs(records('base'), records('head')));
     const tags = result.evals[0]?.tags ?? [];
+    const output = renderComparison(result, format);
+    for (const { tag } of fixture.expected)
+      expect(output.includes(`Tag ${tag}`)).toBe(fixture.renderedTags.includes(tag));
+    expect(output).not.toContain('Tag changed-only');
     expect(tags.map(({ tag }) => tag)).toEqual(fixture.expected.map(({ tag }) => tag));
     for (const row of fixture.expected) {
       const paired = tags.find(({ tag }) => tag === row.tag)?.paired;
@@ -119,6 +134,7 @@ describe('tag rates', () => {
           head: row.head,
         });
       }
+      if (row.cases === 0) expect(paired).toMatchObject({ base: null, head: null, change: null });
     }
   });
 

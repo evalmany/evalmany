@@ -1,0 +1,116 @@
+[
+  {
+    "name": "single delimiter",
+    "scores": [
+      {
+        "name": "review@grade",
+        "version": "v1",
+        "value": 0,
+        "pass": false
+      }
+    ],
+    "labels": ["review@grade@v1"]
+  },
+  {
+    "name": "single percent",
+    "scores": [
+      {
+        "name": "review%40grade",
+        "version": "v%251",
+        "value": 1,
+        "pass": true
+      }
+    ],
+    "labels": ["review%40grade@v%251"]
+  },
+  {
+    "name": "ambiguous delimiters",
+    "scores": [
+      {
+        "name": "review@grade",
+        "version": "v1",
+        "value": 0,
+        "pass": false
+      },
+      {
+        "name": "review",
+        "version": "grade@v1",
+        "value": 1,
+        "pass": true
+      }
+    ],
+    "labels": ["review%40grade@v1", "review@grade%40v1"]
+  },
+  {
+    "name": "escaped label shadows a literal name",
+    "scores": [
+      {
+        "name": "review@grade",
+        "version": "v1",
+        "value": 0,
+        "pass": false
+      },
+      {
+        "name": "review",
+        "version": "grade@v1",
+        "value": 1,
+        "pass": true
+      },
+      {
+        "name": "review%40grade",
+        "version": "v1",
+        "value": 1,
+        "pass": true
+      },
+      {
+        "name": "plain%value",
+        "version": "v1",
+        "value": 0,
+        "pass": false
+      }
+    ],
+    "labels": ["plain%value@v1", "review%40grade@v1", "review%2540grade@v1", "review@grade%40v1"]
+  },
+  {
+    "name": "object property names",
+    "scores": [
+      {
+        "name": "__proto__",
+        "version": "constructor",
+        "value": 0,
+        "pass": false
+      },
+      {
+        "name": "constructor",
+        "version": "__proto__",
+        "value": 1,
+        "pass": true
+      }
+    ],
+    "labels": ["__proto__@constructor", "constructor@__proto__"]
+  },
+  {
+    "name": "numeric names and versions",
+    "scores": [
+      {
+        "name": "2",
+        "version": "2",
+        "value": 0,
+        "pass": false
+      },
+      {
+        "name": "1",
+        "version": "1",
+        "value": 1,
+        "pass": true
+      },
+      {
+        "name": "2",
+        "version": "1",
+        "value": 1,
+        "pass": true
+      }
+    ],
+    "labels": ["1@1", "2@1", "2@2"]
+  }
+]

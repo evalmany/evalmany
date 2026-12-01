@@ -280,7 +280,7 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit compare: fisher-limit · fake:model: Fisher test has 10000001 terms (limit 10000000); base 10000000 pass + 0 fail; head 0 pass + 10000000 fail"
+      "trialkit compare: fisher-limit · fake:model: case \"one\": Fisher work needs 10000001 more terms (0 used; limit 10000000); base 10000000 pass + 0 fail; head 0 pass + 10000000 fail"
     ],
     "expected": "expected/empty.txt"
   },

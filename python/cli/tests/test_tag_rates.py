@@ -11,6 +11,7 @@ from typing import cast
 from trialkit.cli._history.read import read_history
 from trialkit.cli._history.types import CaseRecord, HistoryRun
 from trialkit.cli._model.compare import compare_runs
+from trialkit.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "tag-rates.json").read_text(encoding="utf-8"))
@@ -64,16 +65,30 @@ def test_shared_tags_are_intersected_and_deduplicated() -> None:
                     "caseId": row["caseId"],
                     "tags": row[f"{side}Tags"],
                     "passes": row[f"{side}Passes"],
-                    "failures": 3 - row[f"{side}Passes"],
+                    "failures": 0 if row.get("uncounted") else 3 - row[f"{side}Passes"],
+                    **({"outcome": "skip"} if row.get("uncounted") else {}),
+                    **(
+                        {"inputHash": f"sha256:{('a' if side == 'base' else 'b') * 64}"}
+                        if row.get("inputChanged")
+                        else {}
+                    ),
                 },
             )
             for row in FIXTURE["pairs"]
+            if row.get(f"{side}Present") is not False
         ]
 
     result = compare_runs(
         [{**base, "cases": records("base")}], [{**head, "cases": records("head")}]
     )
     tags = result["evals"][0]["tags"]
+    for format_ in ("text", "markdown"):
+        output = render_comparison(result, format_)
+        for expected in FIXTURE["expected"]:
+            assert (f"Tag {expected['tag']}" in output) == (
+                expected["tag"] in FIXTURE["renderedTags"]
+            )
+        assert "Tag changed-only" not in output
     assert [row["tag"] for row in tags] == [row["tag"] for row in FIXTURE["expected"]]
     for expected, actual in zip(FIXTURE["expected"], tags, strict=True):
         paired = actual["paired"]

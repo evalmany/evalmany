@@ -1,0 +1,12 @@
+[
+  {
+    "name": "ordinary completed baseline",
+    "exit": 0,
+    "failed": false
+  },
+  {
+    "name": "fatal exit after partial baseline",
+    "exit": 3,
+    "failed": true
+  }
+]

@@ -67,6 +67,11 @@ def _slash(path: str) -> str:
     return path.replace(os.sep, "/")
 
 
+def owns_workflow(text: str, p: Project) -> bool:
+    owner = _slash(os.path.relpath(p.dir, p.root))
+    return f"# Project: {_quote(owner)}" in text.splitlines()
+
+
 def _segment_expression(segment: str) -> re.Pattern[str]:
     """Translate one workspace glob segment, with the same character classes as the JS CLI."""
     source: list[str] = []
@@ -180,17 +185,23 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
     workflow_file = _slash(os.path.relpath(path, p.root))
     identity = workflow_file.rsplit("/", 1)[-1].removesuffix(".yml")
     install = _install(pm, p)
-    evals = "uv run pytest evals"
+    evals = (
+        "status=0\n          uv run pytest evals || status=$?\n"
+        '          echo "exit_code=$status" >> "$GITHUB_OUTPUT"\n          exit "$status"'
+    )
     compare = (
         f'uvx {BRAND}@{VERSION} compare "$BASE_RESULTS" eval-results --fail-on-regression'
         ' "${dataset_change[@]}"'
     )
     output = '--format markdown --out "$out" || status=$?'
+    check = f"uvx {BRAND}@{VERSION} _check-replay pytest"
+    write_summary = f'uvx {BRAND}@{VERSION} _write-summary "$out" "$GITHUB_STEP_SUMMARY"'
     not_compared = (
         f"printf '## {BRAND} compare\\n\\nNot compared: %s.\\n' \"$reason\""
         ' | tee "$out" >> "$GITHUB_STEP_SUMMARY"'
     )
     content = f"""name: {identity}
+# Project: {_quote(directory)}
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -206,6 +217,7 @@ jobs:
     steps:
       - uses: {_CHECKOUT}
         with:
+          ref: {_expression("github.event.pull_request.head.sha")}
           persist-credentials: false
       - uses: {_SETUP_UV}
         with:
@@ -215,9 +227,11 @@ jobs:
         working-directory: {_quote(directory)}
         run: {install}
       - name: Replay the head evals
+        id: head_replay
         continue-on-error: true
         working-directory: {_quote(directory)}
-        run: {evals}
+        run: |
+          {evals}
       - uses: {_CHECKOUT}
         with:
           ref: {_expression("github.event.pull_request.base.sha")}
@@ -237,16 +251,20 @@ jobs:
           cd -- "$PROJECT"
           {_PLAIN_INSTALL}
       - name: Replay the base evals
+        id: base_replay
         if: {_expression(_BASE_READY)}
         continue-on-error: true
         working-directory: {_quote(base_dir)}
-        run: {evals}
+        run: |
+          {evals}
       - name: Compare with the base
         if: {_expression("!cancelled()")}
         working-directory: {_quote(directory)}
         env:
           BASE: {_expression("steps.base.outcome")}
           FIRST: {_expression("steps.base.outputs.first")}
+          HEAD_EXIT: {_expression("steps.head_replay.outputs.exit_code")}
+          BASE_EXIT: {_expression("steps.base_replay.outputs.exit_code")}
           BASE_RESULTS: {_quote(base_results)}
           ALLOW_DATASET_CHANGE: {_expression(_DATASET_CHANGE)}
         run: |
@@ -268,7 +286,11 @@ jobs:
           else
             {compare} {output}
           fi
-          if [ -f "$out" ]; then cat "$out" >> "$GITHUB_STEP_SUMMARY"; fi
+          {check} "$HEAD_EXIT" - eval-results head "$out" || status=1
+          if [ "$FIRST" != true ]; then
+            {check} "$BASE_EXIT" - "$BASE_RESULTS" base "$out" || status=1
+          fi
+          if [ -f "$out" ]; then {write_summary}; fi
           exit "$status"
       - uses: {_UPLOAD}
         if: {_expression("!cancelled()")}

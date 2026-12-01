@@ -3,6 +3,7 @@ unknown stays unknown: it is not shown as zero."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -90,6 +91,29 @@ def _cost_total(values: list[Any]) -> float | None:
     return None if known is None else total(known)
 
 
+def _mean(samples: list[float]) -> float:
+    summed = total(samples)
+    if math.isfinite(summed):
+        return summed / len(samples)
+    scale = max(abs(value) for value in samples)
+    scaled = 0.0
+    for value in samples:
+        scaled += value / scale / len(samples)
+    return max(-1.0, min(1.0, scaled)) * scale
+
+
+def _finite_change(name: str, base: float | None, head: float | None) -> float | None:
+    if base is None or head is None:
+        return None
+    change = head - base
+    if not math.isfinite(change):
+        raise OverflowError(
+            f"change for {name!r} is outside finite binary64 range "
+            f"(base {base}, head {head}); rescale metric values"
+        )
+    return change
+
+
 def metric_means(runs: Sequence[HistoryRun]) -> dict[str, float]:
     """The mean of each named metric across all trials that recorded that metric."""
     values: dict[str, list[float]] = {}
@@ -97,7 +121,7 @@ def metric_means(runs: Sequence[HistoryRun]) -> dict[str, float]:
         for name, samples in run["metrics"].items():
             values.setdefault(name, []).extend(samples)
     return {
-        name: total(samples) / len(samples)
+        name: _mean(samples)
         for name, samples in sorted(values.items(), key=lambda item: names_order(item[0]))
         if samples
     }
@@ -115,7 +139,7 @@ def changes(
         result[name] = {
             "base": before,
             "head": after,
-            "change": None if before is None or after is None else after - before,
+            "change": _finite_change(name, before, after),
         }
     return result
 

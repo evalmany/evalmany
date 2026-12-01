@@ -1,0 +1,7 @@
+{
+  "budget": 5,
+  "terms": 3,
+  "series": "two",
+  "caseId": "two-case",
+  "error": "Fisher work needs 3 more terms (3 used; limit 5)"
+}

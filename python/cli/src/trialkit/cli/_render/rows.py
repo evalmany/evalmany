@@ -75,15 +75,25 @@ class EvalRows:
         return _incomplete_table(self.series)
 
 
+def _warnings(series: Sequence[SeriesSummary]) -> Iterator[str]:
+    for one in series:
+        warning = series_early_stop_warning(one["runs"])
+        if warning is not None:
+            yield f"{one['name']}: {warning}"
+        flips = one["flips"]
+        changed = [] if flips is None else flips.get("inputChanged", [])
+        if changed:
+            yield (
+                f"{one['name']}: Input changed: {', '.join(changed[:MAX_FLIP_ROWS])}. "
+                "Not same-input flips."
+            )
+
+
 def eval_rows(item: EvalSummary, mark: Sequence[str], k: Sequence[int]) -> EvalRows:
     series = item["series"]
     return EvalRows(
         latest=_latest_table(series, mark, k),
-        warnings=(
-            f"{one['name']}: {warning}"
-            for one in series
-            if (warning := series_early_stop_warning(one["runs"])) is not None
-        ),
+        warnings=_warnings(series),
         series=series,
     )
 

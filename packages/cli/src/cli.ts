@@ -5,7 +5,10 @@ import { compare } from './commands/compare.js';
 import { INIT_USAGE, parseInit } from './commands/init/options.js';
 import { init } from './commands/init.js';
 import type { Io } from './commands/output.js';
+import { replayEvals } from './commands/replay.js';
+import { checkReplay } from './commands/replay-check.js';
 import { report } from './commands/report.js';
+import { writeSummary } from './commands/summary.js';
 import { UnsafeCount } from './model/counts.js';
 import { FisherLimitError } from './model/stats.js';
 import { PassKLimitError } from './rates.js';
@@ -23,6 +26,9 @@ const processIo: Io = {
 /** Runs the command line with the arguments after the program name. Returns the exit code. */
 export async function main(argv: readonly string[], io: Io = processIo): Promise<number> {
   try {
+    if (argv[0] === '_write-summary') return await writeSummary(argv.slice(1), io);
+    if (argv[0] === '_check-replay') return await checkReplay(argv.slice(1), io);
+    if (argv[0] === '_replay') return await replayEvals(argv.slice(1), io);
     if (argv[0] === 'cases') return await casesCommand(argv.slice(1), io);
     if (argv[0] === 'init') {
       const args = parseInit(argv.slice(1));

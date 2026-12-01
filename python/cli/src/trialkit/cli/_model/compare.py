@@ -14,13 +14,13 @@ line has the regression rule.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from trialkit.cli._format import eval_text, plural, policy_value_text
 from trialkit.cli._history.types import CaseRecord, HistoryRun, ScorerRecord
-from trialkit.cli._model._counts import UnsafeCountError, add_counts
+from trialkit.cli._model._counts import UnsafeCountError, add_counts, in_context
 from trialkit.cli._model.changes import label_changes, policy_changes
 from trialkit.cli._model.config import (
     by_text,
@@ -48,8 +48,9 @@ from trialkit.cli._model.gate import (
 )
 from trialkit.cli._model.pairwise import compare_pairwise
 from trialkit.cli._model.series import group_series
-from trialkit.cli._model.stats import FisherLimitError, fall_p_value, paired_change
+from trialkit.cli._model.stats import FisherBudget, FisherLimitError, fall_p_value, paired_change
 from trialkit.cli._model.types import (
+    CaseFlip,
     CompareOptions,
     Comparison,
     Coverage,
@@ -143,6 +144,8 @@ def compare_runs(
     are unknowable."""
     options = options or CompareOptions()
     by = _DEFAULT_BY if options.by is None else options.by
+    if options.base_config or options.head_config:
+        by = [name for name in by if name != "config"]
     rule = resolve_gate(options)
     allowed = set(options.allow_removed or [])
     head_names = {run["evalName"] for run in head} if allowed else set()
@@ -178,6 +181,7 @@ def compare_runs(
                 series["coverage"]["accepted"] = True
             series["failureCategories"] = unpaired_categories(series)
             not_compared.append(series)
+    _fill_fisher_p_values(evals)
     categories = total_categories([*evals, *not_compared])
     return {
         "coverage": _total_coverage([*evals, *not_compared], rule["minCoverage"]),
@@ -188,6 +192,28 @@ def compare_runs(
         "notCompared": not_compared,
         "failed": bool(categories),
     }
+
+
+def _fisher_flips(series: EvalComparison) -> Iterator[CaseFlip]:
+    if stops_early(series["base"]["policy"]) or stops_early(series["head"]["policy"]):
+        return
+    for flip in series["flips"]:
+        if flip["base"]["outcome"] == "pass" and flip["head"]["outcome"] == "fail":
+            yield flip
+
+
+def _fill_fisher_p_values(evals: Sequence[EvalComparison]) -> None:
+    budget = FisherBudget()
+    for series in evals:
+        context = eval_text(series["name"], series["key"])
+        with in_context(context):
+            for flip in _fisher_flips(series):
+                budget.reserve(
+                    flip["base"], flip["head"], f"{context}: case {json_text(flip['caseId'])}"
+                )
+    for series in evals:
+        for flip in _fisher_flips(series):
+            flip["pValue"] = fall_p_value(flip["base"], flip["head"])
 
 
 def _pair_runs(
@@ -449,8 +475,7 @@ def _compare_eval(
     k, budget = work
     cases = _pair_cases(base.run, head.run)
     apart = trial_rates_apart(base.run["policy"], head.run["policy"])
-    fixed = not (stops_early(base.run["policy"]) or stops_early(head.run["policy"]))
-    flips = _case_flips(cases.pairs, rule, fixed=fixed)
+    flips = _case_flips(cases.pairs, rule)
     rates = _rate_changes(cases.counted, apart)
     check_flips = _set_check_flips(base.run, head.run)
     base_metrics = metric_means([base.run])
@@ -495,7 +520,7 @@ def _compare_eval(
         result["usage"] = changes(usage_values(base.run), usage_values(head.run))
     if base_metrics or head_metrics:
         result["metrics"] = changes(base_metrics, head_metrics)
-    result["tags"] = _tag_rates(cases.counted, apart)
+    result["tags"] = _tag_rates(cases.counted, apart, base.run, head.run, cases.input_changed)
     result["flips"] = flips
     result["checkFlips"] = check_flips
     if checks_only_base:
@@ -554,10 +579,21 @@ def _rate_changes(
 
 
 def _tag_rates(
-    pairs: Sequence[tuple[CaseRecord, CaseRecord]], apart: str | None
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]],
+    apart: str | None,
+    base_run: HistoryRun,
+    head_run: HistoryRun,
+    input_changed: Sequence[str],
 ) -> list[dict[str, Any]]:
     """A tag compares only the cases tagged on both sides."""
-    groups: dict[str, list[tuple[CaseRecord, CaseRecord]]] = {}
+    excluded = set(input_changed)
+    groups: dict[str, list[tuple[CaseRecord, CaseRecord]]] = {
+        tag: []
+        for run in (base_run, head_run)
+        for case in run["cases"]
+        if case["caseId"] not in excluded
+        for tag in case["tags"]
+    }
     for base, head in pairs:
         before = set(base["tags"])
         after = set(head["tags"])
@@ -573,11 +609,10 @@ def _tag_rates(
 
 
 def _case_flips(
-    pairs: Sequence[tuple[CaseRecord, CaseRecord]], rule: GateRule, *, fixed: bool
+    pairs: Sequence[tuple[CaseRecord, CaseRecord]],
+    rule: GateRule,
 ) -> list[dict[str, Any]]:
-    """The cases whose outcome differs. When neither run stops early (`fixed`), a case that fell
-    from pass to fail has the p-value of its fall (`fall_p_value`): with early stop, where a case
-    stops depends on its outcomes, and the test does not hold."""
+    """Outcome changes, before comparison-wide preflight fills descriptive Fisher tails."""
     flips: list[dict[str, Any]] = []
     for base, head in pairs:
         if base["outcome"] == head["outcome"]:
@@ -588,8 +623,6 @@ def _case_flips(
             "base": case_for_flip(base),
             "head": case_for_flip(head),
         }
-        if fixed and base["outcome"] == "pass" and head["outcome"] == "fail":
-            flip["pValue"] = fall_p_value(base, head)
         flips.append(flip)
     flips.sort(key=lambda flip: (_FLIP_ORDER[flip["kind"]], names_order(flip["caseId"])))
     return flips

@@ -1,0 +1,4 @@
+{"schemaVersion":1,"runId":"head","time":"2026-11-02T10:00:00Z","type":"RunStarted","evalName":"repeated outcomes","dataset":{"id":"cases","hash":"h","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":5,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"head","time":"2026-11-02T10:00:01Z","type":"CaseStarted","caseId":"five-repeats","tags":[]}
+{"schemaVersion":1,"runId":"head","time":"2026-11-02T10:00:02Z","type":"CaseCompleted","caseId":"five-repeats","outcome":"fail","passes":0,"failures":5,"errors":0}
+{"schemaVersion":1,"runId":"head","time":"2026-11-02T10:00:03Z","type":"RunCompleted","summary":{"ok":true}}

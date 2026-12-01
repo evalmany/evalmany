@@ -1,0 +1,30 @@
+[
+  {
+    "name": "corrupt base is not absent",
+    "base": "corrupt",
+    "allowMissing": true,
+    "gate": true,
+    "exitCode": 1
+  },
+  {
+    "name": "unusable base file is not a new series",
+    "base": "mixed",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1
+  },
+  {
+    "name": "informational reporting remains tolerant",
+    "base": "mixed",
+    "allowMissing": false,
+    "gate": false,
+    "exitCode": 0
+  },
+  {
+    "name": "genuinely missing base is allowed",
+    "base": "missing",
+    "allowMissing": true,
+    "gate": true,
+    "exitCode": 0
+  }
+]

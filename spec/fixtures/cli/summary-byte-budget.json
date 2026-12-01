@@ -1,0 +1,19 @@
+{
+  "limit": 1048576,
+  "cases": [
+    {
+      "name": "exact limit including final newline",
+      "character": "😀",
+      "repeat": 262143,
+      "suffix": "abc",
+      "cut": false
+    },
+    {
+      "name": "two bytes above limit including final newline",
+      "character": "😀",
+      "repeat": 262143,
+      "suffix": "abcé",
+      "cut": true
+    }
+  ]
+}

@@ -1115,7 +1115,7 @@ describe('a case that ended in error', () => {
     expect(text).toMatch(/\| s1 \| pass \(\d\/\d\) \| error \([^)]*\) \| errored \|/);
     expect(text).toMatch(/\| s2 \| fail \(\d\/\d\) \| error \([^)]*\) \| errored \|/);
     expect(text).not.toContain('No regression');
-    expect(text).not.toContain('within noise');
+    expect(text).not.toContain('Fisher p above cutoff');
   });
 
   it('fails for errors and coverage when every verdict was lost, without a quality regression', () => {

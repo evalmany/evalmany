@@ -18,7 +18,7 @@ from trialkit.cli._init.eval_template import eval_template
 from trialkit.cli._init.gitignore import update_gitignore
 from trialkit.cli._init.options import Ci, Model, PackageManager
 from trialkit.cli._init.toml_edit import add_requirements
-from trialkit.cli._init.workflow import workflow, workflow_status
+from trialkit.cli._init.workflow import owns_workflow, workflow, workflow_status
 from trialkit.cli._version import VERSION
 
 EVAL_FILE = Path("evals") / "test_example_eval.py"
@@ -114,7 +114,7 @@ def _omitted_workflow(p: Project, settings: Settings) -> FilePlan | None:
     if before is None:
         return None
     status = workflow_status(before)
-    generated = status == "intact"
+    generated = status == "intact" and owns_workflow(before, p)
     live = settings.model != "fake" and not settings.replay
     reason = "live model calls require a key" if live else "CI is disabled"
     if generated:
@@ -139,6 +139,17 @@ def _workflow_row(p: Project, settings: Settings) -> FilePlan | None:
         path = workflow_path(p)
         text = workflow(p, settings.pm, path, settings.sha)
         target = _target(p, path, read_text(path))
+        if target.before is not None and not owns_workflow(target.before, p):
+            return FilePlan(
+                path,
+                target.display,
+                "conflict",
+                target.before,
+                text,
+                "workflow owner is missing or different; remove or edit it manually",
+                "manual",
+                manual=True,
+            )
         return _planned(target, text, update=False, force=settings.force)
     return _omitted_workflow(p, settings)
 

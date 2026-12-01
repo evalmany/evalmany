@@ -3,6 +3,7 @@ the path of its workflow."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import string
 import tomllib
@@ -93,14 +94,13 @@ def package_manager(p: Project, given: PackageManager | None, launcher: str | No
 
 
 def workflow_path(p: Project) -> Path:
-    """The workflow of the project: `trialkit.yml` at the Git root, else `trialkit-<folder>.yml`.
-
-    Each UTF-16 code unit of the folder name outside `A-Za-z0-9_-` becomes `-`, as the TypeScript
-    command line does it. A character outside the BMP is two units.
-    """
+    """A readable basename plus the hash of the complete repo-relative project path."""
     if p.dir == p.root:
         name = f"{BRAND}.yml"
     else:
-        slug = "".join(c if c in _SAFE else "-" * (2 if ord(c) > 0xFFFF else 1) for c in p.dir.name)
-        name = f"{BRAND}-{slug}.yml"
+        slug = "".join(
+            c if c in _SAFE else "-" * (2 if ord(c) > 0xFFFF else 1) for c in p.dir.name
+        )[:48]
+        digest = hashlib.sha256(p.dir.relative_to(p.root).as_posix().encode("utf-8")).hexdigest()
+        name = f"{BRAND}-{slug}-{digest}.yml"
     return p.root / ".github" / "workflows" / name

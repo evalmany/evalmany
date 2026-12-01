@@ -9,6 +9,21 @@ uvx trialkit compare base-results eval-results --format markdown --fail-on-regre
 ```
 
 Requires Python 3.11 or later and `trialkit-core`. No Node.js installation is needed.
+With `--fail-on-regression`, an unreadable or nonempty unusable input file fails preparation. `--allow-missing-base` does not waive it. Informational reports remain tolerant.
+`--out` cannot replace a source file, including a discovered file or a filesystem alias. Choose a separate report path inside or outside the results directory.
+Nested projects use workflow identities derived from the full repo-relative path, so matching basenames do not collide. A workflow must record this project's owner before init replaces or removes it. Ambiguous legacy workflows stay for manual review.
+Config selectors remove whole `config` from pairing in both the CLI and comparison model; `config.<field>` remains, and no selector preserves whole-config pairing.
+The TypeScript initializer retires unedited generated examples when switching runners changes the extension; edited variants require manual review. Python has one pytest example path.
+Metric means remain finite when the raw sum overflows. An unrepresentable known delta is an explicit rescaling error, not a missing measurement.
+Reports separate known input changes from outcome flips and do not pool different known inputs as case variability. Missing hashes retain legacy matching.
+Score samples retain raw names and versions (`run["scores"][name][version]`). Distribution labels normally show the original `name@version`; only collisions require escaping `%` and `@` within the components.
+JSON retains tags found only on removed, added or uncounted cases, with unavailable rates rather than measured zeros. Human rate tables omit empty cohorts. Known input changes contribute no tags.
+Fisher flip p-values assume exchangeable trials under the null. Replayed or dependent trials need not satisfy that assumption; the p-value is descriptive, never a gate, and a large value does not establish noise.
+Fisher work is reserved across the whole comparison before any tail is enumerated. The 10,000,000-term limit exits 2 with the series and case; immediate exact tails consume no budget.
+The generated workflow evaluates the exact PR head and base commits named in its comment, not GitHub's default merge ref.
+Generated summaries stay within GitHub's 1 MiB UTF-8 limit, including the final newline. Truncated summaries direct readers to the complete comparison artifact.
+Cost failures show extra digits when rounding would make the unequal operands look equal. The USD gate itself remains unrounded.
+Score histograms snap only binary64-scale roundoff near bin boundaries; a genuinely sub-boundary score such as `0.09999999995` stays below `0.1`.
 
 ## Init
 
@@ -38,6 +53,8 @@ from a checkout containing `action/action.yml`.
 | `--yes`                   | Off                  | Ask no question.                                               |
 
 The workflow replays the evals of the pull request and of its base commit, compares them with `uvx trialkit@<version> compare --fail-on-regression`, and posts the comparison from a separate job. It installs with uv: the head with `uv sync --locked` when the project has a `uv.lock` (its own, or that of the uv workspace that holds it), and the base always with a plain `uv sync`. It holds no key and pins every action by commit SHA. A real model replays `evals/cassette.json` and records only with `TRIALKIT_RECORD=1` and the key of its provider (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`); recording costs money and replaces the cassette. The eval keeps using `trialkit.judge` with an injected byte transport; no SDK or global patch is needed. A real model with `--no-replay` gets no workflow, because a pull-request job must not hold a key.
+The workflow checks replay status separately from installation. Pytest exits 0 and 1 remain eligible for comparison; interruption, collection and internal errors fail the step. Every started eval must record its completion. A runner-failure notice follows the comparison in the artifact and comment. Vitest JSON omits unrelated unhandled errors; the TypeScript workflow accepts such an error when every test finished and recorded.
+Python uses pytest on both sides. TypeScript workflows detect the base checkout's own runner at replay time and fail preparation if it cannot be determined.
 
 For deliberate input changes or case removals, a reviewer reads the coverage line, then adds the PR label `dataset-change`. The generated workflow adds `--allow-dataset-change` only with that label and reruns when it is added or removed. The report still prints coverage and says when the dataset change was accepted. The label never waives lost verdicts or the other comparison gates.
 

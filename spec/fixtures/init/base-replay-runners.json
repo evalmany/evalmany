@@ -1,0 +1,35 @@
+[
+  {
+    "head": "vitest",
+    "base": "node-test",
+    "exit": 0
+  },
+  {
+    "head": "vitest",
+    "base": "node-test",
+    "project": "apps/demo",
+    "exit": 0
+  },
+  {
+    "head": "node-test",
+    "base": "vitest",
+    "exit": 1
+  },
+  {
+    "head": "vitest",
+    "base": "jest",
+    "exit": 1
+  },
+  {
+    "head": "vitest",
+    "base": "unknown",
+    "exit": 2,
+    "cause": "no runner detected"
+  },
+  {
+    "head": "vitest",
+    "base": "ambiguous",
+    "exit": 2,
+    "cause": "multiple runners detected"
+  }
+]

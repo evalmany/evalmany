@@ -1,0 +1,4 @@
+{
+  "note": "p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.",
+  "kind": "flipped, low Fisher p (p = 0.004)"
+}

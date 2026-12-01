@@ -150,12 +150,14 @@
               },
               "meanTrialMs": 100,
               "scores": {
-                "category@1": [
-                  1,
-                  0,
-                  0,
-                  1
-                ]
+                "category": {
+                  "1": [
+                    1,
+                    0,
+                    0,
+                    1
+                  ]
+                }
               },
               "scorers": [
                 {

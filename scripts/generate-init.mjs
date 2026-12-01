@@ -34,6 +34,9 @@ const expected = new Map();
 const cases = ['vitest', 'jest', 'node-test'].flatMap((runner) =>
   ['fake', 'openai', 'ai-sdk'].map((model) => ({ id: `${runner}-${model}`, runner, model })),
 );
+for (const runner of ['vitest', 'jest', 'node-test'])
+  for (const pm of ['pnpm', 'yarn', 'bun'])
+    cases.push({ id: `${runner}-fake-${pm}`, runner, model: 'fake', pm });
 for (const extension of ['cjs', 'cts']) {
   cases.push({
     id: `vitest-fake-${extension}-project`,
@@ -53,8 +56,8 @@ for (const extension of ['ts', 'cts']) {
     extension,
   });
 }
-for (const { id, runner, model, extension } of cases) {
-  const argv = ['--yes', '--pm', 'npm', '--runner', runner, '--model', model];
+for (const { id, runner, model, extension, pm = 'npm' } of cases) {
+  const argv = ['--yes', '--pm', pm, '--runner', runner, '--model', model];
   const input = extension
     ? '{\n  "name": "init-example",\n  "private": true,\n  "type": "commonjs"\n}\n'
     : '{\n  "name": "init-example",\n  "private": true\n}\n';

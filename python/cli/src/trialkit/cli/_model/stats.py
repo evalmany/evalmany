@@ -57,14 +57,51 @@ class FisherLimitError(Exception):
     """The Fisher tail has too many possible tables for an interactive comparison."""
 
     def __init__(
-        self, base: Mapping[str, int] | CaseRecord, head: Mapping[str, int] | CaseRecord, terms: int
+        self,
+        base: Mapping[str, int] | CaseRecord,
+        head: Mapping[str, int] | CaseRecord,
+        terms: int,
+        limit: int | None = None,
+        used: int | None = None,
     ) -> None:
+        limit = _MAX_TERMS if limit is None else limit
         self.context: str | None = None
         super().__init__(
-            f"Fisher test has {terms} terms (limit {_MAX_TERMS}); "
-            f"base {base['passes']} pass + {base['failures']} fail; "
+            (
+                f"Fisher test has {terms} terms (limit {limit}); "
+                if used is None
+                else f"Fisher work needs {terms} more terms ({used} used; limit {limit}); "
+            )
+            + f"base {base['passes']} pass + {base['failures']} fail; "
             f"head {head['passes']} pass + {head['failures']} fail"
         )
+
+
+class FisherBudget:
+    """Preflight work shared by selected series; exact constant tails cost nothing."""
+
+    def __init__(self, limit: int | None = None) -> None:
+        self.limit = _MAX_TERMS if limit is None else limit
+        self.used = 0
+
+    def reserve(
+        self,
+        base: Mapping[str, int] | CaseRecord,
+        head: Mapping[str, int] | CaseRecord,
+        context: str,
+    ) -> None:
+        add_counts(
+            "Fisher counts", base["passes"], base["failures"], head["passes"], head["failures"]
+        )
+        most = min(base["passes"] + head["passes"], head["passes"] + head["failures"])
+        if head["passes"] == most:
+            return
+        terms = most - max(0, head["passes"] - base["failures"]) + 1
+        if terms > self.limit - self.used:
+            error = FisherLimitError(base, head, terms, self.limit, self.used)
+            error.context = context
+            raise error
+        self.used += terms
 
 
 def fall_p_value(
@@ -83,10 +120,10 @@ def fall_p_value(
     fewest = max(0.0, head_trials - failures)
     most = min(passes, head_trials)
     terms = int(most - fewest + 1.0)
-    if terms > _MAX_TERMS:
-        raise FisherLimitError(base, head, terms)
     if head_passes == most:
         return 1.0
+    if terms > _MAX_TERMS:
+        raise FisherLimitError(base, head, terms)
 
     mode = int(max(fewest, min(most, math.floor(((head_trials + 1) * (passes + 1)) / (size + 2)))))
     total = 1.0

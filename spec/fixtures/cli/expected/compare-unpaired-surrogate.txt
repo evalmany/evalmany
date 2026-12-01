@@ -23,7 +23,7 @@ Case  Base        Head        Kind
 ----  ----------  ----------  ----------------------
 one   pass (1/1)  fail (0/1)  regression (p = 0.500)
 
-p: the one-sided Fisher exact test of the passed and counted trials of the case, base against head, which needs fixed trials in both runs. It is the chance of a fall at least this large if the case did not change.
+p: one-sided Fisher exact p-value, conditional on fixed counts and exchangeable trials under the null. Replayed or dependent trials need not satisfy this assumption. Descriptive only, not a gate; a large p-value does not establish noise.
 
 Paired mean case trial pass rate (equal case weights; 95% interval for new cases, not trial noise):
 

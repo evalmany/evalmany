@@ -12,7 +12,7 @@ import os
 import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NoReturn, cast
+from typing import Any, Literal, NoReturn, cast
 
 from trialkit.core._events import (
     SCHEMA_VERSION,
@@ -98,6 +98,8 @@ class FileRuns:
     runs: list[ReadRun]
     # The lines, the runs and the file that the reader left out.
     problems: list[ReadProblem]
+    # Why this file has no usable run, before cross-file deduplication.
+    status: Literal["unreadable", "empty", "unusable"] | None = None
 
 
 @dataclass(slots=True)
@@ -195,7 +197,8 @@ def _read(
 ) -> Iterator[FileRuns]:
     first_file_of: dict[str, str] = {}
     for file in _find_files(paths):
-        runs, problems = _read_file_runs(file, names, run_ids, check)
+        found = _read_file_runs(file, names, run_ids, check)
+        runs, problems = found.runs, found.problems
         fresh: list[ReadRun] = []
         for run in runs:
             first = first_file_of.get(run.run_id)
@@ -204,7 +207,7 @@ def _read(
                 fresh.append(run)
             else:
                 problems.append(ReadProblem(f"run {run.run_id} is also in {first}"))
-        yield FileRuns(file, fresh, problems)
+        yield FileRuns(file, fresh, problems, found.status)
 
 
 def _find_files(paths: Sequence[str | os.PathLike[str]]) -> list[str]:
@@ -250,7 +253,7 @@ def _read_file_runs(
     names: frozenset[str],
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
-) -> tuple[list[ReadRun], list[ReadProblem]]:
+) -> FileRuns:
     """The runs of one file, and what is wrong with the file."""
     collected: dict[str, _Collected] = {}
     problems: list[ReadProblem] = []
@@ -262,9 +265,9 @@ def _read_file_runs(
             if reason is not None:
                 problems.append(ReadProblem(reason, number))
     except Unreadable as error:
-        return [], [ReadProblem(f"cannot read the file ({error})")]
+        return FileRuns(file, [], [ReadProblem(f"cannot read the file ({error})")], "unreadable")
     if last == 0:
-        return [], [ReadProblem("the file is empty")]
+        return FileRuns(file, [], [ReadProblem("the file is empty")], "empty")
 
     # A writer that stops in the middle of a line leaves the last line cut off.
     if problems and problems[-1].line == last and problems[-1].reason == INVALID_JSON:
@@ -276,7 +279,7 @@ def _read_file_runs(
             runs.append(ReadRun(run_id, run.events, run.attachments, run.complete))
         else:
             problems.append(ReadProblem(f"run {run_id} has no RunStarted event"))
-    return runs, problems
+    return FileRuns(file, runs, problems, "unusable" if not runs and problems else None)
 
 
 def _add_line(

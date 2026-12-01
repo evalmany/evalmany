@@ -102,7 +102,7 @@ def test_the_marker_and_hash_of_a_workflow(row: dict[str, Any]) -> None:
 def test_names_the_workflow_file(tmp_path: Path, row: dict[str, Any]) -> None:
     # No file system: only the names of the folders count.
     root = tmp_path / "project-root"
-    directory = root if row["folder"] is None else root / "apps" / row["folder"]
+    directory = root if row["folder"] is None else root / row["folder"]
     path = workflow_path(Project(directory, root, None, {}))
 
     assert path.name == row["file"]

@@ -26,7 +26,10 @@ import { type Io, toJson, warn, writeOutput } from './output.js';
  */
 export async function compare(args: CompareArgs, io: Io): Promise<number> {
   const { base, head, options, format, out, failOnRegression } = args;
-  const { baseRuns, headRuns, selectedRuns, problems, noBase } = await readSides(args, io);
+  const { baseRuns, headRuns, selectedRuns, problems, noBase, inputFiles } = await readSides(
+    args,
+    io,
+  );
   if (problems.length > 0) {
     for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
     return 1;
@@ -35,7 +38,7 @@ export async function compare(args: CompareArgs, io: Io): Promise<number> {
   if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, failOnRegression, io);
   warnAboutGateTags(options, selectedRuns, io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
-  await writeOutput(out, text, io);
+  await writeOutput(out, text, io, inputFiles);
   const failure = gateFailure(comparison, { failOnRegression, missingBase: noBase !== undefined });
   if (failure === 'gate failed') io.stderr(failureMessage(comparison));
   if (failure === 'nothing compared') {
@@ -80,6 +83,7 @@ interface Sides {
   problems: string[];
   /** Set when `--allow-missing-base` lets the command go on without a base: why the base has no run. */
   noBase: string | undefined;
+  inputFiles: string[];
 }
 
 const NO_HISTORY: History = { runs: [], warnings: [] };
@@ -90,7 +94,7 @@ const NO_HISTORY: History = { runs: [], warnings: [] };
  * and for a config hash that starts the hashes of several configs.
  */
 async function readSides(
-  { base, head, evalName, allowMissingBase, baseConfig, headConfig }: CompareArgs,
+  { base, head, evalName, allowMissingBase, baseConfig, headConfig, failOnRegression }: CompareArgs,
   io: Io,
 ): Promise<Sides> {
   const baseExists = existsSync(base);
@@ -119,13 +123,26 @@ async function readSides(
   // A base without a run is the first run of a history: `--allow-missing-base` lets it be.
   const noBase = allowMissingBase && baseLack?.noRuns ? baseLack.text : undefined;
   const lacks = [noBase === undefined ? baseLack : undefined, missingHead];
+  const files = [baseHistory, headHistory].flatMap(({ files: found = [] }) => found);
+  const unusable = preparationProblems(files, failOnRegression);
   return {
     baseRuns: baseRuns.ofEval,
     headRuns: headRuns.ofEval,
     selectedRuns: [...baseRuns.selected, ...headRuns.selected],
-    problems: lacks.filter((lack) => lack !== undefined).map(({ text }) => text),
+    inputFiles: files.map(({ file }) => file),
+    problems: [...unusable, ...lacks.filter((lack) => lack !== undefined).map(({ text }) => text)],
     noBase,
   };
+}
+
+function preparationProblems(files: NonNullable<History['files']>, gated: boolean): string[] {
+  if (!gated) return [];
+  return files
+    .filter(({ status }) => status === 'unreadable' || status === 'unusable')
+    .map(
+      ({ file, status }) =>
+        `${file}: input is ${status}; fix the result file and run compare again`,
+    );
 }
 
 /** The runs of one side, and the runs that `--eval` and the config options keep. */

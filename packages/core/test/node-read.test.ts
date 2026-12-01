@@ -484,8 +484,18 @@ describe('readRuns problems', () => {
     const files = await readAll([dir]);
 
     expect(files).toEqual([
-      { file: join(dir, 'a.jsonl'), runs: [], problems: [{ reason: 'the file is empty' }] },
-      { file: join(dir, 'b.jsonl'), runs: [], problems: [{ reason: 'the file is empty' }] },
+      {
+        file: join(dir, 'a.jsonl'),
+        runs: [],
+        problems: [{ reason: 'the file is empty' }],
+        status: 'empty',
+      },
+      {
+        file: join(dir, 'b.jsonl'),
+        runs: [],
+        problems: [{ reason: 'the file is empty' }],
+        status: 'empty',
+      },
     ]);
   });
 

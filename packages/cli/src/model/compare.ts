@@ -21,7 +21,7 @@ import {
 import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences, configSelectors, selectConfigs } from './config.js';
-import { addCounts, UnsafeCount } from './counts.js';
+import { addCounts, inContext, UnsafeCount } from './counts.js';
 import {
   caseForFlip,
   checkForFlip,
@@ -44,7 +44,7 @@ import {
 } from './gate.js';
 import { comparePairwise } from './pairwise.js';
 import { groupSeries } from './series.js';
-import { FisherLimitError, fallPValue, pairedChange } from './stats.js';
+import { FisherBudget, FisherLimitError, fallPValue, pairedChange } from './stats.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -140,6 +140,13 @@ const FLIP_ORDER: Record<FlipKind, number> = {
 /** The runs that the message of an ambiguous series lists; one more word counts the rest. */
 const MAX_LISTED_RUNS = 5;
 
+function pairingNames(options: CompareOptions): readonly string[] {
+  const requested = options.by ?? DEFAULT_BY;
+  return options.baseConfig?.length || options.headConfig?.length
+    ? requested.filter((name) => name !== 'config')
+    : requested;
+}
+
 /**
  * Compares two sets of runs, for example the runs of the base branch and the runs of a pull
  * request. It pairs the runs by the eval and the values of the `by` names (default: `model`; a
@@ -176,7 +183,7 @@ export function compareRuns(
     );
   }
   rejectUnknownKeys('compareRuns', options, OPTIONS);
-  const { by = DEFAULT_BY } = options;
+  const by = pairingNames(options);
   const k = options.k === undefined ? undefined : passKs(options.k, 'compareRuns');
   const gate = resolveGate(options);
   const allowedNames = allowedRemovals(options.allowRemoved);
@@ -216,6 +223,7 @@ export function compareRuns(
       throw error;
     }
   }
+  fillFisherPValues(evals);
   const categories = totalCategories([...evals, ...notCompared]);
   return {
     coverage: totalCoverage([...evals, ...notCompared], gate.minCoverage),
@@ -226,6 +234,25 @@ export function compareRuns(
     notCompared,
     failed: categories.length > 0,
   };
+}
+
+function* fisherFlips(series: EvalComparison): IterableIterator<CaseFlip> {
+  if (stopsEarly(series.base.policy) || stopsEarly(series.head.policy)) return;
+  for (const flip of series.flips)
+    if (flip.base.outcome === 'pass' && flip.head.outcome === 'fail') yield flip;
+}
+
+function fillFisherPValues(evals: readonly EvalComparison[]): void {
+  const budget = new FisherBudget();
+  for (const series of evals) {
+    const context = evalText(series.name, series.key);
+    inContext(context, () => {
+      for (const flip of fisherFlips(series))
+        budget.reserve(flip.base, flip.head, `${context}: case ${JSON.stringify(flip.caseId)}`);
+    });
+  }
+  for (const series of evals)
+    for (const flip of fisherFlips(series)) flip.pValue = fallPValue(flip.base, flip.head);
 }
 
 function allowedRemovals(value: unknown): Set<string> {
@@ -511,8 +538,7 @@ function compareEval(
   budget: PassKBudget,
 ): EvalComparison {
   const apart = trialRatesApart(base.run.policy, head.run.policy);
-  const fixed = !(stopsEarly(base.run.policy) || stopsEarly(head.run.policy));
-  const flips = caseFlips(pairs, gate, fixed);
+  const flips = caseFlips(pairs, gate);
   const rates = rateChanges(counted, apart);
   const coverage = caseCoverage(base.run, head.run, gate);
   const checkFlips = setCheckFlips(base.run, head.run);
@@ -564,7 +590,7 @@ function compareEval(
     ...((Object.keys(baseMetrics).length > 0 || Object.keys(headMetrics).length > 0) && {
       metrics: changes(baseMetrics, headMetrics),
     }),
-    tags: tagRates(counted, apart),
+    tags: tagRates(counted, apart, base.run, head.run, inputChanged),
     flips,
     checkFlips,
     ...(checksOnlyBase.length > 0 && { checksOnlyBase }),
@@ -598,43 +624,52 @@ function rateChanges(pairs: readonly Pair[], apart: string | undefined): PassRat
   };
 }
 
-/** A tag compares only cases with that tag on both sides; changed tags cannot change the case set. */
-function tagRates(pairs: readonly Pair[], apart: string | undefined): TagRates[] {
+function tagGroups(
+  base: HistoryRun,
+  head: HistoryRun,
+  inputChanged: readonly string[],
+): Map<string, Pair[]> {
+  const excluded = new Set(inputChanged);
   const groups = new Map<string, Pair[]>();
+  for (const cases of [base.cases, head.cases])
+    for (const record of cases) {
+      if (excluded.has(record.caseId)) continue;
+      for (const tag of record.tags) if (!groups.has(tag)) groups.set(tag, []);
+    }
+  return groups;
+}
+
+/** A tag compares only cases with that tag on both sides; changed tags cannot change the case set. */
+function tagRates(
+  pairs: readonly Pair[],
+  apart: string | undefined,
+  base: HistoryRun,
+  head: HistoryRun,
+  inputChanged: readonly string[],
+): TagRates[] {
+  const groups = tagGroups(base, head, inputChanged);
   for (const pair of pairs) {
     const before = new Set(pair.base.tags);
     const after = new Set(pair.head.tags);
     for (const tag of before) {
-      let group = groups.get(tag);
-      if (!group) {
-        group = [];
-        groups.set(tag, group);
-      }
-      if (after.has(tag)) group.push(pair);
+      if (after.has(tag)) groups.get(tag)?.push(pair);
     }
-    for (const tag of after) if (!groups.has(tag)) groups.set(tag, []);
   }
   return [...groups]
     .sort(([left], [right]) => compareNames(left, right))
     .map(([tag, group]) => ({ tag, ...rateChanges(group, apart) }));
 }
 
-/**
- * The cases whose outcome differs. When neither run stops early (`fixed`), a case that fell from
- * pass to fail has the p-value of its fall (`fallPValue`): with early stop, where a case stops
- * depends on its outcomes, and the test does not hold.
- */
-function caseFlips(pairs: readonly Pair[], gate: GateRule, fixed: boolean): CaseFlip[] {
+/** Case outcome changes. Descriptive Fisher tails are filled after comparison-wide preflight. */
+function caseFlips(pairs: readonly Pair[], gate: GateRule): CaseFlip[] {
   return pairs
     .filter(({ base, head }) => base.outcome !== head.outcome)
     .map(({ base, head }): CaseFlip => {
-      const tested = fixed && base.outcome === 'pass' && head.outcome === 'fail';
       return {
         caseId: base.caseId,
         kind: caseFlipKind(base, head, gate),
         base: caseForFlip(base),
         head: caseForFlip(head),
-        ...(tested && { pValue: fallPValue(base, head) }),
       };
     })
     .sort((a, b) => FLIP_ORDER[a.kind] - FLIP_ORDER[b.kind] || compareNames(a.caseId, b.caseId));

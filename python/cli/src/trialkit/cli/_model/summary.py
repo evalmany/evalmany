@@ -4,11 +4,13 @@ completed runs, and the cases that changed outcome."""
 from __future__ import annotations
 
 import math
+import sys
+from collections import deque
 from collections.abc import Sequence
 from typing import Any, cast
 
 from trialkit.cli._format import eval_text
-from trialkit.cli._history.types import HistoryRun
+from trialkit.cli._history.types import CaseRecord, HistoryRun
 from trialkit.cli._model._counts import add_counts, in_context
 from trialkit.cli._model.changes import label_changes, policy_changes
 from trialkit.cli._model.series import group_series
@@ -28,8 +30,8 @@ from trialkit.core.util import to_fixed
 _DEFAULT_BY = ["model", "prompt"]
 _CONSISTENCY_LABELS = ["0%", "(0, 25%]", "(25%, 50%]", "(50%, 75%]", "(75%, 100%)", "100%"]
 _SCORE_BINS = 10
-# Score values such as 0.1 + 0.7 (0.7999...) belong in the bin of the decimal they stand for.
-_BIN_EPSILON = 1e-9
+# Two relative machine epsilons of the scaled score retain decimal-boundary roundoff only.
+_BIN_EPSILON = 2 * sys.float_info.epsilon
 
 
 def summary_runs(summary: HistorySummary) -> list[SeriesRun]:
@@ -146,14 +148,27 @@ def _mark_changes(runs: Sequence[HistoryRun], mark: Sequence[str]) -> list[Serie
     return marked
 
 
+def _case_key(record: CaseRecord, states: dict[str, tuple[str | None, int]]) -> tuple[str, int]:
+    known, generation = states.get(record["caseId"], (record.get("inputHash"), 0))
+    current = record.get("inputHash")
+    if current is not None:
+        if known is not None and known != current:
+            generation += 1
+        known = current
+    states[record["caseId"]] = known, generation
+    return record["caseId"], generation
+
+
 def _case_consistency(runs: Sequence[SeriesRun]) -> list[dict[str, Any]]:
     """Per case, `Σ passes / Σ (passes + failures)` over the runs, counted in 6 bins."""
-    trials: dict[str, tuple[int, int]] = {}
+    trials: dict[tuple[str, int], tuple[int, int]] = {}
+    identities: dict[str, tuple[str | None, int]] = {}
     for run in runs:
         for record in run["cases"]:
             quoted = json_text(record["caseId"])
-            passes, n = trials.get(record["caseId"], (0, 0))
-            trials[record["caseId"]] = (
+            key = _case_key(record, identities)
+            passes, n = trials.get(key, (0, 0))
+            trials[key] = (
                 add_counts(f"passes of case {quoted}", passes, record["passes"]),
                 add_counts(f"counted trials of case {quoted}", n, counted_trials(record)),
             )
@@ -185,23 +200,54 @@ def _consistency_bin(passes: int, n: int) -> int:
     return 4
 
 
+def _score_labels(counts: dict[tuple[str, str], list[int]]) -> dict[tuple[str, str], str]:
+    """Escape conflicting labels, including literal names shadowed by an escaped label."""
+    labels = {identity: f"{identity[0]}@{identity[1]}" for identity in counts}
+    by_label: dict[str, list[tuple[str, str]]] = {}
+    for identity, label in labels.items():
+        by_label.setdefault(label, []).append(identity)
+    pending: deque[tuple[str, str]] = deque()
+    escaped: set[tuple[str, str]] = set()
+    for matches in by_label.values():
+        if len(matches) > 1:
+            pending.extend(matches)
+            escaped.update(matches)
+    while pending:
+        identity = pending.popleft()
+        name = identity[0].replace("%", "%25").replace("@", "%40")
+        version = identity[1].replace("%", "%25").replace("@", "%40")
+        label = f"{name}@{version}"
+        labels[identity] = label
+        for other in by_label.get(label, []):
+            if other not in escaped:
+                escaped.add(other)
+                pending.append(other)
+    return labels
+
+
 def _score_distributions(runs: Sequence[SeriesRun]) -> list[dict[str, Any]]:
     """Per scorer, its score values over the runs, in 10 bins: [0, 0.1), [0.1, 0.2), …, [0.9, 1]."""
-    counts: dict[str, list[int]] = {}
+    counts: dict[tuple[str, str], list[int]] = {}
     for run in runs:
-        for scorer, values in run["scores"].items():
-            bins = counts.setdefault(scorer, [0] * _SCORE_BINS)
-            for value in values:
-                index = min(_SCORE_BINS - 1, math.floor(value * _SCORE_BINS + _BIN_EPSILON))
-                bins[index] += 1
+        for name, versions in run["scores"].items():
+            for version, values in versions.items():
+                identity = (name, version)
+                if identity not in counts:
+                    counts[identity] = [0] * _SCORE_BINS
+                bins = counts[identity]
+                for value in values:
+                    scaled = value * _SCORE_BINS
+                    index = min(_SCORE_BINS - 1, math.floor(scaled + _BIN_EPSILON * max(1, scaled)))
+                    bins[index] += 1
+    labels = _score_labels(counts)
     return [
         {
-            "scorer": scorer,
+            "scorer": labels[identity],
             "bins": [
                 {"label": _score_label(index), "count": count} for index, count in enumerate(bins)
             ],
         }
-        for scorer, bins in sorted(counts.items(), key=lambda item: names_order(item[0]))
+        for identity, bins in sorted(counts.items(), key=lambda item: names_order(labels[item[0]]))
     ]
 
 
@@ -220,11 +266,31 @@ def _flips(runs: Sequence[SeriesRun], latest: SeriesRun | None) -> Flips | None:
     if previous is None:
         return None
     before = {record["caseId"]: record for record in previous["cases"]}
+    input_changed = sorted(
+        [
+            record["caseId"]
+            for record in latest["cases"]
+            if (prior := before.get(record["caseId"])) is not None
+            and prior.get("inputHash") is not None
+            and record.get("inputHash") is not None
+            and prior["inputHash"] != record["inputHash"]
+        ],
+        key=names_order,
+    )
+    changed_ids = set(input_changed)
     cases = [
         {"caseId": record["caseId"], "previous": prior, "latest": record}
         for record in latest["cases"]
         if (prior := before.get(record["caseId"])) is not None
+        and record["caseId"] not in changed_ids
         and prior["outcome"] != record["outcome"]
     ]
     cases.sort(key=lambda flip: names_order(flip["caseId"]))
-    return {"previousRunId": previous["runId"], "latestRunId": latest["runId"], "cases": cases}
+    result: Flips = {
+        "previousRunId": previous["runId"],
+        "latestRunId": latest["runId"],
+        "cases": cases,
+    }
+    if input_changed:
+        result["inputChanged"] = input_changed
+    return result

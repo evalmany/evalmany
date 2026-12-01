@@ -62,7 +62,7 @@ interface RunBuilder {
   missingScorerCost: boolean;
   missingScorer: boolean;
   metrics: Map<string, number[]>;
-  scores: Map<string, number[]>;
+  scores: Map<string, Map<string, number[]>>;
   scorers: Map<string, ScorerRecord>;
   pairwise?: Map<string, { name: string; version: string; cases: Map<string, PairwiseCase> }>;
 }
@@ -76,7 +76,11 @@ interface RunBuilder {
 export async function readHistory(paths: readonly string[]): Promise<History> {
   const warnings: string[] = [];
   const runs: HistoryRun[] = [];
-  for await (const { file, runs: read, problems } of readRuns(paths, { check: invalidFields })) {
+  const files: NonNullable<History['files']> = [];
+  for await (const { file, runs: read, problems, status } of readRuns(paths, {
+    check: invalidFields,
+  })) {
+    files.push({ file, ...(status !== undefined && { status }) });
     warnings.push(...fileWarnings(file, problems));
     for (const run of read) {
       warnings.push(
@@ -87,7 +91,7 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
       runs.push(inContext(`${file}: run ${run.runId}`, () => readRun(run, file, warnings)));
     }
   }
-  return { runs, warnings };
+  return { runs, warnings, files };
 }
 
 /**
@@ -360,10 +364,14 @@ function addTrial(
     run.metrics.set(name, values);
   }
   for (const score of scores) {
-    const key = `${score.name}@${score.version}`;
-    const values = run.scores.get(key);
+    let versions = run.scores.get(score.name);
+    if (!versions) {
+      versions = new Map();
+      run.scores.set(score.name, versions);
+    }
+    const values = versions.get(score.version);
     if (values) values.push(score.value);
-    else run.scores.set(key, [score.value]);
+    else versions.set(score.version, [score.value]);
     addPairwise(run, caseId, score);
     addScorer(run, score);
   }
@@ -491,7 +499,9 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     ...usage,
     metrics: Object.fromEntries(builder.metrics),
     meanTrialMs: builder.trials === 0 ? null : builder.durationMs / builder.trials,
-    scores: Object.fromEntries(builder.scores),
+    scores: Object.fromEntries(
+      Array.from(builder.scores, ([name, versions]) => [name, Object.fromEntries(versions)]),
+    ),
     ...(builder.pairwise && {
       pairwise: [...builder.pairwise.values()]
         .map(({ name, version, cases: perCase }) =>

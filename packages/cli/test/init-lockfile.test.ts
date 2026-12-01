@@ -88,7 +88,14 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     defineWorkspace(root, pm, patterns ?? []);
     member(root);
 
-    expect(await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).toEqual({
+    expect(
+      await install(
+        root,
+        pm,
+        'apps/demo',
+        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+      ),
+    ).toEqual({
       head: frozen,
       base: plain,
     });
@@ -105,7 +112,14 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     if (patterns) defineWorkspace(root, pm, patterns);
     member(root);
 
-    expect(await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).toEqual({
+    expect(
+      await install(
+        root,
+        pm,
+        'apps/demo',
+        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+      ),
+    ).toEqual({
       head: plain,
       base: plain,
     });
@@ -116,7 +130,16 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     defineWorkspace(root, pm, ['apps/*']);
     member(root);
 
-    expect((await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).head).toBe(plain);
+    expect(
+      (
+        await install(
+          root,
+          pm,
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(plain);
   });
 
   it('not for a project that has no package.json yet', async () => {
@@ -124,7 +147,16 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     put(root, lock, '');
     defineWorkspace(root, pm, ['apps/*']);
 
-    expect((await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).head).toBe(plain);
+    expect(
+      (
+        await install(
+          root,
+          pm,
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(plain);
   });
 
   it('at the head, of the project folder, below a root that lists nothing', async () => {
@@ -132,7 +164,14 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     put(root, 'apps/demo/package.json', '{"name":"demo"}');
     put(root, `apps/demo/${lock}`, '');
 
-    expect(await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).toEqual({
+    expect(
+      await install(
+        root,
+        pm,
+        'apps/demo',
+        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+      ),
+    ).toEqual({
       head: frozen,
       base: plain,
     });
@@ -151,7 +190,16 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     member(root);
     put(root, pm === 'pnpm' ? 'pnpm-workspace.yaml' : 'package.json', '{ not a workspace');
 
-    expect((await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).head).toBe(plain);
+    expect(
+      (
+        await install(
+          root,
+          pm,
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(plain);
   });
 });
 
@@ -162,9 +210,16 @@ describe('the forms of a workspace', () => {
     put(root, 'package.json', JSON.stringify({ workspaces: { packages: ['apps/*'] } }));
     put(root, 'apps/demo/package.json', '{"name":"demo"}');
 
-    expect((await install(root, pm, 'apps/demo', 'trialkit-demo.yml')).head).toBe(
-      MANAGERS[pm].frozen,
-    );
+    expect(
+      (
+        await install(
+          root,
+          pm,
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(MANAGERS[pm].frozen);
   });
 
   it('reads the second lockfile name of Bun', async () => {
@@ -173,9 +228,16 @@ describe('the forms of a workspace', () => {
     defineWorkspace(root, 'bun', ['apps/*']);
     put(root, 'apps/demo/package.json', '{"name":"demo"}');
 
-    expect((await install(root, 'bun', 'apps/demo', 'trialkit-demo.yml')).head).toBe(
-      MANAGERS.bun.frozen,
-    );
+    expect(
+      (
+        await install(
+          root,
+          'bun',
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(MANAGERS.bun.frozen);
   });
 
   it('keeps the workspace of pnpm out of the reading of Yarn and Bun, and the reverse', async () => {
@@ -184,18 +246,32 @@ describe('the forms of a workspace', () => {
     put(root, 'pnpm-workspace.yaml', "packages:\n  - 'apps/*'\n");
     put(root, 'apps/demo/package.json', '{"name":"demo"}');
 
-    expect((await install(root, 'yarn', 'apps/demo', 'trialkit-demo.yml')).head).toBe(
-      MANAGERS.yarn.plain,
-    );
+    expect(
+      (
+        await install(
+          root,
+          'yarn',
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(MANAGERS.yarn.plain);
 
     const other = scratch();
     put(other, 'pnpm-lock.yaml', '');
     put(other, 'package.json', JSON.stringify({ workspaces: ['apps/*'] }));
     put(other, 'apps/demo/package.json', '{"name":"demo"}');
 
-    expect((await install(other, 'pnpm', 'apps/demo', 'trialkit-demo.yml')).head).toBe(
-      MANAGERS.pnpm.plain,
-    );
+    expect(
+      (
+        await install(
+          other,
+          'pnpm',
+          'apps/demo',
+          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        )
+      ).head,
+    ).toBe(MANAGERS.pnpm.plain);
   });
 
   it('uses the lockfile of npm in the project folder only', async () => {
@@ -204,7 +280,14 @@ describe('the forms of a workspace', () => {
     put(root, 'package.json', JSON.stringify({ workspaces: ['apps/*'] }));
     put(root, 'apps/demo/package.json', '{"name":"demo"}');
 
-    expect(await install(root, 'npm', 'apps/demo', 'trialkit-demo.yml')).toEqual({
+    expect(
+      await install(
+        root,
+        'npm',
+        'apps/demo',
+        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+      ),
+    ).toEqual({
       head: 'npm install',
       base: 'npm install',
     });
@@ -213,7 +296,14 @@ describe('the forms of a workspace', () => {
     put(own, 'apps/demo/package.json', '{"name":"demo"}');
     put(own, 'apps/demo/package-lock.json', '{}');
 
-    expect(await install(own, 'npm', 'apps/demo', 'trialkit-demo.yml')).toEqual({
+    expect(
+      await install(
+        own,
+        'npm',
+        'apps/demo',
+        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+      ),
+    ).toEqual({
       head: 'npm ci',
       base: 'npm install',
     });

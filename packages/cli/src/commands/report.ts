@@ -12,14 +12,19 @@ export async function report({ paths, options, format, out }: ReportArgs, io: Io
   for (const path of paths) {
     if (!existsSync(path)) throw new UsageError(`${path}: no such file or directory`);
   }
-  const { runs, warnings } = await readHistory(paths);
+  const { runs, warnings, files } = await readHistory(paths);
   for (const warning of warnings) warn(io, warning);
   const summary = summarizeHistory(runs, options);
   if (summary.evals.length === 0) {
     io.stderr(`trialkit: ${nothingToReport(runs, paths, options)}\n`);
     return 1;
   }
-  await writeOutput(out, await reportText(summary, format, io), io);
+  await writeOutput(
+    out,
+    await reportText(summary, format, io),
+    io,
+    files?.map(({ file }) => file),
+  );
   return 0;
 }
 

@@ -1,0 +1,6 @@
+[
+  { "name": "empty file", "text": "", "status": "empty" },
+  { "name": "blank file", "text": " \t\n", "status": "empty" },
+  { "name": "invalid nonempty file", "text": "not JSON\n", "status": "unusable" },
+  { "name": "usable run", "file": "read-runs/clean.jsonl", "status": null }
+]

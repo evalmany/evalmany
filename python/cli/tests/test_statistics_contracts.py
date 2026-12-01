@@ -209,7 +209,9 @@ def test_pairwise_keeps_a_score_written_before_a_later_scorer_error(tmp_path: Pa
 def test_histogram_boundaries_ignore_incomplete_runs() -> None:
     source = _fixture_run()
     values = [index / 10 for index in range(10)] + [1, 0.1 + 0.7]
-    completed = cast("HistoryRun", {**source, "runId": "complete", "scores": {"score@1": values}})
+    completed = cast(
+        "HistoryRun", {**source, "runId": "complete", "scores": {"score": {"1": values}}}
+    )
     incomplete = cast(
         "HistoryRun",
         {
@@ -217,7 +219,7 @@ def test_histogram_boundaries_ignore_incomplete_runs() -> None:
             "runId": "partial",
             "completed": False,
             "ok": None,
-            "scores": {"score@1": [0.5] * 20},
+            "scores": {"score": {"1": [0.5] * 20}},
         },
     )
     summary = summarize_history([completed, incomplete], SummaryOptions(by=[]))
