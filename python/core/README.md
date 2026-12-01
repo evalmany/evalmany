@@ -94,17 +94,22 @@ Baseline counts must fit finite double-precision numbers. `over="trials"` is ref
 Synchronous callback options also refuse callable objects with an async `__call__` method when supplied. A plain callable that returns an awaitable is misuse when called.
 
 `run_case` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
+Registration snapshots ordered case membership before hashing. Removing, appending or reordering the caller's list cannot change dispatch, results or check coverage.
 Built-in trial-rate checks require fixed trials when the requested count exceeds one.
 The JSONL file reporter writes complete event lines. Write failure closes the file and appears in `reporter_errors`.
 Only reported contributions affect usage totals. A task-free or no-usage trial keeps known cost and token details; an explicit zero-token call without details makes those details unknown.
 `with_usage` requires a synchronous picker. Await asynchronous work in the task, then return `TokenUsage` from the picker.
 A built-in trial-rate check needs every requested counted observation, even after a case verdict is decided. Missing observations make the check partial (`partial_checks`), report actual/requested counts and keep the run non-OK.
+An incomplete trial sample also fails suite close with the check name and counts, even when the checks test was not selected. A failed check is not reported twice.
 A runtime skip outside a check's slice does not make its deliberate selection non-OK. Only skips covered by a partial check count.
 Completed case and trial results are frozen dataclasses. A set check cannot change their verdicts or counts.
+Recorded score data, attachments and metric maps use immutable containers; writing through a completed result cannot change a later check or queued reporter.
 Core checks the effective deadline and stop state at callback dispatch, including queued cases, bodies and scorer workers. Equality at the deadline is on time.
 A synchronous set check that raises `asyncio.CancelledError` ends in `error` and reporters still close. `evaluate` classifies it as infrastructure; `where` classifies it as misuse. Caller cancellation still propagates.
+Scorer-initiated cancellation is a sticky infrastructure error, even when caught by a body, and stops unfinished scorer siblings. Caller and suite cancellation keep their own propagation rules.
 Set-check `evaluate` and `read_runs`'s `check` are synchronous. Return a plain score or reader reason; async functions and returned awaitables are misuse.
 Usage updates stage the total and every source before committing. A source overflow cannot add refused tokens to the summary or token-budget counter.
+TypeScript `addUsage` reads each usage field once, including prototype getters, and shares one normalized contribution between total and source counters; unreadable fields are misuse.
 Score data and attachment snapshots read each user field and member once. Validation and recording use that same bounded, cycle-aware snapshot and preserve source key order.
 Config validation, recording and hashing use the same JSON object snapshot. Python does not support JavaScript serialization hooks.
 Text scorer case and trim flags require booleans at creation. Pass `False`, not the string `"false"`.

@@ -91,18 +91,22 @@ Only reported contributions affect usage totals. A task-free or no-usage trial k
 `withUsage` requires a synchronous picker that returns a plain `UsageInput`. Async functions and returned thenables are misuse; await asynchronous work in the task.
 
 A built-in trial-rate check needs every requested counted observation, even after a case verdict is decided. Missing observations make the check partial (`partialChecks`), report actual/requested counts and keep the run non-OK.
+An incomplete trial sample also fails suite close with the check name and counts, even when the checks test was not selected. A failed check is not reported twice.
 
 A runtime skip outside a check's slice does not make its deliberate selection non-OK. Only skips covered by a partial check count.
 
 Completed case identities, verdicts, counts and trial lists are read-only. Their runtime objects are frozen before `runCase` returns or a set check reads them.
+Recorded score data, score lists, attachments, metrics, usage and error diagnostics are immutable too; writing through a completed result cannot change a later check or queued reporter.
 
 Core checks the effective deadline and stop signal before each task and scorer callback starts. A synchronous scorer cannot start a later scorer after it cuts the trial.
 
 A set-check callback error does not abandon reporter finalization. Python callback-raised cancellation is infrastructure in `evaluate` and misuse in `where`; caller cancellation still propagates.
+Python scorer-initiated cancellation is a sticky infrastructure error, even when caught by a body, and stops unfinished scorer siblings. Caller and suite cancellation keep their own propagation rules.
 
 Set-check `evaluate` and `readRuns`'s `check` are synchronous. Async declarations fail early; returned thenables are observed and refused as misuse. Return a plain score, or a reader reason string/`undefined`.
 
 Usage updates stage the total and every source before committing. A source overflow cannot add refused tokens to the summary or token-budget counter.
+`addUsage` reads each field once, including prototype getters, and shares one normalized contribution between total and source counters. An unreadable field is misuse and changes neither counter.
 
 Score data and attachment validation record the checked snapshot, not a second read of user fields. Python reads each member once and preserves source key order.
 
@@ -173,6 +177,7 @@ Pass `controller.signal`, not an `AbortController`, as `signal`. Pass reporters 
 Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)`, not a score dictionary. Its unknown-keyword errors suggest close spellings.
 
 `runCase` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
+Registration snapshots ordered case membership before hashing. Removing, appending or reordering the caller's list cannot change dispatch, results or check coverage.
 
 The fixed-trial safeguard applies across ESM and CommonJS imports of rate checks.
 

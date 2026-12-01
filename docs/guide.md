@@ -180,6 +180,7 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 
 - `defineEval` is data and functions; importing it runs nothing. `evalSuite` makes one test per case and, when the definition has `checks`, a final `set checks` test; it runs `concurrency` cases at once. The test form runs cases in order.
 - `runEval` runs the same definition outside a test runner. It has no default file reporter: give a script one, such as `jsonlFile({ dir: 'eval-results' })`.
+  Run registration snapshots ordered case membership; later list edits cannot remove a recorded failure or change check coverage.
 
 pytest definition suites exclude `skip` marks from look-ahead and run serially when `skipif` or an application fixture can decide admission during setup.
 Each marked pytest scope must own a case; a separately marked descendant cannot supply it.
@@ -254,7 +255,9 @@ Core checks the whole-run deadline when work returns, even if blocking code dela
 Closing an abandoned eval suite stops active cases before closing reporters. Python waits for bounded async cleanup and for any initializing run to finish its reporters. Later task and body calls do not start. Concurrent calls of one suite test share its in-flight result; later calls replay it. Usage sums fail closed: an overflowing contribution leaves counters unchanged and keeps a complete non-OK history with finite totals.
 Suite closing is the designed run end, not caller cancellation. It adds no `stoppedBy: 'signal'` for the work it cancels.
 Caller cancellation that cuts a running trial records `stoppedBy: 'signal'`, even on trial one with no retries. This is distinct from suite closing, including when cases run concurrently.
+Python scorer-initiated cancellation ends the trial as infrastructure even when caught, and cancels unfinished scorer siblings.
 A run-level usage refusal also stops running and later work. Its case ends in `error`; the summary records `stoppedBy: 'error'` only if work was cut or prevented.
+Usage normalization reads each field once; unreadable fields are misuse and cannot partially charge total or source counters.
 Calling `ctx.skip()` does not bypass usage validation. If the skipped trial's usage overflows the run aggregate, core records a misuse error trial, completes the case in `error`, and stops later work.
 The error trial keeps all recorded diagnostics: attachments and logs, metrics, trace id and spans.
 Its recorded duration stays nonnegative even if the clock moves backwards.
@@ -290,6 +293,7 @@ const maxWords: Scorer<string, { summary: string }> = {
 - A scorer has a unique `name`, `version` and `score`. Change the version when its logic changes, so comparison does not mix measurements.
 - In a test form, use `await score(scorer, output, expected?)`. The optional `toPass` matcher needs `await` too: never discard its promise.
 - Core snapshots diagnostic `data` when it accepts a scorer or set-check result, keeping object key order. Reusing a diagnostic object cannot rewrite earlier evidence. Unreadable returned metadata is misuse, not a quality failure.
+- Recorded diagnostics remain immutable when read through completed results or set checks.
 - Python scorers return `ScoreValue(value, passed)`, not a TypeScript-style dictionary.
 - `numeric`, `setMatch`, `includes`, `editDistance` and `membership` check the expected value before selecting or validating output in both languages. When they use the case expectation, a missing or invalid reference is a dataset `error`, even with invalid output; a valid fixed `expected` option does not require a case expectation. Invalid output with a valid reference is a `fail`.
 
@@ -454,6 +458,7 @@ export const checks = [
 - `over: 'cases'` is the default and suits must-pass slices. A majority verdict can hide trial-rate drift; `over: 'trials'` is more sensitive to that drift. It needs fixed trials: with `trials` above 1 and `earlyStop` on, the run throws a `RangeError` before any trial runs, so set `earlyStop: false`.
 - A check over cases that did not run is `skip`, not a pass: a name filter such as `-t` leaves it `skip` with `partial: <k> of <n> cases ran`, and `partialChecks: 'fail'` makes it fail. A check that covers no case is `error`, and a covered case in `error` makes the check `error`.
 - A check over only `xfail` or `xpass` cases skips without being partial. A runtime skip outside that check's `where` does not fail the closing hook.
+- An incomplete fixed-trial rate sample fails suite close with its check name and observed/requested counts, even when its check skips or the checks test was not selected.
 - A passing check prints no numbers in the runner output; a failing one prints its reason (the counts, the interval and the bar). Read the numbers of a passing check in its `CheckCompleted` event in the run file.
 
 Give `checks` to `describeEval` or the definition. The [core reference](../packages/core/README.md#set-checks) has predicates and result rules.

@@ -11,6 +11,7 @@ import {
   refusalTables,
 } from '../../fixtures/contract/expected.mjs';
 import jestHarness from '../../fixtures/contract/jest/harness.mjs';
+import nodeTestHarness from '../../fixtures/contract/node-test/harness.mjs';
 import shared from '../../fixtures/contract/shared.cjs';
 import {
   acquireWorkspaceLocks,
@@ -201,6 +202,25 @@ describe('contract comparisons', () => {
     expect(shared.causesOf(cause, 'Error')).toEqual(['Error: outer', 'TypeError: inner']);
     expect(shared.causesOf(null)).toEqual([]);
     expect(shared.shard(1, 2)).toEqual(['--shard=1/2']);
+  });
+
+  it('runs node:test contract files serially in every invocation mode', () => {
+    const dir = scratch('trialkit-contract-node-workers-');
+    writeFileSync(join(dir, 'run-guard.test.mjs'), '');
+    const commands = [
+      nodeTestHarness.command(dir, []),
+      nodeTestHarness.command(dir, nodeTestHarness.nameFilter('guard-hangs$')),
+      nodeTestHarness.command(dir, nodeTestHarness.shard(1, 2)),
+      nodeTestHarness.command(dir, nodeTestHarness.shard(2, 2)),
+      nodeTestHarness.skipFilter.command(dir, nodeTestHarness.skipFilter.args),
+      nodeTestHarness.only.command(dir),
+      nodeTestHarness.abort.command(dir),
+    ];
+    for (const command of commands) {
+      expect(command.filter((arg) => arg.startsWith('--test-concurrency'))).toEqual([
+        '--test-concurrency=1',
+      ]);
+    }
   });
 
   it('derives event trial counts including errors that do not count toward the verdict', () => {

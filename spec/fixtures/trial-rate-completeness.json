@@ -1,5 +1,6 @@
 {
   "trials": 3,
+  "closeProblem": "set check \"absolute\" has an incomplete trial sample: partial: 1 of 3 trials ran. Run every requested trial.",
   "rows": [
     { "steps": ["pass", "skip"], "errorRetries": 0, "complete": false },
     { "steps": ["pass", "error"], "errorRetries": 0, "complete": false },

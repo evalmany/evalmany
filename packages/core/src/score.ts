@@ -1,4 +1,10 @@
-import { CHECK_DATA_LEVELS, eventText, NotJson, SCORER_DATA_LEVELS } from './json.js';
+import {
+  CHECK_DATA_LEVELS,
+  eventText,
+  freezeRecorded,
+  NotJson,
+  SCORER_DATA_LEVELS,
+} from './json.js';
 import { describeValue, errorMessage } from './text.js';
 import type { ScoreValue } from './types.js';
 
@@ -58,7 +64,7 @@ function readScore(
   let snapshot: unknown;
   if (data != null) {
     try {
-      snapshot = JSON.parse(eventText(data, levels, true)) as unknown;
+      snapshot = freezeRecorded(JSON.parse(eventText(data, levels, true)) as unknown);
     } catch (error) {
       if (!(error instanceof NotJson)) throw error;
       return { problem: `data ${describeValue(data)}; it must be JSON: ${error.reason}` };

@@ -4,7 +4,7 @@ import { EventBus } from './events.js';
 import { refusedForFakeTimers } from './fake-timers.js';
 import { type Guards, startGuards } from './guards.js';
 import { datasetHash, recordedConfig, sha256Hex } from './hash.js';
-import { canonicalText, copyInput } from './json.js';
+import { canonicalText, copyInput, freezeRecorded } from './json.js';
 import { LOG_ATTACHMENT, type SkippedLogs } from './logs.js';
 import { DEFAULT_TRIAL_TIMEOUT_MS, type RunOptions, type StartRunOptions } from './options.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
@@ -56,6 +56,8 @@ export interface Run<I, E> {
 
 /** A run as `openRun` makes it: a `Run`, and `runCaseDetailed`, which `runEval` and the suites call. */
 export interface OpenRun<I, E> extends Run<I, E> {
+  /** Ordered membership captured before hashing; workers use the same plan as finalization. */
+  readonly cases: readonly EvalCase<I, E>[];
   /** `runCase`, with what the test report of the case needs besides its result. */
   runCaseDetailed(evalCase: EvalCase<I, E>, options?: { signal?: AbortSignal }): Promise<CaseRun>;
 }
@@ -158,10 +160,11 @@ interface RunState<I, E> {
 
 /** Starts a run of a validated eval. `startRun`, `createSuite` and `createTestSuite` use it. */
 export async function openRun<I, E>(
-  spec: RunSpec<I, E>,
+  runSpec: RunSpec<I, E>,
   options: StartRunOptions,
   form: RunForm<I, E>,
 ): Promise<OpenRun<I, E>> {
+  const spec = { ...runSpec, cases: Object.freeze([...runSpec.cases]) };
   const runId = crypto.randomUUID();
   const hash = await datasetHash({ cases: spec.cases });
   const configText = spec.configText ?? validateConfig(options.config);
@@ -216,6 +219,7 @@ export async function openRun<I, E>(
 
   return {
     id: runId,
+    cases: spec.cases,
     runCase: async (evalCase, caseOptions) => (await runCaseDetailed(evalCase, caseOptions)).result,
     runCaseDetailed,
     finish() {
@@ -268,7 +272,6 @@ async function runClaimedCase<I, E>(
   // The test form learns its input during the trial, so the hash is read again after the trials.
   const inputHash = before ?? (await hashOfText(textOf()));
   const result = { ...ran.result, ...(inputHash !== undefined && { inputHash }) };
-  for (const trial of result.trials) Object.freeze(trial);
   Object.freeze(result.trials);
   Object.freeze(result.tags);
   return { ...ran, result: Object.freeze(result) };
@@ -412,6 +415,7 @@ function recordTrial<I, E>(
     state.guards.usageOverflow();
   }
   if ('skip' in trial) return true;
+  freezeRecorded(trial);
   const { attachments: _, ...event } = trial;
   state.bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
   result.trials.push(trial);
@@ -566,7 +570,7 @@ export async function runEval<I, O, E = unknown>(
   });
   // The workers take the cases in order. An index, not `shift()`, so that a large dataset takes
   // time in proportion to its size.
-  const cases = [...definition.dataset.cases];
+  const cases = run.cases;
   let next = 0;
   const worker = async () => {
     while (next < cases.length) await run.runCaseDetailed(cases[next++] as EvalCase<I, E>);

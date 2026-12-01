@@ -335,7 +335,15 @@ class EvalTestContext:
                 self._ctx._scorer_context(),
                 _before=self._ctx._check_dispatch,
             )
-        except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
+        except asyncio.CancelledError as error:
+            if not self._ctx._ended and self._problem is None:
+                self._refuse(error)
+                current = asyncio.current_task()
+                for sibling in self._scoring:
+                    if sibling is not current:
+                        self._ctx._cancel_work(sibling)
+            raise
+        except (SkipSignal, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:
             if error_class(error) == "error":

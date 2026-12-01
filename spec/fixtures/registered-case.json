@@ -6,5 +6,15 @@
     { "id": "a", "input": "input", "expected": "wrong", "xfail": "replacement" },
     { "id": "a", "input": "changed", "expected": "right" },
     { "id": "a", "input": "input", "expected": "wrong" }
-  ]
+  ],
+  "membership": {
+    "cases": [
+      { "id": "bad", "input": "wrong", "expected": "right" },
+      { "id": "good", "input": "right", "expected": "right" }
+    ],
+    "appended": { "id": "extra", "input": "right", "expected": "right" },
+    "mutations": ["remove", "append", "reorder"],
+    "outcomes": ["fail", "pass"],
+    "counts": { "pass": 1, "fail": 1, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 }
+  }
 }

@@ -161,6 +161,12 @@ def problems(
         lines.extend(
             _check_line(check) for check in result.checks if check.outcome in ("fail", "error")
         )
+    lines.extend(
+        f'set check "{check.name}" has an incomplete trial sample: {check.reason}. '
+        "Run every requested trial."
+        for check in result.checks
+        if check.outcome == "skip" and check._incomplete_trials
+    )
     lines.extend(_partial_lines(result, dataset))
     if token_budget is not None and _reported_no_usage(summary):
         lines.append(_NO_USAGE)

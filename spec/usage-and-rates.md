@@ -13,6 +13,7 @@ That error trial retains all recorded diagnostics: attachments (including logs),
 The duration of a skipped-usage refusal error is clamped to zero if its clock moves backwards. The shared `runStop` clock row pins this nonnegative duration without changing the run's other timestamps.
 
 Each contribution stages the total and all affected source counters, including their missing-detail flags, before committing any of them. The `mixedKnownCost` row of `fixtures/usage-overflow.json` pins a source-cost overflow when the combined cost is unknown; refused tokens do not enter the total or budget counter.
+Each usage contribution reads every supported field at most once, including prototype accessors. Presence, validation and rounding produce one normalized contribution for total and source counters. An accessor that throws is misuse and commits neither counter.
 
 Every cumulative sum must remain a finite double, including input plus output tokens and optional details. Core refuses an overflowing contribution as misuse before changing any total or attribution counter. A trial-to-run overflow makes its case an error, including after a decided verdict, and omits the refused usage. It stops running work and later trials or cases. `stoppedBy: "error"` is set only when that stop cuts work or prevents work from starting, not when the refusal was the last requested work. The completion retains earlier accepted totals. `fixtures/usage-overflow.json` pins calls, trials, task/scorer attribution and the `runStop` boundaries. A complete non-OK history remains readable.
 
@@ -44,12 +45,13 @@ The Wilson score interval uses 95% confidence and `z = 1.959963984540054`. Its c
 Built-in trial-rate checks require fixed trials when `trials > 1`, also when a check and run come from different ESM/CommonJS package instances.
 
 Before a built-in trial-rate check runs, each eligible decided case must supply the requested number of passing or failing observations. A later skip or exhausted error retry keeps the case verdict but makes the measurement partial, with observed and requested counts. `partialChecks` / `partial_checks` chooses skip or fail; either makes the run non-OK. A successful retry supplies the missing observation. `fixtures/trial-rate-completeness.json` pins both builders.
+When that incomplete check skips, the adapter's suite close fails with the check name and observed/requested counts, even if the runner did not select the checks test. A failed check is not reported twice. Deliberately unselected cases do not cause this close failure.
 
 The requested trial total must fit a finite double. A built-in trial-rate check whose eligible covered `pass`/`fail` case count times `trials` exceeds that range ends in misuse `error`, with no non-finite count in its data. Use fewer cases or trials. Cases ending in `xfail` or `xpass` are excluded; a check covering only those cases remains `skip`. `fixtures/trial-rate-count-range.json` pins the largest finite total, overflow and this exclusion in both languages.
 
 Runtime skips make a partial case check non-OK only when the skipped case belongs to that check's slice. Missing selected cases alone do not do so. Coverage records the relevant IDs once; summary and adapter diagnostics use their union without calling `where` again.
 
-Completed case identities, verdicts and counts are read-only. TypeScript also freezes each completed case, its trial list and each trial's top-level fields before returning it or calling set checks. A check cannot rewrite the evidence used by a later check or summary. Python case and trial results are frozen dataclasses.
+Completed case identities, verdicts and counts are read-only. Owned score data, score lists, attachment values and records, metric maps, usage and error diagnostics are immutable before reporters, callers or checks can read them. A check cannot rewrite evidence used by a later check or summary. Python preserves JSON dict/list behavior with immutable containers; TypeScript freezes the recorded containers. `fixtures/immutable-evidence.json` pins writes through completed results and checks.
 
 Set-check `evaluate` is synchronous. Async functions fail at declaration. A plain function that returns an awaitable is misuse, with rejection observed in TypeScript. Return a plain score.
 

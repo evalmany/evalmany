@@ -1,6 +1,7 @@
 import { misuse } from './brands.js';
+import { isMisuse } from './errors.js';
 import { isObject } from './json.js';
-import { describeValue } from './text.js';
+import { describeValue, errorMessage } from './text.js';
 import type { TokenUsage, TrialResult, UsageInput } from './types.js';
 
 type TotalUsage = TokenUsage & { inputTokens: number; outputTokens: number };
@@ -27,8 +28,6 @@ const USAGE_FIELDS = [
   'raw',
 ];
 
-const DETAIL_FIELDS = ['inputTokenDetails', 'outputTokenDetails'] as const;
-
 /** Adds independently reported model calls without treating an unknown cost as zero. */
 export class UsageCounter {
   readonly #total: TotalUsage = { inputTokens: 0, outputTokens: 0 };
@@ -38,48 +37,24 @@ export class UsageCounter {
   recorded = false;
 
   add(value: UsageInput | undefined, optional = true): void {
-    this.commit(this.prepare(value, optional));
+    this.commit(this.prepare(normalizeUsage(value, optional)));
   }
 
   /** Stages a contribution without changing totals or missing-field flags. */
-  prepare(value: UsageInput | undefined, optional = true): UsageUpdate | undefined {
-    if (value === undefined && optional) return;
-    requireUsageObject(value);
-    const inputTokens = value.inputTokens ?? 0;
-    const outputTokens = value.outputTokens ?? 0;
-    const cost = value.cost ?? undefined;
-    const cachedInputTokens =
-      value.cachedInputTokens ?? value.inputTokenDetails?.cacheReadTokens ?? undefined;
-    const reasoningTokens =
-      value.reasoningTokens ?? value.outputTokenDetails?.reasoningTokens ?? undefined;
-    checkUsage(inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost);
-    if (
-      value.inputTokens == null &&
-      value.outputTokens == null &&
-      cachedInputTokens === undefined &&
-      reasoningTokens === undefined &&
-      cost === undefined
-    )
-      return;
-    const input = finiteSum('inputTokens', this.#total.inputTokens, Math.round(inputTokens));
-    const output = finiteSum('outputTokens', this.#total.outputTokens, Math.round(outputTokens));
+  prepare(value: UsageUpdate | undefined): UsageUpdate | undefined {
+    if (value === undefined) return;
+    const [inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost] = value;
+    const input = finiteSum('inputTokens', this.#total.inputTokens, inputTokens);
+    const output = finiteSum('outputTokens', this.#total.outputTokens, outputTokens);
     finiteSum('totalTokens', input, output);
     const cached =
       cachedInputTokens === undefined
         ? undefined
-        : finiteSum(
-            'cachedInputTokens',
-            this.#total.cachedInputTokens ?? 0,
-            Math.round(cachedInputTokens),
-          );
+        : finiteSum('cachedInputTokens', this.#total.cachedInputTokens ?? 0, cachedInputTokens);
     const reasoning =
       reasoningTokens === undefined
         ? undefined
-        : finiteSum(
-            'reasoningTokens',
-            this.#total.reasoningTokens ?? 0,
-            Math.round(reasoningTokens),
-          );
+        : finiteSum('reasoningTokens', this.#total.reasoningTokens ?? 0, reasoningTokens);
     const totalCost =
       cost === undefined ? undefined : finiteSum('cost', this.#total.cost ?? 0, cost);
     return [input, output, cached, reasoning, totalCost];
@@ -141,25 +116,28 @@ export class UsageTotals {
 
   /** Adds what the task reported (`ctx.addUsage`). */
   addTask(value: UsageInput): void {
-    const all = this.all.prepare(value, false);
-    const task = this.task.prepare(value, false);
+    const contribution = normalizeUsage(value, false);
+    const all = this.all.prepare(contribution);
+    const task = this.task.prepare(contribution);
     this.all.commit(all);
     this.task.commit(task);
   }
 
   /** Adds what a scorer reported (`ctx.addUsage` of the scorer context). */
   addScorer(value: UsageInput): void {
-    const all = this.all.prepare(value, false);
-    const scorers = this.scorers.prepare(value, false);
+    const contribution = normalizeUsage(value, false);
+    const all = this.all.prepare(contribution);
+    const scorers = this.scorers.prepare(contribution);
     this.all.commit(all);
     this.scorers.commit(scorers);
   }
 
   /** Adds the usage of a trial to the usage of its run. */
   addTrial(usage: TokenUsage | undefined, by: TrialResult['usageBy']): void {
-    const all = this.all.prepare(usage);
-    const task = this.task.prepare(by === undefined ? usage : by.task);
-    const scorers = this.scorers.prepare(by?.scorers);
+    const contribution = normalizeUsage(usage);
+    const all = this.all.prepare(contribution);
+    const task = this.task.prepare(by === undefined ? contribution : normalizeUsage(by.task));
+    const scorers = this.scorers.prepare(normalizeUsage(by?.scorers));
     this.all.commit(all);
     this.task.commit(task);
     this.scorers.commit(scorers);
@@ -185,13 +163,65 @@ function requireUsageObject(value: unknown): asserts value is UsageInput {
       new TypeError(`addUsage: usage has no recognized fields, got ${describeValue(value)}`),
     );
   }
-  for (const name of DETAIL_FIELDS) {
-    const detail: unknown = (value as Record<string, unknown>)[name];
-    if (detail != null && !isObject(detail)) {
-      throw misuse(
-        new TypeError(`addUsage: ${name} must be an object, got ${describeValue(detail)}`),
-      );
-    }
+}
+
+/** Reads user fields once before presence, validation, rounding and atomic staging. */
+function normalizeUsage(value: UsageInput | undefined, optional = true): UsageUpdate | undefined {
+  try {
+    return readUsage(value, optional);
+  } catch (error) {
+    if (isMisuse(error)) throw error;
+    throw misuse(
+      new TypeError(
+        `addUsage: usage could not be read (${errorMessage(error)}); pass readable usage fields`,
+        { cause: error },
+      ),
+    );
+  }
+}
+
+function readUsage(value: UsageInput | undefined, optional: boolean): UsageUpdate | undefined {
+  if (value === undefined && optional) return;
+  requireUsageObject(value);
+  const {
+    inputTokens: rawInput,
+    outputTokens: rawOutput,
+    cachedInputTokens: rawCached,
+    reasoningTokens: rawReasoning,
+    inputTokenDetails,
+    outputTokenDetails,
+    cost: rawCost,
+  } = value;
+  requireUsageDetail('inputTokenDetails', inputTokenDetails);
+  requireUsageDetail('outputTokenDetails', outputTokenDetails);
+  const input = rawInput ?? 0;
+  const output = rawOutput ?? 0;
+  const cached = rawCached ?? inputTokenDetails?.cacheReadTokens ?? undefined;
+  const reasoning = rawReasoning ?? outputTokenDetails?.reasoningTokens ?? undefined;
+  const cost = rawCost ?? undefined;
+  checkUsage(input, output, cached, reasoning, cost);
+  if (
+    rawInput == null &&
+    rawOutput == null &&
+    cached === undefined &&
+    reasoning === undefined &&
+    cost === undefined
+  )
+    return;
+  return [
+    Math.round(input),
+    Math.round(output),
+    cached === undefined ? undefined : Math.round(cached),
+    reasoning === undefined ? undefined : Math.round(reasoning),
+    cost,
+  ];
+}
+
+function requireUsageDetail(name: string, detail: unknown): void {
+  if (detail != null && !isObject(detail)) {
+    throw misuse(
+      new TypeError(`addUsage: ${name} must be an object, got ${describeValue(detail)}`),
+    );
   }
 }
 

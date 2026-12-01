@@ -21,6 +21,8 @@ from collections.abc import Iterable, Iterator, Mapping
 from decimal import Decimal
 from typing import Any
 
+from trialkit.core._immutable import _FrozenDict, _FrozenList
+
 # The most levels of arrays and objects that one JSON text may have, where core reads it or writes
 # it: a line of a JSON Lines file, the canonical JSON of a dataset, and an event. A scalar has no
 # level, `[]` has one, and `[[]]` has two. The `json` module of Python raises a `RecursionError` at
@@ -157,7 +159,7 @@ def json_kind(value: object) -> str:
     return f"{article} {name}"
 
 
-def copy_json(value: Any) -> Any:
+def copy_json(value: Any, *, immutable: bool = False) -> Any:
     """Copy a validated JSON value without recursion.
 
     Dicts and other mappings become new dicts; lists and tuples keep their type. Immutable scalars
@@ -189,7 +191,12 @@ def copy_json(value: Any) -> Any:
             copies.append(member)
         else:
             holders.pop()
-            built = dict(zip(keys, copies, strict=True)) if kind is dict else kind(copies)
+            if kind is dict:
+                built: Any = (_FrozenDict if immutable else dict)(zip(keys, copies, strict=True))
+            elif kind is list and immutable:
+                built = _FrozenList(copies)
+            else:
+                built = kind(copies)
             if identity is not None:
                 completed[identity] = built
             if not holders:
@@ -197,8 +204,8 @@ def copy_json(value: Any) -> Any:
             holders[-1][3].append(built)
 
 
-def snapshot_json(value: Any, inside: int = 0) -> Any:
-    """Read and validate each member once, preserving source order without recursion."""
+def snapshot_json(value: Any, inside: int = 0, *, immutable: bool = False) -> Any:
+    """Read each member once, optionally building immutable containers, without recursion."""
     root: list[Any] = [None]
     # Actions are value, member lookup, and container close. Member lookups stay lazy so the
     # first problem follows canonical order, while dict placeholders keep insertion order.
@@ -214,33 +221,46 @@ def snapshot_json(value: Any, inside: int = 0) -> Any:
             copied = parent[key]
             if isinstance(item, tuple):
                 copied = tuple(copied)
-                parent[key] = copied
+                _put_snapshot(parent, key, copied)
             active.remove(id(item))
             completed[id(item)] = copied, depth
             continue
         if item is None or isinstance(item, str):
-            parent[key] = item
+            _put_snapshot(parent, key, item)
             continue
         if isinstance(item, int | float):
             problem = _number_problem(item)
             if problem is not None:
                 raise ValueError(problem)
-            parent[key] = item
+            _put_snapshot(parent, key, item)
             continue
         names = _snapshot_names(item, depth, active)
         if id(item) in completed:
             copied, first_depth = completed[id(item)]
             if depth > first_depth and (problem := json_problem(copied, depth)) is not None:
                 raise ValueError(problem)
-            parent[key] = copied
+            _put_snapshot(parent, key, copied)
             continue
-        copied = dict.fromkeys(names) if isinstance(item, dict) else [None] * len(names)
-        parent[key] = copied
+        if isinstance(item, dict):
+            copied = (
+                _FrozenDict((name, None) for name in names) if immutable else dict.fromkeys(names)
+            )
+        else:
+            copied = _FrozenList(None for _ in names) if immutable else [None] * len(names)
+        _put_snapshot(parent, key, copied)
         active.add(id(item))
         todo.append(("close", item, parent, key, depth))
         ordered = sorted(names, key=utf16_order) if isinstance(item, dict) else names
         todo.extend(("member", item, copied, name, depth + 1) for name in reversed(ordered))
     return root[0]
+
+
+def _put_snapshot(parent: Any, key: Any, value: Any) -> None:
+    """Fill owned containers through base methods, including the immutable snapshot builders."""
+    if isinstance(parent, dict):
+        dict.__setitem__(parent, key, value)
+    else:
+        list.__setitem__(parent, key, value)
 
 
 def _snapshot_names(item: Any, depth: int, active: set[int]) -> list[Any]:

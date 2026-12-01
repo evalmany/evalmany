@@ -3,6 +3,7 @@
 `fixtures/scenarios/` contains scripted runs. Both implementations build an eval from each JSON file and compare the result with its `expected` block (`packages/core/test/scenarios.test.ts`, `python/core/tests/test_scenarios.py`).
 
 `fixtures/registered-case.json` pins started-run case identity. `runCase` / `run_case` resolves the supplied ID to the registered dataset row. Replacement input, expected answers and marks are ignored; equal-by-value copies remain usable.
+Run registration snapshots ordered case membership before hashing. Dispatch, final results and check coverage use that same list; caller removal, append or reorder cannot change it. The fixture's `membership` rows pin these edits before and after execution without changing task-input sharing.
 
 `fixtures/input-isolation.json` separately pins definition-form trial input copies: after a task mutates copied containers and returns, throws, or leaves a cycle, the next trial receives fresh containers. TypeScript copies plain objects and arrays whose prototype is exactly `Array.prototype`, preserving own property descriptors and copying data values without invoking accessors. Python copies exact built-in `dict`, `list`, and `tuple` values. Everything else is shared by reference and is not traversed: a task that mutates a shared value changes the dataset and what later trials see. The scorer receives the copy used by its own trial.
 

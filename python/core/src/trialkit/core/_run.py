@@ -660,7 +660,7 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
-    queue = deque(definition.dataset.cases)
+    queue = deque(run._definition.dataset.cases)
 
     async def worker() -> None:
         while queue:

@@ -14,6 +14,7 @@ from trialkit.core._definitions import EvalCase, Scorer
 from trialkit.core._errors import SkipSignal, error_class, is_misuse, misuse, to_error_info
 from trialkit.core._events import EventBus
 from trialkit.core._hashing import input_hash
+from trialkit.core._immutable import _FrozenDict
 from trialkit.core._results import (
     Attachment,
     ErrorInfo,
@@ -182,7 +183,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
                 usage=ctx._usage.snapshot() if ctx._usage.recorded else None,
                 usage_by=ctx._usage_by(),
                 attachments=tuple(ctx._attachments),
-                metrics=dict(ctx._metrics) if ctx._metrics else None,
+                metrics=_FrozenDict(ctx._metrics) if ctx._metrics else None,
                 trace_id=ctx.trace_id,
                 spans=ctx.spans,
             )
@@ -208,7 +209,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         usage=ctx._usage.snapshot() if ctx._usage.visible() else None,
         _usage_recorded=ctx._usage.recorded,
         usage_by=ctx._usage_by(),
-        metrics=dict(ctx._metrics) if ctx._metrics else None,
+        metrics=_FrozenDict(ctx._metrics) if ctx._metrics else None,
         error=error,
         error_class=(
             ("misuse" if is_misuse(exception) else "infrastructure") if outcome == "error" else None
@@ -320,16 +321,11 @@ async def _score_all(
     tasks = [asyncio.ensure_future(_score(scorer, case, output, scorer_ctx)) for scorer in scorers]
     for task in tasks:
         task.add_done_callback(retrieve_exception)
+    joined = asyncio.gather(*tasks)
+    joined.add_done_callback(retrieve_exception)
     try:
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
-        for task in tasks:
-            if task.done():
-                # A scorer that was cancelled has no error to return: `exception` raises
-                # `CancelledError`, and the trial ends as a cancelled task.
-                failure = task.exception()
-                if failure is not None:
-                    raise failure
-        return tuple(task.result() for task in tasks)
+        # The context owns cancellation and its cleanup grace, not the gather's waiter.
+        return tuple(await asyncio.shield(joined))
     finally:
         # The model call of a sibling scorer stops, and its later `ctx` calls do nothing.
         for task in tasks:

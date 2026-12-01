@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 from trialkit.core._errors import SkipSignal, misuse
+from trialkit.core._immutable import _FrozenDict
 from trialkit.core._jsontext import (
     ATTACHMENT_LEVELS,
     RUN_VALUE_LEVELS,
@@ -224,7 +225,7 @@ class TrialContext:
             )
         # The event holds the value, so the snapshot counts that level too.
         try:
-            snapshot = snapshot_json(value, ATTACHMENT_LEVELS)
+            snapshot = snapshot_json(value, ATTACHMENT_LEVELS, immutable=True)
         except Exception as error:
             raise misuse(
                 TypeError(f"ctx.attach: the value of {describe_value(name)} must be JSON: {error}")
@@ -258,17 +259,19 @@ class TrialContext:
         try:
             problem = json_problem(input, RUN_VALUE_LEVELS)
             if problem is None:
-                copied = copy_json(input)
+                copied = copy_json(input, immutable=True)
         except Exception:  # a value of the user that raises says nothing else
             problem = _UNREADABLE
         if problem is not None:
             if returned:
                 raise misuse(TypeError(f"run: the input must be JSON: {problem}"))
             copied = f"not JSON: {problem}"
-        value: dict[str, Any] = {"input": copied}
+        value = _FrozenDict({"input": copied})
         if returned:
             is_json = json_problem(output, RUN_VALUE_LEVELS) is None
-            value["output"] = copy_json(output) if is_json else describe_value(output)
+            value._put(
+                "output", copy_json(output, immutable=True) if is_json else describe_value(output)
+            )
         self._record(RUN_ATTACHMENT, value)
 
     def _at_end(self, callback: Callable[[], None]) -> None:

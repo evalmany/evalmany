@@ -1,0 +1,8 @@
+{
+  "scoreData": { "violations": 2, "items": [{ "violations": 2 }] },
+  "attachment": { "violations": 2, "items": [{ "violations": 2 }] },
+  "metric": 2,
+  "attemptedValue": 0,
+  "checkOutcome": "fail",
+  "ok": false
+}

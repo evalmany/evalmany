@@ -17,6 +17,7 @@ from typing import (
 )
 
 from trialkit.core._errors import misuse
+from trialkit.core._immutable import Json, _FrozenDict, _FrozenList
 from trialkit.core._jsontext import (
     MAX_DEPTH,
     describe_value,
@@ -25,7 +26,6 @@ from trialkit.core._jsontext import (
     utf16_order,
 )
 
-Json: TypeAlias = bool | int | float | str | list["Json"] | dict[str, "Json"] | None
 SpanAttributes: TypeAlias = Mapping[str, Json]
 
 
@@ -71,90 +71,6 @@ _MAX_SPANS = 1_000
 _MAX_SPAN_BYTES = 1_048_576
 _FIELDS = frozenset({"name", "spanId", "parentSpanId", "start", "end", "attributes", "status"})
 _MISSING = object()
-
-
-class _FrozenDict(dict[str, Any]):
-    """A dict that only the snapshot builder can fill."""
-
-    __slots__ = ()
-
-    def __reduce__(self) -> tuple[object, tuple[object]]:
-        return dict, (dict(self),)
-
-    def _put(self, key: str, value: Json) -> None:
-        dict.__setitem__(self, key, value)
-
-    def __setitem__(self, key: str, value: Any) -> NoReturn:
-        _immutable()
-
-    def __delitem__(self, key: str) -> NoReturn:
-        _immutable()
-
-    def clear(self) -> NoReturn:
-        _immutable()
-
-    def pop(self, *args: Any, **kwargs: Any) -> NoReturn:
-        _immutable()
-
-    def popitem(self) -> NoReturn:
-        _immutable()
-
-    def setdefault(self, key: str, default: Any = None) -> NoReturn:
-        _immutable()
-
-    def update(self, *args: Any, **kwargs: Any) -> NoReturn:
-        _immutable()
-
-    def __ior__(self, value: object) -> _FrozenDict:  # type: ignore[override, misc]
-        _immutable()
-
-
-class _FrozenList(list[Any]):
-    """A list that only the snapshot builder can fill."""
-
-    __slots__ = ()
-
-    def __reduce__(self) -> tuple[object, tuple[object]]:
-        return list, (list(self),)
-
-    def _append(self, value: Json) -> None:
-        list.append(self, value)
-
-    def __setitem__(self, index: object, value: object) -> None:
-        _immutable()
-
-    def __delitem__(self, index: object) -> None:
-        _immutable()
-
-    def __iadd__(self, value: object) -> _FrozenList:  # type: ignore[misc]
-        _immutable()
-
-    def __imul__(self, value: object) -> _FrozenList:
-        _immutable()
-
-    def append(self, value: Any) -> NoReturn:
-        _immutable()
-
-    def clear(self) -> NoReturn:
-        _immutable()
-
-    def extend(self, value: object) -> None:
-        _immutable()
-
-    def insert(self, index: object, value: object) -> None:
-        _immutable()
-
-    def pop(self, index: object = -1) -> Any:
-        _immutable()
-
-    def remove(self, value: Any) -> NoReturn:
-        _immutable()
-
-    def reverse(self) -> NoReturn:
-        _immutable()
-
-    def sort(self, *, key: Any = None, reverse: bool = False) -> NoReturn:
-        _immutable()
 
 
 class _Visit(NamedTuple):
@@ -455,7 +371,3 @@ def _span_bytes(value: object) -> int:
 
 def _invalid(label: str, rule: str, value: object) -> NoReturn:
     raise span_error(label, rule, value)
-
-
-def _immutable() -> NoReturn:
-    raise TypeError("span snapshots are immutable")

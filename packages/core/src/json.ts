@@ -98,6 +98,22 @@ function emptyInputCopy(value: object): object {
     : (Object.create(Object.getPrototypeOf(value)) as object);
 }
 
+/** Freezes an owned, already materialized JSON-shaped record without copying or recursion. */
+export function freezeRecorded<T>(value: T): T {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
+  const pending: object[] = [value];
+  while (pending.length > 0) {
+    const item = pending.pop() as Record<string, unknown>;
+    if (Object.isFrozen(item)) continue;
+    Object.freeze(item);
+    for (const key in item) {
+      const member = Object.hasOwn(item, key) ? item[key] : undefined;
+      if (typeof member === 'object' && member !== null) pending.push(member);
+    }
+  }
+  return value;
+}
+
 /**
  * The canonical JSON of a value, as RFC 8785 has it: object keys sorted by UTF-16 code units, and
  * the numbers as ECMAScript writes them. Throws `NotJson` for a value that is not JSON: a number

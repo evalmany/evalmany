@@ -28,6 +28,9 @@ const testFiles = (dir) =>
 const command = (dir, args, files = testFiles(dir)) => [
   ...(stripsTypesByDefault ? [] : ['--experimental-strip-types']),
   '--test',
+  // Match the serial Jest/Vitest contracts. CPU-count file workers can consume the 50 ms run
+  // deadline before the first case starts; adapter case concurrency is tested within its file.
+  '--test-concurrency=1',
   `--test-reporter=${reporter}`,
   // The default test timeout: shorter than the `slow` case and the slow reporter's close (300 ms,
   // definitions.ts). The adapter turns it off for the eval's tests and for the closing hook.

@@ -1,6 +1,6 @@
 import { misuse } from './brands.js';
 import { skipSignal } from './errors.js';
-import { ATTACHMENT_LEVELS, eventText, NotJson } from './json.js';
+import { ATTACHMENT_LEVELS, eventText, freezeRecorded, NotJson } from './json.js';
 import { createLog, LOG_ATTACHMENT } from './logs.js';
 import { type Span, validateSpan } from './spans.js';
 import { describeValue, errorMessage } from './text.js';
@@ -52,7 +52,7 @@ export function startRecorder<I, E>(
   const metrics: Record<string, number> = Object.create(null);
   let traceId: string | undefined;
   const attach = (name: string, value: unknown) => {
-    attachments.push({ name, value });
+    attachments.push(Object.freeze({ name, value: freezeRecorded(value) }));
     bus.emit({ type: 'AttachmentAdded', caseId: evalCase.id, trial, name, value });
   };
   const ctx: TrialContext = {

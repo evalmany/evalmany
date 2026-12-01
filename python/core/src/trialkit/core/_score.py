@@ -65,7 +65,7 @@ def _read_score(result: object, rule: Literal["unit", "finite"]) -> ScoreValue |
     if reason is not None and not isinstance(reason, str):
         return f"reason {describe_value(reason)}; it must be a string"
     try:
-        data = snapshot_json(data, levels)
+        data = snapshot_json(data, levels, immutable=True)
     except ValueError as error:
         return f"data {describe_value(data)}; it must be JSON: {error}"
     return ScoreValue(value=value, passed=passed, reason=reason, data=data)

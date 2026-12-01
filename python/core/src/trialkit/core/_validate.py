@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Literal, TypeGuard, cast
 
@@ -166,6 +166,9 @@ def check_definition(definition: object) -> CheckedDefinition:
     _check_scorers(definition.name, definition.scorers)
     _check_checks(definition.checks)
     dataset_id = _check_dataset(definition.name, definition.dataset)
+    definition = replace(
+        definition, dataset=replace(definition.dataset, cases=tuple(definition.dataset.cases))
+    )
     policy = resolve_policy(
         definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
