@@ -322,7 +322,7 @@ def test_depth_boundary_counts_the_complete_trial_completed_line(tmp_path: Path)
     assert found.problems == []
 
 
-def test_span_snapshots_are_isolated_and_immutable() -> None:
+def test_span_snapshots_are_isolated_from_inputs_and_readers() -> None:
     source_attributes: dict[str, Any] = {"nested": {"value": 1}, "items": ["a"]}
     source = _span("one", attributes=source_attributes)
     ctx = TrialContext("only", 1, _discard_attachment)
@@ -335,12 +335,11 @@ def test_span_snapshots_are_isolated_and_immutable() -> None:
     attributes = cast("dict[str, Any]", recorded["attributes"])
     assert recorded["name"] == "chat"
     assert attributes == {"items": ["a"], "nested": {"value": 1}}
-    with pytest.raises(TypeError, match="immutable"):
-        recorded["name"] = "changed"
-    with pytest.raises(TypeError, match="immutable"):
-        attributes["nested"]["value"] = 2
-    with pytest.raises(TypeError, match="immutable"):
-        attributes["items"].append("b")
+    recorded["name"] = "changed"
+    attributes["nested"]["value"] = 2
+    attributes["items"].append("b")
+    assert ctx.spans[0]["name"] == "chat"
+    assert ctx.spans[0]["attributes"] == {"items": ["a"], "nested": {"value": 1}}
 
 
 @asynctest

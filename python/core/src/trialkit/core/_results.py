@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, fields
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
+
+from trialkit.core._jsontext import plain_scalar
 
 if TYPE_CHECKING:
     from trialkit.core._spans import Span
@@ -88,13 +90,15 @@ class TrialResult:
     attachments: tuple[Attachment, ...] = ()
     # Finished agent spans that the task recorded, in record order.
     spans: tuple[Span, ...] = ()
-    # Only adapter runs retain an exception to show its traceback. `run_eval` and `start_run`
-    # keep ErrorInfo instead, so results do not retain user frames. No event records exceptions.
-    exception: BaseException | None = field(default=None, repr=False, compare=False)
+    # Adapter checks receive only the exception's name and message, not its live traceback.
+    exception: ErrorInfo | None = field(default=None, repr=False, compare=False)
     usage_by: UsageBy | None = None
     error_class: Literal["infrastructure", "misuse"] | None = None
     # Preserves explicit all-zero usage when the public usage field is omitted.
     _usage_recorded: bool = field(default=False, repr=False, compare=False)
+    _original_exception: BaseException | None = field(
+        default=None, repr=False, compare=False, kw_only=True
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +132,8 @@ class CheckResult:
     reason: str | None = None
     data: Any = None
     error_class: Literal["infrastructure", "misuse"] | None = None
-    _incomplete_trials: bool = field(default=False, repr=False, compare=False)
+    # Observed and requested counts, even when the public reason gives case coverage instead.
+    _incomplete_trials: tuple[int, int] | None = field(default=None, repr=False, compare=False)
     # None is a public result without coverage; () records a slice with no runtime skips.
     _runtime_skips: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
     _covered_cases: tuple[str, ...] = field(default=(), repr=False, compare=False)
@@ -163,3 +168,67 @@ class RunResult:
     summary: RunSummary
     # Errors that reporters raised. They never change an outcome.
     reporter_errors: tuple[ErrorInfo, ...]
+
+
+_T = TypeVar("_T")
+_RECORD_FIELDS: dict[type, tuple[str, ...]] = {
+    record: tuple(info.name for info in fields(record) if info.name != "_original_exception")
+    for record in (
+        TokenUsage,
+        UsageBy,
+        ErrorInfo,
+        Attachment,
+        Score,
+        TrialResult,
+        CaseResult,
+        CheckResult,
+        RunSummary,
+        RunResult,
+    )
+}
+
+
+def detach(value: _T) -> _T:
+    """Deliver one owned evidence tree, without recursion or retaining an adapter traceback.
+
+    Only already-recorded evidence comes here: core records, plain containers and JSON scalars.
+    Keep the container types, insertion order and repeated references within this one view.
+    """
+    holders: list[tuple[type, Sequence[str], Iterator[Any], list[Any], int]] = [
+        (list, (), iter((value,)), [], 0)
+    ]
+    completed: dict[int, Any] = {}
+    while True:
+        kind, keys, members, copies, identity = holders[-1]
+        for member in members:
+            member_kind = type(member)
+            member_id = id(member)
+            if member_id in completed:
+                copies.append(completed[member_id])
+                continue
+            if member_kind in _RECORD_FIELDS:
+                names = _RECORD_FIELDS[member_kind]
+                children = map(member.__getattribute__, names)
+            elif member_kind is dict:
+                names = tuple(member)
+                children = iter(member.values())
+            elif member_kind in (list, tuple):
+                names = ()
+                children = iter(member)
+            else:
+                copies.append(plain_scalar(member))
+                continue
+            holders.append((member_kind, names, children, [], member_id))
+            break
+        else:
+            holders.pop()
+            if kind is dict:
+                built = dict(zip(map(plain_scalar, keys), copies, strict=True))
+            elif keys:
+                built = kind(**dict(zip(keys, copies, strict=True)))
+            else:
+                built = kind(copies)
+            if not holders:
+                return cast(_T, built[0])
+            completed[identity] = built
+            holders[-1][3].append(built)

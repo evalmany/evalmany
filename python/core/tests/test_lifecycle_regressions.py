@@ -374,7 +374,7 @@ async def test_cancelling_one_finish_caller_does_not_cancel_the_run_finish() -> 
     release.set()
     result = await run.finish()
     assert result.summary.ok
-    assert await run.finish() is result
+    assert await run.finish() == result
     assert closed == [1]
 
 

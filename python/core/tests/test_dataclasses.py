@@ -23,6 +23,7 @@ MUTABLE = {
     "_junit._Run": "the events of a run, while the JUnit reporter collects them",
     "_read._Collected": "the events of a run, while the reader collects them",
     "_run._CaseState": "the trials of a case, while the case runs",
+    "_testform._ScoreCall": "the terminal outcome of a pending scorer task",
 }
 
 

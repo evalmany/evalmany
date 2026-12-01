@@ -10,18 +10,16 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 from trialkit.core._errors import SkipSignal, misuse
-from trialkit.core._immutable import _FrozenDict
 from trialkit.core._jsontext import (
     ATTACHMENT_LEVELS,
     RUN_VALUE_LEVELS,
-    copy_json,
+    InvalidJson,
     describe_value,
     exceeds_doubles,
-    json_problem,
     snapshot_json,
 )
 from trialkit.core._logs import LOG_ATTACHMENT, create_log
-from trialkit.core._results import Attachment, TokenUsage, UsageBy
+from trialkit.core._results import Attachment, TokenUsage, UsageBy, detach
 from trialkit.core._spans import Span, validate_span
 from trialkit.core._usage import UsageCounter
 from trialkit.core._util import _cancel_task
@@ -160,12 +158,12 @@ class TrialContext:
 
     @property
     def spans(self) -> tuple[Span, ...]:
-        """The immutable snapshots of finished spans that this trial has recorded so far."""
+        """Detached copies of finished spans, in the order they were recorded."""
         with self._lock:
-            return tuple(self._spans)
+            return detach(tuple(self._spans))
 
     def span(self, span: Span) -> None:
-        """Records one finished span as an immutable snapshot."""
+        """Records one finished span as an independent snapshot."""
         if self._ended:
             return
         with self._lock:
@@ -225,7 +223,7 @@ class TrialContext:
             )
         # The event holds the value, so the snapshot counts that level too.
         try:
-            snapshot = snapshot_json(value, ATTACHMENT_LEVELS, immutable=True)
+            snapshot = snapshot_json(value, ATTACHMENT_LEVELS)
         except Exception as error:
             raise misuse(
                 TypeError(f"ctx.attach: the value of {describe_value(name)} must be JSON: {error}")
@@ -257,21 +255,22 @@ class TrialContext:
         returned = output is not _NO_OUTPUT
         copied: Any = None
         try:
-            problem = json_problem(input, RUN_VALUE_LEVELS)
-            if problem is None:
-                copied = copy_json(input, immutable=True)
+            copied = snapshot_json(input, RUN_VALUE_LEVELS)
+            problem = None
+        except InvalidJson as error:
+            problem = str(error)
         except Exception:  # a value of the user that raises says nothing else
             problem = _UNREADABLE
         if problem is not None:
             if returned:
                 raise misuse(TypeError(f"run: the input must be JSON: {problem}"))
             copied = f"not JSON: {problem}"
-        value = _FrozenDict({"input": copied})
+        value = {"input": copied}
         if returned:
-            is_json = json_problem(output, RUN_VALUE_LEVELS) is None
-            value._put(
-                "output", copy_json(output, immutable=True) if is_json else describe_value(output)
-            )
+            try:
+                value["output"] = snapshot_json(output, RUN_VALUE_LEVELS)
+            except InvalidJson:
+                value["output"] = describe_value(output)
         self._record(RUN_ATTACHMENT, value)
 
     def _at_end(self, callback: Callable[[], None]) -> None:

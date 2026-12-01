@@ -14,7 +14,14 @@ import {
 import type { StartRunOptions } from './options.js';
 import { type ResolvedPolicy, requireFixedTrials, resolvePolicy } from './policy.js';
 import { describeValue, errorMessage } from './text.js';
-import type { EvalDefinition, SetCheck, TrialPolicy } from './types.js';
+import type {
+  Dataset,
+  EvalCase,
+  EvalDefinition,
+  Metadata,
+  SetCheck,
+  TrialPolicy,
+} from './types.js';
 
 /** The longest delay that `setTimeout` takes: a longer one fires at once. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -74,12 +81,15 @@ const CASE_FIELDS: Record<string, true> = {
   xfail: true,
 };
 
+/** A definition's case list, owned by the run or the suite that registered it. */
+export type RegisteredDataset<I, E> = Dataset<I, E> & { readonly id: string };
+
 /** What `validate` finds out about a definition that it accepts. */
-export interface Validated {
+export interface Validated<I, E> {
   /** The policy with every default filled in. */
   policy: ResolvedPolicy;
-  /** The id that the run records for the dataset: its `id`, else the name of the eval. */
-  datasetId: string;
+  /** The registered rows and the dataset id (the eval name when none was given). */
+  dataset: RegisteredDataset<I, E>;
   /** Validated config JSON, materialized once for this run. */
   configText?: string | undefined;
 }
@@ -96,8 +106,9 @@ export interface Validated {
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
+  registered?: RegisteredDataset<I, E>,
   captureSuiteLabels = false,
-): Validated {
+): Validated<I, E> {
   const checkedConfig = validateRunOptions(options, captureSuiteLabels);
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
@@ -106,7 +117,7 @@ export function validate<I, O, E>(
   requireFunction('task', definition.task);
   validateScorers(definition.name, definition.scorers);
   validateChecks(definition.checks);
-  const datasetId = validateDataset(definition.name, definition.dataset);
+  const dataset = registered ?? registerDataset<I, E>(definition.name, definition.dataset);
   // A field that a definition does not have, for example a typo, would be ignored, and the policy
   // that the user meant would not apply.
   const unknown = Object.keys(definition).find((key) => !DEFINITION_FIELDS.includes(key));
@@ -118,7 +129,7 @@ export function validate<I, O, E>(
   const { trials, verdict, earlyStop, errorRetries } = definition;
   const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries });
   requireFixedTrials(definition.checks, policy);
-  return { policy, datasetId, configText: checkedConfig };
+  return { policy, dataset, configText: checkedConfig };
 }
 
 /**
@@ -460,12 +471,10 @@ function validateChecks(checks: unknown): void {
 }
 
 /**
- * Throws for a dataset that is not an object with an array of cases, that has an id that is not a
- * non-empty string, that has no case, or that has a case that is not valid or whose id another case
- * has. Returns the dataset id: `id`, or the name of the eval when the dataset has none (`undefined`
- * or `null`).
+ * Validates the dataset and captures its rows in order before hashing. The rows must be non-empty
+ * and have unique ids. Returns the dataset id, or the eval name when the id is absent.
  */
-function validateDataset(evalName: string, dataset: unknown): string {
+function registerDataset<I, E>(evalName: string, dataset: unknown): RegisteredDataset<I, E> {
   if (!isObject(dataset)) {
     throw new TypeError(`dataset must be a Dataset, got ${describeValue(dataset)}`);
   }
@@ -475,20 +484,34 @@ function validateDataset(evalName: string, dataset: unknown): string {
   if (!Array.isArray(cases)) {
     throw new TypeError(`dataset.cases must be an array of EvalCase, got ${describeValue(cases)}`);
   }
-  if (cases.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
-  const ids = new Set<unknown>();
-  for (const [index, evalCase] of cases.entries()) {
-    validateCase(index, evalCase);
-    if (ids.has(evalCase.id)) {
-      throw new TypeError(`dataset "${id}" has two cases with id "${evalCase.id}"`);
+  const rows: unknown[] = [...cases];
+  if (rows.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
+  const ids = new Set<string>();
+  for (const [index, value] of rows.entries()) {
+    const fields = validateCase(index, value);
+    if (ids.has(fields.id)) {
+      throw new TypeError(`dataset "${id}" has two cases with id "${fields.id}"`);
     }
-    ids.add(evalCase.id);
+    ids.add(fields.id);
+    const { input, expected } = value as EvalCase<I, E>;
+    rows[index] = freezeRegisteredCase({
+      ...fields,
+      input,
+      ...(expected !== undefined && { expected }),
+    });
   }
-  return id;
+  return { id, cases: Object.freeze(rows as EvalCase<I, E>[]) };
+}
+
+/** Freezes a registered row and its owned marks, leaving input and expected data alone. */
+export function freezeRegisteredCase<C extends EvalCase<unknown>>(evalCase: C): C {
+  if (evalCase.tags !== undefined) Object.freeze(evalCase.tags);
+  if (evalCase.metadata !== undefined) Object.freeze(evalCase.metadata);
+  return Object.freeze(evalCase);
 }
 
 /** A field that is `undefined` or `null` is not given. */
-export function validateCase(index: number, evalCase: unknown): void {
+export function validateCase(index: number, evalCase: unknown) {
   if (!isObject(evalCase)) {
     throw new TypeError(
       `dataset.cases[${index}] must be an EvalCase, got ${describeValue(evalCase)}`,
@@ -496,42 +519,62 @@ export function validateCase(index: number, evalCase: unknown): void {
   }
   const { id } = evalCase;
   requireText(`dataset.cases[${index}].id`, id);
-  validateCaseMarks(evalCase, `dataset.cases[${index}].`);
+  const marks = validateCaseMarks(evalCase, `dataset.cases[${index}].`);
   for (const key of Object.getOwnPropertyNames(evalCase)) {
     if (!Object.hasOwn(CASE_FIELDS, key)) {
       throw new TypeError(`dataset.cases[${index}] has unknown field "${key}"`);
     }
   }
+  return { id, ...marks };
 }
 
-/** Validates the marks shared by dataset cases, rows, and test-form declarations. */
-export function validateCaseMarks(marks: Record<string, unknown>, prefix: string): void {
-  const { tags, metadata, skip, xfail } = marks;
-  if (tags != null && !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))) {
-    throw new TypeError(`${prefix}tags must be an array of strings, got ${describeValue(tags)}`);
-  }
+/** Snapshots and validates the marks shared by dataset cases, rows, and test-form declarations. */
+export function validateCaseMarks(
+  { tags, metadata, skip, xfail }: Record<string, unknown>,
+  prefix: string,
+) {
+  const checkedTags = tags == null ? undefined : snapshotCaseTags(tags, prefix);
   if (skip != null) requireText(`${prefix}skip`, skip);
   if (xfail != null) requireText(`${prefix}xfail`, xfail);
-  if (metadata != null) {
-    if (isPlainObject(metadata)) {
-      try {
-        canonicalAt(metadata, 2);
-      } catch (error) {
-        throw new TypeError(`${prefix}metadata must be a JSON value: ${errorMessage(error)}`);
-      }
+  const checkedMetadata = metadata == null ? undefined : snapshotCaseMetadata(metadata, prefix);
+  return {
+    ...(checkedTags !== undefined && { tags: checkedTags }),
+    ...(checkedMetadata !== undefined && { metadata: checkedMetadata }),
+    ...(skip != null && { skip }),
+    ...(xfail != null && { xfail }),
+  };
+}
+
+function snapshotCaseTags(tags: unknown, prefix: string): string[] {
+  const copied = Array.isArray(tags)
+    ? Array.from({ length: tags.length }, (_, index): unknown => tags[index])
+    : tags;
+  if (Array.isArray(copied) && copied.every((tag) => typeof tag === 'string')) return copied;
+  throw new TypeError(`${prefix}tags must be an array of strings, got ${describeValue(copied)}`);
+}
+
+function snapshotCaseMetadata(metadata: unknown, prefix: string): Metadata {
+  let checked = metadata;
+  if (isPlainObject(metadata)) {
+    let snapshot: Record<string, unknown>;
+    try {
+      snapshot = { ...metadata };
+      canonicalAt(snapshot, 2);
+    } catch (error) {
+      throw new TypeError(`${prefix}metadata must be a JSON value: ${errorMessage(error)}`);
     }
     if (
-      !isPlainObject(metadata) ||
-      Object.values(metadata).some(
+      Object.values(snapshot).every(
         (value) =>
-          typeof value !== 'string' && typeof value !== 'boolean' && typeof value !== 'number',
+          typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number',
       )
-    ) {
-      throw new TypeError(
-        `${prefix}metadata must be an object of strings, numbers or booleans, got ${describeValue(metadata)}`,
-      );
-    }
+    )
+      return snapshot as Metadata;
+    checked = snapshot;
   }
+  throw new TypeError(
+    `${prefix}metadata must be an object of strings, numbers or booleans, got ${describeValue(checked)}`,
+  );
 }
 
 /** Throws when two items have one name: reports key scores and checks by name, so they would merge. */

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import type { EvalCase } from '../src/index.js';
+import { createSuite } from '../src/adapter.js';
+import type { EvalCase, EvalDefinition } from '../src/index.js';
 import { rate, runEval } from '../src/index.js';
 import { startRun } from '../src/run.js';
 import { memoryReporter, readSpec } from './helpers.js';
@@ -8,7 +9,7 @@ const identity = readSpec<{
   original: EvalCase<string, string>;
   replacements: EvalCase<string, string>[];
   membership: {
-    cases: EvalCase<string, string>[];
+    cases: [EvalCase<string, string>, EvalCase<string, string>];
     appended: EvalCase<string, string>;
     mutations: ('remove' | 'append' | 'reorder')[];
     outcomes: string[];
@@ -117,4 +118,127 @@ it('dispatches the same membership that was snapshotted before asynchronous hash
   expect(result.summary.cases).toEqual(identity.membership.counts);
   const started = reporter.events.find((event) => event.type === 'RunStarted');
   expect(started?.type === 'RunStarted' && started.dataset.size).toBe(2);
+});
+
+function registeredDefinition(
+  cases: EvalCase<string, string>[],
+  task: EvalDefinition<string, string, string>['task'] = (input) => input,
+): EvalDefinition<string, string, string> {
+  return {
+    name: 'registered rows',
+    dataset: { cases },
+    task,
+    scorers: [
+      {
+        name: 'equals',
+        version: '1',
+        score: ({ output, evalCase }) => ({
+          value: Number(output === evalCase.expected),
+          pass: output === evalCase.expected,
+        }),
+      },
+    ],
+    checks: [rate({ name: 'all pass' }).atLeast(1)],
+  };
+}
+
+it('keeps a recorded failure when the caller changes its case ID', async () => {
+  const bad = { ...identity.membership.cases[0] };
+  const good = { ...identity.membership.cases[1] };
+  const reporter = memoryReporter();
+  const run = await startRun(registeredDefinition([bad, good]), { reporters: [reporter] });
+  await run.runCase(bad);
+  await run.runCase(good);
+  const ids = [bad.id, good.id];
+  bad.id = good.id;
+
+  const result = await run.finish();
+  const events = reporter.events.filter((event) => event.type === 'CaseCompleted');
+  expect(events.map(({ caseId }) => caseId)).toEqual(ids);
+  expect(events.map(({ outcome }) => outcome)).toEqual(identity.membership.outcomes);
+  expect(result.cases.map(({ caseId }) => caseId)).toEqual(ids);
+  expect(result.cases.map(({ outcome }) => outcome)).toEqual(identity.membership.outcomes);
+  expect(result.summary.cases).toEqual(identity.membership.counts);
+  expect(result.checks[0]?.outcome).toBe('fail');
+  expect(result.summary.ok).toBe(false);
+});
+
+it('reports a runtime skip at close even if the caller replaces that row', async () => {
+  const [bad, good] = identity.membership.cases;
+  const cases = [bad, good];
+  const reporter = memoryReporter();
+  const suite = createSuite(
+    registeredDefinition(cases, (input, ctx) => {
+      if (input === bad.input) ctx.skip('no test account');
+      return input;
+    }),
+    { reporters: [reporter] },
+  );
+  const reports = [];
+  for (const test of suite.tests) reports.push(await test.run());
+  expect(reports.map(({ status }) => status)).toEqual(['skip', 'pass', 'skip']);
+
+  cases[0] = { ...bad, skip: 'caller mark' };
+  await expect(suite.close()).rejects.toThrow(/1 of 2 cases skipped while they ran: "bad"/u);
+  const completed = reporter.events.find((event) => event.type === 'RunCompleted');
+  expect(completed?.summary.ok).toBe(false);
+});
+
+it('dispatches only declared rows and marks when look-ahead starts', async () => {
+  const [bad, good] = identity.membership.cases;
+  const tags = ['registered'];
+  const metadata = { version: 1 };
+  const first = { ...bad, tags, metadata };
+  const cases = [first, { ...good }];
+  const seen: unknown[] = [];
+  const suite = createSuite(registeredDefinition(cases), {
+    concurrency: 2,
+    filter: (row) => {
+      seen.push({ id: row.id, tags: row.tags, metadata: row.metadata });
+      return true;
+    },
+  });
+  expect(seen).toEqual([]);
+  first.id = 'renamed';
+  tags.push('late');
+  metadata.version = 2;
+  cases.splice(0, cases.length, identity.membership.appended);
+
+  try {
+    const reports = [];
+    for (const test of suite.tests) reports.push(await test.run());
+    expect(reports.map(({ status }) => status)).toEqual(['fail', 'pass', 'fail']);
+    expect(seen).toEqual([
+      { id: bad.id, tags: ['registered'], metadata: { version: 1 } },
+      { id: good.id, tags: undefined, metadata: undefined },
+    ]);
+  } finally {
+    await suite.close();
+  }
+});
+
+it('validates the same ID and raw marks that it registers', async () => {
+  let idReads = 0;
+  let skipReads = 0;
+  const row = {
+    input: 'right',
+    expected: 'right',
+    get id() {
+      return ++idReads === 1 ? 'registered' : '';
+    },
+    get skip() {
+      return ++skipReads === 1 ? 'registered skip' : '';
+    },
+  };
+  const suite = createSuite(registeredDefinition([row, identity.membership.cases[1]]));
+  try {
+    expect(suite.tests.map(({ name }) => name)).toEqual(['registered', 'good', 'set checks']);
+    const report = await suite.tests[0]?.run();
+    expect(report).toMatchObject({ status: 'skip', message: 'registered skip' });
+    await suite.tests[1]?.run();
+    expect(idReads).toBe(1);
+    expect(skipReads).toBe(1);
+  } finally {
+    await suite.close();
+  }
 });

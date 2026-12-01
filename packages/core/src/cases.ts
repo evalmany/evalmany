@@ -3,8 +3,6 @@ import { describeValue, errorMessage } from './text.js';
 import type { EvalCase } from './types.js';
 import { optionNames, rejectUnknownKeys, validateCase } from './validate.js';
 
-const OPTIONAL_CASE_FIELDS = ['expected', 'tags', 'metadata', 'skip', 'xfail'] as const;
-
 /** The options of `casesFromRows`. */
 export interface CaseRowsOptions {
   /** Where the rows came from: a file path, `tickets-api`, a table name. A non-empty string. */
@@ -21,9 +19,9 @@ const CASE_ROWS_OPTIONS = optionNames<CaseRowsOptions>({ source: true, lines: tr
  * from: a file path, `tickets-api`, a table name. `lines`, when given, has the one-based line of
  * each row in that source. A problem throws a `TypeError`: `<source>:<line>: <reason>` with
  * `lines`, and `<source>: row <n>: <reason>` without them. It does not change `rows`: a case is a
- * new object, and the values inside it are shared with its row. Known row arrays preserve their
- * input and expected types; null optional expectations are absent. For unknown sources, explicit
- * `I` and `E` state the caller's trust and do not add runtime type checks.
+ * new object with copied tags and metadata. Input and expected values stay shared with the row.
+ * Known row arrays preserve their input and expected types; null optional expectations are absent.
+ * For unknown sources, explicit `I` and `E` state the caller's trust and do not add runtime checks.
  */
 export function casesFromRows<I, E = unknown>(
   rows: readonly { id: string; input: I; expected?: E | null | undefined }[],
@@ -85,24 +83,21 @@ export function addCase(
 ): void {
   const index = cases.length;
   try {
-    validateCase(index, value);
+    const fields = validateCase(index, value);
     const record = value as Record<string, unknown>;
     if (!Object.hasOwn(record, 'input')) {
       throw new TypeError(`dataset.cases[${index}].input is required`);
     }
-    const { id } = record as { id: string };
+    const { id } = fields;
     if (ids.has(id)) {
       throw new TypeError(`dataset "${source}" has two cases with id "${id}"`);
     }
+    const { input, expected } = record;
+    const evalCase = Object.assign({ id, input, ...(expected != null && { expected }) }, fields);
     // The dataset hash checks the same value and nesting limits, including non-finite doubles.
-    canonicalCases({ cases: [record as unknown as EvalCase<unknown, unknown>] }, index);
-    // The case is a copy: the row that the caller gave keeps its `null` fields.
-    const evalCase = { ...record };
-    for (const key of OPTIONAL_CASE_FIELDS) {
-      if (evalCase[key] === null) delete evalCase[key];
-    }
+    canonicalCases({ cases: [evalCase] }, index);
     ids.add(id);
-    cases.push(evalCase as unknown as EvalCase<unknown, unknown>);
+    cases.push(evalCase);
   } catch (error) {
     if (line === undefined) {
       throw new TypeError(`${source}: row ${index + 1}: ${errorMessage(error)}`);

@@ -98,13 +98,17 @@ describe('normalizeCases', () => {
     expect(rows).toEqual([{ id: 'a', input: 'x', expected: null }]);
   });
 
-  it('keeps nested values shared with the source rows', () => {
+  it('keeps the input shared and snapshots case marks', () => {
     const input = { message: 'hello' };
     const tags = ['tag'];
-    const [row] = normalizeCases([{ id: 'a', input, tags }]);
-    const { input: normalizedInput, tags: normalizedTags } = row ?? {};
-    expect(normalizedInput).toBe(input);
-    expect(normalizedTags).toBe(tags);
+    const metadata = { priority: 1 };
+    const [row] = normalizeCases([{ id: 'a', input, tags, metadata }]);
+    expect(row?.['input']).toBe(input);
+    expect(row).toEqual({ id: 'a', input, tags, metadata });
+
+    tags.push('late');
+    metadata.priority = 2;
+    expect(row).toEqual({ id: 'a', input, tags: ['tag'], metadata: { priority: 1 } });
   });
 
   it('refuses what the shared validator refuses', () => {

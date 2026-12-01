@@ -154,8 +154,13 @@ def test_mapping_and_tuple_attributes_become_core_json_and_are_isolated() -> Non
         "nested": {"value": 1},
         "values": ["first", {"item": 1}],
     }
-    with pytest.raises(TypeError, match="immutable"):
-        cast("dict[str, Any]", imported["attributes"])["nested"] = {}
+    ctx = TrialContext("case", 1)
+    ctx.span(imported)
+    cast("dict[str, Any]", imported["attributes"])["nested"] = {}
+    assert ctx.spans[0]["attributes"] == {
+        "nested": {"value": 1},
+        "values": ["first", {"item": 1}],
+    }
 
 
 def test_core_count_byte_and_depth_limits_apply_after_import() -> None:

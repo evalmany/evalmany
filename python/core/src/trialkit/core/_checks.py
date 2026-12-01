@@ -11,7 +11,7 @@ from typing import Any, Literal
 from trialkit.core._definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
 from trialkit.core._errors import error_class, is_misuse, misuse, to_error_info
 from trialkit.core._jsontext import describe_value, exceeds_doubles, js_number, whole_number
-from trialkit.core._results import CaseResult, CheckResult
+from trialkit.core._results import CaseResult, CheckResult, detach
 from trialkit.core._score import parse_score
 from trialkit.core._util import (
     error_message,
@@ -211,14 +211,12 @@ def skipped_while_running(
     ids: set[str] = set()
     unscoped_partial = False
     for check in checks:
-        if (
-            check.outcome != "skip"
-            or not (check.reason or "").startswith("partial:")
-            or check._incomplete_trials
-        ):
+        if check.outcome != "skip" or not (check.reason or "").startswith("partial:"):
             continue
         # Public check results retain the partial marker without core's coverage bookkeeping.
         if check._runtime_skips is None:
+            if check._incomplete_trials is not None:
+                continue
             unscoped_partial = True
             break
         ids.update(check._runtime_skips)
@@ -236,8 +234,10 @@ def skipped_while_running(
 
 def _evaluate(check: SetCheck, counted: Sequence[CaseResult]) -> CheckResult:
     """Calls `evaluate`. An error that is no infrastructure problem is the verdict of the check."""
+    # The built-in rate checks only count outcomes. Custom checks get detached evidence.
+    rows = counted if type(check) in (RateCheck, NotWorseCheck) else detach(counted)
     try:
-        result = plain_result(f'check "{check.name}".evaluate', check.evaluate(counted))
+        result = plain_result(f'check "{check.name}".evaluate', check.evaluate(rows))
     except (Exception, asyncio.CancelledError) as error:
         if error_class(error) == "error":
             raise
@@ -279,11 +279,22 @@ def _decide(
         for c in covered
         if (result := results.get(c.id)) is not None and result.outcome != "skip"
     ]
-    if len(ran) < len(covered):
+    case_partial = len(ran) < len(covered)
+    if not case_partial:
+        errored = sum(1 for r in ran if r.outcome == "error")
+        if errored > 0:
+            return CheckResult(
+                name=name, outcome="error", reason=f"{errored} of {len(ran)} cases errored"
+            )
+
+    counted = [r for r in ran if r.outcome in ("pass", "fail")]
+    sample = _incomplete_trial_sample(counted, trials) if counts_trials(check) else None
+    if case_partial:
         return CheckResult(
             name=name,
             outcome=partial_checks,
             reason=f"partial: {len(ran)} of {len(covered)} cases ran",
+            _incomplete_trials=sample,
             _runtime_skips=tuple(
                 c.id
                 for c in covered
@@ -293,38 +304,40 @@ def _decide(
             _missing_cases=tuple(c.id for c in covered if c.id not in results),
         )
 
-    errored = sum(1 for r in ran if r.outcome == "error")
-    if errored > 0:
+    if sample is not None:
+        observed, requested = sample
         return CheckResult(
-            name=name, outcome="error", reason=f"{errored} of {len(ran)} cases errored"
+            name=name,
+            outcome=partial_checks,
+            reason=trial_sample_reason(observed, requested),
+            data={"observed": observed, "requested": requested},
+            _incomplete_trials=sample,
         )
-
-    counted = [r for r in ran if r.outcome in ("pass", "fail")]
-    if counts_trials(check):
-        requested = len(counted) * trials
-        if exceeds_doubles(requested):
-            raise misuse(
-                ValueError(
-                    f"trial-rate requested count for {len(counted)} cases with trials "
-                    f"{describe_value(trials)} exceeds the finite-double range; "
-                    "use fewer cases or trials"
-                )
-            )
-        if any(r.passes + r.failures < trials for r in counted):
-            observed = sum(r.passes + r.failures for r in counted)
-            return CheckResult(
-                name=name,
-                outcome=partial_checks,
-                reason=f"partial: {js_number(observed)} of {js_number(requested)} trials ran",
-                data={"observed": observed, "requested": requested},
-                _incomplete_trials=True,
-            )
 
     return (
         _evaluate(check, counted)
         if counted
         else CheckResult(name=name, outcome="skip", reason="every covered case is xfail or xpass")
     )
+
+
+def _incomplete_trial_sample(counted: Sequence[CaseResult], trials: int) -> tuple[int, int] | None:
+    requested = len(counted) * trials
+    if exceeds_doubles(requested):
+        raise misuse(
+            ValueError(
+                f"trial-rate requested count for {len(counted)} cases with trials "
+                f"{describe_value(trials)} exceeds the finite-double range; "
+                "use fewer cases or trials"
+            )
+        )
+    if any(r.passes + r.failures < trials for r in counted):
+        return sum(r.passes + r.failures for r in counted), requested
+    return None
+
+
+def trial_sample_reason(observed: int, requested: int) -> str:
+    return f"partial: {js_number(observed)} of {js_number(requested)} trials ran"
 
 
 def _check_result(check: SetCheck, result: object) -> CheckResult:

@@ -30,6 +30,7 @@ from trialkit.core._results import (
     TokenUsage,
     TrialResult,
     UsageBy,
+    detach,
 )
 from trialkit.core._spans import Span
 from trialkit.core._util import (
@@ -295,7 +296,7 @@ def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
     if trial.usage_by is not None:
         fields["usageBy"] = usage_by_event(trial.usage_by)
     if trial.metrics is not None:
-        fields["metrics"] = dict(trial.metrics)
+        fields["metrics"] = trial.metrics
     if trial.trace_id is not None:
         fields["traceId"] = trial.trace_id
     if trial.spans:
@@ -305,8 +306,8 @@ def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
 
 def summary_event(summary: RunSummary) -> SummaryEvent:
     event: SummaryEvent = {
-        "cases": dict(summary.cases.items()),
-        "checks": dict(summary.checks.items()),
+        "cases": cast("dict[str, int]", summary.cases),
+        "checks": cast("dict[str, int]", summary.checks),
         "ok": summary.ok,
         "durationMs": summary.duration_ms,
         "usage": usage_event(summary.usage),
@@ -351,6 +352,10 @@ class EventBus:
         # after `RunCompleted`. Only the thread of the loop takes events out.
         self._lock = threading.Lock()
         self._pending: deque[Event] = deque()
+
+    @property
+    def has_reporters(self) -> bool:
+        return bool(self._deliveries)
 
     def emit(self, fields: Mapping[str, Any], *, origin: float | None = None) -> None:
         """Sends the event to every reporter. After `RunCompleted` or `close()`, events are dropped.
@@ -422,7 +427,7 @@ class EventBus:
         if delivery.failed:
             return
         try:
-            await self._invoke(delivery.reporter.on_event, event)
+            await self._invoke(delivery.reporter.on_event, detach(event))
         except asyncio.CancelledError as error:
             task = asyncio.current_task()
             if task is not None and task.cancelling():

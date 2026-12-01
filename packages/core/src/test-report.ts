@@ -3,7 +3,7 @@
 // They are in their own module so that a shared fixture can test them without a run. They use only
 // ECMAScript.
 import { hidden, read } from './brands.js';
-import { INCOMPLETE_TRIALS, skippedWhileRunning } from './checks.js';
+import { incompleteTrialReason, skippedWhileRunning } from './checks.js';
 import { failureReason, isMisuse, quietInfrastructureError } from './errors.js';
 import { formatLogs, type SkippedLogs } from './logs.js';
 import { failureDetail } from './trial.js';
@@ -233,9 +233,11 @@ export function problems(
     );
   }
   for (const check of checks) {
-    if (check.outcome === 'skip' && Object.hasOwn(check, INCOMPLETE_TRIALS)) {
+    if (check.outcome !== 'skip') continue;
+    const reason = incompleteTrialReason(check);
+    if (reason !== undefined) {
       lines.push(
-        `set check "${check.name}" has an incomplete trial sample: ${check.reason}. Run every requested trial.`,
+        `set check "${check.name}" has an incomplete trial sample: ${reason}. Run every requested trial.`,
       );
     }
   }

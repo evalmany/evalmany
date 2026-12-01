@@ -26,6 +26,7 @@ import type {
 import { UsageTotals, ZERO_USAGE } from './usage.js';
 import {
   plainResult,
+  type RegisteredDataset,
   rejectUnknownOptions,
   resolveConcurrency,
   validate,
@@ -109,23 +110,23 @@ export async function startRun<I, O, E>(
 }
 
 /**
- * Starts a run of an eval of the definition form, as `startRun` does, but takes the options as
- * they are: its caller checked their keys. `inSuite` is true for the run of `createSuite`.
+ * Starts a definition-form run, taking the options as they are: its caller checked their keys.
+ * A suite passes the dataset it registered at declaration.
  */
 export async function startDefinitionRun<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
-  inSuite = false,
+  registered?: RegisteredDataset<I, E>,
 ): Promise<OpenRun<I, E>> {
-  const { policy, datasetId, configText } = validate(definition, options);
-  const { name, dataset, checks } = definition;
+  const { policy, dataset, configText } = validate(definition, options, registered);
+  const { name, checks } = definition;
   const spec = {
     name,
-    datasetId,
+    datasetId: dataset.id,
     cases: dataset.cases,
     checks: checks ?? [],
     policy,
-    inSuite,
+    inSuite: registered !== undefined,
     configText,
   };
   return openRun(spec, options, {
@@ -160,11 +161,10 @@ interface RunState<I, E> {
 
 /** Starts a run of a validated eval. `startRun`, `createSuite` and `createTestSuite` use it. */
 export async function openRun<I, E>(
-  runSpec: RunSpec<I, E>,
+  spec: RunSpec<I, E>,
   options: StartRunOptions,
   form: RunForm<I, E>,
 ): Promise<OpenRun<I, E>> {
-  const spec = { ...runSpec, cases: Object.freeze([...runSpec.cases]) };
   const runId = crypto.randomUUID();
   const hash = await datasetHash({ cases: spec.cases });
   const configText = spec.configText ?? validateConfig(options.config);
@@ -240,14 +240,15 @@ function caseClaims<I, E>(state: RunState<I, E>): (evalCase: EvalCase<I, E>) => 
   const startedIds = new Set<string>();
   return (evalCase) => {
     if (state.finished()) throw new Error(`run ${runId} is finished; start a new run`);
-    const registered = datasetCases.get(evalCase.id);
+    const { id } = evalCase;
+    const registered = datasetCases.get(id);
     if (registered === undefined) {
-      throw new Error(`case ${describeValue(evalCase.id)} is not in the dataset of run ${runId}`);
+      throw new Error(`case ${describeValue(id)} is not in the dataset of run ${runId}`);
     }
-    if (startedIds.has(evalCase.id)) {
-      throw new Error(`case ${describeValue(evalCase.id)} already started in run ${runId}`);
+    if (startedIds.has(id)) {
+      throw new Error(`case ${describeValue(id)} already started in run ${runId}`);
     }
-    startedIds.add(evalCase.id);
+    startedIds.add(id);
     return registered;
   };
 }

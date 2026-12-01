@@ -18,7 +18,13 @@ import { callerFrames, caseReport, testFormFailure } from './test-report.js';
 import { describeValue } from './text.js';
 import { runTrial } from './trial.js';
 import type { EvalCase, Metadata, SetCheck, Task, TrialPolicy } from './types.js';
-import { requireText, suggestion, validateCaseMarks, validateTestOptions } from './validate.js';
+import {
+  freezeRegisteredCase,
+  requireText,
+  suggestion,
+  validateCaseMarks,
+  validateTestOptions,
+} from './validate.js';
 
 /**
  * The options of `describeEval`: the options of `evalSuite`, the task, the trial policy fields
@@ -104,7 +110,7 @@ export function createTestSuite<I, O>(
   const tests = new Map(
     declareTests(name, checks.length > 0, declare).map((test) => [test.evalCase.id, test]),
   );
-  const cases = [...tests.values()].map(({ evalCase }) => evalCase);
+  const cases = Object.freeze([...tests.values()].map(({ evalCase }) => evalCase));
   const modes = new Map<string, Mode>();
   for (const { evalCase, mode } of tests.values()) if (mode) modes.set(evalCase.id, mode);
   const context = { needs: requiredPasses(policy), declared };
@@ -185,7 +191,11 @@ function declareTests<I, O>(
         `eval ${describeValue(evalName)} has a test named "${CHECKS_TEST}", the name of the test for the set checks; rename the test`,
       );
     }
-    const evalCase = { id: caseName, input: undefined, ...checkedMarks(caseName, marks) };
+    const evalCase = freezeRegisteredCase({
+      id: caseName,
+      input: undefined,
+      ...checkedMarks(caseName, marks),
+    });
     names.add(caseName);
     tests.push({ evalCase, body, ...(mode !== undefined && { mode }) });
   };
@@ -224,9 +234,7 @@ function declareTests<I, O>(
         );
       }
       for (const [index, row] of rows.entries()) {
-        const marks = Object.fromEntries(
-          MARKS.flatMap((key) => (read(row, key) === undefined ? [] : [[key, read(row, key)]])),
-        );
+        const marks = Object.fromEntries(MARKS.map((key) => [key, read(row, key)]));
         add(nameOf(template, row, index), marks, (ctx) => body(row, ctx));
       }
     };
@@ -282,13 +290,7 @@ function marksOf(caseName: unknown, marks: unknown): CaseMarks {
  * that is `null` is not given.
  */
 function checkedMarks(caseName: string, { tags, metadata, skip, xfail }: CaseMarks): CaseMarks {
-  validateCaseMarks({ tags, metadata, skip, xfail }, `it(${describeValue(caseName)}): `);
-  return {
-    ...(tags != null && { tags }),
-    ...(metadata != null && { metadata }),
-    ...(skip != null && { skip }),
-    ...(xfail != null && { xfail }),
-  };
+  return validateCaseMarks({ tags, metadata, skip, xfail }, `it(${describeValue(caseName)}): `);
 }
 
 /**

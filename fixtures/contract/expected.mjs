@@ -62,6 +62,9 @@ const coreError = (annotations, message, at, name = 'InfrastructureError') => ({
 const partialLine = (count, names) =>
   `Error: set checks are partial: ${count} cases skipped while they ran: ${names}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`;
 
+const trialSampleLine =
+  'Error: set check "all cases pass" has an incomplete trial sample: partial: 1 of 3 trials ran. Run every requested trial.';
+
 // A body that fails an assertion of the runner's own `expect`. The message is the runner's (the diff
 // of `toBe`), so the table has its shape only: the counts and the verdict, the message of the last
 // failing trial, and a line for each other failing trial. The name is the runner's too. The stack
@@ -657,7 +660,9 @@ export const suiteErrors = {
   'error guard': ['Error: run stopped early by maxErrors: not every case ran to a verdict'],
   'all skipped': ['Error: no case ran to a verdict'],
   // A case skipped while it ran (ctx.skip), so the set check over all cases is partial.
-  'partial checks': [partialLine('1 of 2', '"no-account" (no test account)')],
+  'partial checks': [
+    `${trialSampleLine}\n${partialLine('1 of 2', '"no-account" (no test account)').slice('Error: '.length)}`,
+  ],
   'form checks': [partialLine('1 of 2', '"no-account" (no test account)')],
 };
 

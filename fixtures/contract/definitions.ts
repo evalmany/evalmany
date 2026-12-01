@@ -103,7 +103,7 @@ const exact: Scorer<Script, string> = {
 function scripted(
   name: string,
   cases: EvalCase<Script>[],
-  extra: Pick<EvalDefinition<Script, string>, 'trials' | 'verdict' | 'checks'>,
+  extra: Pick<EvalDefinition<Script, string>, 'trials' | 'verdict' | 'earlyStop' | 'checks'>,
 ): EvalDefinition<Script, string> {
   return defineEval({ name, dataset: { id: name, cases }, task, scorers: [exact], ...extra });
 }
@@ -145,18 +145,25 @@ const passingChecks = scripted(
 );
 
 /**
- * Checks over cases that skip. `no-account` skips when it runs (ctx.skip), so the check over all
- * cases is partial and skips. `not-ready` is marked `skip` in the dataset, so no check covers it.
- * The check over the tag `ran` passes.
+ * `ran` keeps its passing verdict with only one of three counted trials. `no-account` skips,
+ * and `not-ready` is marked `skip`. The check over all cases has both case and trial gaps.
  */
 const partialChecks = scripted(
   'partial checks',
   [
-    { id: 'ran', input: ['right'], tags: ['ran'] },
+    { id: 'ran', input: ['right', 'skip'], tags: ['ran'] },
     { id: 'no-account', input: ['skip'] },
     { id: 'not-ready', input: ['right'], skip: 'not ready' },
   ],
-  { checks: [check('all cases pass'), check('ran cases pass', 'ran')] },
+  {
+    trials: 3,
+    verdict: { atLeast: 1 },
+    earlyStop: false,
+    checks: [
+      rate({ name: 'all cases pass', over: 'trials' }).atLeast(1),
+      check('ran cases pass', 'ran'),
+    ],
+  },
 );
 
 /** A check over known marks is complete even when an unrelated case skips at runtime. */

@@ -122,9 +122,9 @@ export function createSuite<I, O, E>(
   const { name: suiteName, concurrency, ...runOptions } = options as SuiteOptions;
   const limit = resolveConcurrency(concurrency);
   if (suiteName != null) requireText('name', suiteName);
-  const { datasetId, policy } = validate(definition, runOptions, true);
-  canonicalCases(definition.dataset);
-  const { cases } = definition.dataset;
+  const { dataset, policy } = validate(definition, runOptions, undefined, true);
+  canonicalCases(dataset);
+  const { cases, id: datasetId } = dataset;
   const hasChecks = Boolean(definition.checks?.length);
   if (hasChecks && cases.some((evalCase) => evalCase.id === CHECKS_TEST)) {
     throw new TypeError(
@@ -141,7 +141,7 @@ export function createSuite<I, O, E>(
     hasChecks,
     declared,
     tokenBudget: runOptions.tokenBudget,
-    start: (signal) => startDefinitionRun(definition, { ...runOptions, signal }, true),
+    start: (signal) => startDefinitionRun(definition, { ...runOptions, signal }, dataset),
     runCase: async (run, evalCase, signal) => {
       const { result, skippedLogs } = await run.runCaseDetailed(evalCase, signal && { signal });
       return caseReport(result, context, { skippedLogs });

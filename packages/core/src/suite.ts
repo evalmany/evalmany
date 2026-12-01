@@ -251,7 +251,7 @@ function suiteRun<I, E>(parts: SuiteParts<I, E>): SuiteRun<I, E> {
       await ahead.settled();
       if (current === undefined) return [];
       return problems(await current.finish(), {
-        cases: parts.cases,
+        cases: current.cases,
         tokenBudget: parts.tokenBudget,
         checksStarted,
       });

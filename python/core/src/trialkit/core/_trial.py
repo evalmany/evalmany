@@ -14,7 +14,6 @@ from trialkit.core._definitions import EvalCase, Scorer
 from trialkit.core._errors import SkipSignal, error_class, is_misuse, misuse, to_error_info
 from trialkit.core._events import EventBus
 from trialkit.core._hashing import input_hash
-from trialkit.core._immutable import _FrozenDict
 from trialkit.core._results import (
     Attachment,
     ErrorInfo,
@@ -24,7 +23,7 @@ from trialkit.core._results import (
     TrialResult,
     UsageBy,
 )
-from trialkit.core._score import parse_score
+from trialkit.core._score import parse_score, scorer_outcome
 from trialkit.core._spans import Span
 from trialkit.core._util import (
     call_function,
@@ -109,6 +108,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     """
 
     def attach(name: str, value: Any) -> None:
+        if not bus.has_reporters:
+            return
         bus.emit(
             {
                 "type": "AttachmentAdded",
@@ -183,9 +184,9 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
                 usage=ctx._usage.snapshot() if ctx._usage.recorded else None,
                 usage_by=ctx._usage_by(),
                 attachments=tuple(ctx._attachments),
-                metrics=_FrozenDict(ctx._metrics) if ctx._metrics else None,
+                metrics=ctx._metrics or None,
                 trace_id=ctx.trace_id,
-                spans=ctx.spans,
+                spans=tuple(ctx._spans),
             )
         if failure is not None:
             error = await call_in_thread(functools.partial(to_error_info, failure))
@@ -209,15 +210,22 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
         usage=ctx._usage.snapshot() if ctx._usage.visible() else None,
         _usage_recorded=ctx._usage.recorded,
         usage_by=ctx._usage_by(),
-        metrics=_FrozenDict(ctx._metrics) if ctx._metrics else None,
+        metrics=ctx._metrics or None,
         error=error,
         error_class=(
             ("misuse" if is_misuse(exception) else "infrastructure") if outcome == "error" else None
         ),
         trace_id=ctx.trace_id,
         attachments=tuple(ctx._attachments),
-        spans=ctx.spans,
-        exception=exception if retain_exception else None,
+        spans=tuple(ctx._spans),
+        exception=(
+            ErrorInfo(
+                type(exception).__name__, error.message if error else error_message(exception)
+            )
+            if retain_exception and exception is not None
+            else None
+        ),
+        _original_exception=exception if retain_exception else None,
     )
 
 
@@ -318,10 +326,13 @@ async def _score_all(
     other scorers go on to their end."""
     __tracebackhide__ = True
     scorer_ctx = ctx._scorer_context()
-    tasks = [asyncio.ensure_future(_score(scorer, case, output, scorer_ctx)) for scorer in scorers]
+    tasks = [asyncio.create_task(_score(scorer, case, output, scorer_ctx)) for scorer in scorers]
+    settled: list[asyncio.Future[Score]] = []
     for task in tasks:
-        task.add_done_callback(retrieve_exception)
-    joined = asyncio.gather(*tasks)
+        completion: asyncio.Future[Score] = task.get_loop().create_future()
+        task.add_done_callback(functools.partial(_publish_scorer_outcome, completion))
+        settled.append(completion)
+    joined = asyncio.gather(*settled)
     joined.add_done_callback(retrieve_exception)
     try:
         # The context owns cancellation and its cleanup grace, not the gather's waiter.
@@ -330,6 +341,15 @@ async def _score_all(
         # The model call of a sibling scorer stops, and its later `ctx` calls do nothing.
         for task in tasks:
             ctx._cancel_work(task)
+
+
+def _publish_scorer_outcome(completion: asyncio.Future[Score], task: asyncio.Task[Score]) -> None:
+    """Join the scorer's actual verdict, not a return value left by a cancelled task."""
+    outcome = scorer_outcome(task)
+    if isinstance(outcome, BaseException):
+        completion.set_exception(outcome)
+    else:
+        completion.set_result(outcome)
 
 
 async def _score(

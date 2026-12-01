@@ -1301,13 +1301,13 @@ class TestWhatFailsAndWhatErrors:
             with contextlib.suppress(Exception):
                 await suite.cases[0].run(body)
             assert suite._run is not None
-            results.extend((await suite._run.finish()).cases)
+            results.extend((await suite._run._finish_once()).cases)
 
         failed, thrown, errored, passed = results
-        assert isinstance(failed.trials[0].exception, AssertionError)
-        assert isinstance(thrown.trials[0].exception, Missing)
-        assert isinstance(errored.trials[0].exception, ConnectionError)
-        assert passed.trials[0].exception is None
+        assert isinstance(failed.trials[0]._original_exception, AssertionError)
+        assert isinstance(thrown.trials[0]._original_exception, Missing)
+        assert isinstance(errored.trials[0]._original_exception, ConnectionError)
+        assert passed.trials[0]._original_exception is None
         assert [r.outcome for r in results] == ["fail", "fail", "error", "pass"]
 
 

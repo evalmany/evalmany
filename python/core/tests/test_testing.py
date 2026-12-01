@@ -55,6 +55,7 @@ def test_recorded_attachments_usage_and_metrics_are_available_as_snapshots() -> 
     ctx.metric("latency", 1.5)
     metrics = ctx.metrics
     ctx.metric("latency", 2)
+    ctx.attachments[0].value["answer"].clear()
     assert ctx.attachments == (Attachment("reply", {"answer": [1]}),)
     assert ctx.usage == TokenUsage(input_tokens=3, output_tokens=2)
     assert metrics == {"latency": 1.5}

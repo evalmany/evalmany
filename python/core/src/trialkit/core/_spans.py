@@ -1,4 +1,4 @@
-"""Recorded agent spans: validation, immutable snapshots and projections."""
+"""Recorded agent spans: validation, snapshots and projections."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from typing import (
 )
 
 from trialkit.core._errors import misuse
-from trialkit.core._immutable import Json, _FrozenDict, _FrozenList
 from trialkit.core._jsontext import (
     MAX_DEPTH,
     describe_value,
@@ -26,6 +25,7 @@ from trialkit.core._jsontext import (
     utf16_order,
 )
 
+Json: TypeAlias = bool | int | float | str | list["Json"] | dict[str, "Json"] | None
 SpanAttributes: TypeAlias = Mapping[str, Json]
 
 
@@ -75,7 +75,7 @@ _MISSING = object()
 
 class _Visit(NamedTuple):
     source: object
-    target: _FrozenDict | _FrozenList
+    target: dict[str, Json] | list[Json]
     key: str
     path: str
     depth: int
@@ -96,7 +96,7 @@ class _SpanInput(NamedTuple):
 def validate_span(
     value: object, prior: Set[str], prior_bytes: int, label: str = "ctx.span"
 ) -> tuple[Span, int]:
-    """Validates one append and returns its immutable snapshot and new array byte count.
+    """Validates one append and returns its owned snapshot and new array byte count.
 
     `prior` contains accepted IDs; `prior_bytes` is their array's byte count (2 for no span). A
     message starts with `label`, the call that the caller made: `ctx.span` by default.
@@ -128,7 +128,7 @@ def validate_span(
         fields["start"] = start
     if end is not None:
         fields["end"] = end
-    snapshot = _span_snapshot(fields)
+    snapshot = cast(Span, fields)
     bytes_after = prior_bytes + _span_bytes(snapshot) + int(bool(prior))
     if bytes_after > _MAX_SPAN_BYTES:
         _invalid(label, f"spans must not exceed {_MAX_SPAN_BYTES} UTF-8 bytes", bytes_after)
@@ -205,13 +205,6 @@ def model_calls_of(spans: Sequence[Span]) -> list[ModelCall]:
     return calls
 
 
-def _span_snapshot(fields: Mapping[str, Json]) -> Span:
-    snapshot = _FrozenDict()
-    for key, value in fields.items():
-        snapshot._put(key, value)
-    return cast(Span, snapshot)
-
-
 def _reject_unexpected(value: dict[Any, Any], label: str) -> None:
     strings: list[str] = []
     others: list[Any] = []
@@ -263,7 +256,7 @@ def _attributes(value: object, label: str) -> dict[Any, Any]:
 
 def _snapshot_attributes(attributes: dict[Any, Any], label: str) -> SpanAttributes:
     """Copies JSON iteratively. Four event levels surround each attribute value."""
-    holder = _FrozenDict()
+    holder: dict[str, Json] = {}
     active: set[int] = set()
     stack: list[_Visit | _Leave] = [_Visit(attributes, holder, "attributes", "attributes", 3)]
     while stack:
@@ -281,15 +274,15 @@ def _snapshot_attributes(attributes: dict[Any, Any], label: str) -> SpanAttribut
             _invalid(label, f"{item.path} must be a JSON value", source)
         if item.depth >= MAX_DEPTH:
             _invalid(label, f"attributes exceed {MAX_DEPTH} JSON levels", item.depth + 1)
-        snapshot: _FrozenDict | _FrozenList
+        snapshot: dict[str, Json] | list[Json]
         entries: list[tuple[str, object]]
         if _is_array(source):
-            snapshot = _FrozenList()
+            snapshot = []
             entries = [(str(index), member) for index, member in enumerate(source)]
         else:
-            snapshot = _FrozenDict()
+            snapshot = {}
             entries = _object_members(cast("dict[Any, Any]", source), label)
-        _set_member(item.target, item.key, cast(Json, snapshot))
+        _set_member(item.target, item.key, snapshot)
         active.add(id(source))
         stack.append(_Leave(source))
         for key, member in reversed(entries):
@@ -315,11 +308,11 @@ def _object_members(value: dict[Any, Any], label: str) -> list[tuple[str, object
     return [(key, value[key]) for key in sorted(keys, key=utf16_order)]
 
 
-def _set_member(target: _FrozenDict | _FrozenList, key: str, value: Json) -> None:
-    if isinstance(target, _FrozenDict):
-        target._put(key, value)
+def _set_member(target: dict[str, Json] | list[Json], key: str, value: Json) -> None:
+    if isinstance(target, dict):
+        target[key] = value
     else:
-        target._append(value)
+        target.append(value)
 
 
 def _id(field: str, value: object, label: str) -> str:
@@ -343,11 +336,11 @@ def _is_json_number(value: object) -> TypeGuard[int | float]:
 
 
 def _is_plain_object(value: object) -> TypeGuard[dict[Any, Any]]:
-    return isinstance(value, _FrozenDict) or type(value) is dict
+    return type(value) is dict
 
 
 def _is_array(value: object) -> TypeGuard[list[Any] | tuple[Any, ...]]:
-    return isinstance(value, _FrozenList) or type(value) is list or type(value) is tuple
+    return type(value) is list or type(value) is tuple
 
 
 def _has_lone_surrogate(text: str) -> bool:

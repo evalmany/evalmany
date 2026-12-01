@@ -22,7 +22,6 @@ _MODULES = {
     "_errors.py",
     "_events.py",
     "_hashing.py",
-    "_immutable.py",
     "_json_syntax.py",
     "_jsonl.py",
     "_jsontext.py",

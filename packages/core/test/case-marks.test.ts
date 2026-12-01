@@ -49,3 +49,63 @@ describe('shared case marks', () => {
     expect(await datasetHash(dataset)).toBe(hash);
   });
 });
+
+it.each(['runEval', 'describeEval', 'it.for', 'casesFromRows'] as const)(
+  '%s keeps the one snapshot that it validates',
+  async (entry) => {
+    let tagReads = 0;
+    let metadataReads = 0;
+    let skipReads = 0;
+    const tags = ['first'];
+    Object.defineProperty(tags, '0', { get: () => (++tagReads === 1 ? 'first' : 0) });
+    const marks = {
+      tags,
+      metadata: {
+        get n() {
+          return ++metadataReads;
+        },
+      },
+      get skip() {
+        return ++skipReads === 1 ? undefined : 'read again';
+      },
+    };
+    const row = Object.defineProperties(
+      { id: 'one', input: 1 },
+      Object.getOwnPropertyDescriptors(marks),
+    );
+    let seen: unknown;
+    const filter = (registered: EvalCase<unknown>) => {
+      seen = registered;
+      return true;
+    };
+    if (entry === 'casesFromRows') {
+      [seen] = casesFromRows([row], { source: 'changing marks' });
+    } else if (entry === 'runEval') {
+      await runEval(
+        {
+          name: 'changing marks',
+          dataset: { cases: [row] },
+          task: (input) => input,
+          scorers: [{ name: 'ok', version: '1', score: () => ({ value: 1, pass: true }) }],
+        },
+        { filter },
+      );
+    } else {
+      const suite = createTestSuite(
+        `changing marks ${entry}`,
+        { task: (value) => value, filter },
+        (declare) => {
+          if (entry === 'it.for') declare.for([row])('$id', () => {});
+          else declare('one', marks as CaseMarks, () => {});
+        },
+      );
+      try {
+        expect((await suite.tests[0]?.run())?.status).toBe('pass');
+      } finally {
+        await suite.close();
+      }
+    }
+    expect(seen).toMatchObject({ id: 'one', tags: ['first'], metadata: { n: 1 } });
+    expect([tagReads, metadataReads, skipReads]).toEqual([1, 1, 1]);
+  },
+);

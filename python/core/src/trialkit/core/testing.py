@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from trialkit.core._context import TrialContext
 from trialkit.core._jsontext import describe_value, whole_number
-from trialkit.core._results import Attachment, TokenUsage
+from trialkit.core._results import Attachment, TokenUsage, detach
 
 __all__ = ["TestTrialContext", "trial_context"]
 
@@ -20,7 +20,7 @@ class TestTrialContext(TrialContext):
     @property
     def attachments(self) -> tuple[Attachment, ...]:
         with self._lock:
-            return tuple(self._attachments)
+            return detach(tuple(self._attachments))
 
     @property
     def usage(self) -> TokenUsage | None:
@@ -30,7 +30,7 @@ class TestTrialContext(TrialContext):
     @property
     def metrics(self) -> dict[str, float]:
         with self._lock:
-            return dict(self._metrics)
+            return detach(self._metrics)
 
 
 def trial_context(*, case_id: str = "case", trial: int = 1) -> TestTrialContext:

@@ -91,12 +91,13 @@ Only reported contributions affect usage totals. A task-free or no-usage trial k
 `withUsage` requires a synchronous picker that returns a plain `UsageInput`. Async functions and returned thenables are misuse; await asynchronous work in the task.
 
 A built-in trial-rate check needs every requested counted observation, even after a case verdict is decided. Missing observations make the check partial (`partialChecks`), report actual/requested counts and keep the run non-OK.
-An incomplete trial sample also fails suite close with the check name and counts, even when the checks test was not selected. A failed check is not reported twice.
+An incomplete trial sample fails the checks test when it reports failure; otherwise suite close fails, even when the checks test was not selected.
 
 A runtime skip outside a check's slice does not make its deliberate selection non-OK. Only skips covered by a partial check count.
 
 Completed case identities, verdicts, counts and trial lists are read-only. Their runtime objects are frozen before `runCase` returns or a set check reads them.
 Recorded score data, score lists, attachments, metrics, usage and error diagnostics are immutable too; writing through a completed result cannot change a later check or queued reporter.
+The [Python core](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#outcomes-and-results) instead gives each consumer its own copy, with ordinary dict and list values.
 
 Core checks the effective deadline and stop signal before each task and scorer callback starts. A synchronous scorer cannot start a later scorer after it cuts the trial.
 
@@ -177,7 +178,8 @@ Pass `controller.signal`, not an `AbortController`, as `signal`. Pass reporters 
 Python uses snake_case options (`early_stop`, `trial_timeout_ms`) and `ScoreValue(value, passed)`, not a score dictionary. Its unknown-keyword errors suggest close spellings.
 
 `runCase` resolves the supplied ID to the registered dataset row. It ignores replacement input, expected answers and marks, so the verdict uses the hashed dataset.
-Registration snapshots ordered case membership before hashing. Removing, appending or reordering the caller's list cannot change dispatch, results or check coverage.
+Registration snapshots the ordered case rows, IDs and declared marks before hashing. For `evalSuite`, registration happens at declaration. Later edits to the caller's list or row fields cannot change dispatch, results or check coverage; `filter` and `where` still run at dispatch and check time.
+Tags and metadata are copied before validation; the copy supplies the registered case.
 
 The fixed-trial safeguard applies across ESM and CommonJS imports of rate checks.
 
@@ -247,8 +249,12 @@ A check runs after all cases of its eval. Core decides these outcomes before it 
 | A covered case has no result or ended in `skip` (a name filter, a shard, a runner skip, `filter`, `ctx.skip`, the token budget, or a check that ran before the cases) | `skip`, or `fail` with `partialChecks: 'fail'`, for a CI job that requires every check; `partial: <k> of <n> cases ran` |
 | A covered case ended in `error`                                                                                                                                       | `error`, `<k> of <n> cases errored`: its quality is unknown                                                             |
 | Every covered case ended in `xfail` or `xpass`                                                                                                                        | `skip`, `every covered case is xfail or xpass`                                                                          |
+| A built-in trial-rate check has too few counted trials for a decided case                                                                                             | `skip` or `fail`, as above; `partial: <observed> of <requested> trials ran`                                             |
 
 Otherwise `evaluate` gets the covered `pass` and `fail` cases (`xfail` and `xpass` cases do not count in a rate: their status is known and reported per case). A `where` that throws, or an `evaluate` that throws an infrastructure value, ends the check in `error` (`the check threw: <message>`); any other thrown value is a `fail` with its message as the reason. A returned result that is not a valid score is an `error`. A check reads the case results that the adapter recorded in the same process. Run `set checks` last: it ends the run, and a case test that runs after it throws.
+
+Missing trial observations keep the run non-OK even if a separate case did not run and the check shows a case-partial reason. The checks test reports a `fail` once. Otherwise suite close fails; if the check skipped, close names it and gives the observed/requested trial counts.
+
 
 ### Errors
 
@@ -257,7 +263,7 @@ Otherwise `evaluate` gets the covered `pass` and `fail` cases (`xfail` and `xpas
 | `infrastructureError(message, { cause? })` | Returns an `Error` named `InfrastructureError`, for an outage that your code identifies, such as a client that reports an HTTP failure as a plain error. |
 | `isInfrastructureError(value)`             | Detects that brand and the known infrastructure shapes, safely and across realms and package copies.                                                     |
 
-The classifier recognizes timeouts, aborts, connection errors, exhausted SDK retries, network codes, `TypeError: fetch failed`, and an integer HTTP `status` or `statusCode` of 400–599 on an error or its `response`. It follows `cause`, `lastError` and `errors` breadth-first, for at most three links and 64 values. [The contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#error-classification) has the exact list.
+The classifier recognizes timeouts, aborts, connection errors, exhausted SDK retries, network codes, `TypeError: fetch failed`, and an integer HTTP `status` or `statusCode` of 400–599 on an error or its `response`. It follows `cause`, `lastError` and `errors` breadth-first, for at most three links and 64 values. [The contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#error-classification) has the exact list and the cancellation rules for Python scorers.
 
 ### Results
 

@@ -118,10 +118,11 @@ def test_spans_are_replayed_once_per_case_in_record_order_through_core_validatio
     @scorer(name="span-evidence", version="1")
     def judge(case: EvalCase[Any, Any], _output: Any, ctx: TrialContext) -> ScoreValue:
         expected = next(item.spans for item in labeled if item.eval_case.id == case.id)
+        spans = ctx.spans
+        assert list(spans) == expected
+        seen.append([span["spanId"] for span in spans])
+        spans[0]["status"] = "error"
         assert list(ctx.spans) == expected
-        seen.append([span["spanId"] for span in ctx.spans])
-        with pytest.raises(TypeError):
-            ctx.spans[0]["status"] = "error"
         return ScoreValue(1, passed=True)
 
     for _ in range(2):

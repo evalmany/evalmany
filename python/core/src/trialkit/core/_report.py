@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
-from trialkit.core._checks import skipped_while_running
+from trialkit.core._checks import skipped_while_running, trial_sample_reason
 from trialkit.core._definitions import EvalCase
 from trialkit.core._errors import InfrastructureError, is_misuse, misuse
 from trialkit.core._jsontext import js_number
@@ -162,10 +162,11 @@ def problems(
             _check_line(check) for check in result.checks if check.outcome in ("fail", "error")
         )
     lines.extend(
-        f'set check "{check.name}" has an incomplete trial sample: {check.reason}. '
+        f'set check "{check.name}" has an incomplete trial sample: '
+        f"{trial_sample_reason(*check._incomplete_trials)}. "
         "Run every requested trial."
         for check in result.checks
-        if check.outcome == "skip" and check._incomplete_trials
+        if check.outcome == "skip" and check._incomplete_trials is not None
     )
     lines.extend(_partial_lines(result, dataset))
     if token_budget is not None and _reported_no_usage(summary):
@@ -280,7 +281,7 @@ def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:
     """
     __tracebackhide__ = True
     last = next((trial for trial in reversed(result.trials) if trial.outcome == "fail"), None)
-    original = last.exception if last is not None else None
+    original = last._original_exception if last is not None else None
     if last is None or original is None:
         # The body returned, and a score that it caught did not pass: no line of the body failed.
         raise AssertionError(_failed_message(result, needs))
@@ -307,13 +308,13 @@ def _exception_of_the_last_trial(trials: Sequence[TrialResult]) -> BaseException
     cause of the test error either.
     """
     last = trials[-1] if trials else None
-    return last.exception if last is not None and last.outcome == "error" else None
+    return last._original_exception if last is not None and last.outcome == "error" else None
 
 
 def _last_failed_exception(trials: Sequence[TrialResult]) -> BaseException | None:
     """The exception of the last trial that failed because the task raised it, if any."""
     last = next((trial for trial in reversed(trials) if trial.outcome == "fail"), None)
-    return last.exception if last is not None else None
+    return last._original_exception if last is not None else None
 
 
 def _misuse_error(original: BaseException, message: str) -> BaseException:

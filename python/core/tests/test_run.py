@@ -1253,7 +1253,8 @@ class TestStartRun:
         with pytest.raises(RuntimeError, match="already started"):
             await run.run_case(first)
         one, two = await asyncio.gather(run.finish(), run.finish())
-        assert one is two
+        assert one == two
+        assert one is not two
         with pytest.raises(RuntimeError, match="is finished"):
             await run.run_case(first)
 
@@ -2742,9 +2743,9 @@ class TestTheFramesOfCoreInTheErrorOfATrial:
             with pytest.raises((AssertionError, InfrastructureError)):
                 await suite.tests[0].run()
             assert suite._run is not None
-            retained = (await suite._run.finish()).cases[0].trials[0]
-            assert retained.exception is not None
-            assert_frames_of_core_are_hidden(retained.exception)
+            retained = (await suite._run._finish_once()).cases[0].trials[0]
+            assert retained._original_exception is not None
+            assert_frames_of_core_are_hidden(retained._original_exception)
             await suite.close()
 
 

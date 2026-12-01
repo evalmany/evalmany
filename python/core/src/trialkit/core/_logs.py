@@ -8,7 +8,6 @@ from collections.abc import Sequence
 from typing import Any, NoReturn
 
 from trialkit.core._errors import misuse
-from trialkit.core._immutable import _FrozenDict, _FrozenList
 from trialkit.core._jsontext import (
     TOO_DEEP,
     describe_value,
@@ -64,7 +63,7 @@ def _invalid(rule: str, value: object) -> NoReturn:
 
 def _snapshot(text: str) -> dict[str, Any]:
     """Parse the generated JSON without recursion, including deeply nested values."""
-    result = _FrozenDict()
+    result: dict[str, Any] = {}
     stack: list[tuple[Any, str | None]] = [(result, None)]
     decode = json.JSONDecoder().raw_decode
     index = 1  # The payload is always an object.
@@ -78,7 +77,7 @@ def _snapshot(text: str) -> dict[str, Any]:
             index += 1
             continue
         if char in "{[":
-            value: Any = _FrozenDict() if char == "{" else _FrozenList()
+            value: Any = {} if char == "{" else []
             index += 1
             container = True
         else:
@@ -88,13 +87,13 @@ def _snapshot(text: str) -> dict[str, Any]:
                 stack[-1] = (stack[-1][0], value)
                 continue
         parent, key = stack[-1]
-        if isinstance(parent, _FrozenList):
-            parent._append(value)
+        if isinstance(parent, list):
+            parent.append(value)
         else:
             assert key is not None
             if key in parent:
                 raise ValueError("duplicate JSON object key")
-            parent._put(key, value)
+            parent[key] = value
             stack[-1] = (parent, None)
         if container:
             stack.append((value, None))

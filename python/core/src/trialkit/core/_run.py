@@ -39,12 +39,14 @@ from trialkit.core._results import (
     CaseResult,
     CheckOutcome,
     CheckResult,
+    ErrorInfo,
     RunResult,
     RunSummary,
     StoppedBy,
     TokenUsage,
     TrialResult,
     UsageBy,
+    detach,
 )
 from trialkit.core._trial import CaseProgram, DefinitionProgram, Skipped, run_trial
 from trialkit.core._usage import UsageCounter
@@ -138,7 +140,7 @@ class Run(Generic[InputT, ExpectedT]):
     async def run_case(
         self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
     ) -> CaseResult:
-        """Runs one case and emits its events.
+        """Runs one case, emits its events, and returns a detached view of its evidence.
 
         Raises a `RuntimeError` when the run is finished, the case id is outside its dataset,
         or a call for this case id started before, also when that case still runs. Raises the
@@ -149,6 +151,11 @@ class Run(Generic[InputT, ExpectedT]):
         `program` is what each trial of the case runs. Default: the task on the input of the case,
         then the scorers. Only the test form of `trialkit.core.adapter` gives another one.
         """
+        return detach(await self._run_case(case, program=program))
+
+    async def _run_case(
+        self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
+    ) -> CaseResult:
         if self._finished is not None:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
         if case.id not in self._dataset_cases:
@@ -198,11 +205,14 @@ class Run(Generic[InputT, ExpectedT]):
             raise
 
     async def finish(self) -> RunResult:
-        """Runs the set checks, emits `RunCompleted` and closes the reporters. Safe to call twice.
+        """Runs the set checks and closes reporters once; gives each caller its own result.
 
         Cases that did not run are missing from `RunResult.cases`. A case that is still running
         starts no new trial after `finish()`, and its result is not recorded.
         """
+        return detach(await self._finish_once())
+
+    async def _finish_once(self) -> RunResult:
         if self._finished is None:
             self._finished = asyncio.ensure_future(self._finish())
         return await asyncio.shield(self._finished)
@@ -373,15 +383,18 @@ class Run(Generic[InputT, ExpectedT]):
             self._add_usage(usage, trial.usage_by)
         except ValueError as error:
             accepted = False
+            info = to_error_info(error)
+            recorded = ErrorInfo(info.name, info.message) if self._retain_exceptions else None
             if isinstance(trial, Skipped):
                 trial = TrialResult(
                     trial=state.started,
                     outcome="error",
                     error_class="misuse",
-                    error=to_error_info(error),
+                    error=info,
                     scores=(),
                     duration_ms=max(0.0, (time.perf_counter() - origin) * 1000),
-                    exception=error if self._retain_exceptions else None,
+                    exception=recorded,
+                    _original_exception=error if self._retain_exceptions else None,
                     attachments=trial.attachments,
                     metrics=trial.metrics,
                     trace_id=trial.trace_id,
@@ -392,16 +405,20 @@ class Run(Generic[InputT, ExpectedT]):
                     trial,
                     outcome="error",
                     error_class="misuse",
-                    error=to_error_info(error),
+                    error=info,
                     scores=(),
                     usage=None,
                     usage_by=None,
-                    exception=error if self._retain_exceptions else None,
+                    exception=recorded,
+                    _original_exception=error if self._retain_exceptions else None,
                 )
             self._halt("error")
         if isinstance(trial, Skipped):
             return True
-        self._bus.emit({"type": "TrialCompleted", "caseId": case.id, **trial_event_fields(trial)})
+        if self._bus.has_reporters:
+            self._bus.emit(
+                {"type": "TrialCompleted", "caseId": case.id, **trial_event_fields(trial)}
+            )
         state.trials.append(trial)
         state.passes += trial.outcome == "pass"
         state.failures += trial.outcome == "fail"
@@ -603,7 +620,7 @@ async def begin_run(
         "labels": dict(options.labels),
     }
     if options.config is not None:
-        # A copy: a reporter that changes the dict of the event must not change the caller's dict.
+        # Use the JSON value that is written and hashed, including arrays instead of tuples.
         config = json.loads(json_text(options.config))
         started["config"] = config
         started["configHash"] = config_hash(config)
@@ -664,7 +681,7 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
 
     async def worker() -> None:
         while queue:
-            await run.run_case(queue.popleft())
+            await run._run_case(queue.popleft())
 
     count = len(queue) if limit == math.inf else min(int(limit), len(queue))
     workers = [asyncio.ensure_future(worker()) for _ in range(count)]
@@ -676,7 +693,7 @@ async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurren
         # a worker never takes a new case after it was cancelled.
         for task in workers:
             task.cancel()
-        await run.finish()
+        await run._finish_once()
         raise
     return await run.finish()
 

@@ -181,6 +181,7 @@ evalSuite(evaluation, { concurrency: 4, trialTimeoutMs: 60_000, labels: { model:
 - `defineEval` is data and functions; importing it runs nothing. `evalSuite` makes one test per case and, when the definition has `checks`, a final `set checks` test; it runs `concurrency` cases at once. The test form runs cases in order.
 - `runEval` runs the same definition outside a test runner. It has no default file reporter: give a script one, such as `jsonlFile({ dir: 'eval-results' })`.
   Run registration snapshots ordered case membership; later list edits cannot remove a recorded failure or change check coverage.
+  TypeScript `evalSuite` captures its ordered rows, IDs and declared marks before the runner selects tests. It uses the same marks for validation and dispatch.
 
 pytest definition suites exclude `skip` marks from look-ahead and run serially when a native `skipif` or `xfail` mark or an application fixture can decide admission during setup.
 Each marked pytest scope must own a case; a separately marked descendant cannot supply it. Selecting a pytest case by name or node ID does not reduce the dataset that set checks cover.
@@ -206,6 +207,7 @@ Infrastructure is `error`; every other throw is `fail` with its message as the r
 - Core also looks inside wrapped errors. [The spec](../spec/errors.md#error-classification) has the complete rule for both languages.
 - A plain `Error('HTTP 502')` is a `fail`. Mark your own infrastructure failure with `infrastructureError(message, { cause })`, as the [black-box eval](#level-3-a-black-box-eval) does.
 - In a component eval, a parser rejects the model's bad answer, so it fails. In a black-box eval, a malformed response from the service is infrastructure: mark it as an error. Misuse of trialkit is always an `error`.
+- In both Python eval forms, a cancelled scorer records no score, even if it returns a value with cancellation still pending. In the test form, a timeout before the score coroutine starts does not count as awaiting it. An earlier sticky error keeps its original reason.
 
 ## Trial policies
 
@@ -232,6 +234,8 @@ Use majority for a smoke signal, not as a rate measurement.
 
 At a true 70% pass rate, majority-of-three passes 78% of runs. Compare fixed trial pass rates with intervals; one trial is not a gate for a nondeterministic task.
 A short fixed-trial sample suppresses the paired interval and fails an enabled rate gate for incomplete coverage, not a quality regression.
+
+Python gives each custom check, reporter and caller its own evidence. Editing score data or a result cannot change another consumer's view. In a custom check, a retained trial exception carries only its name and message.
 
 ## Time limits
 
@@ -294,7 +298,7 @@ const maxWords: Scorer<string, { summary: string }> = {
 - A scorer has a unique `name`, `version` and `score`. Change the version when its logic changes, so comparison does not mix measurements.
 - In a test form, use `await score(scorer, output, expected?)`. The optional `toPass` matcher needs `await` too: never discard its promise.
 - Core snapshots diagnostic `data` when it accepts a scorer or set-check result, keeping object key order. Reusing a diagnostic object cannot rewrite earlier evidence. Unreadable returned metadata is misuse, not a quality failure.
-- Recorded diagnostics remain immutable when read through completed results or set checks.
+- TypeScript freezes recorded diagnostics. Python gives a custom check its own copies of the diagnostics, so it cannot change the evidence a later check or reporter reads.
 - Python scorers return `ScoreValue(value, passed)`, not a TypeScript-style dictionary.
 - `numeric`, `setMatch`, `includes`, `editDistance` and `membership` check the expected value before selecting or validating output in both languages. When they use the case expectation, a missing or invalid reference is a dataset `error`, even with invalid output; a valid fixed `expected` option does not require a case expectation. Invalid output with a valid reference is a `fail`.
 
@@ -459,7 +463,7 @@ export const checks = [
 - `over: 'cases'` is the default and suits must-pass slices. A majority verdict can hide trial-rate drift; `over: 'trials'` is more sensitive to that drift. It needs fixed trials: with `trials` above 1 and `earlyStop` on, the run throws a `RangeError` before any trial runs, so set `earlyStop: false`.
 - A check over cases that did not run is `skip`, not a pass: a name filter such as `-t` leaves it `skip` with `partial: <k> of <n> cases ran`, and `partialChecks: 'fail'` makes it fail. A check that covers no case is `error`, and a covered case in `error` makes the check `error`.
 - A check over only `xfail` or `xpass` cases skips without being partial. A runtime skip outside that check's `where` does not fail the closing hook.
-- An incomplete fixed-trial rate sample fails suite close with its check name and observed/requested counts, even when its check skips or the checks test was not selected.
+- An incomplete fixed-trial sample fails the suite once: in the checks test if it reports failure, otherwise at close. Leaving out a separate case does not hide missing observations; a skipped check gives its name and observed/requested counts at close.
 - A passing check prints no numbers in the runner output; a failing one prints its reason (the counts, the interval and the bar). Read the numbers of a passing check in its `CheckCompleted` event in the run file.
 
 Give `checks` to `describeEval` or the definition. The [core reference](../packages/core/README.md#set-checks) has predicates and result rules.

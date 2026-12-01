@@ -43,7 +43,7 @@ from trialkit.core import (
     wilson,
 )
 from trialkit.core._errors import error_class, is_misuse
-from trialkit.core._events import EventBus
+from trialkit.core._events import Event, EventBus
 from trialkit.core._hashing import input_hash
 from trialkit.core._logs import format_logs, is_log_entry
 from trialkit.core._report import _first_line
@@ -149,7 +149,13 @@ async def test_results_with_span_snapshots_can_be_copied(copy_result: Any) -> No
         )
         return "right"
 
-    result = await run_eval(single_case_eval(task))
+    events: list[Event] = []
+
+    class Recorder:
+        def on_event(self, event: Event) -> None:
+            events.append(event)
+
+    result = await run_eval(single_case_eval(task), reporters=[Recorder()])
     duplicate = copy_result(result)
     original_span = result.cases[0].trials[0].spans[0]
     assert duplicate.cases[0].trials[0].spans[0] == original_span
@@ -157,8 +163,10 @@ async def test_results_with_span_snapshots_can_be_copied(copy_result: Any) -> No
     assert copied_span == original_span
     copied_span["name"] = "changed"
     assert original_span["name"] == "tool"
-    with pytest.raises(TypeError, match="immutable"):
-        original_span["name"] = "forged"
+    original_span["name"] = "changed view"
+    recorded = next(e for e in events if e["type"] == "TrialCompleted")
+    assert recorded["spans"][0]["name"] == "tool"
+    assert recorded["spans"][0]["attributes"] == {"nested": [1, {"x": True}]}
 
 
 @asynctest

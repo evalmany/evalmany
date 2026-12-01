@@ -1,55 +1,88 @@
 import { expect, it } from 'vitest';
 import { rate } from '../src/index.js';
-import { createSuite, execute } from './adapter-support.js';
+import { createSuite, execute, partialLine } from './adapter-support.js';
 import { memoryReporter, readSpec, type Step, scriptedEval } from './helpers.js';
 
 const sampling = readSpec<{
   trials: number;
   closeProblem: string;
+  caseCoverage: { other: string; reason: string; runtimeReason: string };
   rows: { steps: Step[]; errorRetries: number; complete: boolean }[];
 }>('fixtures/trial-rate-completeness.json');
 
 const suiteRows = sampling.rows.flatMap((row) =>
-  [false, true].flatMap((checksStarted) =>
-    (['skip', 'fail'] as const).map((partialChecks) => ({ ...row, checksStarted, partialChecks })),
+  (['all', 'unselected', 'runtime skip'] as const).flatMap((coverage) =>
+    [false, true].flatMap((checksStarted) =>
+      (['skip', 'fail'] as const).map((partialChecks) => ({
+        ...row,
+        coverage,
+        checksStarted,
+        partialChecks,
+      })),
+    ),
   ),
 );
 
+function expectClose(problem: string | undefined, row: (typeof suiteRows)[number]): void {
+  const { complete, coverage, checksStarted, partialChecks } = row;
+  if (partialChecks === 'fail') {
+    if (!checksStarted && (!complete || coverage !== 'all')) {
+      expect(problem).toContain('absolute: fail');
+    } else {
+      expect(problem).toBeUndefined();
+    }
+    return;
+  }
+  const { other, runtimeReason } = sampling.caseCoverage;
+  const lines: string[] = [];
+  if (!complete) lines.push(sampling.closeProblem);
+  if (coverage === 'runtime skip') {
+    lines.push(partialLine('1 of 2', `"${other}" (${runtimeReason})`));
+  }
+  expect(problem).toBe(lines.join('\n') || undefined);
+}
+
 it.each(suiteRows)(
-  'reports incomplete samples: $steps, checks selected $checksStarted, partialChecks $partialChecks',
-  async ({ checksStarted, partialChecks, ...row }) => {
+  'reports $steps, coverage $coverage, checks selected $checksStarted, partialChecks $partialChecks',
+  async (row) => {
+    const { coverage, checksStarted, partialChecks } = row;
     const reporter = memoryReporter();
+    const { other, reason } = sampling.caseCoverage;
+    const casePartial = coverage !== 'all';
+    const cases = casePartial ? { a: row.steps, [other]: ['skip' as const] } : { a: row.steps };
+    const checkPartial = casePartial || !row.complete;
     const suite = createSuite(
-      scriptedEval(
-        { a: row.steps },
-        {
-          trials: sampling.trials,
-          verdict: { atLeast: 1 },
-          earlyStop: false,
-          errorRetries: row.errorRetries,
-          checks: [rate({ name: 'absolute', over: 'trials' }).atLeast(1)],
-        },
-      ),
+      scriptedEval(cases, {
+        trials: sampling.trials,
+        verdict: { atLeast: 1 },
+        earlyStop: false,
+        errorRetries: row.errorRetries,
+        checks: [rate({ name: 'absolute', over: 'trials' }).atLeast(1)],
+      }),
       { partialChecks, reporters: [reporter] },
     );
     expect((await execute(suite, 'a')).report?.status).toBe('pass');
+    if (coverage === 'runtime skip') {
+      expect((await execute(suite, other)).report?.status).toBe('skip');
+    }
     if (checksStarted) {
       const report = await execute(suite, 'set checks');
-      expect(report.report?.status ?? 'fail').toBe(row.complete ? 'pass' : partialChecks);
+      expect(report.report?.status ?? 'fail').toBe(checkPartial ? partialChecks : 'pass');
     }
     const problem = await suite.close().then(
       () => undefined,
       (error: Error) => error.message,
     );
-    if (row.complete || (checksStarted && partialChecks === 'fail')) {
-      expect(problem).toBeUndefined();
-    } else {
-      expect(problem).toContain(
-        partialChecks === 'skip' ? sampling.closeProblem : 'absolute: fail',
-      );
+    expectClose(problem, row);
+    if (casePartial) {
+      const check = reporter.events.find((event) => event.type === 'CheckCompleted');
+      expect(check?.reason).toBe(reason);
+      expect(check?.data).toBeUndefined();
     }
     const completed = reporter.events.find((event) => event.type === 'RunCompleted');
-    expect(completed?.type === 'RunCompleted' && completed.summary.ok).toBe(row.complete);
+    const ok =
+      row.complete && coverage !== 'runtime skip' && !(casePartial && partialChecks === 'fail');
+    expect(completed?.summary.ok).toBe(ok);
   },
 );
 

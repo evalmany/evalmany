@@ -1,6 +1,11 @@
 {
   "trials": 3,
   "closeProblem": "set check \"absolute\" has an incomplete trial sample: partial: 1 of 3 trials ran. Run every requested trial.",
+  "caseCoverage": {
+    "other": "b",
+    "reason": "partial: 1 of 2 cases ran",
+    "runtimeReason": "scripted skip in b trial 1"
+  },
   "rows": [
     {
       "steps": ["pass", "skip"],

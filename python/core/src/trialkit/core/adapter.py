@@ -218,8 +218,8 @@ class _SuiteBase:
           `xfail` or `xpass`: every case skipped, for example with `ctx.skip` or with a `filter`
           that drops each case. The set checks skip then, so nothing was checked. When the runner
           selected the `set checks` test only, no case ran, and there is no line.
-        - Each check that ended in `fail` or `error` when the runner did not run `set checks`.
-          A check that its test already reported is not repeated.
+        - Each check that ended in `fail` or `error` if `set checks` did not start waiting for
+          run finalization. After that step the test owns those failures, even if interrupted.
         - `set checks are partial: <k> of <n> cases skipped while they ran: ...`, when a set check
           skipped and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). A set
           check over part of the cases is not a pass, and a skipped test does not fail. `n` counts
@@ -246,7 +246,7 @@ class _SuiteBase:
         if self._run is None:
             return []
         return problems(
-            await self._run.finish(),
+            await self._run._finish_once(),
             self._dataset,
             self._token_budget,
             checks_started=self._checks_started,
@@ -256,7 +256,7 @@ class _SuiteBase:
         """Covered and missing ids of genuinely partial skipped checks, in dataset order."""
         if self._run is None:
             return [], []
-        checks = (await self._run.finish()).checks
+        checks = (await self._run._finish_once()).checks
         covered: set[str] = set()
         missing: set[str] = set()
         for check in checks:
@@ -272,13 +272,13 @@ class _SuiteBase:
         __tracebackhide__ = True
         self._run = await self._start()
         if self._closed:
-            await self._run.finish()
+            await self._run._finish_once()
         return self._run
 
     def _case_task(
         self, run: Run[Any, Any], case: EvalCase[Any, Any], program: CaseProgram | None = None
     ) -> asyncio.Task[CaseResult]:
-        task = asyncio.create_task(run.run_case(case, program=program))
+        task = asyncio.create_task(run._run_case(case, program=program))
         self._active_cases.add(task)
         task.add_done_callback(self._active_cases.discard)
         return task
@@ -291,7 +291,7 @@ class _SuiteBase:
         if self._closed:
             return TestReport("skip", "run aborted")
         self._checks_started = True
-        return checks_report((await run.finish()).checks)
+        return checks_report((await run._finish_once()).checks)
 
 
 class Suite(_SuiteBase):

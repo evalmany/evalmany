@@ -8,6 +8,7 @@ import sys
 import pytest
 
 from python.pytest.tests.support import joined, read_run, read_runs, run_module, write_module
+from trialkit.core.adapter import Run
 
 THREE = """
     definition = define(
@@ -189,8 +190,8 @@ def test_a_run_that_cannot_close_fails_the_session_and_not_the_process(
     async def cannot_finish(self: object) -> None:
         raise RuntimeError("cannot finish")
 
-    # The eval has no set checks, so no test finishes the run: the closing step does.
-    monkeypatch.setattr("trialkit.core._run.Run.finish", cannot_finish)
+    # With no set checks, only session close reaches the shared run finalizer.
+    monkeypatch.setattr(Run, "_finish", cannot_finish)
 
     result = run_module(pytester, 'test_closing = eval_suite(define(case("a")))')
 

@@ -139,7 +139,7 @@ class TestOk:
         assert reporter.types() == ["RunStarted", "RunCompleted"]
         assert reporter.events[-1]["summary"]["ok"] is False
         assert reporter.events[-1]["summary"]["cases"] == result.summary.cases
-        assert await run.finish() is result
+        assert await run.finish() == result
         assert reporter.closed == 1
 
     @asynctest

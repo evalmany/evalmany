@@ -142,6 +142,8 @@ Partial case checks retain the covered runtime skips. Unrelated skips cannot tur
 
 Completed verdicts and counts are immutable evidence. Callers and custom checks cannot rewrite a case before later checks or the summary read it.
 
+Python keeps JSON dict and list values in results. It detaches custom-check and reporter evidence from stored results instead of relying on subclasses to prevent writes.
+
 Scheduling work is not permission to start it later. Every task and scorer dispatch checks the effective deadline and stop state again.
 
 Python set-check callback cancellation is a callback result, not cancellation of finalization. It still writes `CheckCompleted` and `RunCompleted` and closes each reporter.
@@ -239,6 +241,8 @@ A decided verdict stands, whatever ends the case later, except that a runner fea
 ### Set checks
 
 A set check turns the cases of a slice into one outcome, and it never passes or fails over a subset: a filtered, sharded or stopped run would pass on the cases that happened to run. A check that covers no case is an `error` (it is misconfigured). A covered case that did not run makes the check `skip`, or `fail` with `partialChecks: 'fail'` for a CI job that requires every check. A covered case in `error` makes it `error`, because its quality is unknown ([table](../packages/core/README.md#set-checks)). For a baseline, `notWorseThan` compares the two rates with a Newcombe interval. A threshold from the baseline's lower bound alone ignores noise in the new run.
+
+Trial-rate checks also require every counted trial from each decided case. Missing observations make the run non-OK even when the public check reason describes a separate case that did not run.
 
 In a runner adapter, an eval's set checks are one test, `set checks`, declared after the cases and never a hook. **Why:** some reporters copy hook output to every test of the file. The check reads the results recorded in the same process, so a check that runs too early is `skip`.
 
